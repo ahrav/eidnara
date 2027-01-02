@@ -1204,7 +1204,17 @@ compaction and the handlers of other extensions are done. Where the plugin offer
 at most one second behind the event, the stamp counts and no record is written. The prompt that `/eidnara-aug` was
 given is sent as a message once the researcher is done, and it is of the time of the command. The plugin keeps the time
 under the key `eidnara-typed-at` of the text part's `metadata` in OpenCode, and as `at` of the entry's `eidnara-typed`
-record in Pi. A prompt that Pi's terminal holds back until a compaction is over has its `input` event then, and a
+record in Pi. Where the text of a command ran a shell line, the OpenCode plugin records it under the key
+`eidnara-typed-ran` of the same part's `metadata`, beside the typed record, as the SHA-256 of the part's text in
+lowercase hexadecimal: the record counts beside that text alone, and goes where the text goes, as into a fork. It writes
+none on a text that opens with the line of an editor's attachment, a path or a URI alone in brackets, and takes an
+older one off the text of a command that ran no shell line.
+OpenCode 1.19.6 puts what the line printed
+among the template's words and keeps no trace of which bytes those are. The plugin fills the command's template with
+the typed words as OpenCode 1.19.6 does, and looks there for OpenCode's own form of such a line, a `!` and a text
+between backquotes; of a command whose template it does not know, as one that a skill or a prompt of an MCP server
+brings, it looks at the typed words alone. The key reaches the daemon with the part, in the window of a pass
+(`native_messages`); OpenCode hands a part's metadata to no model. A prompt that Pi's terminal holds back until a compaction is over has its `input` event then, and a
 message that the plugin can lay to no event keeps Pi's stamp. OpenCode names no time of the submit of a command. There
 `/eidnara-aug` and the line of a command that runs in a subagent are of the time of the plugin's hook, which OpenCode
 calls once it has prepared the command and the hooks of earlier plugins are done, and any other command is of its
@@ -2614,7 +2624,17 @@ own blocks are. A pass takes no answer and no comment whose revision lies more t
 none; what an earlier pass took stays, and the message's own text has no age limit. No counter tells of one that is
 passed over. Where one of those parts of a `user` message holds, under the key `eidnara-typed-at` of its `metadata`, an
 integer from 0 to 2^53 - 1 that is less than the message's `time.created`, that time stands for `time.created` in the
-message's source units (any other value is none). Source capture admits the text of a Pi `user` message as the user's
+message's source units (any other value is none). Where one of those parts holds, under the key `eidnara-typed-ran` of
+its `metadata`, the SHA-256 of its own text in lowercase hexadecimal, the chunk that
+the model of the history summarizer is sent shows the part's whole text in the mark `[not typed: "…"]`. Where the
+part also holds a command line under `eidnara-typed`, a string of the shape above, the chunk shows that line once,
+ahead of the message's texts, as the user's own typed words. Any other value under the key is no record, and so is the
+key beside another text, on a part that was added, on a note of another plugin, on a part that an editor attached and
+on a comment on a line. Where no
+line was typed, every text of the message is empty or begins with the line of a directive of Eidnara's own, and the
+message holds nothing else that the chunk shows, the
+message is in no chunk, as without the record. Source capture reads the part as it does without the
+key, and a daemon that does not know the key shows the text as the user's. Source capture admits the text of a Pi `user` message as the user's
 own words unless its `native_messages` row carries the plugin's `"userTyped": false`, when every text block of the
 message is admitted as untrusted repository text in the same way, and a block published before the daemon read the
 member keeps the class it was admitted under; a row whose `userTyped` holds another value, or stands beside a message
@@ -2945,7 +2965,7 @@ finds. Where the walk over the decisions fails, those that had a line are read b
 and each one whose message stands in the window behind the message that the summary ends on goes. Where the reads fail, the block keeps those that it had. In each case the next
 composition asks again. Where the look by ids at the head of a pass fails, the pass goes as with any withheld read, unless it composes
 m0 behind a summary and the question of that composition succeeds.
-These facts join where m0 is shorter than 256 KiB with them. From there on the pass goes as it does for a session that has
+These facts join where m0 is shorter than 256 KiB with them and without the line on whose words it holds. From there on the pass goes as it does for a session that has
 none: a composition leaves them out, and a summary that can stand behind the m0 of before does. A pass that composes
 m0 more than once puts one serve on record, that of the block in its answer. Where the block is there, it is the last
 section of m0:
@@ -3038,7 +3058,8 @@ that holds no memory and was composed from no read: while automatic injection is
 served rebuilds m0 as `HARD` with the project's memory, and a withheld read leaves m0 as it is until then. The first
 pass of a route opened with memory on does the same behind a route of the session opened with memory off. An m0 with no
 readable inventory, such as one a build before the inventory composed or one an earlier build stored, rebuilds once at
-the next pass on every additive profile, and that `HARD` records a readable inventory. An inventory past 256 KiB, or one
+the next pass on every additive profile, and under Eidnara fold authority at the next pass that may fold, and that
+`HARD` records a readable inventory. An inventory past 256 KiB, or one
 that lists an item and whose core would pass the 512 KiB that a lineage copy scans the whole core under after a `HARD`
 or a `SOFT`, is recorded as oversized: such an m0 holds no epoch and rebuilds at the first one, or at the next pass if
 it had already held one. A pending state-sync epoch waits for an available read. Every other profile, and a session
@@ -4480,7 +4501,7 @@ The rendered boundary moves only on a pass that renders, a `HARD` or a `SOFT` th
 
 A pass that moves the rendered boundary looks in its resolved window for the newest message the user sent, passing over the harness's own lines, shell and injected text, and tool results in which the user said nothing. It chooses that message to serve beside the segment only if the segment or an earlier one covers it, it holds text that the daemon takes as typed and no tool result, and its nonblank texts together are within two fifths of the tokens at which the session's execute threshold stands, and within 96,000 tokens. Text marked as the body of a command or a template, and text of a Pi row that carries `userTyped: false`, does not count as typed here. For this choice the OpenCode mark `false` under `metadata.eidnara-typed` does not exclude otherwise eligible text: the prompt of an `opencode run` can be served, also where a command made it. Where the pass finds a user message that does not qualify, it chooses no older one; where it finds no user message, the previous choice stays if it precedes the window's first live message and its stored text fits the new bound. Where the segment ends on the chosen message, the answer serves it from the window as it serves other window messages. An edit that leaves it one that would not be chosen for who typed it takes it out. Where the pass chooses a message that the segment ends behind, every nonblank text must match what the daemon stored with its tags, at the same block and behind the secret scan, or none is chosen. A text that holds a given file (below) matches a row that holds it with the placeholder, too. Where the chosen message stands before the end, the answer serves the stored texts in block order, behind the secret scan, as one `user` message of the daemon's own, or serves none where there is no such text. In either case the message stands once, behind the messages the daemon inserts ahead of the window and ahead of the window's messages behind the boundary. A pass that does not move the rendered boundary makes no new choice, and leaves the message out where it alone is over the window's limit, and serves the message only where the coverage it serves still reaches it.
 
-A pass that defers serves the notes of the stored m1 only where the session has recorded note deliveries and each of them is of the route's own notes project: the project that its notes authority names, else the path the route was opened with (Section 8.2). Otherwise it leaves the `<new-notes>` block out. It claims no delivery and changes no note, and the stored m1 keeps the block.
+A pass that defers serves the notes of the stored m1 only where the session has recorded note deliveries and each of them is of the route's own notes project: the project that its notes authority names, else the path the route was opened with (Section 8.2). Otherwise it leaves the `<new-notes>` block out. It claims no delivery and changes no note, and the stored m1 keeps the block. Under Eidnara's fold authority a pass of a primary session that keeps the stored m0, one that defers or a `SOFT`, serves it only where the Memory Store records the session's transform lineage on the root that the route's path resolves to and on no other. Otherwise an m0 composed for the route's own project stands in its place in the answer, and the daemon stores nothing of that m0.
 
 A write that races the pass's commit makes the pass resolve again from a fresh snapshot. A revert whose removal committed before its fold commits (a conflict or a crash between the two) leaves the newest surviving segment as the rendered boundary, or, when the removal left none, no coverage; the next pass sends `null`. The removal itself leaves the reconcile pending. The retry after a conflict, or the next pass after a crash, resolves against that segment, whatever else of the removed one is still in the window, and folds from the surviving history; its fold renders that segment's end message, so it removes nothing further.
 
@@ -4710,12 +4731,12 @@ request order, so a repeated id is answered at each of its positions. For the
 `ids` `["chain-l-1025","chain-l-1025","never-written","decision-object-1"]`:
 
 ```json
-{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
+{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_hops":1025,"head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
 ```
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_hops": u64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
@@ -4732,7 +4753,10 @@ to the same entry, an object made by merging several is a first id of its own,
 and an object folded into an existing one by a later commit keeps its own
 `first_id` and leaves the other's as it was. `head_first_id` is where the same
 walk from the head ends, and differs from `first_id` only where the way to the
-head crosses such a merge or fold. A later commit can change the head members
+head crosses such a merge or fold. `head_hops` is the number of steps of that
+walk from the head: 0 where the head is its own `head_first_id`, one more for
+each object on the way that alone was superseded into the next, and never more
+than the bound of a walk below. A later commit can change the head members
 or the entry's state, never the `first_id` of an entry that resolves.
 
 `caution` is `inferred`, `outdated` or `disputed`, read at the state the walks
@@ -4750,7 +4774,8 @@ that admission holds the head disputed, `outdated` where it holds it stale,
 and `inferred` otherwise. `caution` is a
 member of the resolved entry and its bytes count toward the reply's byte cap
 below, so at the cutoff an entry with a caution can answer `unresolved` where
-the same entry without one fits.
+the same entry without one fits. `head_hops` is a member of every resolved
+entry, and its bytes count toward the cap as well.
 
 What the two paragraphs above say that an entry does not tell of a hidden head
 holds for a request that does not ask for it. A request whose `head_hidden` is

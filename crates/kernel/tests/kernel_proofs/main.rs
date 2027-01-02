@@ -3,7 +3,7 @@
 //! Modules: `harness` (proof harness), `model` (randomized operation model),
 //! `canonical_state_proofs` (negative controls for the shared canonical-state digest, and
 //! the resume behind a restore marker written by hand),
-//! `fixtures` (spec builders), `obligations` (per-obligation proofs).
+//! `change_log` (payloads in the log), `fixtures` (spec builders), `obligations` (per-obligation proofs).
 //!
 //! The obligation numbering runs O1 through O10 and skips O4; this binary does not
 //! prove O4.
@@ -22,6 +22,7 @@ mod canonical_state;
 mod git_fixtures;
 
 mod canonical_state_proofs;
+mod change_log;
 mod fixtures;
 mod harness;
 mod model;

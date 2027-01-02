@@ -4033,6 +4033,8 @@ struct PassEnv {
     after_commit: Mutex<Option<AfterCommit>>,
     /// Set when this pass handed its serve to a tracked job: that job advances `last_transform_at` after its serve commits, so the pass thread makes no touch of its own.
     touch_delegated: std::sync::atomic::AtomicBool,
+    /// [`transform::ProducerContext::root_moved`] of the last run.
+    root_moved: std::sync::atomic::AtomicBool,
     snapshot_generation: u64,
     pass_now: i64,
     /// The pass's receive breadcrumb, written once: after the response by the job of a
@@ -12087,6 +12089,7 @@ impl HandlerCore {
             first_marks: Mutex::new(first_marks),
             after_commit: Mutex::new(after_commit),
             touch_delegated: std::sync::atomic::AtomicBool::new(false),
+            root_moved: std::sync::atomic::AtomicBool::new(false),
             snapshot_generation,
             pass_now,
             receipt,
@@ -12159,12 +12162,21 @@ impl HandlerCore {
                     canonical_memory::CanonicalMemoryRead::Available,
                 )
             };
+        // Looked up once for a run: the documents are read by this name, the rule goes by it and the commit of a folding pass stores it. A name that
+        // is not UTF-8 cannot be handed on, so such a run goes by the opened path, and its fold proves nothing for any root.
+        let directory = memory_store::canonical_root(&binding.project_root);
+        let root_moved = directory.to_str().is_none()
+            || directory.as_os_str() != binding.kernel_project.root().as_os_str();
+        env.root_moved
+            .store(root_moved, std::sync::atomic::Ordering::Relaxed);
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             own_statements: Some(&own_statements),
             project_path,
             note_project_path,
-            project_directory: route_project_root,
+            project_directory: directory.to_str().unwrap_or(route_project_root),
+            root_moved,
+            lossy_root: (directory.to_str().is_none()).then(|| directory.to_string_lossy().into()),
             history_budget_tokens: parsed
                 .history_budget_tokens
                 .filter(|budget| budget.is_finite() && *budget >= 0.0)
@@ -12236,7 +12248,7 @@ impl HandlerCore {
         if pass.response.committed
             && let Some(composed) = pass.froze_composition.take()
         {
-            // The log tells of each run that commits: its block is stored, also where the pass is given up behind it.
+            // The log tells of each run that commits a fold: its block is stored, also where the pass is given up behind it.
             if let Some((_, report)) = &composed
                 && let Some(line) = (self.block_reports).line(&reader, &parsed.session_id, report)
             {
@@ -12248,12 +12260,13 @@ impl HandlerCore {
         }
         // A boundary read failure fails the pass after its commit froze the composition, so the serve is recorded here; a successful pass records it as it ends.
         if pass.boundary_read_error.is_some() {
-            self.record_use_outcome(env);
+            self.record_use_outcome(env, true);
         }
         pass.finished()
     }
 
-    fn record_use_outcome(&self, env: &PassEnv) {
+    /// `touches`: whether the job advances `last_transform_at` as well, which a pass that committed nothing does not.
+    fn record_use_outcome(&self, env: &PassEnv, touches: bool) {
         // A read at sequence 0 precedes every commit, so its serve has no commit to name.
         let composed = env.composed.lock().expect("composed set mutex").take();
         let Some(served) = composed.filter(|served| served.known_as_of() != 0) else {
@@ -12298,6 +12311,9 @@ impl HandlerCore {
                     write_budget,
                 ),
             };
+            if !touches {
+                return write;
+            }
             if let Some(touch) = use_outcome_writer::touch_after_serve(
                 &kernel,
                 &project,
@@ -12420,7 +12436,7 @@ impl HandlerCore {
             .run_transform(env, PassState::Reload, derived.as_ref(), Some(&edited))
             .map_err(|error| {
                 // The run before it committed the block that the next pass replays.
-                self.record_use_outcome(env);
+                self.record_use_outcome(env, true);
                 self.reject_transform(&env.receipt, &env.parsed, error)
             })?;
         pass.result.edited_mids.extend(edited);
@@ -12548,7 +12564,7 @@ impl HandlerCore {
             })?;
         }
         // The commit of an accepted transform marks the session for the route's person on the root that the route's path
-        // names by then. One that had nothing to commit marks it here, or a daemon that starts anew would serve the session
+        // named when the run began. One that had nothing to commit marks it here, or a daemon that starts anew would serve the session
         // to a person whom this process refuses, and so does one whose path has come to name another root than the bind
         // resolved, or whose root was gone at the bind and had a name of its own. The store writes the root as it is handed
         // over, so that the mark stands on it also where a link has taken its place. The gate keeps the mark off a session
@@ -12560,7 +12576,8 @@ impl HandlerCore {
         let mut person = reader.principal_term();
         if let Some(term) = person
             && (!result.response.committed
-                || memory_store::canonical_root(&env.binding.project_root) != root)
+                || reader.named.is_some()
+                || env.root_moved.load(std::sync::atomic::Ordering::Relaxed))
             && !self.process_serves(session, &reader, true)
         {
             // A publication or a delete can hold the gate for long. The mark waits for it as long as a publication does, and
@@ -12721,9 +12738,22 @@ impl HandlerCore {
                 return outcome;
             }
         }
-        self.record_use_outcome(env);
-        let touch = pass.result.response.committed && self.touch_wanted(env);
+        // The block of an m0 that was composed for this answer alone is stored nowhere, so it counts once the answer that holds it
+        // is made, and in the place of what an earlier run of the pass froze. Where no answer is made, that one counts.
+        let composed = pass.result.composed_serve.take();
+        if composed.is_none() {
+            self.record_use_outcome(env, true);
+        }
+        let mut touch = pass.result.response.committed && self.touch_wanted(env);
         let outcome = self.respond_to_settled_pass(env, pass, diagnostics);
+        if let Some(served) = composed {
+            let is_made = matches!(outcome, PreparedOutcome::Response(_));
+            if is_made {
+                *env.composed.lock().expect("composed set mutex") = Some(served);
+            }
+            self.record_use_outcome(env, touch || !is_made);
+            touch &= self.touch_wanted(env);
+        }
         if matches!(outcome, PreparedOutcome::Response(_)) {
             self.after_pass(env, touch, Some(now_ms()));
         } else {
@@ -45123,7 +45153,11 @@ mod tests {
                 beside.execute_batch("DROP TRIGGER fails").unwrap();
             }
             let passed = accepted_pass(&handler, HERS, stored_window()).await;
-            assert_eq!(passed["committed"], json!(config.memory_auto_inject));
+            // Also where the session has no root row and the window is as it was: the doubt of its m0, the row and the mark are
+            // stored together, and the pass behind it commits nothing.
+            assert_eq!(passed["committed"], json!(true));
+            let again = accepted_pass(&handler, HERS, stored_window()).await;
+            assert_eq!(again["committed"], json!(false));
             assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
             assert_refused_to(&handler, &store, HIS, stored_window()).await;
             let anew = || {
@@ -45871,24 +45905,34 @@ mod tests {
     }
 
     /// A person's mark goes to the root that the route's bind resolved, also where the link that the route was opened through
-    /// leads elsewhere by the time of the pass. The stored row says so: bob's refusal would follow from a mark on any root.
+    /// leads elsewhere by the time of the pass. It can lead back behind the commit, which stored the mark elsewhere. The
+    /// stored row says so: bob's refusal would follow from a mark on any root.
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn a_mark_stands_on_the_root_that_the_bind_resolved() {
-        let (_, store, dir, root) = session_made_by(NOBODYS, default_test_config()).await;
-        let (link, other) = (dir.path().join("link"), dir.path().join("other-project"));
-        std::fs::create_dir_all(&other).unwrap();
-        std::os::unix::fs::symlink(&root, &link).unwrap();
-        let handler = restarted_with_persons(&store, &link);
-        std::fs::remove_file(&link).unwrap();
-        std::os::unix::fs::symlink(&other, &link).unwrap();
-        let passed = accepted_pass(&handler, HERS, stored_window()).await;
-        assert_eq!(passed["committed"], json!(true));
-        let mark = root_values(&root, &[ALICES_TERM]).pop().unwrap();
-        assert!(rows_of(&store, "ses").2.contains(&mark));
-        let handler = restarted_with_persons(&store, &root);
-        assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
-        assert_served_both_segments(&handler, HERS).await;
+        for turns_back in [false, true] {
+            let (_, store, dir, root) = session_made_by(NOBODYS, default_test_config()).await;
+            let (link, other) = (dir.path().join("link"), dir.path().join("other-project"));
+            std::fs::create_dir_all(&other).unwrap();
+            std::os::unix::fs::symlink(&root, &link).unwrap();
+            let handler = restarted_with_persons(&store, &link);
+            std::fs::remove_file(&link).unwrap();
+            std::os::unix::fs::symlink(&other, &link).unwrap();
+            if turns_back {
+                let (link, root) = (link.clone(), root.clone());
+                *handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
+                    std::fs::remove_file(&link).unwrap();
+                    std::os::unix::fs::symlink(&root, &link).unwrap();
+                }));
+            }
+            let passed = accepted_pass(&handler, HERS, stored_window()).await;
+            assert_eq!(passed["committed"], json!(true));
+            let mark = root_values(&root, &[ALICES_TERM]).pop().unwrap();
+            assert!(rows_of(&store, "ses").2.contains(&mark));
+            let handler = restarted_with_persons(&store, &root);
+            assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+            assert_served_both_segments(&handler, HERS).await;
+        }
     }
 
     /// Where the project's directory is gone, a pass over a route bound through a link above it marks the session under the
@@ -48009,6 +48053,145 @@ mod tests {
         let again = update_note(&handler, 7, 1, edited).await;
         assert_eq!(again["content"][0]["text"], json!(SESSION_DELETED));
         assert_eq!(store.get_note_by_id(&project, "session", 1).unwrap(), note);
+    }
+
+    /// How often `word` stands in the three files of the store below `dir`.
+    fn in_the_store(dir: &tempfile::TempDir, word: &str) -> [usize; 3] {
+        let data = dir.path().join("data");
+        let store = sqlite_store_path(data.to_str().unwrap(), DEFAULT_MODULE_ID);
+        ["", "-wal", "-shm"].map(|suffix| {
+            let bytes = std::fs::read(format!("{store}{suffix}")).unwrap();
+            memchr::memmem::find_iter(&bytes, word).count()
+        })
+    }
+
+    /// A pass gives its truncation half a second and leaves one that it missed to the next, which is made here then.
+    fn maintenance_pass(store: &MemoryStore) {
+        use memory_reviewer::lifecycle::sweep_and_sample;
+        let pass = sweep_and_sample(store, None, now_ms(), None, &|| false);
+        assert!(pass.unwrap().healthy);
+        let missed = store.truncate_cleared_captures(Duration::from_secs(60));
+        missed.expect("nothing holds the log");
+    }
+
+    /// The number of each row of the notes' feed, what it says was done to which note, and the note's text in it.
+    fn note_feed(store: &MemoryStore) -> Vec<(i64, String, i64, Option<String>)> {
+        let feed = store.pull_changefeed("notes", 0, 100).unwrap();
+        let text = |row: &Value| row["content"].as_str().map(str::to_owned);
+        (feed.rows.into_iter())
+            .map(|row| {
+                let text = text(&row.full_row_snapshot);
+                (row.feed_seq, row.op, row.module_row_id, text)
+            })
+            .collect()
+    }
+
+    /// Behind a maintenance pass the words that an edit took out of a note stand in none of the store's files, and the
+    /// feed has its rows in their order. A command that is delivered again is answered in the words that the note has, and
+    /// behind a later edit without words. It fails a pass that leaves the feed's rows or the log as they are, one that
+    /// leaves the stored answers, and one that cuts the answer that still says the note's words.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_words_that_an_edit_replaced_leave_the_stores_files_at_the_next_pass() {
+        let (handler, store, dir) = three_note_routes();
+        let [first, second, third] = ["zorblaquin", "frandoliser", "quillabast"]
+            .map(|word| format!("the {word}: opens at \"nine\""));
+        write_note(&handler, 7, "write", &first).await;
+        let mut answer = note_answer(&format!("Updated note #1: {second}"));
+        assert_eq!(update_note(&handler, 7, 1, &second).await, answer);
+        assert!(
+            in_the_store(&dir, "zorblaquin")[1] > 0,
+            "the search finds it"
+        );
+
+        maintenance_pass(&store);
+        assert_eq!(in_the_store(&dir, "zorblaquin"), [0, 0, 0]);
+        answer["replayed"] = json!(true);
+        assert_eq!(update_note(&handler, 7, 1, &second).await, answer);
+
+        let later =
+            json!({"action": "update", "note_id": 1, "content": third, "command_id": "later"});
+        let said = tool_text(call_facade(&handler, "eidnara_note", later.clone()).await);
+        assert_eq!(said, format!("Updated note #1: {third}"));
+        maintenance_pass(&store);
+        assert_eq!(in_the_store(&dir, "frandoliser"), [0, 0, 0]);
+        let mut cut = note_answer("Updated note #1.");
+        cut["replayed"] = json!(true);
+        assert_eq!(update_note(&handler, 7, 1, &second).await, cut);
+        assert_eq!(
+            tool_text(call_facade(&handler, "eidnara_note", later).await),
+            said
+        );
+        assert_eq!(active_notes(&store), [(1, third.clone())]);
+        let row = |number, op: &str, text| (number, op.to_owned(), 1, text);
+        let feed = [
+            row(1, "insert", None),
+            row(2, "update", None),
+            row(3, "update", Some(third)),
+        ];
+        assert_eq!(note_feed(&store), feed);
+    }
+
+    /// A dismissed note can still be read, and behind the delete of its session the store keeps its last text, as the
+    /// README says of both, and no word from ahead of its edit. The notes of another session and of another person stand as
+    /// they were. It fails a pass that empties a note's last row too, one that goes by the feed's last row alone, and one
+    /// that empties the rows of one note alone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_dismissed_and_a_deleted_note_keep_their_last_text_alone() {
+        let (handler, store, dir) = three_note_routes();
+        let hers = SessionBinding {
+            principal: Some("alice".to_owned()),
+            ..binding_with_harness("/repo", PI_HARNESS, "hers")
+        };
+        handler.bind_route(test_route(10), hers);
+        for (channel, note_id, [first, last]) in [
+            (7, 1, ["zorblaquin", "frandoliser"]),
+            (8, 2, ["quillabast", "mervontide"]),
+            (10, 3, ["plostegrun", "skandivole"]),
+        ] {
+            write_note(&handler, channel, "write", first).await;
+            let updated = update_note(&handler, channel, note_id, last).await;
+            assert_eq!(
+                updated,
+                note_answer(&format!("Updated note #{note_id}: {last}"))
+            );
+        }
+        let dismiss = json!({"action": "dismiss", "note_id": 1, "command_id": "dismiss"});
+        call_facade(&handler, "eidnara_note", dismiss).await;
+        let read = async |channel: u16| {
+            let all = json!({"action": "read", "filter": "all"});
+            tool_text(call_facade_on_channel(&handler, channel, "eidnara_note", all).await)
+        };
+        let shown = [read(7).await, read(8).await, read(10).await];
+        maintenance_pass(&store);
+        assert_eq!([read(7).await, read(8).await, read(10).await], shown);
+        for (shown, last) in shown
+            .iter()
+            .zip(["frandoliser", "mervontide", "skandivole"])
+        {
+            assert!(shown.contains(last), "{shown}");
+        }
+
+        delete_the_session(&handler).await;
+        maintenance_pass(&store);
+        for replaced in ["zorblaquin", "quillabast", "plostegrun"] {
+            assert_eq!(in_the_store(&dir, replaced), [0, 0, 0], "{replaced}");
+        }
+        assert!(in_the_store(&dir, "frandoliser")[0] > 0);
+        assert_eq!([read(8).await, read(10).await], shown[1..]);
+        let row = |number, op: &str, note_id, text: Option<&str>| {
+            (number, op.to_owned(), note_id, text.map(str::to_owned))
+        };
+        let feed = [
+            row(1, "insert", 1, None),
+            row(2, "update", 1, None),
+            row(3, "insert", 2, None),
+            row(4, "update", 2, Some("mervontide")),
+            row(5, "insert", 3, None),
+            row(6, "update", 3, Some("skandivole")),
+            row(7, "update", 1, None),
+            row(8, "tombstone", 1, Some("frandoliser")),
+        ];
+        assert_eq!(note_feed(&store), feed);
     }
 
     /// A command that is sent twice gets its first answer again, which holds the text of the note.
@@ -62650,6 +62833,8 @@ mod tests {
                 project_path: &baseline_project_path,
                 note_project_path: &baseline_project_path,
                 project_directory: &baseline_project_path,
+                root_moved: false,
+                lossy_root: None,
                 history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
                 memory_enabled: true,
                 memory_auto_inject: true,

@@ -73,6 +73,7 @@ import {
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
+import { markShellLineRan } from "./shared/memory-capture";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { TYPE_COMPACT } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
@@ -235,6 +236,7 @@ function routeToast(message: string): TuiToast {
 
 /** OpenCode 1.19.6 runs what the first matches in a command's text, and writes the second ahead of what it read of an MCP resource. */
 const SHELL_LINE = /!`[^`]+`/;
+const TYPED_WORDS = /(?:\[Image\s+\d+\]|"[^"]*"|'[^']*'|[^\s"']+)/gi;
 const READS_RESOURCE = "Reading MCP resource: ";
 /** What a person is told of each: she gave it beside a listed tool, and `retention.transient_tools` does not reach it. */
 const KEPT_TITLE = "⚠️ Eidnara keeps this text";
@@ -242,6 +244,16 @@ const SHELL_LINE_KEPT =
     "`retention.transient_tools` does not reach what a shell line between backquotes behind `!` in a command's text prints: it stands in your message, and Eidnara keeps it. To keep it out, take the line out of the command and have the agent run it with a tool that you list.";
 const RESOURCE_KEPT =
     "`retention.transient_tools` does not reach what a resource of an MCP server holds that you name with `@`: it stands in your message, and Eidnara keeps it. To keep it out, have the agent fetch it with a tool that you list, where the server has one.";
+
+/** The text of a command as OpenCode 1.19.6 fills it ahead of its shell lines, by its own rule: each `$N` takes a typed word, the highest the rest, then `$ARGUMENTS` the whole; where the template has neither, the words follow it. */
+function filledCommand(template: string, typed: string): string {
+    const words = (typed.match(TYPED_WORDS) ?? []).map((word) => word.replace(/^["']|["']$/g, ""));
+    const last = Math.max(0, ...Array.from(template.matchAll(/\$(\d+)/g), ([, at]) => Number(at)));
+    const word = (n: number) => (n === last ? words.slice(n - 1).join(" ") : (words[n - 1] ?? ""));
+    const filled = template.replaceAll(/\$(\d+)/g, (_, at) => word(Number(at)));
+    const isGiven = /\$\d/.test(template) || template.includes("$ARGUMENTS") || !typed.trim();
+    return isGiven ? filled.replaceAll("$ARGUMENTS", typed) : `${filled}\n\n${typed}`;
+}
 
 function desktopServerUrl(ctx: Parameters<Plugin>[0]): string | undefined {
     const serverUrl = (ctx as Record<string, unknown>).serverUrl;
@@ -701,13 +713,15 @@ const server: Plugin = async (ctx) => {
                 showHostToast(ctx.client, { ...off, message });
                 stopHandledCommand(input.command, `${off.title}\n\n${message}`);
             }
-            tellKept(input.sessionID, SHELL_LINE_KEPT, () => {
+            const ran = () => {
                 // One of Eidnara's own commands takes the typed words as they stand, so what a line in them printed is lost.
                 if (Object.hasOwn(getEidnaraBuiltinCommands(), input.command)) return false;
                 const template = hostConfig?.command?.[input.command]?.template;
-                return SHELL_LINE.test(`${template} ${input.arguments}`);
-            });
+                return SHELL_LINE.test(filledCommand(template ?? "", input.arguments));
+            };
+            tellKept(input.sessionID, SHELL_LINE_KEPT, ran);
             await eidnara?.["command.execute.before"]?.(input, output);
+            markShellLineRan(output, ran);
         },
         "chat.message": async (input, output) => {
             notifyHomeDirectory();

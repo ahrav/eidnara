@@ -6,8 +6,8 @@ const UNREAD_SUMMARY = /^## [^\n]*\n&lt;REDACTED:\w+&gt;(?:\n\[corrections: [\s\
 
 /** What stands ahead of the first summary: a line on all of them, and one that names those left out. That can be all. */
 const AHEAD =
-    /^(?:(?!## )[^\n]+\n)?(?:Messages \d[^\n]* have no summary here\.\n\n)?(?=## \d+-\d+ ·)/;
-const ALL_LEFT_OUT = /^(?:[^\n]+\n)?Messages \d[^\n]* have no summary here\.$/;
+    /^(?:(?!## )[^\n]+\n)?(?:Messages \d+-\d[^\n]* have no summary here\.\n\n)?(?=## \d+-\d+ ·)/;
+const ALL_LEFT_OUT = /^(?:[^\n]+\n)?Messages \d+-\d[^\n]* have no summary here\.$/;
 
 /** Whether `summaries`, the inside of a block, holds nothing but summaries whose scan gave up. */
 const areUnread = (summaries: string): boolean =>

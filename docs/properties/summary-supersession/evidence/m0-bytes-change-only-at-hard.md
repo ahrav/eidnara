@@ -31,7 +31,7 @@ publishes s1 (`db.port = 6543`), arms a SOFT refresh, and runs two passes;
 each pass is SOFT and returns m0 bytes equal to the recorded m0. A second
 fold publishes s2 (`db.port = 7000`); the next SOFT pass still returns the
 recorded m0. A config change then forces a HARD, and that HARD's m0 holds
-`the db [corrected @3: db.port = 7000]` and no longer holds `listens on 5432`.
+`the db listens on [corrected @3: db.port = 7000]` and no longer holds `listens on 5432`.
 The test writes rows through `MemoryStore::replace_history_segments`, not
 the History Summarizer publish path.
 
@@ -45,7 +45,7 @@ with claims; that is a queued gap.
 
 `crates/daemon/src/m0_compose.rs::correction_compose_tests::a_hard_under_budget_pressure_renders_one_correction_set_and_replays`
 stores two rows padded with 400 filler words. At budget 60,000 s1 renders at
-tier 1 with `we [corrected @2: k.v = b] word`. At budget 500 s1 is demoted to
+tier 1 with `we set k to [corrected @2: k.v = b] word`. At budget 500 s1 is demoted to
 its dense tier, which lacks the anchor, so the correction becomes the footer
 `[corrections: k.v = b @2]`. A second compose at budget 500 returns the same
 bytes.
@@ -74,6 +74,18 @@ unit and serves an m0 composed for its answer.
 `crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`
 runs three such passes: the stored unit stays, and the answers are byte-equal
 while the store and the documents stay the same.
+
+So does a folding pass, a deferral or a SOFT, where the frozen m0 may be another
+project's
+(`crates/daemon/src/transform.rs#m0_may_be_of_another_root`).
+`crates/daemon/src/transform/deferred_notes.rs#the_route_that_an_m0_is_of_is_served_its_bytes_with_one_root_recorded_and_with_two`
+holds that the composed m0 of the route that folded last has the stored bytes
+until a document of it is edited, where the answer keeps the stored m1. Where it
+keeps none, or the notes of m1 alone, the composed m0 holds the later summaries that
+m1 had rendered as well. The composed m0 is never stored. A commit for another
+principal than the frozen m0 was composed for takes the memory block out of the
+frozen unit (`crates/daemon/src/transform.rs#disown_foreign_memory`), with one root
+recorded as with two.
 
 ## What a test must construct
 

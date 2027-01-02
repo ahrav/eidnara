@@ -1771,7 +1771,7 @@ repository.
   than 32 KiB. So one long quoted value in one document took the history, the profile and every approved statement from
   the agent, for as long as the file held it. A message over 512 KiB is refused, and the pass fails. What is served
   without the documents is, byte for byte, what the same session has where `project_docs.files` names no file, behind
-  one more line.
+  one more line; at the store's bound the line on whose words the history holds can stand in the one alone.
 - Rejected: to lay the failure to the section in which it stood. The scan can say where a match begins that it could not
   finish and not where it ends, so a match can run from a document into the history, and a scan of each section by
   itself misses that.
@@ -2438,6 +2438,11 @@ serve versions 1 and 2 already.
 - What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
   the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
   binds, names a workspace or seeds.
+- The result's form: a client may hand its model one form of a result alone, the text blocks or `structuredContent`, so
+  each holds the answer whole with the sentence on the next step and the labels' lines. They stand as one member more,
+  `next_steps`, in `structuredContent` and in the first block's JSON alike, and as blocks of their own. To leave
+  `structuredContent` out was shorter; it stays, since a released page promises it as the same JSON as the first block,
+  and a client that reads it alone would lose the answer.
 - Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
   harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
   user can read the workspace, the principal, the session and the directory from the process list, unless the host hides
@@ -3102,7 +3107,8 @@ serve versions 1 and 2 already.
 
 ### D137. The product's releases that bind version 2 of the portable contract name none of its cases, since they are no contract releases
 
-- State: in force from the day it lands.
+- State: in force for what a contract release is and names. Since 2027-01-02 D147 supersedes it where it calls version 2 a
+  draft whose text can change between two product releases.
 - Choice: a contract release is a tag that publishes a version of the portable contract with its manifest, of which
   `contract-release-1` is the only one. A product release, a tag `eidnara-<date>`, is none. It may bind version 2, which
   is a draft by name until a contract release publishes it, and its manifest names the pinned build of release 1 and that
@@ -3490,3 +3496,24 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+
+### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
+
+- State: in force (#1324). Written on 2027-01-02.
+- Choice: each change still adds its row to `change_event`, with a NULL `payload`. An event with an `audit` keeps the
+  bytes of its outbox row, an admission only where its cited and supporting approval differ, or where it cited an
+  observation and was neither admitted nor promoted. Rows that stand keep what they hold.
+- Reason: no reader of the product asks for an ordinary event's copy, and each start and each backup reads it.
+- Loss, once the outbox is pruned: an operator finds an ordinary event's kind and object with `sqlite3`, and no longer the
+  object's row at that time. No row says which trigger an admission of another kind named, where its subject's rows do
+  not, nor which of two decisions that one commit folded into a third went with which event. No page promises either.
+  To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
+- Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.
+
+### D147. Version 2 of the portable contract is what the product's release `eidnara-2026.12.29` stated of it
+
+- State: in force (#2842). It supersedes D137 where that calls version 2 a draft.
+- Choice: a change that an integration built on that release's version 2 would notice takes a new version, also ahead of the
+  contract release that publishes version 2. An addition that the release's words leave room for stays in version 2.
+- Reason: the release's page called itself normative, and a host built on it binds version 2 and is told of no change.
+- Evidence: the release's own case files of version 2, which its tag holds, run on a later build.

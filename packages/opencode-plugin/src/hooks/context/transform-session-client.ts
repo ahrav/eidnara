@@ -1181,10 +1181,10 @@ const REFUSED_CAUSES = {
     large: "it holds more than Eidnara takes in at once, as where many pictures stand in it",
     changed: "another extension of Pi changes what this session sends",
 } as const;
-type RefusalCause = keyof typeof REFUSED_CAUSES | "failed";
+type RefusalCause = keyof typeof REFUSED_CAUSES | "failed" | "unwritten";
 
 /** How many requests in a row are refused for a cause before the user is told of it. */
-const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as const;
+const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3, unwritten: 3 } as const;
 
 /**
  * How a message with half of a character leaves the session. OpenCode's `/undo` takes files back too, so the notice
@@ -1212,6 +1212,12 @@ export function refusedNotice(
 ): string | undefined {
     if (outcome.kind !== "declined" || !outcome.refusedFor) return undefined;
     const { refusedFor, servedLastApplied } = outcome;
+    if (refusedFor === "unwritten") {
+        const sent = outcome.hasMemoryBlock
+            ? "with the memory that the session had, also what you marked or erased since"
+            : "without the project's memory";
+        return `Eidnara could not write its store, so the last three requests of this session went out ${sent}. The disk of its data root may be full or read-only. Eidnara's log has the reason.`;
+    }
     if (refusedFor === "failed") {
         const sent = servedLastApplied
             ? "with the summary and the memory that it had, also what you marked or erased since, and nothing new"
@@ -1224,6 +1230,14 @@ export function refusedNotice(
     const remedy = refusedFor === "half" ? HALF_REMEDIES[harness] : REFUSED_REMEDIES[refusedFor];
     return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
 }
+
+/**
+ * SQLite's own sentence where the daemon's store could not be written: behind the words of the storage crate, for the failure
+ * or for that of the cleanup behind it. Those words stand ahead of other failures as well, and another message can quote a
+ * sentence, as in an id or in the name of a table.
+ */
+const STORE_UNWRITTEN =
+    /^(?:\w+: )*storage backend: (?:.*; storage backend: )?(?:database or disk is full|disk I\/O error|attempt to write a readonly database)(?:;|$)/s;
 
 /** An answer of the daemon to this one call, which says nothing of a daemon that is not up. */
 const isRefusal = (error: unknown): boolean =>
@@ -1243,8 +1257,12 @@ function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined
         case "bad_request":
             return "form";
         // The store or the daemon can fail for another cause as well, and pass by.
-        case "invalid_params":
         case "transform_failed":
+            return STORE_UNWRITTEN.test(error.message) ? "unwritten" : "failed";
+        // The read of the project that the pass goes by, ahead of its work.
+        case "authority_project_resolution_failed":
+            return STORE_UNWRITTEN.test(error.message) ? "unwritten" : undefined;
+        case "invalid_params":
         case "internal_error":
             return "failed";
         default:
@@ -3531,7 +3549,11 @@ export function createTransformSessionClient(
             const isCounted = isOfSession && !isAway && !noAnswer;
             const cause = isCounted ? refusalCause(ended && !isCut ? refusal : caught) : undefined;
             if (cause) {
-                const half = sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
+                // The store's own words name the cause, whatever has become of the messages since they were sent.
+                const half =
+                    cause === "unwritten"
+                        ? undefined
+                        : sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
                 const last = state.refused;
                 const row = refusedOnceMore(last, half ? "half" : cause, host);
                 state.refused = row;

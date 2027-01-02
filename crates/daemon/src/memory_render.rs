@@ -616,6 +616,13 @@ pub(crate) fn with_note(text: String, open: &str) -> String {
     }
 }
 
+/// The text of `m0` around its [`HISTORY_NOTE`], where that stands at its own place. A message ahead can quote both.
+pub(crate) fn around_note(m0: &str) -> Option<(&str, &str)> {
+    let (ahead, inside) = m0.rsplit_once(SESSION_HISTORY_OPEN)?;
+    let rest = inside.strip_prefix(HISTORY_NOTE)?;
+    (!rest.contains(M0_EMPTY_BODY)).then_some((ahead, rest))
+}
+
 /// `text` of the message `mid`, with white space for [`HISTORY_NOTE`] where a history that Pi keeps opens with it: that is no content.
 pub(crate) fn without_note(mid: &str, text: &str) -> String {
     let opens = [SESSION_HISTORY_OPEN, "<new-history_segments>\n"].iter();
@@ -1033,6 +1040,18 @@ mod tests {
             with_note(format!("<session-history>\n{dated}"), SESSION_HISTORY_OPEN),
             format!("<session-history>\n{HISTORY_LINE}\n{dated}")
         );
+        // What stands ahead of the history can quote its opening with the line.
+        for (history, rest) in [
+            (
+                format!("<session-history>\n{HISTORY_LINE}\n{dated}"),
+                Some(dated),
+            ),
+            (format!("<session-history>\n{dated}"), None),
+        ] {
+            let m0 = format!("{quoting}\n\n{history}");
+            let ahead = format!("{quoting}\n\n");
+            assert_eq!(around_note(&m0), rest.map(|rest| (&*ahead, rest)));
+        }
         // The line gives way where the store has room for the rest alone.
         // So it does where a secret ahead of it would pair with its one mark, or would no longer end within what a scan follows.
         let long = "x".repeat(memory_store::MAX_DURABLE_TEXT_BYTES - 200);

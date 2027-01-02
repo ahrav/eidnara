@@ -382,6 +382,20 @@ pub fn ended(mut command: Command) -> (i32, String, String) {
     (status, text(output.stdout), text(output.stderr))
 }
 
+/// The contract's answer in `result`, a result of the tool mode: the JSON of its first text block less the one member that
+/// the mode puts beside it, `next_steps`, without which this panics.
+pub fn answer_in(result: &Value) -> Value {
+    let text = result["content"][0]["text"].as_str();
+    let text = text.expect("a first text block");
+    let mut answer: Value = serde_json::from_str(text).expect("the first block is JSON");
+    let steps = answer
+        .as_object_mut()
+        .expect("an answer")
+        .remove("next_steps");
+    assert!(steps.is_some_and(|it| it.is_array()), "no next steps");
+    answer
+}
+
 /// A temporary directory that is closed to other users from its creation on, as discovery asks.
 pub fn private_dir() -> tempfile::TempDir {
     let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);

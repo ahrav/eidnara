@@ -19,6 +19,7 @@ use tokenizer::estimate_tokens;
 
 use crate::boundary::BoundaryResolution;
 use crate::canonical_memory::CanonicalMemoryRead;
+use crate::harness_sources::line_of_a_command_that_ran;
 use crate::history_summarizer::{
     ChunkSnapshotItem, HistorySummarizerFireRequest, HistorySummarizerProducerDriver,
     compute_chunk_fingerprint, retry_key,
@@ -1455,7 +1456,7 @@ type Typed<'a> = (Cow<'a, str>, std::ops::Range<usize>);
 fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option<Typed<'a>>)> {
     let holds = |is_one: fn(&FlatBlock) -> bool| message.blocks.iter().any(|block| is_one(block));
     let has_a_prompt = marks && holds(is_attached) && holds(is_a_prompt);
-    message
+    let mut parts: Vec<_> = message
         .blocks
         .iter()
         .filter_map(|block| match block.wire.kind() {
@@ -1498,12 +1499,19 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
             BlockKind::Media(media) => Some((media_placeholder(media), None)),
             _ => None,
         })
-        .collect()
+        .collect();
+    // The line of a command whose text ran a shell line is the user's own, and typed: it stands once, ahead of the message's texts.
+    let mut lines = (message.blocks.iter()).filter_map(|it| line_of_a_command_that_ran(&it.wire));
+    if let Some(line) = lines.find(|line| message.role == "user" && !line.is_empty()) {
+        let typed = Some((Cow::Borrowed(line), 0..line.len()));
+        parts.insert(0, (normalize_text(&clean_user_text(line)), typed));
+    }
+    parts
 }
 
 /// Where the text of `block`, of a message under the user's role, holds what nobody typed: by the record of its origin, never by its words, but for a file given in Pi, which keeps no record of one.
 /// It is not asked of a withheld block, whose shown text is another. What a run was started with, the body of a command and a comment are
-/// what a person asked for, and have no such range. A prompt that a person types in the form of an attachment has the plugin's record of
+/// what a person asked for, and have no such range, but for a command whose text ran a shell line, which is not typed whole. A prompt that a person types in the form of an attachment has the plugin's record of
 /// one too, so that record counts where `has_a_prompt` says that the message holds another. What was read of the files that the user
 /// gave with a message of Pi stands at the place that the codec marks, ahead of what was typed.
 fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Range<usize>> {
@@ -1511,7 +1519,8 @@ fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Ra
     if let Some(output) = block.wire.shell_output.as_deref().or(given) {
         return block.text().get(output.clone()).map(|_| output.clone());
     }
-    (is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())
+    let ran = line_of_a_command_that_ran(&block.wire).is_some();
+    (ran || is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())
 }
 
 /// The place of what was read of files that the user gave with a message of Pi. A part of OpenCode goes by its own record.

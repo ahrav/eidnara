@@ -4258,6 +4258,66 @@ fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_re
     assert_eq!(calls, "call\n".repeat(asked), "one call for each step");
 }
 
+/// The example `tool_caller` passes on what the contract's decoder takes for an answer, and ends at anything else in the
+/// first text block: an answer without its request id, which the program would otherwise put in by itself, one that
+/// repeats a member, and a text that is none. A shell stands in the server's place and gives the block under the right
+/// id of the call. The controls are an answer with a result, an empty one and a refusal that names no request id,
+/// each as it is and with the mode's own `next_steps`, which the program takes out.
+#[test]
+fn the_tool_caller_ends_at_a_first_block_that_is_no_answer() {
+    let program = example_of(&["--workspace", "--all-features"], "tool_caller");
+    let directory = private_dir();
+    let server = directory.path().join("server.sh");
+    let stands_in = r#"echo '{"event":"answered","outcome":"bound","version":1,"capabilities":{}}' >&2
+read -r initialize
+echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25"}}'
+read -r initialized && read -r called && cat "$0.reply"
+while read -r line; do :; done
+"#;
+    std::fs::write(&server, stands_in).expect("the server's script");
+    let answers = |block: &str| {
+        let reply = serde_json::json!({"jsonrpc": "2.0", "id": 2, "result": {"content": [{"type": "text", "text": block}]}});
+        let path = directory.path().join("server.sh.reply");
+        std::fs::write(path, format!("{reply}\n")).expect("the reply");
+        let mut caller = Command::new(&program);
+        caller.arg("sh").arg(&server);
+        let mut caller = GatewayProcess::spawn(caller);
+        let bind = gateway_process::bind("b-1", "ws-alpha");
+        let handle = gateway_process::handle_of(&caller.exchange(&bind), "b-1");
+        let find = gateway_process::find("f-1", &handle, "lantern");
+        caller.send(find.to_string().as_bytes());
+        let (status, printed, _) = caller.finish();
+        (status, printed)
+    };
+    let sources = r#""sources":[{"source":"memory","outcome":"complete","freshness":"current"}]"#;
+    let result = r#"{"source":"memory","key":"k","revision":1,"content":{"category":"FACT","summary":"a","rationale":""}}"#;
+    for answer in [
+        format!(r#"{{"request_id":"call-1","results":[{result}],{sources}}}"#),
+        format!(r#"{{"request_id":"call-1","results":[],{sources}}}"#),
+        r#"{"refusal":"malformed_request"}"#.to_owned(),
+    ] {
+        let mut expected: Value = serde_json::from_str(&answer).expect("JSON");
+        expected["request_id"] = "f-1".into();
+        let open = answer.strip_suffix('}').expect("an object");
+        let told = format!(r#"{open},"next_steps":["Read it."]}}"#);
+        for block in [&answer, &told] {
+            let (status, printed) = answers(block);
+            let [printed] = printed.as_slice() else {
+                panic!("{block}: {printed:?}")
+            };
+            let printed: Value = serde_json::from_str(printed).expect("an answer line");
+            assert_eq!((status, &printed), (0, &expected), "{block}");
+        }
+    }
+    for block in [
+        format!(r#"{{"results":[],{sources}}}"#),
+        format!(r#"{{"request_id":"call-1","results":[],{sources},"results":[]}}"#),
+        "no answer".to_owned(),
+    ] {
+        assert_eq!(answers(&block), (1, Vec::new()), "{block}");
+    }
+}
+
 /// What a running daemon writes under its data root at times of its own: its store, the store's scratch directory and
 /// its log. Its claim runner publishes a seeded memory there some seconds behind the write.
 const THE_DAEMONS_OWN: [&str; 3] = [
@@ -4342,11 +4402,11 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
     let get =
         serde_json::json!({"source": "memory", "key": stored.key, "revision": stored.revision});
     let mut answer = |id: u64, name: &str, arguments: Value| {
-        let mut reply = server.exchange(
+        let reply = server.exchange(
             &serde_json::json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
             "params": {"name": name, "arguments": arguments}}),
         );
-        reply["result"]["structuredContent"].take()
+        gateway_process::answer_in(&reply["result"])
     };
     let (found, content) = (
         answer(1, "memory_find", find),

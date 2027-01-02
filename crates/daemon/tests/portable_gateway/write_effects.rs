@@ -577,7 +577,8 @@ async fn an_archive_denies_each_write_until_its_restore() {
 }
 
 /// The refusals and the look-up of an earlier write rest on no Read of the binding's: one whose Bind did not list `read`
-/// answers `missing` and `changed` as a Read would, and its Read is `denied`.
+/// answers `missing` and `changed` as a Read would, and its Read is `denied`. So a host that may not read cannot tell by
+/// a Read whether a `correct` went in; the same `correct` sent again under its `write_id` is answered `written`.
 #[tokio::test]
 async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
     let daemon = Daemon::start().await;
