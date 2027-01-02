@@ -4652,10 +4652,12 @@ document does not define: its request keys and the `state` member of every answe
 `crates/daemon/src/kernel_routes/mod.rs` and `kernel_routes/state.rs`; Sections 7.16 and 7.17 define
 `erase.state` separately, and Section 7.20 `archive.state`.
 
-Beside the envelope's keys the body has one member, `ids`, an array of 1 to 64
-strings, each an object id. A body without `ids`, with an `ids` that is not an
-array of strings, with no id or more than 64, or with any other member is
-refused with `invalid_params`. The route's state is answered before the body is
+Beside the envelope's keys the body has the member `ids`, an array of 1 to 64
+strings, each an object id, and may have the member `head_hidden`, a boolean
+that asks for the entry member of that name, below; absent, it is `false`. A
+body without `ids`, with an `ids` that is not an array of strings, with no id
+or more than 64, with a `head_hidden` that is not a boolean, or with any other
+member is refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
 `invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
 route whose memory is off, one opened under a configuration for which the
@@ -4698,25 +4700,20 @@ request order, so a repeated id is answered at each of its positions. For the
 `ids` `["chain-l-1025","chain-l-1025","never-written","decision-object-1"]`:
 
 ```json
-{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_hidden":true,"head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
+{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
 ```
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
 `head_id` is the object that the supersession links from the named id lead to
 and that has no link of its own, `head_revision` its `source_revision`, and
 `head_live` whether no commit has invalidated it: a retired head resolves with
-`head_live: false`. A hidden head resolves as a served one does. A resolved
-entry carries `"head_hidden": true` where the head is live, the redactor does
-not flag its id, and the read of the explicit-search surface by that id, with
-which `caution` begins too, finds no row of the head or a row that the surface
-hides, at the state of the walks. Every other resolved entry leaves the member
-out, and its absence does not say that a surface serves the head: that is
-`kernel.read`'s to answer, as for a hidden head whose id the redactor flags.
+`head_live: false`. Whether a read surface serves the head is `kernel.read`'s
+to answer: an entry resolves for a hidden head as for a served one, and
 `caution`, below, names a head's caution as stated there. `first_id` is where
 the walk back from the named id ends: it steps
 back while the commit that created the current object superseded exactly one
@@ -4732,17 +4729,31 @@ or the entry's state, never the `first_id` of an entry that resolves.
 read, in the order the next sentences give. A head that is not live carries no
 `caution` member. The route reads the explicit-search surface by the head's id,
 and that read names no id the redactor flags as a secret: a live head whose id
-the redactor flags carries `disputed`, whatever `kernel.read` serves for it.
-For any other live head, no row, a hidden row and a row served with no label
-all give no `caution`. A head it
+the redactor flags carries `disputed`, whatever `kernel.read` serves for it,
+and any other live head that read gives no row for carries no member. A head
+the surface serves with no label and a head it hides carry no member, so its
+absence does not tell a hidden head from one served with no label. A head it
 serves with a label carries `disputed` where the loader refuses the head's own
 latest admission under another policy revision or a class word this build does
 not know, whatever disposition that admission stores; else `disputed` where
 that admission holds the head disputed, `outdated` where it holds it stale,
-and `inferred` otherwise. `caution` and `head_hidden` are
-members of the resolved entry and their bytes count toward the reply's byte cap
-below, so at the cutoff an entry with one of them can answer `unresolved` where
-the same entry without it fits.
+and `inferred` otherwise. `caution` is a
+member of the resolved entry and its bytes count toward the reply's byte cap
+below, so at the cutoff an entry with a caution can answer `unresolved` where
+the same entry without one fits.
+
+What the two paragraphs above say that an entry does not tell of a hidden head
+holds for a request that does not ask for it. A request whose `head_hidden` is
+`true` asks each resolved entry for one member more. Such an entry carries
+`"head_hidden": true` where the head is live, the redactor does not flag its
+id, and the read of the explicit-search surface by that id, with which
+`caution` begins, finds no row of the head or a row that the surface hides.
+Every other resolved entry of such a request leaves the member out, and its
+absence does not say that a surface serves the head: that is `kernel.read`'s
+to answer, as for a hidden head whose id the redactor flags. The member's
+bytes count toward the reply's byte cap as those of `caution` do. A request
+without the member, or with `false`, asks for none: no entry of its reply
+carries `head_hidden`, and none is charged a byte for it.
 
 A walk (to the head, back from the named id, or back from a head that is not
 the named id) takes at most 65,536 hops; an id whose walk needs more answers

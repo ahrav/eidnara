@@ -1077,7 +1077,7 @@ export class KernelClient {
         });
     }
 
-    /** The newest version of each of `objectIds`, 1 to 64, that has a live one; an id that no correction replaced is its own. This reading tells one that a surface hides as it tells a served one, since it leaves the daemon's `head_hidden` aside, so a caller names a head only where its own read serves it. */
+    /** The newest version of each of `objectIds`, 1 to 64, that has a live one; an id that no correction replaced is its own. The daemon tells one that a surface hides as it tells a served one, so a caller names a head only where its own read serves it. */
     async chainHeads(
         args: CallOptions & { objectIds: readonly string[] },
     ): Promise<KernelResult<{ heads: ReadonlyMap<string, string> }>> {

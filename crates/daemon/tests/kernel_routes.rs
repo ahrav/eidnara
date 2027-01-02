@@ -8761,14 +8761,6 @@ fn candidate(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) 
     entry
 }
 
-/// The entry of a live head that the explicit-search surface serves no row of, as one that was written to the store
-/// with no admission.
-fn hidden(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -> Value {
-    let mut entry = resolved(first_id, head_id, head_first_id, revision, true);
-    entry["head_hidden"] = json!(true);
-    entry
-}
-
 impl Daemon {
     async fn chain(&self, ids: &[&str]) -> Value {
         let response = self
@@ -8796,6 +8788,17 @@ impl Daemon {
             .dispatch_value_for_test(self.route, request)
             .await
         else {
+            panic!("kernel.chain did not respond");
+        };
+        response_bytes(&output)
+    }
+
+    /// [`Self::chain_bytes`] of a request that carries the member `head_hidden` as `says`.
+    async fn chain_saying_hidden(&self, ids: &[&str], says: Value) -> Vec<u8> {
+        let mut request = chain_request(&self.project, SESSION, ids);
+        request["head_hidden"] = says;
+        let outcome = self.handler.dispatch_value_for_test(self.route, request);
+        let PreparedOutcome::Response(output) = outcome.await else {
             panic!("kernel.chain did not respond");
         };
         response_bytes(&output)
@@ -9208,7 +9211,7 @@ async fn a_row_under_a_project_set_that_holds_the_caller_resolves_and_is_retired
     let id = "store-decision-object-2";
     assert_eq!(
         daemon.chain(&[id]).await["chains"],
-        json!([hidden(id, id, id, 1)])
+        json!([resolved(id, id, id, 1, true)])
     );
     let retired = daemon
         .commit(
@@ -9313,7 +9316,7 @@ async fn a_walk_onto_another_projects_object_answers_absent() {
     let before = daemon.chain(&["chain-x-0"]).await;
     assert_eq!(
         before["chains"],
-        json!([hidden("chain-x-0", "chain-x-0", "chain-x-0", 1)])
+        json!([resolved("chain-x-0", "chain-x-0", "chain-x-0", 1, true)])
     );
     // The correction's successor names the second project's scope.
     extend_chain(&store, "x", &scope_a, 1..=1);
@@ -9362,7 +9365,7 @@ async fn a_lookup_goes_on_where_a_stored_set_that_is_no_json_fails_its_listing()
         [],
     );
     assert_eq!(damaged, Ok(1));
-    let own = hidden("chain-own-0", "chain-own-0", "chain-own-0", 1);
+    let own = resolved("chain-own-0", "chain-own-0", "chain-own-0", 1, true);
     let reply = daemon
         .chain(&["chain-other-0", "never", "chain-own-0"])
         .await;
@@ -9471,7 +9474,7 @@ async fn a_chain_of_1025_links_resolves_from_its_head_its_first_id_and_below_it(
     let (route_b, project_b) = daemon.bind_project("project-b").await;
     extend_chain(&store, "a", &scope_a, 0..=1025);
     let ids = ["chain-a-1025", "chain-a-0", "chain-a-1024"];
-    let entry = hidden("chain-a-0", "chain-a-1025", "chain-a-0", 1026);
+    let entry = resolved("chain-a-0", "chain-a-1025", "chain-a-0", 1026, true);
     assert_eq!(
         daemon.chain(&ids).await["chains"],
         json!([entry, entry, entry])
@@ -9521,7 +9524,7 @@ async fn a_walk_of_65536_hops_resolves_and_one_hop_more_answers_unresolved() {
     let head = "chain-h-65537";
     assert_eq!(
         daemon.chain(&["chain-h-1"]).await["chains"],
-        json!([hidden("chain-h-1", head, head, 65_538)])
+        json!([resolved("chain-h-1", head, head, 65_538, true)])
     );
     let single = candidate(
         "decision-object-1",
@@ -9585,7 +9588,7 @@ async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
         })
         .unwrap();
     extend_chain(&store, "l", &scope_a, 1..=1025);
-    let entry = hidden("chain-l-0", "chain-l-1025", "chain-l-0", 1026);
+    let entry = resolved("chain-l-0", "chain-l-1025", "chain-l-0", 1026, true);
     let head = "chain-l-1025";
     let past = daemon
         .chain(&[head, head, "never-written", "decision-object-1"])
@@ -9644,7 +9647,7 @@ async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
             Ok(String::new())
         })
         .unwrap();
-    let entry = hidden("chain-f-5000", "chain-f-5000", "chain-f-5000", 5001);
+    let entry = resolved("chain-f-5000", "chain-f-5000", "chain-f-5000", 5001, true);
     let full = daemon.chain(&["chain-f-5000"; 64]).await;
     assert_eq!(full["chains"], json!(vec![entry.clone(); 64]));
     let mut ids = vec!["chain-f-5000"; 63];
@@ -9656,8 +9659,8 @@ async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// A hidden head's resolved entry of a chain whose first id is 43,651 bytes long and whose head 43,650
-/// encodes to 120 + 2 × 43,651 + 43,650 = 131,072 bytes, so 64 of them take exactly the
+/// A resolved entry of a chain whose first id and head are 43,657 bytes long
+/// encodes to 101 + 3 × 43,657 = 131,072 bytes, so 64 of them take exactly the
 /// reply's 8 MiB cap and resolve. An entry whose head is one byte longer
 /// encodes to 131,073 bytes and has no ceiling of its own: asked first, ahead
 /// of 63 of the others, it resolves, and the 64th entry, which would bring
@@ -9674,7 +9677,7 @@ async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
         .await;
     let scope_a = daemon.project_scope_id().await;
     let wide = |label: &str, head_bytes: usize| {
-        let first = format!("{label}{}", "a".repeat(43_651 - label.len()));
+        let first = format!("{label}{}", "a".repeat(43_657 - label.len()));
         let head = format!("{label}{}", "h".repeat(head_bytes - label.len()));
         let middle = format!("chain-{label}-1");
         let mut specs = [0, 1, 2].map(|index| chain_spec(label, index, &scope_a));
@@ -9693,14 +9696,14 @@ async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
             })
             .unwrap();
         }
-        (hidden(&first, &head, &first, 3), middle)
+        (resolved(&first, &head, &first, 3, true), middle)
     };
 
-    let (entry, middle) = wide("w", 43_650);
+    let (entry, middle) = wide("w", 43_657);
     let chains = daemon.chain(&[middle.as_str(); 64]).await;
     assert_eq!(chains["chains"], json!(vec![entry.clone(); 64]));
 
-    let (longer_entry, longer) = wide("v", 43_651);
+    let (longer_entry, longer) = wide("v", 43_658);
     let mut ids = vec![longer.as_str()];
     ids.extend([middle.as_str(); 63]);
     let chains = daemon.chain(&ids).await;
@@ -9740,11 +9743,12 @@ async fn a_corrected_observation_resolves_to_its_successor() {
             Ok(String::new())
         })
         .unwrap();
-    let entry = hidden(
+    let entry = resolved(
         "observation-object-1",
         "observation-object-2",
         "observation-object-1",
         2,
+        true,
     );
     assert_eq!(
         daemon
@@ -9800,8 +9804,8 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
         place_decision_under(&store, member, "scope-member");
     }
     let ids = ["never-written", "chain-e-1", "chain-g-5"];
-    let entry = hidden("chain-e-0", "chain-e-1", "chain-e-0", 2);
-    let merged = hidden("chain-g-5", "chain-g-5", "chain-g-5", 6);
+    let entry = resolved("chain-e-0", "chain-e-1", "chain-e-0", 2, true);
+    let merged = resolved("chain-g-5", "chain-g-5", "chain-g-5", 6, true);
     assert_eq!(
         daemon.chain(&ids).await["chains"],
         json!([absent(), entry, merged])
@@ -9864,8 +9868,8 @@ async fn a_lookup_of_sixty_four_ids_appends_nothing_to_the_commit_log() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// A request with no ids, with 65, without the field or with an unknown field
-/// is refused as invalid parameters.
+/// A request with no ids, with 65, without the field, with an unknown field or
+/// with a `head_hidden` that is no boolean is refused as invalid parameters.
 #[tokio::test]
 async fn a_chain_request_outside_its_shape_is_refused() {
     let daemon = Daemon::start().await;
@@ -9876,11 +9880,14 @@ async fn a_chain_request_outside_its_shape_is_refused() {
     missing.as_object_mut().unwrap().remove("ids");
     let mut unknown = chain_request(&daemon.project, SESSION, &["never-written"]);
     unknown["idz"] = json!([]);
+    let mut no_boolean = chain_request(&daemon.project, SESSION, &["never-written"]);
+    no_boolean["head_hidden"] = json!("true");
     for request in [
         chain_request(&daemon.project, SESSION, &[]),
         chain_request(&daemon.project, SESSION, &too_many),
         missing,
         unknown,
+        no_boolean,
     ] {
         let outcome = daemon
             .handler
@@ -10446,6 +10453,10 @@ async fn a_labeled_head_whose_own_admission_the_loader_refuses_is_disputed() {
             ),
         ])
     );
+    // The surface serves both, so a request that asks for `head_hidden` is told it of neither.
+    let ids = ["decision-object-1", "decision-object-2"];
+    let told = daemon.chain_saying_hidden(&ids, json!(true)).await;
+    assert_eq!(serde_json::from_slice::<Value>(&told).unwrap(), chains);
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -10454,6 +10465,8 @@ async fn a_labeled_head_whose_own_admission_the_loader_refuses_is_disputed() {
 /// admission of every served head, or of every head, would answer `disputed` for one of them. Nor do the entries
 /// change once those own rows hold text that is not UTF-8, a store error for the loader: a route that read the own
 /// admission ahead of the surface's verdict and handed on every error but the policy's would fail the lookup.
+/// A request that asks for `head_hidden` is told it of the hidden head alone, in each of these states, and a request
+/// that leaves the member out or sends `false` is answered in the bytes of a daemon that knows no such member.
 #[tokio::test]
 async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
     let daemon = Daemon::start().await;
@@ -10498,11 +10511,12 @@ async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
     unlabeled(&daemon.read("explicit_search", None).await);
     let ids = ["decision-object-1", "store-decision-object-1"];
     let entries = json!([
-        hidden(
+        resolved(
             "decision-object-1",
             "decision-object-1",
             "decision-object-1",
             1,
+            true,
         ),
         resolved(
             "store-decision-object-1",
@@ -10513,8 +10527,16 @@ async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
         ),
     ]);
     assert_eq!(daemon.chain(&ids).await["chains"], entries);
-    let bytes = String::from_utf8(daemon.chain_bytes(&ids).await).unwrap();
-    assert_eq!(bytes, HIDDEN_THEN_SERVED);
+    let untold = HIDDEN_THEN_SERVED.replace(r#""head_hidden":true,"#, "");
+    let asked = async || {
+        let told = daemon.chain_saying_hidden(&ids, json!(true)).await;
+        assert_eq!(String::from_utf8(told).unwrap(), HIDDEN_THEN_SERVED);
+        let unasked = daemon.chain_bytes(&ids).await;
+        assert_eq!(String::from_utf8(unasked).unwrap(), untold);
+        let with_false = daemon.chain_saying_hidden(&ids, json!(false)).await;
+        assert_eq!(String::from_utf8(with_false).unwrap(), untold);
+    };
+    asked().await;
     let refused = core_connection(&daemon)
         .execute(
             "UPDATE admission_decisions SET policy_revision=0
@@ -10525,6 +10547,7 @@ async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
     assert!(refused >= 2, "{refused} own admission rows");
     unlabeled(&daemon.read("explicit_search", None).await);
     assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    asked().await;
     let unreadable = core_connection(&daemon)
         .execute(
             "UPDATE admission_decisions SET outcome=CAST(x'ff' AS TEXT)
@@ -10535,11 +10558,13 @@ async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
     assert!(unreadable >= 2, "{unreadable} own admission rows");
     unlabeled(&daemon.read("explicit_search", None).await);
     assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    asked().await;
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// The answer for a head that the surface hides and one that it serves with no label, and for a head whose id the
-/// redactor flags, a labeled one and a retired one, in their bytes: the hidden head alone carries `head_hidden`.
+/// The answer to a request that asks for `head_hidden`, in its bytes: for a head that the surface hides and one that
+/// it serves with no label, and for a head whose id the redactor flags, a labeled one and a retired one. The hidden
+/// head alone carries the member.
 const HIDDEN_THEN_SERVED: &str = r#"{"chains":[{"first_id":"decision-object-1","head_first_id":"decision-object-1","head_hidden":true,"head_id":"decision-object-1","head_live":true,"head_revision":1,"state":"resolved"},{"first_id":"store-decision-object-1","head_first_id":"store-decision-object-1","head_id":"store-decision-object-1","head_live":true,"head_revision":1,"state":"resolved"}],"state":{"kind":"available"}}"#;
 const FLAGGED_LABELED_RETIRED: &str = r#"{"chains":[{"caution":"disputed","first_id":"AKIAQ7RSTUVWXYZ23456","head_first_id":"AKIAQ7RSTUVWXYZ23456","head_id":"AKIAQ7RSTUVWXYZ23456","head_live":true,"head_revision":1,"state":"resolved"},{"caution":"inferred","first_id":"decision-object-1","head_first_id":"decision-object-1","head_id":"decision-object-1","head_live":true,"head_revision":1,"state":"resolved"},{"first_id":"decision-object-2","head_first_id":"decision-object-2","head_id":"decision-object-2","head_live":false,"head_revision":2,"state":"resolved"}],"state":{"kind":"available"}}"#;
 
@@ -10591,7 +10616,7 @@ async fn a_served_head_whose_id_the_redactor_flags_is_disputed() {
             ),
         ])
     );
-    // A head that was rejected and then retired carries no `head_hidden` either.
+    // Asked for `head_hidden`, the lookup says it of neither, nor of a head that was rejected and then retired.
     let gone = "decision-object-2";
     let retire = json!({"op": "retire_decision", "object_id": gone});
     let steps = [
@@ -10605,8 +10630,8 @@ async fn a_served_head_whose_id_the_redactor_flags_is_disputed() {
         assert_state(&committed, "available", None);
     }
     let ids = [flagged, "decision-object-1", gone];
-    let bytes = String::from_utf8(daemon.chain_bytes(&ids).await).unwrap();
-    assert_eq!(bytes, FLAGGED_LABELED_RETIRED);
+    let told = daemon.chain_saying_hidden(&ids, json!(true)).await;
+    assert_eq!(String::from_utf8(told).unwrap(), FLAGGED_LABELED_RETIRED);
     daemon.handler.shutdown().await.unwrap();
 }
 

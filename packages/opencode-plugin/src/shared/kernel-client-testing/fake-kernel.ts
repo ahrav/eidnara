@@ -1124,8 +1124,7 @@ export class FakeKernel {
             while (head?.superseded_by) head = held(head.superseded_by);
             if (!head) return { state: "absent" };
             const head_live = head.invalidated_commit_seq === null;
-            const visibility = FakeKernel.visibilityOn(head, "explicit_search");
-            const labeled = visibility === "labeled";
+            const labeled = FakeKernel.visibilityOn(head, "explicit_search") === "labeled";
             const { disposition } = head;
             const caution =
                 disposition === "stale"
@@ -1137,7 +1136,6 @@ export class FakeKernel {
                 state: "resolved",
                 head_id: head.object_id,
                 head_live,
-                ...(head_live && visibility === "hidden" ? { head_hidden: true } : {}),
                 ...(head_live && labeled ? { caution } : {}),
             };
         });

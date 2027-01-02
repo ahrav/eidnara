@@ -1,7 +1,7 @@
 /**
  * The id of an earlier version of a memory, which a correction replaced, where a person or the agent names a memory by
  * its id. A place asks for the newest version only where its own read serves no row for the id, and names the newest
- * version only where that read serves it: the lookup here tells one that no read shows as it tells a served one.
+ * version only where that read serves it: the daemon tells one that no read shows as it tells a served one.
  */
 
 import { OBJECT_ID } from "../tools/eidnara-search/bounds";

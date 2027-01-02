@@ -6,8 +6,8 @@
 //! so a repeated id is answered at each of its positions. An entry's walks
 //! apply the bound project's scope test alone: a surface's visibility is
 //! `kernel.read`'s, so a caller serves or names a head once `kernel.read`
-//! returns its row. A resolved entry also names its head's caution, and says
-//! where the explicit-search surface serves no row of the head, both read at
+//! returns its row. A resolved entry also names its head's caution and, where
+//! the request asks, whether the surface serves no row of the head, read at
 //! the same state; `head_caution` states the order of its reads.
 //!
 //! A lookup takes what earlier lookups walked from the daemon's memo
@@ -112,6 +112,9 @@ pub const MAX_CHAIN_REPLY_BYTES: usize = crate::dispatch::MAX_WIRE_BODY_BYTES / 
 #[serde(deny_unknown_fields)]
 struct ChainRequest {
     ids: Vec<String>,
+    /// Whether each resolved entry is to say `head_hidden`; absent, none does.
+    #[serde(default)]
+    head_hidden: bool,
 }
 
 /// One requested id's answer. `Absent` is the answer for an id the registry
@@ -165,8 +168,8 @@ pub(crate) enum ChainEntry {
         head_revision: i64,
         /// Whether the head has no invalidating commit.
         head_live: bool,
-        /// Whether the explicit-search surface serves no row of the live head,
-        /// as [`head_standing`] reads it; left out where it does not hold.
+        /// Whether the explicit-search surface serves no row of the live head, as
+        /// [`head_standing`] reads it for a request that asks; left out otherwise.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         head_hidden: bool,
         /// The head's caution, as [`head_caution`] reads it; left out for a
@@ -242,8 +245,8 @@ pub(crate) fn head_caution(
 /// and the head's caution, by the reads and in the order that
 /// [`head_caution`] states. The first holds for a live head whose id the
 /// redactor does not flag and that the read by its id gives no row for or a
-/// row the surface hides: a `kernel.read` of the id at the same state serves
-/// no row of it.
+/// row the surface hides: on a store with no admission dated past its tip, a
+/// `kernel.read` of the id at the tip serves no row of it.
 fn head_standing(
     envelope: &Envelope<'_>,
     head_id: &str,
@@ -266,10 +269,8 @@ fn head_standing(
     } else {
         None
     };
-    Ok((
-        served == SurfaceVisibility::Hidden,
-        caution(served, disposition),
-    ))
+    let is_hidden = served == SurfaceVisibility::Hidden;
+    Ok((is_hidden, caution(served, disposition)))
 }
 
 /// Why a walk ended short of its end, or why a resolved entry did not fit the
@@ -329,6 +330,8 @@ struct Walks<'a, 'tx> {
     /// request's first id that the project's own scope does not hold; within,
     /// `None` where the slot keeps no lists for the request's snapshot.
     listed_scopes: Option<Option<ScopesThatCanMatch<'a>>>,
+    /// Whether the request asks each resolved entry to say `head_hidden`.
+    asked: bool,
 }
 
 impl Walks<'_, '_> {
@@ -639,7 +642,7 @@ impl Walks<'_, '_> {
             head_id: head.id,
             head_revision: head.row.source_revision,
             head_live: head.row.invalidated_commit_seq.is_none(),
-            head_hidden,
+            head_hidden: self.asked && head_hidden,
             caution,
         })
     }
@@ -689,6 +692,7 @@ impl Walks<'_, '_> {
 /// memo is committed state. A memo taken for another history than
 /// `preview`'s is left unread and learns nothing: the lookup walks.
 /// `lists` is the route's slot for the lists of scopes its requests read by.
+/// Unless `asked`, the request's `head_hidden`, no entry says that member.
 pub(crate) fn chain_entries(
     preview: &Preview<'_>,
     filter: &mut ScopeFilter,
@@ -696,6 +700,7 @@ pub(crate) fn chain_entries(
     ids: &[String],
     bounds: Bounds,
     memo: Option<&ProjectMemo<'_>>,
+    asked: bool,
 ) -> Result<Vec<ChainEntry>, KernelError> {
     let mut walks = Walks {
         envelope: preview,
@@ -705,6 +710,7 @@ pub(crate) fn chain_entries(
         memo: memo.filter(|memo| memo.reads(preview)),
         lists,
         listed_scopes: None,
+        asked,
     };
     let mut spent = false;
     ids.iter()
@@ -769,6 +775,7 @@ impl HandlerCore {
                 &project,
                 &lists,
                 &parsed.ids,
+                parsed.head_hidden,
                 kernel.chain_memo(),
                 budget,
             )
@@ -783,11 +790,12 @@ fn lookup(
     project: &super::ProjectBinding,
     lists: &ScopeListSlot,
     ids: &[String],
+    asked: bool,
     memo: &super::chain_memo::ChainMemo,
     budget: &kernel::applicability::EvalBudget,
 ) -> PreparedOutcome {
     let route = (store, project, lists);
-    match chains_then(route, ids, memo, budget, |_, chains| Ok(chains)) {
+    match chains_then(route, (ids, asked), memo, budget, |_, chains| Ok(chains)) {
         Ok((_, chains)) => kernel_response(&KernelOutcome::Available, json!({ "chains": chains })),
         Err(error) => state_only(KernelOutcome::from(error)),
     }
@@ -795,9 +803,10 @@ fn lookup(
 
 /// What `then` makes of the entries of `ids` in the project, and the commit that both were read at: they are read under
 /// `budget` inside one preview, with what `memo` holds of that preview's history.
+/// `asked` is the request's `head_hidden`, as [`chain_entries`] takes it.
 pub(crate) fn chains_then<T>(
     (store, project, lists): (&kernel::KernelStore, &super::ProjectBinding, &ScopeListSlot),
-    ids: &[String],
+    (ids, asked): (&[String], bool),
     memo: &super::chain_memo::ChainMemo,
     budget: &kernel::applicability::EvalBudget,
     then: impl FnOnce(&Preview<'_>, Vec<ChainEntry>) -> Result<T, KernelError>,
@@ -810,7 +819,7 @@ pub(crate) fn chains_then<T>(
     };
     store.preview_within_budget(budget, |preview| {
         let memo = memo.of(project, preview);
-        let chains = chain_entries(preview, &mut filter, lists, ids, bounds, Some(&memo))?;
+        let chains = chain_entries(preview, &mut filter, lists, ids, bounds, Some(&memo), asked)?;
         then(preview, chains)
     })
 }

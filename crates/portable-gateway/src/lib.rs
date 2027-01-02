@@ -33,8 +33,8 @@
 //! with the memories equal to the last of them, and then one for
 //! the results the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
 //! the reads of the results' heads; for Read a
-//! `kernel.chain` of the key and, where it names a live head that it does not report as hidden, the read of that head
-//! by id, and where a head's read returns a complete page with
+//! `kernel.chain` of the key, which alone asks for `head_hidden`, and, where it names a live head that it does not
+//! report as hidden, the read of that head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and, by the same rule, the read of a head that moved, then a last `kernel.chain`:
 //! at most three
 //! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,

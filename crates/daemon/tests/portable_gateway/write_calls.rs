@@ -16,7 +16,7 @@ use portable_gateway::{
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
-use super::label::disposition;
+use super::label::{disposition, read_request};
 use super::own::{note, state};
 use super::write_effects::{
     Pair, WORKSPACE, Writer, commits, correct, named, next, operation_key, order, pair_of, protect,
@@ -115,6 +115,16 @@ impl Seam for Script {
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         self.call(limit, self.wire.chain(route, ids, limit)).await
+    }
+
+    async fn chain_saying_hidden(
+        &self,
+        route: &Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let asked = self.wire.chain_saying_hidden(route, ids, limit);
+        self.call(limit, asked).await
     }
 
     async fn commit(
@@ -942,39 +952,46 @@ async fn a_refused_call_of_a_write_names_another_build_at_the_read_of_its_pair_a
     }
 }
 
-/// The keys that `p-1` may not see, each at its first revision, behind a key never written: a retired record and a
-/// rejected one of the workspace, a record of another workspace and a note that `p-2` alone reads. Beside them a record
-/// of the workspace and a note of `p-1`'s own, which `p-1` reads.
-async fn unseen(daemon: &Daemon) -> ([(&'static str, Pair); 5], [Pair; 2]) {
+/// The keys that `p-1` may not see, each at its first revision, behind a key never written: a retired record of the
+/// workspace, a rejected, a contradicted and a quarantined one, a record of another workspace and a note that `p-2`
+/// alone reads. Beside them a record of the workspace and a note of `p-1`'s own, which `p-1` reads.
+async fn unseen(daemon: &Daemon) -> (Vec<(&'static str, Pair)>, [Pair; 2]) {
     let lays = Writer::bound(daemon, "p-1", "s-lays").await;
     let lay = async |id: &str| pair_of(&lays.write(id, put(id)).await);
-    let (shared, retired, rejected) = (lay("shared").await, lay("gone").await, lay("hid").await);
+    let (shared, retired) = (lay("shared").await, lay("gone").await);
     let gone = lays.write("retire", retire(&retired)).await;
     assert_eq!(gone["outcome"], "written");
-    let root = Path::new(ALPHA_ROOT);
-    let hides = daemon.dispose(root, &rejected.0, "explicit_reject", "rejected");
-    hides.await;
+    let never = ("never-written".to_owned(), 1);
+    let mut unseen = vec![("never written", never), ("retired", retired)];
+    let marks = ["explicit_reject", "contradict", "quarantine"];
+    for (event, word) in marks
+        .into_iter()
+        .zip(["rejected", "contradicted", "quarantined"])
+    {
+        let hid = lay(word).await;
+        let hides = daemon.dispose(Path::new(ALPHA_ROOT), &hid.0, event, word);
+        hides.await;
+        unseen.push((word, hid));
+    }
     let beta = Writer::of(daemon.unhurried(), &writing("ws-beta", "p-1", "s-beta")).await;
-    let theirs = pair_of(&beta.write("theirs", put("theirs")).await);
+    unseen.push((
+        "another workspace's",
+        pair_of(&beta.write("theirs", put("theirs")).await),
+    ));
     let own = async |principal: &str| {
         let name = format!("own of {principal}");
         let note = note(&name, "a note of one's own", principal);
         let written = state(daemon, principal, &note, SeedStanding::Own).await;
         (written.expect("a note").object_id, 1)
     };
-    let unseen = [
-        ("never written", ("never-written".to_owned(), 1)),
-        ("retired", retired),
-        ("rejected", rejected),
-        ("another workspace's", theirs),
-        ("another principal's own", own("p-2").await),
-    ];
+    unseen.push(("another principal's own", own("p-2").await));
     (unseen, [shared, own("p-1").await])
 }
 
 /// A Read, a `correct` and a `retire` of a key that the binding may not see answer as those of a key never written, in
-/// every byte but the request id and behind as many calls of the daemon, one for a Read, and they write nothing. The
-/// two records that the binding reads answer their content beside them. A Read whose one lookup fails is `unavailable`.
+/// every byte that the transport writes and behind as many calls of the daemon, one for a Read, and they append no
+/// commit. The two records that the binding reads answer their content beside them. A Read whose one lookup fails is
+/// `unavailable`.
 #[tokio::test]
 async fn a_key_that_the_binding_may_not_see_is_asked_and_answered_as_one_never_written() {
     let daemon = Daemon::start().await;
@@ -985,19 +1002,28 @@ async fn a_key_that_the_binding_may_not_see_is_asked_and_answered_as_one_never_w
         let mut answers = Vec::new();
         for (kind, pair) in &unseen {
             turns.calls.store(0, Ordering::SeqCst);
-            let id = format!("{ask} {kind}");
-            let answer = match ask {
-                "read" => writer.read(pair).await,
-                "correct" => writer.write(&id, correct(pair, "a tin roof")).await,
-                _ => writer.write(&id, retire(pair)).await,
+            let line = if ask == "read" {
+                let request = read_request(&writer.handle, &pair.0, pair.1);
+                serde_json::to_string(&writer.gateway.read(&request, start()).await)
+            } else {
+                let tin = "a tin roof";
+                let form = if ask == "correct" {
+                    correct(pair, tin)
+                } else {
+                    retire(pair)
+                };
+                let request = write_request(&writer.handle, &format!("{ask} {kind}"), form, 5000);
+                serde_json::to_string(&writer.gateway.write(&request, start()).await)
             };
-            answers.push((answer, turns.calls.load(Ordering::SeqCst)));
+            answers.push((line.unwrap(), turns.calls.load(Ordering::SeqCst)));
         }
-        assert_eq!(answers[0].0, said("missing"), "{ask}");
-        assert_eq!(answers, vec![answers[0].clone(); 5], "{ask}");
+        let request_id = if ask == "read" { "r-1" } else { "w-1" };
+        let missing = json!({"request_id": request_id, "outcome": "missing"});
+        assert_eq!(decoded(answers[0].0.as_bytes()), missing, "{ask}");
+        assert_eq!(answers, vec![answers[0].clone(); unseen.len()], "{ask}");
         assert!(ask != "read" || answers[0].1 == 1, "{answers:?}");
     }
-    // A write that answers `missing` wrote nothing, and spent no receipt.
+    // A write that answers `missing` appended no commit.
     assert_eq!(commits(&daemon), stored);
     for pair in &seen {
         assert_eq!(writer.read(pair).await["outcome"], "content");

@@ -34,7 +34,8 @@ use crate::kernel_routes::project::ScopeFilter;
 const PLENTY: usize = 1 << 20;
 
 /// [`super::chain_entries`] as a route's first request runs it, with no lists
-/// of scopes kept from an earlier one.
+/// of scopes kept from an earlier one, for a request that does not ask for
+/// `head_hidden`.
 fn chain_entries(
     preview: &Preview<'_>,
     filter: &mut ScopeFilter,
@@ -49,6 +50,7 @@ fn chain_entries(
         ids,
         bounds,
         memo,
+        false,
     )
 }
 
@@ -71,7 +73,6 @@ fn spec(object_id: &str, revision: i64, scope_id: &str) -> DecisionSpec {
     spec
 }
 
-/// A live head of the fixture's: its decisions have no admission, so no surface serves one.
 fn resolved(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -> ChainEntry {
     ChainEntry::Resolved {
         first_id: first_id.to_string(),
@@ -79,7 +80,7 @@ fn resolved(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -
         head_first_id: head_first_id.to_string(),
         head_revision: revision,
         head_live: true,
-        head_hidden: true,
+        head_hidden: false,
         caution: None,
     }
 }
@@ -745,11 +746,11 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
 }
 
 /// `S_ENTRY.len()` is the exact byte budget for one resolved `s` entry.
-const S_ENTRY: &str = r#"{"state":"resolved","first_id":"s","head_id":"s","head_first_id":"s","head_revision":1,"head_live":true,"head_hidden":true}"#;
+const S_ENTRY: &str = r#"{"state":"resolved","first_id":"s","head_id":"s","head_first_id":"s","head_revision":1,"head_live":true}"#;
 
 /// The resolved entry of the id `e"\` plus a control character, as JSON
 /// escapes it: its bytes are the encoded length, not the stored one.
-const E_ENTRY: &str = r#"{"state":"resolved","first_id":"e\"\\\u0001","head_id":"e\"\\\u0001","head_first_id":"e\"\\\u0001","head_revision":1,"head_live":true,"head_hidden":true}"#;
+const E_ENTRY: &str = r#"{"state":"resolved","first_id":"e\"\\\u0001","head_id":"e\"\\\u0001","head_first_id":"e\"\\\u0001","head_revision":1,"head_live":true}"#;
 
 /// An entry that exceeds the remaining byte budget and all later project ids
 /// return `unresolved`. An unwritten id before the cutoff returns `absent`,
@@ -808,6 +809,43 @@ fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
         fixture.lookup_within(&[escaped], bounds(E_ENTRY.len() - 1)),
         [ChainEntry::Unresolved]
     );
+}
+
+/// A request that asks for `head_hidden` is charged the member's 19 bytes, and
+/// one that does not ask is charged none and is told none: at the exact budget
+/// of the entry without the member the second resolves, and the first needs
+/// 19 bytes more. The fixture's decisions have no admission, so no surface
+/// serves `s`. Rejects a lookup that says the member unasked or charges it to
+/// a request that did not ask, and one that charges the asker nothing.
+#[test]
+fn the_member_is_said_and_charged_for_the_request_that_asks_alone() {
+    let fixture = Fixture::new();
+    fixture.insert("s", 1, &fixture.scope_a);
+    let binding = ProjectBinding::new(&fixture.project_a);
+    let entries = |reply_bytes, asked| {
+        let (bounds, ids) = (
+            Bounds {
+                reply_bytes,
+                ..LIFTED
+            },
+            ["s".to_string()],
+        );
+        let soon = Instant::now() + Duration::from_secs(5);
+        let read = fixture.store.preview(soon, |preview| {
+            let (mut filter, lists) = (ScopeFilter::new(&binding), ScopeListSlot::default());
+            super::chain_entries(preview, &mut filter, &lists, &ids, bounds, None, asked)
+        });
+        read.unwrap().1
+    };
+    let plain = resolved("s", "s", "s", 1);
+    let mut said = plain.clone();
+    if let ChainEntry::Resolved { head_hidden, .. } = &mut said {
+        *head_hidden = true;
+    }
+    assert_eq!(entries(S_ENTRY.len(), false), [plain]);
+    assert_eq!(entries(S_ENTRY.len() - 1, false), [ChainEntry::Unresolved]);
+    assert_eq!(entries(S_ENTRY.len() + 18, true), [ChainEntry::Unresolved]);
+    assert_eq!(entries(S_ENTRY.len() + 19, true), [said]);
 }
 
 /// The row total as a walk's one bound: `usize::MAX` hops stand for a walk
@@ -954,7 +992,7 @@ async fn a_lookup_cancelled_a_quarter_into_a_long_walk_ends_well_short_of_it() {
                 let _ = entered.send(());
             }
             let (lists, ids) = (ScopeListSlot::default(), ["l0".to_string()]);
-            lookup(&store, &project, &lists, &ids, &memo, budget)
+            lookup(&store, &project, &lists, &ids, false, &memo, budget)
         })
     }
 

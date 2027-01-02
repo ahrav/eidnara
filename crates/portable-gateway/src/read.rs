@@ -152,7 +152,7 @@ async fn resolve<D: Daemon>(
     budget: &Budget<'_>,
     key: &str,
 ) -> Option<Resolved> {
-    let mut chains = lookup(daemon, source, budget, &[key]).await.ok()??;
+    let mut chains = lookup(daemon, source, budget, &[key], true).await.ok()??;
     match chains.pop()? {
         Chain::Resolved {
             head_id,
