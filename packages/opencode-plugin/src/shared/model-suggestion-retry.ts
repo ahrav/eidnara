@@ -14,9 +14,6 @@ const DEFAULT_TIMEOUT_MS = 300_000;
 const EXTERNAL_ABORT_MESSAGE = "prompt aborted by external signal";
 const TIMEOUT_MESSAGE_PATTERN = /^(?:prompt|output) timed out after \d+ms$/;
 
-const MAX_SUGGESTION_SEARCH_DEPTH = 6;
-const NESTED_ERROR_KEYS = ["data", "error", "cause", "body"] as const;
-
 export type PromptBody = {
     model?: { providerID: string; modelID: string };
     [key: string]: unknown;
@@ -80,7 +77,7 @@ export interface PromptRetryOptions {
      * Empty or undefined `fallbackModels` disables fallback iteration.
      *
      * Fallback policy:
-     * Each attempt retries a `did you mean X?` error once.
+     * No model that an error suggests is asked: `/eidnara-aug` says that what the user types goes to the models named here.
      * Abort, timeout, and context-overflow errors stop fallback iteration.
      */
     fallbackModels?: readonly string[];
@@ -115,12 +112,6 @@ export interface ValidatedPromptRetryResult<TOutput, TValidated> {
     attempt: PromptAttemptInfo;
 }
 
-export interface ModelSuggestionInfo {
-    providerID: string;
-    modelID: string;
-    suggestion: string;
-}
-
 /** `OutputValidationError` prevents `isNonRetryable` from classifying validation errors by their messages. */
 class OutputValidationError extends Error {
     constructor(cause: unknown) {
@@ -131,59 +122,6 @@ class OutputValidationError extends Error {
 
 function unwrapValidationError(error: unknown): unknown {
     return error instanceof OutputValidationError ? error.cause : error;
-}
-
-function parseModelSuggestion(
-    error: unknown,
-    seen: WeakSet<object> = new WeakSet(),
-    depth = 0,
-): ModelSuggestionInfo | null {
-    if (!error) return null;
-
-    if (typeof error === "object") {
-        // The visited set and depth cap terminate traversal of cyclic error graphs.
-        if (seen.has(error) || depth >= MAX_SUGGESTION_SEARCH_DEPTH) return null;
-        seen.add(error);
-        const errObj = error as Record<string, unknown>;
-
-        if (
-            errObj.name === "ProviderModelNotFoundError" &&
-            typeof errObj.data === "object" &&
-            errObj.data !== null
-        ) {
-            const data = errObj.data as Record<string, unknown>;
-            const suggestions = data.suggestions;
-            if (Array.isArray(suggestions) && typeof suggestions[0] === "string") {
-                return {
-                    providerID: String(data.providerID ?? ""),
-                    modelID: String(data.modelID ?? ""),
-                    suggestion: suggestions[0],
-                };
-            }
-        }
-
-        for (const key of NESTED_ERROR_KEYS) {
-            const nested = errObj[key];
-            if (nested && typeof nested === "object") {
-                const result = parseModelSuggestion(nested, seen, depth + 1);
-                if (result) return result;
-            }
-        }
-    }
-
-    const message = extractErrorMessage(error);
-    const modelMatch = message.match(/model not found:\s*([^/\s]+)\s*\/\s*([^.,\s]+)/i);
-    const suggestionMatch = message.match(/did you mean:\s*([^,?]+)/i);
-
-    if (!modelMatch || !suggestionMatch) {
-        return null;
-    }
-
-    return {
-        providerID: modelMatch[1].trim(),
-        modelID: modelMatch[2].trim(),
-        suggestion: suggestionMatch[1].trim(),
-    };
 }
 
 // Without `throwOnError`, the SDK client resolves HTTP errors as `{ error }` instead of rejecting.
@@ -333,69 +271,6 @@ function shortErr(error: unknown): string {
     return errorName(unwrapValidationError(error)) ?? "an error";
 }
 
-/**
- * The function retries once when the SDK suggests a replacement model.
- * The returned args carry the body the successful prompt used, so `body.model` names the effective model.
- */
-async function attemptOnce(
-    client: Client,
-    args: PromptArgs,
-    timeoutMs: number,
-    signal: AbortSignal | undefined,
-    callContext: string,
-    label: string,
-): Promise<PromptArgs> {
-    // `originalBody` is never handed to the facade, so it stays pristine for the suggested retry.
-    // `originalBody.model` identifies the model that the suggested retry replaces.
-    const originalBody = cloneBody(args.body);
-    const attemptArgs = copyPromptArgs(args, originalBody);
-    try {
-        await promptWithTimeout(client, attemptArgs, timeoutMs, signal);
-        return attemptArgs;
-    } catch (error) {
-        if (isNonRetryable(error, signal)) throw error;
-
-        let suggestion: ModelSuggestionInfo | null = null;
-        try {
-            suggestion = parseModelSuggestion(error);
-        } catch {
-            // A parser fault must not replace the transport error.
-            suggestion = null;
-        }
-        if (!suggestion || !originalBody.model) {
-            // The caller's fallback loop selects the next model when no suggested model is available.
-            throw error;
-        }
-
-        log(`[${callContext}] ${label}: model not found, retrying with suggestion`, {
-            original: `${suggestion.providerID}/${suggestion.modelID}`,
-            suggested: suggestion.suggestion,
-        });
-
-        const retryArgs = copyPromptArgs(args, {
-            ...originalBody,
-            model: {
-                providerID: suggestion.providerID,
-                modelID: suggestion.suggestion,
-            },
-        });
-        await promptWithTimeout(client, retryArgs, timeoutMs, signal);
-        return retryArgs;
-    }
-}
-
-/** A suggested-model retry changes the effective model, so the attempt info must name it. */
-function withEffectiveModel(info: PromptAttemptInfo, body: PromptBody): PromptAttemptInfo {
-    const model = body.model;
-    if (
-        !model ||
-        (model.providerID === info.model?.providerID && model.modelID === info.model.modelID)
-    ) {
-        return info;
-    }
-    return { ...info, model, label: `${model.providerID}/${model.modelID}` };
-}
-
 interface FallbackRun<T> {
     args: PromptArgs;
     options: PromptRetryOptions;
@@ -507,10 +382,8 @@ async function runWithFallbacks<T>(run: FallbackRun<T>): Promise<T> {
 
 /**
  * The function tries the resolved primary model before `options.fallbackModels`.
- * Each attempt retries once when the SDK suggests a replacement model.
  * `isNonRetryable` errors stop fallback retries.
  *
- * With no fallback models, only the model-suggestion retry runs.
  * When every model fails, the last attempt's error is thrown.
  */
 export function promptSyncWithModelSuggestionRetry(
@@ -519,14 +392,11 @@ export function promptSyncWithModelSuggestionRetry(
     options: PromptRetryOptions = {},
 ): Promise<void> {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    const callContext = options.callContext ?? "subagent";
     const signal = composeSignals(options.signal, args.signal);
     return runWithFallbacks<void>({
         args,
         options: { ...options, signal },
-        attempt: async (attemptArgs, info) => {
-            await attemptOnce(client, attemptArgs, timeoutMs, signal, callContext, info.label);
-        },
+        attempt: (attemptArgs) => promptWithTimeout(client, attemptArgs, timeoutMs, signal),
         terminalError: "last",
         failureNoun: "failed",
     });
@@ -542,35 +412,25 @@ export function promptSyncWithValidatedOutputRetry<TOutput, TValidated = TOutput
     options: ValidatedPromptRetryOptions<TOutput, TValidated>,
 ): Promise<ValidatedPromptRetryResult<TOutput, TValidated>> {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    const callContext = options.callContext ?? "subagent";
     const signal = composeSignals(options.signal, args.signal);
     return runWithFallbacks<ValidatedPromptRetryResult<TOutput, TValidated>>({
         args,
         options: { ...options, signal },
         attempt: async (attemptArgs, info) => {
-            const promptedArgs = await attemptOnce(
-                client,
-                attemptArgs,
-                timeoutMs,
-                signal,
-                callContext,
-                info.label,
-            );
-            // A suggested-model retry may have prompted a different model than `info` names.
-            const effectiveInfo = withEffectiveModel(info, promptedArgs.body);
+            await promptWithTimeout(client, attemptArgs, timeoutMs, signal);
             return runWithDeadline(
                 async (phaseSignal) => {
                     const output = await options.fetchOutput(
-                        { ...promptedArgs, signal: phaseSignal },
-                        effectiveInfo,
+                        { ...attemptArgs, signal: phaseSignal },
+                        info,
                     );
                     let validated: TValidated;
                     try {
-                        validated = await options.validateOutput(output, effectiveInfo);
+                        validated = await options.validateOutput(output, info);
                     } catch (error) {
                         throw new OutputValidationError(error);
                     }
-                    return { output, validated, attempt: effectiveInfo };
+                    return { output, validated, attempt: info };
                 },
                 timeoutMs,
                 signal,

@@ -238,6 +238,29 @@ describe("runContextResearcher", () => {
         });
     });
 
+    // Rejects a retry of the prompt with the model that an error names, in each form in which a host can name one.
+    it("asks the models of its list alone where a host suggests another one", async () => {
+        const data = { providerID: "custom", modelID: "second", suggestions: ["unlisted"] };
+        const payload = { name: "ProviderModelNotFoundError", data };
+        const words = "Model not found: custom/second. Did you mean: unlisted?";
+        for (const refuse of [
+            () => Promise.reject(Object.assign(new Error("no such model"), payload)),
+            () => Promise.reject(new Error("refused", { cause: { body: payload, status: 400 } })),
+            () => Promise.resolve({ error: { name: "UnknownError", data: { message: words } } }),
+        ]) {
+            const client = createContextResearcherClient({ messages: [] });
+            const prompt = client.session.prompt as ReturnType<typeof mock>;
+            prompt.mockImplementation(refuse);
+            const config = { ...baseConfig, fallback_models: ["custom/second", "other/third"] };
+            await runContextResearcher({ client, projectPath: "/p", userMessage: "x", config });
+            expect(prompt.mock.calls.map(([{ body }]) => body.model)).toEqual([
+                undefined,
+                { providerID: "custom", modelID: "second" },
+                { providerID: "other", modelID: "third" },
+            ]);
+        }
+    });
+
     it("logs a transcript that OpenCode refuses as an answer with no output", async () => {
         const client = createContextResearcherClient();
         (client.session.messages as ReturnType<typeof mock>).mockResolvedValue({ error: boom });

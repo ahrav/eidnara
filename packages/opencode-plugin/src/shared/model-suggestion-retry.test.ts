@@ -305,40 +305,6 @@ describe("promptSyncWithModelSuggestionRetry", () => {
         });
     });
 
-    // SDK `throwOnError` clients wrap the decoded body as `Error(message, { cause: { body, status } })`.
-    test("suggestion retry reads the SDK-wrapped cause.body payload", async () => {
-        const wrapped = new Error("ProviderModelNotFoundError", {
-            cause: {
-                body: {
-                    name: "ProviderModelNotFoundError",
-                    data: {
-                        providerID: "anthropic",
-                        modelID: "claude-sonnet-4-6",
-                        suggestions: ["claude-sonnet-4-7"],
-                    },
-                },
-                status: 400,
-            },
-        });
-        const prompt = mock(async () => {
-            if (prompt.mock.calls.length === 1) throw wrapped;
-            return {};
-        });
-        const client = createClient(prompt);
-
-        await promptSyncWithModelSuggestionRetry(
-            client,
-            createArgs({ providerID: "anthropic", modelID: "claude-sonnet-4-6" }),
-            { fallbackModels: ["google/gemini-3-flash"] },
-        );
-
-        expect(prompt).toHaveBeenCalledTimes(2);
-        expect((prompt.mock.calls[1]?.[0] as PromptCall).body.model).toEqual({
-            providerID: "anthropic",
-            modelID: "claude-sonnet-4-7",
-        });
-    });
-
     test("timeout path leaves no live timers behind", async () => {
         const originalSetTimeout = globalThis.setTimeout;
         const originalClearTimeout = globalThis.clearTimeout;
@@ -574,56 +540,6 @@ describe("promptSyncWithValidatedOutputRetry", () => {
         expect(settled).toBeInstanceOf(Error);
         expect(String(settled)).toMatch(/aborted by external signal/);
         expect(observedAbort).toBe(true);
-    });
-
-    test("a suggested-model retry reports the effective model to fetchOutput, validateOutput, and the result", async () => {
-        const suggestionError = new Error("model not found");
-        suggestionError.name = "ProviderModelNotFoundError";
-        Object.assign(suggestionError, {
-            data: {
-                providerID: "anthropic",
-                modelID: "claude-sonnet-4-6",
-                suggestions: ["claude-sonnet-4-7"],
-            },
-        });
-        const prompt = mock(async () => {
-            if (prompt.mock.calls.length === 1) throw suggestionError;
-            return {};
-        });
-        const client = createClient(prompt);
-        const seen: Array<{ argsModel?: unknown; infoModel?: unknown; label: string }> = [];
-
-        const result = await promptSyncWithValidatedOutputRetry(
-            client,
-            createArgs({ providerID: "anthropic", modelID: "claude-sonnet-4-6" }),
-            {
-                fetchOutput: async (args, attempt) => {
-                    seen.push({
-                        argsModel: args.body.model,
-                        infoModel: attempt.model,
-                        label: attempt.label,
-                    });
-                    return "ok";
-                },
-                validateOutput: (output: string, attempt) => {
-                    seen.push({ infoModel: attempt.model, label: attempt.label });
-                    return output;
-                },
-            },
-        );
-
-        const suggested = { providerID: "anthropic", modelID: "claude-sonnet-4-7" };
-        expect(prompt).toHaveBeenCalledTimes(2);
-        expect(seen[0]).toEqual({
-            argsModel: suggested,
-            infoModel: suggested,
-            label: "anthropic/claude-sonnet-4-7",
-        });
-        expect(seen[1]).toEqual({ infoModel: suggested, label: "anthropic/claude-sonnet-4-7" });
-        expect(result.attempt.model).toEqual(suggested);
-        expect(result.attempt.label).toBe("anthropic/claude-sonnet-4-7");
-        expect(result.attempt.attemptIndex).toBe(0);
-        expect(result.attempt.isFallback).toBe(false);
     });
 
     test("a failed attempt that mutates nested body.parts does not leak into the fallback", async () => {
