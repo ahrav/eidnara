@@ -639,12 +639,19 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
     let (object, member) = (fault["object"].as_str(), fault["member"].as_str());
     let is_taken =
         |word| tool.arguments.contains(&word) || forms.contains(&word) || word == "content";
+    let (object, member, what) = match (object, member, fault["what"].as_str()) {
+        // Only one of `host_references` lacks it, a source that no tool writes, and the tool's own form does not take it.
+        (Some("retire"), Some("order"), Some("missing_member")) => {
+            (None, Some("source"), "out_of_range")
+        }
+        (object, member, what) => (object, member, what.unwrap_or_default()),
+    };
     let rule = match object.or(member) {
         Some(word) if !is_taken(word) => "unknown_member",
         // A `write` of one of these forms has the form or a member named where a value is out of its range. A `refer` can
         // have none, for its list on a long line, and `Call::unserved` refuses it ahead of the decoder.
-        None if !forms.is_empty() && fault["what"] == "out_of_range" => "not_one_form",
-        _ => fault["what"].as_str().unwrap_or_default(),
+        None if !forms.is_empty() && what == "out_of_range" => "not_one_form",
+        _ => what,
     };
     let or_within = if forms.is_empty() {
         ""

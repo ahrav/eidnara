@@ -384,12 +384,13 @@ impl<'a> Reader<'a> {
             }
             self.peek()?;
             let value = self.at;
-            let read = self.pass();
-            if value <= at && (read.is_none() || self.at >= at) {
+            if value > at {
+                return None;
+            }
+            if self.pass().is_none() || self.at >= at {
                 self.at = value;
                 return Some(name);
             }
-            read?;
             if !self.take(b',') {
                 return None;
             }

@@ -319,6 +319,7 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
         (instead(&form, ""), "out_of_range", no_form.to_owned()),
         (instead(r#""write_id":"a-lamp","#, ""), "missing_member", "The argument `write_id` is missing.".to_owned()),
         (instead(r#","rationale":"""#, ""), "missing_member", of("rationale", "content", "missing")),
+        (r#"{"source":"host_references","write_id":"a-lamp","retire":{"key":"k","revision":1}}"#.to_owned(), "missing_member", "The argument `source` is out of its range.".to_owned()),
         (instead(r#""FACT""#, r#"" ""#), "out_of_range", of("category", "content", "out of its range")),
         (instead(&form, r#","correct":{"key":"k","revision":"1","content":{}}"#), "wrong_type", of("revision", "correct", "of the wrong type")),
         (instead(r#""zebrine","rationale":"""#, &format!(r#""{}""#, "zebrine".repeat(10_000))), "missing_member", or_else("missing")),

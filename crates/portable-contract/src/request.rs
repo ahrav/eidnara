@@ -798,14 +798,14 @@ const REREAD_BYTES: usize = 64 * 1024;
 /// [`decode_request_or_fault`].
 ///
 /// A line with several faults names one. A fault inside a list's entry, a form of a `write` or a `capture`, or a form's
-/// content names the member there and, as its `object`, what holds it. A value out of its range in an entry of `candidates`
-/// or of a `reach`, and an entry, a form or a content written as a list of its values, name the list or the form as the
+/// content names the member there and, as its `object`, what holds it. A value of an entry of `candidates` or of a `reach`
+/// that its type holds and that is out of its range, and an entry, a form or a content written as a list of its values, name the list or the form as the
 /// member. An unknown member is named where a table of the contract has its name, and by its `object` alone elsewhere.
 /// Another number of forms than one, or of a `result`'s answers, names no member. An integer past 64 bits is
 /// `wrong_type`.
 ///
-/// A line over 64 KiB is not read for its member: it names one only for a value out of its range in a request that the
-/// decode read whole. A list past its entry bound ends the decode, so there it is `out_of_range` with no member, where a
+/// A line over 64 KiB is not read for its member: it names one only where the decode read the request whole, for a value
+/// out of its range and for the `order` of a `retire`. A list past its entry bound ends the decode, so there it is `out_of_range` with no member, where a
 /// shorter line names the list. There an integer that its type cannot hold and an operation whose value is no object are
 /// `wrong_type` too, where a shorter line reads `out_of_range` and `no_operation`. A bare operation word is such an operation; one written as a list of its values, one of them out
 /// of its range, names that value's member there, and a `write` or a `capture` written as one that holds no form or more
@@ -888,8 +888,12 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
         return Fault::of(Rule::NoOperation, None);
     };
     // The error quotes the member, or the name that is none there, and only a name of the contract goes on from here.
-    let quoted = message.split('`').nth(1);
-    let quoted = MEMBERS.into_iter().find(|member| quoted == Some(*member));
+    // A name of the line can hold a backtick, so the error's own words have to follow.
+    let (_, behind) = message.split_once('`').unwrap_or_default();
+    let quoted = MEMBERS.into_iter().find(|member| {
+        let rest = behind.strip_prefix(member);
+        rest.is_some_and(|rest| rest.starts_with("` at ") || rest.starts_with("`, "))
+    });
     // The request's own members stand in no object but the operation's.
     let inner = |object: Option<&'static str>| object.filter(|object| !OPERATIONS.contains(object));
     match what {
@@ -898,9 +902,10 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
         Rule::MissingMember | Rule::RepeatedMember => {
             Fault::within(inner(Some(last)), what, quoted)
         }
-        // The place of an `outcome` that is no word is behind the object that holds it.
-        _ if message.starts_with(NO_SUCH_WORD) && last == "result" => {
-            Fault::within(Some(last), what, Some("outcome"))
+        // Where the word stands last, the place is behind the object that holds it, and at the word elsewhere.
+        _ if message.starts_with(NO_SUCH_WORD) && ["result", "parts"].contains(&last) => {
+            let member = if last == "result" { "outcome" } else { "by" };
+            Fault::within(Some(last), what, Some(member))
         }
         Rule::WrongType | Rule::OutOfRange if error.column() > 0 && above.is_some() => {
             Fault::within(inner(above), what, Some(last))
@@ -1161,9 +1166,9 @@ impl WriteForm {
             },
             Self::Refer(ReferForm { order, .. }) if *order > MAX_REVISION => past("order"),
             Self::Refer(ReferForm { fields, .. }) => {
-                let bytes = fields.iter().map(String::len).sum::<usize>();
-                let is_past =
-                    fields.len() > MAX_CANDIDATE_FIELDS || bytes > MAX_REFERENCE_FIELDS_TOTAL_BYTES;
+                let bytes = || fields.iter().map(String::len).sum::<usize>();
+                let is_past = fields.len() > MAX_CANDIDATE_FIELDS
+                    || bytes() > MAX_REFERENCE_FIELDS_TOTAL_BYTES;
                 past("fields").filter(|_| is_past)
             }
         }
@@ -1207,6 +1212,9 @@ impl CaptureForm {
                 return Some(past("result", member));
             }
         };
+        if !(1..=MAX_OFFER_PARTS).contains(&parts.len()) {
+            return Some(past("offer", "parts"));
+        }
         let mut ids = HashSet::new();
         let of_a_part = parts.iter().find_map(|part| {
             if !bytes_within(&part.id, PART_ID_BYTES) || !ids.insert(&part.id) {
@@ -1223,7 +1231,7 @@ impl CaptureForm {
         let bytes = parts.iter().map(|part| part.text.len()).sum::<usize>();
         if let Some(member) = of_a_part {
             Some(past("parts", member))
-        } else if !(1..=MAX_OFFER_PARTS).contains(&parts.len()) || bytes > MAX_OFFER_TEXT_BYTES {
+        } else if bytes > MAX_OFFER_TEXT_BYTES {
             Some(past("offer", "parts"))
         } else {
             None

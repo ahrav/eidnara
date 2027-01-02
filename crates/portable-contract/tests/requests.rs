@@ -924,6 +924,11 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
             of_outcome,
         ),
         (outcome("taken"), "out_of_range", of_outcome),
+        (
+            r#""result":{"outcome":"taken","work_id":"w"}"#.to_owned(),
+            "out_of_range",
+            of_outcome,
+        ),
         (outcome("Refused"), "out_of_range", of_outcome),
         (outcome("canceled"), "out_of_range", of_outcome),
         (outcome(""), "out_of_range", of_outcome),
@@ -981,8 +986,15 @@ fn a_part_of_no_author_of_two_or_of_an_undefined_word_is_refused() {
         (r#""by":{"user":null},"#, "wrong_type"),
     ] {
         let part = PART.replace(r#""by":"user","#, by);
+        // The author can stand last in its part, where the decoder's place for a word that is none is behind the part.
+        let last = format!(
+            "{},{}}}",
+            PART[..PART.len() - 1].replace(r#""by":"user","#, ""),
+            by.trim_end_matches(',')
+        );
+        let last = if by.is_empty() { part.clone() } else { last };
         // The part at fault stands alone and behind a whole one.
-        for parts in [part.clone(), format!("{},{part}", parts(1, 1))] {
+        for parts in [part.clone(), last, format!("{},{part}", parts(1, 1))] {
             let line = offer(&parts);
             refused_with_id(&line);
             faults(&line, what, Some("parts.by"));
@@ -2049,6 +2061,17 @@ fn a_fault_inside_an_entry_or_a_form_names_the_member_and_what_holds_it() {
             "wrong_type",
             Some("candidates.key"),
         ),
+        // The decode finds a number that its type cannot hold, and the later check one that is past its bound.
+        (
+            r#"{"source":"memory","key":"k","revision":-1,"fields":[]}"#,
+            "out_of_range",
+            Some("candidates.revision"),
+        ),
+        (
+            r#"{"source":"memory","key":"k","revision":9007199254740992,"fields":[]}"#,
+            "out_of_range",
+            Some("candidates"),
+        ),
         (
             r#"{"source":"memory","key":"k","revision":1,"fields":["f",7]}"#,
             "wrong_type",
@@ -2122,9 +2145,15 @@ fn a_fault_inside_an_entry_or_a_form_names_the_member_and_what_holds_it() {
     for (form, what, member) in [
         (r#""put":{"content":7}"#, "wrong_type", Some("put.content")),
         (
-            r#""put":{"summary":"s"}"#,
+            r#""retire":{"key":"k","revision":4,"summary":"s"}"#,
             "unknown_member",
-            Some("put.summary"),
+            Some("retire.summary"),
+        ),
+        // A name that only begins as one of the contract's is none of them.
+        (
+            r#""retire":{"key":"k","revision":4,"summary`s":"s"}"#,
+            "unknown_member",
+            Some("retire."),
         ),
         (r#""put":{}"#, "missing_member", Some("put.content")),
         (&*no_rationale, "missing_member", Some("content.rationale")),
@@ -2267,7 +2296,16 @@ fn every_member_of_the_request_types_can_be_named() {
     let writes = write_forms().map(|form| decoded(&write(&form)));
     let sourced = PART.replace(r#""text":"t""#, r#""text":"t","source":"memory""#);
     let outcome = capture_of(r#""result":{"work_id":"w","outcome":"failed"}"#);
-    let captures = [offer(&sourced), capture_of(RESULT), outcome].map(|line| decoded(&line));
+    let captures = [
+        offer(&sourced),
+        capture_of(WORK),
+        capture_of(RESULT),
+        outcome,
+    ];
+    let captures = captures.map(|line| decoded(&line));
+    let ordered = r#""retire":{"key":"k","revision":1,"order":1}"#;
+    let ordered = write(ordered).replace(r#""memory""#, r#""host_references""#);
+    let captures = captures.into_iter().chain([decoded(&ordered)]);
     for request in requests.into_iter().chain(writes).chain(captures) {
         let whole = serde_json::to_value(&request).unwrap();
         let (operation, body) = whole.as_object().unwrap().iter().next().unwrap();

@@ -1412,8 +1412,8 @@ mod tests {
             (find("m15", r#""query":"tabs","sources":["memory"],"limit":5,"deadline_ms":500,"#), None, "not_json", None),
             (find("m16", r#""query":"tabs","sources":["memory"],"limit":4294967296,"deadline_ms":500"#),
                 Some("m16"), "out_of_range", Some("limit")),
-            (write("m17", "memory", r#""put":{"category":"NOTE","summary":"s","rationale":""}"#),
-                Some("m17"), "unknown_member", Some("put.category")),
+            (write("m17", "memory", r#""retire":{"key":"k","revision":1,"category":"NOTE"}"#),
+                Some("m17"), "unknown_member", Some("retire.category")),
             (write("m18", "memory", r#""put":{"content":{"category":"NOTE","summary":"s"}}"#),
                 Some("m18"), "missing_member", Some("content.rationale")),
             (write("m19", "memory", r#""correct":{"key":"k","revision":"1","content":{"category":"NOTE","summary":"s","rationale":""}}"#),
@@ -1422,8 +1422,8 @@ mod tests {
                 Some("m20"), "unknown_member", Some("retire.order")),
             (write("m21", "host_references", r#""retire":{"key":"k","revision":1}"#),
                 Some("m21"), "missing_member", Some("retire.order")),
-            (offer("m22", r#""id":"p1","by":"human","text":"hello""#), Some("m22"), "out_of_range", Some("parts.by")),
-            (offer("m23", r#""id":"p1","role":"user","text":"hello""#), Some("m23"), "unknown_member", Some("parts.")),
+            (offer("m22", r#""id":"p1","text":"hello","by":"human""#), Some("m22"), "out_of_range", Some("parts.by")),
+            (offer("m23", r#""id":"p1","by":"user","role":"user","text":"hello""#), Some("m23"), "unknown_member", Some("parts.")),
         ];
         assert_faults(&rows);
     }
@@ -1449,8 +1449,8 @@ mod tests {
         )]);
     }
 
-    /// A line over 64 KiB is not read a second time for its member: a value out of its range names the member as on a
-    /// short line, and so it does in a request written as a list of its values, where a short line reads
+    /// A line over 64 KiB is not read a second time for its member: a value out of its range, and a `retire` without the
+    /// `order` that its source asks for, name the member as on a short line, and so it does in a request written as a list of its values, where a short line reads
     /// `no_operation`; a missing, a repeated or a wrongly typed member and a list past its bound name none, and an
     /// integer past 32 bits, an operation whose value is no object and a bare operation word are of another type.
     /// Whether a line of another outer form is JSON is still read to its end, as the two lines that differ in their
@@ -1487,6 +1487,8 @@ mod tests {
             // The same list with an empty key: the range is weighed ahead of the form.
             (format!(r#"{{"read":["r","h","memory","",4,500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", Some("key")),
             (format!(r#"{{"write":["r","h","memory","w",500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", None),
+            (format!(r#"{{"write":{{"request_id":"n12","handle":"h","source":"host_references","write_id":"w","deadline_ms":500,"retire":{{"key":"k","revision":1}}}}}}{}"#, " ".repeat(70_000)),
+                Some("n12"), "missing_member", Some("retire.order")),
             (format!(r#""bind"{}"#, " ".repeat(70_000)), None, "wrong_type", None),
             (format!(r#"{{"erase":{{"request_id":"n11","query":"{long}"}}}}"#), Some("n11"), "no_operation", None),
             (format!(r#"["{long}"]"#), None, "no_operation", None),
