@@ -4762,9 +4762,10 @@ reported of that route, is any JSON value but null, and `fused_searches` is a
 list of true and false that says of each search of the product whose result a
 task's last request holds whether the fused route gave it. `sessions` holds the
 `count` of the arm's sessions, `open_ms`, how long they stood open together, and
-`paused_ms`, how much of that the driver's own pauses took. The pauses that it asks for
-are the same in each arm of a cell, and the figure is of the time that they took. The rest is the harness's time, the model's and, with
-Eidnara, the wait for the product's own work. `waits` says of that wait how long it was
+`paused_ms`, how much of that the driver's own pauses took. The pause ahead of a task is the
+same in each arm of a cell. The one behind a turn fills its period, so an arm that was
+waited for pauses less. The rest is the harness's time, the model's and, with Eidnara,
+the wait for the product's own work. `waits` says of that wait how long it was
 behind the arm's `turns` (`total_ms`), the `longest_ms` of one turn, and how many turns
 were `late`: their work had not ended within the period. A late turn is waited for to its
 end and the next one starts at once, so an arm with late turns did not live the pace that
