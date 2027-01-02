@@ -1110,7 +1110,9 @@ impl Site {
                     }
                 }
                 let kept = self.holding(&[&line, &segment]);
-                if kept[0].is_empty() == person.is_some() {
+                // The store's own file, or the log beside it.
+                let is_stored = |file: &String| file.starts_with(MEMORY_STORE);
+                if kept[0].is_empty() == person.is_some() || !kept[0].iter().all(is_stored) {
                     held.push(format!("{}: {:?}", opens.id, kept[0]));
                 }
                 assert!(!kept[1].is_empty(), "{}: the segment", sends.id);

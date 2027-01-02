@@ -25,9 +25,9 @@ use cache_stability::{DurabilityClass, FrozenUnit};
 use context_core::canonical_json::canonical_json_encode;
 use context_core::redaction::{
     DETECTOR_ID, Detection, Redaction, detector_revision, detector_semantic_digest,
-    protected_json_key_label, qualified_secret_key_label, redact_durable_fragment,
-    redact_durable_text, redact_transaction_durable_text, reject_secret_text,
-    reject_transaction_secret_text,
+    find_windowed_durable_text, protected_json_key_label, qualified_secret_key_label,
+    redact_durable_fragment, redact_durable_text, redact_transaction_durable_text,
+    reject_secret_text, reject_transaction_secret_text,
 };
 use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
 use rusqlite::{OptionalExtension, functions::FunctionFlags, params, types::Value as SqlValue};
@@ -554,6 +554,8 @@ const NO_ROW: i64 = -1;
 /// Bytes one durable string field may hold; a longer field fails its commit with `InputLimit`. The text of a tagged block is
 /// the exception: its row is written without it, and the commit goes on (`PreparedWrite::tag_source`).
 pub const MAX_DURABLE_TEXT_BYTES: usize = 512 * 1024;
+/// The lines that one person's profile has at most, each of which is a row.
+pub const MAX_USER_PROFILE_LINES: usize = 4_096;
 /// How many of the texts that an earlier release stored beside its summaries [`MemoryStore::delete_some_old_texts`] deletes at a time. SQLite zeroes each page that it frees, and such a text has up to 256 KiB, so this bounds what is written while the store's one connection is held.
 const OLD_TEXTS_AT_A_TIME: i64 = 8;
 const PASS_SCHEDULER_HISTORY_CAP: usize = 256;
@@ -2601,8 +2603,8 @@ pub struct ModuleMeta {
     /// opportunity.
     #[serde(default)]
     pub user_profile_version: u64,
-    /// `user_profile_version` as it stood when m0 was last composed, or when an earlier build last rendered m1. While the
-    /// two differ, each m1 that is rendered holds the person's profile as it is by then.
+    /// `user_profile_version` as it stood when m0 was last composed, when a folding session's `SOFT` last stored its
+    /// digest, or when an earlier build rendered a delta of the profile. The two can differ, and no pass acts on that.
     #[serde(default)]
     pub m1_user_profile_version: u64,
     /// Best-effort durable start of the currently pending in-session delta. It is populated
@@ -2673,10 +2675,13 @@ pub struct ModuleMeta {
     /// as in all metadata written before the member.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_memory_reader: Option<String>,
-    /// Whether a profile in the stored m0 or m1 is that of `project_memory_reader`. It is not in the state of an earlier
-    /// build, which had one profile for everybody.
+    /// Whether a profile in the stored m0 is that of `project_memory_reader`. It is not in the state of an earlier build,
+    /// which had one profile for everybody.
     #[serde(default)]
     pub user_profile_is_readers: bool,
+    /// The same of a changed profile in the stored m1, which this build can render behind an m0 of an earlier one.
+    #[serde(default)]
+    pub changed_profile_is_readers: bool,
     /// The expiry cutoff FROZEN at the last HARD (the module clock at materialization). A
     /// memory's expiry is judged against THIS, not a live clock, so every later SOFT/defer
     /// compose sees the SAME memory set the m0 baseline was built against — a memory
@@ -3731,6 +3736,23 @@ impl PreparedWrite {
             PreparedScanLayer::Durable,
             PreparedFieldPolicy::Content,
         )
+    }
+
+    /// [`Self::content`] of each of `lines`, with what the lines beside it tell of it: a key can stand on several.
+    fn content_lines(
+        &mut self,
+        field_id: &'static str,
+        lines: &[String],
+    ) -> Result<Vec<String>, MemoryStoreError> {
+        let whole = find_windowed_durable_text(&lines.join("\n"))?;
+        let mut start = 0;
+        let lines = lines.iter().map(|line| {
+            let here = whole.within(start..start + line.len());
+            start += line.len() + 1;
+            let marked = find_windowed_durable_text(line)?.join(here).mark(line)?;
+            self.keep_scan(field_id, line, marked, PreparedFieldPolicy::Content)
+        });
+        lines.collect()
     }
 
     /// [`Self::content`] of a fragment of a longer text, scanned with the text beside it.
@@ -7323,13 +7345,23 @@ fn prepare_state_sync(
         })
         .collect::<Result<Vec<_>, MemoryStoreError>>()?;
     let history_segments = prepare_history_segments(write, request.history_segments)?;
-    let user_profile = (request.user_profile.as_ref())
-        .and_then(|profile| profile.lines)
-        .map(|lines| {
-            let lines = lines.iter().map(|line| write.content("user_profile", line));
-            lines.collect::<Result<Vec<_>, _>>()
-        })
-        .transpose()?;
+    let first_scan = write.scans.len();
+    let user_profile = match &request.user_profile {
+        Some(UserProfileSync {
+            person,
+            lines: Some(lines),
+            ..
+        }) => {
+            within_bound("user_profile lines", MAX_USER_PROFILE_LINES, lines.len())?;
+            check_user_profile_bytes(lines)?;
+            let lines = write.content_lines("user_profile", lines)?;
+            // The profile outlives the session that brings it, and so do its receipts.
+            let scans = first_scan..write.scans.len();
+            write.reassign_scans_in(scans, "principal", *person, "user_profile");
+            Some(lines)
+        }
+        _ => None,
+    };
     let user_hint_seeds = request
         .user_hint_seeds
         .iter()
@@ -7492,6 +7524,11 @@ fn prepare_state_sync(
 
 /// The capped values as the metadata stores them. Redaction can lengthen a value that met
 /// its bound on input, since a placeholder can be longer than the secret it replaces.
+fn check_user_profile_bytes(lines: &[String]) -> Result<(), ModuleStateSyncError> {
+    let bytes = lines.iter().map(|line| line.len() + 1).sum();
+    within_bound("user_profile bytes", MAX_DURABLE_TEXT_BYTES, bytes)
+}
+
 fn check_prepared_state_sync_bounds(
     prepared: &PreparedStateSync,
 ) -> Result<(), ModuleStateSyncError> {
@@ -7528,8 +7565,7 @@ fn check_prepared_state_sync_bounds(
         )?;
     }
     if let Some(lines) = &prepared.user_profile {
-        let bytes = lines.iter().map(|line| line.len() + 1).sum();
-        within_bound("user_profile bytes", MAX_DURABLE_TEXT_BYTES, bytes)?;
+        check_user_profile_bytes(lines)?;
     }
     if let Some(state) = &prepared.last_todo_state {
         within_bound("last_todo_state bytes", MAX_TODO_STATE_BYTES, state.len())?;
@@ -13826,8 +13862,10 @@ impl MemoryStore {
                 replace_workspace_tx(tx, request.project_path, workspace.as_ref())?;
             }
             if let Some(profile) = &request.user_profile {
-                if let Some(lines) = &user_profile {
-                    replace_user_profile_tx(tx, profile.person, lines)?;
+                if let Some(lines) = &user_profile
+                    && replace_user_profile_tx(tx, profile.person, lines)? > 0
+                {
+                    self.mark_text_cleared();
                 }
                 meta.user_profile_version = profile.version.unwrap_or(meta.user_profile_version);
             }
@@ -19802,20 +19840,23 @@ fn replace_workspace_tx(
     Ok(())
 }
 
-/// Puts `lines` in the place of the profile of `person`, and leaves each row that names another person, or nobody.
+/// Puts `lines` in the place of the profile of `person`, and leaves each row that names another person, or nobody. Answers
+/// how many lines it deleted.
 fn replace_user_profile_tx(
     tx: &GuardedConn<'_>,
     person: &str,
     lines: &[String],
-) -> rusqlite::Result<()> {
-    tx.execute("DELETE FROM user_memories WHERE status = ?1", [person])?;
+) -> rusqlite::Result<usize> {
+    let owner_kind = DurableWriteFamily::AuthoritySeedRows.owner_kind();
+    retire_active_scan_domain_owner(tx, "principal", person, owner_kind, "user_profile")?;
+    let deleted = tx.execute("DELETE FROM user_memories WHERE status = ?1", [person])?;
+    let mut insert = tx.prepare_cached(
+        "INSERT INTO user_memories (content, status, promoted_at) VALUES (?1, ?2, ?3)",
+    )?;
     for (place, content) in (0_i64..).zip(lines) {
-        tx.execute(
-            "INSERT INTO user_memories (content, status, promoted_at) VALUES (?1, ?2, ?3)",
-            params![content, person, place],
-        )?;
+        insert.execute(params![content, person, place])?;
     }
-    Ok(())
+    Ok(deleted)
 }
 
 fn insert_history_segment_tx(
@@ -29597,6 +29638,62 @@ mod tests {
             last_todo_state: Some(format!("sync {expected_shadow_seq}")),
             project_memory_epoch: None,
             acked_watermarks: serde_json::json!({}),
+        }
+    }
+
+    /// The receipts of a profile are its person's, one for each line that stands, whichever session brought it and though that
+    /// session is deleted. A profile that takes the place of lines, or ends them, owes the log a truncation, and a first one
+    /// does not. Rejects receipts under the session, ones that stay behind their lines, and a deletion that nothing marks.
+    #[test]
+    fn a_profiles_receipts_are_its_persons_and_its_old_lines_owe_a_truncation() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let person = "principal:hers";
+        let owes = || {
+            store
+                .truncate_cleared_captures(std::time::Duration::from_secs(5))
+                .unwrap()
+        };
+        let receipts = || -> Vec<(String, i64)> {
+            let sql = "SELECT s.scope_kind, COUNT(*) FROM scan_owner_copies c
+                         JOIN field_scans USING(scan_id)
+                         JOIN scan_domain_owners USING(domain_owner_id)
+                         JOIN scan_owner_scopes s USING(owner_scope_id)
+                        WHERE c.field_id = 'user_profile' GROUP BY s.scope_kind";
+            let rows = store.inner.with_conn(|conn| {
+                let mut rows = conn.prepare(sql)?;
+                let rows = rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+                rows.collect()
+            });
+            rows.unwrap()
+        };
+        for (sequence, session, lines, owed) in [
+            (0, "ses", &["one", "two"][..], false),
+            (1, "ses", &["three", "four", "five"], true),
+            (0, "next", &["six"], true),
+            (1, "next", &[], true),
+        ] {
+            let lines: Vec<String> = lines.iter().map(|line| (*line).to_owned()).collect();
+            store
+                .apply_authority_state_sync(ModuleStateSyncRequest {
+                    session_id: session,
+                    user_profile: Some(UserProfileSync {
+                        person,
+                        lines: Some(&lines),
+                        version: None,
+                    }),
+                    ..history_segment_sync(sequence, &[])
+                })
+                .unwrap();
+            assert_eq!(store.load_user_profile(person).unwrap(), lines);
+            assert_eq!(owes(), owed, "{lines:?}");
+            while owes() {}
+            if sequence == 1 {
+                store.delete_session(session, "git:proj").unwrap();
+                while owes() {}
+            }
+            let stand = (!lines.is_empty()).then(|| ("principal".to_owned(), lines.len() as i64));
+            assert_eq!(receipts(), Vec::from_iter(stand), "{lines:?}");
         }
     }
 

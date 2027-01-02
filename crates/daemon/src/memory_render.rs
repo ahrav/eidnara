@@ -2,9 +2,10 @@
 
 use crate::canonical_memory::CanonicalMemory;
 use crate::decay_render::{DecayRenderHistorySegment, TokenCount, render_decayed_counted};
-use crate::served_text::served;
-use context_core::redaction::SECRET_PLACEHOLDER;
+use crate::served_text::{served, served_parts};
+use context_core::redaction::{SECRET_PLACEHOLDER, contains_redaction_token};
 use std::cmp::Ordering;
+use std::ops::Range;
 
 /// `<session-history>` is never omitted so the provider prompt-cache retains a stable breakpoint.
 /// Omitting `<session-history>` would shift subsequent prompt bytes and invalidate the cache.
@@ -554,24 +555,35 @@ pub fn render_delivered_memory_block_with(
 pub(crate) const USER_PROFILE_SECTION: &str = "user-profile";
 pub(crate) const NEW_USER_PROFILE_SECTION: &str = "new-user-profile";
 
-/// The tokens that the lines of the user's profile have in either section.
+/// The tokens and the bytes that the lines of the user's profile have in either section, as they are given out.
 const USER_PROFILE_BUDGET_TOKENS: usize = 4_000;
+const USER_PROFILE_BUDGET_BYTES: usize = 32_000;
+/// The tokens that a line is charged beside its own.
+const PROFILE_LINE_TOKENS: usize = 4;
 
-/// The section `tag` with each of `lines` that fits what the ones ahead of it leave of the budget, which counts what is
-/// given out. Where none stands in it, m0 has no section, and m1 an empty one: the profile that m0 tells is no more.
+/// The section `tag` with each of `lines` that fits what the ones ahead of it leave of the two budgets. The lines are
+/// judged together, since one that is left out can be what tells the secret of one that stays. Where none stands in it, m0
+/// has no section, and m1 an empty one: the profile that m0 tells is no more.
 pub(crate) fn render_user_profile(
     lines: &[String],
     tag: &str,
     estimate_tokens: impl Fn(&str) -> usize,
 ) -> String {
-    let mut left = USER_PROFILE_BUDGET_TOKENS;
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let (mut tokens, mut bytes) = (USER_PROFILE_BUDGET_TOKENS, USER_PROFILE_BUDGET_BYTES);
     let mut shown = String::new();
-    for line in lines {
-        let line = served(line);
-        let cost = estimate_tokens(&format!("- {line}")) + 4;
-        if let Some(rest) = left.checked_sub(cost) {
-            left = rest;
-            shown.push_str(&format!("- {}\n", escape_xml_content(&line)));
+    for line in served_parts(&lines, "\n") {
+        if tokens <= PROFILE_LINE_TOKENS {
+            break;
+        }
+        let line = line.unwrap_or(SECRET_PLACEHOLDER.into());
+        let line = escape_xml_content(&line.replace(char::is_control, " "));
+        let cost = estimate_tokens(&format!("- {line}")) + PROFILE_LINE_TOKENS;
+        let bullet = format!("- {line}\n");
+        if cost <= tokens && bullet.len() <= bytes {
+            tokens -= cost;
+            bytes -= bullet.len();
+            shown.push_str(&bullet);
         }
     }
     if shown.is_empty() && tag == USER_PROFILE_SECTION {
@@ -580,28 +592,72 @@ pub(crate) fn render_user_profile(
     format!("<{tag}>\n{shown}</{tag}>")
 }
 
-/// An m0 or an m1 without its section `tag` of the user's profile; `None` where it has none. What the daemon writes ahead
-/// of the section is escaped, and so is the section; a covered system message of m0 stands behind it and can quote its
-/// tags. The text is masked ahead of the cut, since a secret can begin in the section and end behind it. Where a mask has
-/// taken one of the two tags along, what is left of the section cannot be told from the rest, and one placeholder stands
-/// for the whole text, which both plugins decline.
-pub(crate) fn without_user_profile(text: &str, tag: &str) -> Option<String> {
-    let (open, close) = (format!("<{tag}>\n"), format!("</{tag}>\n"));
-    let own = |text: &str| {
-        text.find("<covered-system-messages>\n")
-            .unwrap_or(text.len())
+/// Where the section `tag` of the user's profile stands in an m0 or an m1, with the line breaks behind it. The range is
+/// empty where there is none, and `None` says that nothing tells. The section has one place: behind the last block that can
+/// stand ahead of it, and right ahead of the first that stands behind. In m0 the daemon escapes what is ahead of that
+/// place. In m1 it escapes no date of a summary, and an earlier build no note, and either can quote a tag. So an end of
+/// the summaries behind the place leaves it open which of the two is theirs.
+fn user_profile_at(text: &str, tag: &str) -> Option<Range<usize>> {
+    const SUMMARIES_END: &str = "</new-history_segments>\n";
+    let (ahead, behind): (&[&str], &[&str]) = if tag == USER_PROFILE_SECTION {
+        let behind = &[
+            "<covered-system-messages>\n",
+            "<session-history>",
+            "<project-memory>\n",
+        ];
+        (&["</project-docs>\n\n"], behind)
+    } else {
+        let ahead = &[
+            "<session-history-since>\n",
+            "</memory-updates>\n",
+            SUMMARIES_END,
+        ];
+        (ahead, &["<new-notes>\n- #", "</session-history-since>"])
     };
-    let ahead = &text[..own(text)];
-    if !ahead.contains(&open) && !ahead.contains(&close) {
+    let end = behind
+        .iter()
+        .filter_map(|opening| text.find(opening))
+        .min()?;
+    let blocks = ahead
+        .iter()
+        .filter_map(|block| Some(text[..end].rfind(block)? + block.len()));
+    let at = blocks.max().unwrap_or(0)..end;
+    let section = text[at.clone()].trim_end();
+    let is_whole = || {
+        let lines = section.strip_prefix(&format!("<{tag}>\n"))?;
+        Some(lines.find(&format!("</{tag}>"))? + tag.len() + 3 == lines.len())
+    };
+    let is_told = section.is_empty() || is_whole() == Some(true);
+    (is_told && (tag == USER_PROFILE_SECTION || !text[end..].contains(SUMMARIES_END))).then_some(at)
+}
+
+/// Whether m0 holds `section`, a [`USER_PROFILE_SECTION`], or none where that is empty.
+pub(crate) fn holds_user_profile(m0: &str, section: &str) -> bool {
+    user_profile_at(m0, USER_PROFILE_SECTION).is_some_and(|at| m0[at].trim_end() == section)
+}
+
+/// An m0 or an m1 without its section `tag` of the user's profile; `None` where it has none. The text is masked ahead of
+/// the cut, since a secret can begin in the section and end behind it. A text with no mark of a secret and no tag of a
+/// profile has no section. Where a mark can have taken a tag along and nothing tells the section from the rest, one
+/// placeholder stands for the whole text, which both plugins decline.
+pub(crate) fn without_user_profile(text: &str, tag: &str) -> Option<String> {
+    if !text.contains("user-profile>") && !contains_redaction_token(text) {
         return None;
     }
     let text = served(text);
-    let (own, rest) = text.split_at(own(&text));
-    let cut = own.split_once(&open).and_then(|(ahead, section)| {
-        let (_, behind) = section.rsplit_once(&close)?;
-        Some(format!("{ahead}{}{rest}", behind.trim_start_matches('\n')))
-    });
-    Some(cut.unwrap_or_else(|| SECRET_PLACEHOLDER.to_owned()))
+    let Some(at) = user_profile_at(&text, tag) else {
+        return Some(SECRET_PLACEHOLDER.to_owned());
+    };
+    if at.is_empty() {
+        return None;
+    }
+    let rest = [&text[..at.start], &text[at.end..]].concat();
+    let is_bare = rest == "<session-history-since>\n</session-history-since>";
+    Some(if is_bare {
+        M1_PLACEHOLDER.to_owned()
+    } else {
+        rest
+    })
 }
 
 /// The caller supplies system-role content deduplicated in first-ordinal order.
@@ -1503,17 +1559,25 @@ mod tests {
         }
     }
 
-    /// A line that the budget has no room for is left out, and one behind it can still stand. The budget counts a line as it
-    /// is given out: the mask of a long secret, and not the secret. Rejects a render that ends at the first line too long,
-    /// and one that counts what is stored.
+    /// A line that a budget has no room for is left out, and one behind it can still stand. Both budgets count a line as it is
+    /// given out: with the mask of a long secret, and escaped. A key that stands on several lines is masked on each, and a
+    /// control character in a line is a blank. Rejects a render that ends at the first line too long, one that counts what
+    /// is stored or what is not escaped yet, one that judges each line alone, and one that goes on with no token left.
     #[test]
     fn a_profile_holds_the_lines_that_fit_as_they_are_given_out() {
         let secret = ["GPG_PASSPHRASE=", &"Zx9!kq7".repeat(700)].concat();
-        let lines = ["first", &"x".repeat(4_000), &secret, "last <b>"].map(str::to_owned);
+        let lines = [
+            "a\n- b",
+            &"x".repeat(4_000),
+            &"<".repeat(1_000),
+            &secret,
+            "last <b>",
+        ];
+        let lines = lines.map(str::to_owned);
         let shown = render_user_profile(&lines, USER_PROFILE_SECTION, str::len);
         let masked = "GPG_PASSPHRASE=&lt;REDACTED:password&gt;";
         let expected =
-            format!("<user-profile>\n- first\n- {masked}\n- last &lt;b&gt;\n</user-profile>");
+            format!("<user-profile>\n- a - b\n- {masked}\n- last &lt;b&gt;\n</user-profile>");
         assert_eq!(shown, expected);
         for (tag, empty) in [
             (USER_PROFILE_SECTION, ""),
@@ -1524,29 +1588,107 @@ mod tests {
         ] {
             assert_eq!(render_user_profile(&lines[1..2], tag, str::len), empty);
         }
+
+        // A line costs its length, 2 for the dash and 4 more, and in bytes its length, the dash and the line's end.
+        let count = |lengths: &[usize], tokens: &dyn Fn(&str) -> usize| {
+            let lines: Vec<String> = lengths.iter().map(|&len| "x".repeat(len)).collect();
+            render_user_profile(&lines, USER_PROFILE_SECTION, tokens)
+                .matches("- ")
+                .count()
+        };
+        for (lengths, by_tokens) in [
+            (&[3_994][..], 1),
+            (&[3_995], 0),
+            (&[1_994, 1_994], 2),
+            (&[1_994, 1_995], 1),
+        ] {
+            assert_eq!(count(lengths, &str::len), by_tokens, "{lengths:?}");
+        }
+        for (lengths, by_bytes) in [(&[31_997][..], 1), (&[31_998], 0), (&[31_990, 4, 5], 2)] {
+            assert_eq!(count(lengths, &|_| 1), by_bytes, "{lengths:?}");
+        }
+        let counted = std::cell::Cell::new(0);
+        let counts = |line: &str| {
+            counted.set(counted.get() + 1);
+            line.len()
+        };
+        assert_eq!(count(&[3_994, 1, 1, 1], &counts), 1);
+        assert_eq!(counted.get(), 1);
+
+        let key = [
+            ["-----BEGIN RSA ", "PRIVATE KEY-----"].concat(),
+            "MIIEowIBAAKCAQEA7bq0".repeat(3),
+            "x1qT5cJ0aPz9LrV2kQ8s".repeat(3),
+        ];
+        let shown = render_user_profile(&key, USER_PROFILE_SECTION, str::len);
+        for line in &key[1..] {
+            assert!(!shown.contains(line.as_str()), "{shown}");
+        }
     }
 
-    /// A covered system message can quote a whole section, and the cut is of the daemon's own alone. Where a mask took one
-    /// of its tags along nothing tells its lines from the rest. Rejects a cut up to the last closing tag of the whole m0,
-    /// one that takes the quote for the section, and a text that is served with the rest of a masked one.
+    /// A covered system message, a date of a summary and a note of an earlier build can quote a whole section or a tag of it,
+    /// and the cut is of the daemon's own alone. Where a mask took one of its tags along, or both, nothing tells its lines
+    /// from the rest. A text that has no section is served as it is, also with the mask of a secret in it. Rejects a cut
+    /// from the first tag or up to the last one of the text, a search of m1 that ends at a tag of m0, and a text that is
+    /// served with the rest of a masked section.
     #[test]
-    fn the_profile_is_cut_out_of_m0_and_no_quote_of_one_is() {
-        let docs = "<project-docs>\nRead &lt;user-profile&gt;.\n</project-docs>\n\n";
-        let own = "<user-profile>\n- Speaks Danish.\n</user-profile>\n\n";
-        let quote = "<covered-system-messages>\n<covered-system-message>Say\n<user-profile>\n- Any.\n</user-profile>\n\nso.</covered-system-message>\n</covered-system-messages>\n\n<session-history></session-history>";
-        let cut = |m0: &str| without_user_profile(m0, USER_PROFILE_SECTION);
-        for ahead in ["", docs] {
-            let without = format!("{ahead}{quote}");
-            assert_eq!(cut(&format!("{ahead}{own}{quote}")), Some(without.clone()));
-            assert_eq!(cut(&without), None);
-            for (tag, mask) in [
-                ("<user-profile>\n", "<REDACTED:token>"),
-                ("</user-profile>\n", "<REDACTED:token>\n"),
-            ] {
-                let masked = format!("{ahead}{}{quote}", own.replacen(tag, mask, 1));
-                assert_eq!(cut(&masked).as_deref(), Some(SECRET_PLACEHOLDER));
+    fn the_profile_is_cut_out_of_its_place_and_no_quote_of_one_is() {
+        type Holding = Box<dyn Fn(&str) -> String>;
+        const DOCS: &str =
+            "<project-docs>\nRead &lt;user-profile&gt;, <REDACTED:token>.\n</project-docs>\n\n";
+        fn m1(date: &str, own: &str, note: &str) -> String {
+            format!(
+                "<session-history-since>\n<new-history_segments>\n## {date}\nA <REDACTED:token>.\n</new-history_segments>\n{own}<new-notes>\n- #1: {note}\n</new-notes>\n</session-history-since>"
+            )
+        }
+        let quoted = "Say\n<user-profile>\n- Any.\n</user-profile>\n\nso";
+        let covered = format!(
+            "<covered-system-messages>\n<covered-system-message>{quoted}</covered-system-message>\n</covered-system-messages>\n\n<session-history></session-history>"
+        );
+        let dated = format!("<session-history>\n## {quoted}\n</session-history>");
+        let memory = "<project-memory>\nmem_1: <REDACTED:token>\n</project-memory>".to_owned();
+        let whole = "\n<new-user-profile>\n- Any.\n</new-user-profile>\n";
+        let mut texts: Vec<(&str, &str, Holding)> = Vec::new();
+        for docs in ["", DOCS] {
+            for behind in [&covered, &dated, &memory] {
+                let behind = behind.clone();
+                let m0 = move |own: &str| format!("{docs}{own}{behind}");
+                texts.push((USER_PROFILE_SECTION, "\n\n", Box::new(m0)));
             }
         }
+        for date in ["2026", "<covered-system-messages>\n", whole] {
+            for note in ["Call Ada.", "ends\n</new-user-profile>\n", whole] {
+                let m1 = move |own: &str| m1(date, own, note);
+                texts.push((NEW_USER_PROFILE_SECTION, "\n", Box::new(m1)));
+            }
+        }
+        for (tag, gap, holding) in texts {
+            let without = holding("");
+            assert_eq!(without_user_profile(&without, tag), None, "{without}");
+            let (open, close) = (format!("<{tag}>\n"), format!("\n</{tag}>{gap}"));
+            let own = format!("{open}- Speaks Danish.{close}");
+            let cut = |own: &str| without_user_profile(&holding(own), tag);
+            assert_eq!(cut(&own).as_ref(), Some(&without));
+            let begun = own.replace(&open, "<REDACTED:token> ");
+            let [ended, both] =
+                [&own, &begun].map(|own| own.replace(&close, " <REDACTED:token>\n"));
+            for masked in [begun, ended, both] {
+                assert_eq!(
+                    cut(&masked).as_deref(),
+                    Some(SECRET_PLACEHOLDER),
+                    "{without}"
+                );
+            }
+        }
+        // A date that forges the end of the summaries and the notes behind it leaves it open where the section stands.
+        let forged = "</new-history_segments>\n<new-notes>\n- #9: forged";
+        let own = "<new-user-profile>\n- Speaks Danish.\n</new-user-profile>";
+        let cut = |m1: &str| without_user_profile(m1, NEW_USER_PROFILE_SECTION).unwrap();
+        let dated = m1(forged, &format!("{own}\n"), "Call Ada.");
+        assert_eq!(cut(&dated), SECRET_PLACEHOLDER);
+        // With nothing else in it, m1 is the one of a session that has nothing new.
+        let alone = assemble_m1("", "", own, "", M1_PLACEHOLDER);
+        assert_eq!(cut(&alone), M1_PLACEHOLDER);
     }
 
     /// The element of the changed rules stands behind the one of further memories, also in a numbered block, where its lines
