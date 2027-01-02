@@ -346,7 +346,7 @@ that source-catalog contract, not a census of all current user-facing docs.
 | `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs#tier_class` in the current tree). In the current tree a value that is no boolean, and a `memory` that is no object, read as `false` in either tier with a warning (`memory_enabled_at`), and so does an opt-out under one of the keys that `switch_keys` names, such as `enabled` at the top level, which a load from a file names in a warning (`key_warning`), but for a user's literal `"enabled": false`; a tier that parsed and is rejected keeps its opt-out |
 | `memory.injection_budget_tokens` | `4000.0` (`config.rs:23`, `config.rs:123`) | `4000`, range `500-20000` (`:591`) | `.max(1.0)` only (`config.rs:847-851`); in the current tree `apply_memory_budget` (`crates/daemon/src/config.rs`) keeps `500` through `20000` and warns and keeps the default outside it | Yes, user tier only: `UserOnly` and `privileged()` (`config.rs:627-693`); project warns (`config.rs:729-732`). Divergent at the snapshot: neither documented bound existed |
 | `memory.budget_tokens` (deprecated) | falls back to the same field (`config.rs:852-864`) | absent from the documented table | `.max(1.0)` (`config.rs:856`); the snapshot applied the same range as the standard key | No in the current reader: the key is not read, so it does not change the budget; the load names it in a warning, as every key of `memory` that the schema does not hold (`key_warning`) |
-| `memory.user_profile_budget_tokens` | `4000.0` (`config.rs:25`, `config.rs:124`) | **undocumented** | snapshot `.max(1.0)` (`config.rs:865-869`) | No in the current reader: the key is not read, so the field stays at 4000 |
+| `memory.user_profile_budget_tokens` | `4000.0` (`config.rs:25`, `config.rs:124`) | **undocumented** | snapshot `.max(1.0)` (`config.rs:865-869`) | No in the current reader: the key is not read, and the configuration holds no user-profile budget |
 | `memory.auto_promote` | `true` (`config.rs:120`) | `true` (`:592`) | none | Yes, read at `config.rs:870-874`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs#tier_class` in the current tree). In the current tree a value that is no boolean, and a `memory` that is no object, read as `false` in either tier with a warning (`switch_at`), and anything but a `true` under `memory.auto_promote` written as one key at the top level counts as this key's `false` too |
 | `memory.auto_search.enabled` | `true` (`config.rs:58`) | `true` (`:682`) | none | Yes, both tiers (`config.rs:822-826`, `config.rs:717-733`). In the current tree a value that is no boolean, and a `memory.auto_search` that is no object, read as `false` in either tier with a warning (`switch_at`) |
 | `memory.auto_search.score_threshold` | `0.6` (`config.rs:34`) | `0.6`, prose range `0.3-0.95` (`:683`, `:706`) | `clamp(0.3, 0.95)`, silent (`config.rs:827-831`) | Yes. Bound matches the prose; the clamp is invisible to the caller |
@@ -529,7 +529,7 @@ and resolves `1`, `100`, `128`, `499.5`, `20000.5`, `20001`, and `100000` to
 `4000` with one range warning naming the key; an injection value of `100` beside
 the unread alias `3000` resolves to `4000`.
 `a_budget_literal_in_the_tier_file_is_judged_at_its_nearest_binary64_value`
-reads literal JSONC from the user tier file for each key, including
+reads literal JSONC from the user tier file for that key, including
 `4.9999999999999997e2` and `2.0000000000000002e4`, which resolve to `4000`. Test
 adequacy remains `unaudited`.
 Guarantee: A user-tier `memory.injection_budget_tokens` outside `500` through `20000` leaves the default `4000` and is reported by key. `memory.budget_tokens` is not read.
@@ -555,7 +555,7 @@ Existing check: `memory_budget_outside_the_schema_range_keeps_the_default_and_wa
 `a_budget_literal_in_the_tier_file_is_judged_at_its_nearest_binary64_value`,
 and `memory_budget_range_and_default_match_the_plugin_schema` in
 `crates/daemon/src/config.rs`; status `unaudited`. The first two assert the
-range for each key from a user-only resolution, and the third compares the
+range for the key from a user-only resolution, and the third compares the
 bounds and the default with the plugin schema. The default, precedence, and
 tier-policy checks named in the evidence remain `unaudited`; project rejection
 is not evidence that a user-tier range is enforced. The reader
@@ -777,7 +777,7 @@ The threshold clamp is at `config.rs:750-752`, auto-search and terse_text_compre
 at `config.rs:827-846`, and budget floors at `config.rs:847-869`.
 `positive_usize_at` rejects zero (`config.rs:955-961`). None reports a range
 warning at that snapshot. In the current tree `memory.injection_budget_tokens` goes through `apply_memory_budget` (`crates/daemon/src/config.rs`), which keeps
-the default and reports a range warning, so this record's former profile-budget floor is not a tier key. The profile field stays at 4000. The warning-returning
+the default and reports a range warning, so this record's former profile-budget floor is not a tier key, and the configuration holds no user-profile budget. The warning-returning
 merge and file resolver are observable from tests
 (`config.rs:710-755`, `config.rs:262-282`).
 Existing check: none for the clamp reporting. Status `unaudited`.
@@ -1834,8 +1834,8 @@ body stands inside `if cfg!(debug_assertions)`, so in release the function does
 nothing. Compared
 against `crates/daemon/src/transform.rs#enforce_unique_tool_use_ids`, which `debug_assert!`s and then
 calls `crates/daemon/src/transform.rs#drop_later_tool_uses`, which only a build without
-`debug_assertions` reaches with a duplicate. It drops the later duplicate, and
-its paired result where the call's message keeps no other block. So the two same-named guards
+`debug_assertions` reaches with a duplicate. It drops the later duplicate
+with its paired result. So the two same-named guards
 diverge in release, and the divergence is in the direction that leaves the wire
 unprotected. Two independent `duplicate_tool_use_locations` implementations
 exist, `crates/daemon/src/codec/opencode.rs#duplicate_tool_use_locations` over `MessageV2Json` and

@@ -539,11 +539,13 @@ tests cover receipts and rechecks
 Guarantee: The capture expiry sweeps retire at most 64 captures per call, oldest
 deadline first, each under a reserved-producer receipt keyed by cutoff and id
 and rechecked under the writer.
-Check: `always` - one call retires at most one page; a backlog of N drains in
+Check: `always` - one call retires at most one page; a backlog of N that no
+MemoryReviewer hold, refusal or standing receipt of that cutoff touches drains in
 ceil(N / 64) calls.
-Fault/timing angle: A pin taken after selection; a replayed receipt.
-Required faults and enabling state: More than 64 expired captures; a hold
-acquired between selection and commit.
+Fault/timing angle: A MemoryReviewer hold taken after selection; a replayed
+receipt.
+Required faults and enabling state: More than 64 expired captures; a
+MemoryReviewer hold acquired between selection and commit.
 Confidence: high -
 [evidence](evidence/uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts.md).
 `crates/kernel/src/local_file.rs:26`, `expire_captures`
@@ -556,7 +558,10 @@ Existing check:
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
 (`crates/daemon/tests/harness_sources.rs:3799`);
 `a_replayed_expiry_receipt_is_not_counted_as_a_retirement`
-(`crates/kernel/src/local_file.rs:737`). Status: unaudited.
+(`crates/kernel/src/local_file.rs:737`);
+`a_capture_that_a_review_holds_after_its_selection_is_kept_by_the_sweep`
+(`crates/kernel/src/local_file.rs#a_capture_that_a_review_holds_after_its_selection_is_kept_by_the_sweep`).
+Status: unaudited.
 Impact: The use-outcome sweep (#1154) reuses this loop shape; a defect here
 would recur there.
 Open questions: None.
@@ -566,25 +571,41 @@ Open questions: None.
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: yes - the harness drain test holds and cites captures; the descriptor
-test refuses cited evidence
-Guarantee: Capture expiry keeps evidence a live hold pins and evidence another
-live row cites.
-Check: `always` - after any sweep, no retired evidence row had a live pin or a
-live citation at its retiring commit.
-Fault/timing angle: A citation or pin that appears after selection.
+Exercised: yes - the harness drain test holds captures for a review, under a
+source hold and a backup's pin, and cites one; the descriptor test refuses cited
+evidence
+Guarantee: Capture expiry keeps evidence a live MemoryReviewer hold pins and
+evidence another live row cites, and no other hold keeps evidence past its
+deadline.
+Check: `always` - after any sweep, no retired evidence row had a live
+MemoryReviewer hold or a live citation at its retiring commit, and each capture
+of the page that the sweep selected which is due, uncited and under no live
+MemoryReviewer hold at its recheck under the writer is retired, whatever other
+pin names it, but for one whose retirement the store refused or whose receipt at
+that cutoff stood already. The check speaks of the selected page alone: a
+capture that comes due, or whose hold ends, behind the selection waits for a
+later sweep, and a short result shows nothing of what the store still holds.
+Fault/timing angle: A citation or MemoryReviewer hold that appears after
+selection.
 Required faults and enabling state: An expired capture cited by a live
-observation; one pinned by a live hold.
+observation; one pinned by a live MemoryReviewer hold; one that a live source
+hold and a live backup's pin name.
 Confidence: high -
 [evidence](evidence/uo-expiry-keeps-pinned-and-cited-evidence.md).
-`crates/kernel/src/local_file.rs:523`; `crates/kernel/src/slice/write.rs:42`.
+`crates/kernel/src/local_file.rs#EXPIRED_UNPINNED_SQL`;
+`crates/kernel/src/slice/write.rs#EVIDENCE_CITED_SQL`.
 Existing check:
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-(`crates/daemon/tests/harness_sources.rs:3799`);
+(`crates/daemon/tests/harness_sources.rs#harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`);
 `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence`
 (`crates/kernel/tests/kernel_source_descriptors.rs:1895`);
 `a_capture_pinned_after_it_was_selected_for_expiry_is_kept`
-(`crates/kernel/src/local_file.rs:760`). Status: unaudited.
+(`crates/kernel/src/local_file.rs#a_capture_pinned_after_it_was_selected_for_expiry_is_kept`);
+`a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept`
+(`crates/kernel/src/local_file.rs#a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept`);
+`a_message_past_its_30_days_ends_under_the_hold_of_a_search_projection`
+(`crates/daemon/tests/workspace_lifecycle/evidence.rs#a_message_past_its_30_days_ends_under_the_hold_of_a_search_projection`).
+Status: unaudited.
 Impact: The use-outcome cited-row exception mirrors this liveness idiom; a
 defect here predicts one there.
 Open questions:
@@ -657,15 +678,17 @@ proved it with no cache row of the session in the store, or whose proof another
 deletion of the session has followed, answers `session_unresolved` where another
 project's first pass for the session id has committed meanwhile and the session
 has no lineage on the route's root. A delete on a route that names a person whose
-mark the lineage check had not seen, or saw under the same two conditions,
-answers it where another person's first pass has marked that root and the
-person's own mark is not there. Ahead of the Kernel step nothing has changed
+mark the lineage check had not seen on that root, or saw under the same two
+conditions, answers it where another person's first pass has marked the session,
+on whatever root, and no mark of the person's own is on any. Ahead of the Kernel step nothing has changed
 then. Behind it the refused delete writes nothing in the Memory Store: the step's
 own earlier write has ended the waiting messages that it took, with the scan rows of their
 text and prepared answers, the sources are retired and the use-outcome records
-marked. A repeat on that route is refused ahead of either step while the other
-lineage or mark stands. Evidence whose descriptor's
-commit failed has none and stays until its retention ends. In one open store
+marked. A repeat on that route is refused ahead of either step for as long as the
+session has lineage on another root and none on the route's own, or, where the
+route names a person, holds marks and none of that person's on any root.
+Evidence whose descriptor's commit failed has none and stays until its retention
+ends. In one open store
 whose pass has read the commit that ended an artifact, with no other file
 waiting, no writer in the way and its shard readable, the first pass behind the
 end of the last live evidence, pin, reservation and consumer lag takes its file.
@@ -746,12 +769,12 @@ whose waiting messages stand behind a listing that did not start;
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records`);
 `a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`);
-`a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused`
-(`crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused`);
+`a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root`
+(`crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root`);
 `a_delete_whose_read_fails_takes_no_row_of_the_session`
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_whose_read_fails_takes_no_row_of_the_session`);
-`a_delete_that_nothing_overtakes_is_served_as_before`
-(`crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_served_as_before`);
+`a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone`);
 `a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`
 (`crates/memory-store/src/memory_capture.rs#a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`);
 `a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them`
@@ -829,11 +852,13 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: yes - the Memory Store delete test seeds every session table and
-asserts each is swept; the Kernel copy `last_transform_at` survives the delete
+asserts each is swept, but for the marks that the delete leaves in
+`memory_capture_jobs`; the Kernel copy `last_transform_at` survives the delete
 Guarantee: The per-session pass timestamp `last_committed_pass_at_ms` lives on
 Memory Store session meta and is deleted with the session.
 Check: `always` - after `delete_session`, no row of the session remains in any
-session-keyed table.
+session-keyed table but a mark of the delete in `memory_capture_jobs`, which holds
+the session's id, a queue's key and the time and no pass timestamp.
 Fault/timing angle: none
 Required faults and enabling state: A session with committed passes, then
 `session.delete`.

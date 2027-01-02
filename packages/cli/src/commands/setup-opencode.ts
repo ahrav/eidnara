@@ -45,7 +45,12 @@ import {
     pruneInvalidAgentFields,
     removeModuleChain,
 } from "../lib/agent-config";
-import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
+import {
+    DISABLED_KEEPS_OUT,
+    type EidnaraModes,
+    projectModeWarning,
+    readEidnaraModes,
+} from "../lib/eidnara-modes";
 import { type FileWrite, trackFiles, type WrittenFiles, writeOverRead } from "../lib/file-snapshot";
 import {
     assertJsoncConfigsParseable,
@@ -59,7 +64,7 @@ import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers"
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
-import { copiedRelease } from "../lib/runner-copy";
+import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
 import {
     assertUserConfigUnchanged,
@@ -98,6 +103,7 @@ function resolveWriterModes(
         log.warn(
             `Eidnara is disabled (\`enabled: false\`) in ${sharedConfigPath}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
         );
+        log.info(DISABLED_KEEPS_OUT);
     }
     const projectConfigPath = resolveEidnaraProjectConfigPath(directory);
     const warning = projectModeWarning(
@@ -569,6 +575,9 @@ export async function runSetup(
         return 1;
     }
 
+    const store = storeFromBeforeText(loadUserTierConfigText(eidnaraConfig, user.text ?? "{}"));
+    if (store !== undefined) log.info(store);
+
     const s = io.spinner();
     s.start("Checking OpenCode installation");
 
@@ -1008,22 +1017,20 @@ export async function runSetup(
     io.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
     // A list without the models of other plugins says nothing of a model that is not on it.
     const listed = { harness: "OpenCode", models: namesPackage ? [] : allModels } as const;
+    const end = (line: string) => endSetup(io, user.document, line, listed, proposed);
 
     if (dryRun) {
-        endSetup(io, user.document, "Dry run complete — nothing was written.", listed);
+        end("Dry run complete — nothing was written.");
         return 0;
     }
 
     if (repairIncomplete) {
-        endSetup(
-            io,
-            user.document,
+        end(
             "Setup finished with warnings — resolve the remaining conflicts, then restart OpenCode.",
-            listed,
         );
         return 1;
     }
-    endSetup(io, user.document, "Written; restart OpenCode to apply the changes.", listed);
+    end("Written; restart OpenCode to apply the changes.");
 
     return 0;
 }

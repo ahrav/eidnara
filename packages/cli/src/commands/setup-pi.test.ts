@@ -21,6 +21,8 @@ import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { piMemoryCaptureExecutor } from "@eidnara/pi/memory-capture-native";
 import { parse as parseJsonc } from "comment-json";
 import { installedPluginEntry } from "../adapters/opencode";
+import { DISABLED_LINE } from "../lib/__tests__/disabled-line";
+import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import { MissingPackageError } from "../lib/installed-package";
 import { getSharedUserConfigPath } from "../lib/paths";
 import * as piHelpers from "../lib/pi-helpers";
@@ -692,11 +694,59 @@ describe("runSetup", () => {
         const code = await runSetup({ prompts, env });
 
         expect(code).toBe(0);
-        expect(prompts.messages).toContain(
+        const disabled = prompts.messages.findIndex((line) => line.includes("Eidnara is disabled"));
+        expect(prompts.messages.slice(disabled, disabled + 2)).toEqual([
             `warn:Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting.`,
-        );
+            `info:${DISABLED_LINE}`,
+        ]);
+        expect(prompts.messages.filter((line) => line.includes(DISABLED_LINE))).toHaveLength(1);
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as { enabled?: boolean };
         expect(config.enabled).toBe(false);
+    });
+
+    it("a_store_from_before_is_named_with_its_place_and_day", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(configPath), { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const run = async () => {
+            const prompts = new MockPrompts({ confirms: [true, false] });
+            expect(await runSetup({ prompts, env, dryRun: true })).toBe(0);
+            expect(prompts.messages.join("\n")).not.toContain(DISABLED_LINE);
+            return prompts.messages.flatMap(
+                (line) => line.split(/^info:(?=A store from)/)[1] ?? [],
+            );
+        };
+        const dataHome = process.env.XDG_DATA_HOME;
+        process.env.XDG_DATA_HOME = join(root, "data");
+        try {
+            await expectStoreFromBefore(join(root, "data"), run);
+            process.env.EIDNARA_TEST_HOST_KEY = "connection_file";
+            for (const [key, value, lines] of [
+                ["connection_file", "/srv/x/connection.json", 0],
+                ["{env:EIDNARA_TEST_HOST_KEY}", "/srv/x/connection.json", 0],
+                ["connection_file", " ", 1],
+            ] as const) {
+                writeFileSync(configPath, JSON.stringify({ host: { [key]: value } }));
+                expect(await run()).toHaveLength(lines);
+            }
+        } finally {
+            delete process.env.EIDNARA_TEST_HOST_KEY;
+            if (dataHome === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = dataHome;
+        }
     });
 
     it("asks once whether pasted blocks are kept, and writes the answer over no later edit", async () => {
@@ -1461,7 +1511,8 @@ describe("runSetup", () => {
         );
         // What is missing is the last line of all, behind the one that ends each run.
         const again = 'run this again and choose "Choose a summarizer model".';
-        const none = "Eidnara makes no summaries and no memories.";
+        const none =
+            "Eidnara makes no summaries, and memory capture makes no memories. What is said until then waits in Eidnara's store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits.";
         expect(prompts.messages.slice(-2)).toEqual([
             "message:Start a Pi session",
             answer === undefined && "disable" in block
@@ -1890,6 +1941,40 @@ describe("runSetup", () => {
         expect(await runSetup({ prompts, env })).toBe(0);
         expect(prompts.messages.join("\n")).toContain(`ContextResearcher: ${said}`);
         expect(prompts.messages.at(-1)).toBe(`outro:Start a Pi session${pointer}`);
+    });
+
+    // Rejects a condition that leaves out a switch, one that asks the text of the file for a switch, one that asks the load for `enabled`, and one that passes over the loader's no to a key that it does not know.
+    it.each([
+        ["memory.enabled is false", { memory: { enabled: false } }],
+        ["memory.auto_promote is false", { memory: { auto_promote: false } }],
+        ["memory.auto_capture is false", { memory: { auto_capture: false } }],
+        ["memory.auto_capture is written as text", { memory: { auto_capture: "false" } }],
+        ["enabled is written as text", { enabled: "false" }],
+        ["enabled is null", { enabled: null }],
+        ["Pi does not start with the file", { memory: { auto_captur: false } }],
+    ])("promises no wait where %s", async (_what, config) => {
+        const { env } = setupOver(config);
+        const prompts = new EnterPrompts();
+        expect(await runSetup({ prompts, env })).toBe(0);
+        expect(prompts.messages.at(-1)).toBe(
+            'outro:No summarizer model is named: Eidnara makes no summaries, and memory capture makes no memories. To name one, run this again and choose "Choose a summarizer model".',
+        );
+    });
+
+    // Rejects a line that goes by the warning ahead of it, which says nothing of a refused file that Pi starts with, one that loads the file as it stood ahead of the answers or stands on the disk, and one that takes a name for a refusal.
+    it.each([
+        ["is refused for its fold settings alone", { compaction: { enabled: "false" } }, false],
+        ["is put right by the answers", { context_researcher: { enabled: false } }, false],
+        ["names a person", { principal: "ann" }, false],
+        ["is not written yet, in a dry run", undefined, true],
+    ])("says what waits where the file %s", async (_what, config, dryRun) => {
+        const { env, configPath } = setupOver(config ?? {});
+        if (config === undefined) rmSync(configPath);
+        const prompts = new EnterPrompts();
+        expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+        expect(prompts.messages.at(-1)).toBe(
+            'outro:No summarizer model is named: Eidnara makes no summaries, and memory capture makes no memories. What is said until then waits in Eidnara\'s store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits. To name one, run this again and choose "Choose a summarizer model".',
+        );
     });
 
     it("names the keys of the module's chain that it takes out of the user's file", async () => {

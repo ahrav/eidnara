@@ -8,7 +8,7 @@
 //! reader keeps that status with its object unread. Where writing the object reports any other error, as on a full
 //! device, the command exits 1 whatever it did, and the output can be empty or cut short.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
-//! `gateway` serves the portable contract on standard input and output, or its Find and Read as two tools there, or
+//! `gateway` serves the portable contract on standard input and output, or its Find, Read and `write` as tools there, or
 //! writes one seeding statement. Its exit status is 1 after a lost daemon or a failed seeding statement, and 3 if
 //! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
 //! write output, or if the launch of its tool mode does not bind.
@@ -16,7 +16,8 @@
 //! `workspace delete-memory` does so where the delete has begun. `workspace archive` and `workspace restore` print one
 //! where the workspace has the state they name, and exit 0 then. `workspace show` prints one with the numbers that the
 //! daemon counted, zeros among them, and exits 0 only where that line was printed. `workspace export` prints one and exits 0
-//! where its file stands whole.
+//! where its file stands whole. `workspace import` prints one where every line of the file that it carries is stored, and
+//! exits 0 only where that line was printed.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -438,6 +439,8 @@ enum Command {
     ShowWorkspace(portable_gateway::WorkspaceShow),
     /// Writes the memories of an archived workspace or existing project to a file.
     ExportWorkspace(portable_gateway::WorkspaceExport),
+    /// Stores the memories of an exported file in a workspace or an existing project through the running daemon.
+    ImportWorkspace(portable_gateway::WorkspaceImport),
 }
 
 /// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
@@ -579,7 +582,8 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["archive", rest @ ..] => return parse_memory_order(MemoryAct::Archive, "archive", rest),
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>".to_owned()),
+        ["import", rest @ ..] => return parse_import(rest).map(Command::ImportWorkspace),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -605,14 +609,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         operator: required(operator, "--operator")?,
         principal,
     };
-    if erase.workspace.len() > portable_contract::NAME_BYTES.1 {
-        return Err("--workspace requires 1 to 256 bytes".to_owned());
-    }
-    if (erase.directory.as_deref()).is_some_and(|directory| {
-        !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
-    }) {
-        return Err("--directory requires an absolute path of at most 4096 bytes".to_owned());
-    }
+    check_workspace(&erase.workspace, erase.directory.as_deref())?;
     check_operator(&erase.operator)?;
     if (erase.principal.as_deref())
         .is_some_and(|principal| principal.len() > portable_contract::NAME_BYTES.1)
@@ -646,10 +643,17 @@ fn workspace_values<const N: usize>(
     Ok(values)
 }
 
-/// Holds a workspace and a directory to a Bind's bounds.
+/// Holds a workspace and a directory to a Bind's bounds, and refuses a workspace with no directory that is spelled as
+/// `eidnara projects` names a project whose path the store does not keep: alone it is read as the id of a host's
+/// workspace of that spelling, and an act would answer for that one and not for the listed project. A workspace that a
+/// host keeps under an id of that spelling is refused with it. Beside a directory the gateway holds such a name to the
+/// directory's project, but for a read.
 fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), String> {
     if workspace.len() > portable_contract::NAME_BYTES.1 {
         return Err("--workspace requires 1 to 256 bytes".to_owned());
+    }
+    if directory.is_none() && portable_gateway::is_listed_name(workspace) {
+        return Err("--workspace holds a name that `eidnara projects` prints, which is no workspace's id: for a project add --directory with its folder, and for a workspace that a host keeps give the id that the host binds; an id of this spelling that is your host's own is refused alone by every `workspace` command, and beside a folder `show` takes it and prints the folder's project, not that workspace".to_owned());
     }
     if directory.is_some_and(|directory| {
         !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
@@ -695,6 +699,49 @@ fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, Stri
     check_workspace(&export.workspace, export.directory.as_deref())?;
     check_operator(&operator)?;
     Ok(export)
+}
+
+/// The arguments of `workspace import`: those of [`workspace_values`], and any number of `--principal`, whose value gives a
+/// person's name where the file was written, up to its first `=`, and the name that the person has here, and
+/// `--drop-unnamed-authors`, which takes no value and stands where a name can. Behind a name it is that name's value left
+/// out, as each name is. The operator is asked for as by [`parse_export`], and is sent nowhere.
+fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, String> {
+    let names = ["--workspace", "--directory", "--operator", "--from"];
+    let drop = "--drop-unnamed-authors";
+    let is_name = |name: &&str| names.contains(name) || *name == "--principal";
+    if let Some(pair) = (args.windows(2)).find(|pair| is_name(&pair[0]) && pair[1] == drop) {
+        return Err(format!("{} requires a value", pair[0]));
+    }
+    let (drops, args): (Vec<&str>, Vec<&str>) = args.iter().partition(|arg| **arg == drop);
+    let (persons, rest): (Vec<&[&str]>, Vec<_>) =
+        args.chunks(2).partition(|pair| pair[0] == "--principal");
+    let mut principals: Vec<(String, String)> = Vec::new();
+    let (least, most) = portable_contract::NAME_BYTES;
+    let fits = |name: &str| (least..=most).contains(&name.len());
+    for pair in persons {
+        let named = pair.get(1).and_then(|names| names.split_once('='));
+        let named = named.filter(|(old, new)| fits(old) && fits(new));
+        let (old, new) = named.ok_or("--principal requires <old>=<new>, each of 1 to 256 bytes")?;
+        if principals.iter().any(|(named, _)| named == old) {
+            return Err("duplicate <old> of --principal".to_owned());
+        }
+        principals.push((old.to_owned(), new.to_owned()));
+    }
+    let [workspace, directory, operator, from] = workspace_values(&rest.concat(), names)?;
+    let required = |value: Option<String>, argument| {
+        value.ok_or_else(|| format!("workspace import requires {argument}"))
+    };
+    let workspace = required(workspace, "--workspace")?;
+    let operator = required(operator, "--operator")?;
+    check_workspace(&workspace, directory.as_deref())?;
+    check_operator(&operator)?;
+    Ok(portable_gateway::WorkspaceImport {
+        workspace,
+        directory,
+        from: PathBuf::from(required(from, "--from")?),
+        principals,
+        drops_unnamed_authors: !drops.is_empty(),
+    })
 }
 
 /// The arguments of `workspace <name>`, which does `act`, each held to what [`parse_workspace`] holds an erase's to.
@@ -1103,8 +1150,8 @@ fn print_line(line: &impl serde::Serialize) -> std::io::Result<()> {
     writeln!(stdout, "{line}").and_then(|()| stdout.flush())
 }
 
-/// Ends a `workspace` command with its one line on standard error: `said`, and the data root that the command used, where
-/// one resolves. The refusal of the root itself has named it already, ahead of the cause.
+/// Prints one line of a `workspace` command on standard error: `said`, and the data root that the command used, where one
+/// resolves. The refusal of the root itself has named it already, ahead of the cause.
 fn workspace_line(said: &str) {
     let root = host_runtime::data_dir_path(None).ok().filter(|root| {
         // `InstanceError` writes the path that it refuses by its components, ahead of the line's first colon. A directory
@@ -1208,8 +1255,8 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
-const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
-const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 
 /// Prints what a workspace holds as one JSON line, with one line on standard error; the status is 0 where it is
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard
@@ -1258,6 +1305,42 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
 }
 
 const EXPORTED: &str = "the file holds this workspace's memories and nothing of another; keep it as you keep the data root";
+
+/// Stores the memories of the file that `import` names and prints how many stand and how many were left behind as one JSON
+/// line, with one or two lines on standard error; the status is 0 where that line is printed. Every other end has one line
+/// on standard error, which says what is stored, and the status 1.
+fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
+    let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let done = (|| -> Result<_, String> {
+        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let imported = runtime.inner.block_on(import.send(&config));
+        runtime.inner.shutdown_background();
+        let imported = imported?;
+        print_line(&imported).map_err(|error| {
+            let kind = error.kind();
+            format!("the import is done, and its line was not printed: {kind}")
+        })?;
+        Ok(imported.left_behind)
+    })();
+    match done {
+        Ok(left_behind) => {
+            workspace_line(IMPORTED);
+            if left_behind > 0 {
+                workspace_line(LEFT_BEHIND);
+            }
+            0
+        }
+        Err(line) => {
+            workspace_line(&line);
+            1
+        }
+    }
+}
+
+const IMPORTED: &str = "each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot";
+const LEFT_BEHIND: &str = "left behind are records kept for a person whom no --principal named";
 
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
@@ -1369,6 +1452,16 @@ usage: eidnara-host <command>
   workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
       (writes one archived workspace's memories to a file with their keys and revisions)
       (changes nothing in the store)
+  workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
+      [--principal <old>=<new>]... [--drop-unnamed-authors]
+      (stores the memories of an exported file with their revisions, under their keys where the workspace is
+       the file's and under keys of its own elsewhere; a memory kept for one person
+       only where --principal names the new person)
+      (is refused where a line of a memory of the workspace that the workspace does not show has an author
+       whom no --principal names; --drop-unnamed-authors stores such a line with no author, and stops at one
+       that an earlier import stored under a name; a correction of such a memory whose lineage is not
+       eidnara_memory gets no author either way; authors_dropped counts each line that stands with no
+       author though the file gives it one)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -1378,7 +1471,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 17] = [
+const OPTIONS: [&str; 19] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1392,7 +1485,9 @@ const OPTIONS: [&str; 17] = [
     "--directory",
     "--key",
     "--principal",
+    "--drop-unnamed-authors",
     "--to",
+    "--from",
     "--version",
     "--help",
     "-h",
@@ -3957,6 +4052,7 @@ fn real_main() -> i32 {
         Command::Memory(order) => order_memory(&order),
         Command::ShowWorkspace(show) => show_workspace(&show),
         Command::ExportWorkspace(export) => export_workspace(&export),
+        Command::ImportWorkspace(import) => import_workspace(&import),
         Command::BuildProfile => {
             println!(
                 "{}",

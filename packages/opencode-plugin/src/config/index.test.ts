@@ -4,6 +4,7 @@ import * as nodeFs from "node:fs";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 
 import { askedModels } from "../shared/asked-models";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
@@ -630,6 +631,20 @@ describe("loadPluginConfigDetailed — combined outcome", () => {
         expect(result.sources.userConfig).toBe("schema-recovery");
         expect(result.recoveredTopLevelKeys).toEqual(["smart_drops"]);
         expect(result.config.configWarnings).toHaveLength(1);
+    });
+
+    it("tells a stock issue in English where the process's shared Zod locale is another", () => {
+        const english = z.config().localeError;
+        z.config(z.locales.fr());
+        try {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ protected_tags: 0 }));
+            expect(config.configWarnings).toEqual([
+                expect.stringMatching(/ invalid value \(number, 1 char\), using default 20\.$/),
+            ]);
+            expect(z.config().localeError).not.toBe(english);
+        } finally {
+            z.config({ localeError: english });
+        }
     });
 
     it("attributes a merged recovery caused by a project value to the project source", () => {
@@ -1272,8 +1287,8 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
-    // Rejects a loader that drops the session's own file whole, one that takes more of it than its no, and one that takes the
-    // root's file for the user's by its mode alone.
+    // Rejects a loader that drops the session's own file whole below a root of another account's, one that takes more of it
+    // than its no, and one that hears it below a root of the user's own, where the README has the root's file decide.
     it("a session takes the root's file only where the user who runs it owns the root", async () => {
         const { isOfLoadedProject } = await import("../shared/memory-capture");
         withTierDir((home) => {
@@ -1290,7 +1305,7 @@ describe("tier readers name the refused file and key path", () => {
                 const { toast_duration_ms, memory } = loadSessionConfigDetailed(sub).config;
                 return { root: sessionConfigRoot(sub), toast_duration_ms, memory: memory.enabled };
             };
-            expect(read()).toEqual({ root, toast_duration_ms: 4321, memory: false });
+            expect(read()).toEqual({ root, toast_duration_ms: 4321, memory: true });
 
             const stat = fs.statSync;
             const owned = spyOn(nodeFs, "statSync").mockImplementation(((path, options) => {
@@ -1388,7 +1403,7 @@ describe("tier readers name the refused file and key path", () => {
             );
 
             const { config } = loadSessionConfigDetailed(join(root, "sub"));
-            expect(config.memory.enabled).toBe(false);
+            expect(config.memory.enabled).toBe(true);
             expect(config.configWarnings).toEqual([
                 expect.stringContaining(
                     `${join(root, "sub", ".eidnara", "eidnara.jsonc")} is not the project's file: the plugin goes by the checkout's root, ${root}.`,
@@ -1414,7 +1429,6 @@ describe("tier readers name the refused file and key path", () => {
             expect(refused.config.compaction.enabled).toBe(false);
             expect(refused.config.configWarnings?.slice(1)).toEqual([
                 `[config] ${unresolvedConfigurationWarning(reason)}`,
-                `[config] ${join(root, "sub", ".eidnara", "eidnara.jsonc")} gives no JSON object and may turn memory off, so memory is off.`,
                 ofTheRoot,
             ]);
             expect(loadSessionAdmission(join(root, "sub"))).toEqual({
@@ -1597,9 +1611,8 @@ describe("loadPluginConfig — user-only settings", () => {
                 const loaded = loadWithUserAndProjectConfig(user, JSON.stringify({ principal }));
                 expect(loaded.principal).toBe(expected);
                 expect(loaded.enabled).toBe(true);
-                expect(loaded.configWarnings?.join("\n")).toContain(
-                    "Ignoring principal from project",
-                );
+                const said = expected ? "Ignoring principal from project" : 'writes a "principal"';
+                expect(loaded.configWarnings?.join("\n")).toContain(said);
             }
         }
         // 256 bytes in 128 letters is the longest name the daemon takes.

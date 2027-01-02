@@ -14,23 +14,23 @@ this file; its parent is `d85de937b`) and are re-verified at the #1162 branch
 tip.
 
 - Page bound and order: `expired_captures_sql`
-  (`crates/kernel/src/local_file.rs:558`).
-- Reserved receipt: `expiry_intent` (`crates/kernel/src/local_file.rs:433`).
+  (`crates/kernel/src/local_file.rs#expired_captures_sql`).
+- Reserved receipt: `expiry_intent` (`crates/kernel/src/local_file.rs#expiry_intent`).
 - The use-outcome sweep follows the same shape at `expire_use_outcomes`
   (`crates/kernel/src/use_outcome.rs:687`).
-- Correction: the spec cited `harness_sources.rs:3331, 3187`; the tests moved to
-  the lines under Existing check.
+- Correction: the spec cited `harness_sources.rs:3331, 3187`; the tests stand
+  under Existing check.
 
 - Guarantee under test: The capture expiry sweeps retire at most 64 captures per
   call, oldest deadline first, each under a reserved-producer receipt keyed by
   cutoff and id and rechecked under the writer.
 - Existing check:
   `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-  (`crates/daemon/tests/harness_sources.rs:3655`);
+  (`crates/daemon/tests/harness_sources.rs#harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`);
   `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-  (`crates/daemon/tests/harness_sources.rs:3799`);
+  (`crates/daemon/tests/harness_sources.rs#harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`);
   `a_replayed_expiry_receipt_is_not_counted_as_a_retirement`
-  (`crates/kernel/src/local_file.rs:737`). Status: unaudited.
+  (`crates/kernel/src/local_file.rs#a_replayed_expiry_receipt_is_not_counted_as_a_retirement`). Status: unaudited.
 
 ## Failure scenario
 
@@ -44,8 +44,8 @@ Between selection under the reader and each commit under the writer.
 
 The existing page-drain test.
 
-Required faults and enabling state: More than 64 expired captures; a hold
-acquired between selection and commit.
+Required faults and enabling state: More than 64 expired captures; a
+MemoryReviewer hold acquired between selection and commit.
 
 ## Investigation log
 

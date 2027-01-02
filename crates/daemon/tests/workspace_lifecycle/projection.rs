@@ -20,7 +20,7 @@ use super::scene::*;
 use super::support::data_files::holding;
 use super::support::embedding_fixtures::{identity, kernel_incarnation_id};
 use super::support::kernel_daemon::{KernelDaemon, StartOptions, envelope};
-use super::support::projection_gate::{campaign_json, manifest_json, write_records};
+use super::support::projection_gate::{campaign_json, manifest_json_with, write_records};
 
 /// The places a projection's database stands in, below the data root.
 pub const FAMILIES: &str = "search-families/";
@@ -34,11 +34,16 @@ pub async fn start() -> KernelDaemon {
 
 /// [`start`] with the bound route of `harness`.
 pub async fn start_as(harness: &str) -> KernelDaemon {
+    start_under(harness, &[]).await
+}
+
+/// [`start_as`] under a manifest whose `limits` replace the fixture's of their names.
+pub async fn start_under(harness: &str, limits: &[(&str, u64)]) -> KernelDaemon {
     let data = tempfile::tempdir().unwrap();
     let context = data.path().join("eidnara").join("context");
     drop(KernelStore::open(context.join("kernel")).unwrap());
     let identity = identity(&kernel_incarnation_id(&context));
-    let hooks = manifest_json(&identity, &ProjectionHook::ALL);
+    let hooks = manifest_json_with(&identity, &ProjectionHook::ALL, limits);
     write_records(data.path(), &hooks, &campaign_json(&identity));
     let options = StartOptions {
         data: Some(data),

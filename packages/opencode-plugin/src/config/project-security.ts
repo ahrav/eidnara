@@ -335,6 +335,10 @@ function bareBaseline<T extends number | undefined>(
 const ignoredWithoutEffect = (field: string): string =>
     `Ignoring ${field} from project config (no effect: nothing reads it, whichever file sets it).`;
 
+/** Where no name is in force, `takeNameWarnings` puts a sentence that names the file in this line's place. */
+export const PROJECT_PRINCIPAL_IGNORED =
+    "Ignoring principal from project config (security: a repository must not say whose sessions these are; only user-level config may name a person).";
+
 /** Takes `fields` out of `block`, the one at `path`, and tells of those that were there: why, or that nothing reads them. */
 function ignoredFields(
     block: Record<string, unknown>,
@@ -508,9 +512,7 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 
     if ("principal" in projectRaw) {
         delete projectRaw.principal;
-        warnings.push(
-            "Ignoring principal from project config (security: a repository must not say whose sessions these are; only user-level config may name a person).",
-        );
+        warnings.push(PROJECT_PRINCIPAL_IGNORED);
     }
 
     if ("sqlite" in projectRaw) {
@@ -857,6 +859,15 @@ export function isUsersAlone(
     return entry.uid === user.uid && !othersCanRename({ mode, gid: entry.gid }, user, false);
 }
 
+/** Whether another account than the process's owns what stands at `path`, or nobody can tell. */
+export function isOfAnother(path: string): boolean {
+    try {
+        return ![undefined, statSync(path).uid].includes(process.getuid?.());
+    } catch {
+        return true;
+    }
+}
+
 /** The status of what stands at `path`, behind a link too, or of a link that leads nowhere. */
 const statusOf = (path: string) => (existsSync(path) ? statSync : lstatSync)(path);
 
@@ -902,6 +913,7 @@ export function whatCountsOfProject<
         warnings: unread ? loaded.warnings : [],
         authorityRejections: isRefused ? loaded.authorityRejections : [],
         onlyNoes: unread ? undefined : told,
+        unreadBeside: undefined,
     };
 }
 

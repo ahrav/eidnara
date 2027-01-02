@@ -1,7 +1,7 @@
 #![cfg(debug_assertions)]
 
 use std::collections::{HashMap, VecDeque};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -223,7 +223,11 @@ struct Owner {
 
 impl Owner {
     fn new(config: &str, profile: &str) -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        Self::new_in(&std::env::temp_dir(), config, profile)
+    }
+
+    fn new_in(parent: &Path, config: &str, profile: &str) -> Self {
+        let dir = tempfile::tempdir_in(parent).unwrap();
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         let aws = dir.path().join("home/.aws");
         let cache = aws.join("sso/cache");
@@ -1058,18 +1062,29 @@ async fn a_dropped_transaction_leaves_the_slot_unresolved() {
 #[tokio::test(flavor = "multi_thread")]
 async fn sticky_shared_ancestors_admit_only_private_descendants() {
     let _serial = SERIAL.lock().await;
-    let owner = Owner::new(SSO_CONFIG, "dev");
-    owner.write_token(&token_json("owner-access", Duration::from_secs(3600)));
-    // Every fixture lives below the shared sticky temporary directory.
-    let sticky = std::fs::metadata(std::env::temp_dir())
-        .unwrap()
-        .permissions()
-        .mode();
-    assert_eq!(
-        sticky & 0o1022,
-        0o1022,
-        "the temporary directory is shared and sticky"
+    let owner_only = std::fs::Permissions::from_mode(0o700);
+    let above = tempfile::Builder::new().permissions(owner_only).tempdir();
+    let above = above.unwrap();
+    let above = std::fs::canonicalize(above.path()).unwrap();
+    let stat = |at: &Path| std::fs::metadata(at).unwrap();
+    let user = stat(&above).uid();
+    // The overflow user stands for each owner that the process's user namespace does not map.
+    let is_unmapped = |at: &&Path| stat(at).uid() == 65534 && user != 65534;
+    if let Some(unmapped) = above.ancestors().find(is_unmapped) {
+        eprintln!("skipped: no owner of {unmapped:?} is mapped, so no path below it is admitted");
+        return;
+    }
+    let is_shared = |at: &Path| stat(at).mode() & 0o1000 != 0 && stat(at).mode() & 0o022 != 0;
+    // Below a shared directory each has to be its owner's alone, so the test shares its own only where none above it is.
+    if !above.ancestors().any(is_shared) {
+        std::fs::set_permissions(&above, std::fs::Permissions::from_mode(0o1777)).unwrap();
+    }
+    assert!(
+        above.ancestors().any(is_shared),
+        "the fixture stands below a shared and sticky directory"
     );
+    let owner = Owner::new_in(&above, SSO_CONFIG, "dev");
+    owner.write_token(&token_json("owner-access", Duration::from_secs(3600)));
     let private = owner.source.config_file.parent().unwrap().join("private");
     std::fs::create_dir(&private).unwrap();
     std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o700)).unwrap();

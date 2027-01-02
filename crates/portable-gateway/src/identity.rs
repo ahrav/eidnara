@@ -63,6 +63,18 @@ pub(crate) fn shared_scope(root: &Path) -> String {
     format!("project:{digest:x}")
 }
 
+/// Whether `workspace` is spelled as `shared_scope` names a project. `eidnara projects` prints a project whose path
+/// the store does not keep under that name, and an operator's command takes it for no id of a workspace.
+pub fn is_listed_name(workspace: &str) -> bool {
+    crate::memory_file::is_term(workspace, "project:")
+}
+
+/// The term by which the daemon's stores and an export's file name `principal` (`docs/host-wire-protocol.md`, Section 7.2).
+pub(crate) fn principal_term(principal: &str) -> String {
+    let digest = tagged_digest(b"eidnara.principal.v1", &[principal]);
+    format!("principal:{digest}")
+}
+
 /// A handle: 256 bits from the operating system's random source, as 64 lower-case hexadecimal characters. It
 /// depends on no input of Bind.
 pub(crate) fn new_handle() -> String {
@@ -176,6 +188,15 @@ impl<'a> Identity<'a> {
     /// The principal that the identity's route names, where it names one.
     pub(crate) fn route_principal(&self) -> Option<&'a str> {
         self.is_named.then_some(self.principal)
+    }
+
+    /// Bind's refusal where the daemon resolved the identity's root to another project than the gateway did: the word
+    /// of a directory that moved, or, for a workspace of its own identity, of something that stands at the reserved path.
+    pub(crate) fn moved(&self) -> Refusal {
+        match self.statement {
+            Statement::Mapped(_) => Refusal::DirectoryUnresolved,
+            Statement::Unmapped => Refusal::ReservedPathPresent,
+        }
     }
 
     /// The root the daemon's route is opened with, or Bind's refusal for the identity: `reserved_path_present` or

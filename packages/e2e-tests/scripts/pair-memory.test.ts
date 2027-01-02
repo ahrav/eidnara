@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MockProvider } from "../src/mock-provider/server";
+import { requireShortRoot } from "../src/rust-runner/data-root";
 import { noteFixtureRoot } from "../src/rust-runner/fixture-root";
 import { hostBinary, workspaceCommand } from "../src/workspace-command";
 import {
@@ -20,7 +21,6 @@ import {
     countPasses,
     placesOf,
     removeRun,
-    requireShortRoot,
     scoreKept,
     summarizeTakenBack,
     typeTurn,

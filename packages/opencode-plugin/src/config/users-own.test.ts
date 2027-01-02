@@ -3,11 +3,13 @@ import * as fs from "node:fs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { folderFileSaysNo } from "../hooks/context/session-directory";
 import { captureNoStands, memoryAutoCaptureEnabled } from "../shared/memory-capture";
 import vectors from "./__fixtures__/users-own-vectors.json";
 import {
     misreadLinks,
     misreadNoes,
+    misreadPair,
     misreadRefusals,
     misreadUnseen,
     misreadWithoutAnOwner,
@@ -69,6 +71,11 @@ describe("a project's file that is not the user's alone", () => {
         expect(misreadLinks(load)).toEqual([]);
     });
 
+    // Rejects a loader that says beside the one warning that an `eidnara.json` is not read.
+    it("the one warning stands in place of the line on an eidnara.json beside the file", () => {
+        expect(misreadPair(load)).toEqual([]);
+    });
+
     // Rejects a look by which that is a "no" below the user's own root, and one that passes for it below another.
     it("a file that cannot be looked at is refused below the user's own root alone", () => {
         expect(misreadUnseen(load)).toEqual([]);
@@ -91,44 +98,60 @@ describe("a project's file that is not the user's alone", () => {
     });
 });
 
-/** Runs `use` with a session's directory below such a checkout's root, whose own file `place` writes. */
+/** Runs `use` with a session's directory below a checkout's root of `owner`, whose own file `place` writes. */
 function withSession(
-    modes: Parameters<typeof withProject>[0],
+    owner: "the user" | "another",
     rootsText: string,
     use: (sub: string, place: (text: string) => void) => void,
 ): void {
-    withProject(modes, rootsText, (root) => {
+    withProject(OWN, rootsText, (root) => {
         const sub = join(root, "sub");
         mkdirSync(join(root, ".git"));
         mkdirSync(join(sub, ".eidnara"), { recursive: true });
         const place = (text: string) => writeFileSync(join(sub, ".eidnara", "eidnara.jsonc"), text);
-        use(sub, place);
+        const stat = fs.statSync;
+        const owned = spyOn(fs, "statSync").mockImplementation(((path, options) => {
+            const stats = stat(path, options as undefined);
+            if (path === root && owner === "another") stats.uid += 1;
+            return stats;
+        }) as typeof fs.statSync);
+        try {
+            use(sub, place);
+        } finally {
+            owned.mockRestore();
+        }
     });
 }
 
 describe("the file of a session's own directory below a checkout's root", () => {
-    // Rejects a loader that drops this file whole, one by which it turns a switch on, and a second look at the root's file
-    // alone, by which capture comes on again while this file says no.
-    it("a session offers nothing to capture where its own directory's file turns memory or capture off", () => {
-        withSession(OWN, "{}", (sub, place) => {
-            const offers = [
-                "{}",
-                '{ "memory": { "enabled": false } }',
-                '{ "memory": { "auto_capture": false } }',
-                "{",
-            ].map((text) => {
-                place(text);
-                const { config } = loadSessionConfigDetailed(sub);
-                expect(captureNoStands(config, sub, sub)).toBe(!memoryAutoCaptureEnabled(config));
-                return memoryAutoCaptureEnabled(config);
+    // Rejects a loader that drops this file whole below a root of another account's, where it was the project's file once, one
+    // that hears it below the user's own, where the root's file decides, and a second look at the root's file alone, by
+    // which capture comes on again while this file says no.
+    it("a session below another account's root offers nothing to capture where its own directory's file turns memory or capture off", () => {
+        for (const [owner, shouldOffer] of [
+            ["another", [true, false, false, false]],
+            ["the user", [true, true, true, true]],
+        ] as const)
+            withSession(owner, "{}", (sub, place) => {
+                const offers = [
+                    "{}",
+                    '{ "memory": { "enabled": false } }',
+                    '{ "memory": { "auto_promote": false } }',
+                    "{",
+                ].map((text) => {
+                    place(text);
+                    const { config } = loadSessionConfigDetailed(sub);
+                    const offers = memoryAutoCaptureEnabled(config);
+                    expect(captureNoStands(config, sub, sub)).toBe(!offers);
+                    return offers;
+                });
+                expect({ owner, offers }).toEqual({ owner, offers: [...shouldOffer] });
             });
-            expect(offers).toEqual([true, false, false, false]);
-        });
     });
 
     // Rejects a session's own file that turns a switch on, and one whose no takes the place of the root's.
-    it("the noes of the root's file below an open root and of the session's own hold together", () => {
-        withSession(OPEN_ROOT, '{ "memory": { "auto_promote": false } }', (sub, place) => {
+    it("the noes of the file at another account's root and of the session's own hold together", () => {
+        withSession("another", '{ "memory": { "auto_promote": false } }', (sub, place) => {
             place('{ "memory": { "auto_capture": false, "auto_search": { "enabled": true } } }');
             const user = join(process.env.XDG_CONFIG_HOME as string, "eidnara", "eidnara.jsonc");
             writeFileSync(user, '{ "memory": { "auto_search": { "enabled": false } } }');
@@ -139,6 +162,21 @@ describe("the file of a session's own directory below a checkout's root", () => 
                 auto_capture: false,
                 auto_search: { enabled: false },
             });
+        });
+    });
+
+    // Rejects a question to what counts of the folder's file in place of what it says. A key that no schema holds can be a
+    // no, which the daemon hears on the folder's route alone, so the session went to the root with memory on.
+    it("a folder that others can write counts as one of its own where its file may say no in a key that no schema holds", () => {
+        withSession("the user", "{}", (sub, place) => {
+            fs.chmodSync(sub, 0o777);
+            const says = ['{ "memory.enabled": false }', '{ "temporal_awareness": false }'].map(
+                (text) => {
+                    place(text);
+                    return folderFileSaysNo(sub);
+                },
+            );
+            expect(says).toEqual([true, false]);
         });
     });
 });

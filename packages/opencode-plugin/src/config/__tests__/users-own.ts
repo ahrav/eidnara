@@ -169,6 +169,23 @@ const KEEPS_ITS_NO: readonly Row[] = [
 
 export const misreadNoes = (load: Load) => misreadRows(load, KEEPS_ITS_NO);
 
+/** With an `eidnara.json` beside the file. The line on it stands where the file counts, and the look's alone where it does not. */
+export const misreadPair = (load: Load) =>
+    misreadRows(
+        (root) => {
+            writeFileSync(join(root, ".eidnara", "eidnara.json"), "{}");
+            return load(root);
+        },
+        [
+            { modes: OPEN_ROOT, text: EACH_NO, shouldRead: NOES_ALONE },
+            {
+                modes: OWN,
+                text: EACH_NO,
+                shouldRead: { ...NOES_ALONE, temporal: false, named: ["another"] },
+            },
+        ],
+    );
+
 /**
  * A linked `.eidnara` counts by its target. So does the text of a linked file, whose refusal stays where the root and
  * `.eidnara` are the user's alone, since the daemon refuses the link there and folds no new session.

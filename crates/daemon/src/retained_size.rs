@@ -240,9 +240,13 @@ fn kind_heap_bytes(kind: &BlockKind) -> usize {
 
 /// Estimates total bytes retained by one wire block.
 pub(crate) fn wire_block_retained_bytes(block: &WireBlock) -> usize {
+    let called_tools = size_of_val(&*block.called_tools)
+        + (block.called_tools.iter().map(String::capacity)).sum::<usize>();
     size_of::<WireBlock>()
         .saturating_add(kind_heap_bytes(block.kind()))
         .saturating_add(provider_extras_heap_bytes(&block.provider_extras))
+        .saturating_add(called_tools)
+        .saturating_add(block.result_place().map_or(0, size_of_val))
 }
 
 /// Estimates total bytes retained by one wire message.
@@ -321,6 +325,30 @@ mod tests {
         assert_eq!(
             wire_message_retained_bytes(&reparsed),
             wire_message_retained_bytes(&constructed)
+        );
+    }
+
+    /// The names stand in no byte of the wire and take no part in equality, so an estimate by the typed payload alone leaves them out. An edit of the payload keeps them.
+    #[test]
+    fn a_block_is_charged_for_the_tools_that_its_tool_called() {
+        let text = || BlockKind::Text { text: "a".into() };
+        let bare = WireBlock::bare(text());
+        let mut block = bare.clone();
+        let mut spare = String::with_capacity(40);
+        spare.push_str("vault");
+        let names = spare.capacity() + "ledger".len();
+        assert!(names > "vaultledger".len());
+        block.called_tools = [spare, "ledger".into()].into();
+        *block.kind_mut() = text();
+        assert_eq!(block, bare);
+        let bare = wire_block_retained_bytes(&bare);
+        let headers = 2 * size_of::<String>();
+        assert_eq!(wire_block_retained_bytes(&block), bare + headers + names);
+        block.given_file = Some(Box::new(0..1));
+        let place = size_of::<std::ops::Range<usize>>();
+        assert_eq!(
+            wire_block_retained_bytes(&block),
+            bare + headers + names + place
         );
     }
 

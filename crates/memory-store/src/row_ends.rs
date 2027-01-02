@@ -65,7 +65,7 @@ pub enum FamilyRows {
 /// `facade_mutation_ledger` under the session's scope, whose keys it keeps. Of `notes` it takes the type `session` under
 /// the project of the call alone, so a note of the session under another project stays. Of `memory_capture_jobs` it takes
 /// each row of a session that is proven on the route's project while the store holds its lineage, and else the rows of that
-/// route's own queue and those of the same project that name nobody.
+/// route's own queue and those of the same project that name nobody, and it leaves its own mark there.
 const DELETE: RowEnd = Call("session.delete");
 /// What `session.recomp`, a pass that changes who folds the session, and a revert that leaves nothing folded run.
 const RESET: RowEnd = Call("reset_session");
@@ -382,7 +382,7 @@ impl DurableWriteFamily {
                 HINTS,
                 WORKSPACES,
                 MEMBERS,
-                All("user_memories", Words, &[SYNC]),
+                All("user_memories", Words, &[StoreRemoval("no call uses it")]),
             ],
             Self::FacadeMutationLedger => &[
                 NOTE_ANSWERS,
@@ -551,6 +551,7 @@ impl DurableWriteFamily {
                         Delivered("complete_memory_capture"),
                         Call("refuse_memory_capture_commit"),
                         Call("retry_memory_capture_reconciliation"),
+                        Call("drop_unprepared_captures"),
                         Call("abandon_captures_of_project"),
                         Call("abandon_captures_of_session"),
                         DELETE,
@@ -564,6 +565,16 @@ impl DurableWriteFamily {
                         Clock("prune_terminal_captures", "CAPTURE_REPLAY_RETENTION_MS"),
                         DELETE,
                     ],
+                ),
+                // It names a session, a queue and a time. `session.delete` leaves it, and a later one moves its time.
+                Kind(
+                    "memory_capture_jobs",
+                    "the mark of a deletion",
+                    Neither,
+                    &[Clock(
+                        "prune_terminal_captures",
+                        "CAPTURE_REPLAY_RETENTION_MS",
+                    )],
                 ),
                 // The host refuses the key of this row as a session's, so `session.delete` does not reach it.
                 Kind(
@@ -719,8 +730,8 @@ mod tests {
 
     /// The declaration names `session.delete` for each table that has a column `session_id`, and for the command ledger,
     /// which holds the session's id in `identity_scope`. Of a table with kinds the route
-    /// spares the rows named here: a note that is not of the type `session` or names no session, and the switch, whose key
-    /// the host refuses as a session's.
+    /// spares the rows named here: a note that is not of the type `session` or names no session, the switch, whose key
+    /// the host refuses as a session's, and the mark that the route itself leaves.
     #[test]
     fn a_session_table_names_the_session_delete() {
         let schema = schema();
@@ -743,6 +754,7 @@ mod tests {
             .collect();
         let expected = [
             ("cache_state", Some("the switch of capture")),
+            ("memory_capture_jobs", Some("the mark of a deletion")),
             ("notes", Some("a project's")),
             ("notes", Some("a project's, seeded")),
             ("notes", Some("of type `session`, seeded with no session")),
@@ -791,6 +803,7 @@ mod tests {
                     "a message that waits for its extraction",
                     "a message with a frozen plan",
                     "a finished message",
+                    "the mark of a deletion",
                 ],
             ),
             (
@@ -827,9 +840,9 @@ mod tests {
         assert_eq!(kinds, expected);
     }
 
-    /// Of two messages of one age, the expiry and the user's drop empty the one that has no plan and leave the one that
-    /// has. The declaration names the two ends for the first kind and not for the second. The delete of the project's
-    /// memory and that of the session empty both, and are named for both.
+    /// Of two messages of one age, the expiry empties the one that has no plan and leaves the one that has. The
+    /// declaration names it for the first kind and not for the second. The user's drop, the delete of the project's memory
+    /// and that of the session empty both, and are named for both.
     #[test]
     fn a_waiting_message_names_the_expiry_and_the_drop_where_they_reach_it() {
         use crate::memory_capture::{CaptureEnqueue, CaptureSource};
@@ -880,11 +893,7 @@ mod tests {
             }
             for (job, kind, is_emptied) in [
                 (&bare, "a message that waits for its extraction", true),
-                (
-                    &planned,
-                    "a message with a frozen plan",
-                    end == of_project || end == of_session,
-                ),
+                (&planned, "a message with a frozen plan", end != expiry),
             ] {
                 let text: String = store
                     .with_conn_for_test(|conn| {

@@ -6,8 +6,8 @@
 //! Two of them have further keys, which turn them off and never on: `memory.enabled` those that [`switch_keys`] names,
 //! and `memory.auto_promote` a top-level key of that name. In a project's file `memory.auto_capture` has one as well.
 //! Model selection, the memory injection budget, history_summarizer context, cache
-//! TTL, and source capture are user-only. No tier key sets the user-profile budget,
-//! document injection, user-memory collection, or the review-user-memories schedule,
+//! TTL, and source capture are user-only. No tier key sets document injection,
+//! user-memory collection, or the review-user-memories schedule,
 //! so each stays at its built-in default. A user leaves project documents out with an
 //! empty `project_docs.files` list. Guidance text comes from
 //! `prompt_surface.guidance_override_path`, not from a text key.
@@ -58,8 +58,6 @@ use crate::transient::{self, TransientTools};
 pub const DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE: f64 = 65.0;
 /// `DEFAULT_MEMORY_BUDGET_TOKENS` must equal the TypeScript schema default of 4,000 tokens.
 pub const DEFAULT_MEMORY_BUDGET_TOKENS: f64 = 4_000.0;
-/// `DEFAULT_USER_PROFILE_BUDGET_TOKENS` must remain 4,000 tokens so Rust and the TypeScript renderer use the same default.
-pub const DEFAULT_USER_PROFILE_BUDGET_TOKENS: f64 = 4_000.0;
 /// The 90% cap reserves the final 10% of the usable window for mid-turn input growth because output capacity is already reserved.
 const MAX_EXECUTE_THRESHOLD_PERCENTAGE: f64 = 90.0;
 pub const MIN_HISTORY_SUMMARIZER_CHUNK_TOKENS: usize = 8_000;
@@ -270,8 +268,7 @@ pub struct DaemonConfig {
     pub memory_enabled: bool,
     /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory or the review off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on, or gave up a project's no to the review and found no file. A look that knows too little of the root sets it as well ([`ConfigCache::look`]). An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
-    /// User-only switch for the automatic `<project-memory>` and user-profile
-    /// blocks.
+    /// User-only switch for the automatic `<project-memory>` block.
     pub memory_auto_inject: bool,
     /// Whether a Pi or OpenCode session's `<project-memory>` block opens each
     /// line that stands for a stored object with its number in the block in
@@ -325,9 +322,6 @@ pub struct DaemonConfig {
     pub memory_classifier_review_user_memories_schedule: Option<String>,
     pub history_summarizer_context_limit_tokens: usize,
     pub memory_budget_tokens: f64,
-    /// Token budget for the user-profile block. No configuration key sets it, so it stays
-    /// at [`DEFAULT_USER_PROFILE_BUDGET_TOKENS`].
-    pub user_profile_budget_tokens: f64,
     /// Whether the session-start message includes the project-docs block.
     /// No configuration key sets it, so the block stays on. A user leaves the block out
     /// with `project_docs.files` set to an empty list.
@@ -389,7 +383,6 @@ impl Default for DaemonConfig {
             history_summarizer_context_limit_tokens:
                 DEFAULT_HISTORY_SUMMARIZER_CONTEXT_LIMIT_TOKENS,
             memory_budget_tokens: DEFAULT_MEMORY_BUDGET_TOKENS,
-            user_profile_budget_tokens: DEFAULT_USER_PROFILE_BUDGET_TOKENS,
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths(),
             project_doc_files_refused: false,
@@ -1153,7 +1146,6 @@ impl MergedConfig {
             memory_classifier_review_user_memories_schedule,
             history_summarizer_context_limit_tokens: _,
             memory_budget_tokens: _,
-            user_profile_budget_tokens: _,
             inject_docs: _,
             project_doc_files,
             project_doc_files_refused: _,
@@ -4514,10 +4506,6 @@ mod tests {
         let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), Some(&project));
 
         assert_eq!(cfg.memory_budget_tokens, 5_000.0);
-        assert_eq!(
-            cfg.user_profile_budget_tokens,
-            DEFAULT_USER_PROFILE_BUDGET_TOKENS
-        );
         assert_eq!(cfg.history_summarizer_context_limit_tokens, 64_000);
         assert!(
             warnings.iter().any(|warning| {
@@ -5519,10 +5507,6 @@ mod tests {
         assert_eq!(
             cfg.memory_budget_tokens, user_only.memory_budget_tokens,
             "project tier must not widen the memory injection budget"
-        );
-        assert_eq!(
-            cfg.user_profile_budget_tokens, user_only.user_profile_budget_tokens,
-            "project tier must not widen the user-profile budget"
         );
         assert_eq!(
             cfg.history_summarizer_context_limit_tokens,

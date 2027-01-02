@@ -110,7 +110,7 @@ pub struct BoundaryBlock<'a> {
     /// Reusing the measurement avoids repeated token estimation for unchanged tails.
     pub original_token_count: usize,
     pub rendered: Option<String>,
-    /// The result of a transient tool, or a block of a transient answer (`crate::transient`): a call of one is counted by its tool's name, beside the answer's text too.
+    /// The result of a transient tool, a block of a transient answer, or a transient shell line of the user's (`crate::transient`): a call of an answer is counted by its tool's name, beside the answer's text too, and a text of the user's, a shell line or one beside a given file, is counted as it is shown, and is not cleaned here.
     /// The flag takes nothing out. Who builds the block gives it a null input, the text that is shown for it and the outcome that is shown.
     pub withheld: bool,
     /// Ignored user text mirrors OpenCode text parts marked `ignored`.
@@ -172,7 +172,8 @@ pub struct BoundaryContext {
     pub usage_percentage: f64,
     /// Fractional inputs are rounded to the nearest token.
     pub usage_input_tokens: f64,
-    /// `last_published_end_ordinal` is `None` before the first history_segment; ordinal 0 can be a published end.
+    /// The greatest end of the session's stored summaries, also of one that no pass has folded yet; ordinal 0 is an end.
+    /// The daemon hands in `None` where none is stored, and also for an end of 0 and where its read failed.
     pub last_history_segment_end_ordinal: Option<u64>,
     /// Previous boundary ordinal from an earlier calculation; retained so that floor can be reapplied.
     pub prior_boundary_ordinal: u64,
@@ -876,9 +877,12 @@ fn check_history_segment_trigger_with_index(
     let force_materialization_percentage =
         escalation_bands(ctx.boundary.execute_threshold_percentage).force_materialize_percentage;
     if ctx.boundary.usage_percentage >= force_materialization_percentage {
-        if ctx
-            .projected_post_drop_percentage
-            .is_some_and(|pct| pct <= relative_post_drop_target)
+        // Without a stored summary, pressure alone carries no queued drop out, so a fold that waits
+        // for the room they promise can wait until the provider refuses.
+        if ctx.boundary.last_history_segment_end_ordinal.is_some()
+            && ctx
+                .projected_post_drop_percentage
+                .is_some_and(|pct| pct <= relative_post_drop_target)
         {
             return no_fire_with_progress(progress);
         }
@@ -1834,7 +1838,7 @@ fn text_parts(message: &BoundaryMsg) -> Vec<String> {
             if text.is_empty() {
                 return None;
             }
-            let cleaned = if message.role == Role::User {
+            let cleaned = if message.role == Role::User && !block.withheld {
                 clean_user_text(text)
             } else {
                 text.to_string()
@@ -2299,6 +2303,17 @@ mod tests {
         }
     }
 
+    /// A withheld line is counted as the summarizer is shown it, with what the command holds. What a host puts into the
+    /// user's own words is counted for neither.
+    #[test]
+    fn a_withheld_line_is_counted_with_its_whole_command() {
+        let line = "Ran `echo '<system-reminder>count</system-reminder>'`";
+        let mut message = text_msg(1, Role::User, line);
+        assert_eq!(text_parts(&message), ["Ran `echo ''`"]);
+        message.blocks[0].withheld = true;
+        assert_eq!(text_parts(&message), [line]);
+    }
+
     fn tool_call_msg(ord: u64, arc_id: &str) -> BoundaryMsg<'static> {
         BoundaryMsg {
             message_ordinal: ord,
@@ -2506,6 +2521,56 @@ mod tests {
         assert_eq!(decide(52.0, "12"), None);
         assert_eq!(decide(63.0, "2"), Some(TriggerReason::ProjectedHeadroom));
         assert_eq!(decide(62.0, "2"), None);
+    }
+
+    /// A session with no summary fires at the forced level whatever its queued drops promise, since under pressure
+    /// alone no pass carries them out. One whose context names a stored end, also ordinal 0, waits for the drops, and
+    /// so does each session below the forced level. Drops that make too little room put off none of them.
+    #[test]
+    fn queued_drops_put_off_a_forced_fold_only_behind_a_first_summary() {
+        // An eligible head past the meaningful floor and under the tail-size bar, so that tier stays silent.
+        let tail = (0..=100)
+            .map(|ord| {
+                let role = if ord % 2 == 0 {
+                    Role::User
+                } else {
+                    Role::Assistant
+                };
+                text_msg(ord, role, &"room that a drop would make ".repeat(40))
+            })
+            .collect::<Vec<_>>();
+        // The target is 48.75 percent, three quarters of the execute threshold.
+        const ENOUGH: f64 = 40.0;
+        const JUST_ENOUGH: f64 = 48.75;
+        const TOO_LITTLE: f64 = 60.0;
+        let forced = Some(TriggerReason::ForceBand);
+        let headroom = Some(TriggerReason::ProjectedHeadroom);
+        for (usage, last_end, projected, expected) in [
+            (85.0, None, ENOUGH, forced),
+            (95.0, None, ENOUGH, forced),
+            (85.0, Some(0), ENOUGH, None),
+            (85.0, Some(0), TOO_LITTLE, forced),
+            (85.0, Some(10), ENOUGH, None),
+            (85.0, Some(10), JUST_ENOUGH, None),
+            (85.0, Some(10), TOO_LITTLE, forced),
+            (84.9, None, ENOUGH, None),
+            (84.9, None, TOO_LITTLE, headroom),
+            (84.9, Some(10), ENOUGH, None),
+            (84.9, Some(10), TOO_LITTLE, headroom),
+        ] {
+            let mut trigger = TriggerContext::default();
+            trigger.boundary.context_limit = 200_000.0;
+            trigger.boundary.execute_threshold_percentage = 65.0;
+            trigger.boundary.usage_percentage = usage;
+            trigger.boundary.usage_input_tokens = usage * 2_000.0;
+            trigger.boundary.last_history_segment_end_ordinal = last_end;
+            trigger.projected_post_drop_percentage = Some(projected);
+            assert_eq!(
+                check_history_segment_trigger(&tail, &trigger).reason,
+                expected,
+                "usage {usage}, last end {last_end:?}, projected {projected}"
+            );
+        }
     }
 
     #[test]
@@ -3158,6 +3223,29 @@ mod tests {
                 assert_eq!(
                     (decision.fire, decision.consume_through_ordinal, is_oversize),
                     (true, Some(last_result), Some(true)),
+                    "{case} at {usage}"
+                );
+            }
+        }
+    }
+
+    /// Without a stored summary the trigger does not wait for queued drops at the forced level, and a first group
+    /// larger than the cap still goes whole.
+    #[test]
+    fn queued_drops_do_not_put_off_the_first_summary_of_a_first_call_larger_than_the_cap() {
+        for (case, mut window) in first_groups_larger_than_the_cap() {
+            let last_result = window.last().unwrap().message_ordinal;
+            window.push(text_msg(last_result + 1, Role::Assistant, "done"));
+            window.push(sized(text_msg(last_result + 2, Role::User, "go on"), 5_000));
+            for usage in [95.0, 88.0] {
+                let mut context = behind_a_stored_end(usage);
+                context.boundary.last_history_segment_end_ordinal = None;
+                // The drops promise 10 percent of the window, under the target of 48.75.
+                context.projected_post_drop_percentage = Some(10.0);
+                let decision = check_history_segment_trigger(&window, &context);
+                assert_eq!(
+                    (decision.reason, decision.consume_through_ordinal),
+                    (Some(TriggerReason::ForceBand), Some(last_result)),
                     "{case} at {usage}"
                 );
             }
