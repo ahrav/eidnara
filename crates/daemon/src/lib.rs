@@ -11545,7 +11545,12 @@ impl HandlerCore {
         );
         // On a route with a transient tool, and where this session or an earlier one of the project has withheld something of the window, no message is a source until a pass that holds it has committed.
         // What an offer left here, or on another route of this list, while the root held no lineage of the session waits for one too.
-        let after_commit = if !withholds && !self.holds_a_fragment(&binding) {
+        // So does what is offered while this pass runs, where the door asks for its end.
+        let holds = asks && {
+            let project = binding.kernel_project.digest();
+            !matches!(store.may_withhold(&parsed.session_id, project), Ok(false))
+        };
+        let after_commit = if !withholds && !holds && !self.holds_a_fragment(&binding) {
             if let Some(checkpoint) = checkpoint {
                 self.spawn_tracked_task(checkpoint.run());
             }
@@ -13563,7 +13568,7 @@ impl HandlerCore {
                 })
                 .collect::<Vec<_>>()
         });
-        let mut todo_synthetic_anchor_present = parsed.todo_synthetic_anchor.is_some();
+        let todo_synthetic_anchor_present = parsed.todo_synthetic_anchor.is_some();
         // Only an explicit JSON `null` clears the anchor. A non-null seed that does not rebuild
         // to its own `call_id` is malformed and must not be read as a clear.
         let todo_synthetic_anchor = match parsed.todo_synthetic_anchor.flatten() {
@@ -13585,19 +13590,8 @@ impl HandlerCore {
         };
         // As `todo_state.set` stores none there: what is stored stays.
         let withholds = store.may_withhold(&binding.session, binding.kernel_project.digest());
-        if !binding.config.transient_tools.is_empty() || !matches!(withholds, Ok(false)) {
-            todo_synthetic_anchor_present = false;
-            parsed.last_todo_state = match withholds.and_then(|_| store.load_meta(&binding.session))
-            {
-                Ok(meta) => meta.last_todo_state,
-                Err(error) => {
-                    return PreparedOutcome::Error {
-                        code: "store_load_failed".to_string(),
-                        message: error.to_string(),
-                    };
-                }
-            };
-        }
+        let keeps_todo =
+            !binding.config.transient_tools.is_empty() || !matches!(withholds, Ok(false));
         let emergency_latches = parsed.emergency_latches.map(|seed| {
             (
                 seed.last_input_sample,
@@ -13698,7 +13692,7 @@ impl HandlerCore {
             project_memory_epoch: parsed.project_memory_epoch,
             acked_watermarks,
         };
-        match store.apply_state_sync_by_route(sync, route_lineage(&binding.reader())) {
+        match store.apply_state_sync_by_route(sync, keeps_todo, route_lineage(&binding.reader())) {
             Ok(result) => {
                 self.set_note_evaluation_capability(
                     binding.kernel_project.root(),

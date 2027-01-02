@@ -10518,7 +10518,9 @@ impl MemoryStore {
 
     /// Whether what the model says in `session_id` can be of a transient answer that no pass has shown, whatever the route
     /// lists: a pass has withheld something in the session, or some session of `project`, by its digest, has withheld a
-    /// tool's result and no window of this one has reached the end of the array, as in a fork that came with the answer.
+    /// tool's result and no window of this one has reached the end of the array, as in a fork that came with the answer. It
+    /// asks by the project and not by the person, since a session of one person can come from another's file on the same
+    /// machine.
     pub fn may_withhold(&self, session_id: &str, project: &str) -> Result<bool, MemoryStoreError> {
         let meta = self.load_meta(session_id)?;
         if meta.has_withheld || !meta.end_unseen {
@@ -13572,15 +13574,16 @@ impl MemoryStore {
         &self,
         request: ModuleStateSyncRequest<'_>,
     ) -> Result<ModuleStateSyncResult, ModuleStateSyncError> {
-        self.apply_state_sync_by_route(request, None)
+        self.apply_state_sync_by_route(request, false, None)
     }
 
-    /// Apply an authority state update atomically after validating its sequence. A session that has withheld something keeps
-    /// its to-do list and its anchor, since those of the request can be what a transient answer said. `made_by` is as for
-    /// [`Self::set_todo_state_by_route`].
+    /// Apply an authority state update atomically after validating its sequence. With `keeps_todo`, and in a session that has
+    /// withheld something, the to-do list and its anchor stay as they are stored by then, since those of the request can be
+    /// what a transient answer said. `made_by` is as for [`Self::set_todo_state_by_route`].
     pub fn apply_state_sync_by_route(
         &self,
         request: ModuleStateSyncRequest<'_>,
+        keeps_todo: bool,
         made_by: Option<RouteLineage<'_>>,
     ) -> Result<ModuleStateSyncResult, ModuleStateSyncError> {
         let mut write = PreparedWrite::new(DurableWriteFamily::AuthoritySeedRows);
@@ -13806,11 +13809,12 @@ impl MemoryStore {
                     anchors.len()
                 })
                 .unwrap_or(0);
-            let last_todo_state = match meta.has_withheld {
+            let keeps_todo = keeps_todo || meta.has_withheld;
+            let last_todo_state = match keeps_todo {
                 true => meta.last_todo_state.clone(),
                 false => last_todo_state.clone(),
             };
-            let takes_anchor = request.todo_synthetic_anchor_present && !meta.has_withheld;
+            let takes_anchor = request.todo_synthetic_anchor_present && !keeps_todo;
             let todo_synthetic_anchor_seeded = if takes_anchor {
                 meta.synthetic_todo = request.todo_synthetic_anchor.cloned();
                 true
@@ -15147,9 +15151,10 @@ impl MemoryStore {
             target_core = source_core;
             target_core.boundary_id = anchor.block_id.clone();
             target_core.reconcile_pending = false;
+            // Whether a window of the descendant has reached the end is its own, whatever its source has seen.
+            let end_unseen = target_meta.end_unseen;
             target_meta = source_meta;
-            // No window of the descendant has reached the end yet, whatever its source has seen.
-            target_meta.end_unseen = true;
+            target_meta.end_unseen = end_unseen;
             // A descent imports the folds, not a complete identity inventory for their members.
             target_meta.history_identity_runs.clear();
             target_meta.deferred_coverage_cut = None;
@@ -25548,7 +25553,7 @@ mod tests {
                     session_id,
                     ..history_segment_sync(nth, &[])
                 };
-                let synced = store.apply_state_sync_by_route(request, Some(route));
+                let synced = store.apply_state_sync_by_route(request, false, Some(route));
                 synced.map(drop).map_err(|error| error.to_string())
             }),
         ];
@@ -25875,7 +25880,7 @@ mod tests {
                 ..history_segment_sync(0, &[])
             };
             store
-                .apply_state_sync_by_route(request, by(person))
+                .apply_state_sync_by_route(request, false, by(person))
                 .unwrap();
         };
         for (session, person) in [
@@ -25984,7 +25989,9 @@ mod tests {
                 session_id: "another",
                 ..history_segment_sync(0, &[])
             };
-            store.apply_state_sync_by_route(request, nobodys).unwrap();
+            store
+                .apply_state_sync_by_route(request, false, nobodys)
+                .unwrap();
         };
         let mark = |store: &MemoryStore| {
             let marked = store.mark_transform_session_root("marked", "/root-a", HERS, 6);
@@ -27645,14 +27652,17 @@ mod tests {
     }
 
     /// A state sync that brings another list names no message for it, so the owner of the list before goes. The same list,
-    /// and a sync without one, leave the owner as it is.
+    /// and a sync without one, leave the owner as it is. Where the caller keeps the to-do list, the one that the store holds by
+    /// then stands with its owner, whatever the request brings.
     #[test]
     fn a_synced_list_has_no_owner_and_the_same_one_keeps_its_own() {
         let list = |task: &str| format!(r#"[{{"content":"{task}","status":"pending"}}]"#);
-        for (synced, keeps_owner) in [
-            (Some(list("two")), false),
-            (Some(list("one")), true),
-            (None, true),
+        for (synced, keeps_todo, keeps_owner) in [
+            (Some(list("two")), false, false),
+            (Some(list("one")), false, true),
+            (None, false, true),
+            (Some(list("two")), true, true),
+            (None, true, true),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
@@ -27660,14 +27670,15 @@ mod tests {
                 .set_todo_state("ses", &list("one"), "call-1", "hash-1")
                 .unwrap();
             let seq = store.load("ses").unwrap().meta.shadow_seq;
-            store
-                .apply_authority_state_sync(ModuleStateSyncRequest {
-                    last_todo_state: synced.clone(),
-                    ..history_segment_sync(seq, &[])
-                })
-                .unwrap();
+            let request = ModuleStateSyncRequest {
+                last_todo_state: synced.clone(),
+                ..history_segment_sync(seq, &[])
+            };
+            let applied = store.apply_state_sync_by_route(request, keeps_todo, None);
+            applied.unwrap();
             let meta = store.load("ses").unwrap().meta;
-            assert_eq!(meta.last_todo_state, synced);
+            let kept = keeps_todo.then(|| list("one"));
+            assert_eq!(meta.last_todo_state, kept.or(synced.clone()));
             let owner = meta.last_todo_state_owner_message_id.is_some();
             let hash = meta.last_todo_state_hash.is_some();
             assert_eq!((owner, hash), (keeps_owner, keeps_owner), "{synced:?}");

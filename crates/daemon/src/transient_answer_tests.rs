@@ -4600,6 +4600,35 @@ async fn a_forks_answers_wait_for_the_pass_that_shows_them() {
     assert_eq!(queued(&dir), ["m2", "m4"]);
 }
 
+/// An answer that is offered while a session's very first pass runs waits for the end of that pass, which shows it, and is
+/// queued then. The window holds nothing withheld. A pass that looks at its own window alone leaves the answer at the door,
+/// where the end of the route takes it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_offered_during_the_first_pass_is_queued_behind_it() {
+    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[]).await;
+    withheld_first(&handler, &project, &[], &rows_as(WAITING)).await;
+    let handler = Arc::new(handler);
+    let beside = Arc::clone(&handler);
+    question_and_act_tests::leave_at(&handler, &format!("transform_run:{SESSION}"), move || {
+        let offers = std::thread::spawn(move || {
+            let request = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [assistant("m1", "say")] });
+            let answer = beside.handle_memory_capture(test_route(7), &request);
+            tool_body(question_and_act_tests::a_runtime().block_on(answer))
+        });
+        assert_eq!(
+            offers.join().unwrap(),
+            json!({ "state": "accepted", "jobs": [] })
+        );
+    });
+    pass(
+        &handler,
+        shown_as("opencode", &[("m0", "ask"), ("m1", "step, say")]),
+    )
+    .await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["m1"]);
+}
+
 /// The to-do list that the model wrote in a fork, in its answer to a result which the fork's first window was cut ahead of, is
 /// stored from neither hand of the harness: that window has shown nothing withheld. Once a window has reached the end and shown
 /// nothing of the kind, as in a session that is no fork, the list is taken, and so it is in a project that has withheld nothing.

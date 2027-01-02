@@ -1789,10 +1789,11 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
 async fn a_pass_that_descends_from_another_session_keeps_nothing_of_a_listed_tool() {
     let words = "amber lantern folds seven quiet maps";
     let (target, source) = ("made-target", "made-source");
-    for (tools, is_anothers) in [
-        (listed(&[VAULT]), false),
-        (listed(&[]), false),
-        (listed(&[]), true),
+    for (tools, is_anothers, is_cut) in [
+        (listed(&[VAULT]), false, false),
+        (listed(&[]), false, false),
+        (listed(&[]), true, false),
+        (listed(&[]), true, true),
     ] {
         let is_withheld = is_anothers || tools.matches(VAULT);
         let (handler, store, _dir, project) =
@@ -1839,7 +1840,7 @@ async fn a_pass_that_descends_from_another_session_keeps_nothing_of_a_listed_too
         request.compaction_observed = true;
         let mut request = serde_json::to_value(request).unwrap();
         let whole = request.clone();
-        if is_anothers {
+        if is_cut {
             request["native_messages"].as_array_mut().unwrap().pop();
             request["suffix_follows"] = json!(true);
         }
@@ -1848,7 +1849,7 @@ async fn a_pass_that_descends_from_another_session_keeps_nothing_of_a_listed_too
             served["lineage_descent_disposition"], "descended",
             "{served}"
         );
-        if is_anothers {
+        if is_cut {
             call_transform_request(&handler, whole).await;
         }
 
@@ -6288,8 +6289,9 @@ async fn a_fork_keeps_out_a_result_whose_own_tool_no_list_names() {
 }
 
 /// A pass that cannot ask what was withheld ahead of it is refused, since its window can hold such a result. It leaves the
-/// session as unknown as it was, so the same pass behind the repair asks and withholds. Only a read of the stored calls fails
-/// here. It rejects a failed question that is taken for an empty answer, and a refusal that leaves a state.
+/// session as unknown as it was, so the same pass behind the repair asks and withholds, and it queues nothing of the window.
+/// Only a read of the stored calls fails here. It rejects a failed question that is taken for an empty answer, and a refusal
+/// that leaves a state.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_pass_whose_question_fails_is_refused() {
     let turn = pi_turn();
@@ -6310,10 +6312,12 @@ async fn a_pass_whose_question_fails_is_refused() {
             CASE WHEN instr(session_id, char(0)) THEN json(mid) ELSE mid END AS mid FROM set_aside;
         CREATE TRIGGER made_pass INSTEAD OF DELETE ON block_identities BEGIN SELECT 1; END";
     beside.execute_batch(broken).unwrap();
-    let asked = handler.handle_transform_for_test(test_route(7), turn.request(0, 1_000));
+    let asked = handler.handle_transform_for_test(test_route(7), turn.request(1, 1_000));
     assert_eq!(error_code(asked.await), "transform_failed");
     settled(&handler).await;
     assert!(!store.has_cache_state(SESSION).unwrap());
+    let said = [("the answer".to_owned(), b"answer 1 word".to_vec())];
+    assert_eq!(found_below(dir.path(), &said), BTreeSet::new());
     let repaired = "DROP VIEW block_identities; ALTER TABLE set_aside RENAME TO block_identities";
     beside.execute_batch(repaired).unwrap();
     pass_over(&handler, &turn, &turn.rows).await;
