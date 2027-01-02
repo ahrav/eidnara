@@ -375,6 +375,30 @@ describe.skipIf(!prereqs.ok)(
                 mirel: await (await begin("first")).handed(ids),
                 tovik: await (await begin("second")).handed(ids),
             };
+
+            // What `/eidnara-memory-mark show` says to mirel of the source of her typed sentence (by its first id, which a
+            // typed change replaced), of her agent's note and of the project's note that tovik revised and marked.
+            const asking = await begin("first");
+            const shown = async (line: string, ms: number): Promise<string[]> => {
+                const messages: string[] = [];
+                const all = asking.pi.waitForEvent(
+                    (event) => {
+                        if (event.type === "extension_ui_request")
+                            messages.push(`${event.method}: ${String(event.message)}`);
+                        return false;
+                    },
+                    { timeoutMs: ms, label: line },
+                );
+                void asking.pi.sendCommand("prompt", { message: line }).catch(() => undefined);
+                await all.catch(() => undefined);
+                return messages;
+            };
+            // The session's first prompt brings the notices of its start, so one goes ahead.
+            await shown("/eidnara-memory-mark list 1", 5_000);
+            const sources: Record<string, string[]> = {};
+            for (const id of [typedId, notedId, revisedId])
+                sources[id] = await shown(`/eidnara-memory-mark show ${id}`, 4_000);
+            seen.show = sources;
             const out = process.env.H699_OUT;
             if (out) writeFileSync(out, JSON.stringify(seen, null, 1));
         }, 1_500_000);

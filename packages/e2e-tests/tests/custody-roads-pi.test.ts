@@ -191,24 +191,28 @@ describe.skipIf(!detectPiPrereqs().ok || CONNECTION === "")(
                 seen.tovik = await (await begin("second")).handed([notedId, factId]);
             } else {
                 const ids = (process.env.H699_IDS ?? "").split(",").filter(Boolean);
+                /** Every question and notice that `line` shows within `ms`. */
+                const shown = async (
+                    pi: PiRpcClient,
+                    line: string,
+                    ms = 8_000,
+                ): Promise<string[]> => {
+                    const messages: string[] = [];
+                    const all = pi.waitForEvent(
+                        (event) => {
+                            if (event.type === "extension_ui_request")
+                                messages.push(`${event.method}: ${String(event.message)}`);
+                            return false;
+                        },
+                        { timeoutMs: ms, label: line },
+                    );
+                    void pi.sendCommand("prompt", { message: line }).catch(() => undefined);
+                    await all.catch(() => undefined);
+                    return messages;
+                };
                 const mark = process.env.H699_MARK;
                 if (mark) {
-                    // tovik marks a memory of the project as stale: every question and notice that the command shows
-                    // within eight seconds, first without the word that confirms it and then with it.
-                    const shown = async (pi: PiRpcClient, line: string): Promise<string[]> => {
-                        const messages: string[] = [];
-                        const all = pi.waitForEvent(
-                            (event) => {
-                                if (event.type === "extension_ui_request")
-                                    messages.push(`${event.method}: ${String(event.message)}`);
-                                return false;
-                            },
-                            { timeoutMs: 8_000, label: line },
-                        );
-                        void pi.sendCommand("prompt", { message: line }).catch(() => undefined);
-                        await all.catch(() => undefined);
-                        return messages;
-                    };
+                    // tovik marks a memory of the project as stale, first without the word that confirms it and then with it.
                     const asking = await begin("second");
                     seen.tovik_asked = await shown(
                         asking.pi,
@@ -219,6 +223,24 @@ describe.skipIf(!detectPiPrereqs().ok || CONNECTION === "")(
                         marking.pi,
                         `/eidnara-memory-mark mark_stale ${mark} --yes`,
                     );
+                }
+                const show = (process.env.H699_SHOW ?? "").split(",").filter(Boolean);
+                if (show.length > 0) {
+                    // What `/eidnara-memory-mark show` says of each memory's source, to each person. The session's first
+                    // prompt brings the notices of its start, so one goes ahead.
+                    const sources = async (person: Person) => {
+                        const session = await begin(person);
+                        await shown(session.pi, "/eidnara-memory-mark list 1", 6_000);
+                        const said: Record<string, string[]> = {};
+                        for (const id of show)
+                            said[id] = await shown(
+                                session.pi,
+                                `/eidnara-memory-mark show ${id}`,
+                                4_000,
+                            );
+                        return said;
+                    };
+                    seen.show = { mirel: await sources("first"), tovik: await sources("second") };
                 }
                 seen.mirel = await (await begin("first")).handed(ids);
                 seen.tovik = await (await begin("second")).handed(ids);
