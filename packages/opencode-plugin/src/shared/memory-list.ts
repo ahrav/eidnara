@@ -58,14 +58,8 @@ export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`
 
 const DAEMON_MAY_READ_OFF =
     "The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.";
-/** Why a row that the memory tool wrote for the search is not in the block. */
-const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it";
-/** The same for one that is kept for a person: no ranked search returns it, and one that reads the stored rows can. */
-const KEPT_FOR_ONE =
-    "written with the memory tool; the list and get show it, a ranked search does not";
 /** Of a row that the memory tool wrote, why it is not in the block and what shows it. */
-export const toolNoteWords = (row: ReadRow): string =>
-    keptFor(row) === "person" ? KEPT_FOR_ONE : KEPT_FOR_SEARCH;
+export const TOOL_NOTE_WORDS = "written with the memory tool; a search finds it";
 /** What follows "it can enter the block" where the plugin loaded `memory.auto_inject.enabled` as off. */
 export const BLOCK_OFF =
     ", but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.";
@@ -308,7 +302,7 @@ function listedRow(
     isNamed: boolean,
 ): string {
     const place = placeOf(row, withoutRoom);
-    const state = [keptForSearch.has(row) ? `${place} (${toolNoteWords(row)})` : place];
+    const state = [keptForSearch.has(row) ? `${place} (${TOOL_NOTE_WORDS})` : place];
     const owner = isNamed ? keptFor(row) : undefined;
     if (owner !== undefined) state.push(OWNER_WORDS[owner]);
     if (isStale) state.unshift("stale");
@@ -362,7 +356,7 @@ export interface ListedMemory {
     isDisputed: boolean;
     /** Whether the question for the marks got no answer. */
     unread: boolean;
-    /** Whether {@link toolNoteWords} is said of it, a row of the memory tool. A statement read late is none. */
+    /** Whether {@link TOOL_NOTE_WORDS} is said of it, a row of the memory tool. A statement read late is none. */
     keptForSearch: boolean;
     /** The id, as the list prints it, of the rule that stands where memory read this statement late. */
     laterRule: string | undefined;
@@ -667,8 +661,7 @@ async function renderPage(
     const found = stored.filter((row) => holdsWords(row, request.words));
     const leftOut = read.block_left_out;
     const withoutRoom = new Set(leftOut);
-    // The ranked search shows a memory that is kept for a person to nobody.
-    const searched = isSearched(client) && name === undefined;
+    const searched = isSearched(client);
     const findsNoRoom = (row: ReadRow) => placeOf(row, withoutRoom) === "no room in block";
     // What explains the room of the rows that are shown.
     const roomLines = (rows: readonly ReadRow[], isTold = leftOut !== undefined) => [

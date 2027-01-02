@@ -9,18 +9,24 @@ import {
     ROUTE_LANES,
     type RouteCausality,
     type RouteLane,
+    readStaleMarks,
     renderToolStateText,
     unavailable,
 } from "../../shared/kernel-client";
 import { antiMemoryExpired } from "../../shared/kernel-client/anti-memory";
-import { parseObjectIdQuery } from "./bounds";
+import { keptFor } from "../../shared/named-person";
+import { memoryIdList, parseObjectIdQuery } from "./bounds";
 import {
     antiMemoryPayloadOfRow,
     contestMemoryId,
     type KernelMemorySearchResult,
     memoryResultFromRow,
+    prepareSnapshotWords,
     readObjectRowsChunked,
     resolveContests,
+    scanSnapshotForLexicalSearch,
+    searchKernelMemoryRows,
+    shareOfWords,
 } from "./kernel-memory-search";
 
 export const ROUTE_MAX_SELECTORS = 16;
@@ -74,7 +80,79 @@ function degradedNote(lanes: Record<string, LaneStatus>): string {
     return `Memory: the fused ranking is degraded: ${affected.join(", ")}.`;
 }
 
-export async function searchThroughRoute(args: {
+/** What the index of the ranking leaves out: the memories that are kept for the person of the session's route alone. */
+type OwnMemories =
+    | {
+          results: KernelMemorySearchResult[];
+          rows: ReadRow[];
+          knownAsOf: number | null;
+          notes: string[];
+      }
+    | { state: MemoryState };
+
+/**
+ * Searches the memories that are kept for the person of the session's route alone, as a search of the stored rows does: by
+ * the words of the question, or by the ids that it names. One that is marked stale is left out, as the ranking leaves it out.
+ */
+async function searchOwnMemories(
+    args: RouteSearchArgs,
+    ids: readonly string[] | null,
+    deadline: Deadline,
+): Promise<OwnMemories> {
+    const { client, limit, signal } = args;
+    const isOwn = (row: ReadRow) => keptFor(row) === "person";
+    const read = { client, surface: "explicit_search", gated: false, deadline, signal } as const;
+    const words = prepareSnapshotWords(args.query);
+    const found =
+        ids === null
+            ? await scanSnapshotForLexicalSearch({ ...read, query: words, limit, keeps: isOwn })
+            : await readObjectRowsChunked({ ...read, objectIds: ids });
+    if (!found.ok) return { state: found.state };
+    const own = found.rows.filter(isOwn);
+    const stale = await readStaleMarks(client, own, signal, deadline.remainingMs());
+    const rows = own.filter((row) => !stale?.has(row.object.object_id));
+    const notes: string[] = [];
+    if (stale === undefined) {
+        notes.push(
+            "Memory: the daemon did not say which memories are marked stale, so one that is kept for you alone can be.",
+        );
+    }
+    if ("truncated" in found && found.truncated) {
+        notes.push(
+            "Memory: the read of what is kept for you alone was truncated; older memories of yours were not searched.",
+        );
+    }
+    const results =
+        searchKernelMemoryRows({ rows, query: words, ids, limit, nowMs: args.nowMs }) ?? [];
+    return { results, rows, knownAsOf: found.knownAsOf, notes };
+}
+
+/**
+ * Lays the person's own memories, best first, among the ranked ones, whose order stands. The next one of hers goes ahead of
+ * the next ranked one where it holds more of the question's words, and at as many they take turns, the ranked one first. Two
+ * of hers never stand side by side while a ranked one waits.
+ */
+function laidAmong(
+    ranked: readonly { result: KernelMemorySearchResult; share: number }[],
+    own: readonly KernelMemorySearchResult[],
+    limit: number,
+): KernelMemorySearchResult[] {
+    const laid: KernelMemorySearchResult[] = [];
+    let taken = 0;
+    for (const [index, { result, share }] of ranked.entries()) {
+        const next = own[taken];
+        if (next && (next.score > share || (next.score === share && index > 0))) {
+            laid.push(next);
+            taken += 1;
+        }
+        laid.push(result);
+    }
+    return [...laid, ...own.slice(taken)]
+        .slice(0, limit)
+        .map((result, index) => ({ ...result, score: 1 / (index + 1) }));
+}
+
+interface RouteSearchArgs {
     client: KernelClient;
     query: string;
     limit: number;
@@ -82,7 +160,9 @@ export async function searchThroughRoute(args: {
     nowMs?: number;
     /** The budget a caller that runs several passes of one search gives them together; absent, the pass starts its own. */
     deadline?: Deadline;
-}): Promise<RouteSearch> {
+}
+
+export async function searchThroughRoute(args: RouteSearchArgs): Promise<RouteSearch> {
     const translated = routeQueryText(args.query);
     if (!translated.ok) return { kind: "refused", text: translated.text };
     const deadline = args.deadline ?? Deadline.start(ROUTE_SEARCH_DEADLINE_MS);
@@ -134,16 +214,23 @@ export async function searchThroughRoute(args: {
     if (ranked.truncated) {
         notes.push("Memory: the fused ranking was truncated at the route's result bound.");
     }
-    if (ranking.length === 0) return { kind: "ranked", results: [], notes };
+    const ids = memoryIdList(args.query);
+    const own =
+        args.client.person() === undefined
+            ? undefined
+            : await searchOwnMemories(args, ids, deadline);
+    if (own && "state" in own) return refusedState(own.state);
+    if (own) notes.push(...own.notes);
+    if (ranking.length === 0 && !own?.results.length) return { kind: "ranked", results: [], notes };
 
     // The limit counts memory decisions the read's store state holds. A ranked decision of another domain, such as the statement record that approves a memory and repeats its text, takes no place. A ranked decision whose row the read does not return takes no place either: that store state no longer serves it, its domain is unknown, and the search reports it as changed after ranking. Each read names as many of the next ranked decisions as places remain, and every read after the first reads the store state the first one answered at, so a commit between two reads changes nothing the search renders.
-    const results: KernelMemorySearchResult[] = [];
+    let results: KernelMemorySearchResult[] = [];
     const stale: string[] = [];
     const unresolvedObjectIds: string[] = [];
     // A whole number of places, so each pass names at least one decision.
     let places = Math.floor(args.limit);
-    let snapshot: number | null = null;
-    const hydrated: ReadRow[] = [];
+    let snapshot: number | null = own?.knownAsOf ?? null;
+    const hydrated: ReadRow[] = [...(own?.rows ?? [])];
     for (let next = 0; places > 0 && next < ranking.length; ) {
         const selected = ranking.slice(next, next + places);
         if (selected.length === 0) break;
@@ -196,6 +283,14 @@ export async function searchThroughRoute(args: {
                 provenance: decision.causality,
             });
         }
+    }
+    if (own?.results.length) {
+        const { terms } = prepareSnapshotWords(args.query);
+        const rows = new Map(hydrated.map((row) => [row.object.object_id, row]));
+        const shareOf = ({ objectId }: KernelMemorySearchResult) =>
+            ids === null ? shareOfWords(rows.get(objectId) as ReadRow, terms) : 1;
+        const ranked = results.map((result) => ({ result, share: shareOf(result) }));
+        results = laidAmong(ranked, own.results, args.limit);
     }
     const contestNote = await resolveContests({
         client: args.client,

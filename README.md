@@ -40,9 +40,8 @@ sessions, and a long session keeps working inside its context window where the h
   such as "Could you always run the tests before committing?". So does any rule in a message of more than 16 KiB, such
   as one with a pasted log. When you accept the agent's proposal in a word, memory may keep your reply, but not the
   convention you agreed to. A memory that the agent writes with `eidnara_memory`, also when you ask it to remember
-  something, has no line of its own in the block; `eidnara_search` finds it. One that is kept for you alone is found
-  only in a session that names you; a ranked search does not return it there either, though a question of more than 16
-  words can: your memory list shows it. The cure is the same each time: state
+  something, is found by `eidnara_search` and has no line of its own in the block. One that is kept for you alone is
+  found so in a session that names you, and in no other. The cure is the same each time: state
   the rule in a message of its own, as a plain sentence that starts with an ordinary word and holds no question mark.
   `memory.statement_reading.enabled` in the user configuration can bring a rule into the block out of such a question,
   and from a list or after a colon where the message holds no other block of text, if the reading finds it to be your
@@ -201,8 +200,8 @@ sessions, and a long session keeps working inside its context window where the h
   that it is stale. Where ranked search is available it leaves the ranked results, and a question of more than 16 words
   can still return it. On a standard installation ranked search is not set up, so every search of the memories reads the
   stored rows; the answer to a question of 16 words or fewer says so in a line ahead of its results, and each part of a
-  path counts as a word here. A
-  statement stored under a name that you set is not in the ranked results, as [Configuration](#configuration) says. The list
+  path counts as a word here. What
+  is kept for you alone under a name that you set stands among the ranked results as [Configuration](#configuration) says. The list
   of named files is not searchable. On Pi and on OpenCode the tool searches the project of the Git worktree
   root that holds the session's directory, or of that directory outside a repository. The block and capture use the same
   one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder; what is typed in the last
@@ -2472,9 +2471,11 @@ OpenCode on that data root that ends a turn or, with capture on and a summarizer
 given up where that one is refused too. A session of an earlier release is kept apart only from the first message on that
 is sent under a name.
 
-Named statements, and the notes that the agent writes for you alone, are not indexed for ranked `eidnara_search`, but
-its direct reads may still find them. Where ranked search is set up, a named statement that is kept for search alone,
-such as a rule in a list, is mostly not found. Eligible statements can appear in a later matching session's memory
+Named statements, and the notes that the agent writes for you alone, are not indexed for ranked `eidnara_search`. In a
+session that names you the search reads them beside the ranking, by the words of the question, and lays them among the
+ranked memories: the next one of yours goes ahead of the next ranked one where it holds more of the question's words, and
+at as many they take turns, the ranked one first. Two of yours never stand side by side while a ranked one waits, and one
+that is marked stale is left out. Eligible statements can appear in a later matching session's memory
 block. These statements get no background memory review or contradiction candidate. A plugin opens no session on a
 daemon that speaks another form of the wire than its own, so a daemon that does not know the name never stores a named
 statement as the project's.

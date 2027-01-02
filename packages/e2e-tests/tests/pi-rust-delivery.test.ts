@@ -189,8 +189,9 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
         }
     }, 300_000);
 
-    // On this host no search is ranked, so a search reads the rows that the session's route is served. The ranked search
-    // is held by the daemon's test the_ranked_search_returns_no_record_of_one_principal.
+    // On this host no search is ranked, so a search reads the rows that the session's route is served. That the ranking
+    // holds no such note, and that the search reads it beside the ranking, is held by the daemon's test
+    // the_ranked_search_returns_no_record_of_one_principal and by the plugin's route-search.test.ts.
     it("keeps a note that the agent writes in a named session for that person, and for the project where the call says so", async () => {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-note-")));
         roots.push(noteFixtureRoot(root));

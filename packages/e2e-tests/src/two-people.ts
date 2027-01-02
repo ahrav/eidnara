@@ -1,8 +1,8 @@
 /**
  * Whose words a session is given, where the user files of two people of one project name them: see the README. The same
  * readers ask a later session of each. The model and the extractor are scripted (`src/statement-roads.ts`), so what a
- * real model would note is not judged. The fixture ranks no search, so a search here reads the stored rows. A ranked one
- * finds nothing that is kept for one person, typed or noted.
+ * real model would note is not judged. The fixture ranks no search, so a search here reads the stored rows. Where
+ * searches are ranked, what is kept for one person is read beside the ranking, which the plugin's tests of the search hold.
  */
 
 import { afterAll, beforeAll, expect, it } from "bun:test";

@@ -469,7 +469,7 @@ describe("renderMemoryList", () => {
                 "  not in block, the project's: Deploy on Fridays only.",
                 "",
                 '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
-                `${BUDGET}.`,
+                `${BUDGET}, and \`eidnara_search\` returns them.`,
                 '"yours": kept under the name "alice", for the sessions of this project that name it. A mark changes it for them alone.',
                 '"the project\'s": kept for every session of this project, whatever name it has. A mark changes it for all of them.',
                 "Find one by words of its text or by its id:",
@@ -503,7 +503,7 @@ describe("renderMemoryList", () => {
             const page = await h.list(args);
             expect(page).toContain(`- ${id(4)}\n  no room in block, yours: `);
             expect(page).toContain(
-                "so your next session here starts without it. Open work has a quarter of the block at most.",
+                "so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most.",
             );
         }
         h.kernel.blockLeftOut = [];
@@ -2845,29 +2845,28 @@ describe("the footer", () => {
     });
 });
 
-// Rejects a list that leaves out what the memory tool wrote for one person, to which the README sends her, and one that
-// says that a search finds it: a ranked search shows it to nobody.
-test("the list shows a note that the agent wrote for one person as hers, and says that a ranked search does not", async () => {
+// Rejects a list that leaves out what the memory tool wrote for one person, and one that says of it that a ranked search
+// does not find it.
+test("the list shows a note that the agent wrote for one person as hers, and says that a search finds it", async () => {
     const h = harness();
     h.transport.person = ALICE;
     h.byTool(1, "Made up: use tabs.");
     h.byTool(2, "Made up: cut releases on Tuesdays.");
     h.kernel.scopeIds.set(id(1), aliceScopeId(PROJECT));
-    const hers = "written with the memory tool; the list and get show it, a ranked search does not";
-    const everybodys = "written with the memory tool; a search finds it";
+    const found = "written with the memory tool; a search finds it";
     const page = await h.list();
     expect(page).toContain(
         [
             "",
             `- ${id(2)}`,
-            `  not in block (${everybodys}), the project's: Made up: cut releases on Tuesdays.`,
+            `  not in block (${found}), the project's: Made up: cut releases on Tuesdays.`,
             `- ${id(1)}`,
-            `  not in block (${hers}), yours: Made up: use tabs.`,
+            `  not in block (${found}), yours: Made up: use tabs.`,
             "",
         ].join("\n"),
     );
     expect(page).toContain("\nA memory written with the memory tool is not in the block. To have");
     const shown = async (n: number) => (await renderMemoryShow(h.client, PROJECT, id(n))).text;
-    expect(await shown(1)).toContain(`It cannot enter the block: ${hers}.`);
-    expect(await shown(2)).toContain(`It cannot enter the block: ${everybodys}.`);
+    for (const n of [1, 2])
+        expect(await shown(n)).toContain(`It cannot enter the block: ${found}.`);
 });

@@ -207,6 +207,16 @@ export function prepareSnapshotWords(query: string): SnapshotWords {
 /** The attribution that capture puts ahead of a quotation in a summary (host wire protocol, section 7.9): `USER_STATED`, `RELAYED_TEXT` or `ASSISTANT_REPORTED` of the daemon's `memory_capture.rs`. The list is a copy and changes with those. */
 export const CAPTURE_LABEL = /^(?:(?<typed>User stated)|Relayed text|Assistant reported): /;
 
+/** The share of `terms` that the text of `row` holds. */
+export function shareOfWords(
+    row: ReadRow,
+    terms: readonly string[],
+    record = captureRecordOf(row),
+): number {
+    const text = rowText(row, record).toLowerCase();
+    return terms.filter((term) => text.includes(term)).length / terms.length;
+}
+
 /** What capture puts ahead of a pasted block of a user message (host wire protocol, section 7.9): a copy of `LABEL` of the daemon's `pasted_text.rs`, which changes with it. It names a message and no writer, so it is no attribution, and the words that terms are looked for in keep it. */
 export const PASTED_LABEL = /^From a user message: /;
 
@@ -641,9 +651,7 @@ function rankLexicalRows(
             if (record && (record.session === whole || record.message === whole)) {
                 return { row, score: 1, standing, matchType: "exact" as const };
             }
-            const text = rowText(row, record).toLowerCase();
-            const matched = terms.filter((term) => text.includes(term)).length;
-            const score = matched / terms.length;
+            const score = shareOfWords(row, terms, record);
             return { row, score, standing, matchType: "lexical" as const };
         })
         .filter((entry) => entry.score > 0)
@@ -758,6 +766,8 @@ export async function scanSnapshotForLexicalSearch(args: {
     /** Each page's read receives this deadline's remainder; the scan starts a `SNAPSHOT_SCAN_DEADLINE_MS` deadline by default. */
     deadline?: Deadline;
     maxPages?: number;
+    /** Which rows are ranked at all; every one by default. */
+    keeps?: (row: ReadRow) => boolean;
 }): Promise<SnapshotScan> {
     const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
     const nowMs = args.nowMs ?? Date.now();
@@ -797,7 +807,9 @@ export async function scanSnapshotForLexicalSearch(args: {
                 read.rows.every((row) => followsCursor(prior, row)));
         if (!continuesSnapshot) return { ok: true, rows: kept, truncated: true, knownAsOf };
         knownAsOf = read.known_as_of;
-        const candidates = read.rows.filter((row) => isSearchableMemoryRow(row, nowMs));
+        const candidates = read.rows.filter(
+            (row) => isSearchableMemoryRow(row, nowMs) && (args.keeps?.(row) ?? true),
+        );
         kept = retainRankedRows([...kept, ...candidates], words, args.limit);
         const last = read.rows.at(-1);
         if (!read.truncated || last === undefined || words.terms.length === 0) {

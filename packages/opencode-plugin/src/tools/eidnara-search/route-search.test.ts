@@ -6,6 +6,7 @@ import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { checkoutTree } from "../../testing/checkout-tree";
+import { ALICE, aliceScopeId } from "../../testing/named-person";
 import type { KernelClientResolver } from "../eidnara-memory/types";
 import { LABELED_ROW_NOTE } from "./constants";
 import { executeEidnaraSearch } from "./execute";
@@ -476,6 +477,126 @@ describe("eidnara_search through the fused route", () => {
         } finally {
             remove();
         }
+    });
+
+    // Rejects a search that answers from the ranking alone, whose index holds no memory of one person.
+    it("returns a memory that is kept for the person whom the session names, by a question of few words", async () => {
+        const { kernel, transport, run } = harness();
+        transport.person = ALICE;
+        const note = { decision_kind: "NAMING" };
+        kernel.seedDecision({
+            ...note,
+            object_id: id(1),
+            summary: "Release notes go to the wiki.",
+        });
+        kernel.seedDecision({ ...note, object_id: id(2), summary: "Call the staging host heron." });
+        kernel.scopeIds.set(id(2), aliceScopeId(ctx.directory));
+        // What the daemon ranks on her route: nothing of hers stands in its index.
+        kernel.routeReply = () => fused([{ object: id(1) }]);
+        const found = await run({ query: "staging host" });
+        expect(found.text).toContain("Call the staging host heron.");
+        expect(found.text).toContain("Release notes go to the wiki.");
+        // Hers alone, where the ranking matches nothing, and by her id, which the daemon's index does not hold either.
+        kernel.routeReply = () => fused([]);
+        for (const query of ["staging host", id(2), `id:${id(2)}`, `id:"${id(2)}"`]) {
+            const alone = await run({ query });
+            expect(
+                alone.status === "complete" && alone.prePack.map(({ objectId }) => objectId),
+            ).toEqual([id(2)]);
+        }
+    });
+
+    /** What a search of `query` returns in alice's session, each by its number: `hers` are kept for her, and the daemon ranks
+     * `ranked` in their order. A memory's text is its words and its number. */
+    async function laid(query: string, hers: string[], ranked: string[], limit: number) {
+        const { kernel, transport, run } = harness();
+        transport.person = ALICE;
+        for (const [index, summary] of [...hers, ...ranked].entries()) {
+            kernel.seedDecision({ object_id: id(index), decision_kind: "NAMING", summary });
+            if (index < hers.length) kernel.scopeIds.set(id(index), aliceScopeId(ctx.directory));
+        }
+        const objects = ranked.map((_, index) => ({ object: id(hers.length + index) }));
+        kernel.routeReply = () => fused(objects);
+        const found = await run({ query, limit });
+        if (found.status !== "complete") throw new Error(found.text);
+        // Each place scores by itself, whoever's memory stands there.
+        expect(found.prePack.map(({ score }) => score)).toEqual(
+            found.prePack.map((_, index) => 1 / (index + 1)),
+        );
+        return found.prePack.map((result) => (result.source === "memory" ? result.content : ""));
+    }
+
+    // Rejects hers behind the ranked ones, hers ahead of them all, hers by turns whatever they hold, and two of hers in a
+    // row, by which her weak matches would fill the answer.
+    it("lays the person's own memories among the ranked ones by the question's words, and by turns at as many", async () => {
+        const staging = "where staging host";
+        // Hers is the only good match, and a weak one, each at a limit of 1.
+        expect(await laid(staging, ["the staging host is heron"], ["host names"], 1)).toEqual([
+            "the staging host is heron",
+        ]);
+        expect(await laid(staging, ["host names"], ["the staging host is heron"], 1)).toEqual([
+            "the staging host is heron",
+        ]);
+        const weak = ["host a", "host b", "host c"];
+        const strong = ["staging host d", "staging host e"];
+        // At as many words the ranked one is first, and then they take turns; the newest of hers is her best.
+        expect(await laid(staging, weak, ["host x", "host y", "host z"], 5)).toEqual([
+            "host x",
+            "host c",
+            "host y",
+            "host b",
+            "host z",
+        ]);
+        // Each ranked one that holds more goes ahead of every weak one of hers.
+        expect(await laid(staging, weak, [...strong, "host x"], 4)).toEqual([
+            ...strong,
+            "host c",
+            "host x",
+        ]);
+        // Each of hers that holds more goes ahead of a ranked one, and one alone of each.
+        expect(await laid(staging, strong, ["host x", "a memory by meaning"], 10)).toEqual([
+            "staging host e",
+            "host x",
+            "staging host d",
+            "a memory by meaning",
+        ]);
+    });
+
+    // Rejects one of hers that stands behind the mark by which the ranking leaves a memory out, and an answer that hides that
+    // the marks were not read, that older ones of hers were not, or that hers could not be read at all.
+    it("leaves out what is marked stale of hers, and says what of hers it did not read", async () => {
+        const { kernel, transport, run } = harness();
+        transport.person = ALICE;
+        const note = { decision_kind: "NAMING", labeled: true };
+        kernel.seedDecision({ ...note, object_id: id(1), summary: "The staging host is heron." });
+        kernel.seedDecision({ ...note, object_id: id(2), summary: "The staging host is egret." });
+        for (const n of [1, 2]) kernel.scopeIds.set(id(n), aliceScopeId(ctx.directory));
+        const gone = kernel.objects.get(id(1));
+        if (gone) gone.disposition = "stale";
+        kernel.routeReply = () => fused([]);
+        const query = "staging host";
+        const marked = await run({ query });
+        expect(marked.text).toContain("is egret.");
+        expect(marked.text).not.toContain("is heron.");
+        const reply = transport.call.bind(transport);
+        const answered = (method: string, answer: (given: unknown) => unknown) => {
+            transport.call = async (args) => {
+                const given = await reply(args);
+                return args.method === method ? answer(given) : given;
+            };
+            return run({ query });
+        };
+        const busy = { state: { kind: "unavailable", reason: "store_busy" } };
+        const unmarked = await answered("kernel.chain", () => busy);
+        expect(unmarked.text).toContain("did not say which memories are marked stale");
+        expect(unmarked.text).toContain("is heron.");
+        const cut = await answered("kernel.read", (given) => ({
+            ...(given as object),
+            truncated: true,
+        }));
+        expect(cut.text).toContain("older memories of yours were not searched.");
+        const unread = await answered("kernel.read", () => busy);
+        expect(unread.status).toBe("invalid");
     });
 
     it("falls back to the labeled snapshot scan only for a disabled or unavailable route", async () => {

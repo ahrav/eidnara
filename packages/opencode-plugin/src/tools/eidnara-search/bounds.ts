@@ -141,26 +141,27 @@ export function parseObjectIdQuery(query: string): string[] | null {
 }
 
 /**
- * Budget-only check for whole lists of IDs, including bare or JSON-quoted `id:` selectors.
+ * The ids of a whole list of IDs, bare or JSON-quoted `id:` selectors among them, or `null` for any other query.
  * Whitespace, commas, and semicolons separate the list; normal routing keeps the original text.
  */
-function isMemoryIdList(query: string): boolean {
-    const tokens = query.split(/[\s,;]+/).filter(Boolean);
-    if (tokens.length === 0) return false;
-    return tokens.every((token) => {
-        if (!token.startsWith("id:")) {
-            return OBJECT_ID.test(token) || OBJECT_ID_AT_COMMIT.test(token);
+export function memoryIdList(query: string): string[] | null {
+    const ids = new Set<string>();
+    for (const token of query.split(/[\s,;]+/).filter(Boolean)) {
+        let id: unknown = OBJECT_ID_AT_COMMIT.exec(token)?.[1] ?? token;
+        if (token.startsWith("id:")) {
+            id = token.slice(3);
+            if (token.startsWith('id:"')) {
+                try {
+                    id = JSON.parse(token.slice(3));
+                } catch {
+                    return null;
+                }
+            }
         }
-        const value = token.slice(3);
-        if (OBJECT_ID.test(value)) return true;
-        if (!value.startsWith('"')) return false;
-        try {
-            const decoded: unknown = JSON.parse(value);
-            return typeof decoded === "string" && OBJECT_ID.test(decoded);
-        } catch {
-            return false;
-        }
-    });
+        if (typeof id !== "string" || !OBJECT_ID.test(id)) return null;
+        ids.add(id);
+    }
+    return ids.size > 0 ? [...ids] : null;
 }
 
 export type ExplicitQueryPreparation =
@@ -181,7 +182,7 @@ export function prepareExplicitQuery(raw: string): ExplicitQueryPreparation {
     if (trimmed === "") return { ok: true, query: trimmed, ids: null, snapshotOnly: false };
     const ids = parseObjectIdQuery(trimmed);
     const atoms = countQueryAtoms(trimmed);
-    if (atoms > MAX_QUERY_ATOMS && (ids !== null || isMemoryIdList(trimmed))) {
+    if (atoms > MAX_QUERY_ATOMS && (ids !== null || memoryIdList(trimmed) !== null)) {
         return { ok: false, violation: "atoms", limit: MAX_QUERY_ATOMS, actual: atoms };
     }
     const tokens = estimateTokens(trimmed);

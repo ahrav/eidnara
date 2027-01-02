@@ -1218,7 +1218,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         }
         const answer = renderCommit(action, result, [], written);
         // A create sent again as a new call stores a second memory where no look for an equal one was made or it could not compare, so the answer names the one that an earlier delivery would have stored.
-        // A ranked search shows an own note to nobody, so its id alone tells whether it was stored, and a store's answer can be the second send's, behind a first one whose answer was lost. An unknown outcome is of this call itself, and `renderCommit` has named its id under that condition.
+        // The id of a person's own note tells whether it was stored also where memory gives no answer now: a store's answer can be the second send's, behind a first one whose answer was lost. An unknown outcome is of this call itself, and `renderCommit` has named its id under that condition.
         const outcomeUnknown = stateKey(result.state) === "unavailable:outcome_unknown";
         return isOwn && result.state.kind === "unavailable" && !outcomeUnknown
             ? `${answer} If an earlier delivery of this call was stored, ${itsMemory()} before you send the call again.`
