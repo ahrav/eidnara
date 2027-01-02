@@ -609,26 +609,41 @@ const PARITY: &str = include_str!(
 /// A write that names as the plugins do is refused for each result by which the daemon's own walk finds that one waits: a
 /// listed tool's, a script's that called one, a subagent's report, and a read of the file to which one was saved. So it is
 /// where no pass has shown the daemon that result and where a cut one has not. Behind a pass that has, the wait alone
-/// refuses it. Rejects a plugin that names such a result by its own tool, and a walk that finds one which they do not name.
+/// refuses it. The plugins name more than the walk finds, as a report of a subagent that has gone on, and a write beside
+/// that is taken once a pass has shown it. Rejects a plugin that names such a result by its own tool, and a walk that finds
+/// one which they do not name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_the_plugins_name_refuses_the_write_of_each_answer_that_the_walk_finds() {
     let cases: Vec<Value> = serde_json::from_str(PARITY).unwrap();
+    for kind in ["pi", "opencode"].map(|harness| [true, false].map(|waits| (harness, waits))) {
+        for (harness, waits) in kind {
+            let is_one = |case: &Value| case["harness"] == harness && case["waits"] == waits;
+            assert!(cases.iter().any(is_one), "{harness}, {waits}");
+        }
+    }
     for case in &cases {
         let (name, harness) = (&case["name"], case["harness"].as_str().unwrap());
         let waits = case["waits"].as_bool().unwrap();
         let [shown, behind] = ["shown", "behind"].map(|rows| case[rows].as_array().unwrap());
-        let listed = [json!(VAULT), json!("")];
+        let lists = case["lists"].as_str().unwrap_or(VAULT);
         let names = case["results_behind"].as_array().unwrap();
-        let is_named = names.iter().any(|name| listed.contains(name));
+        let is_named = names.iter().any(|name| name == lists || name == "");
+        assert!(is_named || !waits, "{name}");
         for pass in PASSES {
             let (handler, store, _dir) = with_a_child(false).await;
             let route = test_route(7);
             let bound = handler.bindings.lock().unwrap().get(&route).cloned();
             let mut bound = bound.unwrap();
             bound.harness = harness.to_owned();
+            bound.config = keeping(listed(&[lists]));
             let project = bound.project_root.clone();
             handler.bind_route(route, bound);
-            child_pass(&handler, WAITING).await;
+            let child = if case["child"] == "gone on" {
+                GONE_ON
+            } else {
+                WAITING
+            };
+            child_pass(&handler, child).await;
             let is_whole = pass == Pass::Whole;
             let rows = if is_whole {
                 [&shown[..], behind].concat()
@@ -655,8 +670,8 @@ async fn what_the_plugins_name_refuses_the_write_of_each_answer_that_the_walk_fi
             let named = if is_whole { json!([]) } else { json!(names) };
             let member = json!({ "end": end, "results_behind": named });
             let is_refused = both_refuse(&handler, &project, &member).await;
-            assert_eq!(is_refused, waits, "{name}, {pass:?}: {member}");
-            assert_eq!(is_named, waits, "{name}");
+            let is_due = if is_whole { waits } else { is_named };
+            assert_eq!(is_refused, is_due, "{name}, {pass:?}: {member}");
         }
     }
 }

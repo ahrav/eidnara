@@ -2063,6 +2063,31 @@ fn a_note_is_refused_for_no_step_of_a_session_that_is_gone() {
     });
 }
 
+/// The same of the gate that a commit asks, where the write names what its host has shown. It rejects one that reads the
+/// state ahead of its question.
+#[test]
+fn a_write_that_names_what_was_shown_is_refused_for_no_step_of_a_session_that_is_gone() {
+    runtime_with_a_small_pool().block_on(async {
+        let (handler, store, _dir, _root) = persons_over_an_empty_store();
+        list_a_tool_for_him(&handler);
+        her_first_pass(&handler)();
+        store.execute_tag_sql_for_test(HER_STEP_WAITS).unwrap();
+        let member = json!({ "end": null, "results_behind": [] });
+        let shown = crate::transient::read_shown(&member).unwrap();
+        let asked = async || {
+            handler
+                .refuses_a_write(test_route(HIS), shown.as_ref())
+                .await
+        };
+        assert!(asked().await, "her step waits");
+        let mut call = Box::pin(asked());
+        let wakes = Arc::new(Wakes(Default::default()));
+        assert!(poll_behind_a_held_pool(&mut call, &wakes).is_pending());
+        her_delete(&handler);
+        assert!(!call.await);
+    });
+}
+
 /// Bob asks where her delete has let go of its gate, with its purge ahead of it: her marks are gone, so nothing refuses him.
 /// He is told no count of her window's messages, no run of hers and nothing of her last one, and no end of a round that he
 /// began over them. The purge leaves the claims of the runs that he begins then. It rejects a delete that leaves one of these
