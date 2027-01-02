@@ -2231,6 +2231,17 @@ says so.
 - How a gateway is started, and how it is given its data root and its scan bound, is no part of the contract:
   the release's install text, the README's section
   [The contract release's pinned build](../README.md#the-contract-releases-pinned-build), holds it.
+- On builds that support it, the operator starts a gateway with `--own-root <directory>`, and that directory is then a
+  project's root for this gateway, as if it held a `.git` entry. It is the operator's word alone: no request gives it and
+  no answer tells of it. A Bind, or an entry of a `reach`, that maps the directory, or one below it with no nearer
+  `.git`, reaches the project at the directory's own real path and nothing of a checkout above it. It is one project like
+  any other, with its own memory, principals, receipts and workspace identity. So a host reaches what was kept for a
+  plain folder before a `.git` came to stand above it, and where a Bind maps the checkout and a `reach` the folder, one
+  gateway serves both, each under its own source. A project file of the checkout that turns memory off turns it off for
+  the directory too. An operator gives the `eidnara-host workspace` commands the same word in the place of
+  `--directory`. Without it each Bind and each command reaches what it did, and the gateway's log says behind a Bind
+  whether the mapped directory has memories of its own that the binding does not reach, and how many. The pinned build
+  does not have the option.
 - The gateway connects to a daemon that already runs. It never starts a daemon and sends no start request, and
   it binds the daemon's routes as a command-line client that takes no part in background work.
 - The daemon admits a bounded number of connections for all of its clients: the integrations, each bound gateway

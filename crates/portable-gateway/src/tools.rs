@@ -25,7 +25,10 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 
 use crate::seed::present;
-use crate::serve::{Answered, Arrival, Note, Served, answer, note, note_another_build, refused};
+use crate::serve::{
+    Answered, Arrival, Note, Served, answer, note, note_another_build, note_folder_memories,
+    refused,
+};
 use crate::{Daemon, Gateway, MEMORY_SOURCE, word};
 
 /// The one revision of the protocol the mode serves, whatever revision a client offers.
@@ -209,6 +212,7 @@ async fn bind<D: Daemon>(
     };
     note(log, &launched);
     note_another_build(gateway, log);
+    note_folder_memories(gateway, log).await;
     Ok(bound)
 }
 

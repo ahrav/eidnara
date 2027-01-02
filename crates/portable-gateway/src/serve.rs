@@ -181,6 +181,9 @@ async fn respond<D: Daemon>(
         line.data_root = root.filter(|_| answered.outcome == "bound");
         note(log, &line);
         note_another_build(gateway, log);
+        if answered.outcome == "bound" {
+            note_folder_memories(gateway, log).await;
+        }
     }
     gateway.close_ended().await;
     written
@@ -199,6 +202,24 @@ pub(crate) fn note_another_build<D: Daemon>(gateway: &mut Gateway<D>, log: &mut 
             },
         );
     }
+}
+
+/// The event of a binding whose directory has memories that it does not reach.
+pub(crate) const FOLDER_MEMORIES: &str = "folder_memory_not_served";
+
+/// Writes the log's [`FOLDER_MEMORIES`] line behind the answer to a Bind, where there are any. It names no path.
+pub(crate) async fn note_folder_memories<D: Daemon>(
+    gateway: &mut Gateway<D>,
+    log: &mut impl Write,
+) {
+    if let Some(memories) = gateway.folder_memories().await {
+        let message = "The mapped directory lies below its project's root and has memories of its own, which this binding does not reach. To serve those, start the gateway with --own-root and that directory.";
+        note(
+            log,
+            &serde_json::json!({"event": FOLDER_MEMORIES, "memories": memories, "message": message}),
+        );
+    }
+    gateway.close_ended().await;
 }
 
 fn micros(time: Duration) -> u64 {

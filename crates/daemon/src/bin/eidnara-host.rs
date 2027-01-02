@@ -441,6 +441,8 @@ enum Command {
     ExportWorkspace(portable_gateway::WorkspaceExport),
     /// Stores the memories of an exported file in a workspace or an existing project through the running daemon.
     ImportWorkspace(portable_gateway::WorkspaceImport),
+    /// One of the five ahead of this, whose `--own-root` names its directory as a project's root by itself.
+    AtOwnRoot(Box<Command>, PathBuf),
 }
 
 /// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
@@ -452,6 +454,8 @@ enum GatewayMode {
     /// which would inherit the flag.
     Serve {
         scan_bound: usize,
+        /// The directory that the operator named as a project's root.
+        own_root: Option<PathBuf>,
         tools: Option<portable_gateway::ToolLaunch>,
     },
     /// Writes the one statement of the process arguments; never reads standard input.
@@ -571,8 +575,17 @@ const ERASE_NAMES: [&str; 5] = [
     "--principal",
 ];
 
-/// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words.
+/// Parses the arguments of `workspace`. `--own-root` stands in the place of `--directory` and is held to the same form.
 fn parse_workspace(args: &[&str]) -> Result<Command, String> {
+    let Some(at) = args.iter().position(|arg| *arg == "--own-root") else {
+        return parse_act(args);
+    };
+    let act = parse_act(&[&args[..at], &["--directory"], &args[at + 1..]].concat())?;
+    Ok(Command::AtOwnRoot(Box::new(act), own_root(args[at + 1])?))
+}
+
+/// Parses an act of `workspace`. A value is never repeated: the key and the ids are the operator's own words.
+fn parse_act(args: &[&str]) -> Result<Command, String> {
     let rest = match args {
         ["erase-record", rest @ ..] => rest,
         ["delete-memory", rest @ ..] => {
@@ -907,17 +920,17 @@ mod gateway_pages {
     static AHEAD_OF_MAIN: extern "C" fn() = turn_huge_pages_off;
 
     /// Whether `read` gives the arguments of a serving gateway, as the kernel holds them: `gateway` behind the
-    /// program's name, and behind it nothing, or `--scan-bound` or `--tools` and at most the five arguments that a tool
-    /// mode's launch has behind that word, which are not read. `parse_args` refuses each such line that it does not
+    /// program's name, and behind it nothing, or `--scan-bound`, `--own-root` or `--tools` and at most the seven arguments
+    /// that a tool mode's launch has behind that word, which are not read. `parse_args` refuses each such line that it does not
     /// serve, `--scan-bound` without its rows or with rows that are no count among them, and a later mode of `gateway`
     /// passes once it is named here. A host that started the binary through the dynamic loader has an argument of the
     /// loader's, as the binary's path, behind the program's name, where `gateway` would stand, and its gateway serves
     /// with the advice.
     pub(super) fn names_serving_gateway(read: impl FnMut(&mut [u8]) -> Option<usize>) -> bool {
         let fits = |place: usize, argument: &[u8]| match place {
-            0 | 3..=7 => true,
+            0 | 3..=9 => true,
             1 => argument == b"gateway",
-            2 => argument == b"--scan-bound" || argument == b"--tools",
+            2 => [&b"--scan-bound"[..], b"--tools", b"--own-root"].contains(&argument),
             _ => false,
         };
         each_entry(read, fits).is_some_and(|arguments| arguments > 1)
@@ -973,7 +986,11 @@ mod gateway_pages {
 /// connection file the default data root names, and never starts one; with no data root or a refused one, Bind answers
 /// `daemon_unreachable`, and the log says so as its first line. With `tools` it serves the tool mode, as
 /// `portable_gateway::serve_tools` states, and a launch that does not bind is status 3 too.
-fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>) -> i32 {
+fn gateway_serve(
+    scan_bound: usize,
+    own_root: Option<PathBuf>,
+    tools: Option<&portable_gateway::ToolLaunch>,
+) -> i32 {
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
     let (runtime, mut log) = match up {
         Ok(up) => up,
@@ -1009,7 +1026,7 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
         let notice = format!("eidnara-host gateway: {why}, so Bind answers daemon_unreachable\n");
         let _ = log.write_all(notice.as_bytes());
     }
-    let mut config = portable_gateway::GatewayConfig::new(connection_file);
+    let mut config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(own_root);
     if let Ok(root) = host_runtime::data_dir_path(None) {
         config = config.with_data_root(&root);
     }
@@ -1170,12 +1187,12 @@ fn workspace_line(said: &str) {
 /// Erases one memory and prints the daemon's answer to it as one JSON line, where the erase is applied; the status is 0
 /// for an answer that says `done` alone. One line on standard error says the next step of any other answer and what an
 /// applied erase leaves, or why there is no line on standard output. The command puts no value of the arguments into that line.
-fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
+fn erase_record(erase: &portable_gateway::RecordErase, at: Option<PathBuf>) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
         let answer = runtime.inner.block_on(erase.send(&config));
         runtime.inner.shutdown_background();
         let answer = answer?;
@@ -1217,12 +1234,12 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
 /// Sends `order`, with the lines and the status of [`erase_record`]: a line on standard output where a delete has begun,
 /// or where the workspace has the state that an archive or a restore names, whose status is then 0. The refusal of a
 /// directory below a checkout's root names the directory and the root.
-fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
+fn order_memory(order: &portable_gateway::MemoryOrder, at: Option<PathBuf>) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
         let settled = runtime.inner.block_on(order.send(&config));
         runtime.inner.shutdown_background();
         let (line, done) = settled?;
@@ -1261,11 +1278,11 @@ const DELETE_PENDING: &str = "the memories that the delete took have their text 
 /// Prints what a workspace holds as one JSON line, with one line on standard error; the status is 0 where it is
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard
 /// error alone and the status 1.
-fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
+fn show_workspace(show: &portable_gateway::WorkspaceShow, at: Option<PathBuf>) -> i32 {
     let read = (|| {
         let (_, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
         let shown = runtime.inner.block_on(show.send(&config));
         runtime.inner.shutdown_background();
         let refused = |word: &str| format!("show refused with {word}");
@@ -1285,12 +1302,12 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
 /// has one line on standard error and the status 1, and nothing that standard output holds counts then: a print that
 /// failed can leave a part of the line there. Where the file cannot be taken back the line says so. A run that is killed
 /// can leave its temporary file, the whole file at its place, or both.
-fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
+fn export_workspace(export: &portable_gateway::WorkspaceExport, at: Option<PathBuf>) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
         let sent = export.send(&config, print_line);
         let written = runtime.inner.block_on(sent);
         runtime.inner.shutdown_background();
@@ -1309,12 +1326,12 @@ const EXPORTED: &str = "the file holds this workspace's memories and nothing of 
 /// Stores the memories of the file that `import` names and prints how many stand and how many were left behind as one JSON
 /// line, with one or two lines on standard error; the status is 0 where that line is printed. Every other end has one line
 /// on standard error, which says what is stored, and the status 1.
-fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
+fn import_workspace(import: &portable_gateway::WorkspaceImport, at: Option<PathBuf>) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| -> Result<_, String> {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
         let imported = runtime.inner.block_on(import.send(&config));
         runtime.inner.shutdown_background();
         let imported = imported?;
@@ -1462,8 +1479,10 @@ usage: eidnara-host <command>
        that an earlier import stored under a name; a correction of such a memory whose lineage is not
        eidnara_memory gets no author either way; authors_dropped counts each line that stands with no
        author though the file gives it one)
-  gateway [--scan-bound <rows>]
-  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+  workspace <act> --own-root <dir> ...
+      (for --directory <dir> in each act, and for gateway: the folder is a root, as if it held a .git)
+  gateway [--own-root <dir>] [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--own-root <dir>] [--scan-bound <rows>]
       (the options in this order)
   gateway --seed <statement-json> [--seed <rest of it>]...
       (the parts joined as given, with nothing between them)
@@ -1471,7 +1490,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 19] = [
+const OPTIONS: [&str; 20] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1485,6 +1504,7 @@ const OPTIONS: [&str; 19] = [
     "--directory",
     "--key",
     "--principal",
+    "--own-root",
     "--drop-unnamed-authors",
     "--to",
     "--from",
@@ -1506,7 +1526,7 @@ fn refusal(reason: &'static str, arg: &str) -> String {
 /// The deadline of a tool call in milliseconds where the launch states none: the contract's longest.
 const TOOL_DEADLINE_MS: u32 = portable_contract::DEADLINE_MS.1;
 
-const GATEWAY_TAKES: &str = "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them";
+const GATEWAY_TAKES: &str = "gateway takes [--own-root <dir>] [--scan-bound <rows>], or --tools <bind> [--deadline-ms <ms>] [--own-root <dir>] [--scan-bound <rows>], in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them";
 
 /// The scan bound of a serving gateway, from the arguments behind those of its mode. Any others are refused with all
 /// that `gateway` takes, so a word that `gateway` does not know is refused here.
@@ -1521,6 +1541,22 @@ fn parse_scan_bound(args: &[&str]) -> Result<usize, String> {
     }
 }
 
+/// The directory that `--own-root` names ahead of the other arguments, where it stands there, and those arguments.
+fn parse_own_root<'a>(args: &'a [&'a str]) -> Result<(Option<PathBuf>, &'a [&'a str]), String> {
+    match args {
+        ["--own-root", directory, rest @ ..] => Ok((Some(own_root(directory)?), rest)),
+        _ => Ok((None, args)),
+    }
+}
+
+/// The real path of the directory that `--own-root` names. One that does not stand is refused here: a Bind would pass it
+/// by and take the root above it, which is another project's.
+fn own_root(directory: &str) -> Result<PathBuf, String> {
+    let directory = Some(Path::new(directory)).filter(|it| it.is_absolute());
+    let real = directory.and_then(|it| std::fs::canonicalize(it.join(".")).ok());
+    real.ok_or_else(|| "--own-root requires the absolute path of a directory".to_owned())
+}
+
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text and a
 /// tool mode's launch the workspace and the principal.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
@@ -1533,8 +1569,11 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
             let launch = deadline_ms.and_then(|ms| portable_gateway::ToolLaunch::new(*bind, ms));
             let (least, most) = portable_contract::DEADLINE_MS;
             let refused = format!("--deadline-ms requires a number from {least} to {most}");
+            let tools = Some(launch.ok_or(refused)?);
+            let (own_root, rest) = parse_own_root(rest)?;
             Ok(GatewayMode::Serve {
-                tools: Some(launch.ok_or(refused)?),
+                tools,
+                own_root,
                 scan_bound: parse_scan_bound(rest)?,
             })
         }
@@ -1546,10 +1585,14 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
                 .map(GatewayMode::Seed)
                 .map_err(|reason| format!("--seed: {reason}"))
         }
-        _ => Ok(GatewayMode::Serve {
-            scan_bound: parse_scan_bound(args)?,
-            tools: None,
-        }),
+        _ => {
+            let (own_root, rest) = parse_own_root(args)?;
+            Ok(GatewayMode::Serve {
+                scan_bound: parse_scan_bound(rest)?,
+                own_root,
+                tools: None,
+            })
+        }
     }
 }
 
@@ -4010,6 +4053,11 @@ fn real_main() -> i32 {
             return 2;
         }
     };
+    run(command, None)
+}
+
+/// Runs `command`, an act of `workspace` with `at` as its directory's own root where there is one: the program's status.
+fn run(command: Command, at: Option<PathBuf>) -> i32 {
     match command {
         Command::Version => {
             let (sum, status) = program_sum();
@@ -4044,15 +4092,18 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound, tools }) => {
-            gateway_serve(scan_bound, tools.as_ref())
-        }
+        Command::Gateway(GatewayMode::Serve {
+            scan_bound,
+            own_root,
+            tools,
+        }) => gateway_serve(scan_bound, own_root, tools.as_ref()),
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
-        Command::EraseRecord(erase) => erase_record(&erase),
-        Command::Memory(order) => order_memory(&order),
-        Command::ShowWorkspace(show) => show_workspace(&show),
-        Command::ExportWorkspace(export) => export_workspace(&export),
-        Command::ImportWorkspace(import) => import_workspace(&import),
+        Command::EraseRecord(erase) => erase_record(&erase, at),
+        Command::Memory(order) => order_memory(&order, at),
+        Command::ShowWorkspace(show) => show_workspace(&show, at),
+        Command::ExportWorkspace(export) => export_workspace(&export, at),
+        Command::ImportWorkspace(import) => import_workspace(&import, at),
+        Command::AtOwnRoot(act, own_root) => run(*act, Some(own_root)),
         Command::BuildProfile => {
             println!(
                 "{}",
@@ -5018,12 +5069,26 @@ mod tests {
                 "--scan-bound",
                 "7",
             ],
+            &["gateway", "--own-root", "/"],
+            &[
+                "gateway",
+                "--tools",
+                "{}",
+                "--deadline-ms",
+                "7",
+                "--own-root",
+                "/",
+                "--scan-bound",
+                "7",
+            ],
             &["gateway", "--seed", statement],
             &["gateway", "--help"],
             &["gateway", "-h"],
             &["gateway", "--scan-bound"],
             &["gateway", "--scan-bound", "0"],
             &["gateway", "--scan-bound", "7", "extra"],
+            &["gateway", "--own-root"],
+            &["gateway", "--own-root", "."],
             &["gateway", "--seed"],
             &["gateway", "extra"],
             &["gateway-"],
@@ -5079,6 +5144,7 @@ mod tests {
                 Ok(Command::Gateway(mode)) => match mode {
                     GatewayMode::Serve {
                         scan_bound: _,
+                        own_root: _,
                         tools: _,
                     } => true,
                     GatewayMode::Seed(_) => false,
@@ -5110,7 +5176,7 @@ mod tests {
             }
         }
         // The seeding statement and each other command parsed, so the listed lines held both readings.
-        assert_eq!((served, others), (6, 18));
+        assert_eq!((served, others), (8, 18));
         // Each read gives one part whole; behind the last part the read fails.
         let flagged_behind = |parts: &[&[u8]]| {
             let mut parts = parts.iter();
@@ -5129,17 +5195,30 @@ mod tests {
     #[test]
     fn a_tool_modes_launch_takes_its_deadline_and_scan_bound() {
         let default = portable_gateway::DEFAULT_SCAN_BOUND;
-        for (options, deadline_ms, bound) in [
-            (&[][..], 5000, default),
-            (&["--deadline-ms", "1", "--scan-bound", "7"], 1, 7),
-            (&["--deadline-ms", "5000"], 5000, default),
-            (&["--scan-bound", "7"], 5000, 7),
+        let root = || Some(PathBuf::from("/"));
+        for (options, deadline_ms, folder, bound) in [
+            (&[][..], 5000, None, default),
+            (&["--deadline-ms", "1", "--scan-bound", "7"], 1, None, 7),
+            (&["--deadline-ms", "5000"], 5000, None, default),
+            (&["--scan-bound", "7"], 5000, None, 7),
+            (&["--own-root", "/"], 5000, root(), default),
+            (
+                &["--deadline-ms", "1", "--own-root", "/", "--scan-bound", "7"],
+                1,
+                root(),
+                7,
+            ),
         ] {
             let args = [&["--tools", "b"], options].concat();
-            let Ok(GatewayMode::Serve { scan_bound, tools }) = parse_gateway(&args) else {
+            let Ok(GatewayMode::Serve {
+                scan_bound,
+                own_root,
+                tools,
+            }) = parse_gateway(&args)
+            else {
                 panic!("no launch: {options:?}");
             };
-            assert_eq!(scan_bound, bound, "{options:?}");
+            assert_eq!((scan_bound, own_root), (bound, folder), "{options:?}");
             let expected = portable_gateway::ToolLaunch::new("b", deadline_ms);
             assert!(expected.is_some() && tools == expected, "{options:?}");
         }

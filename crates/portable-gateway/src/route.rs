@@ -386,6 +386,11 @@ pub trait Daemon: Sync {
         async { Ok(()) }
     }
 
+    /// How many memories the project of `route` holds, where the daemon says so. The default says nothing.
+    fn memories(&self, _route: &Self::Route) -> impl Future<Output = Option<u64>> + Send {
+        async { None }
+    }
+
     /// Ends `route`, which [`Daemon::open`] or [`Daemon::open_beside`] gave, and no other route of its connection, unless
     /// the close cannot be sent: then the connection ends. It answers whether the connection still stands, once the close is
     /// sent: the daemon frees the route behind that. A second close of one route sends nothing. The default, for an
@@ -486,6 +491,11 @@ impl Daemon for Wire {
         let ended = Unreachable::Down(Cause::ConnectionRetired);
         let is_live = first.client.is_live();
         opened.map_err(|failed| if is_live { failed } else { ended })
+    }
+
+    async fn memories(&self, route: &Route) -> Option<u64> {
+        let shown = route.request(&route.body("kernel.project.show")).await;
+        crate::show::held(shown).ok().map(|(memories, ..)| memories)
     }
 
     async fn held(&self, route: &Route) -> Result<(), Unreachable> {

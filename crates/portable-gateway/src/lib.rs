@@ -170,7 +170,8 @@
 //!   `.git` (a directory, a file, or a link that leads to one), or the real path itself where none does. This is
 //!   the rule of `resolveProjectRootDirectory` in `packages/opencode-plugin/src/features/context/project-identity.ts`,
 //!   so the mapped workspace reaches the project a plugin started in that directory binds. A real path that is
-//!   the home directory, or whose root is, is refused, since the plugins bind no project there by default.
+//!   the home directory, or whose root is, is refused, since the plugins bind no project there by default. A directory
+//!   that the operator named ([`GatewayConfig::with_own_root`]) counts as one that holds such an entry.
 //! - Every other workspace gets [`unmapped_root`]: `/proc/eidnara-workspace/./` and a digest of the workspace id.
 //!   The process file system holds no name the kernel does not give it, and a resolved path never holds a `.`
 //!   component, so no directory and no plugin produces this root.
@@ -307,6 +308,7 @@ pub struct GatewayConfig {
     connection_file: PathBuf,
     reserved_probe: PathBuf,
     home: Option<PathBuf>,
+    own_root: Option<PathBuf>,
     data_root: Option<String>,
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
@@ -334,12 +336,19 @@ impl GatewayConfig {
             connection_file: connection_file.into(),
             reserved_probe: PathBuf::from(RESERVED_PATH),
             home: std::env::home_dir(),
+            own_root: None,
             data_root: None,
             #[cfg(feature = "test-support")]
             between_resolutions: None,
             #[cfg(feature = "test-support")]
             behind_the_latch: None,
         }
+    }
+
+    /// The same configuration with the directory at `own_root`, a real path, as the root of a project, as if it held a
+    /// `.git` entry: a directory mapped at or below it is the project there and not that of a checkout above it.
+    pub fn with_own_root(self, own_root: Option<PathBuf>) -> Self {
+        Self { own_root, ..self }
     }
 
     /// The same configuration with `data_root`, the directory whose memory the gateway serves, which its log
@@ -442,6 +451,8 @@ pub struct Binding<D: Daemon = Wire> {
     /// Whether Bind's `operations` listed `write`.
     lists_write: bool,
     project_root: PathBuf,
+    /// The real path of Bind's directory, where that lies below `project_root`.
+    folder: Option<PathBuf>,
     memory: Reached<D::Route>,
     /// Each alias that the binding's one `reach` mapped and no `end` named, with what it reaches; `None` until a `reach`
     /// answers `reached`.
@@ -863,6 +874,7 @@ impl<D: Daemon> Gateway<D> {
             lists_write: request.allows(Operation::Write),
             memory: Reached::of(route, &project_root, &identity),
             project_root,
+            folder: identity.below_root(&self.config).map(|(folder, _)| folder),
             reached: None,
             opening: Vec::new(),
         });
@@ -1151,6 +1163,19 @@ impl<D: Daemon> Gateway<D> {
             request_id: Some(request.request_id.clone()),
             body,
         }
+    }
+
+    /// How many memories stand under the path of Bind's directory itself, where that lies below the root that the binding
+    /// took and has any. The count is the daemon's, over a route of its own that [`Gateway::close_ended`] closes, and no
+    /// record is read.
+    pub(crate) async fn folder_memories(&mut self) -> Option<u64> {
+        let binding = self.binding.as_ref()?;
+        let (first, folder) = (&binding.memory.route, binding.folder.as_deref()?);
+        let session = identity::internal_session(serve::FOLDER_MEMORIES, "", "");
+        let opened = self.daemon.open_beside(first, folder, &session, None);
+        self.ended.push(opened.await.ok()?);
+        let memories = self.daemon.memories(self.ended.last()?).await?;
+        (memories > 0).then_some(memories)
     }
 
     /// Closes each route that an `end` ended, once its answer is sent. A close that finds or causes the end of the

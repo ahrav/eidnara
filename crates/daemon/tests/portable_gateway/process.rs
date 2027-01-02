@@ -1345,7 +1345,8 @@ fn help_exits_0_with_the_usage_in_lines() {
         };
         usage.lines().filter(starts).count()
     };
-    for command in ["start", "stop", "status", "gateway [--scan-bound <rows>]"] {
+    let gateway = "gateway [--own-root <dir>] [--scan-bound <rows>]";
+    for command in ["start", "stop", "status", gateway] {
         assert_eq!(named(command), 1, "{command}: {usage}");
     }
     // Every command of the parser but `gateway`, written here by hand: a usage that lost the line of one fails, and
@@ -1378,7 +1379,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         (&["--help", "extra"], "unexpected argument"),
         (
             &["gateway", "--help", "extra"],
-            "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
+            "gateway takes [--own-root <dir>] [--scan-bound <rows>], or --tools <bind> [--deadline-ms <ms>] [--own-root <dir>] [--scan-bound <rows>], in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
         ),
         (
             &["search", "--help"],

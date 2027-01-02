@@ -186,7 +186,7 @@ pub(crate) async fn open_for(
     let bind = operator_bind(cause, workspace, directory);
     let identity =
         Identity::of(&bind).map_err(|_| refused_with(act, &word(&Refusal::MalformedRequest)))?;
-    if let (Some(given), Some(root)) = (directory, identity.root_above(config)) {
+    if let (Some(given), Some((_, root))) = (directory, identity.below_root(config)) {
         return Err(refused_below(words, Path::new(given), &root));
     }
     let daemon = Wire::new(config.connection_file());

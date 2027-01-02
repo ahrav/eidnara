@@ -171,13 +171,12 @@ impl<'a> Identity<'a> {
         }
     }
 
-    /// The root that a mapped directory is mapped to, where the directory's real path lies below it.
-    pub(crate) fn root_above(&self, config: &GatewayConfig) -> Option<PathBuf> {
+    /// The real path of a mapped directory and the root that it is mapped to, where the first lies below the second.
+    pub(crate) fn below_root(&self, config: &GatewayConfig) -> Option<(PathBuf, PathBuf)> {
         let Statement::Mapped(directory) = self.statement else {
             return None;
         };
-        let (real, root) = real_and_root(directory, config.home())?;
-        (real != root).then_some(root)
+        real_and_root(directory, config).filter(|(real, root)| real != root)
     }
 
     /// The internal session of the workspace, the principal and the host session.
@@ -204,7 +203,7 @@ impl<'a> Identity<'a> {
     pub(crate) fn resolved(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {
         match self.statement {
             Statement::Mapped(directory) => {
-                mapped_root(directory, config.home()).ok_or(Refusal::DirectoryUnresolved)
+                mapped_root(directory, config).ok_or(Refusal::DirectoryUnresolved)
             }
             Statement::Unmapped if reserved_path_present(config.reserved_probe()) => {
                 Err(Refusal::ReservedPathPresent)
@@ -224,13 +223,13 @@ impl<'a> Identity<'a> {
 /// ahead of `realpathSync.native`, so `link/..` names the directory that holds the link. The search then starts at
 /// the real path and takes the first directory that holds an entry named `.git` that exists through links, as the
 /// plugins' `existsSync` tests it: a link named `.git` whose target is absent is no entry, and the search goes on
-/// above it.
-fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
-    real_and_root(directory, home).map(|(_, root)| root)
+/// above it. The directory that the operator named as a root of its own counts as one that holds such an entry.
+fn mapped_root(directory: &Path, config: &GatewayConfig) -> Option<PathBuf> {
+    real_and_root(directory, config).map(|(_, root)| root)
 }
 
 /// The real path of `directory` and the root of [`mapped_root`], or `None` where that gives none.
-fn real_and_root(directory: &Path, home: Option<&Path>) -> Option<(PathBuf, PathBuf)> {
+fn real_and_root(directory: &Path, config: &GatewayConfig) -> Option<(PathBuf, PathBuf)> {
     let mut lexical = PathBuf::new();
     for component in directory.components() {
         match component {
@@ -245,12 +244,13 @@ fn real_and_root(directory: &Path, home: Option<&Path>) -> Option<(PathBuf, Path
         return None;
     }
     real.to_str()?;
+    let own_root = config.own_root.as_deref();
     let root = real
         .ancestors()
-        .find(|candidate| candidate.join(".git").exists())
+        .find(|candidate| own_root == Some(*candidate) || candidate.join(".git").exists())
         .unwrap_or(&real)
         .to_path_buf();
-    let home = home.and_then(|home| std::fs::canonicalize(home).ok());
+    let home = (config.home()).and_then(|home| std::fs::canonicalize(home).ok());
     if home.is_some_and(|home| home == real || home == root) {
         return None;
     }
@@ -270,7 +270,7 @@ mod tests {
 
     use serde_json::Value;
 
-    use super::{mapped_root, new_handle};
+    use super::{GatewayConfig, mapped_root, new_handle};
 
     /// ID1: every character of a handle comes from the random source. Across 32 handles no position holds one
     /// value alone, which a handle with a fixed part would; a random position does so once in 16^31 runs.
@@ -365,7 +365,11 @@ mod tests {
                     .expect("a case names a directory"),
             );
             let home = case["home"].as_str().map(|home| tree.0.join(home));
-            let got = mapped_root(&directory, home.as_deref()).map(|root| {
+            let config = GatewayConfig {
+                home,
+                ..GatewayConfig::new("")
+            };
+            let got = mapped_root(&directory, &config).map(|root| {
                 let relative: &Path = root
                     .strip_prefix(&tree.0)
                     .expect("the root lies in the tree");

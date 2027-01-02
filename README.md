@@ -181,7 +181,8 @@ sessions, and a long session keeps working inside its context window where the h
   project of its own: what you stated there under the checkout stays with the checkout, and what is kept for the folder
   itself goes with the new project. `git init` in a folder above a plain folder makes that folder a part of the new
   checkout: what you stated there stays in the store, and Pi and a host with tool access reach it again once the folder
-  holds an empty `.git` of its own. A new project at the path of an earlier one is given the earlier one's statements.
+  holds an empty `.git` of its own. A host with tool access reaches it without that file too, where its launch names the
+  folder with [`--own-root`](#a-folder-as-a-root-of-its-own). A new project at the path of an earlier one is given the earlier one's statements.
   Marking one stale by its id, or erasing it by its object id as [Erasing one memory](#erasing-one-memory) says, takes
   it out of the block. A session that began in another folder can be refused in this one: its messages are then not
   queued for new memory. Eidnara says so. So can a
@@ -1265,7 +1266,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   record of their own, which a standard installation does not have, and no fault. The first says nothing of the
   review of your sessions, which `memory_reviewer.enabled` in your own file turns on.
 - **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets its scan
-  bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. Its exit
+  bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. Ahead of it
+  `--own-root <folder>` can stand, as [A folder as a root of its own](#a-folder-as-a-root-of-its-own) says. Its exit
   status is 0 at the end of its input, 1 after it answered a request during which the daemon was lost, 2 for arguments it does
   not take, and 3 where it cannot serve. A gateway that ends with 2 or 3 at its start has answered no line: its host sees
   the end of the output once for that process, and reads the status and standard error before it starts another. Status 3
@@ -1275,7 +1277,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
 
   The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it ends
   with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. A gateway built from this
-  checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build. The
+  checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build, and one
+  `folder_memory_not_served` line behind a bound Bind, where the mapped folder has memories that the binding does not
+  reach, as [A folder as a root of its own](#a-folder-as-a-root-of-its-own) says. The
   line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
   `outcome`, `duration_us` and `wait_us`, and a gateway built from this checkout's source writes, on the line of a bound
   Bind, `data_root`, the directory whose memory the gateway serves.
@@ -1643,7 +1647,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
 
 `<project root>` is the absolute path of the project's root, written out in full as JSON text inside the single quotes: `\u0027` for `'`, `\"` for `"` and `\\` for `\`.
 
-- **The launch.** `<bind>` is one JSON object on one line, with the fields of [Bind's request](docs/portable-contract.md#binds-request), `request_id` among them, and no other field, without the member `bind` around them. `--deadline-ms <ms>` sets the deadline of every call, from 1 to 5,000; without it the deadline is 5,000. `--scan-bound <rows>` sets the scan bound as for every gateway; both stand behind `<bind>`, in this order.
+- **The launch.** `<bind>` is one JSON object on one line, with the fields of [Bind's request](docs/portable-contract.md#binds-request), `request_id` among them, and no other field, without the member `bind` around them. `--deadline-ms <ms>` sets the deadline of every call, from 1 to 5,000; without it the deadline is 5,000. `--own-root <folder>` takes a folder for a project's root, as [the next section](#a-folder-as-a-root-of-its-own) says. `--scan-bound <rows>` sets the scan bound as for every gateway. The three stand behind `<bind>`, in this order.
 - **Whose line it is.** The launch is the trusted host's statement: put the line in your own configuration of the harness. A configuration file that a repository ships is no trusted host, since it could bind another project's or another workspace's memory for whoever opens the repository. Map a directory only where the gateway and the daemon see one file system and where users you trust alone can change what its path leads to, as [Bind's request](docs/portable-contract.md#binds-request) gives it.
 - **Taking a person out.** No line of a host reaches a running server, and no tool ends its binding: the person who registered the server is its host. Remove the registration on that person's machine; until its harness ends it or the daemon is stopped, a server that runs reads the store as it is and, where its binding serves `write`, writes to it. Whoever can still run a process as the daemon's user can bind the workspace again, so take that access away as well.
 - **No boundary.** The three tools narrow what a tool call can ask. They are no boundary against the harness's other tools: every process that runs as the daemon's user can read the daemon's key, so an agent that runs commands as that user is kept from other workspaces by the deployment alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it.
@@ -1777,6 +1781,33 @@ These are the names that the model sees; a headless run denies a call that needs
 
 **Removing it.** `claude mcp remove eidnara --scope local`, from the same directory. A server that runs keeps its binding until it ends. It binds once, from its launch, and no tool call and no line on its input ends that binding or adds a workspace to it: where a launch of version 2 lists an alias, the alias answers `denied`, since no tool sends `reach`.
 
+### A folder as a root of its own
+
+A plain folder can have memories from the time before a `.git` came to stand above it, and a folder inside a checkout can
+have some that an earlier release of the OpenCode plugin left. A tool server or a gateway whose launch maps such a folder
+goes by the checkout, as Pi does there, and does not reach them. Its log on standard error then says so in one line
+behind the line of the Bind, with the event `folder_memory_not_served` and how many `memories` there are. The agent is not
+told.
+
+To reach them, name the folder with `--own-root`, by its absolute path, and map it in `<bind>` as the `directory`:
+
+```sh
+eidnara-host gateway --tools '<bind>' --own-root /home/you/harbor/api
+```
+
+This server takes the folder for a project's root, as an empty `.git` in it would, and puts nothing into it. It finds,
+reads and writes what is kept for the folder and nothing of the checkout's. For the checkout's memory register a second
+server without the option. A host that runs `eidnara-host gateway --own-root <folder>` can have both in one gateway: its
+Bind maps the checkout, and a `reach` maps an alias to the folder.
+
+Each command of `eidnara-host workspace`, which are `show`, `archive`, `restore`, `export`, `import`, `erase-record` and
+`delete-memory`, takes `--own-root <folder>` in the place of `--directory <folder>`. It is then done to what is kept for
+that folder alone, and the checkout's memory stays as it is.
+
+Pi and OpenCode do not read the option: in the folder they go on as [What it does](#what-it-does) says. A
+`false` for `memory.enabled` in the checkout's project file holds for the folder as well. A path that is not absolute or
+leads to no directory is refused with status 2. The contract release's pinned build does not have the option.
+
 ## Turning Eidnara off
 
 In OpenCode, run `/compact` before you turn Eidnara off, in each long session that you want to go on with: without
@@ -1848,8 +1879,9 @@ workspace of the data root. An id under which nothing is stored is archived as w
 meant. A name that `eidnara projects` printed is held to the folder: `archive` and `restore` refuse another project's.
 An id without `--directory` names a host's workspace and never a project that a harness works in.
 Where the folder is gone, make an empty one at its old path first, as [Erasing one memory](#erasing-one-memory) says.
-`archive` and `restore` refuse a folder below the root, so they do not reach what OpenCode keeps for one that has a
-memory of its own, and `show` prints the root's state for such a folder.
+With `--directory`, `archive` and `restore` refuse a folder below the root, so they do not reach what OpenCode keeps for
+one that has a memory of its own, and `show` prints the root's state for such a folder. With
+[`--own-root`](#a-folder-as-a-root-of-its-own) in its place the three go by the folder.
 While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
 An archive takes the memory block out of what the daemon answers to a session's later requests, behind a start once it
 has read the archive. An open OpenCode session can send its last block until the daemon has answered it once, or you
@@ -2116,8 +2148,9 @@ its old path once a directory stands there again; an empty one is enough, and wh
 `.git`, one that holds an empty `.git` of its own. Remove what you made there once the erase says `done`. A name that
 `eidnara projects` printed is no such id: beside a directory the erase goes on only where it is that project's own.
 The project is the Git worktree root that holds the directory, or the directory itself outside a
-repository. So the command does not reach what OpenCode keeps for a folder below a checkout's root that has a
-memory of its own, which `eidnara projects` lists, or the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it
+repository. So with `--directory` the command does not reach what OpenCode keeps for a folder below a checkout's root that
+has a memory of its own, which `eidnara projects` lists; with [`--own-root`](#a-folder-as-a-root-of-its-own) and that
+folder in its place it does. It does not reach the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it
 is stored with the erase, nothing checks it and no erase removes it, so put no text of the memory there. A memory kept for one principal
 needs `--principal` with the name that its host gives in Bind, or that you set as `principal` in the user
 configuration. Without `--principal`, or with another name, the command answers for such a memory as for an id never
@@ -2248,9 +2281,9 @@ the folder that holds `.git`, or outside a repository the folder itself. The dir
 deleted, and the id is not read, unless it is a name that `eidnara projects` printed: the delete is then refused where
 that is another project's name. So check the directory before you run it. A folder below such a root is refused, with
 nothing deleted, and the line names both folders. So is a path that has a link with `..` behind it and leads to another
-folder than its spelling says. No command deletes what OpenCode keeps for a folder below the root that has a memory of its
-own, other than [deleting all](#removing-what-eidnara-stored), unless the folder has become a repository of its
-own, where `workspace delete-memory --directory <folder>` takes it.
+folder than its spelling says. What OpenCode keeps for a folder below the root that has a memory of its own is deleted by
+`workspace delete-memory` with [`--own-root <folder>`](#a-folder-as-a-root-of-its-own) in the place of `--directory`, and
+once the folder has become a repository of its own also with `--directory <folder>`.
 A second worktree and a folder that was moved are projects of their own, and one for which nothing is stored
 prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
@@ -2639,7 +2672,8 @@ session starts; the guidance goes by that one and by the one of the directory wh
 tools, its context management and what the session stored stay as they are. One command deletes the memories of one
 project and leaves its sessions' history and its notes, as [Deleting one project's memory](#deleting-one-projects-memory) says.
 Given a directory below a checkout's root it refuses, with nothing deleted; given the root, it does not delete what
-OpenCode keeps for a directory below it that has a memory of its own.
+OpenCode keeps for a directory below it that has a memory of its own. That one is deleted with `--own-root` and the
+directory.
 
 To turn `memory.auto_capture` off for every project, write the same line into your own file, and into [the
 daemon's](#configuration) where that is another one. If the file has a `memory` already, put

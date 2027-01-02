@@ -616,6 +616,8 @@ fn an_option_the_tool_mode_does_not_take_is_a_usage_error() {
         &["--tools", bind, "--scan-bound"],
         &["--tools", bind, "--scan-bound", "0"],
         &["--tools", bind, "--scan-bound", "1", "--deadline-ms", "1"],
+        &["--tools", bind, "--scan-bound", "1", "--own-root", "/"],
+        &["--tools", bind, "--own-root", "zebrine"],
         &["--deadline-ms", "1"],
         &["--scan-bound", "1", "--tools", bind],
     ] {
@@ -624,7 +626,8 @@ fn an_option_the_tool_mode_does_not_take_is_a_usage_error() {
         assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
         assert!(output.stdout.is_empty(), "{args:?}");
         assert!(!stderr.contains("zebrine"), "{args:?}: {stderr}");
-        let usage = "gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]";
+        let usage =
+            "gateway --tools <bind> [--deadline-ms <ms>] [--own-root <dir>] [--scan-bound <rows>]";
         for usage in [usage, "(the options in this order)"] {
             assert!(stderr.lines().any(|line| line.trim() == usage), "{stderr}");
         }

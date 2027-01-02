@@ -34,6 +34,8 @@ mod draws;
 mod end;
 #[path = "portable_gateway/find.rs"]
 mod find;
+#[path = "portable_gateway/folder.rs"]
+mod folder;
 #[path = "portable_gateway/held.rs"]
 mod held;
 #[path = "portable_gateway/host_records.rs"]
