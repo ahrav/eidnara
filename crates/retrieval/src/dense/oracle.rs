@@ -840,22 +840,39 @@ impl<P: Default, H: FnMut(Window<'_>)> Progress<P, H> {
         budget: &EvalBudget,
     ) -> Result<Option<Page>, OracleRefusal> {
         let limit = i64::try_from(take.saturating_add(1)).unwrap_or(i64::MAX);
-        let mut statement = match conn
-            .prepare_cached(source.page_sql())
-            .map_err(ScanStop::from)
-        {
+        // Prototype of the outside seat h712, on where the process has `H712_DENSE_OWN` in its environment: the walk
+        // visits the rows of the asker's own project alone, by the column #2656 adds, so that its coverage, its row
+        // bound and its judgments count no row of another project. A change for a ticket would give the column an
+        // index with the identifier behind it; this filter still steps over the other projects' rows.
+        let own = std::env::var_os("H712_DENSE_OWN").is_some();
+        let sql = if own {
+            source.page_sql().replace(
+                "AND o.occurrence_id>?2",
+                "AND o.project_digest=?4 AND o.occurrence_id>?2",
+            )
+        } else {
+            source.page_sql().to_owned()
+        };
+        let mut statement = match conn.prepare_cached(&sql).map_err(ScanStop::from) {
             Ok(statement) => statement,
             Err(ScanStop::Budget) => return Ok(None),
             Err(ScanStop::Projection(error)) => return Err(error.into()),
         };
-        let mut rows = match statement
-            .query(params![
+        let queried = if own {
+            statement.query(params![
+                &request.generation.generation_id,
+                self.after.as_str(),
+                limit,
+                request.authority.project.digest()
+            ])
+        } else {
+            statement.query(params![
                 &request.generation.generation_id,
                 self.after.as_str(),
                 limit
             ])
-            .map_err(ScanStop::from)
-        {
+        };
+        let mut rows = match queried.map_err(ScanStop::from) {
             Ok(rows) => rows,
             Err(ScanStop::Budget) => return Ok(None),
             Err(ScanStop::Projection(error)) => return Err(error.into()),
