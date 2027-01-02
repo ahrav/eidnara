@@ -5388,7 +5388,7 @@ mod tests {
                 "context_limit_tokens": 999
             },
             "execute_threshold_percentage": 10,
-            "compaction": { "enabled": true, "edits": true },
+            "compaction": { "enabled": true, "edits": true, "own_cuts": false },
             "memory": {
                 "enabled": true,
                 "auto_inject": { "enabled": false },
@@ -5682,7 +5682,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 38);
+        assert_eq!(ConfigKey::ALL.len(), 39);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the
