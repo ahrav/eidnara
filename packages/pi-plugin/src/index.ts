@@ -1123,8 +1123,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * of `/eidnara-aug` that fell out of `own`.
          */
         typed: string[];
-        /** The texts of the newest events of other extensions that a settle dropped ahead of their entries. */
-        sent: string[];
+        /** The newest events of other extensions that a settle dropped ahead of their entries. */
+        sent: TypingEvent[];
     }
     const MAX_WAITING_INPUTS = 64;
     const MAX_OWN_SENDS = 8;
@@ -1692,7 +1692,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // a mark at every drop would silence each run behind an input another handler consumed.
         if (started === undefined || ctx.hasPendingMessages()) return;
         const sent = typing.waiting.filter((input) => input.givenBy && input.seq < started);
-        typing.sent = [...typing.sent, ...sent.map(({ text }) => text)].slice(-MAX_WAITING_INPUTS);
+        typing.sent = [...typing.sent, ...sent].slice(-MAX_WAITING_INPUTS);
         dropWaiting(typing, (input) => input.seq < started);
         typing.spent = typing.spent.filter((input) => input.seq >= started);
         if (typing.lost !== undefined && typing.lost.seq < started) typing.lost = undefined;
@@ -1904,7 +1904,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const typing = typingOf(sessionId, ctx.sessionManager);
             // With no event waiting, and none kept that may be the event of an entry still to
             // come, the entries already on the branch predate this event.
-            if (typing.waiting.length + typing.spent.length === 0 && typing.lost === undefined)
+            const held = typing.waiting.length + typing.spent.length + typing.sent.length;
+            if (held === 0 && typing.lost === undefined)
                 typing.readLeaf = ctx.sessionManager.getLeafId() ?? typing.readLeaf;
             const own =
                 event.source === "extension"
@@ -2014,7 +2015,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         for (const record of typing.unwritten.splice(0))
             writeTypedRecord(sessionId, typing, record);
         // A kept event may be that of an entry still to come, so the read goes on while one is held.
-        const held = [...typing.waiting, ...typing.spent];
+        const held = [...typing.waiting, ...typing.spent, ...typing.sent];
         const lost = typing.lost;
         if (held.length === 0 && lost === undefined) {
             typing.readLeaf = reader.getLeafId() ?? typing.readLeaf;
@@ -2112,7 +2113,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         for (const entry of users) {
             if (offers.has(entry)) continue;
             // An entry whose event a settle dropped is another extension's, where no typed line had its text.
-            const late = typing.sent.indexOf(storedText(entry));
+            const late = typing.sent.findIndex(({ text }) => text === storedText(entry));
             if (late >= 0 && !typing.typed.includes(storedText(entry))) {
                 typing.sent.splice(late, 1);
                 offers.set(entry, { text: null, givenBy: "extension" });
