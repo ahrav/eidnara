@@ -64,7 +64,8 @@ pub enum FamilyRows {
 /// `MemoryStore::delete_session_of`, which deletes by the column `session_id`, and empties the answers of
 /// `facade_mutation_ledger` under the session's scope, whose keys it keeps. Of `notes` it takes the type `session` under
 /// the project of the call alone, so a note of the session under another project stays. Of `memory_capture_jobs` it takes
-/// each row of a session that is proven on the route's project while the store holds its lineage, and else the rows of that
+/// each row of a session that is proven on the route's project while the store holds its lineage, but those of another
+/// conversation of the id in another project, and else the rows of that
 /// route's own queue and those of the same project that name nobody, and it leaves its own mark there.
 const DELETE: RowEnd = Call("session.delete");
 /// What `session.recomp`, a pass that changes who folds the session, and a revert that leaves nothing folded run.
@@ -577,6 +578,17 @@ impl DurableWriteFamily {
                         "CAPTURE_REPLAY_RETENTION_MS",
                     )],
                 ),
+                // It names a session, a queue and a conversation, by a digest of when that began. The clock leaves it while the
+                // queue holds a message of the session, or the store holds lineage of it.
+                Kind(
+                    "memory_capture_jobs",
+                    "the record of a conversation's beginning",
+                    Digest("job_id"),
+                    &[
+                        Clock("prune_terminal_captures", "CAPTURE_REPLAY_RETENTION_MS"),
+                        DELETE,
+                    ],
+                ),
                 // The host refuses the key of this row as a session's, so `session.delete` does not reach it.
                 Kind(
                     "cache_state",
@@ -806,6 +818,7 @@ mod tests {
                     "a message with a frozen plan",
                     "a finished message",
                     "the mark of a deletion",
+                    "the record of a conversation's beginning",
                 ],
             ),
             (
