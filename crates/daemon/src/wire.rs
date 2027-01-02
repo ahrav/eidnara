@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::chunk_text::clean_user_text;
 use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools};
 
 pub use memory_store::{
@@ -196,22 +197,14 @@ impl FlatBlock {
         }
     }
 
-    /// What a row keeps of `text`, a text of the block: nothing where the block is transient, but for a shell line, whose tag row keeps [`Self::line_without_output`].
+    /// What a row keeps of `text`, a text of the block: nothing where the block is transient, but for a shell line or a text beside a given file, whose tag row keeps [`Self::line_without_output`].
     pub(crate) fn kept<'t>(&self, text: &'t str) -> &'t str {
         if self.transient { "" } else { text }
     }
 
-    /// The text of a shell line of the user's, transient or not, with its output's size in the output's place, or whole where the line gave none. `None` for any other block, and for a line whose place does not fit its text.
+    /// The text of a shell line of the user's, or of a user's text that holds what was read of a file they gave, transient or not, [`with_its_size`]. Empty where the place is and the block holds no text, as a picture. `None` for any other block, and where the place does not fit the text.
     pub(crate) fn line_without_output(&self) -> Option<String> {
-        let output = self.wire.shell_output.clone()?;
-        let text = self.text();
-        Some(match text.get(output.clone())?.len() {
-            0 => text.to_owned(),
-            bytes => {
-                let (ahead, behind) = (&text[..output.start], &text[output.end..]);
-                format!("{ahead}[output withheld; bytes={bytes}]{behind}")
-            }
-        })
+        with_its_size(self.text(), self.wire.result_place()?)
     }
 
     /// What a row, the summarizer and a selection are given of `input`, the arguments of a call that is the block: nothing where the call stands in a transient answer.
@@ -219,7 +212,7 @@ impl FlatBlock {
         if self.transient { &Value::Null } else { input }
     }
 
-    /// The text of a text block as the summarizer and the boundary are shown it beside `message`, all blocks of its message. A transient shell line keeps what stands around its output. The first text of a transient answer, or of a harness's own summary that is withheld, stands for all of them, by their size alone.
+    /// The text of a text block as the summarizer and the boundary are shown it beside `message`, all blocks of its message. A transient shell line keeps what stands around its output, and a text what stands around a given file. The first text of a transient answer, or of a harness's own summary that is withheld, stands for all of them, by their size alone.
     pub(crate) fn shown_text<'t>(
         &'t self,
         message: impl IntoIterator<Item = &'t FlatBlock>,
@@ -227,7 +220,11 @@ impl FlatBlock {
         if !self.transient || self.text().is_empty() {
             return Cow::Borrowed(self.text());
         }
-        if let Some(line) = self.line_without_output() {
+        if let Some(mut line) = self.line_without_output() {
+            // A command is the user's own, whatever it holds. What is typed beside a file can hold what a host put there.
+            if self.wire.given_file.is_some() {
+                line = clean_user_text(&line);
+            }
             return Cow::Owned(line);
         }
         let withheld = message.into_iter().filter(|block| block.transient);
@@ -248,6 +245,26 @@ impl FlatBlock {
     pub fn is_host_summary(&self) -> bool {
         self.wire.message.ck.meta.summary
     }
+}
+
+/// What stands ahead of `place` in `text` and behind it. Nothing where the place does not fit the text, which is a codec's
+/// fault.
+pub(crate) fn around<'t>(text: &'t str, place: &std::ops::Range<usize>) -> [&'t str; 2] {
+    match text.get(place.clone()) {
+        Some(_) => [&text[..place.start], &text[place.end..]],
+        None => [""; 2],
+    }
+}
+
+/// `text` with the size of what stands at `place` in its place, or whole where nothing does. `None` where the place does not
+/// fit.
+pub(crate) fn with_its_size(text: &str, place: &std::ops::Range<usize>) -> Option<String> {
+    let bytes = text.get(place.clone())?.len();
+    let [ahead, behind] = around(text, place);
+    Some(match bytes {
+        0 => text.to_owned(),
+        bytes => format!("{ahead}[output withheld; bytes={bytes}]{behind}"),
+    })
 }
 
 /// Tool-arc state the projector carries from one message to the next.
@@ -480,6 +497,7 @@ fn project_messages_from_state<'a>(
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
                     byte_fingerprint: flat.kept_digest(),
+                    unread_list: false,
                 });
             }
             builder.blocks.push(flat);
@@ -498,8 +516,12 @@ fn project_messages_from_state<'a>(
                 identities.push(BlockIdentity {
                     kind_tag: "opaque".to_owned(),
                     byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
+                    unread_list: false,
                 });
             }
+            let blocks = &builder.blocks[builder.blocks.len() - content.len()..];
+            let own = |index: usize| Some(fingerprint_digest(&blocks.get(index)?.content_hash));
+            (ingress.answers).mark_unread(&msg.mid, content, &mut identities, own);
             slot.insert(identities);
         }
     }
@@ -696,6 +718,12 @@ fn canonical_block_receipt(
     content_hash
         .copy_from_slice(ring::digest::digest(&ring::digest::SHA256, bytes.as_bytes()).as_ref());
     Ok((bytes, content_hash))
+}
+
+/// The digest that the stored identity of `block` holds where it is kept, or nothing where the block has no canonical form.
+pub(crate) fn block_digest(block: &WireBlock) -> String {
+    let receipt = canonical_block_receipt(&mut Default::default(), block);
+    receipt.map_or_else(|_| String::new(), |(_, hash)| fingerprint_digest(&hash))
 }
 
 fn tool_arc_id(mid: &str, call_id: &str) -> String {

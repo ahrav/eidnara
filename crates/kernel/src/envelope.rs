@@ -613,7 +613,7 @@ impl Envelope<'_> {
                 if object.object_kind != "decision" {
                     return Err(KernelError::InvalidInput);
                 }
-                let marker = operator_marker().into_bytes();
+                let marker = operator_marker()?;
                 let stored: Vec<u8> = self
                     .tx
                     .query_row_cached(
@@ -796,15 +796,15 @@ impl Envelope<'_> {
         static SQL: LazyLock<String> = LazyLock::new(|| {
             format!(
                 "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq,
-                        d.decision_id,d.scope_id,{erased}
+                        d.decision_id,d.scope_id,d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?3
                  FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
                  WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2
-                 ORDER BY o.created_commit_seq,o.object_id",
-                erased = erased_sql("d")
+                 ORDER BY o.created_commit_seq,o.object_id"
             )
         });
+        let marker = operator_marker()?;
         let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
-        let rows = statement.query_map(params![project.digest(), domain_id], |row| {
+        let rows = statement.query_map(params![project.digest(), domain_id, marker], |row| {
             let revision = ProjectRevision {
                 object: object_row_from(row)?,
                 decision_id: row.get(11)?,
@@ -867,13 +867,13 @@ impl Envelope<'_> {
             "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
              FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
              WHERE d.scope_id IN ({PROJECT_SCOPES_SQL})
-               AND {erased}=?2 LIMIT {limit}",
-            erased = erased_sql("d")
+               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
         );
+        let marker = operator_marker()?;
         self.check_project_scopes(project)?;
         let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
         let mut rows = statement
-            .query(params![project.digest(), remediated])
+            .query(params![project.digest(), marker, remediated])
             .map_err(map_sqlite)?;
         let mut decisions = Vec::new();
         while let Some(row) = rows.next().map_err(map_sqlite)? {
@@ -2741,26 +2741,31 @@ pub struct ProjectRevision {
 }
 
 /// What an operator's rewrite stores in a decision's payload, and what tells a rewritten row from another.
-fn operator_marker() -> String {
-    serde_json::to_string(&super::DecisionPayload {
+fn operator_marker() -> Result<Vec<u8>, KernelError> {
+    serde_json::to_vec(&super::DecisionPayload {
         summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
         rationale: String::new(),
     })
-    .expect("two texts encode as JSON")
+    .map_err(|_| KernelError::InvalidInput)
+}
+
+/// The bytes of what an operator's rewrite stores.
+pub(super) fn marker_len() -> Result<u64, KernelError> {
+    operator_marker().map(|marker| marker.len() as u64)
 }
 
 /// Whether an operator's rewrite stands in the place of the text of the decision row that a statement names `row`: the
 /// row is retired now, whatever commit the statement reads at, and holds the marker. The marker alone does not say so,
 /// since a writer can store the same text. A `CASE` asks the length first, which SQLite tells without reading a long
-/// payload; joined by `AND`, a statement's column would read each payload.
-pub(super) fn erased_sql(row: &str) -> String {
-    let marker = operator_marker();
-    let bytes: String = marker.bytes().map(|byte| format!("{byte:02x}")).collect();
-    format!(
+/// payload.
+pub(super) fn erased_sql(row: &str) -> Result<String, KernelError> {
+    let marker = operator_marker()?;
+    let bytes: String = marker.iter().map(|byte| format!("{byte:02x}")).collect();
+    Ok(format!(
         "(CASE WHEN length({row}.decision_payload)={} AND {row}.invalidated_commit_seq IS NOT NULL
                THEN {row}.decision_payload=x'{bytes}' ELSE 0 END)",
         marker.len()
-    )
+    ))
 }
 
 /// `prefix_upper_bound` returns an exclusive upper bound under SQLite's BINARY collation, so `object_id>=prefix AND object_id<bound` selects exactly the IDs starting with `prefix`.
@@ -3771,41 +3776,6 @@ mod tests {
         }
     }
 
-    /// The erased test, asked as a column of a row, reads no payload of another length than the marker's: under a limit of
-    /// 4 KiB for a value it answers rows of 100,000 bytes, live and retired, where a read of either fails. Of the rows of
-    /// the marker's length it tells the one that is retired and holds the marker from a live one and from one with a text of
-    /// its own. It rejects the three facts joined by `AND`, of which SQLite computes each one of a column.
-    #[test]
-    fn the_erased_test_reads_no_payload_of_another_length() {
-        let marker = br#"{"summary":"[redacted:operator]","rationale":""}"#;
-        for encoding in ["UTF-8", "UTF-16le"] {
-            let connection = rusqlite::Connection::open_in_memory().unwrap();
-            let table = format!(
-            "PRAGMA encoding='{encoding}';
-             CREATE TABLE decisions(decision_payload BLOB NOT NULL,invalidated_commit_seq INTEGER) STRICT;"
-        );
-            connection.execute_batch(&table).unwrap();
-            let rows = "INSERT INTO decisions VALUES(zeroblob(100000),NULL),(zeroblob(100000),2),
-                 (?1,NULL),(?1,2),(zeroblob(length(?1)),2)";
-            connection.execute(rows, [marker.as_slice()]).unwrap();
-            let limit = rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH;
-            connection.set_limit(limit, 4096).unwrap();
-            let asked = |column: &str| -> rusqlite::Result<Vec<bool>> {
-                let sql = format!("SELECT {column} FROM decisions d ORDER BY rowid");
-                let mut statement = connection.prepare(&sql)?;
-                let rows = statement.query_map([], |row| row.get(0))?;
-                rows.collect()
-            };
-            assert!(asked("d.decision_payload=x'00'").is_err());
-            let erased = asked(&super::erased_sql("d"));
-            assert_eq!(
-                erased,
-                Ok(vec![false, false, false, true, false]),
-                "{encoding}"
-            );
-        }
-    }
-
     #[test]
     fn prefix_upper_bound_brackets_exactly_the_prefixed_ids() {
         let bound = super::prefix_upper_bound("srcdesc:ab:");
@@ -4006,6 +3976,39 @@ mod tests {
             assert_eq!(refused.map(|_| ()), Err(crate::KernelError::Io));
             let noted = store.refused_commits().map(|run| run.cause);
             assert_eq!(noted, Some(StorageRefusal::IoError));
+        }
+    }
+
+    /// The erased test, asked as a column of a row, reads no payload of another length than the marker's: under a limit of
+    /// 4 KiB for a value it answers rows of 100,000 bytes, live and retired, where a read of either fails. Of the rows of
+    /// the marker's length it tells the one that is retired and holds the marker from a live one and from one with a text of
+    /// its own, whatever encoding the store keeps its texts in. It rejects the three facts joined by `AND`, of which SQLite
+    /// computes each one of a column, and a marker that is cast from a text.
+    #[test]
+    fn the_erased_test_reads_no_payload_of_another_length() {
+        let marker = br#"{"summary":"[redacted:operator]","rationale":""}"#;
+        for encoding in ["UTF-8", "UTF-16le"] {
+            let connection = rusqlite::Connection::open_in_memory().unwrap();
+            let table = format!(
+                "PRAGMA encoding='{encoding}';
+                 CREATE TABLE decisions(decision_payload BLOB NOT NULL,invalidated_commit_seq INTEGER) STRICT;"
+            );
+            connection.execute_batch(&table).unwrap();
+            let rows = "INSERT INTO decisions VALUES(zeroblob(100000),NULL),(zeroblob(100000),2),
+                     (?1,NULL),(?1,2),(zeroblob(length(?1)),2)";
+            connection.execute(rows, [marker.as_slice()]).unwrap();
+            let limit = rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH;
+            connection.set_limit(limit, 4096).unwrap();
+            let asked = |column: &str| -> rusqlite::Result<Vec<bool>> {
+                let sql = format!("SELECT {column} FROM decisions d ORDER BY rowid");
+                let mut statement = connection.prepare(&sql)?;
+                let rows = statement.query_map([], |row| row.get(0))?;
+                rows.collect()
+            };
+            assert!(asked("d.decision_payload=x'00'").is_err());
+            let erased = asked(&super::erased_sql("d").unwrap());
+            let told = Ok(vec![false, false, false, true, false]);
+            assert_eq!(erased, told, "{encoding}");
         }
     }
 }

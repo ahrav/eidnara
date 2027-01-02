@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "7302d8754c74e18ff002930dd380bc85bcb205de612f96804810d295e37ca46a";
+    "ff0a71b9287a9837df54b5f93dd3b3ada4b3455741b627db38849c322ca256fd";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -247,6 +247,9 @@ pub struct MatchingDecisions {
     /// Each decision the test kept or whose payload is too long to be tested, in serving order; none whose own newest
     /// admission hides it on every surface.
     pub candidates: Vec<MatchingCandidate>,
+    /// The object ids of the decisions that the walk counted whose payload is as long as what an operator's rewrite stores,
+    /// whatever the test said of them: one that was erased ahead of the walk is among them ([`KernelStore::erased_decisions`]).
+    pub marked: Vec<String>,
     /// The newest commit that holds a decision the walk would count and did not, where its bound ended it before the
     /// oldest; the walk counted every decision it would count of each newer commit it reached.
     pub cut: Option<i64>,
@@ -270,11 +273,6 @@ pub struct MatchingCandidate {
     /// The bytes of the ids a read by id holds for it and serves in no row: its decision's, proposition's, anchor's
     /// and evidence's, and its decision's own copies of the object's and scope's. Its approvals' ids are not counted.
     pub unserved_bytes: u64,
-    /// The domain that its registry row names; `None` where the decision has no registry row.
-    pub domain_id: Option<String>,
-    /// As [`DecisionRow::erased`](crate::DecisionRow::erased) says it, told of each candidate whatever the bound of the
-    /// walk on a payload's length is.
-    pub erased: bool,
 }
 
 /// The bounds of a [`KernelStore::matching_decisions_within_budget`] walk.
@@ -284,7 +282,7 @@ pub struct WalkBounds {
     pub decisions: usize,
     /// The stored payload bytes past which it goes on to no further commit.
     pub payload_bytes: u64,
-    /// The bytes of the longest stored payload it hands to the caller's test.
+    /// The bytes of the longest stored payload it reads.
     pub largest_payload: u64,
 }
 
@@ -329,8 +327,6 @@ pub struct ChunkDecision {
     /// the caller's budget. `None` past the budget and for a payload over 64 KiB, which the page statement leaves in
     /// its row, so a caller reads that decision by id when it serves it.
     pub content: Option<DecisionContent>,
-    /// As [`DecisionRow::erased`](crate::DecisionRow::erased) says it.
-    pub erased: bool,
 }
 
 /// The part of a decision row a surface serves, with the payload as the row stores it.
@@ -3184,13 +3180,12 @@ const LAST_SERVED_COLUMN: usize = OBJECT_ROWID_COLUMN;
 /// The first of the decision columns the page statement selects after the served columns, and their aliases in
 /// column order.
 const PAGE_DECISION_COLUMN: usize = LAST_SERVED_COLUMN + 1;
-const PAGE_DECISION_ALIASES: [&str; 6] = [
+const PAGE_DECISION_ALIASES: [&str; 5] = [
     "dec_created_commit_seq",
     "dec_invalidated_commit_seq",
     "dec_payload_bytes",
     "dec_decision_payload",
     "dec_decision_kind",
-    "dec_erased",
 ];
 /// The largest decision payload the page statement returns with its row. SQLite copies a result column's whole
 /// value for every row it returns, so a larger payload is selected as NULL and its decision is read by id when a
@@ -3779,8 +3774,7 @@ impl KernelStore {
     /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
     /// more is tested whole, so each call goes on past `after`. A payload longer than `bounds.largest_payload` is
     /// not copied or tested: its decision is a candidate whatever it holds, unless its admission hides it as above, so
-    /// the read by id judges it, and it counts toward both bounds. So does an erased one, whose stored payload is taken
-    /// as any other: the candidate says that it is one, and the caller judges whether a page holds it.
+    /// the read by id judges it, and it counts toward both bounds.
     ///
     /// A decision is tested only under a scope that names `project` as a route's scope filter judges it: of the
     /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
@@ -3829,7 +3823,7 @@ impl KernelStore {
         budget: &crate::applicability::EvalBudget,
     ) -> Result<MatchingDecisions, KernelError> {
         const PAYLOAD_SQL: &str = "SELECT decision_payload FROM decisions WHERE rowid=:rowid";
-        let text_sql = format!(
+        const TEXT_SQL: &str =
             "SELECT octet_length(dec.decision_kind)+COALESCE(octet_length(dec.scope_id),0)
                 +COALESCE(octet_length(obj.object_id)+octet_length(obj.object_kind)
                     +octet_length(obj.domain_id)+octet_length(obj.source_kind)
@@ -3837,11 +3831,9 @@ impl KernelStore {
                 octet_length(dec.decision_id)+COALESCE(octet_length(dec.proposition_id),0)
                 +COALESCE(octet_length(dec.anchor_id),0)+COALESCE(octet_length(dec.evidence_id),0)
                 +octet_length(dec.object_id)+COALESCE(octet_length(dec.scope_id),0),
-                obj.created_commit_seq,obj.domain_id,{}
+                obj.created_commit_seq
              FROM decisions dec LEFT JOIN object_registry obj ON obj.object_id=dec.object_id
-             WHERE dec.rowid=:rowid",
-            crate::envelope::erased_sql("dec")
-        );
+             WHERE dec.rowid=:rowid";
         let read = |tx: &Transaction<'_>, tip| {
             if let Some(own_scope) = own_scope {
                 crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
@@ -3908,20 +3900,18 @@ impl KernelStore {
             let MatchingWalk { listed, cut, .. } = walk;
             // Both forms close the commits newest first, each in the order of its ids: serving order.
             debug_assert!(listed.is_sorted_by(|newer, older| newer.created >= older.created));
-            let mut candidates = Vec::new();
+            let (mut candidates, mut marked) = (Vec::new(), Vec::new());
+            let marker_len = crate::envelope::marker_len()?;
             for row in listed {
+                if row.payload_bytes == marker_len {
+                    marked.push(row.object_id.clone());
+                }
                 if row.kept {
-                    let (text_bytes, unserved_bytes, registry_commit_seq, domain_id, erased): (
-                        i64,
-                        i64,
-                        _,
-                        _,
-                        _,
-                    ) = tx
+                    let (text_bytes, unserved_bytes, registry_commit_seq): (i64, i64, _) = tx
                         .query_row_cached(
-                            &text_sql,
+                            TEXT_SQL,
                             rusqlite::named_params! {":rowid": row.rowid},
-                            |stored| stored.try_into(),
+                            |stored| Ok((stored.get(0)?, stored.get(1)?, stored.get(2)?)),
                         )
                         .map_err(map_sqlite)?;
                     candidates.push(MatchingCandidate {
@@ -3931,14 +3921,13 @@ impl KernelStore {
                         payload_bytes: row.payload_bytes,
                         text_bytes: text_bytes.max(0) as u64,
                         unserved_bytes: unserved_bytes.max(0) as u64,
-                        domain_id,
-                        erased,
                     });
                 }
             }
             Ok(MatchingDecisions {
                 tip,
                 candidates,
+                marked,
                 cut,
                 by_scope,
             })
@@ -4822,7 +4811,6 @@ fn chunk_decision(
         ChunkDecision {
             payload_bytes,
             content,
-            erased: row.get(first + 5)?,
         },
         decision_bytes,
     )))
@@ -5009,8 +4997,7 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                     length(dec.decision_payload) AS dec_payload_bytes,
                     CASE WHEN length(dec.decision_payload)<={PAGE_PAYLOAD_INLINE_BYTES}
                          THEN dec.decision_payload END AS dec_decision_payload,
-                    dec.decision_kind AS dec_decision_kind,{} AS dec_erased",
-        crate::envelope::erased_sql("dec")
+                    dec.decision_kind AS dec_decision_kind"
     );
     // The page statement orders by the registry's commit index read backwards, so the planner walks
     // `idx_objects_known_as_of` and a reader that stops early leaves the older commits unread. The order names

@@ -133,7 +133,6 @@ fn assert_successor_content(proof: &Proof, kind: Kind, object_id: &str, index: u
                     attribution: Default::default(),
                     created_commit_seq: tip,
                     sensitivity: spec.sensitivity,
-                    erased: false,
                 }
             );
         }

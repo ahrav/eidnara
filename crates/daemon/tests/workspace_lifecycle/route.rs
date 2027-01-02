@@ -7,18 +7,18 @@ use daemon::claim_sources::ClaimMaterializer;
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{
     admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
-    memory_decision_spec, place_decision_under, read_request,
+    memory_decision_spec, place_decision_under,
 };
 use kernel::{
-    AnchorSpec, AnchorValue, DecisionAttribution, DecisionSpec, Envelope, EventKind, KernelError,
-    Sensitivity, SourceClass, TaintClass,
+    AnchorSpec, AnchorValue, DecisionSpec, Envelope, EventKind, KernelError, Sensitivity,
+    SourceClass, TaintClass,
 };
 use serde_json::{Value, json};
 
 use super::claims::{NOW, materialize, traces};
 use super::scene::*;
 use super::support::kernel_daemon::{
-    KernelDaemon, SESSION, commit_request, object_ids, retire_decision, state_kind, state_reason,
+    KernelDaemon, commit_request, object_ids, retire_decision, state_kind, state_reason,
 };
 use super::workspaces::{OF_THE_STORE, rows};
 
@@ -160,33 +160,13 @@ pub fn state(
     digit: usize,
     said: &str,
 ) -> Result<(), KernelError> {
-    state_by(
-        envelope,
-        scope,
-        id,
-        digit,
-        said,
-        DecisionAttribution::default(),
-    )
-}
-
-/// [`state`] with the names that the record stores.
-fn state_by(
-    envelope: &mut Envelope<'_>,
-    scope: &str,
-    id: &str,
-    digit: usize,
-    said: &str,
-    names: DecisionAttribution,
-) -> Result<(), KernelError> {
     ensure_domain(envelope, "memory")?;
     ensure_domain(envelope, "user-statements")?;
-    let statement = DecisionSpec {
+    envelope.insert_decision(DecisionSpec {
         source_kind: "user".to_string(),
         source_id: format!("memory_capture_statement:{digit:0>32}"),
         ..decision_spec_in_domain(id, scope, "user-statements", "adr_accepted", said)
-    };
-    envelope.insert_attributed_decision(statement, names)?;
+    })?;
     let user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
     let accepted = admission(id, EventKind::AcceptedAdr, None, user);
     envelope.record_admission(accepted).map(drop)
@@ -294,63 +274,6 @@ async fn an_erase_takes_each_copy_of_a_revision_that_the_daemon_wrote() {
     let live = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
     let live = kernel(daemon.data_home()).query_row(live, [], |row| row.get::<_, i64>(0));
     assert_eq!(live, Ok(0));
-}
-
-/// An erase of a memory takes the statement record that approved it out of each read as well, with both names that it
-/// stored: at a commit noted ahead of the erase and at the tip, the plain page, the read by its id and the matching page of
-/// its domain answer without it, where each held it before. It rejects an erase that takes the names from the revisions
-/// alone, and a read that leaves out memories alone.
-#[tokio::test]
-async fn an_erase_takes_the_statement_record_out_of_each_read_with_its_names() {
-    let daemon = KernelDaemon::start().await;
-    let captured = daemon.store().commit(intent("capture"), |envelope| {
-        let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
-        let names = DecisionAttribution {
-            author: Some("alice".to_string()),
-            applies_to: Some("alice".to_string()),
-        };
-        state_by(envelope, &scope, "stm", 0, "the pier opens at six", names)?;
-        envelope.insert_decision(DecisionSpec {
-            source_kind: "model".to_string(),
-            source_id: "memory_capture".to_string(),
-            ..memory_decision_spec("mem", &scope, "DECISION", "the pier opens at six")
-        })?;
-        approve(envelope, "mem", "stm")?;
-        Ok(String::new())
-    });
-    captured.unwrap();
-    let noted = daemon.tip();
-    let reads = async |as_of: i64| {
-        let mut matching = read_request(daemon.project(), SESSION, "explicit_search", Some(as_of));
-        matching["matching"] = json!("pier redacted");
-        matching["decisions_of"] = json!("user-statements");
-        let answers = [
-            daemon.read("explicit_search", Some(as_of), None).await,
-            daemon
-                .read("explicit_search", Some(as_of), Some(&["stm"]))
-                .await,
-            daemon.call(matching).await,
-        ];
-        answers.map(|answer| {
-            assert_eq!(state_kind(&answer), "available", "{answer}");
-            object_ids(&answer)
-        })
-    };
-    let stored = json!({"summary": "the pier opens at six", "rationale": "", "author": "alice", "applies_to": "alice"});
-    assert_eq!(payload(daemon.data_home(), "stm"), stored);
-    let ids = |ids: &[&str]| -> Vec<String> { ids.iter().map(|id| (*id).to_owned()).collect() };
-    let whole = [ids(&["mem", "stm"]), ids(&["stm"]), ids(&["stm"])];
-    assert_eq!(reads(noted).await, whole);
-
-    write(&daemon, "erase", vec![erase("mem")]).await;
-    assert_eq!(payload(daemon.data_home(), "stm"), marker());
-    for as_of in [noted, daemon.tip()] {
-        assert_eq!(
-            reads(as_of).await,
-            [ids(&[]), ids(&[]), ids(&[])],
-            "{as_of}"
-        );
-    }
 }
 
 /// A direct writer approved a record of this project by a statement of another one. The erase takes neither.
@@ -561,26 +484,22 @@ async fn an_unknown_operation_is_refused_by_an_error_and_spends_no_key() {
     assert_eq!(answer["receipt"]["replayed"], false);
 }
 
-/// Behind an erase: a read at an earlier `as_of` serves no row; the erase, repeated under its key, is replayed,
+/// Behind an erase: a read at an earlier `as_of` answers the marker; the erase, repeated under its key, is replayed,
 /// and the write that made the record, repeated under its own, is refused as a reused key, and neither writes anything;
 /// an erase under a new key makes a commit that changes no row; and the record takes no successor.
 #[tokio::test]
 async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
     let daemon = KernelDaemon::start().await;
     let written = write(&daemon, "write", vec![insert("note", "note")]).await;
-    let stood = written["receipt"]["commit_seq"].as_i64().expect("a commit");
+    let stood = written["receipt"]["commit_seq"].as_i64();
     let texts = needles(daemon.data_home(), &["note"]);
     let summary = |read: &Value| read["rows"][0]["decision"]["payload"].clone();
-    let before = daemon.read("explicit_search", Some(stood), None).await;
+    let before = daemon.read("explicit_search", stood, None).await;
     assert_eq!(summary(&before), payload(daemon.data_home(), "note"));
 
     let first = write(&daemon, "erase", vec![erase("note")]).await;
-    let after = daemon.read("explicit_search", Some(stood), None).await;
-    assert_eq!(
-        (state_kind(&after), &after["known_as_of"], &after["rows"]),
-        ("available", &json!(stood), &json!([]))
-    );
-    assert_eq!(payload(daemon.data_home(), "note"), marker());
+    let after = daemon.read("explicit_search", stood, None).await;
+    assert_eq!(summary(&after), marker(), "{after}");
     let events = || events(daemon.data_home());
     let (tip, wrote) = (daemon.tip(), events());
     let erased_at = first["receipt"]["commit_seq"].as_i64().unwrap();

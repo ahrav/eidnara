@@ -876,6 +876,113 @@ fn whole(body: Option<Value>) -> Step {
     }
 }
 
+/// The contract's one state: a page that tells of a record which lost its text beneath it can have missed a result, so the
+/// Find is made once more at the newer state, and is `complete` where that one meets no such record. Where it meets one too,
+/// or less than half the time was left, the rows at hand are results as far as they stand within the limit behind every
+/// record that was lost, and the source reports `read_interrupted`. A deadline that ends the second search is told as one
+/// that ended the work behind a page, and a daemon that is lost then as lost. Rejects a Find that answers `complete` from
+/// such a page, one that fills a lost place from below the limit, and one that begins anew without end.
+#[tokio::test]
+async fn a_find_beneath_which_a_record_lost_its_text_is_made_once_more() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    let newer = || memory(9, "m-9", "alpha");
+    let both = || vec![newer(), memory(8, "m-8", "alpha")];
+    let lost = |took, count| read(took, counting(page(both(), false), "overtaken", count));
+    let (all, first): (&[&str], &[&str]) = (&["m-9", "m-8"], &["m-9"]);
+    let whole = || (read(0, page(both(), false)), all);
+    let (torn, late) = (partial("read_interrupted"), partial("deadline"));
+    let gone = outcome("unavailable");
+    // Each search by its one page and the results that its heads confirm; the answer has those of the last.
+    for (what, limit, searches, report) in [
+        (
+            "whole at last",
+            10,
+            vec![(lost(0, 1), all), whole()],
+            complete(),
+        ),
+        (
+            "twice",
+            10,
+            vec![(lost(0, 1), all), (lost(0, 1), all)],
+            torn.clone(),
+        ),
+        (
+            "at the limit",
+            2,
+            vec![(lost(0, 1), first), (lost(0, 1), first)],
+            torn.clone(),
+        ),
+        (
+            "as many as the limit",
+            2,
+            vec![(lost(0, 1), first), (lost(0, 2), &[])],
+            torn.clone(),
+        ),
+        (
+            "more than the limit",
+            2,
+            vec![(lost(0, 3), &[]), whole()],
+            complete(),
+        ),
+        ("no time for another", 10, vec![(lost(501, 1), all)], torn),
+        (
+            "half the time",
+            10,
+            vec![(lost(500, 1), all), whole()],
+            complete(),
+        ),
+        (
+            "a deadline",
+            10,
+            vec![(lost(0, 1), all), (read(1000, None), &[])],
+            late,
+        ),
+        (
+            "a lost daemon",
+            10,
+            vec![(lost(0, 1), all), (self::lost(Kind::Read), &[])],
+            gone,
+        ),
+    ] {
+        fixture.calls();
+        let ids = searches.last().unwrap().1;
+        let steps = searches.into_iter().flat_map(|(page, ids)| {
+            let confirmed = (!ids.is_empty()).then(|| [lookup(0, ids), heads(0, ids)]);
+            [page].into_iter().chain(confirmed.into_iter().flatten())
+        });
+        fixture.script(steps.collect());
+        let request = find_request(&handle, "alpha", limit, 1000);
+        let results = ids.iter().copied().map(result).collect();
+        assert_eq!(
+            fixture.find(&request).await,
+            answer(results, report),
+            "{what}"
+        );
+    }
+
+    // On a later page, and the search behind it begins at the tip again.
+    fixture.calls();
+    let second = page(vec![memory(8, "m-8", "alpha")], false);
+    fixture.script(vec![
+        read(0, page(vec![newer()], true)),
+        read(0, counting(second, "overtaken", 1)),
+        lookup(0, all),
+        heads(0, all),
+        whole().0,
+        lookup(0, all),
+        heads(0, all),
+    ]);
+    let found = fixture
+        .find(&find_request(&handle, "alpha", 10, 1000))
+        .await;
+    let results = all.iter().copied().map(result).collect();
+    assert_eq!(found, answer(results, complete()));
+    assert_eq!(
+        fixture.cursors(),
+        [None, Some((90, 9, "m-9".to_owned())), None]
+    );
+}
+
 /// G1, G2: what a scan asks its pages, by the count each answered. Under a bound of 10 every page is asked for its best
 /// two rows, and is told the room the bound leaves: 10, then 6 behind an upper bound of 4, then 3 behind a count of 3; a
 /// page with no count is counted by its rows. An upper bound of 8 and a count of 5 pass the bound without saying that

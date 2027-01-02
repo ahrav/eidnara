@@ -726,8 +726,7 @@ type ReadCut = (&'static str, Box<dyn FnOnce()>);
 thread_local! {
     /// The cut a test set on this thread at a named point of a read: `kept`, before the kept list is looked
     /// up, `listed`, after a fresh list was read, `facts`, after the facts,
-    /// `marks`, after the block-order marks, the read's last component read, or `texts`, in a page of
-    /// `kernel.read` ahead of the statement that reads its decisions by id.
+    /// or `marks`, after the block-order marks, the read's last component read.
     static READ_CUT: std::cell::RefCell<Option<ReadCut>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -1055,7 +1054,6 @@ pub(crate) fn with_own_statements(
         truncated: false,
         decisions: std::collections::HashMap::new(),
         line_marks: std::collections::HashMap::new(),
-        met_erase: false,
     };
     // The ids of the rows that the reads returned, and of the statements behind the newest ones or that no read comes to.
     // Neither proves a change.
@@ -1550,8 +1548,7 @@ pub(crate) const WORK_READ_DIVISOR: usize = 4;
 /// delivery left out a row it was eligible for at a row or byte cap, that
 /// a row whose payload alone passes the byte cap ended the walk, or that
 /// the page limit ended it with rows not yet judged; the rows delivered
-/// before the cut stay in the response. An erased row is delivered to none
-/// and spends no cap.
+/// before the cut stay in the response.
 pub(crate) fn read_other_sessions(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -1609,17 +1606,8 @@ fn deliver(
         truncated: false,
         decisions: std::collections::HashMap::new(),
         line_marks: std::collections::HashMap::new(),
-        met_erase: false,
     };
-    // A row of the list can be erased by now only where a commit followed the one that the list was read at. Such a row
-    // takes no place of a page; one that an erase takes behind this look is passed over where its text is read.
-    let mut left;
     let mut pending = candidates;
-    if store.tip()? > tip {
-        left = candidates.to_vec();
-        crate::kernel_routes::read::drop_erased(store, &mut left, tip, None)?;
-        pending = &left;
-    }
     let mut pages = 0;
     while !pending.is_empty() && deliveries.iter().any(|delivery| !delivery.facts.full) {
         // The walk's work is bounded: past the page limit the rows not yet
@@ -1671,9 +1659,6 @@ fn deliver(
             let decision = decisions
                 .remove(&row.object.object_id)
                 .ok_or(kernel::KernelError::CorruptCanonicalRow)?;
-            if decision.erased {
-                continue;
-            }
             let owner = crate::memory_capture::is_capture_memory(&row.object)
                 .then(|| capture_session(&decision.payload.rationale))
                 .flatten();
@@ -2785,7 +2770,6 @@ mod tests {
             attribution: Default::default(),
             created_commit_seq: 1,
             sensitivity: Sensitivity::Normal,
-            erased: false,
         }
     }
 
@@ -2800,7 +2784,6 @@ mod tests {
                 .map(|decision| (decision.object_id.clone(), decision))
                 .collect::<HashMap<_, _>>(),
             line_marks: HashMap::new(),
-            met_erase: false,
         }
     }
 

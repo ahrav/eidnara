@@ -275,7 +275,7 @@ fn count_checkpoints(daemon: &KernelDaemon, refused: bool) -> Arc<AtomicUsize> {
 
 /// Runs maintenance passes at `now` until the store owes no truncation, by its own answer, at most twenty: one pass
 /// makes one try, whose wait of 25 ms a loaded machine can miss. That one pass pays, the Kernel's own tests hold.
-fn pay(store: &kernel::KernelStore, now: i64) {
+pub fn pay(store: &kernel::KernelStore, now: i64) {
     for _ in 0..20 {
         store.run_staging_maintenance(now).unwrap();
         if !store.owes_log_truncation() {
@@ -512,9 +512,7 @@ async fn of_two_hand_ins_at_once_the_higher_order_stands() {
 }
 
 /// A project's delete takes a standing reference and a retired one: no word of either stands, no page serves one, and a
-/// hand-in takes effect above the kept order alone, whether an operation or the delete ended the row. At the commit ahead
-/// of the delete the plain page holds the one that stood then, with the marker in the place of its text and neither name.
-/// Rejects a delete
+/// hand-in takes effect above the kept order alone, whether an operation or the delete ended the row. Rejects a delete
 /// that passes the domain over, and a hand-in that takes an ended row for no row.
 #[tokio::test]
 async fn a_delete_takes_each_reference_and_leaves_its_order() {
@@ -526,26 +524,9 @@ async fn a_delete_takes_each_reference_and_leaves_its_order() {
     assert_stands(root, &words);
     told(&daemon, alice, "retire", retire("russethalyard", 1, 2)).await;
     assert_stands(root, &words[..2]);
-    let ahead = read_request(
-        daemon.project(),
-        SESSION,
-        "explicit_search",
-        Some(daemon.tip()),
-    );
     let deleted = send(&daemon, alice, "delete", delete()).await;
     assert_eq!(erased(&deleted), &done());
     assert_eq!(places(root, &words), BTreeSet::new());
-    let page = daemon.call_on(alice, ahead).await;
-    let rows = page["rows"].as_array().unwrap_or_else(|| panic!("{page}"));
-    let rows = rows.iter();
-    let rows = rows.map(|row| {
-        (
-            row["object"]["object_id"].clone(),
-            &row["decision"]["payload"],
-        )
-    });
-    let standing = json!(first_id(&daemon, words[0]));
-    assert_eq!(rows.collect::<Vec<_>>(), [(standing, &marker())]);
     let again = send(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
     assert_eq!(state_reason(&again), Some("operation_key_reused"));
     assert_eq!(
@@ -1066,6 +1047,19 @@ async fn where_memory_is_off_a_cli_route_alone_takes_the_operations() {
     );
 }
 
+/// Moves the one decision that the store holds into its file, and answers a reader that stands on that snapshot.
+fn reader_of_the_stores_file(daemon: &KernelDaemon) -> rusqlite::Connection {
+    let soon = Instant::now() + Duration::from_secs(20);
+    assert_eq!(daemon.store().checkpoint_truncate(soon), Ok(true));
+    let reader = kernel(daemon.data_home());
+    reader.execute_batch("BEGIN").unwrap();
+    let held = reader.query_row("SELECT COUNT(*) FROM decisions", [], |row| {
+        row.get::<_, i64>(0)
+    });
+    assert_eq!(held, Ok(1));
+    reader
+}
+
 /// A hand-in that an earlier checkpoint moved into the store's file, and `operation` sent while a reader stands on that
 /// snapshot: it is answered `answer` all the same, its checkpoint is held back, and the hand-in's field stands in the
 /// store's file. Answers the reader and the route that sent both.
@@ -1077,14 +1071,7 @@ async fn overwritten_under_a_reader(
     let (root, alice) = (daemon.data_home(), alice(daemon).await);
     let first = refer("lanternquay", 3, 7, &["cobaltmooring"]);
     told(daemon, alice, "refer", first).await;
-    let soon = Instant::now() + Duration::from_secs(20);
-    assert_eq!(daemon.store().checkpoint_truncate(soon), Ok(true));
-    let reader = kernel(root);
-    reader.execute_batch("BEGIN").unwrap();
-    let held = reader.query_row("SELECT COUNT(*) FROM decisions", [], |row| {
-        row.get::<_, i64>(0)
-    });
-    assert_eq!(held, Ok(1));
+    let reader = reader_of_the_stores_file(daemon);
     assert_eq!(told(daemon, alice, "over", operation).await, answer);
     let left = (KERNEL_STORE.to_owned(), "cobaltmooring".to_owned());
     assert_eq!(places(root, &["cobaltmooring"]), BTreeSet::from([left]));
@@ -1130,6 +1117,99 @@ async fn a_maintenance_pass_behind_the_reader_leaves_no_word_of_an_overwritten_f
     );
     assert_eq!(served(&daemon, alice, "ambertiller").await, [row]);
     assert_eq!(served(&daemon, alice, "cobaltmooring").await, []);
+}
+
+/// Writes `first`, whose texts are `lanternquay` and `cobaltmooring`, and sends `overwrite`, an operator's, while a reader
+/// holds the log: the answer is `pending`, and the words stand in the store's file. The maintenance behind the reader's
+/// end leaves neither of them under the data root, with no repeat of the command. Rejects a command that marks nothing.
+async fn a_pass_takes_what_the_reader_held_back(first: Value, overwrite: Value) {
+    let daemon = KernelDaemon::start().await;
+    let (root, store, alice) = (daemon.data_home(), daemon.store(), alice(&daemon).await);
+    let words = ["lanternquay", "cobaltmooring"];
+    pay(&store, 0);
+    let written = send(&daemon, alice, "first", first).await;
+    assert_eq!(state_kind(&written), "available", "{written}");
+    let reader = reader_of_the_stores_file(&daemon);
+    let held_back = send(&daemon, alice, "over", overwrite).await;
+    assert_eq!(erased(&held_back), &pending("write_ahead_log"));
+    let left = words.map(|word| (KERNEL_STORE.to_owned(), word.to_owned()));
+    assert_eq!(places(root, &words), BTreeSet::from(left));
+    drop(reader);
+    pay(&store, 0);
+    assert_eq!(places(root, &words), BTreeSet::new());
+}
+
+#[tokio::test]
+async fn a_maintenance_pass_behind_the_reader_leaves_no_word_of_a_deleted_project() {
+    let first = refer("lanternquay", 3, 7, &["cobaltmooring"]);
+    a_pass_takes_what_the_reader_held_back(first, delete()).await;
+}
+
+/// A memory whose two texts are `lanternquay` and `cobaltmooring`.
+fn memory() -> Value {
+    json!({"op": "insert_decision", "spec": spec("note", 1, "lanternquay", "cobaltmooring")})
+}
+
+#[tokio::test]
+async fn a_maintenance_pass_behind_the_reader_leaves_no_word_of_an_erased_memory() {
+    a_pass_takes_what_the_reader_held_back(memory(), erase("note")).await;
+}
+
+/// An erase that stands can end ahead of its own checkpoint. Here the record of the answered commits refuses a write, or
+/// the record cannot be read behind the commit: the store's readers are held from the commit's wait for the writer on,
+/// until the settlement has waited in vain. The answer is `unavailable`, the words stand, and the maintenance takes them
+/// with no repeat. Rejects a mark that the settlement sets, and one behind a commit that answered alone.
+#[tokio::test]
+async fn a_maintenance_pass_leaves_no_word_of_an_erase_that_ended_ahead_of_its_checkpoint() {
+    for (is_settling, reason) in [(false, "store_unavailable"), (true, "store_busy")] {
+        let daemon = KernelDaemon::start().await;
+        let (root, store, alice) = (daemon.data_home(), daemon.store(), alice(&daemon).await);
+        let words = ["lanternquay", "cobaltmooring"];
+        pay(&store, 0);
+        send(&daemon, alice, "first", memory()).await;
+        let (hold, ended) = std::sync::mpsc::channel::<()>();
+        let holder = is_settling.then(|| {
+            let writer = rusqlite::Connection::open(root.join(KERNEL_STORE)).unwrap();
+            writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+            let (store, ahead) = (daemon.store(), store.writer_wait_polls_for_test());
+            std::thread::spawn(move || {
+                let deadline = Instant::now() + Duration::from_secs(20);
+                while store.writer_wait_polls_for_test() == ahead {
+                    assert!(Instant::now() < deadline, "no commit waits for the writer");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                store.with_readers_held_for_test(|| {
+                    writer.execute_batch("ROLLBACK").unwrap();
+                    let _ = ended.recv();
+                });
+            })
+        });
+        store.fail_commit_record_writes_for_test(!is_settling);
+        let answer = send(&daemon, alice, "erase", erase("note")).await;
+        store.fail_commit_record_writes_for_test(false);
+        drop(hold);
+        if let Some(holder) = holder {
+            holder.join().unwrap();
+        }
+        let unavailable = json!({"state": {"kind": "unavailable", "reason": reason}});
+        assert_eq!((answer, payload(root, "note")), (unavailable, marker()));
+        assert_stands(root, &words);
+        pay(&store, 0);
+        assert_eq!(places(root, &words), BTreeSet::new(), "{reason}");
+    }
+}
+
+/// A delete that finds nothing to overwrite owes nothing, also where its own checkpoint fails. Rejects a mark at each
+/// delete.
+#[tokio::test]
+async fn a_delete_that_overwrites_nothing_owes_no_truncation() {
+    let daemon = KernelDaemon::start().await;
+    let (store, alice) = (daemon.store(), alice(&daemon).await);
+    pay(&store, 0);
+    count_tries(&daemon, true);
+    let deleted = send(&daemon, alice, "delete", delete()).await;
+    assert_eq!(erased(&deleted), &pending("write_ahead_log"));
+    assert!(!store.owes_log_truncation());
 }
 
 /// A pass whose truncation a reader holds back, and one whose checkpoint cannot run, fail nothing. Either leaves the
@@ -1214,9 +1294,9 @@ async fn a_store_that_opens_behind_an_unpaid_truncation_pays_it() {
 }
 
 /// Where nothing is owed a pass runs no checkpoint: the store's maintenance pays what it owes from its open on, a hand-in
-/// that overwrote nothing owes none, and a request whose own checkpoint emptied the log leaves nothing owed. Rejects a
-/// pass that runs a checkpoint each time, a mark at every commit, and a debt that the request's own checkpoint does not
-/// clear.
+/// that overwrote nothing owes none, and a request whose own checkpoint emptied the log leaves nothing owed, an erase and a
+/// delete that are `done` among them. Rejects a pass that runs a checkpoint each time, a mark at every commit, and a debt
+/// that the request's own checkpoint does not clear.
 #[tokio::test]
 async fn a_pass_that_owes_no_truncation_runs_no_checkpoint() {
     let daemon = KernelDaemon::start().await;
@@ -1233,6 +1313,14 @@ async fn a_pass_that_owes_no_truncation_runs_no_checkpoint() {
     assert_eq!(checkpoints.load(SeqCst), 1, "the request's own");
     store.run_staging_maintenance(0).unwrap();
     assert_eq!(checkpoints.load(SeqCst), 1);
+    for id in ["note", "other"] {
+        send(&daemon, alice, id, insert(id, id)).await;
+    }
+    for (key, operation) in [("erase", erase("note")), ("delete", delete())] {
+        let answer = send(&daemon, alice, key, operation).await;
+        assert_eq!(erased(&answer), &done());
+        assert!(!store.owes_log_truncation(), "{key}");
+    }
 }
 
 /// A principal's name in which the store's scan finds a secret is refused as an author, so a hand-in on its route is

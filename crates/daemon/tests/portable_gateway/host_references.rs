@@ -637,7 +637,7 @@ struct Paged {
     wire: Unhurried,
     at: usize,
     loss: Loss,
-    reads: AtomicUsize,
+    reads: Arc<AtomicUsize>,
     /// The state of the last page.
     known_as_of: AtomicU64,
     waits: Arc<[Notify; 2]>,
@@ -688,7 +688,7 @@ impl Paged {
             wire: Unhurried(Wire::at(daemon.fixture.connection_file().as_ref())),
             at,
             loss,
-            reads: AtomicUsize::new(0),
+            reads: Arc::default(),
             known_as_of: AtomicU64::new(0),
             waits: Arc::default(),
         }
@@ -891,31 +891,52 @@ async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
     }
 }
 
-/// A project's delete between two pages of a Find takes the reference that the later page would have held. The first page
-/// held none that is a result, only keys with the word, so nothing but the overwritten row tells the Find what it misses.
-/// With no delete it finds the reference and is complete. Rejects a page that leaves the row out as it does a memory's.
+/// The contract's one state, over the daemon: a delete of the workspace's memory lands between the references' page, which
+/// set the state, and the memory's, and behind it another memory is written. No state of the store held neither, so a Find
+/// that says `complete` with no result is wrong. It names the later one, for a query of the deleted text, of the marker and
+/// of both, by one search more. A write in another workspace makes no search more. Rejects a Find that keeps the first
+/// state, one that learns of the delete by a word of the marker, and one that begins anew for each commit of the store.
 #[tokio::test]
-async fn a_find_says_that_a_projects_delete_took_a_reference_ahead_of_its_page() {
-    for lands in [false, true] {
-        let daemon = Daemon::start().await;
-        let other = Host::bound(&daemon, "s-other").await;
-        other.hand_in(&["doc-1"], "delta").await;
-        other.hand_in(&["delta-2", "delta-3"], "harbor").await;
-        let seam = Paged::of(&daemon, PAGE_2, Loss::Nothing);
-        let waits = Arc::clone(&seam.waits);
-        let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
-        let host = Host::of(gateway, "s-1").await;
-        let landing = async {
-            if lands {
-                order(&daemon, MemoryAct::Delete).await;
-            }
-        };
-        let found = meanwhile(host.found("delta", 8), &waits, landing).await;
-        let expected = match lands {
-            false => (vec!["doc-1".to_owned()], complete()),
-            true => (vec![], partial("read_interrupted")),
-        };
-        assert_eq!(found, expected, "the delete lands: {lands}");
+async fn a_find_keeps_one_state_where_a_memory_loses_its_text_beneath_it() {
+    for query in ["delta", "operator", "delta operator"] {
+        for (at, lands, calls) in [
+            (PAGE_2, "delete", 5),
+            (PAGE_2, "nothing", 3),
+            (PAGE_2, "elsewhere", 3),
+        ] {
+            let daemon = Daemon::start().await;
+            let writer = Writer::bound(&daemon, "p-1", "s-other").await;
+            let standing = pair_of(&writer.write("standing", put("delta operator")).await);
+            let theirs = writing("ws-beta", "p-1", "s-theirs");
+            let elsewhere = Writer::of(daemon.unhurried(), &theirs).await;
+            let seam = Paged::of(&daemon, at, Loss::Nothing);
+            let (waits, reads) = (Arc::clone(&seam.waits), Arc::clone(&seam.reads));
+            let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+            let host = Host::of(gateway, "s-1").await;
+            let late = tokio::sync::Mutex::new(None);
+            let landing = async {
+                match lands {
+                    "delete" => {
+                        order(&daemon, MemoryAct::Delete).await;
+                        let written = writer.write("late", put("delta operator again")).await;
+                        *late.lock().await = Some(pair_of(&written).0);
+                    }
+                    "elsewhere" => drop(pair_of(
+                        &elsewhere.write("theirs", put("delta operator")).await,
+                    )),
+                    _ => {}
+                }
+            };
+            let find = host.find(json!({"sources": ["memory", SOURCE], "query": query}));
+            let answer = meanwhile(find, &waits, landing).await;
+            let key = late.into_inner().unwrap_or(standing.0);
+            assert_eq!(keys_of(&answer), [key], "{query}, {lands}");
+            assert_eq!(
+                answer["sources"][0]["outcome"], "complete",
+                "{query}, {lands}: {answer}"
+            );
+            assert_eq!(reads.load(Ordering::SeqCst), calls, "{query}, {lands}");
+        }
     }
 }
 

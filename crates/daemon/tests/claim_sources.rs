@@ -1644,7 +1644,6 @@ fn a_statement_record_publishes_no_units_and_its_memory_publishes_all_three() {
             attribution: Default::default(),
             created_commit_seq: 1,
             sensitivity: Sensitivity::Normal,
-            erased: false,
         };
         claim_units(&ClaimSubject::from_object(&object).unwrap(), &decision).unwrap()
     };
@@ -1704,7 +1703,6 @@ fn mismatched_object_and_decision_are_refused() {
         attribution: Default::default(),
         created_commit_seq: 1,
         sensitivity: Sensitivity::Normal,
-        erased: false,
     };
     let subject = ClaimSubject::from_object(&object).unwrap();
     assert_eq!(

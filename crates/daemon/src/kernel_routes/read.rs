@@ -25,7 +25,6 @@ use super::payload_terms::{
     APPLIES_TO, AUTHOR, PayloadTerms, RATIONALE, SUMMARY, Tokens, canonical_tokens,
 };
 use super::project::{ProjectBinding, ScopeFilter, stored_terms};
-use super::reference;
 use super::serving;
 use super::{InvalidReason, KernelOutcome, read_unit, state_only};
 use crate::HandlerCore;
@@ -191,7 +190,7 @@ impl ReadRequest {
 }
 
 /// A position in serving order (`created_commit_seq` descending, `object_id` ascending): a row's, as the row reports it in `object`, or a commit's with an empty `object_id`, as a matching page's `next` names one.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReadCursor {
     created_commit_seq: i64,
@@ -229,9 +228,6 @@ pub(crate) struct ReadResponse {
     /// What a memory pass says of the statements among `rows`, by `object_id`: the minute at which each was recorded, its
     /// contest, or the value it replaced. A read leaves it empty.
     pub(crate) line_marks: HashMap<String, String>,
-    /// Whether the read left out a row that an erase took. No answer says so; a page that counted its rows ahead of the
-    /// read does not give that count.
-    pub(crate) met_erase: bool,
 }
 
 /// The rows a read admits before [`MAX_READ_ROWS`] and [`MAX_READ_ROW_BYTES`] apply, so a bounded read spends its budget only on rows the caller can use rather than on the rest of the project's surface.
@@ -539,6 +535,9 @@ struct Page {
     /// Whether the read left rows out before the byte budget of the encoding applied. The encoder reads it for a plain
     /// page alone: a matching page is truncated where it answers a next position.
     truncated: bool,
+    /// On a matching page, how many of the decisions of its domain that its walk reached and the surface served at
+    /// `known_as_of` were erased since, and whose words the walk may have missed by that; 0 on every other page.
+    overtaken: usize,
 }
 
 impl From<ReadResponse> for Page {
@@ -556,32 +555,9 @@ impl From<ReadResponse> for Page {
             tip: response.tip,
             rows,
             truncated: response.truncated,
+            overtaken: 0,
         }
     }
-}
-
-/// Whether a page leaves a row of the domain out once it is erased. A host's reference stays, with no word of its text: a reader that
-/// goes from page to page at one commit learns by it that a reference was taken out or handed in anew beneath it.
-fn is_left_out_once_erased(domain_id: &str) -> bool {
-    domain_id != reference::DOMAIN_ID
-}
-
-/// Takes the erased rows that [`is_left_out_once_erased`] names out of `rows`, read at `requested`, and says whether
-/// there was one. An erase
-/// that lands behind this read is told by the decision's own row.
-pub(crate) fn drop_erased(
-    store: &KernelStore,
-    rows: &mut Vec<VisibleRow>,
-    requested: i64,
-    budget: Option<&EvalBudget>,
-) -> Result<bool, KernelError> {
-    let ids: Vec<String> = (rows.iter())
-        .filter(|row| is_left_out_once_erased(&row.object.domain_id))
-        .map(|row| row.object.object_id.clone())
-        .collect();
-    let erased = store.erased_decisions(&ids, requested, budget)?;
-    rows.retain(|row| !erased.contains(&row.object.object_id));
-    Ok(!erased.is_empty())
 }
 
 /// The fewest rows a page asks of one chunk. A page close to its row cap that the scope filter keeps thinning
@@ -599,7 +575,6 @@ const MIN_CHUNK_TEXT_BYTES: u64 = (MAX_READ_ROW_BYTES / 8) as u64;
 /// its decision, so the read stops once the page and one further row are in hand; a chunk the scope filter thins is followed by the
 /// next. Each wait for a pooled reader and each chunk's statements end at `budget`'s deadline or interrupt, so a stopped page reads no
 /// further. The decision read behind the chunks runs on the limited reader too, and its statements end there as well.
-/// An erased row that [`is_left_out_once_erased`] names is on no page: it spends no room, and the page goes on behind it.
 fn newest_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -612,25 +587,6 @@ fn newest_page(
         Some(as_of) => as_of,
         None => store.snapshot_tip_within_budget(budget)?,
     };
-    loop {
-        let page = newest_page_at(store, project, surface, requested, before.clone(), budget)?;
-        if let Some(page) = page {
-            return Ok(page);
-        }
-    }
-}
-
-/// [`newest_page`] at the commit `requested`. `None` where an erase landed between the chunk that held a row and the read
-/// of its text: the page is read again, so that the rows behind take its room. The chunk then holds the row as erased, so
-/// each such turn takes one more erase.
-fn newest_page_at(
-    store: &KernelStore,
-    project: &ProjectBinding,
-    surface: Surface,
-    requested: i64,
-    before: Option<ReadCursor>,
-    budget: &EvalBudget,
-) -> Result<Option<Page>, KernelError> {
     // The kernel keeps rows whose scope names another project for certain out of each chunk. A chunk read by the
     // project's commits holds the rows of the scopes that can match alone; a walk under the term also holds the
     // rows with no scope and the rows whose scope has no project term, which the scope filter below drops.
@@ -687,11 +643,7 @@ fn newest_page_at(
             text_bytes: row_text_bytes,
         } in chunk.rows
         {
-            if !filter.matches(row.scope_id.as_deref(), &mut terms)?
-                || (decision.as_ref()).is_some_and(|decision| {
-                    decision.erased && is_left_out_once_erased(&row.object.domain_id)
-                })
-            {
+            if !filter.matches(row.scope_id.as_deref(), &mut terms)? {
                 continue;
             }
             if rows.len() == MAX_READ_ROWS {
@@ -739,22 +691,11 @@ fn newest_page_at(
             .iter()
             .map(|&index| rows[index].0.object.object_id.clone())
             .collect();
-        #[cfg(test)]
-        canonical_memory::run_read_cut("texts");
         let mut decisions: HashMap<String, DecisionRow> = store
             .decisions_for_objects_as_of_limited(&ids, requested, budget)?
             .into_iter()
             .map(|decision| (decision.object_id.clone(), decision))
             .collect();
-        let met = |&index: &usize| {
-            let row = &rows[index].0;
-            let decision = decisions.get(&row.object.object_id);
-            decision.is_some_and(|decision| decision.erased)
-                && is_left_out_once_erased(&row.object.domain_id)
-        };
-        if unread.iter().any(met) {
-            return Ok(None);
-        }
         for (index, id) in unread.into_iter().zip(&ids) {
             let decision = decisions
                 .remove(id)
@@ -762,12 +703,13 @@ fn newest_page_at(
             rows[index].1 = Some(PageDecision::from_row(decision));
         }
     }
-    Ok(Some(Page {
+    Ok(Page {
         known_as_of: requested,
         tip,
         rows,
         truncated,
-    }))
+        overtaken: 0,
+    })
 }
 
 /// The most bytes of a `matching` query: the portable contract's bound on a Find's query.
@@ -1117,7 +1059,7 @@ fn ranked_rows(
         rest = later;
         let ids = ids_of(batch.iter().copied());
         let mut response = by_id(&ids, (ids.len(), MAX_READ_ROW_BYTES), true)?;
-        if response.truncated || response.met_erase {
+        if response.truncated {
             return Ok(None);
         }
         let served = response.rows.into_iter();
@@ -1200,7 +1142,7 @@ fn matching_page(
     // that ranks. A payload that does not decode is kept with no number, so the read by id fails the page that serves it among its
     // rows, as a plain page's read fails.
     let mut matched: HashMap<String, usize> = HashMap::new();
-    let mut walk = store.matching_decisions_within_budget(
+    let walk = store.matching_decisions_within_budget(
         requested,
         before.as_ref().map(ReadCursor::position),
         project.scope_term(),
@@ -1223,12 +1165,6 @@ fn matching_page(
         },
         budget,
     )?;
-    // Ahead of the counts, which are taken of the candidates. The reads by id leave out what an erase takes behind the walk.
-    let keeps_erased = !is_left_out_once_erased(&matching.domain_id);
-    walk.candidates.retain(|candidate| {
-        let is_asked_for = candidate.domain_id.as_ref() == Some(&matching.domain_id);
-        !candidate.erased || keeps_erased && is_asked_for
-    });
     let listed: HashMap<&str, &MatchingCandidate> = walk
         .candidates
         .iter()
@@ -1266,6 +1202,24 @@ fn matching_page(
             Some(lists),
         )
     };
+    // An erase behind the walk can only have taken a candidate's text from the reads by id. It moved the tip, so a store
+    // that stood still asks for nothing. The serving view says which of the erased ones this route was served, so a decision
+    // that is hidden from it is not counted.
+    let overtaken = |next: Option<&ReadCursor>| {
+        let mut ids = walk.marked.clone();
+        if store.snapshot_tip_within_budget(budget)? > walk.tip {
+            ids.extend(ids_of(&walk.candidates));
+        }
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let erased = store.erased_decisions(&ids, requested, Some(budget))?;
+        let erased: Vec<String> = erased.into_iter().collect();
+        let ends_at = next.map(ReadCursor::position);
+        let stood = visible(&erased)?.rows.into_iter();
+        let is_reached = |row: &VisibleRow| ends_at.is_none_or(|end| !end.precedes(&row.object));
+        Ok::<_, KernelError>(stood.filter(is_reached).count())
+    };
     let ranked = ranked_rows(matching, &walk.candidates, &listed, matched, visible, by_id)?;
     if let Some((rows, count)) = ranked {
         let page = Page {
@@ -1273,6 +1227,7 @@ fn matching_page(
             tip: walk.tip,
             rows,
             truncated: walk_end.is_some(),
+            overtaken: overtaken(walk_end.as_ref())?,
         };
         return Ok((page, walk_end, Some(count)));
     }
@@ -1323,6 +1278,7 @@ fn matching_page(
         tip: walk.tip,
         rows,
         truncated: next.is_some(),
+        overtaken: overtaken(next.as_ref())?,
     };
     Ok((page, next, None))
 }
@@ -1477,11 +1433,6 @@ fn selected_rows(
 /// each escaped at most six bytes to one, store about 6 MiB), so the rule guards a store whose bounds grow. With a `budget`, each wait for a pooled reader ends at its deadline or interrupt, and a read by ids ends
 /// there inside its statement, as do the decision payload-size and decision reads, which run on the limited reader. A read by ids
 /// under a `budget` takes the scopes it reads by from `lists`, its route's slot.
-///
-/// An erased row that [`is_left_out_once_erased`] names is on no page, and it is taken out ahead of the caps: it spends no
-/// room, and a page says that rows follow for no such row. The statement that reads the decisions tells one that an erase
-/// took since, and the page is then read again. An erase behind a cap that lands between the two is not met: that page can
-/// still say that rows follow where the row it took was the last.
 #[allow(clippy::too_many_arguments)] // The page's position and caps travel with the read's budget.
 pub(crate) fn read_visible_page(
     store: &KernelStore,
@@ -1490,7 +1441,7 @@ pub(crate) fn read_visible_page(
     as_of: Option<i64>,
     selection: RowSelection<'_>,
     before: Option<&ReadCursor>,
-    caps: (usize, usize),
+    (max_rows, max_row_bytes): (usize, usize),
     keeps_first_row: bool,
     budget: Option<&EvalBudget>,
     lists: Option<&ScopeListSlot>,
@@ -1500,37 +1451,9 @@ pub(crate) fn read_visible_page(
         (None, Some(budget)) => store.snapshot_tip_within_budget(budget)?,
         (None, None) => store.tip()?,
     };
-    let mut met_erase = false;
-    loop {
-        let mut visible = selected_rows(
-            store, project, surface, requested, selection, before, budget, lists,
-        )?;
-        // A row that a read at the tip selects is not retired, so none of them is erased.
-        if visible.tip > requested {
-            met_erase |= drop_erased(store, &mut visible.rows, requested, budget)?;
-        }
-        let mut page = capped_page(store, visible, selection, caps, keeps_first_row, budget)?;
-        let is_met = |row: &VisibleRow| {
-            (page.decisions.get(&row.object.object_id)).is_some_and(|decision| decision.erased)
-                && is_left_out_once_erased(&row.object.domain_id)
-        };
-        if !page.rows.iter().any(is_met) {
-            page.met_erase = met_erase;
-            return Ok(page);
-        }
-    }
-}
-
-/// The first of the `visible` rows in serving order under the caps of [`read_visible_page`], each decision among them
-/// with its decision row.
-fn capped_page(
-    store: &KernelStore,
-    visible: VisibleAsOf,
-    selection: RowSelection<'_>,
-    (max_rows, max_row_bytes): (usize, usize),
-    keeps_first_row: bool,
-    budget: Option<&EvalBudget>,
-) -> Result<ReadResponse, KernelError> {
+    let visible = selected_rows(
+        store, project, surface, requested, selection, before, budget, lists,
+    )?;
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut newest = NewestRows::new(max_rows);
     for row in visible.rows {
@@ -1632,7 +1555,6 @@ fn capped_page(
         truncated,
         decisions,
         line_marks: HashMap::new(),
-        met_erase: false,
     })
 }
 
@@ -2000,6 +1922,9 @@ fn encode(
                     body.extend_from_slice(format!(",\"{member}\":{count}").as_bytes());
                 }
             }
+            if page.overtaken > 0 {
+                body.extend_from_slice(format!(",\"overtaken\":{}", page.overtaken).as_bytes());
+            }
             body.reserve(rows.len() + 128);
             body.extend_from_slice(b",\"rows\":[");
             body.extend_from_slice(&rows);
@@ -2118,6 +2043,7 @@ impl HandlerCore {
                 tip: 0,
                 rows: Vec::new(),
                 truncated: false,
+                overtaken: 0,
             };
             return page_outcome(encode_page(&page, parsed.gated));
         };
@@ -2222,8 +2148,6 @@ impl HandlerCore {
 
 #[cfg(test)]
 mod tests {
-    use std::cmp::Reverse;
-
     use context_core::redaction::redact_windowed_durable_text;
     use kernel::{DecisionPayload, ObjectRow, Sensitivity, SurfaceVisibility};
     use serde_json::json;
@@ -2278,7 +2202,6 @@ mod tests {
             attribution: Default::default(),
             created_commit_seq: 3,
             sensitivity: Sensitivity::Normal,
-            erased: false,
         }
     }
 
@@ -2406,6 +2329,7 @@ mod tests {
                 (row("decision", "memory-clean"), Some(stored(&clean))),
             ],
             truncated: false,
+            overtaken: 0,
         };
         let expected = encoded(&page(content(&masked)), false);
         for old in [stored(&old), content(&old), stored(&old)] {
@@ -2453,6 +2377,7 @@ mod tests {
             tip: 4,
             rows: rows.to_vec(),
             truncated: false,
+            overtaken: 0,
         };
         for pager in [
             Pager::plain(true),
@@ -3390,6 +3315,7 @@ mod tests {
                 (row("observation", "notes"), None),
             ],
             truncated: true,
+            overtaken: 0,
         };
         for (gated, truncated) in [(true, true), (false, false)] {
             page.truncated = truncated;
@@ -3420,7 +3346,6 @@ mod tests {
             truncated: true,
             decisions: HashMap::from([(populated.object.object_id.clone(), decision.clone())]),
             line_marks: HashMap::new(),
-            met_erase: false,
         };
         let page = Page::from(response);
         assert_eq!((page.known_as_of, page.tip, page.truncated), (41, 42, true));
@@ -3446,6 +3371,7 @@ mod tests {
             tip: 7,
             rows,
             truncated: false,
+            overtaken: 0,
         }
     }
 
@@ -3669,8 +3595,6 @@ mod tests {
             payload_bytes,
             text_bytes,
             unserved_bytes,
-            domain_id: None,
-            erased: false,
         };
         let thirty = [
             candidate(10, 0, 0),
@@ -3697,8 +3621,6 @@ mod tests {
             payload_bytes,
             text_bytes,
             unserved_bytes: 0,
-            domain_id: None,
-            erased: false,
         };
         (0..count).map(candidate).collect()
     }
@@ -3763,7 +3685,6 @@ mod tests {
                 truncated: false,
                 decisions: ids.iter().map(|id| (id.clone(), decision(id))).collect(),
                 line_marks: HashMap::new(),
-                met_erase: false,
             };
             answer(read, before, &mut response)?;
             Ok(response)
@@ -4061,6 +3982,7 @@ mod tests {
                 tip: 1,
                 rows: rows.into(),
                 truncated: false,
+                overtaken: 0,
             }
         };
         let body = |page: &Page, count| {
@@ -4760,8 +4682,7 @@ mod tests {
     /// goes on behind it: the first page ends before it, the second starts with it, and a third serves the older
     /// memory. Each page goes on from the last row the one before served, as a caller of `kernel.read` does. The
     /// heavy memory holds every text at the bound the kernel admits it at, so its stored text alone passes the
-    /// page's budget and the scan, as the encoder, keeps it as its page's first row. Where the older memory was erased
-    /// since, the page of the heavy one says at the same snapshot that no row follows.
+    /// page's budget and the scan, as the encoder, keeps it as its page's first row.
     #[test]
     fn a_scan_goes_on_behind_a_row_heavier_than_the_page() {
         use crate::kernel_route_fixtures::{admission, intent, memory_decision_spec};
@@ -4859,25 +4780,18 @@ mod tests {
                 break;
             }
         }
+        let page = |ids: &[&str], truncated: bool| {
+            (ids.iter().map(|id| (*id).to_owned()).collect(), truncated)
+        };
         let heavy_id = "h".repeat(512);
         assert_eq!(
             pages,
             [
-                page_of(&["newer-2", "newer-1"], true),
-                page_of(&[heavy_id.as_str()], true),
-                page_of(&["older"], false),
+                page(&["newer-2", "newer-1"], true),
+                page(&[heavy_id.as_str()], true),
+                page(&["older"], false),
             ]
         );
-
-        let noted = store.tip().unwrap();
-        erase(&store, &["older"]);
-        let (surface, budget) = (Surface::ExplicitSearch, EvalBudget::unbounded());
-        let pages = paged(|before| {
-            newest_page(&store, &project, surface, Some(noted), before, &budget).map(behind_last)
-        });
-        let newer = page_of(&["newer-2", "newer-1"], true);
-        let heavy = page_of(&[heavy_id.as_str()], false);
-        assert_eq!(ids_of_pages(pages), [newer, heavy]);
     }
 
     /// A ranked page ranks each decision with its own count also where its walk of one scope's rows gives way to the
@@ -4986,469 +4900,107 @@ mod tests {
         }
     }
 
-    /// A page's rows, each as its id and the first words of the summary it is served with, and whether the page says that
-    /// rows follow.
-    type Told = (Vec<String>, bool);
+    /// A matching page at an earlier commit counts the decisions whose text an erase took since: those that its walk came to
+    /// and that its surface served its project then, whatever word it asks for, ranked or not. It counts none at the tip,
+    /// none of another project, none that the surface hides, none for a live memory that stores the marker, and none for a
+    /// commit that erased nothing. An erase that lands between the walk and the reads of the texts is counted too. It rejects
+    /// a page that counts the rows that hold a word of the marker alone, one that counts for the store and not for the
+    /// route, and one that asks its walk alone.
+    #[test]
+    fn a_matching_page_counts_the_decisions_whose_text_was_lost_beneath_it() {
+        use crate::kernel_route_fixtures::{
+            MEMORY_DOMAIN, admission, ensure_route_scope, intent, memory_decision_spec,
+        };
+        use kernel::{EventKind, SourceClass, TaintClass};
 
-    fn told(page: &Page) -> Told {
-        let rows = page.rows.iter().map(|(row, decision)| {
-            let summary = decision.as_ref().unwrap().summary_json();
-            let summary: String = serde_json::from_slice(summary).unwrap();
-            let head: String = summary.chars().take(20).collect();
-            format!("{}: {head}", row.object.object_id)
+        let directory = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let store = Arc::new(KernelStore::open(directory.path()).unwrap());
+        let project = ProjectBinding::new(directory.path());
+        let marker = "[redacted:operator]";
+        remember(&store, directory.path(), "gone", "pier");
+        let labeled = store.commit(intent("labeled"), |envelope| {
+            let (_, scope) = ensure_route_scope(envelope, directory.path())?;
+            let id = "gone-labeled";
+            envelope.insert_decision(memory_decision_spec(id, &scope, "PROJECT_RULES", "pier"))?;
+            let model = (SourceClass::ModelInference, TaintClass::AssistantInference);
+            envelope.record_admission(admission(id, EventKind::Other, None, model))?;
+            Ok(String::new())
         });
-        (rows.collect(), page.truncated)
-    }
-
-    fn page_of(rows: &[&str], truncated: bool) -> Told {
-        (
-            rows.iter().map(|row| (*row).to_owned()).collect(),
-            truncated,
-        )
-    }
-
-    /// The pages of one read to its end, or the error that ended it.
-    type Pages = Result<Vec<Told>, KernelError>;
-
-    /// Reads page behind page, each behind the position that the one before it gave, until one gives none. Each position
-    /// stands behind the one before it in serving order.
-    fn paged(
-        mut read: impl FnMut(Option<ReadCursor>) -> Result<(Page, Option<ReadCursor>), KernelError>,
-    ) -> Pages {
-        let mut pages = Vec::new();
-        let mut before: Option<ReadCursor> = None;
-        loop {
-            let (page, next) = read(before.clone())?;
-            pages.push(told(&page));
-            assert_eq!(next.is_some(), page.truncated);
-            let Some(next) = next else {
-                return Ok(pages);
-            };
-            let place = |at: &ReadCursor| (Reverse(at.created_commit_seq), at.object_id.clone());
-            let goes_on = (before.as_ref()).is_none_or(|before| place(before) < place(&next));
-            assert!(goes_on, "{next:?} behind {before:?}");
-            before = Some(next);
-        }
-    }
-
-    /// `page` with the position of its last row, where it says that rows follow: a reader of a page that names no next
-    /// position has nowhere else to go on from.
-    fn behind_last(page: Page) -> (Page, Option<ReadCursor>) {
-        let last = page.rows.last().map(|(row, _)| ReadCursor::of(row));
-        let next = page.truncated.then(|| last.expect("a row to go on from"));
-        (page, next)
-    }
-
-    /// The three forms of `kernel.read` that serve a project's memories.
-    const READS: [&str; 3] = ["plain", "by ids", "matching"];
-
-    /// The project's memories at `as_of` as the form `name` of [`READS`] serves them, to the read's end: a read by ids
-    /// names `ids`, and a matching page holds at most `max_rows` rows.
-    fn read_to_its_end(
-        name: &str,
-        (store, project): (&KernelStore, &ProjectBinding),
-        as_of: i64,
-        ids: &[&str],
-        max_rows: usize,
-    ) -> Pages {
-        let (surface, at) = (Surface::ExplicitSearch, Some(as_of));
-        let budget = EvalBudget::unbounded();
-        let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
-        let domain = crate::kernel_route_fixtures::MEMORY_DOMAIN;
-        let matching = Matching::new("harbor redacted", domain, max_rows);
-        let lists = ScopeListSlot::default();
-        paged(|before| match name {
-            "plain" => newest_page(store, project, surface, at, before, &budget).map(behind_last),
-            "by ids" => {
-                let caps = (MAX_READ_ROWS, MAX_READ_ROW_BYTES);
-                let (ids, before) = (RowSelection::Objects(&ids), before.as_ref());
-                let budget = Some(&budget);
-                read_visible_page(
-                    store, project, surface, at, ids, before, caps, true, budget, None,
-                )
-                .map(|response| behind_last(response.into()))
-            }
-            _ => {
-                let (page, next, _) = matching_page(
-                    store, project, surface, at, before, &matching, &lists, &budget,
-                )?;
-                // `next` is the page's last row, so it names none that the page left out.
-                let last = page.rows.last().filter(|_| page.truncated);
-                let last = last.map(|(row, _)| row.object.object_id.clone());
-                assert_eq!(next.as_ref().map(|next| next.object_id.clone()), last);
-                Ok((page, next))
-            }
-        })
-    }
-
-    /// What the walk of a memory block delivers at `as_of` to a session that wrote none of the memories, at most
-    /// `max_rows` rows.
-    fn block_walk(
-        (store, project): (&KernelStore, &ProjectBinding),
-        as_of: i64,
-        max_rows: usize,
-    ) -> Pages {
-        let caps = (max_rows, MAX_READ_ROW_BYTES);
-        let reader = [Some("a-session-that-wrote-none")];
-        canonical_memory::read_other_sessions(store, project, &reader, as_of, caps)
-            .map(|response| vec![told(&Page::from(response))])
-    }
-
-    /// The text that an erase leaves as a summary, as the wire document states it.
-    const MARKER: &str = "[redacted:operator]";
-
-    /// A record that an operator erased, or that a delete of the project's memory took, is in no page of `kernel.read` and
-    /// in no block's walk, at the tip and at a commit noted ahead of the erase, whether its text was short or longer than
-    /// the page statement reads with its row. A live memory whose writer wrote the marker is in each, and one retired by an
-    /// ordinary act is in each at the noted commit. It rejects a read that answers the marker as a live memory's text, a
-    /// rule that holds at the tip alone, one in this file alone, which the block's walk does not pass, one that tells an
-    /// erased row by its text alone or by its retirement alone, and one tied to one of the two operations.
-    #[test]
-    fn an_erased_record_is_in_no_read_at_the_tip_or_at_an_earlier_commit() {
-        let long = "harbor ".repeat(10_000);
-        for whole_project in [false, true] {
-            let directory = tempfile::tempdir().unwrap();
-            let store = KernelStore::open(directory.path()).unwrap();
-            let project = ProjectBinding::new(directory.path());
-            let memories = [
-                ("older", "harbor opens at six"),
-                ("gone", "harbor closes at ten"),
-                ("gone-long", &long),
-                ("marked", MARKER),
-                ("retired", "harbor has one pier"),
-                ("newer", &long),
-            ];
-            for (id, text) in memories {
-                remember(&store, directory.path(), id, text);
-            }
-            let ids: Vec<&str> = memories
-                .map(|(id, _)| id)
-                .into_iter()
-                .chain(["later"])
-                .collect();
-            let read = |as_of| -> Vec<(&str, Pages)> {
-                let of = (&store, &project);
-                let read = |name| read_to_its_end(name, of, as_of, &ids, MAX_READ_ROWS);
-                let mut reads: Vec<_> = READS.map(|name| (name, read(name))).into();
-                reads.push(("block", block_walk(of, as_of, MAX_READ_ROWS)));
-                reads
-            };
-            let each = |rows: &[&str]| -> Vec<(&str, Pages)> {
-                let names = READS.into_iter().chain(["block"]);
-                let page = page_of(rows, false);
-                names.map(|name| (name, Ok(vec![page.clone()]))).collect()
-            };
-            let newer = "newer: harbor harbor harbor";
-            let retired = "retired: harbor has one pier";
-            let marked = "marked: [redacted:operator]";
-            let older = "older: harbor opens at six";
-            let noted = store.tip().unwrap();
-            let all = [
-                newer,
-                retired,
-                marked,
-                "gone-long: harbor harbor harbor",
-                "gone: harbor closes at ten",
-                older,
-            ];
-            assert_eq!(read(noted), each(&all), "ahead of the erase");
-
-            let (then, now): (&[&str], &[&str]) = if whole_project {
-                let intent = crate::kernel_route_fixtures::intent("delete");
-                let deleted = store.commit(intent, |envelope| {
-                    envelope.remediate_project(project.scope(), "operator", 1)?;
-                    Ok(String::new())
-                });
-                deleted.unwrap();
-                remember(&store, directory.path(), "later", "harbor later");
-                (&[], &["later: harbor later"])
-            } else {
-                erase(&store, &["gone", "gone-long"]);
-                let intent = crate::kernel_route_fixtures::intent("retire");
-                let ended = store.commit(intent, |envelope| {
-                    envelope.retire_decision("retired")?;
-                    Ok(String::new())
-                });
-                ended.unwrap();
-                (&[newer, retired, marked, older], &[newer, marked, older])
-            };
-            let tip = store.tip().unwrap();
-            assert_eq!(
-                [read(noted), read(tip)],
-                [each(then), each(now)],
-                "at the noted commit and at the tip; the project's delete: {whole_project}"
-            );
-        }
-    }
-
-    /// A text of 3 MB as the store encodes it, of which a page holds two.
-    fn heavy() -> String {
-        format!("harbor {}", "\u{1}".repeat(500_000))
-    }
-
-    /// [`read_to_its_end`] or [`block_walk`] with each row as its id alone.
-    fn ids_of_pages(pages: Pages) -> Vec<Told> {
-        let id = |row: String| row.split(':').next().unwrap().to_owned();
-        let pages = pages.unwrap().into_iter();
-        pages
-            .map(|(rows, truncated)| (rows.into_iter().map(id).collect(), truncated))
-            .collect()
-    }
-
-    /// A page goes on behind an erased row: it holds as many live rows as one with none, the page behind it gives the rows
-    /// behind those that were erased, no row is lost or given twice, and the page that ends the rows says that none follows,
-    /// with an erased row behind its last. Erased rows stand inside the first page, between the two pages and behind the
-    /// second. It rejects a page that ends at a row it leaves out, a cut that skips rows, and an erased row that takes a
-    /// place under a cap.
-    #[test]
-    fn a_page_goes_on_behind_the_rows_that_were_erased() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = KernelStore::open(directory.path()).unwrap();
-        let project = ProjectBinding::new(directory.path());
-        let of = (&store, &project);
-        let ids = [
-            "gone-0", "live-1", "live-2", "gone-3", "live-4", "gone-5", "gone-6", "live-7",
-        ];
-        for id in ids {
-            remember(&store, directory.path(), id, &heavy());
-        }
-        let noted = store.tip().unwrap();
-        erase(&store, &["gone-0", "gone-3", "gone-5", "gone-6"]);
-        let first = page_of(&["live-7", "live-4"], true);
-        let second = page_of(&["live-2", "live-1"], false);
-        for as_of in [noted, store.tip().unwrap()] {
-            for name in READS {
-                let read = read_to_its_end(name, of, as_of, &ids, 2);
-                let whole = [first.clone(), second.clone()];
-                assert_eq!(ids_of_pages(read), whole, "{name}");
-            }
-            let block = ids_of_pages(block_walk(of, as_of, 2));
-            assert_eq!(block, std::slice::from_ref(&first));
-        }
-        // Under the caps of the daemon's own readers the row behind the erased ones takes their place, and a cap that the
-        // live rows just fill, in number or in bytes, cuts nothing where an erased one alone stands behind them.
-        let ids = ids.map(str::to_owned);
-        let sizes = store
-            .decision_payload_sizes_as_of(&ids[1..3], noted)
-            .unwrap();
-        let weight = sizes[0].1 as usize;
-        let live = page_of(&["live-7", "live-4", "live-2", "live-1"], false);
-        for (caps, page) in [
-            ((2, MAX_READ_ROW_BYTES), &first),
-            ((4, usize::MAX), &live),
-            ((MAX_READ_ROWS, 4 * weight), &live),
-        ] {
-            let capped = read_visible_within(
-                &store,
-                &project,
-                Surface::ExplicitSearch,
-                Some(noted),
-                RowSelection::Objects(&ids),
-                caps,
-            );
-            let capped = capped.map(|response| vec![told(&response.into())]);
-            assert_eq!(ids_of_pages(capped), std::slice::from_ref(page), "{caps:?}");
-        }
-    }
-
-    /// The walk of a memory block passes erased rows over ahead of its caps and of its bound on pages: with one row to a page
-    /// it comes to the live memory behind eight erased ones, at a cap of bytes that the marker alone would pass too, and it
-    /// says that it left nothing out where an erased row alone stands behind. Ahead of the erase the same walk ends at the
-    /// newest row. It rejects a walk that meets an erased row where it reads the texts of a page.
-    #[test]
-    fn an_erased_row_spends_nothing_of_a_block() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = KernelStore::open(directory.path()).unwrap();
-        let project = ProjectBinding::new(directory.path());
-        let gone = [1, 2, 3, 4, 5, 6, 7, 8].map(|at| format!("gone-{at}"));
-        remember(&store, directory.path(), "gone-0", "harbor");
-        remember(&store, directory.path(), "live", "harbor");
-        for id in &gone {
+        labeled.unwrap();
+        remember(&store, elsewhere.path(), "gone-elsewhere", "harbor");
+        remember(&store, directory.path(), "marked", marker);
+        for id in ["one", "two", "three"] {
             remember(&store, directory.path(), id, "harbor");
         }
         let noted = store.tip().unwrap();
-        let walk = |bytes| {
-            let reader = [Some("a-session-that-wrote-none")];
-            let of = (&store, &project);
-            canonical_memory::read_other_sessions(of.0, of.1, &reader, noted, (1, bytes))
-                .map(|response| vec![told(&response.into())])
-        };
-        assert_eq!(ids_of_pages(walk(1024)), [page_of(&["gone-8"], true)]);
-
-        erase(&store, &gone.each_ref().map(String::as_str));
-        assert_eq!(ids_of_pages(walk(1024)), [page_of(&["live"], true)]);
-        erase(&store, &["gone-0"]);
-        let id = ["live".to_owned()];
-        let sizes = store.decision_payload_sizes_as_of(&id, noted).unwrap();
-        let weight = sizes[0].1 as usize;
-        assert!(weight < MARKER.len() + r#"{"summary":"","rationale":""}"#.len());
-        for bytes in [1024, weight] {
-            assert_eq!(ids_of_pages(walk(bytes)), [page_of(&["live"], false)]);
-        }
-    }
-
-    /// An erase that lands between the statements that chose a page's rows and the one that reads their texts takes the rows
-    /// out of the page, and those behind them take their place, also where a second erase meets the page as it is read again.
-    /// Here both rows of the second page go and then the next one, so a page that only dropped them would have no row to go on
-    /// from, and one read again without its position would give the first rows twice. It rejects a page that serves the
-    /// marker, and a rule that asks for the state of a row ahead of its text alone.
-    #[test]
-    fn an_erase_between_the_statements_of_a_page_leaves_no_marker_and_no_gap() {
-        for name in READS {
-            let directory = tempfile::tempdir().unwrap();
-            let store = Arc::new(KernelStore::open(directory.path()).unwrap());
-            let project = ProjectBinding::new(directory.path());
-            let ids = [
-                "live-1", "live-2", "gone-2", "gone-3", "gone-4", "live-5", "live-6",
-            ];
-            for id in ids {
-                remember(&store, directory.path(), id, &heavy());
-            }
-            let tip = store.tip().unwrap();
-            let writer = Arc::clone(&store);
-            let as_it_is_read_again = move || erase(&writer, &["gone-2"]);
-            let writer = Arc::clone(&store);
-            let at_the_second_page = move || {
-                erase(&writer, &["gone-3", "gone-4"]);
-                canonical_memory::cut_read_for_test("texts", as_it_is_read_again);
-            };
-            canonical_memory::cut_read_for_test("texts", || {
-                canonical_memory::cut_read_for_test("texts", at_the_second_page);
-            });
-            let read = read_to_its_end(name, (&store, &project), tip, &ids, MAX_READ_ROWS);
-            assert_eq!(store.tip().unwrap(), tip + 3, "{name}: the three erases");
-            let first = page_of(&["live-6", "live-5"], true);
-            let second = page_of(&["live-2", "live-1"], false);
-            assert_eq!(ids_of_pages(read), [first, second], "{name}");
-        }
-    }
-
-    /// A page that ranks its rows counts no erased one, in the count of the rows that the surface serves and in that of the
-    /// decisions that the walk kept. Each live memory holds the word of the query, as the erased one's stored text does by now.
-    /// A page of the references, whose erased rows stay, counts no erased memory either. A page that an erase meets behind its
-    /// walk gives no count. It rejects a page that counts what the walk hands on, one that judges an erased row by the domain
-    /// that the page asks for, and one that keeps the count of its walk beside the rows that an erase left.
-    #[test]
-    fn a_ranked_page_counts_no_erased_record() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = Arc::new(KernelStore::open(directory.path()).unwrap());
-        let project = ProjectBinding::new(directory.path());
-        for id in ["one", "gone", "two", "three"] {
-            remember(&store, directory.path(), id, "harbor redacted");
-        }
-        let noted = store.tip().unwrap();
-        erase(&store, &["gone"]);
-        let read = |domain, room| {
+        let (search, inject) = (Surface::ExplicitSearch, Surface::AutoInject);
+        let read = |surface, as_of, before, query: &str, max_rows, top| {
             let matching = Matching {
-                top: Some(2),
-                room,
-                ..Matching::new("redacted", domain, MAX_READ_ROWS)
+                top,
+                ..Matching::new(query, MEMORY_DOMAIN, max_rows)
             };
-            let (page, next, counted) = matching_page(
-                &store,
-                &project,
-                Surface::ExplicitSearch,
-                Some(noted),
-                None,
-                &matching,
-                &ScopeListSlot::default(),
-                &EvalBudget::unbounded(),
+            let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
+            let at = Some(as_of);
+            let (page, next, _) = matching_page(
+                &store, &project, surface, at, before, &matching, &lists, &budget,
             )
             .unwrap();
-            assert!(next.is_none());
-            (told(&page), counted)
+            let ids = page
+                .rows
+                .iter()
+                .map(|(row, _)| row.object.object_id.clone());
+            (ids.collect::<Vec<_>>(), page.overtaken, next)
         };
-        let memory = crate::kernel_route_fixtures::MEMORY_DOMAIN;
-        let best = page_of(&["three: harbor redacted", "two: harbor redacted"], false);
-        let none = page_of(&[], false);
-        for (domain, room, page, count) in [
-            (memory, 0, &best, RankedCount::Ranked(3)),
-            (memory, 9, &best, RankedCount::AtMost(3)),
-            (reference::DOMAIN_ID, 0, &none, RankedCount::Ranked(0)),
-            (reference::DOMAIN_ID, 9, &none, RankedCount::AtMost(3)),
-        ] {
-            assert_eq!(read(domain, room), (page.clone(), Some(count)), "{domain}");
+        let count = |surface, as_of, query: &str, top| {
+            read(surface, as_of, None, query, MAX_READ_ROWS, top).1
+        };
+        for query in ["harbor", "redacted", "pier"] {
+            assert_eq!(
+                count(search, noted, query, None),
+                0,
+                "{query} ahead of an erase"
+            );
         }
 
-        let writer = Arc::clone(&store);
-        canonical_memory::cut_read_for_test("texts", move || erase(&writer, &["three"]));
-        let left = page_of(&["two: harbor redacted", "one: harbor redacted"], false);
-        assert_eq!(read(memory, 9), (left, None));
-    }
-
-    /// A memory whose writer stored exactly what an erase writes reads as erased once an ordinary act retired it: at a commit
-    /// ahead of the retirement no page holds it. A live one is served, and so is, at that commit, a retired one that stores
-    /// the marker beside a rationale of its own. It rejects a test of the summary alone.
-    #[test]
-    fn a_retired_memory_whose_whole_payload_is_the_marker_reads_as_erased() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = KernelStore::open(directory.path()).unwrap();
-        let project = ProjectBinding::new(directory.path());
-        remember(&store, directory.path(), "live", MARKER);
-        remember(&store, directory.path(), "ended", MARKER);
-        commit_memories(
-            &store,
-            directory.path(),
-            &[("reasoned", "PROJECT_RULES", MARKER)],
+        erase(&store, &["gone", "gone-labeled", "gone-elsewhere"]);
+        for query in ["harbor", "redacted", "pier"] {
+            assert_eq!(count(search, noted, query, None), 2, "{query}");
+            assert_eq!(count(search, noted, query, Some(1)), 2, "{query}, ranked");
+            assert_eq!(
+                count(inject, noted, query, None),
+                1,
+                "{query}, its own surface's"
+            );
+            assert_eq!(
+                count(search, store.tip().unwrap(), query, None),
+                0,
+                "{query}, at the tip"
+            );
+        }
+        // A page that its rows end counts what it came to, and the one behind it the rest.
+        let (ids, lost, next) = read(search, noted, None, "harbor", 2, None);
+        assert_eq!((ids, lost), (vec!["three".to_owned(), "two".to_owned()], 0));
+        let (ids, lost, next) = read(search, noted, next, "harbor", 2, None);
+        assert_eq!(
+            (ids, lost, next.is_none()),
+            (vec!["one".to_owned()], 2, true)
         );
-        let noted = store.tip().unwrap();
-        let of = (&store, &project);
-        let ids = ["live", "ended", "reasoned"];
-        let read = |name| ids_of_pages(read_to_its_end(name, of, noted, &ids, MAX_READ_ROWS));
-        for name in READS {
-            let whole = page_of(&["reasoned", "ended", "live"], false);
-            assert_eq!(read(name), [whole], "{name} ahead of the retirement");
-        }
 
-        let intent = crate::kernel_route_fixtures::intent("retire");
-        let retired = store.commit(intent, |envelope| {
-            envelope.retire_decision("ended")?;
-            envelope.retire_decision("reasoned")?;
-            Ok(String::new())
+        // Between the walk and the reads by id.
+        for (top, id) in [(None, "three"), (Some(1), "two")] {
+            let writer = Arc::clone(&store);
+            canonical_memory::cut_read_for_test("texts", move || erase(&writer, &[id]));
+            let before = store.tip().unwrap();
+            assert_eq!(count(search, before, "harbor", top), 1, "{id}");
+            assert_eq!(store.tip().unwrap(), before + 1, "{id}");
+        }
+        let (writer, root) = (Arc::clone(&store), elsewhere.path().to_owned());
+        canonical_memory::cut_read_for_test("texts", move || {
+            remember(&writer, &root, "theirs", "harbor")
         });
-        retired.unwrap();
-        for name in READS {
-            let left = page_of(&["reasoned", "live"], false);
-            assert_eq!(read(name), [left], "{name}");
-        }
-    }
-
-    /// A visible decision whose decision row the snapshot lacks fails the read beside an erased row that is left out, also
-    /// where that decision row holds the marker: its registry row is live, so no erase wrote it. A matching page passes over
-    /// such a decision, as the wire document says. It rejects a read that takes the one for the other. At the commit that wrote
-    /// it the damaged row stands in both tables, and each read serves it, but for one that holds the marker: its decision row
-    /// tells it from no erased one.
-    #[test]
-    fn a_visible_decision_with_no_payload_still_fails_the_read() {
-        for text in ["harbor", MARKER] {
-            let directory = tempfile::tempdir().unwrap();
-            let store = KernelStore::open(directory.path()).unwrap();
-            let project = ProjectBinding::new(directory.path());
-            let ids = ["torn", "whole", "gone"];
-            let mut commits = Vec::new();
-            for (id, text) in ids.into_iter().zip([text, "harbor", "harbor"]) {
-                remember(&store, directory.path(), id, text);
-                commits.push(store.tip().unwrap());
-            }
-            let (written, noted) = (commits[0], commits[2]);
-            erase(&store, &["gone"]);
-            let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
-            let tear = "UPDATE decisions SET invalidated_commit_seq=created_commit_seq+1 WHERE object_id='torn'";
-            assert_eq!(db.execute(tear, []).unwrap(), 1);
-            let of = (&store, &project);
-            let read = |name| read_to_its_end(name, of, noted, &ids, MAX_READ_ROWS);
-            let torn = || Err(KernelError::CorruptCanonicalRow);
-            let whole = Ok(vec![page_of(&["whole: harbor"], false)]);
-            assert_eq!(READS.map(read), [torn(), torn(), whole], "{text}");
-            assert_eq!(block_walk(of, noted, MAX_READ_ROWS), torn(), "{text}");
-
-            let stood = match text {
-                MARKER => page_of(&[], false),
-                _ => page_of(&["torn: harbor"], false),
-            };
-            let read = |name| read_to_its_end(name, of, written, &ids, MAX_READ_ROWS);
-            let ahead = [READS.map(read).to_vec(), vec![block_walk(of, written, 9)]].concat();
-            assert_eq!(ahead, vec![Ok(vec![stood]); 4], "{text}");
-        }
+        let before = store.tip().unwrap();
+        assert_eq!(count(search, before, "harbor", None), 0);
+        assert!(store.tip().unwrap() > before);
     }
 }
