@@ -6,8 +6,9 @@
 //! `t-plain-found` and not those of the others.
 //!
 //! Worked by hand: the harness alone holds no statement in any input, and its inputs carry the word of
-//! the two listed tasks, so its share of missed evidence is counted as 2 of 4 where none of the 4 held
-//! evidence. The keyed arm was given two of the four statements, and is counted as 1 of 4.
+//! the two listed tasks, so its share of missed evidence is counted as 2 of 5 where 4 of the 5 held
+//! none. The keyed arm was given two of the four statements, and is counted as 1 of 5. The fifth task is
+//! a control that the tests add, since the step takes no bounds without one.
 
 use eval_core::{
     ComparisonLabels, ComparisonRecord, ComparisonStage, ComparisonThresholds, MemoryMeans,
@@ -22,10 +23,10 @@ macro_rules! stored {
 }
 
 /// Invented bounds: the keyed arm misses the evidence of one task in four at most, and the harness
-/// alone misses that of every task.
+/// alone misses that of every task but the control.
 const THRESHOLDS: &str = r#"{"invented":true,"quality":{
 "keyed":{"score":"missed_evidence","means":"keyed","age":"fresh","direction":"at_most","value":{"numerator":1,"denominator":4}},
-"none":{"score":"missed_evidence","means":"none","age":"fresh","direction":"at_least","value":{"numerator":1,"denominator":1}}
+"none":{"score":"missed_evidence","means":"none","age":"fresh","direction":"at_least","value":{"numerator":4,"denominator":5}}
 },"cost":{"keyed":{"score":"missed_evidence","means":"keyed","age":"fresh","direction":"at_most","value":{"numerator":3,"denominator":4}}}}"#;
 
 /// Each arm's share as counted, its `background_inputs` and its tasks lost at capture and at
@@ -42,6 +43,17 @@ fn scored(plant: impl FnOnce(&mut Vec<ComparisonRecord>, &mut ComparisonLabels))
         .map(|text| parse_comparison_record(text).unwrap())
         .into();
     let mut labels = parse_comparison_labels(stored!("labels.json")).unwrap();
+    for record in &mut records {
+        let mut control = record.rows[0].clone();
+        control.task = "t-control".to_string();
+        control.answer = Some("teal".to_string());
+        control.stages.model_input = StageText::Text("The colour is teal.".to_string());
+        record.rows.push(control);
+    }
+    let mut control = labels.tasks["t-plain-found"].clone();
+    control.entry = ComparisonStage::ModelInput;
+    control.required = Some("teal".to_string());
+    labels.tasks.insert("t-control".to_string(), control);
     plant(&mut records, &mut labels);
     let thresholds: ComparisonThresholds = parse_comparison_thresholds(THRESHOLDS).unwrap();
     let scores = score_comparison(&manifest, records, &labels, Some(&thresholds)).unwrap();
@@ -61,10 +73,10 @@ fn scored(plant: impl FnOnce(&mut Vec<ComparisonRecord>, &mut ComparisonLabels))
     )
 }
 
-fn of_four(numerator: usize) -> Tally {
+fn of_five(numerator: usize) -> Tally {
     Tally {
         numerator,
-        denominator: 4,
+        denominator: 5,
     }
 }
 
@@ -76,10 +88,10 @@ fn a_value_that_the_harness_alone_holds_is_counted_as_background() {
     use ThresholdVerdict::{Met, NotMeasured};
     let (arms, verdicts) = scored(|_, _| {});
     // The harness alone lost all four at capture, and the keyed arm two at retrieval.
-    let alone = (None, of_four(2), 2, [4, 0]);
-    assert_eq!(arms, [alone, (Keyed, of_four(1), 2, [0, 2])]);
-    // Keyed: 1 of 4 as counted and 3 of 4 with its background, so one in four is not shown to hold,
-    // and three in four is. Alone: 2 of 4 and 4 of 4, so that it misses all is not shown to fail.
+    let alone = (None, of_five(2), 2, [4, 0]);
+    assert_eq!(arms, [alone, (Keyed, of_five(1), 2, [0, 2])]);
+    // Keyed: 1 of 5 as counted and 3 of 5 with its background, so one in four is not shown to hold,
+    // and three in four is. Alone: 2 of 5 and 4 of 5, so that it misses all four is not shown to fail.
     assert_eq!(verdicts, [NotMeasured, NotMeasured, Met]);
 }
 

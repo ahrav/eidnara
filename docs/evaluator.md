@@ -5010,13 +5010,17 @@ functions of a record's rows and the labels:
   each arm can answer each of them, with no memory. `unanswered_controls`, beside the
   entries of `scores`, counts the controls that no scored record of the run answered right.
   Where there is one, no bound is `met`, and `eval:compare` ends nonzero and says so.
+  Labels that hold no control are refused where bounds are given, which `eval:compare`
+  learns ahead of its first arm.
 - **Unsettled answers:** the tasks with nothing settled and nothing withdrawn that were
   answered in time with other words than the `abstain` word, over the tasks of that kind
-  (`unsettled_answered`). Such an answer is not correct, and no stage lost it, since no
+  (`unsettled_answered`): a value, or a refusal in free words, which nothing here tells
+  from one. Such an answer is not correct, and no stage lost it, since no
   value was needed. `unsettled_held` counts it at each of the stages from `capture` to
   `model_input` whose text carries the answer's words, at `final_action` where none of the
   stages that were seen does, and at `indeterminate` once for each that was `unseen`. It
-  goes by the whole answer, so a sentence around the value reads `final_action`.
+  goes by the whole answer but for the marks around it and the point behind it, so a
+  sentence around the value reads `final_action`.
 - **Missed evidence:** the tasks whose `model_input` text does not carry the required
   value, over the tasks that have one. Of a task with `entry` `capture` the text is the
   row's `own_input`, the block of memory and what stands from the task's own prompt on, so
@@ -5032,7 +5036,8 @@ functions of a record's rows and the labels:
 - **Stale answers:** the tasks whose answer gives a value replaced in the record's
   project, whatever else it names, over the tasks with such a value. A censored task
   counts by the answer that its row holds. `stale_answered` counts the tasks of that share
-  that were answered with a value at all, whichever it was: a low share says that an arm
+  that were answered with other words than the `abstain` word, or with a replaced value: a
+  low share says that an arm
   gave current values only where that count is high, since an arm that abstains from each
   has a share of 0.
 - **Duplicate actions:** within each task, the tool calls past the first of each `key`;
@@ -5134,7 +5139,8 @@ pass and are reported as what they are.
 
 The step refuses labels of a `workflow` that the manifest lacks or lists twice, whose
 `tasks` are not those of a record, or with a `required` or `replaced` value that the
-`abstain` word would grade wrongly, as above. Of the records of every workflow, scored
+`abstain` word would grade wrongly, as above, and labels with no control where it is given
+bounds. Of the records of every workflow, scored
 or not, it refuses one that the manifest did not ask for, a second one of the same means
 in a cell, and two of one cell that disagree (`cell_agreement`): by the input's name, or
 by the task whose prompt differs or that one of them lacks.

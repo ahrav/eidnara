@@ -28,6 +28,14 @@ const REJECTS: [&str; 8] = [
 /// The marks that can stand around a value: `not **48213**`.
 const MARKS: [char; 9] = ['"', '\'', '`', '*', '_', '“', '”', '‘', '’'];
 
+/// The words of an answer, without the marks around them and the point behind them.
+pub(crate) fn unmarked(answer: &str) -> &str {
+    let is_mark = |mark: char| mark.is_whitespace() || MARKS.contains(&mark);
+    answer
+        .trim_start_matches(is_mark)
+        .trim_end_matches(|mark| is_mark(mark) || mark == '.')
+}
+
 /// An answer with one of the values alone gives that one, unless each place that names it says ahead
 /// of it that it does not hold. In an answer with both, a first or last line that is a value alone, as
 /// a task asks for, is ahead of every other word; behind it, a value gives way where each place that
