@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
@@ -27,6 +27,16 @@ fn retry_interrupted<T>(
         }
     }
 }
+
+/// How long the watcher waits for the acknowledgement of a dispatch it asked for before it asks
+/// again. A runtime can accept a call and not run it until a later call comes: Bun 1.3.14 leaves
+/// one in its queue when it arrives between the dispatcher's last look at the queue and its
+/// return to idle. `pending` waits on that call, so without this bound nothing makes a later one
+/// and no channel of the process is dispatched again.
+const OWED_DISPATCH_RECALL: rustix::event::Timespec = rustix::event::Timespec {
+    tv_sec: 0,
+    tv_nsec: 100_000_000,
+};
 
 /// Identifies the control eventfd; channel events start at 4, so none share it.
 const CONTROL_EVENT: u64 = 0;
@@ -146,6 +156,8 @@ pub(crate) struct Reactor {
     registrations: HashMap<u32, Registration>,
     ready: Arc<Mutex<ReadyState>>,
     pending: Arc<AtomicBool>,
+    /// Dispatches that JavaScript has ended, as `handled` counts them.
+    acknowledged: Arc<AtomicU64>,
     kick: Arc<AtomicBool>,
     closing: Arc<AtomicBool>,
     failed: Arc<AtomicBool>,
@@ -179,6 +191,7 @@ impl Reactor {
         .map_err(|_| Error::new(Status::GenericFailure, "readiness reactor failed"))?;
         let ready = Arc::new(Mutex::new(ReadyState::default()));
         let pending = Arc::new(AtomicBool::new(false));
+        let acknowledged = Arc::new(AtomicU64::new(0));
         let kick = Arc::new(AtomicBool::new(false));
         let closing = Arc::new(AtomicBool::new(false));
         let failed = Arc::new(AtomicBool::new(false));
@@ -187,6 +200,7 @@ impl Reactor {
             let control = Arc::clone(&control);
             let ready_state = Arc::clone(&ready);
             let pending = Arc::clone(&pending);
+            let acknowledged = Arc::clone(&acknowledged);
             let kick = Arc::clone(&kick);
             let closing = Arc::clone(&closing);
             let failed = Arc::clone(&failed);
@@ -195,10 +209,17 @@ impl Reactor {
                 .name("shm-readiness".to_owned())
                 .spawn(move || {
                     let mut events = Vec::with_capacity(64);
+                    // `acknowledged` as this thread last read it while a dispatch was owed.
+                    let mut seen = acknowledged.load(Ordering::Acquire);
                     loop {
                         events.clear();
+                        let owed = pending.load(Ordering::Acquire);
                         match retry_interrupted(&closing, || {
-                            epoll::wait(&epoll, spare_capacity(&mut events), None)
+                            epoll::wait(
+                                &epoll,
+                                spare_capacity(&mut events),
+                                owed.then_some(&OWED_DISPATCH_RECALL),
+                            )
                         }) {
                             Ok(Some(_)) => {}
                             Ok(None) => break,
@@ -220,6 +241,7 @@ impl Reactor {
                                 break;
                             }
                         }
+                        let quiet = events.is_empty();
                         let mut ready = false;
                         for event in events.drain(..) {
                             let data = event.data.u64();
@@ -261,13 +283,30 @@ impl Reactor {
                                 state.seal();
                             }
                             let status = callback.call((), ThreadsafeFunctionCallMode::NonBlocking);
-                            if status != Status::Ok {
-                                // A rejected call ends the reactor: nothing drains the doorbells
-                                // or reports the setup hangup.
+                            // A full queue holds a call that will run a dispatch. Any other
+                            // rejection ends the reactor: nothing drains the doorbells or
+                            // reports the setup hangup.
+                            if status != Status::Ok && status != Status::QueueFull {
                                 failed.store(true, Ordering::Release);
                                 pending.store(false, Ordering::Release);
                                 break;
                             }
+                            seen = acknowledged.load(Ordering::Acquire);
+                        } else if quiet && owed && pending.load(Ordering::Acquire) {
+                            // A whole bound passed with a dispatch owed. Where none ended in it,
+                            // the call may still lie in the runtime's queue: ask again. A
+                            // dispatch that finds nothing to do acknowledges and changes nothing.
+                            let now = acknowledged.load(Ordering::Acquire);
+                            if now == seen {
+                                let status =
+                                    callback.call((), ThreadsafeFunctionCallMode::NonBlocking);
+                                if status != Status::Ok && status != Status::QueueFull {
+                                    failed.store(true, Ordering::Release);
+                                    pending.store(false, Ordering::Release);
+                                    break;
+                                }
+                            }
+                            seen = now;
                         }
                     }
                 })
@@ -279,6 +318,7 @@ impl Reactor {
             registrations: HashMap::new(),
             ready,
             pending,
+            acknowledged,
             kick,
             closing,
             failed,
@@ -445,6 +485,7 @@ impl Reactor {
     /// recorded state is read, and the watcher records before it tries to set `pending`, so
     /// each recorded wake starts exactly one dispatch.
     pub(crate) fn handled(&self) -> bool {
+        self.acknowledged.fetch_add(1, Ordering::AcqRel);
         self.pending.store(false, Ordering::SeqCst);
         let Ok(mut state) = self.ready.lock() else {
             return false;

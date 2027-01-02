@@ -621,6 +621,56 @@ describe("raw N-API descriptor boundary", () => {
         expect(report.stillArmed).toBe(true);
     });
 
+    test("a wake whose callback run never acknowledged is asked for again", () => {
+        const addon = loadRawAddon();
+        if (!supportsMechanismTests(addon)) return;
+        const addonPath = resolve(
+            dirname(fileURLToPath(import.meta.url)),
+            "../shm_native.node",
+        );
+        // Rejects a reactor that makes one call for a wake and then waits for its acknowledgement
+        // without a bound. The first run of the callback returns without draining or acknowledging,
+        // which leaves the reactor as a runtime does that accepts the call and does not run it
+        // (Bun 1.3.14 keeps such a call in its queue until the next call comes). The frame is
+        // published once, so nothing but the reactor can ask again.
+        const script = join(scratch, "unacknowledged-run.mjs");
+        writeFileSync(
+            script,
+            `import { createRequire } from "node:module";\n` +
+                `const addon = createRequire(import.meta.url)(${JSON.stringify(addonPath)});\n` +
+                `const pair = addon.createTestPair();\n` +
+                `const received = []; let runs = 0; let closed = false;\n` +
+                `const onReady = () => {\n` +
+                `  if (closed) { addon.readinessHandled(); return; }\n` +
+                `  runs += 1;\n` +
+                `  if (runs === 1) return;\n` +
+                `  try { while (addon.poll(pair.second, (token, _h, segments) => { received.push(segments[0][0]); addon.release(pair.second, token); })) {} }\n` +
+                `  finally { if (addon.readinessHandled()) queueMicrotask(onReady); }\n` +
+                `};\n` +
+                `addon.watch(pair.second, onReady);\n` +
+                `const header = new Uint8Array(20);\n` +
+                `const view = new DataView(header.buffer);\n` +
+                `view.setUint32(0, 1, true); view.setUint8(4, 3);\n` +
+                `view.setUint16(6, 1, true); view.setUint32(8, 1, true);\n` +
+                `view.setBigUint64(12, 7n, true);\n` +
+                `addon.produce(pair.first, header, 1, (s) => { s[0][0] = 7; return 1; }, () => {});\n` +
+                `const deadline = Date.now() + 3000;\n` +
+                `while (received.length < 1 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 5));\n` +
+                `console.log(JSON.stringify({ received, runs }));\n` +
+                `closed = true; addon.close(pair.first); addon.close(pair.second);\n`,
+        );
+        const child = spawnSync(process.execPath, [script], {
+            encoding: "utf8",
+            timeout: 10_000,
+        });
+        expect(child.signal).toBeNull();
+        expect(child.stderr).toBe("");
+        expect(child.status).toBe(0);
+        const report = JSON.parse(child.stdout.trim()) as { received: number[]; runs: number };
+        expect(report.received).toEqual([7]);
+        expect(report.runs).toBeGreaterThanOrEqual(2);
+    });
+
     test("readiness acknowledgement preserves a frame published during callback", () => {
         const addon = loadRawAddon();
         if (!supportsMechanismTests(addon)) return;
