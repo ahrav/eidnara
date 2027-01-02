@@ -3341,7 +3341,8 @@ describe("transient-tools fixture", () => {
             expect(withholdsResults, row.name).toBe(isWithheld);
             // No reference in the list is replaced, so none takes another setting with it or has a file read.
             expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
-            expect(warnings.join(), row.name).not.toContain("tool.txt");
+            const bare = warnings.join().replaceAll(tmpdir(), "");
+            expect(bare, row.name).not.toContain("tool.txt");
             const named = warnings.filter((warning) => /retention|transient/.test(warning));
             const others = warnings.flatMap(
                 (warning) =>
