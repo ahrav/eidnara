@@ -481,17 +481,6 @@ describe("the three runs in a scripted world", () => {
             "the records that stand: read undefined",
         ],
         [
-            "a Find holds no reports ahead of the first step",
-            {
-                tools: (answer, { name, by }) =>
-                    name === "memory_find" && by === "script"
-                        ? { ...answer, sources: undefined }
-                        : answer,
-            },
-            all("FAILED at the setup"),
-            "a Find reports no memory",
-        ],
-        [
             "the tool server's answer is no JSON",
             { torn: true },
             all("FAILED at the setup"),
@@ -731,6 +720,24 @@ describe("the three runs in a scripted world", () => {
         expect(first).toEndWith(`(${FIRST})`);
     });
 
+    it.each([
+        { sources: undefined },
+        { sources: null },
+        { sources: [] },
+    ])("end at the first Find whose reports are %p, which no later one covers", async (reports) => {
+        let finds = 0;
+        const { lines } = await run({
+            tools: (answer, { name }) => {
+                finds += name === "memory_find" ? 1 : 0;
+                return name === "memory_find" && finds === 1 ? { ...answer, ...reports } : answer;
+            },
+        });
+        expect(verdictsOf(lines)).toEqual(["FAILED at the setup", "passed", "passed"]);
+        expect(lines.find((line) => line.startsWith("FAILED"))).toContain(
+            "a Find reports no memory",
+        );
+    });
+
     it("write no correction by the harness where its own Find holds no reports", async () => {
         const { lines, starts } = await run({
             tools: (answer, { name, by }) =>
@@ -739,9 +746,9 @@ describe("the three runs in a scripted world", () => {
                     : answer,
         });
         expect(verdictsOf(lines)).toEqual(pluginFirst("FAILED at step 3"));
-        // The one write is the record of the reversed run, which asks no Find ahead of it.
-        expect(starts.filter((line) => line === "the harness calls memory_write")).toHaveLength(1);
-        expect(starts).not.toContain("the harness calls memory_read");
+        // The one write is the record of the reversed run, which asks no Find ahead of it. A keyed call names its pair.
+        const made = starts.filter((line) => /^the harness calls memory_(read|write)/.test(line));
+        expect(made).toEqual(["the harness calls memory_write"]);
     });
 
     it.each<[string, Fault, string[]]>([
