@@ -3492,5 +3492,4 @@ serve versions 1 and 2 already.
   `config` hook is handed, which has every layer, and folds. The warning to OpenCode Desktop keeps its write (D23).
 - Reason: a default is nobody's word, and "Context management starts once a summarizer model is configured" has no
   condition. Against a written `true` that sentence is not kept: the user's own setting goes ahead of it.
-- Evidence: `packages/e2e-tests/tests/opencode-both-compactions.test.ts`, and runs of opencode-dcp 3.2.2 and
-  oh-my-opencode 3.17.15 and 5.1.212 in OpenCode 1.19.6 with the block, capture and search at work beside each.
+- Evidence: `packages/e2e-tests/tests/opencode-both-compactions.test.ts`, and runs of the two published plugins.

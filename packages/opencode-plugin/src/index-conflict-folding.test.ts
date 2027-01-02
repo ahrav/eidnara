@@ -65,7 +65,7 @@ async function start(server: plugin.PluginServer, user: object, file: object, ow
     const tools = Object.keys(hooks.tool as object).sort();
     const told = showToast.mock.calls.map(([{ body }]) => body.message);
     const states = [harnessCompacts?.(), compactionOff, reduceOff];
-    return { left: config.compaction, states, tools, told, autoBehind };
+    return { left: config.compaction, states, tools, told, autoBehind, compacts: harnessCompacts };
 }
 
 const AUTO = /^OpenCode auto-compaction is enabled \(compaction\.auto=true\)\. So Eidnara makes no/;
@@ -99,10 +99,14 @@ test.each<[string, object, Compaction | undefined, RegExp | undefined, (string |
 // Rejects a session that nobody compacts, and one that both do while OpenCode has not said its addresses yet.
 test("OpenCode's compaction is back where the daemon can make no summary, and off again where it can", async () => {
     const differs = { credentialDifferences: { anthropic: "differs" } } as const;
-    const server = await plugin.freshPluginServer();
-    const { autoBehind } = await start(server, CHAIN, {});
+    const { autoBehind, left, compacts } = await start(await plugin.freshPluginServer(), CHAIN, {});
     expect([autoBehind(differs), autoBehind(differs, {})]).toEqual([false, undefined]);
     expect(autoBehind({ credentialDifferences: {} }, {})).toBe(false);
+    // A plugin behind Eidnara sets it, and is then the one who wrote it.
+    for (const auto of [true, false]) {
+        Object.assign(left ?? {}, { auto });
+        expect([left?.auto, compacts?.()]).toEqual([auto, auto]);
+    }
 });
 
 // Rejects a plugin that takes OpenCode's compaction away where it folds nothing itself.

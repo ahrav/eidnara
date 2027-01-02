@@ -50,10 +50,7 @@ export interface DaemonFoldAuthority {
 
 export interface PluginFoldAuthority {
     startup: FoldAuthority;
-    /**
-     * Looks who compacts beside Eidnara. Where OpenCode or another plugin does, the loaded configuration has Eidnara's
-     * compaction off from then on, and nothing else of it changes.
-     */
+    /** Looks who compacts beside Eidnara. Where anybody does, the loaded configuration has its compaction off from then on. */
     judge: (resolvedCompaction?: ResolvedCompaction) => ConflictResult;
     /** What the person is told where that look left the sessions without Eidnara's summaries. */
     conflict?: string;

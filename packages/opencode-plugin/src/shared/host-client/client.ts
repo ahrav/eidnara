@@ -1671,7 +1671,6 @@ function routeOpenBody(
             : { credential_fingerprints: identity.credential_fingerprints }),
         ...(addresses.length === 0 ? {} : { provider_addresses: Object.fromEntries(addresses) }),
     };
-    const { consumer_capabilities } = identity;
     return JSON.stringify(
         consumerIdentity
             ? {
@@ -1682,13 +1681,13 @@ function routeOpenBody(
                       module_id: consumerIdentity.module_id,
                       launch_nonce: consumerIdentity.launch_nonce,
                   },
-                  consumer_capabilities,
+                  consumer_capabilities: identity.consumer_capabilities,
               }
             : {
                   op: "route.open",
                   target: canonicalTarget,
                   identity: canonicalIdentity,
-                  consumer_capabilities,
+                  consumer_capabilities: identity.consumer_capabilities,
               },
     );
 }

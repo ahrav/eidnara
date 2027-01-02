@@ -714,16 +714,21 @@ const server: Plugin = async (ctx) => {
                 }
                 addresses.configuredBy(config);
                 // It holds every layer that OpenCode reads, and no value where nobody wrote one.
-                const own = (config as { compaction?: ResolvedCompaction }).compaction;
-                foldAuthority.judge(own ?? {});
+                const own = { ...(config as { compaction?: ResolvedCompaction }).compaction };
+                foldAuthority.judge(own);
                 const { kind, reason } = foldAuthority.startup;
-                if (eidnara && kind === "eidnara" && own?.auto === undefined) {
+                if (eidnara && kind === "eidnara" && own.auto === undefined) {
                     // OpenCode asks at each answer, so it compacts again wherever Eidnara turns out to make no summary.
                     const compaction = {
                         ...own,
                         get auto() {
                             const isLeft = isWithoutDaemon ? isUnfolded(pluginConfig) : isUnserved;
-                            return isLeft ? undefined : false;
+                            return own.auto ?? (isLeft ? undefined : false);
+                        },
+                        // A plugin behind this one can set it, and is then the one who wrote it.
+                        set auto(said) {
+                            own.auto = said;
+                            foldAuthority.judge(own);
                         },
                     };
                     Object.assign(config, { compaction });

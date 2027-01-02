@@ -116,21 +116,22 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
         ["stands in no file", undefined, "Always begin the titles of issues with mz77."],
     ])(
         "one of the two compacts, and a rule typed there stands in the next session, where OpenCode's %s",
-        async (_, compaction, typed) => {
+        async (place, compaction, typed) => {
             const talk = await start(compaction);
-            const isHers = compaction !== undefined;
             await state(talk, [rule(typed)]);
             const { tools, rules } = given(typed);
-            expect(tools).toEqual(isHers ? TOOLS : [...TOOLS, "eidnara_reduce"].sort());
+            expect(tools).toEqual(compaction ? TOOLS : [...TOOLS, "eidnara_reduce"].sort());
             expect(rules).toContain(shownAs(FIRST));
             const status = await talk.command("eidnara-status", "");
-            expect(status.includes(NO_SUMMARY)).toBe(isHers);
-            expect(status.includes("nobody set OpenCode's compaction.auto")).toBe(!isHers);
+            expect(status.includes(NO_SUMMARY)).toBe(compaction !== undefined);
+            expect(status.includes("nobody set OpenCode's compaction.auto")).toBe(
+                compaction === undefined,
+            );
             const made = await fill(talk);
-            expect([made.own, made.eidnaras > 0]).toEqual(isHers ? [1, false] : [0, true]);
+            expect([made.own, made.eidnaras > 0]).toEqual(compaction ? [1, false] : [0, true]);
             await talk.open();
-            await talk.prompt(`Next, ${isHers}?`);
-            expect(given(`Next, ${isHers}?`).rules).toContain(shownAs(rule(typed)));
+            await talk.prompt(`Next, where it ${place}?`);
+            expect(given(`Next, where it ${place}?`).rules).toContain(shownAs(rule(typed)));
         },
         300_000,
     );
@@ -169,8 +170,7 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
 
     it("OpenCode compacts a session that Eidnara's daemon can make no summary of, where nobody wrote a word on it", async () => {
         await home({ EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER: "1" });
-        const talk = await start(undefined);
-        expect(await fill(talk)).toEqual({ own: 1, eidnaras: 0 });
+        expect(await fill(await start(undefined))).toEqual({ own: 1, eidnaras: 0 });
         expect(given("behind it, turn 3.").tools).toEqual(expect.arrayContaining(TOOLS));
     }, 300_000);
 });
