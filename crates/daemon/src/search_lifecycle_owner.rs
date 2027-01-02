@@ -35,7 +35,7 @@ use crate::projection_gates::{
 };
 use crate::projection_lifecycle::{
     Cause, ConsumerBinding, ControlState, DisabledIntent, IntentRefusal, LifecycleIntent,
-    LifecycleRequest, MAX_RECORD_BYTES, ProjectionLifecycle, Recorded, Transition,
+    LifecycleRequest, MAX_RECORD_BYTES, ProjectionLifecycle, Recorded, Transition, UNREGISTERED,
 };
 #[cfg(feature = "test-support")]
 use crate::search_catchup::EpisodeEvent;
@@ -43,6 +43,7 @@ use crate::search_catchup::{
     Blocked, CatchUpConsumer, EpisodeBounds, EpisodeEnd, EpisodeReport, SearchCatchUp,
 };
 use crate::search_replacement::selection::disable::{DisableEvent, MaintenanceHandle, cleanup_end};
+use crate::search_replacement::selection::lost::is_lost;
 use crate::search_replacement::selection::recovery::{RecoveryFailure, RecoveryProgress};
 use crate::search_replacement::selection::retirement::DISPOSITION_ROW_BYTES;
 use crate::search_replacement::selection::{
@@ -166,6 +167,8 @@ pub enum SliceOutcome {
     Blocked(String),
     /// The active record's renewal is due: it is renewable, and its deadline has passed or the wall clock stepped back past its recording. The records stay installed with no coverage, and the loop renews the record through [`SearchLifecycleOwner::renew_expired_rebuild`].
     Expired,
+    /// The record, what it names or what is selected is of a time that the store does not know, as behind a store that was put back from an earlier copy. The loop records a first build in the record's place.
+    Lost,
     /// The selected Current family needs a replacement for `Cause`: its catch-up hold cannot extend or is of an earlier lease, its database is damaged, or the running identity differs from the one it was built under. The loop records the rebuild after the slice releases the manager.
     Rebuild(Cause),
 }
@@ -721,10 +724,52 @@ impl SearchLifecycleOwner {
             &inputs,
             identity,
             RebuildTarget {
-                selected_generation: "unregistered".to_owned(),
+                selected_generation: UNREGISTERED.to_owned(),
                 consumer_id: REGISTERED_CONSUMER.to_owned(),
                 attempt_id,
                 cause: Cause::Registration,
+            },
+            now,
+        )?;
+        self.request(&request, now, budget)
+    }
+
+    /// Records a first build in the place of a record whose time the store does not know, as behind a store that was put back
+    /// from an earlier copy. Its consumer comes behind each one that the record or the store names, so that no receipt of the
+    /// store's own time answers for it. `None` where the record is of the store's own time by now.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`BuildError`] [`Self::request`] returns.
+    fn begin_anew(&self, now: i64, budget: &EvalBudget) -> Result<Option<Recorded>, BuildError> {
+        let (ControlState::Intent(lost) | ControlState::Current(lost)) = self.lifecycle_record()
+        else {
+            return Ok(None);
+        };
+        if !is_lost(&self.home, &self.kernel, budget, &lost)? {
+            return Ok(None);
+        }
+        let inputs = AdmissionInputs::read(&self.home)
+            .map_err(|_| IntentRefusal::Denied(Denial::NoManifest))?;
+        let identity = self
+            .identity(inputs.manifest(), budget)
+            .map_err(|_| IntentRefusal::Denied(Denial::EvidenceIdentity))?;
+        let registered =
+            (self.kernel).outbox_consumers_within_budget(budget, REGISTERED_CONSUMER)?;
+        let named = registered.iter().chain([&lost.consumer.consumer_id]);
+        let last = named.filter_map(|it| consumer_ordinal(it)).max();
+        let consumer_id = format!(
+            "{REGISTERED_CONSUMER}-{}",
+            last.unwrap_or(0).saturating_add(1)
+        );
+        let request = bounded_rebuild(
+            &inputs,
+            identity,
+            RebuildTarget {
+                selected_generation: UNREGISTERED.to_owned(),
+                attempt_id: format!("rebuild-{consumer_id}"),
+                consumer_id,
+                cause: Cause::KernelRestored,
             },
             now,
         )?;
@@ -989,7 +1034,9 @@ impl SearchLifecycleOwner {
         let mut progress = self.lock_progress();
         match recording {
             Recording::Renewal => progress.rebuilds_renewed += 1,
-            Recording::Registration | Recording::Rebuild(_) => progress.rebuilds_recorded += 1,
+            Recording::Registration | Recording::Anew | Recording::Rebuild(_) => {
+                progress.rebuilds_recorded += 1;
+            }
         }
         progress.building = Some((attempt_id.to_owned(), Instant::now()));
         // The slice's reason asked for this recording, so it no longer describes the record.
@@ -1071,7 +1118,7 @@ impl SearchLifecycleOwner {
                 .read_search_current()?
             {
                 host_runtime::generation::CurrentProfile::Current(digest) => digest,
-                _ => "unregistered".to_owned(),
+                _ => UNREGISTERED.to_owned(),
             };
         let inputs = AdmissionInputs::read(&self.home)
             .map_err(|_| IntentRefusal::Denied(Denial::NoManifest))?;
@@ -1307,6 +1354,17 @@ impl SearchLifecycleOwner {
             ControlState::Intent(intent) => (intent, false),
             ControlState::Current(intent) => (intent, true),
         };
+        // Asked ahead of the record's deadline, which a record of a lost time can have passed, and until a family is open: a restore through the store's own handle is told by the open family's incarnation.
+        if selection.selected_projection().is_none() && selection.maintenance().is_none() {
+            match is_lost(&self.home, &self.kernel, &budget, &intent) {
+                Ok(false) => {}
+                Ok(true) => {
+                    self.install_without_coverage(&inputs, &identity);
+                    return SliceOutcome::Lost;
+                }
+                Err(error) => return SliceOutcome::Blocked(error.to_string()),
+            }
+        }
         // Work on an active record ends within the record's own deadline and starts only outside the margin before it; a completed record is revalidated under the slice's bound alone. A record whose deadline has passed, or whose renewal is due, is observed under nothing, but the records stay installed with no coverage so a cleanup keeps its evidence while every hook is denied; the loop renews a record whose renewal is due, and any other expired record waits for the operator.
         let now = crate::now_ms();
         let renewal_due = !completed && intent.renewal_due(now);
@@ -2190,6 +2248,16 @@ fn next_consumer_id(existing: &str) -> String {
     format!("{REGISTERED_CONSUMER}-{next}")
 }
 
+/// The number of a consumer that this module names: 0 of the registered one, and its suffix of each later one.
+pub(crate) fn consumer_ordinal(consumer_id: &str) -> Option<u64> {
+    let suffix = consumer_id.strip_prefix(REGISTERED_CONSUMER)?;
+    let ordinal = suffix
+        .strip_prefix('-')
+        .map_or(Some(0), |it| it.parse().ok())?;
+    let is_named = suffix.is_empty() || suffix == format!("-{ordinal}");
+    is_named.then_some(ordinal)
+}
+
 /// An abandoned consumer, and whether the disable is settled behind its release.
 #[derive(Debug)]
 pub struct Abandoned {
@@ -2734,6 +2802,7 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
         // An unregistered home with installed records records its first build, a Current family that needs a replacement records its rebuild, and an expired rebuild is renewed once its backoff has passed; the next slice starts any of them.
         let recording = match outcome {
             SliceOutcome::Unregistered => Some(Recording::Registration),
+            SliceOutcome::Lost => Some(Recording::Anew),
             SliceOutcome::Rebuild(cause) => Some(Recording::Rebuild(cause)),
             SliceOutcome::Expired if renewals.due(Instant::now()) => Some(Recording::Renewal),
             _ => None,
@@ -2809,6 +2878,8 @@ pub(crate) fn claim_blocked_texts(
 enum Recording {
     /// The first build of an unregistered home.
     Registration,
+    /// The first build in the place of a record of a lost time.
+    Anew,
     /// The replacement of the Current family for this cause.
     Rebuild(Cause),
     /// The renewal of an expired rebuild.
@@ -2831,6 +2902,9 @@ async fn record_if_admitted(
             Recording::Registration => register_owner
                 .register_projection(now, &register_budget)
                 .map(|recorded| recorded.map(|recorded| recorded.intent)),
+            Recording::Anew => register_owner
+                .begin_anew(now, &register_budget)
+                .map(|recorded| recorded.map(|recorded| recorded.intent)),
             Recording::Rebuild(cause) => register_owner
                 .request_rebuild(cause, now, &register_budget)
                 .map(|recorded| recorded.map(|recorded| recorded.intent)),
@@ -2850,6 +2924,7 @@ async fn record_if_admitted(
         Ok(Err(error)) => {
             let refused = SliceOutcome::Blocked(match recording {
                 Recording::Registration => format!("registration refused: {error}"),
+                Recording::Anew => format!("build behind a lost history refused: {error}"),
                 Recording::Rebuild(cause) => format!("{cause:?} rebuild refused: {error}"),
                 Recording::Renewal => format!("expired rebuild renewal refused: {error}"),
             });
@@ -2916,6 +2991,10 @@ fn stalled(outcome: &SliceOutcome) -> Option<(ReportKind, String)> {
         SliceOutcome::Rebuild(cause) => {
             (ReportKind::Rebuild, format!("rebuild required: {cause:?}"))
         }
+        SliceOutcome::Lost => (
+            ReportKind::Rebuild,
+            "rebuild required: the index is of a history that the store does not know".to_owned(),
+        ),
         SliceOutcome::Expired => (ReportKind::Expired, EXPIRED_REPORT.to_owned()),
         SliceOutcome::Unregistered
         | SliceOutcome::Advanced(_)
@@ -3228,6 +3307,23 @@ mod tests {
             "search-projection-42"
         );
         assert_eq!(next_consumer_id("search-lifecycle"), "search-projection-1");
+    }
+
+    /// Another consumer whose name only begins as those of an index do is none of them, so none of its commits are taken.
+    #[test]
+    fn a_consumer_of_an_index_is_told_by_its_whole_name() {
+        for (id, ordinal) in [
+            (REGISTERED_CONSUMER, Some(0)),
+            ("search-projection-41", Some(41)),
+            ("search-projection-audit", None),
+            ("search-projection-+1", None),
+            ("search-projection-01", None),
+            ("search-projection-", None),
+            ("search-projections", None),
+            ("claim-sources", None),
+        ] {
+            assert_eq!(consumer_ordinal(id), ordinal, "{id}");
+        }
     }
 
     #[test]

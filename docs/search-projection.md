@@ -133,7 +133,7 @@ selected family needs a replacement:
 | `CatchUpHoldLost` | The catch-up episode cannot extend the family's source hold: the hold is bound to an earlier kernel lease (`SourceHoldError::BindingMismatch`), or it is missing, released, expired, purge-degraded, or missing bytes (`SourceHoldError::Invalid`). Hold errors a retry may clear end the episode without a rebuild. A slice also asks whether the family's hold was captured under the running lease, since for a family at the kernel tip and acknowledged no episode runs, and one that is refused earlier never asks for the hold; so a daemon restart reports this cause in the first slice over the family, also where no commit has landed since. |
 | `Corruption` | The selected family is quarantined, its coverage observation fails with an integrity failure of its own store, connection, or rows, or its reopen fails with an integrity failure of its own store, connection, or rows, or with a stored prefix that contradicts the kernel's census of it (`BuildError::FamilyPrefix`: its checkpoint, its consumer's acknowledgement, or its per-class live inventory). Kernel errors and operator-repair refusals report the slice blocked. A coverage observation that finds a class over the family's coverage bounds (`CoverageUnavailable::OverBound` or `TombstonedOverBound`) also reports the slice blocked and leaves the family unquarantined, so a manifest that raises those bounds serves the same family again. |
 | `SchemaMismatch`, `AnalysisMismatch`, `TokenizerMismatch`, `EmbeddingModelMismatch`, `ProjectionPolicyMismatch`, `IdentityContractMismatch`, `LimitProtocolMismatch` | The selected seed was built under an identity that differs from the running identity in that dimension, checked in this order. The embeddings lane supplies the tokenizer, model, dimension, and table epoch; the schema, analysis, policy, and contract versions are constants of the build; the installed manifest supplies the limit protocol version. |
-| `KernelRestored` | The selected seed's identity equals the running identity and the kernel's commit-read incarnation differs from the one the family was opened under, as after a kernel restore within the same database lineage. The kernel is judged before the family's coverage, so a selected checkpoint past the restored tip still earns this cause, and admission treats the family as unregistered while it is selected. Its retirement needs no checkpoint for the old consumer: a backup predating that consumer's registration restores a kernel that holds none. A family built over another kernel incarnation earns no rebuild. A store that was restored, or put back from a copy, while no daemon ran is not told this way: the next start reports `Corruption` where the family's stored prefix contradicts that store, as it does where the store lacks the family's consumer. That rebuild's retirement needs no checkpoint either: the family's certificate names its source hold by a random id, and a store that holds no row of it did not build the family. An active record whose family is already selected ends as Current there, so that the next slice reports the cause. Either retirement also ends each other registered consumer of a projection, as the one that the store registered at the time of the copy. |
+| `KernelRestored` | The selected seed's identity equals the running identity and the kernel's commit-read incarnation differs from the one the family was opened under, as after a kernel restore within the same database lineage. The kernel is judged before the family's coverage, so a selected checkpoint past the restored tip still earns this cause, and admission treats the family as unregistered while it is selected. Its retirement needs no checkpoint for the old consumer: a backup predating that consumer's registration restores a kernel that holds none. A family built over another kernel incarnation earns no rebuild. A store that was restored, or put back from a copy, while no daemon ran is told otherwise, as the next section says. |
 
 A family built over another kernel incarnation earns no rebuild; the slice
 reports it blocked. A slice that finds the selected family quarantined
@@ -197,6 +197,24 @@ validation unless the family database's commit counters show the retirement
 receipt transaction as its only change since, the selected consumer's
 acknowledgement lies inside the validated prefix, and no pending job's episode
 deadline has passed.
+
+### An index of a time that the store does not know
+
+A store that was put back from an earlier copy knows nothing of the time behind the copy, and the index, its record and its
+consumer stand beside the store and can be of that time. Until a family is open, each slice asks for it, ahead of the
+record's deadline. A family's certificate and a capture name their source hold by a random id, and the store never deletes
+the row of a hold, so one that lacks the row did not make it. Nor does a store fix a target past its own tip. The slice asks
+this of the record, of what it names and of what is selected.
+
+Where one of them is of such a time, the slice reports that a rebuild is required, and the loop records a first build in the
+record's place. Its selected generation is `unregistered`, its cause `KernelRestored`, and its consumer comes behind each one
+that the record or the store names, so no receipt of the store's own time answers for it. That build begins by throwing away
+what stands. It retires each other consumer of an index, told by its whole name; it takes the search selector away; and it
+removes the families, the replacement in work and the seeds. Each step can be taken again, so a build that is cut there
+begins with them anew.
+
+Where no build can be recorded, as where the model is not ready, what stands stays, and an erase or a delete stays `pending`
+beside it. A disabled record is left as it is, for the operator.
 
 ## Expiry and renewal
 

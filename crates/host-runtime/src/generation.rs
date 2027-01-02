@@ -1621,6 +1621,20 @@ impl GenerationStore {
         self.select_owner(SEARCH_PROFILE_NAME, digest, None, transaction, observer)
     }
 
+    /// Takes the search selector away, so that no generation is selected. A shared `transaction` is refused, as for [`Self::select_search`].
+    pub fn deselect_search(
+        &self,
+        transaction: &LifecycleTransactionLock,
+    ) -> Result<(), GenerationError> {
+        require_exclusive(transaction)?;
+        self.verify_named_identity()?;
+        match unlinkat(&self.root_fd, SEARCH_PROFILE_NAME, AtFlags::empty()) {
+            Ok(()) | Err(rustix::io::Errno::NOENT) => {}
+            Err(error) => return Err(classify_errno(error, "selector removal failed")),
+        }
+        fsync_preserving_storage(&self.root_fd, "lifecycle root fsync failed")
+    }
+
     /// Points the vector selector at a composition. A generation whose manifest target is not [`VECTOR_SELECTION_TARGET`] belongs to another owner and is refused, and a composition whose members are not all present and valid is refused, so the selector never exposes a partial set.
     /// The store checks inventory, sizes, modes, and hashes; the daemon's semantic verification of the composition and its members precedes this call and is not repeated here.
     /// A shared `transaction` is refused before any read, as for [`Self::select_search`].

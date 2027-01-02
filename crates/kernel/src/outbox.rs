@@ -615,18 +615,20 @@ impl KernelStore {
         Ok(checkpoint)
     }
 
-    /// The ids of the registered consumers, in their order.
+    /// The ids of the registered consumers that begin with `prefix`, in their order.
     pub fn outbox_consumers_within_budget(
         &self,
         budget: &crate::applicability::EvalBudget,
+        prefix: &str,
     ) -> Result<Vec<String>, KernelError> {
         let limit = budget.acquire_limit();
         limit.run(|| {
             let reader = self.reader_with_limit(&limit)?;
-            let sql = "SELECT consumer_id FROM outbox_consumers ORDER BY consumer_id";
+            let sql = "SELECT consumer_id FROM outbox_consumers
+                       WHERE substr(consumer_id,1,length(?1))=?1 ORDER BY consumer_id";
             let mut statement = reader.prepare_cached(sql).map_err(map_sqlite)?;
             let ids = statement
-                .query_map([], |row| row.get(0))
+                .query_map([prefix], |row| row.get(0))
                 .map_err(map_sqlite)?;
             let ids = ids.collect::<Result<_, _>>().map_err(map_sqlite)?;
             limit.check()?;

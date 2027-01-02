@@ -1,7 +1,7 @@
 use super::super::{BuildEvent, BuildFailure, ReplacementBuilder, ReplacementSpec, wall_ms};
 use super::*;
 use crate::projection_lifecycle::{
-    ControlState, IntentRefusal, LifecycleRequest, RecoveryTarget, Transition,
+    ControlState, IntentRefusal, LifecycleRequest, RecoveryTarget, Transition, begins_anew,
 };
 use kernel::SourceHoldBinding;
 
@@ -296,28 +296,6 @@ impl SearchSelection {
             return Ok(RecoveryProgress::Current);
         }
         self.check_recovery_admission(gate, spec, budget, &intent)?;
-        // A kernel that was put back from an earlier copy did not make the hold of a family that was selected behind it, so
-        // it does not hold the family's consumer, and nothing can be acknowledged there. The record ends as it stands: the next
-        // slice finds a Current family that contradicts the kernel and has it rebuilt.
-        if is_selected
-            && let Some(certificate) = self.selected_certificate()
-            && !kernel
-                .made_source_hold_within_budget(budget, &certificate.seed.hold_id)
-                .map_err(BuildError::from)?
-        {
-            let transaction = LifecycleTransactionLock::acquire_exclusive(Some(&self.data_home))
-                .map_err(BuildError::from)?;
-            if let Some(old) = &certificate.retiring {
-                self.remove_retiring_family(old, &transaction)?;
-            }
-            let cleaned = lifecycle
-                .finish_construction(gate, &intent)
-                .map_err(BuildError::from)?;
-            lifecycle
-                .complete(gate, &cleaned)
-                .map_err(BuildError::from)?;
-            return Ok(RecoveryProgress::Selected);
-        }
         if let Some(stage) = intent
             .replacement_capture
             .as_deref()
@@ -382,6 +360,14 @@ impl SearchSelection {
                 lifecycle
                     .unpin_construction(gate, &intent)
                     .map_err(BuildError::from)?;
+            }
+            if begins_anew(intent.cause, &intent.selected_generation)
+                && intent.replacement_capture.is_none()
+            {
+                let transaction =
+                    LifecycleTransactionLock::acquire_exclusive(Some(&self.data_home))
+                        .map_err(BuildError::from)?;
+                self.throw_away(kernel, budget, &intent, &transaction)?;
             }
             let candidate = ReplacementBuilder::open(&self.data_home, kernel, gate, spec.clone())?
                 .build(budget, &mut |event| observer(RecoveryEvent::Build(event)))

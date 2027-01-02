@@ -178,6 +178,15 @@ pub struct LifecycleIntent {
     pub prior_disabled: Option<Box<DisabledIntent>>,
 }
 
+/// What a record names for its selected generation where none is selected.
+pub(crate) const UNREGISTERED: &str = "unregistered";
+
+/// Whether an operation is the first build behind a store that was put back from an earlier copy: whatever stands is of the
+/// time behind the copy, and is thrown away ahead of it.
+pub(crate) fn begins_anew(cause: Cause, selected_generation: &str) -> bool {
+    cause == Cause::KernelRestored && selected_generation == UNREGISTERED
+}
+
 impl LifecycleIntent {
     pub fn validate(&self) -> Result<(), String> {
         if self.schema != ACTIVE_SCHEMA {
@@ -777,6 +786,10 @@ impl ProjectionLifecycle {
         let _lock = self.lock().map_err(io_refusal)?;
         match self.read() {
             ControlState::Absent => {}
+            // The caller found that the store does not know the record's time.
+            ControlState::Intent(existing) | ControlState::Current(existing)
+                if begins_anew(request.cause, &request.selected_generation)
+                    && existing.consumer.consumer_id != request.consumer.consumer_id => {}
             ControlState::Current(existing)
                 if existing.attempt_id != request.attempt_id
                     && existing.staged_seed_digest.as_deref()

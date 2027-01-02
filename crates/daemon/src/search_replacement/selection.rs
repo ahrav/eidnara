@@ -42,6 +42,7 @@ const FAMILIES: &str = "search-families";
 const CERTIFICATE: &str = "bootstrap.json";
 
 pub mod disable;
+pub(crate) mod lost;
 pub mod recovery;
 pub(crate) mod residue;
 pub mod retirement;
@@ -371,10 +372,6 @@ impl SearchSelection {
 
     /// The identity the selected seed was built under, read from the selected family's durable bootstrap certificate. `None` when nothing is selected or the selector or certificate cannot be read.
     pub fn selected_seed_identity(&self) -> Option<ProjectionIdentity> {
-        Some(self.selected_certificate()?.seed.identity())
-    }
-
-    fn selected_certificate(&self) -> Option<Bootstrap> {
         let CurrentProfile::Current(digest) = GenerationStore::open(Some(&self.data_home))
             .ok()?
             .read_search_current()
@@ -383,7 +380,8 @@ impl SearchSelection {
             return None;
         };
         let bytes = certificate_bytes(&self.family_home(&digest).ok()?).ok()?;
-        serde_json::from_slice(&bytes).ok()
+        let certificate: Bootstrap = serde_json::from_slice(&bytes).ok()?;
+        Some(certificate.seed.identity())
     }
 
     pub fn selected_quarantined(&self) -> bool {
