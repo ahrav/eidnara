@@ -71,6 +71,7 @@ import { foldSession, readForMemory, type Talk } from "./standing-rules";
 /** The two tools, by the names that their results have in both harnesses. */
 const LISTED_TOOL = "harbor_ledger";
 const UNLISTED_TOOL = "harbor_log";
+const LOG_CALL_ID = "tooluse_harbor_log";
 const CALL_ID = "tooluse_harbor_ledger";
 
 const ANSWERED = "a made up vermilion lantern by the quay";
@@ -703,6 +704,14 @@ async function walk(
         output: session.output,
     });
     const answerBlock = block({ type: "text", text: FIRST_ANSWER });
+    // The later answer, and the later result, which is one text in either harness.
+    const laterBlock = block({ type: "text", text: LATER_ANSWER });
+    const logBlock = block({
+        type: "tool_result",
+        id: LOG_CALL_ID,
+        tool_name: UNLISTED_TOOL,
+        output: { kind: { type: "text", text: LOG } },
+    });
     const answered = [
         LEDGER,
         BESIDE,
@@ -738,9 +747,9 @@ async function walk(
             [
                 [ANSWERED, ...answered, ...again()],
                 [ADDED],
-                [REPEATED, LATER_ANSWER],
+                [REPEATED, LATER_ANSWER, laterBlock],
                 [SUMMARIZED, OWN_SUMMARY],
-                [LOGGED, LOG],
+                [LOGGED, LOG, logBlock],
             ],
             {
                 leftOut,
@@ -827,8 +836,14 @@ async function walk(
     await settle();
     const behindOneTurn = await look("behind one turn");
 
-    const log = { id: "tooluse_harbor_log", tool: UNLISTED_TOOL, input: {} };
-    await turn("Read the harbor log, and say what was in row four.", LATER_ANSWER, log);
+    const log = { id: LOG_CALL_ID, tool: UNLISTED_TOOL, input: {} };
+    const logged = await turn(
+        "Read the harbor log, and say what was in row four.",
+        LATER_ANSWER,
+        log,
+    );
+    // The model is given the later result under each list: a text that never came would stand nowhere either.
+    if (!logged.includes(LOGGED)) throw new Error("the later tool's result came without its words");
     requireStored("the later answer", LATER_ANSWER, session.answers().at(-1)?.text);
     await foldSession(talk, sessionId);
     await settle();
@@ -896,6 +911,8 @@ async function walk(
         hasDigestOf: {
             result: identities.includes(sha256(resultBlock)),
             answer: identities.includes(sha256(answerBlock)),
+            later: identities.includes(sha256(laterBlock)),
+            logged: identities.includes(sha256(logBlock)),
         },
         searched: { first, later },
         isHistoryMarked: WITHHELD_FROM_HISTORY.test(segments),

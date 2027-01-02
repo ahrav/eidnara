@@ -103,7 +103,7 @@ const LISTED: Shown = {
     answers: { queued: 17, never: 4 },
     isFirstAnswerQueued: false,
     isNewestAnswerQueued: false,
-    hasDigestOf: { result: false, answer: false },
+    hasDigestOf: { result: false, answer: false, later: true, logged: true },
     searched: { first: MISS, later: HIT },
     isHistoryMarked: true,
 };
@@ -113,7 +113,7 @@ const CONTROL: Shown = {
     found: at(false),
     isFirstAnswerQueued: true,
     isNewestAnswerQueued: true,
-    hasDigestOf: { result: true, answer: true },
+    hasDigestOf: { result: true, answer: true, later: true, logged: true },
     searched: { first: HIT, later: HIT },
     isHistoryMarked: false,
 };
@@ -141,6 +141,7 @@ describe("what a searched session shows", () => {
         const TO_THE_END: Shown = {
             ...LISTED,
             isToTheEnd: true,
+            hasDigestOf: { result: false, answer: false, later: false, logged: false },
             found: at(true, (_point, marker) => (later(marker) ? [] : undefined)),
             answers: { queued: 0, never: 21 },
             searched: { first: MISS, later: MISS },
@@ -164,6 +165,21 @@ describe("what a searched session shows", () => {
         expect(faultsOf({ ...TO_THE_END, answers: { queued: 1, never: 20 } })).toEqual([
             "an answer has a row in the queue",
         ]);
+        // The digest of a later block is what a pass stores of a block that it keeps: none under this scope, and each
+        // where the list does not reach so far.
+        for (const [block, name] of [
+            ["later", "later answer"],
+            ["logged", "later result"],
+        ] as const) {
+            const kept = { ...TO_THE_END.hasDigestOf, [block]: true };
+            expect(faultsOf({ ...TO_THE_END, hasDigestOf: kept })).toEqual([
+                `the store has a digest of the ${name}'s block`,
+            ]);
+            const lost = { ...CONTROL.hasDigestOf, [block]: false };
+            expect(faultsOf({ ...CONTROL, hasDigestOf: lost })).toEqual([
+                `the store has no digest of the ${name}'s block`,
+            ]);
+        }
         // Under the scope of the answer the same session lacks each text that has to be kept.
         expect(faultsOf({ ...TO_THE_END, isToTheEnd: false }).length).toBeGreaterThan(0);
         expect(linesOf(TO_THE_END)[0]).toBe("Pi, the tool listed to the session's end");
@@ -300,22 +316,22 @@ describe("what a searched session shows", () => {
         ],
         [
             "the store has a listed answer's digest",
-            { ...LISTED, hasDigestOf: { result: false, answer: true } },
+            { ...LISTED, hasDigestOf: { ...LISTED.hasDigestOf, answer: true } },
             "the store has a digest of the answer's block",
         ],
         [
             "the store has no digest of a control's result",
-            { ...CONTROL, hasDigestOf: { result: false, answer: true } },
+            { ...CONTROL, hasDigestOf: { ...CONTROL.hasDigestOf, result: false } },
             "the store has no digest of the result's block",
         ],
         [
             "the store has a listed block's digest",
-            { ...LISTED, hasDigestOf: { result: true, answer: false } },
+            { ...LISTED, hasDigestOf: { ...LISTED.hasDigestOf, result: true } },
             "the store has a digest of the result's block",
         ],
         [
             "the store has no digest of a control's block",
-            { ...CONTROL, hasDigestOf: { result: true, answer: false } },
+            { ...CONTROL, hasDigestOf: { ...CONTROL.hasDigestOf, answer: false } },
             "the store has no digest of the answer's block",
         ],
         [

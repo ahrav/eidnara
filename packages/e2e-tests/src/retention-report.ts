@@ -62,8 +62,11 @@ export interface Shown {
      * of the next request, and none was sent. An answer that waits for one when the daemon stops can stay without a row.
      */
     readonly isNewestAnswerQueued: boolean;
-    /** Whether the store has the digest of the block of the result, and of that of the first answer, behind the start. */
-    readonly hasDigestOf: { readonly result: boolean; readonly answer: boolean };
+    /**
+     * Whether the store has the digest of the block of the result, of that of the first answer, of that of the later
+     * answer and of that of the later result of the tool that no session lists, behind the start.
+     */
+    readonly hasDigestOf: Readonly<Record<"result" | "answer" | "later" | "logged", boolean>>;
     /** The searches for words of the first answer and of the later one. */
     readonly searched: { readonly first: Searched; readonly later: Searched };
     /** Whether the history that the store has behind the fold says of the result that it was withheld. */
@@ -209,6 +212,17 @@ export function faultsOf(shown: Shown): string[] {
     for (const block of ["result", "answer"] as const) {
         const has = shown.hasDigestOf[block];
         requires(has !== isListed, `the store has ${article(has)} digest of the ${block}'s block`);
+    }
+    // What a pass stores of a block that it keeps is its digest, so one of a later block shows that the block was kept.
+    for (const [block, name] of [
+        ["later", "later answer"],
+        ["logged", "later result"],
+    ] as const) {
+        const has = shown.hasDigestOf[block];
+        requires(
+            has !== (shown.isToTheEnd === true),
+            `the store has ${article(has)} digest of the ${name}'s block`,
+        );
     }
     requires(
         isNewest !== isListed,

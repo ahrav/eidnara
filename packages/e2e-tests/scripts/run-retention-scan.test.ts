@@ -174,7 +174,7 @@ describe("the retention scan's sessions", () => {
         answers: { queued: 1, never: 1 },
         isFirstAnswerQueued: false,
         isNewestAnswerQueued: false,
-        hasDigestOf: { result: false, answer: false },
+        hasDigestOf: { result: false, answer: false, later: true, logged: true },
         searched: {
             first: { isHit: false, isMiss: true, saysWithheld: true, refused: 0 },
             later: { isHit: true, isMiss: false, saysWithheld: false, refused: 0 },
