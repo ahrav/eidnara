@@ -4781,7 +4781,7 @@ calls that Eidnara took for the turns of history, in the form of a row's
 message that was written down the request of the harness's that this took, with
 the owner `harness` and with tokens estimated from its bytes. `harness_history_calls`
 lists in the same form what the harness of any arm asked of the model for those turns,
-whose agent the script plays: its compactions and titles. `indexes` lists each
+whose agent the script plays: its compactions, its titles and the like. `indexes` lists each
 search index that stood behind some turn of the arm: its `name`, which is its
 place in the product's data, the largest size that it was seen at with its
 write-ahead log (`bytes`), and how long it stood, from its making to the last turn

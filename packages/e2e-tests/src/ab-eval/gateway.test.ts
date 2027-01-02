@@ -1131,6 +1131,11 @@ describe("what a request offers and what its turn did", () => {
                         system: text("You are a context summarization assistant."),
                         messages: of.map((typed) => ({ role: "user", content: text(typed) })),
                     });
+                    /** In Pi's form: the messages that it sums up, and behind them the summary before this one. */
+                    const again = (of: string, before: string) =>
+                        compaction(
+                            `<conversation>\n${of}\n</conversation>\n<previous-summary>\n${before}\n</previous-summary>`,
+                        );
                     const agent = { messages: [ask], toolConfig: bash };
                     // Ahead of the agent's first request all that the harness sums up stood there before, its new prompt aside.
                     await send(compaction(first, second, prompt));
@@ -1142,12 +1147,19 @@ describe("what a request offers and what its turn did", () => {
                     // Behind it, one that holds the task's own prompt is the task's, and a charge of it.
                     await send(compaction(first, second, prompt));
                     expect(budget.spent).toMatchObject({ limit: "max_model_calls", by: "harness" });
+                    // A second one is of the turn of the one before it, whatever that one's summary quotes.
+                    await send(again("[Assistant]: more of the task", first));
+                    await send(again(`[User]: ${second}`, first));
+                    await send(again("[Assistant]: more of that turn", first));
                     expect(heard.map(({ record: of }) => [of.caller, of.madeFor])).toEqual([
                         ["native_compaction", "0:2"],
                         ["native_compaction", "0:2"],
                         ["main", undefined],
                         ["native_compaction", "0:2"],
                         ["native_compaction", undefined],
+                        ["native_compaction", undefined],
+                        ["native_compaction", "0:2"],
+                        ["native_compaction", "0:2"],
                     ]);
                 },
             ));
@@ -1328,6 +1340,43 @@ describe("what a request offers and what its turn did", () => {
                 );
                 return met;
             }
+
+            it("goes on with the next step where the harness sums up a turn with its prompt and asks on", () =>
+                withGateway(
+                    async () => ({ usage: {} }),
+                    async (gateway) => {
+                        const ask = says("user", prompt);
+                        const lived = { ...turn(prompt), steps: twoLists };
+                        gateway.scope = { ...(gateway.scope as TurnScope), turn: lived };
+                        const gone = [...summary, followUp];
+                        const served: string[] = [];
+                        const asking = async (messages: object[]) => {
+                            const sent = await fetch(`${gateway.http1Url}/model/x/converse`, {
+                                method: "POST",
+                                body: JSON.stringify({ messages, toolConfig: bash }),
+                            });
+                            const text = await sent.text();
+                            served.push(/ls one|ls two|Two files/.exec(text)?.[0] ?? "nothing");
+                        };
+                        await asking([ask]);
+                        await asking([ask, ...listed]);
+                        // The prompt is gone ahead of the turn's last step, and once more behind it.
+                        await asking(gone);
+                        await asking(gone);
+                        expect(served).toEqual(["ls one", "ls two", "Two files", "Two files"]);
+                        // And with a tool still to call.
+                        gateway.scope = { ...(gateway.scope as TurnScope), key: "0:2" };
+                        await asking([ask]);
+                        await asking(gone);
+                        await asking([...gone, ...listed]);
+                        expect(served.slice(4)).toEqual(["ls one", "ls two", "Two files"]);
+                        expect(gateway.scriptMismatches).toBe(0);
+                        // A turn of which nothing was served holds its prompt, or the request is none of it.
+                        gateway.scope = { ...(gateway.scope as TurnScope), key: "0:3" };
+                        await asking(gone);
+                        expect([served.at(-1), gateway.scriptMismatches]).toEqual(["nothing", 1]);
+                    },
+                ));
 
             it("serves the last text again to a turn whose steps are done", async () => {
                 const steps = [bashStep("ls one"), { kind: "text" as const, text: "One file." }];

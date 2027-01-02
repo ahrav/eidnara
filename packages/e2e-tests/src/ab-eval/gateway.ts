@@ -64,9 +64,9 @@ interface Typed {
 /** What a text leaves of itself in a request that quotes, escapes or wraps it. */
 const squeezed = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
 
-/** Whether the call stands beside the agent's own requests: one of the product's, or a compaction or a title of the harness's. */
+/** Whether the call stands beside the agent's own requests: one of the product's, or a compaction, a title or the like of the harness's. */
 export const isBeside = (call: Pick<CallRecord, "role" | "caller">) =>
-    ownerOf(call) === "product" || ["native_compaction", "title"].includes(call.caller);
+    ownerOf(call) === "product" || !["main", "main_scripted"].includes(call.caller);
 
 /**
  * Whether the call, refused, would be made again in a later task and be a charge of that one: the product's own are, and so
@@ -473,6 +473,10 @@ export class BedrockGateway {
     private readonly typed: Typed[] = [];
     /** The turn that the last summary was of. */
     private summarized?: string;
+    /** The same of the harness's own compactions. */
+    private compacted?: string;
+    /** The turn of history that was served last, and the place of its next step, or of its last text once that was served. */
+    private served?: { key?: string; next: number };
     scriptMismatches = 0;
     private http1: Server | undefined;
     private h2: Http2Server | undefined;
@@ -773,8 +777,8 @@ export class BedrockGateway {
     /**
      * The turn that a summary of the daemon's, or a compaction of the harness's own, is of, where that is not the open one:
      * the newest whose message stands in the request. Two messages can share their longest line, so one that stands whole
-     * goes first. A part of a long turn that the daemon sums up can hold no typed message, and is of the turn of the part
-     * ahead of it. A compaction ahead of the agent's first request in the open turn is of what stood before, also where the
+     * goes first. A part of a long turn can hold no typed message, and is of the turn of the part ahead of it, as its own kind
+     * of summary has it. A compaction ahead of the agent's first request in the open turn is of what stood before, also where the
      * harness sends the new prompt with it.
      */
     private summaryOf(body: ConverseBody, caller: Caller): string | undefined {
@@ -782,15 +786,19 @@ export class BedrockGateway {
         if (!isHarness && caller !== "history_summarizer") return undefined;
         const open = this.scope?.key;
         const isEarly = isHarness && this.newest.turn !== open;
-        // What stands ahead of the new messages is memory of earlier work, and can quote what was typed there.
+        // Ahead of the daemon's new messages stands memory of earlier work, and behind the conversation of a compaction the
+        // summary before it. Either can quote what was typed in a turn that this one is not of.
         const request = requestText(body);
-        const text = squeezed(request.slice(Math.max(0, request.indexOf("<new_messages>\n"))));
+        const from = isHarness ? 0 : Math.max(0, request.indexOf("<new_messages>\n"));
+        const to = isHarness ? request.lastIndexOf("</conversation>") : -1;
+        const text = squeezed(request.slice(from, to < 0 ? undefined : to));
         const newest = this.typed.filter(({ key }) => !isEarly || key !== open).reverse();
         const by = (way: number) =>
             newest.find(({ shown }) => shown[way] && text.includes(shown[way]))?.key;
-        const ahead = isEarly ? newest[0]?.key : undefined;
-        const turn = by(0) ?? by(1) ?? (isHarness ? ahead : this.summarized);
-        if (!isHarness) this.summarized = turn;
+        const before = isHarness ? this.compacted : this.summarized;
+        const turn = by(0) ?? by(1) ?? before;
+        if (isHarness) this.compacted = turn;
+        else this.summarized = turn;
         return turn === open ? undefined : turn;
     }
 
@@ -832,7 +840,12 @@ export class BedrockGateway {
             .map(({ text }) => (typeof text === "string" ? text : ""))
             .filter((text) => text.includes(turn.user.slice(0, 80)))
             .at(-1);
-        if (prompt === undefined || prompt.length > turn.user.length + 6000) return null;
+        // OpenCode can sum up a turn with its prompt and asks on with a word of its own alone, which is the turn's next step.
+        const key = this.scope?.key;
+        const next =
+            prompt === undefined && this.served?.key === key ? this.served?.next : undefined;
+        if (prompt === undefined ? next === undefined : prompt.length > turn.user.length + 6000)
+            return null;
         // A text ends a turn, so the tool calls alone are steps done. A turn that is done is served its last text again,
         // which the log of the arm `keyed` takes, and a summary of the harness's own behind the prompt counts for nothing.
         const made = turnExchanges(messages, anchor);
@@ -841,9 +854,10 @@ export class BedrockGateway {
             ({ name, output }) =>
                 own.some(({ tool }) => tool === name) && output.includes('"outcome":"unavailable"'),
         );
-        const done = made.length - Math.min(unknown.length, RESENDS);
         const all = [...steps.slice(0, -1), ...own, ...steps.slice(-1)];
+        const done = next ?? made.length - Math.min(unknown.length, RESENDS);
         const step = all[done] ?? { kind: "text" as const, text: "Done." };
+        this.served = { key, next: step.kind === "text" ? done : done + 1 };
         if (step.kind === "own" && unknown.length > 0) await Bun.sleep(RESEND_MS);
         if (step.kind === "text") return textEvents(step.text);
         const spec = (body.toolConfig?.tools ?? []).find(

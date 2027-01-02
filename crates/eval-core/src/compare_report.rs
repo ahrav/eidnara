@@ -834,7 +834,10 @@ fn scores_of((record, scores): &Arm) -> Value {
     let lacking = |owner| calls_of(&record.rows, owner).filter(lacks).count();
     let behind = history_calls(record).into_iter().flatten().filter(lacks);
     let product = lacking(CallOwner::Product) + behind.count();
-    let harness = lacking(CallOwner::Harness);
+    let own = record.head.run.as_ref();
+    let own = own.and_then(|run| run.harness_history_calls.as_deref());
+    let own = own.into_iter().flatten().filter(lacks);
+    let harness = lacking(CallOwner::Harness) + own.count();
     let mut written = serde_json::to_value(scores).unwrap_or_default();
     let quality = &scores.quality;
     let share = |tally: Tally| format!("{}/{}", tally.numerator, tally.denominator);

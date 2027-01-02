@@ -165,7 +165,7 @@ export interface LivedRun {
      * alone, the harness's that wrote a message down, whose tokens are estimates.
      */
     history_calls?: ModelCall[];
-    /** The harness's own model calls for the turns of history: its compactions and titles. The script answers the agent's. */
+    /** The harness's own model calls for the turns of history: its compactions, its titles and the like. The script answers the agent's. */
     harness_history_calls: ModelCall[];
     /** Each search index that stood behind some turn, with the largest size that it was seen at. */
     indexes: { name: string; bytes: number; stood_ms: number }[];

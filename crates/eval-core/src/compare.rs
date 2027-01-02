@@ -254,7 +254,7 @@ pub struct LivedRun {
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub history_calls: Option<Vec<ComparedModelCall>>,
     /// The model calls that the harness made of itself for the turns of history, whose agent a script
-    /// plays: its compactions and titles. `None` says nothing of how many there were.
+    /// plays: its compactions, its titles and the like. `None` says nothing of how many there were.
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub harness_history_calls: Option<Vec<ComparedModelCall>>,
     /// Each search index that stood behind some turn of the arm.

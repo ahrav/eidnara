@@ -766,6 +766,14 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         });
         assert!(text.contains("| calls_missing_a_figure | harness 1, product 0 | harness 1"));
     }
+    // A call that the harness made for itself in the history is one of them.
+    let text = text_of(|run| {
+        let mut lived = run.records.iter_mut().filter_map(|at| at.head.run.as_mut());
+        let calls = lived.find_map(|run| run.harness_history_calls.as_mut());
+        calls.unwrap()[0].tokens_out = None;
+        rescore(run);
+    });
+    assert!(text.contains("| calls_missing_a_figure | harness 1, product 0 | harness 1"));
     // The scores of an arm, its three names apart, and the count beside them, with the count of
     // unseen inputs in the row of the share that it is of.
     assert_eq!(scores.len(), 2 + 17);
