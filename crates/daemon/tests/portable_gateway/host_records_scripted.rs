@@ -584,12 +584,8 @@ async fn no_member_answers_as_an_empty_list_under_version_2() {
     for candidates in [None, Some(vec![])] {
         fixture.script(scanned(vec![memory(9, "m-9", "alpha")], &["m-9"]));
         let request = bare(&handle, &both, candidates);
-        let mut found = fixture.find(&request).await;
-        let results = found["results"].as_array_mut().expect("the results");
-        assert_eq!(results.len(), 1, "{request:?}");
-        assert_eq!(results.remove(0)["key"], "first-m-9", "{request:?}");
-        let expected = answers(vec![], &[complete(), of_host(complete())]);
-        assert_eq!(found, expected, "{request:?}");
+        let expected = answers(vec![stated("m-9")], &[complete(), of_host(complete())]);
+        assert_eq!(fixture.find(&request).await, expected, "{request:?}");
     }
     for candidates in [None, Some(vec![])] {
         let (fixture, handle) = bound_for(2, &both, &["find", "read"]).await;

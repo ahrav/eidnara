@@ -56,9 +56,10 @@ impl ToolLaunch {
 /// ([`Binding::allows`](crate::Binding::allows)). Under any other binding that one is not listed, and a call of it is
 /// one of an unknown tool. `None` where the Bind is refused: no message is then answered and nothing is written to
 /// `output`.
-/// The launch's Bind is answered as a plain gateway answers it, but that it is as one that does not list
-/// `host_references`: no host stands between a reference and its reader, so a Find reports that source `denied`. Each other
-/// source is served where the launch lists it, with the operations that the launch allows. No call carries a record of
+/// The launch's Bind is checked and answered as a plain gateway does it, and its binding then does not hold
+/// `host_references`: no host stands between a reference and its reader, so a Find reports that source `denied`.
+/// `memory` and `host_records` are served where the launch lists them, with the operations that the launch allows, and an
+/// alias never, since no tool maps one. No call carries a record of
 /// `host_records`, so a Find of it has none to rank, and its result says so.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
