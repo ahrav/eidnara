@@ -754,6 +754,61 @@ async fn a_rule_under_a_new_id_is_told_apart_from_a_correction() {
     assert_ne!(s.pass().await["action"], "HARD");
 }
 
+/// A rule nearly fills the quarter of the session's own, and a later statement contests it: with its mark it has no room under
+/// the new id. The session is told that the new row replaced the one that it had. The fold, the passes behind it and a later
+/// fold come to one block, and so they do where the new row has room and nothing is told. Rejects a new row that counts as one
+/// that stands before it is known to have room, and an id that goes without a word.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_that_was_written_again_and_finds_no_room_is_told_of() {
+    for (tokens, has_room) in [(600, true), (890, false)] {
+        let s = OwnSession::new().await;
+        let texts = (1..).map(|times| "Keep each page in its own file. ".repeat(times));
+        let is_within = |text: &String| crate::token_cache::cached_estimate_tokens(text) <= tokens;
+        let rule = format!(
+            "User stated: {}",
+            texts.take_while(is_within).last().unwrap()
+        );
+        s.approve(("mem-own-1", 1_001), &rule, &OwnSession::said_in(1), None);
+        (201..=400).for_each(|n| s.state(n, elsewhere()));
+        let ask = |ids: &[String], is_fold: bool| {
+            let canonical_memory::CanonicalMemoryRead::Available(common) = s.common() else {
+                panic!("the common read is withheld");
+            };
+            let (ids, lines) = (ids.to_vec(), Vec::new());
+            let stood = canonical_memory::Stood { ids, lines };
+            let all = |_: bool, _: &str| true;
+            let joins: &canonical_memory::MayJoin<'_> = &all;
+            let of = (&s.0.handler.kernel, &s.0.bound.kernel_project, 4_000.0);
+            let joins = is_fold.then_some(joins);
+            canonical_memory::with_own_statements(of.0, of.1, "ses", of.2, &common, &stood, joins)
+                .unwrap()
+        };
+        let first = ask(&[], true);
+        assert!(first.served_ids().contains(&"mem-own-1"), "{tokens}");
+        let again = s.contest("mem-own-1", 201);
+        let folded = ask(&first.inventory().own, true);
+        assert_eq!(
+            folded.served_ids().contains(&again.as_str()),
+            has_room,
+            "{tokens}"
+        );
+        let (line, own) = match has_room {
+            true => (vec![], vec![again.clone()]),
+            false => (
+                vec![format!("mem-own-1: replaced by {again}")],
+                vec![String::new(), "mem-own-1".to_owned()],
+            ),
+        };
+        assert_eq!(lines_of(&folded), line, "{tokens}");
+        assert_eq!(folded.inventory().own, own, "{tokens}");
+        for is_fold in [false, false, true, false] {
+            let next = ask(&folded.inventory().own, is_fold);
+            assert_eq!(next.rows(), folded.rows(), "{tokens}, {is_fold}");
+            assert_eq!(next.inventory().own, own, "{tokens}, {is_fold}");
+        }
+    }
+}
+
 /// A session review that finds a rule changed writes a copy of it, which no block holds, and the copy names the later
 /// sentence. The line names that sentence's memory, whatever caution it carries since.
 #[tokio::test(flavor = "current_thread")]
