@@ -386,15 +386,16 @@ async function live(
     const done = arm.spec.memory === "eidnara" ? (await captured(arm)).done : 0;
     calls.length = 0;
     arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs, budget });
+    // An arm reads its time from here on, and can return long behind the end of it: Pi does once it has settled.
+    const began = performance.now();
     const result = await arm.prompt(turn.user, deadlineMs);
-    const ended = performance.now();
     // The driver `command` has ended the process, so nothing reads the answer to a call that is still open.
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
     const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
     await settled({ arm, calls }, isQueued ? done + 1 : 0);
-    return { ...result, began: ended - result.ms };
+    return { ...result, began };
 }
 
 const linesOf = (log: Buffer) => log.toString("utf8").split("\n").filter(Boolean);
