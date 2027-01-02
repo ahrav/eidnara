@@ -2,12 +2,14 @@
 //! existing project a Bind names. It is no operation of the contract. `docs/host-wire-protocol.md` states the method in
 //! Section 7.19 and the state in Section 7.20.
 
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::delete::{Archived, archived, not_opened, operator_bind};
+use crate::delete::{Archived, archived, not_opened, open_named, operator_bind};
 use crate::identity::{Identity, shared_scope};
-use crate::route::{self, Failure, Wire};
+use crate::route::{self, Failure, Route, Wire};
 use crate::seed::worded;
 use crate::{AVAILABLE, GatewayConfig, word};
 use portable_contract::Refusal;
@@ -22,13 +24,17 @@ pub struct WorkspaceShow {
     /// A directory of an existing project, which alone then names the project. One below a checkout's root names the
     /// project at that root, as in a Bind: the read takes nothing, so none is refused for it as a delete's is.
     pub directory: Option<String>,
+    /// The persons whose own memories are counted beside the workspace's. The daemon counts a memory that is kept for one
+    /// person on a route that names the person alone, so one of any other person is in neither number.
+    pub principals: BTreeSet<String>,
 }
 
 /// What a workspace holds and its state, with the members of the operator's line in their order.
 #[derive(Serialize)]
 pub struct Shown {
+    /// The workspace's own and those of the persons that the read names.
     memories: u64,
-    /// The wire's `kept_for_one_principal`, under the operator's word.
+    /// The wire's `kept_for_one_principal` of each person that the read names, added up, under the operator's word.
     kept_for_one_person: u64,
     /// `open` where no archive stands, zeros among them; it does not say that the workspace exists.
     state: &'static str,
@@ -46,7 +52,7 @@ pub struct Shown {
 }
 
 impl WorkspaceShow {
-    /// Sends the read over a route of its own. The error is the word of a refusal, of a daemon that was not reached or of an
+    /// Sends the read over a route of its own, and one for each person beside it. The error is the word of a refusal, of a daemon that was not reached or of an
     /// answer without the two numbers or the state. A fixed word stands as it is, also where the workspace's id is spelled like it;
     /// the daemon is sent the id in digests alone and cannot repeat it. No word holds a path. The connection is as a
     /// [`seed`](crate::seed) call's.
@@ -60,10 +66,9 @@ impl WorkspaceShow {
         let daemon = Wire::new(config.connection_file());
         let (route, root) = (route::open(&daemon, config, &identity).await)
             .map_err(|failed| not_opened(&failed))?;
-        let answer = route.request(&route.body("kernel.project.show")).await;
+        let counted = self.counted(config, &route).await;
         route.close().await;
-        let (memories, kept_for_one_person, archived) =
-            held(answer).map_err(|reason| worded(&reason))?;
+        let (memories, kept_for_one_person, archived) = counted?;
         let (operator, at) = archived.unzip();
         Ok(Shown {
             memories,
@@ -74,6 +79,29 @@ impl WorkspaceShow {
             root: (self.directory.is_some()).then(|| root.to_string_lossy().into_owned()),
             project: (self.directory.is_some()).then(|| shared_scope(&root)),
         })
+    }
+}
+
+impl WorkspaceShow {
+    /// The two numbers of `route`, which names nobody, with those of each person's own, and who archived the workspace when.
+    async fn counted(
+        &self,
+        config: &GatewayConfig,
+        route: &Route,
+    ) -> Result<(u64, u64, Option<Archived>), String> {
+        let read = async |route: &Route| {
+            let answer = route.request(&route.body("kernel.project.show")).await;
+            held(answer).map_err(|reason| worded(&reason))
+        };
+        let (mut memories, mut kept, archived) = read(route).await?;
+        let bound = (ACT, &*self.workspace, self.directory.as_deref());
+        let names = self.principals.iter().map(String::as_str);
+        for named in open_named(config, route, bound, names).await?.values() {
+            let (_, own, _) = read(named).await?;
+            memories += own;
+            kept += own;
+        }
+        Ok((memories, kept, archived))
     }
 }
 

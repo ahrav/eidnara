@@ -583,7 +583,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
         ["import", rest @ ..] => return parse_import(rest).map(Command::ImportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>] [--principal <name>]..., archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file> [--principal <name>]..., or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -611,12 +611,39 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     };
     check_workspace(&erase.workspace, erase.directory.as_deref())?;
     check_operator(&erase.operator)?;
-    if (erase.principal.as_deref())
-        .is_some_and(|principal| principal.len() > portable_contract::NAME_BYTES.1)
-    {
+    erase.principal.as_deref().map_or(Ok(()), check_principal)?;
+    Ok(Command::EraseRecord(erase))
+}
+
+/// Holds a principal's name to the bounds of a Bind's.
+fn check_principal(principal: &str) -> Result<(), String> {
+    if principal.len() > portable_contract::NAME_BYTES.1 {
         return Err("--principal requires 1 to 256 bytes".to_owned());
     }
-    Ok(Command::EraseRecord(erase))
+    Ok(())
+}
+
+/// Whether what stands in a value's place is none: one of `names` or of the erase's there is a value left out.
+fn is_left_out(value: &str, names: &[&str]) -> bool {
+    value.is_empty() || ERASE_NAMES.contains(&value) || names.contains(&value) || asks_help(value)
+}
+
+/// The persons that `args` names, each behind a `--principal` of its own, and the value of each of `names` as
+/// [`workspace_values`] gives it. A person who is named twice is meant once.
+fn named_values<const N: usize>(
+    args: &[&str],
+    names: [&str; N],
+) -> Result<(BTreeSet<String>, [Option<String>; N]), String> {
+    let (persons, rest): (Vec<&[&str]>, Vec<_>) =
+        args.chunks(2).partition(|pair| pair[0] == "--principal");
+    let mut principals = BTreeSet::new();
+    for pair in persons {
+        let principal = (pair.get(1)).filter(|value| !is_left_out(value, &names));
+        let principal = principal.ok_or("--principal requires a value")?;
+        check_principal(principal)?;
+        principals.insert((*principal).to_owned());
+    }
+    Ok((principals, workspace_values(&rest.concat(), names)?))
 }
 
 /// The value of each of `names` in `args`, the arguments of an act of `workspace` behind its word. One of `names` or of
@@ -631,10 +658,7 @@ fn workspace_values<const N: usize>(
         let at = names.iter().position(|name| name == arg);
         let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
         let value = (rest.next())
-            .filter(|value| {
-                let is_name = ERASE_NAMES.contains(value) || names.contains(value);
-                !(value.is_empty() || is_name || asks_help(value))
-            })
+            .filter(|value| !is_left_out(value, &names))
             .ok_or_else(|| format!("{} requires a value", names[at]))?;
         if values[at].replace((*value).to_owned()).is_some() {
             return Err(format!("duplicate {}", names[at]));
@@ -665,12 +689,13 @@ fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), Strin
 
 /// The arguments of `workspace show`.
 fn parse_show(args: &[&str]) -> Result<portable_gateway::WorkspaceShow, String> {
-    let [workspace, directory] = workspace_values(args, ["--workspace", "--directory"])?;
+    let (principals, [workspace, directory]) = named_values(args, ["--workspace", "--directory"])?;
     let workspace = workspace.ok_or("workspace show requires --workspace")?;
     check_workspace(&workspace, directory.as_deref())?;
     Ok(portable_gateway::WorkspaceShow {
         workspace,
         directory,
+        principals,
     })
 }
 
@@ -685,7 +710,7 @@ fn check_operator(operator: &str) -> Result<(), String> {
 /// The arguments of `workspace export`. The operator is asked for as by every act that takes one, and is sent nowhere.
 fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, String> {
     let names = ["--workspace", "--directory", "--operator", "--to"];
-    let [workspace, directory, operator, to] = workspace_values(args, names)?;
+    let (principals, [workspace, directory, operator, to]) = named_values(args, names)?;
     let required = |value: Option<String>, argument| {
         value.ok_or_else(|| format!("workspace export requires {argument}"))
     };
@@ -694,6 +719,7 @@ fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, Stri
     let export = portable_gateway::WorkspaceExport {
         workspace,
         directory,
+        principals,
         to: PathBuf::from(required(to, "--to")?),
     };
     check_workspace(&export.workspace, export.directory.as_deref())?;
@@ -1273,12 +1299,14 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
         print_line(&shown).map_err(|_| refused("line_not_printed"))
     })();
     let (status, line) = match read {
-        Ok(()) => (0, "read".to_owned()),
-        Err(reason) => (1, reason),
+        Ok(()) => (0, READ.to_owned()),
+        Err(reason) => (1, format!("{reason}; nothing was written")),
     };
-    workspace_line(&format!("{line}; nothing was written"));
+    workspace_line(&line);
     status
 }
+
+const READ: &str = "read; nothing was written; a memory kept for one person is counted only where --principal names that person, and a delete takes it all the same";
 
 /// Writes an archived workspace's memories to the file that `export` names and prints their count as one JSON line, with
 /// one line on standard error; the status is 0 where both are done. Every other end that it reaches takes its file back,
@@ -1304,7 +1332,7 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
     status
 }
 
-const EXPORTED: &str = "the file holds this workspace's memories and nothing of another; keep it as you keep the data root";
+const EXPORTED: &str = "the file holds this workspace's memories and nothing of another; a memory kept for one person is in the file and in the counts only where --principal names that person; keep the file as you keep the data root";
 
 /// Stores the memories of the file that `import` names and prints how many stand and how many were left behind as one JSON
 /// line, with one or two lines on standard error; the status is 0 where that line is printed. Every other end has one line
@@ -1440,17 +1468,22 @@ usage: eidnara-host <command>
       (prints a line only where the erase is applied, and exits 0 only where that line says done)
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (takes what is kept for one person too, whoever that is, though show and export tell of it only under
+       --principal)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
-  workspace show --workspace <id> [--directory <dir>]
-      (prints how many memories one workspace holds and how many of them are kept for one person)
+  workspace show --workspace <id> [--directory <dir>] [--principal <name>]...
+      (prints how many memories one workspace holds and how many of them are kept for one person; a memory
+       kept for one person is counted only where a --principal names that person, and a delete takes it all
+       the same)
       (writes nothing)
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
        but a mark of theirs is refused as well)
   workspace restore --workspace <id> [--directory <dir>] --operator <id>
       (ends the archive; the workspace is served the memory that it holds)
-  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
-      (writes one archived workspace's memories to a file with their keys and revisions)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file> [--principal <name>]...
+      (writes one archived workspace's memories to a file with their keys and revisions; a memory kept for
+       one person is carried only where a --principal names that person, and a delete takes it all the same)
       (changes nothing in the store)
   workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
       [--principal <old>=<new>]... [--drop-unnamed-authors]

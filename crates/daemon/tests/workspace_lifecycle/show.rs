@@ -23,7 +23,7 @@ use super::support::kernel_daemon::{
 };
 use super::workspaces::{rows, rows_of};
 
-const READ: &str = "eidnara-host workspace: read; nothing was written\n";
+pub const READ: &str = "eidnara-host workspace: read; nothing was written; a memory kept for one person is counted only where --principal names that person, and a delete takes it all the same\n";
 const NOTHING: &str = "{\"memories\":0,\"kept_for_one_person\":0,\"state\":\"open\"}\n";
 const METHOD: &str = "kernel.project.show";
 
@@ -69,12 +69,15 @@ pub async fn put_for(daemon: &FixtureProcess, project: &Path, principal: &str, i
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
 }
 
-/// 32 memories of the workspace, one of them corrected and one rejected, and 8 that two persons keep. Beside them stand
+/// 32 memories of the workspace, one of them corrected and one rejected, and 8 that two persons keep: a person's are in
+/// the two numbers where the command names the person, and the line of a run that names nobody, or somebody for whom
+/// nothing is kept, is that of a workspace without them. Beside them stand
 /// one person's retired memory, a row of another domain that she keeps and one that the workspace has, and another
 /// workspace's memory. Both streams are compared whole, so neither holds a text, a key or a name.
 ///
-/// Rejects a count through a Find, which returns 32 results at most and no rejected one; a count on one principal's
-/// route, or on a route that names none, which reads no person's own records; a count of every domain, of every
+/// Rejects a count through a Find, which returns 32 results at most and no rejected one; a count of every principal's
+/// records on a route that names nobody, which reads 40 and 8 in each run; one that counts the workspace's own once for
+/// each person, and one that counts a person twice who is named twice; a count of every domain, of every
 /// revision or of every workspace; and a line that lists names.
 #[tokio::test]
 async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
@@ -109,8 +112,23 @@ async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
     let latest: String = (kernel(&root).query_row(latest, [], |row| row.get(0))).unwrap();
     assert_eq!(latest, "rejected");
 
-    let line = "{\"memories\":40,\"kept_for_one_person\":8,\"state\":\"open\"}\n";
-    assert_eq!(show_in(&root, &["--workspace", "workspace-a"]), shown(line));
+    for (persons, memories, kept) in [
+        (&[][..], 32, 0),
+        (&["Alice"], 32, 0),
+        (&["alice"], 37, 5),
+        (&["alice", "alice"], 37, 5),
+        (&["boris", "alice", "eidnara-host"], 40, 8),
+    ] {
+        let named = persons.iter().flat_map(|name| ["--principal", name]);
+        let args: Vec<&str> = ["--workspace", "workspace-a"]
+            .into_iter()
+            .chain(named)
+            .collect();
+        let line = format!(
+            "{{\"memories\":{memories},\"kept_for_one_person\":{kept},\"state\":\"open\"}}\n"
+        );
+        assert_eq!(show_in(&root, &args), shown(&line), "{persons:?}");
+    }
     daemon.shutdown();
 }
 
@@ -175,7 +193,8 @@ async fn show_writes_nothing() {
     let before = stored(&root);
     let two = "{\"memories\":2,\"kept_for_one_person\":1,\"state\":\"open\"}\n";
     for _ in 0..2 {
-        assert_eq!(show_in(&root, &["--workspace", "workspace-a"]), shown(two));
+        let hers = ["--workspace", "workspace-a", "--principal", "alice"];
+        assert_eq!(show_in(&root, &hers), shown(two));
         let never = show_in(&root, &["--workspace", "workspace-never"]);
         assert_eq!(never, shown(NOTHING));
     }
@@ -270,12 +289,12 @@ async fn show_counts_where_memory_is_off() {
     daemon.shutdown();
 }
 
-/// The routed method's answer is the two numbers and the state, alike on a route that names no principal, on one that
-/// names the person who keeps a record and on one that names a person who keeps none, which is told an archive too. A
-/// body with a further member is refused.
+/// The routed method's answer is the two numbers and the state: a record that is kept for one person is in both on the
+/// route that names the person and in neither on one that names nobody or a person who keeps none, which is told an
+/// archive too. A body with a further member is refused.
 ///
-/// Rejects a count that follows the route's principal, an answer that names an object or a principal, and a member
-/// that is dropped in silence.
+/// Rejects a count of every principal's records on any route, one of the project's own alone on the person's, an answer
+/// that names an object or a principal, and a member that is dropped in silence.
 #[tokio::test]
 async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
     let daemon = KernelDaemon::start().await;
@@ -290,14 +309,13 @@ async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
     assert_eq!(state_kind(&answer), "available", "{answer}");
 
     let ask = route_request(METHOD, SESSION, project);
-    assert_eq!(daemon.call(ask.clone()).await, numbers(2, 1));
-    for route in [alice, boris] {
-        assert_eq!(daemon.call_on(route, ask.clone()).await, numbers(2, 1));
-    }
+    assert_eq!(daemon.call(ask.clone()).await, numbers(1, 0));
+    assert_eq!(daemon.call_on(alice, ask.clone()).await, numbers(2, 1));
+    assert_eq!(daemon.call_on(boris, ask.clone()).await, numbers(1, 0));
     let archive = json!({"op": "archive_project", "operator_id": OPERATOR, "archived": true});
     let archived = write(&daemon, "archive", vec![archive]).await;
     let at_ms = &archived["archive"]["at_ms"];
-    let mut whole = numbers(2, 1);
+    let mut whole = numbers(1, 0);
     whole["archive"] = json!({"state": "archived", "operator_id": OPERATOR, "at_ms": at_ms});
     assert!(at_ms.is_i64(), "{archived}");
     assert_eq!(daemon.call_on(boris, ask.clone()).await, whole);
@@ -549,7 +567,7 @@ fn an_unknown_word_behind_workspace_names_the_seven_acts() {
     let (status, stdout, stderr) = ended(workspace_command(root.path(), "zebrine", &[]));
     assert_eq!((status, stdout.as_str()), (2, ""), "{stderr}");
     let first = stderr.lines().next().unwrap();
-    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]";
+    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>] [--principal <name>]..., archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file> [--principal <name>]..., or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]";
     assert_eq!(first, format!("eidnara-host: {acts}"));
     assert!(!stderr.contains("zebrine"), "{stderr}");
 }
@@ -588,6 +606,18 @@ fn a_wrong_argument_of_show_is_a_usage_error() {
         (
             vec!["--workspace", &wide],
             "--workspace requires 1 to 256 bytes",
+        ),
+        (
+            vec!["--workspace", "zebrine", "--principal", &wide],
+            "--principal requires 1 to 256 bytes",
+        ),
+        (
+            vec!["--principal", "--directory", "--workspace", "zebrine"],
+            "--principal requires a value",
+        ),
+        (
+            vec!["--workspace", "zebrine", "--principal"],
+            "--principal requires a value",
         ),
     ] {
         let (status, stdout, stderr) = ended(show_command(root, &args));

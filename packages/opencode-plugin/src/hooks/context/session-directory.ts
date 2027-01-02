@@ -215,18 +215,18 @@ export function folderFileSaysNo(directory: string): boolean {
 }
 
 /**
- * Asks whether the daemon keeps a live memory under the key of a folder, for whomever and shown or not, has a message of
- * its queue, or keeps a conditional note or a note of the session there. The daemon refuses that read of a session whose
- * history is elsewhere, which has no note there, and of one that another person made, whose notes can stand there: neither
- * refusal counts as use, since the first session keeps nothing there and the second is refused at every root. A daemon
- * that is not up, or whose store does not open in time, decides
- * nothing, and the promise rejects with what its call would: what was typed under a guess would keep the folder apart for
- * good. A refusal of another kind, as of an older daemon, counts as use, so a session loses nothing that it had. So does
- * the folder's own settings file where it turns memory or capture off, or cannot be read, since the daemon reads that file
- * on the folder's route alone. The route of an unused folder is closed: the daemon changes who folds a session only where
- * no other one stands. A caller that joins a question which is out moves its end to that of its own wait, and no later than
- * {@link FOLDER_ASK_MS} behind the question's first ask; a try that failed under the shorter time is made again. A caller
- * whose own wait ends first is told what the question would tell it then, and the question goes on for the others.
+ * Asks whether the daemon keeps a live memory under the key of a folder that the session may read, shown or not, has a
+ * message of its queue, or keeps a conditional note or a note of the session there. The daemon refuses that read of a
+ * session whose history is elsewhere, which has no note there, and of one that another person made, whose notes can stand
+ * there: neither refusal counts as use, since the first session keeps nothing there and the second is refused at every
+ * root. A daemon that is not up, or whose store does not open in time, decides nothing, and the promise rejects with what
+ * its call would: what was typed under a guess would keep the folder apart for good. A refusal of another kind, as of an
+ * older daemon, counts as use, so a session loses nothing that it had. So does the folder's own settings file where it
+ * turns memory or capture off, or cannot be read, since the daemon reads that file on the folder's route alone. The route
+ * of an unused folder is closed: the daemon changes who folds a session only where no other one stands. A caller that
+ * joins a question which is out moves its end to that of its own wait, and no later than {@link FOLDER_ASK_MS} behind the
+ * question's first ask; a try that failed under the shorter time is made again. A caller whose own wait ends first is
+ * told what the question would tell it then, and the question goes on for the others.
  */
 export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRoute">) {
     const asked = questions.get(client) ?? new Map<string, Question>();

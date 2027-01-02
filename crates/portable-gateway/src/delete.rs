@@ -3,12 +3,14 @@
 //! `docs/host-wire-protocol.md` states the first and its answers in Section 7.17, and the second in the section on
 //! archiving a project's memory.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
 use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
+use crate::find::Met;
 use crate::identity::{Identity, is_listed_name, shared_scope, tagged_digest};
 use crate::route::{self, Cause, Failure, NotOpened, Route, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
@@ -205,6 +207,34 @@ pub(crate) async fn open_for(
         return Err(refused_another(act, &root));
     }
     Ok(route)
+}
+
+/// A route for each person of `names` beside `route`, on its connection and for its root: the daemon tells of a record that
+/// is kept for one person on a route that names the person alone. `cause`, `workspace` and `directory` are those that
+/// `route` was opened for. The error is the word for why one of them did not open, and then none stands.
+pub(crate) async fn open_named<'a>(
+    config: &GatewayConfig,
+    route: &Route,
+    (cause, workspace, directory): (&str, &str, Option<&str>),
+    names: impl IntoIterator<Item = &'a str>,
+) -> Result<BTreeMap<&'a str, Route>, String> {
+    let named = names.into_iter().map(|name| {
+        let mut bind = operator_bind(cause, workspace, directory);
+        bind.principal = name.to_owned();
+        (name, bind)
+    });
+    let binds: BTreeMap<&str, BindRequest> = named.collect();
+    let entries = binds.values().map(|bind| {
+        let identity = Identity::named(bind).map_err(|_| word(&Refusal::MalformedRequest))?;
+        Ok((identity, route.project_root().to_owned()))
+    });
+    let entries = entries.collect::<Result<Vec<_>, String>>()?;
+    let (daemon, met) = (Wire::new(config.connection_file()), Met::default());
+    let mut routes = Vec::new();
+    route::open_all_beside(&daemon, config, &met, route, &entries, &mut routes)
+        .await
+        .map_err(|failed| not_opened(&failed))?;
+    Ok(binds.into_keys().zip(routes).collect())
 }
 
 /// Whether `workspace` is a name of the list of projects ([`is_listed_name`]) and not that of the project at `root`.

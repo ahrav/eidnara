@@ -1,4 +1,4 @@
-//! `kernel.project.export`: every revision of the bound project's memories that a hand-over to another data root carries,
+//! `kernel.project.export`: every revision of the memories that the route reads and a hand-over to another data root carries,
 //! in one page, and how many of its records it leaves out, by the reason.
 //!
 //! `docs/host-wire-protocol.md` states the method, what a record is and each reason in Section 7.23.

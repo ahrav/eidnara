@@ -718,9 +718,9 @@ impl Envelope<'_> {
         self.project_decisions(project, true)
     }
 
-    /// How many live decisions of the domain `domain_id` stand under a scope with the exact `project` term, and how many
-    /// of them under one that holds an `entity` term too: the rows of every principal are counted, whatever `project`
-    /// resolves. A decision that a read hides counts, and one that a correction, a retirement or an erase ended does not.
+    /// How many live decisions of the domain `domain_id` stand under a scope with the exact `project` term that `kept_for`
+    /// takes, and how many of them under one that holds an `entity` term too. A decision that a read hides counts, and one
+    /// that a correction, a retirement or an erase ended does not.
     /// The join starts at the project's rows: a store without statistics starts a plain one at the domain's, which every
     /// project of the store fills.
     ///
@@ -733,27 +733,27 @@ impl Envelope<'_> {
         &self,
         project: &ProjectScope,
         domain_id: &str,
+        kept_for: KeptFor,
     ) -> Result<ProjectDecisionCount, KernelError> {
-        self.check_project_scopes(project)?;
-        static SQL: LazyLock<String> = LazyLock::new(|| {
-            format!(
+        let scopes = self.project_scopes(project, kept_for)?;
+        let (count, torn) = self
+            .tx
+            .query_row_cached(
                 "SELECT COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL),
                         COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL AND EXISTS(
                      SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity')),
                         COUNT(*) FILTER (WHERE d.invalidated_commit_seq IS NOT o.invalidated_commit_seq)
                  FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
-                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2"
+                 WHERE d.scope_id IN (SELECT value FROM json_each(?1)) AND o.domain_id=?2",
+                [&*scopes, domain_id],
+                |row| {
+                    let count = ProjectDecisionCount {
+                        live: row.get(0)?,
+                        kept_for_one_principal: row.get(1)?,
+                    };
+                    Ok((count, row.get::<_, i64>(2)?))
+                },
             )
-        });
-        let (count, torn) = self
-            .tx
-            .query_row_cached(SQL.as_str(), [project.digest(), domain_id], |row| {
-                let count = ProjectDecisionCount {
-                    live: row.get(0)?,
-                    kept_for_one_principal: row.get(1)?,
-                };
-                Ok((count, row.get::<_, i64>(2)?))
-            })
             .map_err(map_sqlite)?;
         if torn > 0 {
             return Err(KernelError::CorruptCanonicalRow);
@@ -779,10 +779,9 @@ impl Envelope<'_> {
             .map_err(map_sqlite)
     }
 
-    /// Every decision of the domain `domain_id` under a scope with the exact `project` term, live or not, in ascending
-    /// order of the commit that created it and then of its object id: the rows of every principal are read, as
-    /// [`Self::count_project_decisions`] counts them, whose walk and check of the scopes this is. No text is read; see
-    /// [`Self::decision_content`].
+    /// Every decision of the domain `domain_id` that the reader `project` reads ([`KeptFor::Reader`]), live or not, in
+    /// ascending order of the commit that created it and then of its object id, by the walk and the check of the scopes of
+    /// [`Self::count_project_decisions`]. No text is read; see [`Self::decision_content`].
     ///
     /// # Errors
     ///
@@ -792,19 +791,19 @@ impl Envelope<'_> {
         project: &ProjectScope,
         domain_id: &str,
     ) -> Result<Vec<ProjectRevision>, KernelError> {
-        self.check_project_scopes(project)?;
+        let scopes = self.project_scopes(project, KeptFor::Reader)?;
         static SQL: LazyLock<String> = LazyLock::new(|| {
             format!(
                 "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq,
                         d.decision_id,d.scope_id,d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?3
                  FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
-                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2
+                 WHERE d.scope_id IN (SELECT value FROM json_each(?1)) AND o.domain_id=?2
                  ORDER BY o.created_commit_seq,o.object_id"
             )
         });
         let marker = operator_marker()?;
         let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
-        let rows = statement.query_map(params![project.digest(), domain_id, marker], |row| {
+        let rows = statement.query_map(params![scopes, domain_id, marker], |row| {
             let revision = ProjectRevision {
                 object: object_row_from(row)?,
                 decision_id: row.get(11)?,
@@ -836,20 +835,35 @@ impl Envelope<'_> {
         content.map_err(map_sqlite)
     }
 
-    /// One matching term is no proof: a damaged scope can name a second project, whose rows are not this one's.
-    fn check_project_scopes(&self, project: &ProjectScope) -> Result<(), KernelError> {
+    /// The ids of the scopes of `project` that `kept_for` takes, as a JSON list, each checked: one matching term is no
+    /// proof, since a damaged scope can name a second project, whose rows are not this one's. A scope that `kept_for`
+    /// passes over is not checked, so no damage of it reaches the reader.
+    fn project_scopes(
+        &self,
+        project: &ProjectScope,
+        kept_for: KeptFor,
+    ) -> Result<String, KernelError> {
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "{PROJECT_SCOPES_SQL} AND (?3 OR NOT EXISTS(
+                     SELECT 1 FROM scope_term e WHERE e.scope_id=scope_term.scope_id AND e.dimension='entity'
+                       AND NOT (?2 IS NOT NULL AND e.operator='exact' AND e.exact_value IS ?2)))"
+            )
+        });
+        let reads = params![
+            project.digest(),
+            project.entity(),
+            kept_for == KeptFor::Anyone
+        ];
         let scopes: Vec<String> = self
             .tx
-            .prepare_cached(PROJECT_SCOPES_SQL)
-            .and_then(|mut statement| {
-                let scopes = statement.query_map([project.digest()], |row| row.get(0))?;
-                scopes.collect()
-            })
+            .prepare_cached(SQL.as_str())
+            .and_then(|mut statement| statement.query_map(reads, |row| row.get(0))?.collect())
             .map_err(map_sqlite)?;
         for scope_id in &scopes {
             crate::scope::check_scope_at(self.tx, scope_id, i64::MAX, None)?;
         }
-        Ok(())
+        serde_json::to_string(&scopes).map_err(|_| KernelError::Fault)
     }
 
     fn project_decisions(
@@ -870,7 +884,7 @@ impl Envelope<'_> {
                AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
         );
         let marker = operator_marker()?;
-        self.check_project_scopes(project)?;
+        self.project_scopes(project, KeptFor::Anyone)?;
         let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
         let mut rows = statement
             .query(params![project.digest(), marker, remediated])
@@ -2722,11 +2736,21 @@ pub(super) const OBJECT_ROW_COLUMNS: &str = "o.object_id,o.object_kind,o.domain_
 const PROJECT_SCOPES_SQL: &str = "SELECT scope_id FROM scope_term
      WHERE dimension='project' AND operator='exact' AND exact_value=?1";
 
+/// Which of a project's decisions [`Envelope::count_project_decisions`] counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptFor {
+    /// The project's own and those of every principal, for a count that no reader of the project is answered.
+    Anyone,
+    /// The project's own and, where the scope resolves an `entity` value ([`ProjectScope::with_entity`]), those under
+    /// that exact term alone. A scope with any other `entity` term is passed over, also where the term is damaged.
+    Reader,
+}
+
 /// What [`Envelope::count_project_decisions`] counts of one project and one domain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProjectDecisionCount {
     pub live: i64,
-    /// Those of `live` that are kept for one principal, whichever it is.
+    /// Those of `live` that are kept for one principal.
     pub kept_for_one_principal: i64,
 }
 

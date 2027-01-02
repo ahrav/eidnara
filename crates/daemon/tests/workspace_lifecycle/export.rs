@@ -45,7 +45,7 @@ const SUBJECT_TERM: &str =
 const METHOD: &str = "kernel.project.export";
 /// The most revisions that one export carries.
 const BOUND: usize = 8192;
-const WRITTEN: &str = "eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root\n";
+const WRITTEN: &str = "eidnara-host workspace: the file holds this workspace's memories and nothing of another; a memory kept for one person is in the file and in the counts only where --principal names that person; keep the file as you keep the data root\n";
 
 /// The terms of two persons as `sha256sum` gives them: `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice'` and
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob'`.
@@ -61,6 +61,21 @@ pub fn export_of(root: &Path, named: &[&str], to: &Path) -> Ended {
     let to = to.to_str().unwrap();
     let args = [named, &["--operator", OPERATOR, "--to", to]].concat();
     ended_under(root, workspace_command(root, "export", &args))
+}
+
+/// The persons for whom these tests keep memories, as the command takes them.
+pub const PERSONS: [&str; 6] = [
+    "--principal",
+    "alice",
+    "--principal",
+    "bob",
+    "--principal",
+    "ada",
+];
+
+/// [`export_of`] with each of [`PERSONS`] named.
+pub fn export_all(root: &Path, named: &[&str], to: &Path) -> Ended {
+    export_of(root, &[named, &PERSONS].concat(), to)
 }
 
 pub fn export_in(root: &Path, to: &Path) -> Ended {
@@ -117,6 +132,7 @@ async fn an_export_that_cannot_take_its_file_back_says_so() {
     let export = |name: &str| portable_gateway::WorkspaceExport {
         workspace: SUBJECT.to_owned(),
         directory: None,
+        principals: BTreeSet::new(),
         to: scratch.path().join(name),
     };
     let unprinted = || Err(std::io::Error::other("no reader"));
@@ -242,10 +258,14 @@ pub async fn lay_fifteen(daemon: &FixtureProcess) {
 }
 
 /// Seven memories of the workspace, one of them corrected and one corrected and then retired, and four that each of two
-/// persons keeps, beside another workspace's. The printed line and the file are compared whole.
+/// persons keeps, beside another workspace's. The printed line and the file are compared whole: for a run that names both
+/// persons, for one that names one of them, and for one that names nobody, whose file and counts are those of a workspace
+/// without their records.
 ///
 /// Rejects a copy through Find and Read, which has neither the retired record nor an earlier text and gives each record a
-/// new key at revision 1; a file that names a person; and one that takes the rows of every workspace of the root.
+/// new key at revision 1; a file that names a person; one that takes the rows of every workspace of the root; one that
+/// holds or counts a record of a person whom the run does not name; and one that holds the workspace's own records once for
+/// each person, or a person's behind them all.
 #[tokio::test]
 async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     let state = tempfile::tempdir().expect("a state root");
@@ -272,27 +292,44 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     }
     archive(&root);
 
-    let (status, stdout, stderr) = export_in(&root, &to);
-    assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
-    let told = r#"{"records":15,"revisions":17,"retired":1,"kept_for_one_person":8,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
-    assert_eq!(stdout, format!("{told}\n"));
+    let runs = [
+        (&["alice", "bob"][..], [15, 17, 8]),
+        (&["bob"], [11, 13, 4]),
+        (&[], [7, 9, 0]),
+    ];
+    for (persons, [records, revisions, kept]) in runs {
+        let named = persons.iter().flat_map(|name| ["--principal", name]);
+        let args: Vec<&str> = ["--workspace", SUBJECT].into_iter().chain(named).collect();
+        let (status, stdout, stderr) = export_of(&root, &args, &to);
+        assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
+        let told = format!(
+            r#"{{"records":{records},"revisions":{revisions},"retired":1,"kept_for_one_person":{kept},"left_out":{{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0}},"state":"written"}}"#
+        );
+        assert_eq!(stdout, format!("{told}\n"));
 
-    let mut lines = Vec::new();
-    for (at, id) in ids("shared", 7).iter().enumerate() {
-        let state = if at < 2 { "corrected" } else { "live" };
-        lines.push(line(id, 1, "", state, ""));
+        let mut lines = Vec::new();
+        for (at, id) in ids("shared", 7).iter().enumerate() {
+            let state = if at < 2 { "corrected" } else { "live" };
+            lines.push(line(id, 1, "", state, ""));
+        }
+        for (name, of, person) in [("alice", "hers", ALICE), ("bob", "his", BOB)] {
+            let kept = if persons.contains(&name) { 4 } else { 0 };
+            lines.extend(
+                ids(of, kept)
+                    .iter()
+                    .map(|id| line(id, 1, "", "live", person)),
+            );
+        }
+        lines.push(line("corrected", 2, "shared0", "live", ""));
+        lines.push(line("retired", 2, "shared1", "retired", ""));
+        let file = std::fs::read_to_string(&to).unwrap();
+        assert_eq!(file, headed(&head(SUBJECT_TERM), &lines));
+        assert!(!file.contains("zebrine"), "{file}");
+        let mode = std::fs::metadata(&to).unwrap().permissions().mode();
+        assert_eq!(mode & 0o7777, 0o600);
+        assert_eq!(names(scratch.path()), ["memories.jsonl"]);
+        std::fs::remove_file(&to).unwrap();
     }
-    for (of, person) in [("hers", ALICE), ("his", BOB)] {
-        lines.extend(ids(of, 4).iter().map(|id| line(id, 1, "", "live", person)));
-    }
-    lines.push(line("corrected", 2, "shared0", "live", ""));
-    lines.push(line("retired", 2, "shared1", "retired", ""));
-    let file = std::fs::read_to_string(&to).unwrap();
-    assert_eq!(file, headed(&head(SUBJECT_TERM), &lines));
-    assert!(!file.contains("zebrine"), "{file}");
-    let mode = std::fs::metadata(&to).unwrap().permissions().mode();
-    assert_eq!(mode & 0o7777, 0o600);
-    assert_eq!(names(scratch.path()), ["memories.jsonl"]);
     daemon.shutdown();
 }
 
@@ -369,19 +406,20 @@ async fn an_export_changes_no_byte_of_the_store() {
     assert_eq!(state_kind(&answer), "available", "{answer}");
     archive(&root);
     let before = stored(&root);
-    let (status, stdout, stderr) = export_in(&root, &to);
+    let named = ["--workspace", SUBJECT];
+    let (status, stdout, stderr) = export_all(&root, &named, &to);
     let told: Value = serde_json::from_str(&stdout).expect(&stderr);
     let counts = ["records", "revisions", "kept_for_one_person"].map(|count| &told[count]);
     assert_eq!((status, counts), (0, [&json!(2), &json!(3), &json!(1)]));
     let first = std::fs::read(&to).unwrap();
-    assert_eq!(export_in(&root, &to), refused("the file exists"));
+    assert_eq!(export_all(&root, &named, &to), refused("the file exists"));
     assert_eq!(std::fs::read(&to).unwrap(), first);
     let beside = scratch.path().join("beside");
-    assert_eq!(export_in(&root, &beside).0, 0);
+    assert_eq!(export_all(&root, &named, &beside).0, 0);
     assert_eq!(std::fs::read(&beside).unwrap(), first);
     let masked = scratch.path().join("masked");
     let args = ["--workspace", SUBJECT, "--operator", OPERATOR, "--to"];
-    let args = [&args[..], &[masked.to_str().unwrap()]].concat();
+    let args = [&args[..], &[masked.to_str().unwrap()], &PERSONS].concat();
     let command = workspace_command(&root, "export", &args);
     let mut shell = std::process::Command::new("/bin/sh");
     shell
@@ -532,6 +570,57 @@ async fn an_export_that_fails_leaves_no_file() {
     assert_eq!(export_in(&root, &place("unreached")), unreached);
     let left: BTreeSet<_> = names(scratch.path()).into_iter().collect();
     assert_eq!(left, stood.into_iter().collect());
+}
+
+/// Two persons' memories fit one page each and one file together up to its bound of rows. One more of his passes it, and
+/// then the run that names both is refused with no file, and one that names him alone is not.
+///
+/// Rejects a bound that holds each page alone, whose file the import does not take, and one that counts a record of a person
+/// whom the run does not name.
+#[tokio::test]
+async fn the_persons_of_one_export_share_the_bound_of_one_file() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = root_of(&state);
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let daemon = start(&root);
+    let project = unmapped_root(SUBJECT);
+    let keep = async |person: &str, rows: std::ops::Range<usize>| {
+        for from in rows.clone().step_by(256) {
+            let kept = (from..rows.end.min(from + 256)).map(|at| {
+                let mut own = insert(&format!("{person}{at}"), "kept");
+                own["spec"]["principal_only"] = json!(true);
+                own
+            });
+            let request = commit(&project, &format!("{person}{from}"), kept.collect());
+            let answer = send_as(&daemon, &project, Some(person), request).await;
+            assert_eq!(state_kind(&answer), "available", "{answer}");
+        }
+    };
+    keep("alice", 0..BOUND / 2).await;
+    keep("bob", 0..BOUND / 2).await;
+    let export = |persons: &[&str], name: &str| {
+        let named = persons.iter().flat_map(|person| ["--principal", person]);
+        let args: Vec<&str> = ["--workspace", SUBJECT].into_iter().chain(named).collect();
+        let (status, stdout, stderr) = export_of(&root, &args, &scratch.path().join(name));
+        let told = serde_json::from_str(&stdout).unwrap_or(Value::Null);
+        (status, told["records"].clone(), stderr)
+    };
+    archive(&root);
+    let whole = (0, json!(BOUND), WRITTEN.to_owned());
+    assert_eq!(export(&["alice", "bob"], "both"), whole);
+    set(&root, "restore", &["--workspace", SUBJECT]);
+    keep("bob", BOUND / 2..BOUND / 2 + 1).await;
+    archive(&root);
+    let more = "the workspace holds more than one export can carry (8192 revisions at most)";
+    let (status, _, stderr) = refused(more);
+    assert_eq!(
+        export(&["alice", "bob"], "more"),
+        (status, Value::Null, stderr)
+    );
+    let his = (0, json!(BOUND / 2 + 1), WRITTEN.to_owned());
+    assert_eq!(export(&["bob"], "his"), his);
+    assert_eq!(names(scratch.path()), ["both", "his"]);
+    daemon.shutdown();
 }
 
 /// Has the Memory Reviewer propose a revision of `memory` and accepts it, by the acceptance's own writer: no other commit
@@ -1016,7 +1105,8 @@ async fn the_file_never_holds_what_it_must_not() {
     archive(&root);
     let log = root.join("daemon.log");
     let logged = std::fs::read(&log).unwrap().len();
-    let (status, stdout, stderr) = export_in(&root, &to);
+    let named = ["--workspace", SUBJECT, "--principal", "Zelda Quill"];
+    let (status, stdout, stderr) = export_all(&root, &named, &to);
     assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
     let file = std::fs::read_to_string(&to).unwrap();
 
@@ -1103,15 +1193,15 @@ async fn the_file_never_holds_what_it_must_not() {
     daemon.shutdown();
 }
 
-/// The routed answer whole, for an open project whose own file turns memory off, on a route that names no principal and on
-/// one that names one: a memory corrected twice, one whose admission raised
-/// its class, one of the project that alice wrote, one that is kept for bob, and one of two revisions of which the first
-/// is marked and raised; a stale one of bob's is counted. A further member, another project's root, whose refusal comes
+/// The routed answer whole, for an open project whose own file turns memory off: a memory corrected twice, one whose
+/// admission raised its class, one of the project that alice wrote, and one of two revisions of which the first
+/// is marked and raised; and on bob's own route alone one that is kept for him, in its place among them, with a count of
+/// the stale one that is. A further member, another project's root, whose refusal comes
 /// ahead of the body's, a scope with a term that the daemon writes into none, one that names a second project and a row on
 /// which two tables disagree are each answered without a row.
 ///
-/// Rejects a read bound behind the memory switch, one that refuses an open project, one that follows the route's principal,
-/// a memory of the project that is handed over as its author's own, a revision that names the record's first in the place
+/// Rejects a read bound behind the memory switch, one that refuses an open project, one that answers a record of bob's or a
+/// count of one on any route but his, one that lets damage of his scope fail another's read, a memory of the project that is handed over as its author's own, a revision that names the record's first in the place
 /// of the one before it, and a part of the rows beside a state that is not `available`.
 #[tokio::test]
 async fn an_export_is_read_through_a_route_whose_memory_is_off() {
@@ -1205,8 +1295,13 @@ async fn an_export_is_read_through_a_route_whose_memory_is_off() {
         "state": {"kind": "available"}, "rows": [first, second, third, hers, his, last, doubted, settled], "left_out": one,
         "archive": {"state": "open"},
     });
-    assert_eq!(daemon.call(ask.clone()).await, whole);
-    assert_eq!(daemon.call_on(alice, ask.clone()).await, whole);
+    let mut without_his = whole.clone();
+    without_his["rows"].as_array_mut().unwrap().remove(4);
+    without_his["left_out"]["stale"] = json!(0);
+    let (whole, without_his) = (whole, without_his);
+    assert_eq!(daemon.call_on(bob, ask.clone()).await, whole);
+    assert_eq!(daemon.call_on(alice, ask.clone()).await, without_his);
+    assert_eq!(daemon.call(ask.clone()).await, without_his);
 
     let mut further = ask.clone();
     further["ids"] = json!([]);
@@ -1225,14 +1320,22 @@ async fn an_export_is_read_through_a_route_whose_memory_is_off() {
                    SELECT scope_id,2,'branch','exact','main' FROM scope_term WHERE dimension='entity'";
     assert_eq!(raw.execute(further, []), Ok(1));
     let damaged = json!({"kind": "unavailable", "reason": "store_unsupported"});
-    assert_eq!(daemon.call(ask.clone()).await, json!({"state": damaged}));
+    assert_eq!(
+        daemon.call_on(bob, ask.clone()).await,
+        json!({"state": damaged})
+    );
+    assert_eq!(daemon.call(ask.clone()).await, without_his);
     let second =
         "UPDATE scope_term SET dimension='project',exact_value='another' WHERE dimension='branch'";
     assert_eq!(raw.execute(second, []), Ok(1));
-    assert_eq!(daemon.call(ask.clone()).await, json!({"state": damaged}));
+    assert_eq!(
+        daemon.call_on(bob, ask.clone()).await,
+        json!({"state": damaged})
+    );
+    assert_eq!(daemon.call(ask.clone()).await, without_his);
     let healed = "DELETE FROM scope_term WHERE exact_value='another'";
     assert_eq!(raw.execute(healed, []), Ok(1));
-    assert_eq!(daemon.call(ask.clone()).await, whole);
+    assert_eq!(daemon.call_on(bob, ask.clone()).await, whole);
     let torn = "UPDATE decisions SET invalidated_commit_seq=NULL WHERE object_id='note'";
     assert_eq!(raw.execute(torn, []), Ok(1));
     assert_eq!(daemon.call(ask).await, json!({"state": damaged}));

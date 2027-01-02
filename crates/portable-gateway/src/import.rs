@@ -13,12 +13,12 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
-use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refused_with};
+use crate::delete::{PRODUCER, Words, open_for, open_named, refused_with};
 use crate::export::{MOST_BYTES, page_of};
-use crate::find::{Met, said};
-use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
+use crate::find::said;
+use crate::identity::{principal_term, shared_scope, tagged_digest};
 use crate::memory_file::{Revision, RevisionState, read};
-use crate::route::{Failure, INVALID_PARAMS, Route, Wire, open_all_beside};
+use crate::route::{Failure, INVALID_PARAMS, Route};
 use crate::seed::{
     Intent, LINEAGE, SOURCE_KIND, SeedError, SeedMemory, commit_within, decision, outcome_of,
     rejection, worded,
@@ -45,6 +45,7 @@ const LINEAGE_BYTES: usize = 8_192;
 const RATIONALE_BYTES: usize = 512 << 10;
 
 const ANOTHER_TEXT: &str = "the workspace holds a memory of the file with another text";
+/// Of a person whom the import names too: the workspace shows no other's.
 const ANOTHER_PERSON: &str = "the workspace keeps a memory of the file for another person";
 const ANOTHER_HISTORY: &str = "the workspace holds a memory of the file with another history";
 /// Why a line is not stored whose id the page of the workspace does not show and the data root holds, or held until an
@@ -109,7 +110,8 @@ fn bounded(from: &Path) -> io::Result<Vec<u8>> {
 }
 
 impl WorkspaceImport {
-    /// Reads the file, compares it with what the workspace shows, and sends each line that is missing there in the file's
+    /// Reads the file, compares it with what the workspace shows to nobody and to each person whose memories come along, and
+    /// sends each line that is missing there in the file's
     /// order, over a route of its own that names nobody and one beside it for each person whose name a line is written in.
     /// Where the file was written from another workspace, each of its ids is first given anew for the one that receives it.
     /// The error is the operator's line for every other end, and it says that nothing was written or how many lines are
@@ -167,12 +169,24 @@ impl WorkspaceImport {
         people: &People<'_>,
     ) -> Result<usize, String> {
         let refused = |word: &str| refused_with(ACT, word);
-        let page = page_of(route).await.map_err(|word| refused(&word))?;
-        if page.is_archived {
-            return Err(because("the workspace is archived"));
+        let read = async |route: &Route| {
+            let page = page_of(route).await.map_err(|word| refused(&word))?;
+            if page.is_archived {
+                return Err(because("the workspace is archived"));
+            }
+            let held = page.held.map(|(rows, _)| rows);
+            held.map_err(|_| because("the workspace holds more than one import can read"))
+        };
+        let mut held = read(route).await?;
+        let bound = (CAUSE, &*self.workspace, self.directory.as_deref());
+        // A record that is kept for one person is shown on a route that names the person alone.
+        let owners = (carried.iter()).filter_map(|(_, row)| named(people, &row.own));
+        let owners = open_named(config, route, bound, owners).await;
+        let mut persons = owners.map_err(|word| refused(&word))?;
+        for owner in persons.values() {
+            let rows = read(owner).await?.into_iter();
+            held.extend(rows.filter(|row| row.own.is_some()));
         }
-        let (held, _) = (page.held)
-            .map_err(|_| because("the workspace holds more than one import can read"))?;
         let (missing, mut stored, mut dropped) =
             compared(carried, &held, people).map_err(|reason| because(&reason))?;
         let is_long = |row: &Revision| {
@@ -196,33 +210,19 @@ impl WorkspaceImport {
                 "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each line that is not stored yet with no author for good, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored"
             )));
         }
-        let names: BTreeSet<&str> = missing.iter().filter_map(|line| line.writer).collect();
-        let binds = names.iter().map(|name| {
-            let mut bind = operator_bind(CAUSE, &self.workspace, self.directory.as_deref());
-            bind.principal = (*name).to_owned();
-            bind
-        });
-        let binds: Vec<_> = binds.collect();
-        let entries = binds.iter().map(|bind| {
-            let identity = Identity::named(bind).ok()?;
-            Some((identity, route.project_root().to_owned()))
-        });
-        let entries: Option<Vec<_>> = entries.collect();
-        let entries = entries.ok_or_else(|| refused(&word(&Refusal::MalformedRequest)))?;
-        let (daemon, met) = (Wire::new(config.connection_file()), Met::default());
-        let mut routes = Vec::new();
-        open_all_beside(&daemon, config, &met, route, &entries, &mut routes)
-            .await
-            .map_err(|failed| refused(&not_opened(&failed)))?;
+        let names = (missing.iter()).filter_map(|line| line.writer);
+        let names = names.filter(|name| !persons.contains_key(name));
+        let authors = open_named(config, route, bound, names).await;
+        let authors = authors.map_err(|word| refused(&word))?;
         // The daemon resolves the root again at each open, and a commit does not compare it with the one of the read above.
         // The open's own read of it lets a store pass that does not answer; here it does not.
-        for named in &routes {
+        for named in authors.values() {
             let shown = named.request(&named.body("kernel.project.show")).await;
             show::held(shown).map_err(|reason| refused(&worded(&reason)))?;
         }
-        let persons: HashMap<&str, &Route> = names.into_iter().zip(&routes).collect();
+        persons.extend(authors);
         for line in missing {
-            let by = line.writer.map_or(route, |name| persons[name]);
+            let by = line.writer.map_or(route, |name| &persons[name]);
             let mut sent = commit(by, &line).await;
             // The daemon keeps the receipts of each route's person apart, and an earlier run that did not name this author
             // stored the line in nobody's name. Of a file that an export wrote nothing new is stored there: the line's id is

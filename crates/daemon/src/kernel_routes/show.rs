@@ -1,8 +1,9 @@
-//! `kernel.project.show`: how many memories the store holds for the bound project, those of every principal among them,
-//! and whether the project is archived.
+//! `kernel.project.show`: how many memories the store holds for the bound project and, apart, for the route's principal
+//! alone, and whether the project is archived.
 //!
 //! `docs/host-wire-protocol.md` states the method and its answer in Section 7.19.
 
+use kernel::KeptFor;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -37,7 +38,8 @@ impl HandlerCore {
         read_unit(entry.runner, move |budget| {
             let counted = scope.store.preview_within_budget(budget, |preview| {
                 let project = scope.project.scope();
-                let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
+                let count =
+                    preview.count_project_decisions(project, MEMORY_DOMAIN_ID, KeptFor::Reader)?;
                 let archive = super::archive::state_in(preview, scope.project.digest())?;
                 Ok((count, archive))
             });

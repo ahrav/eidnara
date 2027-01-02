@@ -2396,7 +2396,8 @@ says so.
   and otherwise it is answered from its stored receipt, as Sections 7.16 and 7.17 of `docs/host-wire-protocol.md` give.
   The workspace's id stays in use. On builds that support it, `eidnara-host workspace show` tells the holder of the
   daemon's key how many live memories a workspace holds and how many are kept for one principal, both zero if the store
-  that it reads holds none; it is not an operation of this contract, prints no text or key of a memory and names no
+  that it reads holds none. It counts a record that one principal alone reads only where `--principal` names that
+  principal, and its line tells of no other, though a delete takes that one too; it is not an operation of this contract, prints no text or key of a memory and names no
   principal, but with `--directory` it counts the resolved project and prints its `root`. On builds that support it,
   each `eidnara-host workspace` command refuses, with nothing written, a workspace id spelled `project:` and 64
   lower-case hexadecimal digits where no `--directory` stands beside it: under that spelling `eidnara projects` lists
@@ -2429,7 +2430,8 @@ says so.
   hands in what it still needs on a binding of version 2 for the workspace and the principal that take it under the
   receiving data root. The operator names the workspace or the existing project that takes the
   memory under the receiving data root, and it can have another id, or stand at another path, than the one that the
-  memory came from. A record that one principal alone reads is carried only where the operator names its principal under
+  memory came from. A record that one principal alone reads is in the file only where the operator names its principal to the
+  export, which tells of no other such record. It is carried only where the operator names its principal under
   the receiving data root, and is that principal's there; every other such record is left behind. No approval is carried:
   a live record that is carried has the label `inferred` from the import's write on, also where it had no label before, or
   `outdated` where it is work that was ended or a statement that a later one replaced or made

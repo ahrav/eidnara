@@ -120,10 +120,10 @@ fn unnamed(lines: usize, persons: usize) -> Ended {
     ))
 }
 
-/// Archives the workspace that `named` names under `root`, writes its memory to `to` and ends the archive.
+/// Archives the workspace that `named` names under `root`, writes its memory and its persons' to `to` and ends the archive.
 fn exported(root: &Path, named: &[&str], to: &Path) -> String {
     set(root, "archive", named);
-    let (status, _, stderr) = export_of(root, named, to);
+    let (status, _, stderr) = export_all(root, named, to);
     assert_eq!(status, 0, "{stderr}");
     set(root, "restore", named);
     std::fs::read_to_string(to).unwrap()
@@ -733,10 +733,13 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
         );
         assert_eq!(stored(&roots.to), before, "{named}");
     }
-    std::fs::write(&roots.file, &file).unwrap();
+    // Hers stand under a name that this run does not give, which the workspace does not tell: the first of them is the line
+    // behind six of the workspace's, and the twelve lines of the others stand.
+    std::fs::write(&roots.file, whole(&without)).unwrap();
     let to_another = import_in(&roots.to, &roots.file, &["alice=eve", "bob=bob"]);
+    assert_eq!(to_another, held(8, 12));
+    assert_eq!(stored(&roots.to), before);
     let kept = "the workspace keeps a memory of the file for another person";
-    assert_eq!(to_another, because(kept));
     let shared = relined(7, &format!(",\"own\":\"{ALICE}\""), "");
     std::fs::write(&roots.file, shared).unwrap();
     let to_all = import_in(&roots.to, &roots.file, &BOTH);
@@ -1651,7 +1654,7 @@ async fn a_project_is_imported_by_the_directory_of_a_clone() {
     let beside = import_of(&roots.from, &there, &roots.file, &["alice=ada"]);
     assert_eq!(beside, done([2, 2, 1], 0));
     let shown = |named: &[&str]| printed(&ended(show_command(&roots.to, named)).1);
-    let counted = shown(&there);
+    let counted = shown(&[&there[..], &["--principal", "ada"]].concat());
     assert_eq!(
         (&counted["memories"], &counted["kept_for_one_person"]),
         (&json!(2), &json!(1))
@@ -1846,9 +1849,10 @@ async fn seeding_roots() -> (Roots, [FixtureProcess; 2]) {
     (roots, daemons)
 }
 
-/// The number of live memories that the workspace of `named` holds under `root`.
+/// The number of live memories that the workspace of `named` holds under `root`, with those of [`PERSONS`].
 fn live(root: &Path, named: &[&str]) -> Value {
-    printed(&ended(show_command(root, named)).1)["memories"].clone()
+    let args = [named, &PERSONS].concat();
+    printed(&ended(show_command(root, &args)).1)["memories"].clone()
 }
 
 /// Four memories that the seeding mode wrote with no author and four that `ada` wrote by the contract's `write` go to

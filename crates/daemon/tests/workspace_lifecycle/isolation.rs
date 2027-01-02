@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::archive::{archive, restore};
 use super::command::printed;
-use super::export::{export_of, term_of};
+use super::export::{export_all, term_of};
 use super::files::{send, start};
 use super::import::{import_of, new_id};
 use super::scene::{OPERATOR, done};
@@ -203,7 +203,7 @@ fn export(scene: &Scene, workspace: &str) -> [Value; 2] {
     let root = scene.daemons[OURS.root].root();
     archive(root, workspace);
     let to = scene.project.join(workspace);
-    let (status, stdout, stderr) = export_of(root, &["--workspace", workspace], &to);
+    let (status, stdout, stderr) = export_all(root, &["--workspace", workspace], &to);
     assert_eq!(status, 0, "{stderr}");
     restore(root, workspace);
     let told = printed(&stdout);
@@ -512,12 +512,16 @@ const THROUGH_AN_ALIAS: Who = (Place::new(0, "workspace-b", By::Alias), "liam");
 const SHOW: Act = Act {
     name: "a look at what the subject holds",
     run: |scene| {
-        let shown = ended(show_command(
-            scene.daemons[OURS.root].root(),
-            &["--workspace", SUBJECT],
-        ));
-        let line = "{\"memories\":15,\"kept_for_one_person\":8,\"state\":\"open\"}\n";
-        assert_eq!((shown.0, shown.1.as_str()), (0, line), "{}", shown.2);
+        // The seven of the workspace, and with its two persons named the eight that they keep.
+        for (persons, memories, kept) in [(&[][..], 7, 0), (&[ALICE, BOB], 15, 8)] {
+            let named = persons.iter().flat_map(|name| ["--principal", name]);
+            let args: Vec<&str> = ["--workspace", SUBJECT].into_iter().chain(named).collect();
+            let shown = ended(show_command(scene.daemons[OURS.root].root(), &args));
+            let line = format!(
+                "{{\"memories\":{memories},\"kept_for_one_person\":{kept},\"state\":\"open\"}}\n"
+            );
+            assert_eq!((shown.0, shown.1), (0, line), "{}", shown.2);
+        }
         None
     },
     subject: Behind::TheFirstLook,

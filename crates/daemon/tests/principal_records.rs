@@ -208,6 +208,11 @@ async fn lay_down(daemon: &KernelDaemon, alice: &Reader<'_>) {
     lay_facts(daemon, &facts);
 }
 
+/// Whether the answer `told` of the reader `what` holds a shared row; a count names none.
+fn holds_shared(what: &str, told: &str) -> bool {
+    what == "project count" || told.contains("shared-1")
+}
+
 /// What each kernel reader answers `reader`, with the reader's name.
 async fn answers(reader: &Reader<'_>) -> Vec<(&'static str, Value)> {
     let batch = json!({"destination": "local", "candidates": [
@@ -233,6 +238,12 @@ async fn answers(reader: &Reader<'_>) -> Vec<(&'static str, Value)> {
     }
     let chain = reader.call("kernel.chain", json!({"ids": ids})).await;
     told.push(("chain lookup", chain));
+    for (what, method) in [
+        ("project count", "kernel.project.show"),
+        ("project export", "kernel.project.export"),
+    ] {
+        told.push((what, reader.call(method, json!({})).await));
+    }
     let verdicts = reader.call("kernel.eligibility.batch", batch).await;
     told.push(("eligibility batch", verdicts));
     told
@@ -284,7 +295,7 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
                 assert_eq!(told["state"]["kind"], "available", "{what}: {told}");
                 let (told, expected) = (of_project(&with, told), of_project(&without, expected));
                 assert_eq!(told, expected, "{what}, {} {round}", here.session);
-                assert!(told.contains("shared-1"), "{what}: {told}");
+                assert!(holds_shared(what, &told), "{what}: {told}");
             }
             let judged = verdicts(&told.last().unwrap().1).into_iter();
             let judged = judged.map(|(_, verdict)| verdict).collect::<Vec<_>>();
@@ -417,7 +428,7 @@ async fn a_route_whose_principal_holds_a_secret_reads_as_any_other() {
     let (told, expected) = (answers(&flagged).await, answers(&bob).await);
     for ((what, mut told), (_, mut expected)) in told.into_iter().zip(expected) {
         assert_eq!(told["state"]["kind"], "available", "{what}: {told}");
-        assert!(told.to_string().contains("shared-1"), "{what}: {told}");
+        assert!(holds_shared(what, &told.to_string()), "{what}: {told}");
         for answer in [&mut told, &mut expected] {
             answer["cache_hits"] = json!(null);
         }
@@ -1207,6 +1218,82 @@ async fn the_shared_projections_publisher_leaves_the_record_out() {
     };
     assert_eq!(live(OccurrenceClass::CanonicalClaims), ["ours", "ours"]);
     assert_eq!(live(OccurrenceClass::PromotedMemory), ["ours"]);
+    daemon.shutdown().await;
+}
+
+/// What `reader` is told of its project: the two numbers of the count, each exported row's id and state, and how many
+/// records the export left out as hidden.
+async fn counted_and_exported(reader: &Reader<'_>) -> (u64, u64, Vec<String>, u64) {
+    let count = reader.call("kernel.project.show", json!({})).await;
+    let page = reader.call("kernel.project.export", json!({})).await;
+    for answer in [&count, &page] {
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+    let rows = page["rows"].as_array().unwrap().iter();
+    let told = |row: &Value| {
+        let [id, state] = ["object_id", "state"].map(|member| row[member].as_str().unwrap());
+        format!("{id} {state}")
+    };
+    let number = |value: &Value| value.as_u64().unwrap();
+    (
+        number(&count["memories"]),
+        number(&count["kept_for_one_principal"]),
+        rows.map(told).collect(),
+        number(&page["left_out"]["hidden"]),
+    )
+}
+
+/// A count and an export hold the workspace's records and, on a route that names a principal, that principal's own.
+/// Alice keeps a record that she corrected and one that she rejected, which an export leaves out and counts as hidden;
+/// bob keeps one. No route but hers is told of them by a row or by a number, nor by a failure once her scope is damaged.
+///
+/// Rejects the export and the count of every principal's records, which bob and a route that names none are then
+/// answered; one of the workspace's records alone, which tells her own route nothing of hers; an export that counts
+/// another's record in `left_out`; and a check of every scope ahead of the choice of them, which fails bob's reads too.
+#[tokio::test]
+async fn a_count_and_an_export_tell_no_other_reader_of_a_record_kept_for_one() {
+    let daemon = KernelDaemon::start().await;
+    let open = async |channel, session, principal| {
+        Reader::open(&daemon, channel, daemon.project(), session, principal).await
+    };
+    let none = open(20, "none", None).await;
+    let alice = open(21, "alice", Some("alice")).await;
+    let bob = open(22, "bob", Some("bob")).await;
+    none.committed("ours", vec![insert(row("ours", 1, "harbor"))])
+        .await;
+    for id in ["hers", "hers-hidden"] {
+        alice
+            .committed(id, vec![insert(alone(row(id, 1, "lantern")))])
+            .await;
+    }
+    let corrected = supersede("hers", alone(row("hers-2", 2, "lantern, corrected")));
+    alice.committed("correct", vec![corrected]).await;
+    let reject =
+        json!({"op": "disposition", "object_id": "hers-hidden", "event": "explicit_reject"});
+    let by_her = json!({"source_kind": "user"});
+    let rejected = alice.commit_with("reject", vec![reject], by_her).await;
+    assert_eq!(rejected["state"]["kind"], "available", "{rejected}");
+    bob.committed("his", vec![insert(alone(row("his", 1, "anchor")))])
+        .await;
+
+    let rows = |of: &[&str]| of.iter().map(|row| (*row).to_owned()).collect::<Vec<_>>();
+    let ours = (1, 0, rows(&["ours live"]), 0);
+    let his = (2, 1, rows(&["ours live", "his live"]), 0);
+    let hers = rows(&["ours live", "hers corrected", "hers-2 live"]);
+    assert_eq!(counted_and_exported(&none).await, ours);
+    assert_eq!(counted_and_exported(&bob).await, his);
+    assert_eq!(counted_and_exported(&alice).await, (3, 2, hers, 1));
+
+    let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
+    let damage = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+                  SELECT scope_id,9,'project','exact','another' FROM scope_term WHERE exact_value=?1";
+    assert_eq!(db.execute(damage, [ALICE]), Ok(1));
+    assert_eq!(counted_and_exported(&none).await, ours);
+    assert_eq!(counted_and_exported(&bob).await, his);
+    for method in ["kernel.project.show", "kernel.project.export"] {
+        let told = alice.call(method, json!({})).await;
+        assert_eq!(told["state"]["kind"], "unavailable", "{told}");
+    }
     daemon.shutdown().await;
 }
 

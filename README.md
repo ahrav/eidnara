@@ -173,10 +173,10 @@ sessions, and a long session keeps working inside its context window where the h
   where a folder above holds one. A
   folder inside a checkout that has no `.git` of its own goes by the memory of that checkout, a repository put there
   without its `.git` among them, and both harnesses say so in such a folder. In OpenCode a folder for which Eidnara
-  already holds a memory or a message of yours, a conditional note, or a note of your session, as an earlier release
-  left them, goes on by that, and says so: its
+  already holds a memory that your session may read or a message of yours, a conditional note, or a note of your
+  session, as an earlier release left them, goes on by that, and says so: its
   memory stays apart from the checkout's. `eidnara projects` lists such a folder beside its checkout. A folder for which
-  it holds neither a memory, a message, a conditional note
+  it holds neither such a memory, a message, a conditional note
   nor a note of that session has the checkout's, unless its own settings file turns memory or capture off. `git init` in a folder begins a
   project of its own: what you stated there under the checkout stays with the checkout, and what is kept for the folder
   itself goes with the new project. `git init` in a folder above a plain folder makes that folder a part of the new
@@ -1004,8 +1004,9 @@ What a fresh install does:
   reaches that workspace. The digest without `project:` is taken as an id of a host's, and what a
   command then answers says nothing of the listed project. `printf %s '<root>' | sha256sum` prints the digest of a root
   that you remember, given as its real path with no slash at its end but for the root `/` itself; a `'` in the path is
-  written `'\''` there. `eidnara-host workspace show` prints a count: with the id alone that of a workspace which a
-  host keeps with no folder, and with any id and a project's root as `--directory` that of the project, also of one
+  written `'\''` there. `eidnara-host workspace show` prints a count of what is kept for everyone there, and with
+  `--principal <name>`, once for each person, of what is kept for that person alone: with the id alone that of a
+  workspace which a host keeps with no folder, and with any id and a project's root as `--directory` that of the project, also of one
   that a host bound with its folder. Moving a project leaves its memories under the
   old project's digest, and `eidnara projects` shows the old path if the store still keeps it. The count is of the memories
   that stand, also those that you rejected. It leaves out a memory that the agent archived, whose text stays stored until
@@ -2263,7 +2264,9 @@ prints `done` as well. The delete also removes the messages that it finds waitin
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
 delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
 so check the id, and read the workspace first with `eidnara-host workspace show`, which prints how many memories it
-holds: an id under which nothing is stored reads zero there and prints `done` here. A workspace or an operator whose name
+holds: an id under which nothing is stored reads zero there and prints `done` here. It counts a memory that is kept for one
+person only where `--principal <name>` names that person, and it can name several, each behind a `--principal` of its own;
+the delete takes such a memory all the same, whether you named the person or not. A workspace or an operator whose name
 is spelled like an option of `erase-record` or `delete-memory` cannot be given here either.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
@@ -2294,13 +2297,16 @@ stored](#removing-what-eidnara-stored) says, removes these too.
 ### Handing one workspace's memory to another data root
 
 To hand one workspace's memory to another data root, archive the workspace and write it to a file: `eidnara-host
-workspace export --workspace <id> --operator <id> --to <file>`. Run it as [Erasing one memory](#erasing-one-memory)
+workspace export --workspace <id> --operator <id> --to <file> [--principal <name>]...`. Run it as [Erasing one memory](#erasing-one-memory)
 says. Read the workspace first with `eidnara-host workspace show`: an id under which nothing is stored is archived as
 well and then gives a file that holds no memory. For a project that a harness works in, give the
 archive and the export `--directory` with the project's root, which then names the project in the id's place. Name a
 place on a file system that has hard links, which FAT and exFAT have not, and carry the file from there. One file
-carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. The file holds
-each memory that it carries under its key with every revision, the retired ones and the earlier texts among them. It
+carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. A memory that is kept
+for one person is in the file only where a `--principal` names that person, by the name that the host gives in Bind or
+that the person set as `principal`; of any other the command says nothing, so name each person whose memories go
+along. The file holds each memory that it carries under its key with every revision, the retired ones and the earlier
+texts among them. It
 holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
 their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is
 kept for one person, or that was written under a person's name, carries a digest of that name, by which someone who

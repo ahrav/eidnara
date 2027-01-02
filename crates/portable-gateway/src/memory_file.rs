@@ -23,7 +23,7 @@ const SOURCE_KINDS: [&str; 4] = ["assistant", "model", "memory_classifier", "use
 
 /// One revision of a record: a line of the file, and an element of `rows` in the answer to `kernel.project.export`. Decoding
 /// holds no member to the words that stand beside it: the daemon's stores do, and `read` does for a file.
-#[derive(Serialize, Deserialize)]
+#[derive(PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Revision {
     pub object_id: String,

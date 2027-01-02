@@ -394,7 +394,7 @@ fn count_of(
 ) -> Result<(i64, i64), KernelError> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let read = store.preview(deadline, |preview| {
-        preview.count_project_decisions(project, "domain")
+        preview.count_project_decisions(project, "domain", kernel::KeptFor::Reader)
     });
     read.map(|(_, count)| (count.live, count.kept_for_one_principal))
 }
@@ -441,6 +441,50 @@ fn a_project_batch_refuses_a_scope_that_names_another_project_too() {
     let kept =
         "SELECT COUNT(*) FROM decisions WHERE CAST(decision_payload AS TEXT) LIKE '%because 0%'";
     assert_eq!(inspect_i64(directory.path(), kept), 1);
+}
+
+/// A reader is counted the decisions under the project's own scope and under one whose every `entity` term is exactly the
+/// value that the reader resolves. Any other `entity` term beside the project's makes the scope somebody else's, also where
+/// the term is damaged or of another operator, and no such scope fails the reader's count. The count of everybody's fails on
+/// a damaged one.
+///
+/// Rejects a count that takes a scope for the project's own where its second term is none that it can read, one that matches
+/// a set as the exact value, and a check of a scope that is not the reader's.
+#[test]
+fn a_reader_is_counted_no_decision_under_another_entity_term() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, project) = project_store(directory.path(), &["domain".to_string()]);
+    let [hers, his] = ["principal:a", "principal:b"].map(|term| project.clone().with_entity(term));
+    let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+    let everybodys = || {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let read = store.preview(deadline, |preview| {
+            preview.count_project_decisions(&project, "domain", kernel::KeptFor::Anyone)
+        });
+        read.map(|(_, count)| (count.live, count.kept_for_one_principal))
+    };
+    let counts = || [&project, &hers, &his].map(|reader| count_of(&store, reader).unwrap());
+    assert_eq!(counts(), [(1, 0); 3]);
+    let corrupt = Err(KernelError::CorruptCanonicalRow);
+    for (term, hers, all) in [
+        ("'exact','principal:a',NULL", (1, 1), Ok((1, 1))),
+        (
+            "'set',NULL,CAST('[\"principal:a\"]' AS BLOB)",
+            (0, 0),
+            Ok((1, 1)),
+        ),
+        ("'exact',NULL,NULL", (0, 0), corrupt.clone()),
+        ("'of-a-later-build','principal:a',NULL", (0, 0), corrupt),
+    ] {
+        raw.execute_batch(&format!(
+            "DELETE FROM scope_term WHERE ordinal=1;
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values)
+             VALUES('scope-own',1,'entity',{term})"
+        ))
+        .unwrap();
+        assert_eq!(counts(), [(0, 0), hers, (0, 0)], "{term}");
+        assert_eq!(everybodys(), all, "{term}");
+    }
 }
 
 /// A project with no row left judges the call as one with rows does: a blank operator is refused, and a commit whose
