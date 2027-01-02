@@ -937,7 +937,8 @@ fn data_doorbells(rings: &DuplexRing) -> Option<[UnixStream; 2]> {
 }
 
 /// A lease the peer keeps from the host-to-peer pool holds that pool's doorbell end open, so both
-/// directions must read end-of-file before the backing counts as released.
+/// directions must read end-of-file before the backing counts as released. A peer that is none of this
+/// repository's clients can close its doorbells and keep the mapping, and then it counts too early.
 fn peer_released(doorbells: &[UnixStream; 2]) -> bool {
     doorbells.iter().all(doorbell_at_eof)
 }

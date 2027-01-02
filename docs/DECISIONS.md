@@ -1872,9 +1872,10 @@ repository.
   the next: the daemon stops that run and gives its place to the next one. The second pass begins no other run for the
   same messages. A session whose folds the daemon leaves to another binding does not wait.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
-  a session that has a summary, a notice says so, once in a session. While the daemon is not up, the notice about the
-  project's memory takes its place, at the first one. The reasons are a daemon that is gone, a look that
-  fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that starts anew. A
+  a session that has a summary, a notice says so, once in a session. While the daemon is not up, or where it gave no
+  answer, the notice about the project's memory takes its place, at the first one. The reasons are a daemon that is
+  gone, a look that fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that
+  starts anew. A
   repeated one is a fault that only the log told of. A request that is told of otherwise, as too long or behind a wait,
   begins the row anew, and so does one in which the harness's own row tells the history. Nothing is said where no answer
   of the daemon to this process has named the summary, or the last one said that it does not know the boundary, and
@@ -2596,18 +2597,23 @@ serve versions 1 and 2 already.
 
 ### D115. While the daemon is not up, the plugins say so by what a failed call says of it
 
-- State: in force with the pull request that adds this entry. It adds to D41, D84 and D105.
+- State: in force with the pull request that adds this entry. It adds to D41, D84 and D105. Since #2344 its limit of one
+  notice a session holds no longer: an outage is told anew once the end of the one before it was told.
 - Choice: *not up* is a failed call that the transport reads as `starting`, or as `absent` where no route of the
   session stands. Pi's footer, OpenCode's toast, a notice on the first request without the project's memory, one on the
   first that has it again, and `/eidnara-status` go by that. Neither plugin keeps a state of the daemon's start. A call
-  that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent.
+  that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent. A
+  pass that got no answer, also one lost so, has notices of its own: on the request, and on the first that is served.
+- In OpenCode a request that has the daemon's last output once more is told so where that output holds the memory of
+  then, and as one without the memory where it holds none.
 - A status asked for where the session has no route waits two seconds, a working value, and says in OpenCode by a toast
   that the daemon is still starting. A dialog there took the message that the user typed meanwhile.
 - Once a drain of memory capture has its answer, Pi's footer says "unconfirmed" and no longer that the daemon starts: it
   is up then, and the checkpoint that failed is still not accepted.
 - In OpenCode the two notices wait for their turn (D114). Each is told while the session's latest request has ended as
   the one it tells of: a first one that still waits is dropped once the daemon has answered a request of the session,
-  and the second comes only behind a first that was shown.
+  and the second comes only behind a first that was shown. Where none of Eidnara's terminals that show the session
+  takes one of these words, OpenCode's own toast has it, which every terminal draws.
 - Reason: in a first start that was held, a status answered after 15 seconds as a dialog, and a message typed a minute in
   went into it. With the change the status came after 2.1 seconds and the message reached the provider. One run each.
 - Rejected: a new reader of the start's state in the transport. The client says whether a route of the session stands,
@@ -2615,14 +2621,15 @@ serve versions 1 and 2 already.
   minutes behind the latest failure at the most, a route that the daemon answers makes it again whenever that happens
   but for one minute behind such a round that left a session waiting, and a close makes it once more. The toast
   promises nothing of it.
-- Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file` names
-  and that was stopped, and of one that refuses a session without a route as busy. The first status of a session beside
-  a daemon that needs more than two seconds is not waited for. Each notice comes once a session, so a second outage is
-  silent. Where toasts are turned off, a terminal that has the status's answer and is slow to handle it can still open
-  its dialog late: the frame carries no deadline. The toast on capture is worded from the failure that began the outage
-  and from whether the session has a route at the toast's turn. So a toast that waits can name a start that has ended;
-  and where the failure said only that nothing answered and a route stands by its turn, it has the general words and
-  not those of a start.
+- Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file`
+  names and that was stopped, and of one that refuses a session without a route as busy. The first status of a session
+  beside a daemon that needs more than two seconds is not waited for. Where toasts are turned off, a terminal that has
+  the status's answer and is slow to handle it can still open its dialog late: the frame carries no deadline. The toast
+  on capture is worded from the failure that began the outage and from whether the session has a route at the toast's
+  turn. So a toast that waits can name a start that has ended; and where the failure said only that nothing answered
+  and a route stands by its turn, it has the general words and not those of a start. Where a start is refused for a
+  reason that stays, the daemon's last output goes out without the memory, and none of these words says so beside the
+  one on that start. A notice can be missed; `/eidnara-status` and the doctor say the same at any time.
 - Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
   `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.
 
@@ -3487,20 +3494,46 @@ serve versions 1 and 2 already.
     login the agent's shell runs as the daemon's user and can read the daemon's key, and no form under one user keeps it
     from that shell without breaking ordinary work. With two users the kernel names the caller of each connection, so
     the daemon asks it at both of its sockets and publishes 32 zero bytes where the key stands. One daemon serves one
-    person: a daemon for the whole machine would need a check of the person at each read and write, and one miss there
-    shows a person's memory to another. What a person may do is one list of what is open, so a new command is closed to
-    her until somebody opens it. The price is that she erases, archives and exports as the daemon's user, and that an
-    import, which writes as a session does, stays open to her. Evidence:
+    person from one data root, and refuses a root that another account's memory is in: a daemon for the whole machine
+    would need a check of the person at each read and write, and one miss there shows a person's memory to another. What
+    a person may do is one list of what is open, by the place where a command is given, so a new command is closed to her
+    until somebody opens it. The price is that she erases, archives and exports as the daemon's user, and imports so too,
+    since an import first compares with an export. She can also take every place of her own daemon: then the operator's
+    commands wait, and a signal still ends it. Evidence:
     `crates/host-runtime/tests/person.rs#a_person_is_served_at_each_socket_and_gives_no_command_of_the_operator`,
     `crates/host-runtime/tests/two_users.rs#each_socket_of_a_host_asks_the_kernel_who_dials` and
     `crates/daemon/src/operator_tests.rs#a_person_gives_none_of_the_operators_commands_and_no_unknown_one`.
-  - **The daemon of such a setup starts only where each home of the person is mounted read-only and with
-    `nosymfollow` (#1324).** The daemon opens her files by their paths, at many places and through a Git library, and it
-    can read its own store, which she cannot. The kernel then refuses each link of hers, so no reader needs a rule of its
-    own, and a folder that she turns into a link behind the bind leads nowhere. The price is that the daemon reads nothing
-    that lies behind a link in her home, a settings file from a directory of dotfiles among it. Evidence:
-    `crates/host-runtime/tests/person.rs#a_home_whose_links_the_host_would_follow_is_refused`.
-  - **A client takes the shared memory of the user who made the doorbells that came with it (#1324).** It took its own
-    user's memory alone, so no client could attach to a daemon of another user. The memory reaches it over the connection
-    that the handshake or the kernel vouches for, and its seals, size and mode are checked as before. Evidence:
-    `crates/host-runtime/tests/two_users.rs#each_socket_of_a_host_asks_the_kernel_who_dials`.
+  - **The daemon of such a setup serves only homes that are mounted read-only and with `nosymfollow`, and nothing in them
+    names a file outside them (#1324).** The daemon opens her files by their paths, at many places and through a Git
+    library, and it can read its own store, which she cannot. The kernel refuses each link of hers, at the start for every
+    mount in a home and at each route for the mount of its root. Three kinds of reader went on where the kernel stops,
+    and each now asks whether it is still in such a mount: one that reads the text of a link itself, as `realpath` does,
+    one that takes a path from the words of a file, as a guidance file in her settings or the pointers of Git, and one
+    that climbs, as the search for a checkout. They ask the mount and not the setup, so no reader has to be told whom the
+    daemon serves. What is left: words that she changes between the look and the open are followed once more, and a Git
+    file that she cuts short while the library has it mapped ends the daemon, which its service manager starts again. The
+    price is that the daemon reads nothing that lies behind a link in her home, a settings file from a directory of
+    dotfiles among it. Evidence:
+    `crates/host-runtime/tests/two_users.rs#a_home_is_judged_with_every_mount_in_it` and the tests of
+    `crates/daemon/src/view_tests.rs`.
+  - **A client of a daemon without a key goes by the user of its connection file (#1324).** Everyone knows the zeros, so
+    they prove no daemon. The client dials on only where the kernel names that user behind the socket, and it attaches
+    the shared memory of that user alone. The directory of the file has to lie where only root or the reader can put a
+    name, since in a directory like `/tmp` anybody can have made it. Which account the configuration means is for the
+    person who writes it: nothing tells a client that the user is the intended one. With a key all is as it was, and the
+    memory has to be of the client's own user. Evidence:
+    `crates/host-runtime/src/client.rs#a_socket_that_another_user_serves_for_a_host_without_a_key_hears_nothing` and
+    `crates/host-runtime/src/connection_file.rs#a_door_is_taken_by_every_rule_and_by_none_less`.
+
+### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
+
+- State: in force (#1324). Written on 2027-01-02.
+- Choice: each change still adds its row to `change_event`, with a NULL `payload`. An event with an `audit` keeps the
+  bytes of its outbox row, an admission only where its cited and supporting approval differ, or where it cited an
+  observation and was neither admitted nor promoted. Rows that stand keep what they hold.
+- Reason: no reader of the product asks for an ordinary event's copy, and each start and each backup reads it.
+- Loss, once the outbox is pruned: an operator finds an ordinary event's kind and object with `sqlite3`, and no longer the
+  object's row at that time. No row says which trigger an admission of another kind named, where its subject's rows do
+  not, nor which of two decisions that one commit folded into a third went with which event. No page promises either.
+  To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
+- Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.

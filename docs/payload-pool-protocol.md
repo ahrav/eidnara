@@ -98,8 +98,9 @@ lane `1`. Both pools must have no traffic in flight (`Ring::is_fresh`).
 Each direction uses one memfd with seals
 `F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL`, mode `0600`, and the creating
 user as owner. Before mapping, the attaching peer verifies seals, size, type,
-mode, and owner: the owner is the user who made the doorbells that came with it,
-as `SO_PEERCRED` names that user at either end. Regions appear in this order, with 128-byte control pages:
+mode, and owner. The owner is the attaching process's own user or, where the host
+has no key, the user whom the kernel names behind the setup socket (the host wire
+document, Section 4.1). Regions appear in this order, with 128-byte control pages:
 
 | Region | Size | Writers |
 | --- | --- | --- |
@@ -268,7 +269,11 @@ instance. The worker charge refunds when the endpoint thread exits.
 Both directions share the backing charge. It refunds after the last lease
 returns and both handles drop, or moves to the quarantined bucket.
 The host treats end-of-file on both data doorbells as proof that the peer
-dropped its rings and every lease. If the peer still holds either two seconds
+dropped its rings and every lease. It is one for a peer that holds each mapping
+together with its doorbells, as the clients of this repository do. Another
+program can close its doorbells and keep the mapping: its charge then refunds
+while the pages stand, so the ceiling bounds what is charged and not what such a
+peer keeps. If the peer still holds either two seconds
 after the host endpoint retires, the backing charge moves to the quarantined
 bucket. When the host later reads end-of-file on both data doorbells, the
 charge becomes active again and refunds after the host's last lease returns.

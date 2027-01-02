@@ -21,6 +21,7 @@ import {
     startedWith,
     statedAddresses,
 } from "@eidnara/opencode/shared/provider-address";
+import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
@@ -667,6 +668,72 @@ describe("Pi start notice delivery order", () => {
             configureSpy.mockRestore();
             clientSpy.mockRestore();
             warned.mockRestore();
+        }
+    });
+
+    // Rejects a notice that waits for the next turn, one that a reload loses or tells again, and a path in the log.
+    it.each([
+        false,
+        true,
+    ])("tells once of a new store whose start ends behind a reload, with the new session open: %p", async (isOpen) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-new-store-"));
+        tempRoots.push(root);
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        Reflect.deleteProperty(globalThis, Symbol.for("eidnara.pi.new-store-notice"));
+        const started = { ok: true, reason: "started", remediation: null, checks: [] };
+        const ends: (() => void)[] = [];
+        const store = "/srv/data/eidnara/context";
+        const policySpy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            demandStart: async (request: { onNewStore?: (directory: string) => void }) => {
+                ends.push(() => request.onNewStore?.(store));
+                return { result: started, storage: "ready" };
+            },
+        } as never);
+        const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        const logs = everyLogCall(spyOn);
+        const notify = mock((_text: string, _level: string) => undefined);
+        const told = () => notify.mock.calls.filter(([text]) => text.includes("no store at"));
+        const ctx = { hasUI: true, ui: { notify } };
+        /** A session of a new module instance, whose demand starts the daemon. */
+        const session = async (name: string) => {
+            const module = (await import(`./index.ts?new-store-${name}-${isOpen}`)) as {
+                default: typeof IndexExtension;
+                __test: typeof IndexTest;
+            };
+            activeTest = module.__test;
+            module.__test.clearPiEidnaraActive();
+            const { pi, handlers } = orderedPi();
+            await module.default(pi);
+            await configureSpy.mock.calls.at(-1)?.[0]?.({
+                origin: "managed-default",
+                capability: "context",
+            });
+            return (event: string) =>
+                Promise.allSettled(
+                    (handlers.get(event) ?? []).map(async (on) => on({ reason: "reload" }, ctx)),
+                );
+        };
+        const one = [[expect.stringContaining(`no store at ${store} and begins a new`), "warning"]];
+        try {
+            const first = await session("first");
+            await first("session_start");
+            await first("session_shutdown");
+            const second = await session("second");
+            if (!isOpen) ends[0]?.();
+            await second("session_start");
+            if (isOpen) ends[0]?.();
+            expect(told()).toEqual(one);
+            ends[1]?.();
+            expect(told()).toEqual(one);
+            const line = "[eidnara] Eidnara found no store and begins a new, empty one.";
+            expect(logs.warned).toContainEqual([line]);
+            expect(logs.text()).not.toContain(store);
+        } finally {
+            logs.restore();
+            configureSpy.mockRestore();
+            policySpy.mockRestore();
         }
     });
 

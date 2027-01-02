@@ -422,6 +422,18 @@ pub trait Daemon: Sync {
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
+    /// [`Daemon::chain`] with the request's member `"head_hidden": true`, which asks the daemon to report each live head
+    /// that the explicit-search surface serves no row of. Read alone asks. The default sends [`Daemon::chain`], whose
+    /// answer reports no head as hidden, so a Read through it reads each live head.
+    fn chain_saying_hidden(
+        &self,
+        route: &Self::Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        self.chain(route, ids, limit)
+    }
+
     /// `kernel.commit` of `commit`, with `limit` as the time the daemon may wait to begin it too. An error leaves open
     /// whether the commit took effect. The default, for an
     /// implementation whose callers send no `write` that their binding allows, panics.
@@ -554,6 +566,18 @@ impl Daemon for Wire {
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
+        route.call(&body, limit).await
+    }
+
+    async fn chain_saying_hidden(
+        &self,
+        route: &Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let mut body = route.body("kernel.chain");
+        body["ids"] = json!(ids);
+        body["head_hidden"] = json!(true);
         route.call(&body, limit).await
     }
 

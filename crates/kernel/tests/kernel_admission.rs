@@ -1428,6 +1428,14 @@ fn a_config_observation_authorizes_only_a_config_event() {
         admit(&store, matched, "config", "config-as-config"),
         "promote"
     );
+    // The log alone tells of the observation that gave nothing, and the row alone of the one that counted.
+    let told = "SELECT json_group_array(json_array(d.outcome,d.trigger_object_id,
+                    CAST(e.payload AS TEXT) ->> '$.audit.trigger_object_id') ORDER BY e.commit_seq)
+                FROM admission_decisions d JOIN change_event e ON e.object_id=d.admission_decision_id";
+    assert_eq!(
+        inspect_text(directory.path(), told),
+        r#"[["deny",null,"observation-config"],["promote","observation-config",null]]"#
+    );
     assert_eq!(
         inspect_text(
             directory.path(),
@@ -2036,22 +2044,18 @@ fn the_admission_payload_carries_the_subject_and_the_requested_event_kind() {
         ),
         "config_observed"
     );
-    // `change_event` records the projector payload; `outbox` carries the same bytes.
-    for table in ["change_event", "outbox"] {
-        let payload = inspect_text(
-            directory.path(),
-            &format!(
-                "SELECT CAST(payload AS TEXT) FROM {table}
-                 WHERE CAST(payload AS TEXT) LIKE '%\"admission_decision\"%'"
-            ),
-        );
-        let payload: serde_json::Value = serde_json::from_str(&payload).unwrap();
-        let audit = &payload["audit"];
-        assert_eq!(audit["subject_object_id"], "object-kinded", "{table}");
-        assert_eq!(audit["candidate_id"], "kinded", "{table}");
-        assert_eq!(audit["source_class"], "trusted_local_code", "{table}");
-        assert_eq!(audit["event_kind"], "config_observed", "{table}");
-    }
+    // `outbox` carries the projector payload; `change_event` has none, since no approval was cited.
+    let payload = inspect_text(
+        directory.path(),
+        "SELECT CAST(o.payload AS TEXT) FROM outbox o JOIN change_event e USING(commit_seq,ordinal)
+         WHERE o.object_kind='admission_decision' AND e.payload IS NULL",
+    );
+    let payload: serde_json::Value = serde_json::from_str(&payload).unwrap();
+    let audit = &payload["audit"];
+    assert_eq!(audit["subject_object_id"], "object-kinded");
+    assert_eq!(audit["candidate_id"], "kinded");
+    assert_eq!(audit["source_class"], "trusted_local_code");
+    assert_eq!(audit["event_kind"], "config_observed");
 }
 
 #[test]
@@ -2666,6 +2670,15 @@ fn an_unused_valid_citation_does_not_replace_the_supporting_approval() {
              ORDER BY commit_seq DESC,admission_decision_id DESC LIMIT 1"
         ),
         "approval"
+    );
+    // The log keeps the payload of the second alone: the first one's row names the approval that it cited.
+    let told = "SELECT json_group_array(json_array(CAST(o.payload AS TEXT) ->> '$.audit.cited_approval_object_id',
+                    CAST(o.payload AS TEXT) ->> '$.audit.approval_object_id',e.payload IS NULL,e.payload IS o.payload)
+                    ORDER BY commit_seq)
+                FROM outbox o JOIN change_event e USING(commit_seq,ordinal) WHERE o.object_kind='admission_decision'";
+    assert_eq!(
+        inspect_text(directory.path(), told),
+        r#"[["approval","approval",1,0],["approval-b","approval",0,1]]"#
     );
 
     // Revoking the uninvolved approval therefore leaves the subject supported.

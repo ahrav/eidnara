@@ -34,8 +34,8 @@ sessions, and a long session keeps working inside its context window where the h
   beside one entry gives none, so a block without the notice can still leave entries out.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
-  line, a rule that comes after a line of yours ending in a colon, a sentence that touches a code
-  fence with no empty line between, a rule between a pair of tag
+  line, a rule that comes after a line of yours ending in a colon, a rule typed directly behind a file as in
+  `pi @notes.txt "..."`, a sentence that touches a code fence with no empty line between, a rule between a pair of tag
   lines such as `<rules>` and `</rules>`, or a rule put as a question,
   such as "Could you always run the tests before committing?". So does any rule in a message of more than 16 KiB, such
   as one with a pasted log. When you accept the agent's proposal in a word, memory may keep your reply, but not the
@@ -272,7 +272,7 @@ sessions, and a long session keeps working inside its context window where the h
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
   right. The model that writes a summary is told which text beside your words a record of the harness shows as added, such
-  as the output of a `!` command in Pi or a file attached in OpenCode. The agent is told that the later statement holds,
+  as the output of a `!` command in Pi or a file that you gave with a message (`pi @notes.md`, or `@notes.md` in OpenCode). A message that you type in the form that Pi gives a file is read as one there too. The agent is told that the later statement holds,
   beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. The summary's own call is the daemon's: it goes on when
@@ -303,7 +303,7 @@ sessions, and a long session keeps working inside its context window where the h
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
   can have both back, and a new session has. Where Eidnara leaves two requests in a row as they are, for this reason or
   another, though it has met a summary of the session since the harness was started, a notice says so once. While the
-  daemon is not up, the notice about the project's memory stands in its place.
+  daemon is not up or gives no answer, the notice about the project's memory stands in its place.
   Another plugin of OpenCode's can put its own instructions into your first prompt ahead of each request, as Superpowers
   does. The model has them in each request, also once a summary of Eidnara's stands for the prompt, and neither that
   summary nor the memory takes them for your words. A summary that OpenCode makes by itself, as for `/compact`, still
@@ -411,8 +411,12 @@ sessions, and a long session keeps working inside its context window where the h
   `--mode json` gives that notice and not the answer.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
-  serves. In either harness a notice says once that a request went out without the project's memory because the daemon
-  was not up yet, and once more when a request carries it again.
+  serves. In either harness a notice says once for each cause in an outage that a request went out without the
+  project's memory, or in OpenCode on the form sent last, because the daemon was not up yet or gave no answer. Where
+  the memory goes behind that form in the same outage, OpenCode says that too, but not where the daemon's start is
+  refused for a reason that stays: of that a notice of its own tells. Another notice says when the daemon is back:
+  behind a daemon that gave no answer at the first request that it serves, and behind one that was not up at the first
+  request that carries the memory again.
   A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
   also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
@@ -606,14 +610,15 @@ other data home, named or taken from another `HOME`, neither writes nor reads it
 The daemon that your harness starts runs as you, and so does each command that the agent runs. So what such a command can
 do hangs on the user that the daemon runs as:
 
-| The daemon runs as | A command that the agent runs |
-| --- | --- |
-| **you**, as each install of this page sets it up | can read the daemon's key and its store. With the key it can ask for and change every memory under that data home, whoever's it is, and stop the daemon. |
-| **a user of its own**, which serves you alone | can ask Eidnara what you can ask and nothing more: the daemon's store, the provider keys that it holds and every other person's memory belong to another user. |
+| The daemon runs as | A command that the agent runs | Long sessions |
+| --- | --- | --- |
+| **you**, as each install of this page sets it up | can read the daemon's key and its store. With the key it can ask for and change every memory under that data home, whoever's it is, and stop the daemon. | are summarized, as this page says |
+| **a user of its own**, which serves you alone | can ask Eidnara what you can ask and nothing more: the daemon's store, the provider keys that it holds and every other person's memory belong to another user. | **get no summary yet**: the copy of your harness and the provider keys that one needs reach such a daemon by no road that this page gives |
 
 In the second setup the daemon has no key that could be read. It asks the kernel which user is at the other end of each
 connection. What you can ask there is what your sessions ask: a command of the agent can still read all of your own
-memory, write in your name and mark what is stored.
+memory, write in your name and mark what is stored. It can also take every connection that the daemon has: your sessions
+then go on without Eidnara until it lets go or the daemon is started again.
 
 **Root is above both.** A login that may use `sudo` with no password, or that is in the `docker` group, is root for the
 agent too, and then the sentence of the second row does not hold.
@@ -622,19 +627,25 @@ No command of Eidnara sets up the second setup yet. An administrator can: the da
 directory where you find the daemon, and your home, as [the wire document](docs/host-wire-protocol.md) gives it in its
 Sections 2 and 13.7. It needs Linux 5.12 or newer, and a second mount of your home: read-only, with `nosymfollow`, and
 id-mapped, so that your files are the daemon's user's there. The daemon refuses to start over a home that lacks either of
-the first two. Under systemd the mount needs a unit of its own ahead of the daemon's: one that the daemon's own unit
-makes does not stand for the daemon. What is different for you then:
+the first two, or that has another mount in it that does. Under systemd the mount needs a unit of its own ahead of the
+daemon's: one that the daemon's own unit makes does not stand for the daemon. The directory where you find the daemon
+lies below directories of root, as `/run` is, and not in one where anybody can make a file, as in `/tmp`. The data root
+of such a daemon is one person's for good: it starts on none that has the memory of another account. What is different
+for you then:
 
 - Your sessions find the daemon by `host.connection_file` in your [configuration](#configuration), a gateway by
   `XDG_DATA_HOME`.
-- Erasing, deleting, archiving, restoring and exporting a project's memory, the search index's repair, and the daemon's
-  start and stop are for the daemon's user and for root. To you such a command answers `operator_only` and changes
-  nothing.
-- A project outside the named folders is refused. A link in your home leads the daemon nowhere: a `.eidnara/eidnara.jsonc`
-  that is a link turns memory off for its project, also where the link leads to nothing, and your own settings file has
-  to be a file.
-- Long sessions get no summary: the copy of your harness and the provider keys that a summary needs reach such a daemon
-  by no road that this page gives.
+- Erasing, deleting, archiving, restoring, exporting and importing a project's memory, accepting what a review proposes,
+  and the search index's repair are for the daemon's user and for root. To you such a command answers `operator_only`
+  and changes nothing.
+- Whoever administers the machine starts and stops the daemon. `eidnara daemon start` and `stop` from your login are
+  about a daemon of your own data home and never about this one.
+- A project outside the named folders is refused. So is one behind a link, and one on another mount in your home that is
+  not closed as your home is. A workspace of a gateway without a folder is served.
+- Nothing in your home leads the daemon out of it, neither a link nor the words of a file. A `.eidnara/eidnara.jsonc` that
+  is a link turns memory off for its project, also where the link leads to nothing, unless the daemon has read a file in
+  its place since its start: then it goes on by what that one said. Your own settings file has to be a file, a guidance
+  file that it names has to lie in your home, and a Git repository that keeps a part of itself elsewhere counts as none.
 
 ## Install
 
@@ -702,11 +713,13 @@ the native payload from the tarballs, so both have to stay:
 ```
 
 The `export` below holds for this terminal alone. Put it into your shell's profile with the directory's full path in
-place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`.
+place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`. The directory holds the commands of
+other packages as well, such as `tsc`. Keep it last on your `PATH`, as the line has it: then none of them stands in the
+place of a command of yours.
 
 ```bash
 npm install
-export PATH="$PWD/node_modules/.bin:$PATH"
+export PATH="$PATH:$PWD/node_modules/.bin"
 ```
 
 To update Eidnara, Pi or OpenCode, with either harness:
@@ -722,7 +735,10 @@ To update Eidnara, Pi or OpenCode, with either harness:
    apart. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara folds, setup has
    turned OpenCode's own compaction off, and without the package nothing folds a long session. Open no Pi session
    either until the install has finished: one that is opened without the package runs without Eidnara's tools until its
-   next opening.
+   next opening. Where your shell's profile has the install directory's `node_modules/.bin` ahead of `$PATH`, as this
+   page once said, put it behind `$PATH` there, as [Install](#install) has it now, and open a new terminal in the
+   install directory: until then the commands of other packages there come ahead of your own. Go on only once
+   `command -v eidnara` names this directory: an older one elsewhere on your `PATH` is found first.
 5. Behind a new build of Eidnara, run `eidnara daemon stop` once more. A harness that was still open can have started
    the old daemon again: close it first. Until the new build has started or stopped a daemon here, `eidnara daemon status`
    cannot tell whether the old one runs, and says so.
@@ -738,8 +754,9 @@ block and without memory. Where the file is not there, as behind a stop, a Pi wi
 earlier one still stands, as behind a daemon that was killed, no notice names the file. In both, the session's first
 request brings the notice that it went out without the project's memory. `/eidnara-status` and
 `/eidnara-memory-mark list` say it when asked.
-For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
-old release runs.
+For another install directory, first put its `node_modules/.bin` on your `PATH` in the place of the old one's and take
+the old registrations out, or the old release runs. The `export` of the [Install](#install) alone puts it behind the old
+one, which is found first then: go on only once `command -v eidnara` names the new directory.
 
 For an update of Eidnara alone one command can take the place of the two stops, unless `host.connection_file` names the
 daemon: with every harness closed and the new build installed, `eidnara daemon restart`, run with the `HOME`,
@@ -958,7 +975,7 @@ What a fresh install does:
   session, tries text already queued for the project in the same harness and under the same `principal`, if any, and due
   to be read. Text that never reached the queue is not read by the opening polls.
   Work in backoff can wait longer, and the first request does not wait for a read or its memory.
-  A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
+  A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
@@ -1352,6 +1369,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
     it on standard error, or `eidnara`, `eidnara/run` or its `connection.json` under the root is open to group or others:
     bring the directory under the rule, or close those three to group and others, then bind again on a gateway started
     anew; the daemon's log says nothing of this refusal, and there is none under a root where no daemon was ever started.
+    Where `XDG_DATA_HOME` names the directory of [a daemon under a user of its
+    own](#a-daemon-under-a-user-of-its-own), its `connection.json` holds no key and stays readable for all: whoever
+    administers the machine takes the write bit of group and others from it and from the directories above it;
     Where another user could have read `connection.json`, close the three, run `host stop`, see `host status` read
     `stopped` and run `host start` again before you bind: the file holds the daemon's key, which is good until the
     daemon ends;
@@ -2618,7 +2638,7 @@ But it keeps out what the agent reads from the file to which your harness saved 
 What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
 An answer that Eidnara first sees when its result has left the conversation can be kept as well.
-Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`, and a memory can come from the lines of a file behind about the first 80 KiB of your message. A rule that you type behind a file of more than 16 KiB reaches `eidnara_search` at most, as in any message of that length.
+Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`, and a memory can come from the lines of a file behind about the first 80 KiB of your message. A rule that you type right behind a file reaches `eidnara_search` at most: state it in a message of its own.
 Of several files that you give to Pi at once Eidnara otherwise keeps the first name alone, and one size for all, and a picture in the same message counts as one of them. An empty file leaves nothing in the message, and its answer is kept. A message that you type in Pi in the form that Pi gives a file is read as a given file: `<file name="/…">` as its first line and a later line that is `</file>` alone, or text behind that opening on the first line and a line that ends with `</file>`. For memory alone that opening is enough in a message of more than about 80 KiB, where no such end is in sight. A message that you type in an editor is read so too where its first line is a path or a URI alone in brackets.
 In OpenCode it keeps a digest of a file that you paste into the prompt or send with `opencode run --attach` and that OpenCode passes on as it is and not as text, such as a picture, a PDF or a recording, and the model's answer to it. Whatever the list names, it keeps what a shell command between backquotes behind `!` in the text of a slash command prints, and what a resource of an MCP server holds that you name with `@` in OpenCode's prompt. It keeps as well what you attach from an editor to a message that opens with a slash.
 While you list a tool, or your list cannot be read, you are told of the shell's output, of the MCP resource and of a file beside Pi's piped input as a rule once in a session each, with what you can do: OpenCode shows a notice in its terminal and writes it to Eidnara's log, and Pi writes it to the error output of the run. A session that goes on in a new process is told again.
