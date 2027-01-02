@@ -33,7 +33,7 @@
 //! `fetched_at_ms`, the Unix time at which the records were asked for. The Find cuts its list at 32 ahead of the second
 //! reading, so `complete` does not say that every matching record is in the line: this repository's gateway puts a
 //! memory that holds as many terms ahead of a record, and a record behind the cut is not shown. A record that repeats a
-//! key, that is still listed though `record` gave it as gone, or whose key, revision or text is out of the contract's
+//! key, that `record` gave as gone at that revision, or whose key, revision or text is out of the contract's
 //! bounds, is not sent, and the word is then `partial` too. Where the service denies her at any request, the host's word
 //! is `denied`, and where it gives no usable answer within 5,000 ms, `unavailable`, and it is asked nothing more. An
 //! answer of more than 1,024 records or over 8 MiB is no usable one, and a line on standard error names the bound. Where
