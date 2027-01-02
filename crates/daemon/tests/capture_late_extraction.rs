@@ -3326,10 +3326,8 @@ async fn a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces() {
         (1, 0)
     );
     let block = next_block(&daemon).await;
-    let (_, line) = block.split_once(id.as_str().unwrap()).unwrap();
-    let (_, text) = line.split_once("]: ").unwrap();
-    let text = text.split_once(r"\n").unwrap().0;
-    assert_eq!(text, format!("User stated: {OTHER_PLAN}"), "{block}");
+    let line = format!(r"\n{}: User stated: {OTHER_PLAN}\n", id.as_str().unwrap());
+    assert!(block.contains(&line), "{block}");
     assert!(!block.contains(PLAN), "{block}");
     assert_drained(&daemon, 2).await;
     daemon.shutdown().await;

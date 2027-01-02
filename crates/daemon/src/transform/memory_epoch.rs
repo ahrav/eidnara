@@ -353,7 +353,7 @@ fn read_showing_nothing(known_as_of: i64, rows: &[(&str, &str, &str)]) -> Canoni
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_string(),
         });
     let rows = rows.collect();
@@ -480,7 +480,7 @@ fn an_m0_from_before_the_mark_moved_is_held_natively_and_rebuilds_once_elsewhere
             object_id: FIRST.0.to_owned(),
             category: FIRST.1.to_owned(),
             mark: mark.to_owned(),
-            said_at_ms: None,
+            said_at: None,
             content,
         };
         let read = crate::canonical_memory::CanonicalMemorySnapshot::new(5, false, vec![row]);
@@ -535,7 +535,7 @@ fn an_m0_with_an_excerpt_that_is_now_left_out_rebuilds_once() {
             object_id: id.to_owned(),
             category: "PROJECT_RULES".to_owned(),
             mark: mark.to_owned(),
-            said_at_ms: None,
+            said_at: None,
             content,
         });
         let read = crate::canonical_memory::CanonicalMemorySnapshot::new(5, false, rows.to_vec());
@@ -699,7 +699,7 @@ fn another_reader_takes_the_hard_also_where_its_read_shows_every_line_of_m0() {
                 object_id: FIRST.0.to_owned(),
                 category: FIRST.1.to_owned(),
                 mark: String::new(),
-                said_at_ms: None,
+                said_at: None,
                 content: FIRST.2.to_owned(),
             }];
             rows.extend(crate::memory_render::also_in_memory_rows(hers, false));

@@ -902,7 +902,7 @@ async fn lines_with<'a>(morning: &Morning, words: &[&'a str]) -> Vec<(Option<i64
 /// was typed later below the other, with the time of each, also where the earlier one is read last. The user then states
 /// the earlier rule again, word for word and with nothing that waits: it is the newer word, and its line stands below with
 /// the time of the repeat, whether the model names the stored rule for it or none. A further repeat, and a repeat of a
-/// rule that shares no word with one typed behind it, leave each row as it is.
+/// rule that no rule typed behind it is about, leave each row as it is.
 ///
 /// It rejects a daemon that orders the lines by their ids or by the order of their recording, one that gives the time of
 /// the recording, one that records such a repeat nowhere or only where the model names the rule, and one that writes a rule
@@ -963,10 +963,10 @@ async fn of_two_rules_that_stand_the_one_typed_later_stands_below() {
 
 /// The daemon holds the typed time of a message that waits in memory alone. Where a restart comes ahead of the reading, the
 /// rule's record holds when the daemon took the message in, which puts it in its place: the earlier rule, typed and
-/// handed in first and read last, stands above the one that was typed behind its arrival, and its line gives that time.
+/// handed in first and read last, stands above the one that was typed behind its arrival. Its line gives no time.
 ///
 /// It rejects a daemon whose record then holds no time, which puts the rule ahead of each one that has one whatever was
-/// typed first, and one that gives the time of the reading.
+/// typed first, and one that shows the arrival as the time of the saying.
 #[tokio::test]
 async fn a_rule_whose_typed_time_a_restart_took_stands_by_its_arrival() {
     if ran_in_a_child("typed_time::a_rule_whose_typed_time_a_restart_took_stands_by_its_arrival") {
@@ -1005,10 +1005,11 @@ async fn a_rule_whose_typed_time_a_restart_took_stands_by_its_arrival() {
         let arrived = record["arrived_at_ms"].as_i64().unwrap() - morning.ten;
         assert!((30..33).contains(&(arrived / MINUTE_MS)), "{record}");
         let lines = lines_with(&morning, &[FIRST, CORRECTION]).await;
-        let texts: Vec<_> = lines.iter().map(|(_, text)| *text).collect();
-        assert_eq!(texts, [FIRST, CORRECTION]);
-        let shown = lines.iter().find(|(_, text)| *text == late).unwrap();
-        assert!((30..33).contains(&shown.0.unwrap()), "{lines:?}");
+        let expected = match is_first_late {
+            true => [(None, FIRST), (Some(45), CORRECTION)],
+            false => [(Some(25), FIRST), (None, CORRECTION)],
+        };
+        assert_eq!(lines, expected);
         morning.end(20 * MINUTE_MS).await;
     }
 }

@@ -17074,7 +17074,7 @@ pub(crate) mod tests {
                 object_id: object_id.to_string(),
                 category: category.to_string(),
                 mark: String::new(),
-                said_at_ms: None,
+                said_at: None,
                 content: content.to_string(),
             })
             .collect();
@@ -27565,7 +27565,7 @@ pub(crate) mod tests {
                 object_id: (*id).to_owned(),
                 category: "PROJECT_RULES".to_owned(),
                 mark: String::new(),
-                said_at_ms: None,
+                said_at: None,
                 content: format!("Rule {id}."),
             });
             let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
@@ -27574,7 +27574,7 @@ pub(crate) mod tests {
                 object_id: "gone".to_owned(),
                 category: crate::memory_render::CHANGED_SINCE_STATED_SECTION.to_owned(),
                 mark: String::new(),
-                said_at_ms: None,
+                said_at: None,
                 content: found.get().to_owned(),
             }]))
         };

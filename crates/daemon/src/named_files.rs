@@ -1125,7 +1125,8 @@ pub(crate) fn delivered(
             Some(CanonicalMemory {
                 object_id: file.id,
                 category: NAMED_FILES_SECTION.to_owned(),
-                mark: String::new(), said_at_ms: None,
+                mark: String::new(),
+                said_at: None,
                 content: format!(
                     "{} (the agent used it in {} earlier session{}, last on {}{LAST_CHANGE_CLAUSE}{})",
                     crate::served_text::served(path),
@@ -1219,13 +1220,13 @@ pub(crate) const CHARGED_CLAUSE: &str = "; last changed 2888-08-28T18:58Z on dis
 
 /// Marks each of `lines` that holds a statement of the user with ` [<time>]`, the time at which the user said it: its UTC
 /// minute, and its second where another of the lines has the same minute. A statement whose record holds no time takes no
-/// mark, and one that carries a mark already keeps that one alone: the mark of a contest or of a replaced value dates its
+/// mark, also where it holds the arrival of the message, and one that carries a mark already keeps that one alone: the mark of a contest or of a replaced value dates its
 /// statement itself.
 pub(crate) fn date_statements<'a>(lines: impl Iterator<Item = &'a mut CanonicalMemory>) {
     let said: Vec<_> = lines
         .filter(|line| line.mark.is_empty())
         .filter_map(|line| {
-            let at_ms = line.said_at_ms?;
+            let at_ms = line.said_at.filter(|at| at.is_typed)?.ms;
             Some((at_ms, utc(at_ms, MINUTE_FORM)?, line))
         })
         .collect();
@@ -1254,7 +1255,7 @@ pub(crate) fn date_recordings(
             let is_undated = row.visibility == SurfaceVisibility::Visible
                 && !response.line_marks.contains_key(&decision.object_id)
                 && crate::memory_capture::is_user_statement(&row.object, decision)
-                && crate::memory_capture::said_at(decision).is_none();
+                && !crate::memory_capture::said_at(decision).is_some_and(|at| at.is_typed);
             let seq = crate::memory_capture::stated_commit(decision);
             (is_undated && seq <= row.object.created_commit_seq)
                 .then(|| (decision.object_id.clone(), seq))

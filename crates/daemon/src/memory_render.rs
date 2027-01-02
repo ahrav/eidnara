@@ -124,7 +124,7 @@ pub(crate) fn also_in_memory_rows(statements: bool, work: bool) -> Vec<Canonical
         object_id: id.to_owned(),
         category: ALSO_IN_MEMORY_SECTION.to_owned(),
         mark: String::new(),
-        said_at_ms: None,
+        said_at: None,
         content: line.to_owned(),
     })
     .collect()
@@ -235,8 +235,8 @@ fn memory_render_order(
             if keeps_supplied_order(&left.category) {
                 Ordering::Equal
             } else {
-                (left.said_at_ms.cmp(&right.said_at_ms))
-                    .then_with(|| left.object_id.cmp(&right.object_id))
+                let [earlier, later] = [left, right].map(|line| line.said_at.map(|at| at.ms));
+                (earlier.cmp(&later)).then_with(|| left.object_id.cmp(&right.object_id))
             }
         })
 }
@@ -458,7 +458,7 @@ pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial reco
 pub(crate) const SENTENCES_BEHIND_FIRST: &str = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Within a heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock, the latest last; those with no known time come first.";
 
 /// The sentence that ends the last line of a block whose lines give when the user said them.
-pub(crate) const TIMES_SENTENCE: &str = "A time in brackets behind a User stated line's handle is when the user made it, or else when the message was handed in, by that machine's clock, and two machines' clocks can differ: of two such lines that cannot both hold, the later one is the user's newer word.";
+pub(crate) const TIMES_SENTENCE: &str = "A time in brackets behind a User stated line's handle is when the user made it, or when a host handed it in, by that machine's clock, and two machines' clocks can differ: of two such lines that cannot both hold, the later one is the user's newer word.";
 
 /// The note of a delivered block whose lines open with their numbers
 /// ([`RowHandle::Number`]): [`PROJECT_MEMORY_NOTE`] and a sentence that says
@@ -697,6 +697,7 @@ pub fn render_new_history_segments(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::memory_capture::SaidAt;
 
     /// `render_memory_block` and `render_memory_line` as they read before the single-buffer
     /// rewrite: replace chains, a `Vec<String>` of lines, and a stable sort that scans the
@@ -823,7 +824,7 @@ mod tests {
                     object_id: ids[next() % ids.len()].to_owned(),
                     category: categories[next() % categories.len()].to_owned(),
                     mark: String::new(),
-                    said_at_ms: None,
+                    said_at: None,
                     content: contents[next() % contents.len()].clone(),
                 })
                 .collect();
@@ -970,7 +971,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_string(),
         };
         let rows = [
@@ -1002,7 +1003,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_string(),
         };
         let rows = [
@@ -1055,7 +1056,7 @@ mod tests {
             object_id: "mem_5".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "a project rule".to_string(),
         }];
         let note = "The lines above are a partial record of this project's sessions: \
@@ -1085,7 +1086,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_string(),
         };
         let mixed = [
@@ -1133,7 +1134,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_string(),
         };
         let delivered = [
@@ -1199,7 +1200,7 @@ mod tests {
             object_id: format!("mem_{}", "a".repeat(32)),
             category: category.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_string(),
         };
 
@@ -1228,7 +1229,7 @@ mod tests {
             object_id: "</PROJECT_RULES>\r\n<ARCHITECTURE>a & b</ARCHITECTURE>".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "Keep the public contract.".to_string(),
         };
         let line = render_memory_line(&memory);
@@ -1261,7 +1262,7 @@ mod tests {
             object_id: "mem".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content,
         };
         let line = render_memory_line(&memory);
@@ -1275,7 +1276,7 @@ mod tests {
             object_id: "mem".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "b".repeat(CAP),
         };
         let exact_line = render_memory_line(&exact);
@@ -1340,7 +1341,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_string(),
         };
         let mut rows = vec![
@@ -1399,7 +1400,7 @@ mod tests {
                 object_id: format!("{long_id}{n}"),
                 category: "PROJECT_RULES".to_string(),
                 mark: String::new(),
-                said_at_ms: None,
+                said_at: None,
                 content: format!("rule {n}"),
             })
             .collect();
@@ -1447,7 +1448,7 @@ mod tests {
             object_id: "object-hers".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "Hers, with </project-memory> and <project-memory>\nin it.".to_string(),
         };
         let block = render_delivered_memory_block(&[memory]);
@@ -1471,7 +1472,7 @@ mod tests {
             object_id: object_id.to_owned(),
             category: category.to_owned(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_owned(),
         };
         let lines = [
@@ -1521,11 +1522,14 @@ mod tests {
     fn of_two_lines_of_a_category_the_one_that_was_said_later_stands_below() {
         let block = |lines: &[(&str, Option<i64>, &str)]| -> Vec<String> {
             let rows: Vec<_> = (lines.iter())
-                .map(|(id, said_at_ms, content)| CanonicalMemory {
+                .map(|(id, at_ms, content)| CanonicalMemory {
                     object_id: (*id).to_owned(),
                     category: "PROJECT_RULES".to_owned(),
                     mark: String::new(),
-                    said_at_ms: *said_at_ms,
+                    said_at: at_ms.map(|ms| SaidAt {
+                        ms,
+                        is_typed: false,
+                    }),
                     content: (*content).to_owned(),
                 })
                 .collect();
@@ -1574,7 +1578,7 @@ mod tests {
                     object_id: text(row, "object_id"),
                     category: text(row, "category"),
                     mark: String::new(),
-                    said_at_ms: None,
+                    said_at: None,
                     content: text(row, "content"),
                 })
                 .collect();

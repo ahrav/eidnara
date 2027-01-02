@@ -515,7 +515,7 @@ mod tests {
             object_id: id.to_owned(),
             category: "PROJECT_RULES".to_owned(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_owned(),
         }
     }

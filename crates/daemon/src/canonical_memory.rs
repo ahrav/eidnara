@@ -22,7 +22,7 @@ use crate::kernel_routes::read::{
 use crate::kernel_routes::{KernelOpenCoordinator, KernelOutcome, ProjectBinding};
 use crate::m0_compose::trim_block_charging;
 use crate::memory_capture::{
-    Successor, USER_STATED, after_label, is_current_work, live_successor, recorded_change,
+    SaidAt, Successor, USER_STATED, after_label, is_current_work, live_successor, recorded_change,
     stated_commit,
 };
 use crate::memory_render::{
@@ -46,9 +46,8 @@ pub struct CanonicalMemory {
     /// the value it replaced. The block shows it behind the line's handle and ahead of the colon. Empty where the daemon
     /// says nothing.
     pub mark: String,
-    /// When the user said the statement of the line, in milliseconds of the clock that stamped the message, where its record
-    /// holds that. The lines of one category stand in this order.
-    pub said_at_ms: Option<i64>,
+    /// When the user said the statement of the line, where its record tells. The lines of one category stand in this order.
+    pub said_at: Option<SaidAt>,
     /// The line's text behind its handle and its mark. For a fact and for work in progress it is the decision
     /// summary as served, behind the principal's mark where the stored `applies_to` names one. Every
     /// other line, such as a file's, has no handle and holds a text of the daemon's.
@@ -291,8 +290,8 @@ impl CanonicalMemorySnapshot {
         {
             row.category.hash(&mut hasher);
             // The time orders the line in its category, and no byte of the line need show it.
-            if let Some(said_at_ms) = row.said_at_ms {
-                said_at_ms.hash(&mut hasher);
+            if let Some(said_at) = row.said_at {
+                said_at.ms.hash(&mut hasher);
             }
             // A numbered line's id and its text enter as two fields, so an
             // id that holds the separator cannot pass for another row's id
@@ -1217,7 +1216,7 @@ fn told_changes(
             object_id,
             category: CHANGED_SINCE_STATED_SECTION.to_owned(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content,
         }));
     }
@@ -2331,7 +2330,7 @@ fn injectable_snapshot_with(
                 decision.decision_kind.clone()
             },
             mark: mark.map_or_else(String::new, |mark| served(mark).into_owned()),
-            said_at_ms: crate::memory_capture::is_user_statement(&row.object, decision)
+            said_at: crate::memory_capture::is_user_statement(&row.object, decision)
                 .then(|| crate::memory_capture::said_at(decision))
                 .flatten(),
             // Ahead of the budget, of the cap of a line and of its escaping.
@@ -2563,7 +2562,7 @@ mod tests {
                 object_id: id.to_owned(),
                 category: category.to_owned(),
                 mark: String::new(),
-                said_at_ms: None,
+                said_at: None,
                 content: content.to_owned(),
             };
             let rule = row("mem_1", "PROJECT_RULES", "a rule");
@@ -2887,14 +2886,14 @@ mod tests {
                 object_id: "mem_2".to_owned(),
                 category: "PROJECT_RULES".to_owned(),
                 mark: String::new(),
-                said_at_ms: None,
+                said_at: None,
                 content: "Use pnpm.".to_owned(),
             },
             CanonicalMemory {
                 object_id: "mem_1".to_owned(),
                 category: "NAMING".to_owned(),
                 mark: String::new(),
-                said_at_ms: None,
+                said_at: None,
                 content: "Name modules in snake_case.".to_owned(),
             },
         ];
@@ -2930,7 +2929,7 @@ mod tests {
             object_id: object_id.to_owned(),
             category: "PROJECT_RULES".to_owned(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_owned(),
         };
         let one = vec![row("rule: old", "value")];
@@ -2962,7 +2961,7 @@ mod tests {
             object_id: id.to_owned(),
             category: "PROJECT_RULES".to_owned(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "Use pnpm.".to_owned(),
         };
         let revision = |rows: Vec<CanonicalMemory>, handle| {
@@ -2994,7 +2993,7 @@ mod tests {
             object_id: "nfu_1".to_owned(),
             category: crate::memory_render::NAMED_FILES_SECTION.to_owned(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "docs/guide.md (used once)".to_owned(),
         };
         assert_ne!(
@@ -3561,7 +3560,7 @@ mod tests {
             object_id: "nfu_guide".to_string(),
             category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: format!("docs/guide.md (used{}", crate::named_files::CHARGED_CLAUSE),
         };
         let read = |stored: &[(VisibleRow, DecisionRow)], files: Vec<_>, budget| {
@@ -3785,7 +3784,7 @@ mod tests {
                 object_id: "rule".to_string(),
                 category: "PROJECT_RULES".to_string(),
                 mark: String::new(),
-                said_at_ms: None,
+                said_at: None,
                 content: "Keep the public contract.".to_string(),
             }]
         );
@@ -3798,7 +3797,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_string(),
         };
         let first = CanonicalMemorySnapshot::new(
@@ -4069,14 +4068,14 @@ mod tests {
             object_id: object_id.to_string(),
             category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_string(),
         };
         let rule = CanonicalMemory {
             object_id: "rule".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "Keep the public contract.".to_string(),
         };
         let files = [
@@ -4110,7 +4109,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: CURRENT_WORK_SECTION.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "an open request".to_string(),
         };
         let files_first = vec![files[0].clone(), files[1].clone(), work("w1"), work("w2")];
@@ -4136,14 +4135,14 @@ mod tests {
             object_id: object_id.to_string(),
             category: CURRENT_WORK_SECTION.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_string(),
         };
         let rule = CanonicalMemory {
             object_id: "rule".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "Keep the public contract.".to_string(),
         };
         let rows = vec![
@@ -4174,14 +4173,14 @@ mod tests {
             object_id: "rule".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "Keep the public contract.".to_string(),
         };
         let anti = CanonicalMemory {
             object_id: "anti".to_string(),
             category: "REJECTED_APPROACH".to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "Shelved design.".to_string(),
         };
         let only_rule = CanonicalMemorySnapshot::new(1, false, vec![rule.clone()]);
@@ -4196,7 +4195,7 @@ mod tests {
             object_id: "long".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content,
         };
         let base = "a".repeat(CAP);
@@ -4305,14 +4304,14 @@ mod tests {
                         object_id: "nfu_a".to_string(),
                         category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
                         mark: String::new(),
-                        said_at_ms: None,
+                        said_at: None,
                         content: file.to_string(),
                     },
                     CanonicalMemory {
                         object_id: "rule".to_string(),
                         category: "PROJECT_RULES".to_string(),
                         mark: String::new(),
-                        said_at_ms: None,
+                        said_at: None,
                         content: fact.to_string(),
                     },
                 ],
@@ -4351,7 +4350,7 @@ mod tests {
             object_id: "mem_shared".to_string(),
             category: category.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_string(),
         };
         let naming = row("NAMING", "Types are nouns.");
@@ -5056,7 +5055,7 @@ mod tests {
             object_id: "nfu_guide".to_string(),
             category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "docs/guide.md (the agent used it in 1 earlier session, last on \
                       2026-03-04; last changed 2026-03-01T09:30Z)"
                 .to_string(),
@@ -5353,7 +5352,7 @@ mod tests {
             object_id: "nfu_guide".to_string(),
             category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "docs/operations/release-checklist-for-the-billing-service.md (the agent \
                       used it in 3 earlier sessions, last on 2026-03-04; last changed \
                       2026-03-01T09:30Z)"
@@ -5488,7 +5487,7 @@ mod tests {
             object_id: "nfu_guide".to_string(),
             category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "docs/guide.md (the agent used it in 1 earlier session, last on \
                       2026-03-04; last changed 2026-03-01T09:30Z)"
                 .to_string(),
@@ -5642,7 +5641,7 @@ mod tests {
             object_id: id.to_owned(),
             category: category.to_owned(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_owned(),
         };
         let files = crate::memory_render::NAMED_FILES_SECTION;
@@ -5712,7 +5711,7 @@ mod tests {
             object_id: id.to_owned(),
             category: category.to_owned(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: content.to_owned(),
         };
         let kept = row("PROJECT_RULES", "mem_kept", "Kept.");
@@ -5744,7 +5743,7 @@ mod tests {
             object_id: "urd_notes".to_owned(),
             category: crate::memory_render::UNREAD_DOCS_SECTION.to_owned(),
             mark: String::new(),
-            said_at_ms: None,
+            said_at: None,
             content: "docs/notes.md (changed 2026-01-02)".to_owned(),
         };
         let snapshot = injectable_snapshot_with(
@@ -5824,7 +5823,7 @@ mod tests {
                 object_id: id.to_owned(),
                 category: category.to_owned(),
                 mark: String::new(),
-                said_at_ms: None,
+                said_at: None,
                 content: "docs/notes.md".to_owned(),
             };
             let file = row(file, crate::memory_render::NAMED_FILES_SECTION);

@@ -711,20 +711,17 @@ impl ExistingCaptureMemory {
 }
 
 /// Whether `other`, said at the second of the times `at`, is a lasting statement of the user that stands and could have
-/// corrected the lasting one `stated`, said at the first: as a correction does, it came later and shares the category and
-/// a content word.
+/// corrected the lasting one `stated`, said at the first: it came later and is on the same fact ([`restates`]).
 fn could_correct(
     stated: &ExistingCaptureMemory,
     other: &ExistingCaptureMemory,
     at: (Option<i64>, Option<i64>),
 ) -> bool {
-    let words = |memory: &ExistingCaptureMemory| content_words(&memory.content);
     at.0.is_some_and(|stated| Some(stated) < at.1)
         && other.automatic
         && !other.current_work
         && !stated.current_work
-        && other.category == stated.category
-        && !words(other).is_disjoint(&words(stated))
+        && restates(stated, other)
 }
 
 /// The time that the harness gave the message of `job`, and where the store holds none its arrival, which is no earlier.
@@ -3788,7 +3785,7 @@ impl CaptureWork {
             let listed = kernel.decisions_for_objects_as_of(&listed, tip).ok()?;
             let at = |memory: &ExistingCaptureMemory| {
                 let row = listed.iter().find(|row| row.object_id == memory.id)?;
-                said_at(row).filter(|&said| said < said_by(job))
+                said_at(row).map(|at| at.ms).filter(|&ms| ms < said_by(job))
             };
             let is_overtaken = |row: &&kernel::DecisionRow| {
                 let stated = output.existing.iter().find(|it| it.id == row.object_id);
@@ -6486,7 +6483,7 @@ fn select_existing_memories(
                     Some(StatedIn {
                         message: named_message(&record)?,
                         said_at_ms: said_at_of(&record).filter(|_| is_of_the_route),
-                        ordered_at_ms: said_at(decision),
+                        ordered_at_ms: said_at(decision).map(|at| at.ms),
                         ahead: Vec::new(),
                     })
                 }),
@@ -6828,12 +6825,22 @@ pub(crate) fn is_user_statement(
     is_capture_memory(object) && after_user_label(&decision.payload.summary).is_some()
 }
 
-/// When the user said the statement that capture row `decision` records, the newest repeat on record counted, in
-/// milliseconds of the clock that stamped the message, or else when the daemon took the message in. `None` where the
-/// record holds neither. A block orders the user's statements by this time and shows it.
-pub(crate) fn said_at(decision: &kernel::DecisionRow) -> Option<i64> {
+/// When the user said a statement, in milliseconds since the Unix epoch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SaidAt {
+    pub ms: i64,
+    /// Whether this is the time that the message was given, which a line can show. Otherwise it is the time at which the
+    /// daemon took the message in, which is no earlier and orders the statement alone.
+    pub is_typed: bool,
+}
+
+/// When the user said the statement that capture row `decision` records, the newest repeat on record counted. `None`
+/// where the record holds no time.
+pub(crate) fn said_at(decision: &kernel::DecisionRow) -> Option<SaidAt> {
     let record = newest_record(decision)?;
-    said_at_of(&record).or_else(|| record.get(ARRIVED_AT_MS)?.as_i64())
+    let at = |ms, is_typed| SaidAt { ms, is_typed };
+    let arrival = || record.get(ARRIVED_AT_MS)?.as_i64();
+    (said_at_of(&record).map(|ms| at(ms, true))).or_else(|| Some(at(arrival()?, false)))
 }
 
 /// Whether an observation contests the statement `decision` records.
@@ -9088,7 +9095,7 @@ fn write_captured_memories(
         // time off it, and no later than its own arrival. Else it gets its
         // arrival, or the time by which a block orders the statement already
         // where that is later.
-        let ordered_at = earlier.get(target).and_then(said_at);
+        let ordered_at = earlier.get(target).and_then(said_at).map(|at| at.ms);
         let recorded = earlier.get(target).and_then(newest_record);
         let stated = recorded.as_ref().and_then(named_message);
         let again = (behind.zip(stated))
@@ -25725,11 +25732,20 @@ mod tests {
         }
     }
 
-    const PLANNED_MEMBERS: [&str; 8] = [
-        "anchor", "citation", "message", "model", "quote", "session", "source", "speaker",
-    ];
-    const LED_MEMBERS: [&str; 10] = [
+    const PLANNED_MEMBERS: [&str; 9] = [
         "anchor",
+        "arrived_at_ms",
+        "citation",
+        "message",
+        "model",
+        "quote",
+        "session",
+        "source",
+        "speaker",
+    ];
+    const LED_MEMBERS: [&str; 11] = [
+        "anchor",
+        "arrived_at_ms",
         "citation",
         "lead",
         "message",
@@ -26008,13 +26024,14 @@ mod tests {
         assert_eq!(delivered(), 1, "another lead");
     }
 
-    /// The bytes are those that the build before the members were redacted stored for these texts.
+    /// The bytes are those that the build before the members were redacted stored for these texts, with the arrival of the
+    /// message beside them.
     #[test]
     fn a_record_with_nothing_to_redact_keeps_its_bytes() {
         let records = Records::open();
         let quote = "Say \"go\" in C:\\new,\tthen\r\ncafé \u{1}/\u{c} 🦀.";
         let lead = "The api_key rotates; password: see `docs\\keys.md`,\n\"vault\"";
-        let planned = r#"{"anchor":"head_unavailable","citation":"descriptor_not_found","lead":"The api_key rotates; password: see `docs\\keys.md`,\n\"vault\"","message":"m1","model":"test/model","quote":"Say \"go\" in C:\\new,\tthen\r\ncafé \u0001/\f 🦀.","session":"session","source":"memory_capture","speaker":"user","stands_alone":true}"#;
+        let planned = r#"{"anchor":"head_unavailable","arrived_at_ms":0,"citation":"descriptor_not_found","lead":"The api_key rotates; password: see `docs\\keys.md`,\n\"vault\"","message":"m1","model":"test/model","quote":"Say \"go\" in C:\\new,\tthen\r\ncafé \u0001/\f 🦀.","session":"session","source":"memory_capture","speaker":"user","stands_alone":true}"#;
         let reviewed = r#"{"lifetime":"lasting","message":"m1","quote":"Say \"go\" in C:\\new,\tthen\r\ncafé \u0001/\f 🦀.","recorded_by":"change_detection","session":"session","source":"memory_capture","speaker":"user"}"#;
         assert_eq!(
             records.planned(Some(lead), quote).payload.rationale,

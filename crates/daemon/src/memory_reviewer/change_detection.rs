@@ -2368,7 +2368,7 @@ mod tests {
                 object_id: id.to_string(),
                 category: section.to_string(),
                 mark: String::new(),
-                said_at_ms: None,
+                said_at: None,
                 content: text.to_string(),
             },
             decision: decision(

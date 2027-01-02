@@ -3260,7 +3260,7 @@ mod tests {
                     object_id: "mem_rule".to_string(),
                     category: "PROJECT_RULES".to_string(),
                     mark: String::new(),
-                    said_at_ms: None,
+                    said_at: None,
                     content: "Keep the public contract.".to_string(),
                 }],
             ));
