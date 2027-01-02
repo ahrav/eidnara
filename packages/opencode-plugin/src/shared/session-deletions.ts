@@ -148,6 +148,9 @@ function removeNote(file: string): void {
     }
 }
 
+/** The file that each noted deletion was read from, since an earlier build gave its notes another name. */
+const readFrom = new WeakMap<Deletion, string>();
+
 /** The deletion noted in `file`. A file that is gone or cannot be read now gives none, and one that holds no deletion, or
  * another one than its name says, goes. */
 function readNote(file: string): Deletion | undefined {
@@ -168,8 +171,11 @@ function readNote(file: string): Deletion | undefined {
             (note.store === undefined || typeof note.store === "string")
         ) {
             const { sessionId, projectRoot, checkout, notedAt, store } = note;
-            if (noteNames({ sessionId, store, projectRoot }).includes(basename(file)))
-                return { sessionId, projectRoot, checkout, notedAt, store };
+            if (noteNames({ sessionId, store, projectRoot }).includes(basename(file))) {
+                const deletion = { sessionId, projectRoot, checkout, notedAt, store };
+                readFrom.set(deletion, file);
+                return deletion;
+            }
         }
     } catch {
         // The line below says so.
@@ -230,15 +236,14 @@ const isOpenOf = (client: DeletingClient, sessionId: string) => (note: Deletion)
  * it can still arrive. A note that cannot be read is no session's, but for the `last` one that was read of this session:
  * that stays open while its file stands and cannot be read, and comes first, so that the caller goes on remembering it. */
 export function openDeletionsOf(client: DeletingClient, sessionId: string, last?: Deletion) {
-    // By its own names, where the directory cannot be listed. A note that holds a checkout is of this build and has one name:
-    // a file of the other one, which an earlier build gave, can hold another root of the session.
-    const names = last ? noteNames(last).slice(0, last.checkout === undefined ? 2 : 1) : [];
-    const files = names.map((name) => join(notesDirectory(), name));
-    const again = files.flatMap((file) => readNote(file) ?? [])[0];
-    const isUnread = !again && files.some((file) => touchedAt(file) !== undefined);
-    const known = [...readNotes(), ...[...underWay].map((out) => out.deletion)];
-    if (again) known.push(again);
-    if (isUnread && last) known.unshift(last);
+    // By its names as well, where the directory cannot be listed. Each file is read once.
+    const names = last ? noteNames(last).map((name) => join(notesDirectory(), name)) : [];
+    const files = new Set([...noteFiles(), ...names]);
+    const notes = new Map([...files].map((file) => [file, readNote(file)]));
+    const known = [...notes.values()].flatMap((note) => note ?? []);
+    for (const { deletion } of underWay) known.push(deletion);
+    const own = last && (readFrom.get(last) ?? names[0]);
+    if (own && !notes.get(own) && touchedAt(own) !== undefined) known.unshift(last);
     return known.filter(isOpenOf(client, sessionId));
 }
 

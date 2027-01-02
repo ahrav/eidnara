@@ -789,28 +789,44 @@ describe("deletions the daemon has not confirmed", () => {
     it.if(process.getuid?.() !== 0)(
         "is open as it was read last beside a later one of its session, where it cannot be read now",
         async () => {
-            await deleteWhileOffIn("/first", "back");
-            const last = openDeletionOf(off(), "back");
-            const first = noteFiles();
-            for (const file of first) chmodSync(file, 0);
-            await deleteWhileOffIn("/second", "back");
-            const roots = openDeletionsOf(off(), "back", last).map((note) => note.projectRoot);
-            expect(roots).toEqual(["/first", "/second"]);
-            // An earlier build's name for the one note of a session holds another root of it here.
-            const name = `${createHash("sha256").update("back").digest("hex")}.json`;
-            const earlier = { sessionId: "back", projectRoot: "/third", notedAt: Date.now() };
-            const legacy = join(getEidnaraStorageDir(), "deletions", name);
-            writeFileSync(legacy, JSON.stringify(earlier));
-            const open = () =>
+            const directory = join(getEidnaraStorageDir(), "deletions");
+            // The name that an earlier build gave to a session's one note. It holds another root of the session here.
+            const single = join(
+                directory,
+                `${createHash("sha256").update("back").digest("hex")}.json`,
+            );
+            const open = (last?: ReturnType<typeof openDeletionOf>) =>
                 openDeletionsOf(off(), "back", last).map(({ projectRoot }) => projectRoot);
-            expect(open()[0]).toBe("/first");
-            expect(new Set(open())).toEqual(new Set(["/first", "/second", "/third"]));
-            // That name's file says nothing of the remembered note, neither read, with the same root in it, nor unread.
-            writeFileSync(legacy, JSON.stringify({ ...earlier, projectRoot: "/first" }));
-            expect(openDeletionsOf(off(), "back", last)[0]).toEqual(last);
-            chmodSync(legacy, 0);
-            for (const file of first) rmSync(file);
-            expect(open()).toEqual(["/second"]);
+            for (const isOfThisBuild of [true, false]) {
+                await deleteWhileOffIn("/first", "back");
+                const [first = ""] = noteFiles();
+                const { checkout, ...note } = JSON.parse(readFileSync(first, "utf8"));
+                expect(checkout).toBe("/first");
+                if (!isOfThisBuild) writeFileSync(first, JSON.stringify(note));
+                utimesSync(first, 1, 1);
+                const last = openDeletionOf(off(), "back");
+                await deleteWhileOffIn("/second", "back");
+                writeFileSync(single, JSON.stringify({ ...note, projectRoot: "/third" }));
+                expect(open(last)).toEqual(["/first", "/second", "/third"]);
+                chmodSync(first, 0);
+                expect(open(last)).toEqual(["/first", "/second", "/third"]);
+                utimesSync(single, 1, 1);
+                const third = openDeletionOf(off(), "back");
+                chmodSync(single, 0);
+                expect(open(third)).toEqual(["/third", "/second"]);
+                rmSync(first);
+                expect(open(last)).toEqual(["/second"]);
+                chmodSync(single, 0o600);
+                expect(open(last)).toEqual(["/third", "/second"]);
+                // It can be searched, and not listed.
+                chmodSync(directory, 0o300);
+                try {
+                    expect(open(last)).toEqual(["/third"]);
+                } finally {
+                    chmodSync(directory, 0o700);
+                }
+                rmSync(directory, { recursive: true });
+            }
             // One for a store that is told apart from the client's is none of its, read or not.
             const own = off(standing("own.json"));
             const gone = off(join(project, "gone.json"));
