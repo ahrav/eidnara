@@ -1359,3 +1359,54 @@ async fn a_part_that_waits_for_more_than_seven_days_can_expire_unread() {
     }
     in_process.stop().await;
 }
+
+/// Outside seat h678 (attack, review), not for landing. The walk of
+/// `an_exchange_through_the_contract_leaves_the_records_of_one_on_a_plugins_route` with one tool in the user's own list
+/// of transient tools, which the contract calls no part of it: a host hands in a part of the user and one of the
+/// assistant, and then a part of the assistant alone. Without the list each is handed out as work.
+#[tokio::test]
+async fn h678_a_hosts_parts_are_handed_out_as_work_where_the_users_file_lists_a_tool() {
+    let reported = "The gateway listens on port 4321.";
+    let later = "The relay listens on port 4322.";
+    let mut told = Vec::new();
+    for list in ["[]", r#"["vault"]"#] {
+        let users_file = format!(
+            r#"{{"history_summarizer": {{"model": "test/model"}}, "retention": {{"transient_tools": {list}}}}}"#
+        );
+        let daemon = Daemon::start_beside(Some(&users_file)).await;
+        let root = daemon.fixture.root().to_owned();
+        let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+        let both = [
+            ("a-kite", "user", KITE),
+            ("a-report", "assistant", reported),
+        ];
+        let offered = host.offer(&both).await;
+        let first = host.answer(work()).await;
+        let handed_out = match serde_json::from_value::<LeasedWork>(first.clone()) {
+            Ok(leased) => {
+                let texts = sources(&leased);
+                let taken = host.hands_back(&leased, &[KITE]).await;
+                format!("work of {texts:?}, handed back: {taken}")
+            }
+            Err(_) => first.to_string(),
+        };
+        let alone = host.offer(&[("a-later", "assistant", later)]).await;
+        let due = "UPDATE memory_capture_jobs SET retry_at_ms = 0";
+        queue_of(&root).execute(due, []).unwrap();
+        let second = host.answer(work()).await;
+        let second = match serde_json::from_value::<LeasedWork>(second.clone()) {
+            Ok(leased) => format!("work of {:?}", sources(&leased)),
+            Err(_) => second.to_string(),
+        };
+        let queue: Vec<(String, String)> = (queued(&root).into_iter())
+            .map(|(role, text, _)| (role, text))
+            .collect();
+        println!(
+            "list {list}: offer of both {offered}; first {handed_out}; offer of the assistant's alone {alone}; then {second}; rows of the queue {queue:?}"
+        );
+        told.push((list, second));
+    }
+    for (list, second) in told {
+        assert!(second.starts_with("work of"), "list {list}: {second}");
+    }
+}
