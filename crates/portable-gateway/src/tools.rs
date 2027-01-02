@@ -15,9 +15,9 @@ use std::io::{self, Write};
 use std::time::Duration;
 
 use portable_contract::{
-    DEADLINE_MS, Fault, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
-    MAX_REVISION, MAX_WRITE_CONTENT_BYTES, Operation, Refusal, WORD_BYTES, WRITE_CATEGORY_BYTES,
-    WRITE_ID_BYTES, decode_request_or_fault,
+    DEADLINE_MS, Fault, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES,
+    MAX_QUERY_BYTES, MAX_REVISION, MAX_WRITE_CONTENT_BYTES, Operation, Refusal, WORD_BYTES,
+    WRITE_CATEGORY_BYTES, WRITE_ID_BYTES, decode_request_or_fault,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -56,9 +56,10 @@ impl ToolLaunch {
 /// ([`Binding::allows`](crate::Binding::allows)). Under any other binding that one is not listed, and a call of it is
 /// one of an unknown tool. `None` where the Bind is refused: no message is then answered and nothing is written to
 /// `output`.
-/// The launch's Bind keeps no source but `memory`, since no call carries candidates and no host stands between a reference
-/// and its reader: its answer lists the capability of `memory` alone, and a Find reports each other source `denied`. `memory` is served where
-/// the launch lists it, with the operations that the launch allows.
+/// The launch's Bind is answered as a plain gateway answers it, but that it is as one that does not list
+/// `host_references`: no host stands between a reference and its reader, so a Find reports that source `denied`. Each other
+/// source is served where the launch lists it, with the operations that the launch allows. No call carries a record of
+/// `host_records`, so a Find of it has none to rank, and its result says so.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
 /// line, its shedding included. A call's request line, with the mode's own members, is held to the contract's line
@@ -174,7 +175,7 @@ async fn bind<D: Daemon>(
     log: &mut impl Write,
 ) -> io::Result<Option<(String, String)>> {
     let received = gateway.received();
-    gateway.binds_memory_alone = true;
+    gateway.omits_references = true;
     let line = format!(r#"{{"bind":{bind}}}"#);
     let answered = answer(
         gateway,
@@ -185,7 +186,7 @@ async fn bind<D: Daemon>(
     )
     .await;
     // A text that is no Bind reaches no Bind to take this.
-    gateway.binds_memory_alone = false;
+    gateway.omits_references = false;
     let answered = answered?;
     let took = (gateway.clock)().saturating_duration_since(received.at);
     let mut answer: Map<String, Value> = serde_json::from_slice(&answered.line)?;
@@ -463,7 +464,7 @@ impl<'a> Call<'a> {
 fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
-    // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
+    // A Find's sentence follows its `memory` report alone; the log's word is the least of every source it searched.
     let of_memory = answer["sources"].as_array().map(|reports| {
         let memory = reports.iter().find(|it| it["source"] == MEMORY_SOURCE);
         memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default())
@@ -471,7 +472,7 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
     let of_read = &answer["provenance"]["label"];
     let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
     let is_malformed = answered.outcome == word(&Refusal::MalformedRequest);
-    let next = if is_malformed {
+    let mut next = if is_malformed {
         refused_step(&serde_json::to_value(answered.fault)?, tool)
     } else if of_read == "outdated" {
         OUTDATED_CONTENT.to_owned()
@@ -488,6 +489,10 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
         let word = of_memory.unwrap_or(&answered.outcome);
         next_step(word, !of_results.is_empty()).to_owned()
     };
+    let mut reports = answer["sources"].as_array().into_iter().flatten();
+    if reports.any(|it| it["source"] == HOST_RECORDS_SOURCE && it["outcome"] == "complete") {
+        next.push_str(NONE_SENT);
+    }
     let mut blocks = vec![
         json!({"type": "text", "text": text}),
         json!({"type": "text", "text": next}),
@@ -519,6 +524,11 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
 /// content current.
 const OUTDATED_CONTENT: &str =
     "Use the content as the label's line below says; it is the record at the revision asked for.";
+
+/// What stands behind a Find's sentence where the answer reports `host_records` `complete`, which speaks of the records that
+/// the Find carried: a call carries none.
+const NONE_SENT: &str = " `host_records` names records that a host sends with a Find, and no call of this server sends \
+    one: none was searched, and `complete` for it says nothing of the host's own records.";
 
 /// What a label asks of the caller, the third column of its row of "The caller's action for each word" in
 /// `docs/portable-contract.md`, behind the row's place among the labels. A label without a row reads as `disputed`, as

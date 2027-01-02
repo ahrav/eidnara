@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 
 use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
-use super::{ALPHA_ROOT, Daemon, captured, label, served_to_tools};
+use super::{ALPHA_ROOT, Daemon, captured, label, served_under};
 use crate::support::gateway_process::{
     GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read, text,
 };
@@ -997,11 +997,11 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     for launched in launches {
         assert_eq!(launched["request_id"], "launch");
         assert_eq!(launched["version"], 1);
-        assert_eq!(launched["capabilities"], served_to_tools(1), "{log}");
+        assert_eq!(launched["capabilities"], served_under(1), "{log}");
     }
 }
 
-/// A launch that binds version 2 logs the retention class of `memory`, the one source that the mode serves.
+/// A launch that binds version 2 logs the retention class of each source that the build lists.
 #[tokio::test]
 async fn a_launch_of_version_2_logs_the_retention_classes() {
     let daemon = Daemon::start().await;
@@ -1011,7 +1011,7 @@ async fn a_launch_of_version_2_logs_the_retention_classes() {
     let (_, log) = session(server, &[]);
     let launched = &notes(&log)[0];
     assert_eq!(launched["version"], 2, "{log}");
-    assert_eq!(launched["capabilities"], served_to_tools(2), "{log}");
+    assert_eq!(launched["capabilities"], served_under(2), "{log}");
 }
 
 /// The binding is the launch's for the server's life, also under a launch of version 2 whose Bind lists an alias, `reach`,
@@ -1270,6 +1270,10 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word \
     that is searched. This server reads the one workspace that its launch named.";
 
+/// What a Find is told behind its sentence where the answer reports `host_records` as searched.
+const NONE_SENT: &str = "`host_records` names records that a host sends with a Find, and no call of this server sends \
+    one: none was searched, and `complete` for it says nothing of the host's own records.";
+
 /// The sentence of a refused call: what was wrong, and the act.
 pub(super) fn refused_for(broken: &str) -> String {
     format!("{broken} Fix the call; the same call is refused again.")
@@ -1329,13 +1333,7 @@ fn sentence(word: &str) -> String {
             );
             let without = kept.replace(" or on a new gateway,", ",");
             assert_ne!(kept, without);
-            // Nor, where the row holds it, what a Find without `candidates` asks of the host: no call can carry the
-            // member. Whatever else the row holds ahead of the host's act stays in the sentence.
-            let of_candidates = " Under version 2, where the Find named a source that takes candidates and carried no \
-                `candidates` member, resending it without the member cannot search that source: send the candidates, \
-                or send `\"candidates\":[]` if the host has no record to rank.";
-            let kept = without.strip_suffix(of_candidates).unwrap_or(&without);
-            kept.to_owned()
+            without
         }
         "missing" => {
             let (kept, of_write) = row
@@ -1868,82 +1866,125 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
     assert_eq!(server.finish().0, 0);
 }
 
-/// The mode serves `memory` alone, under versions 1 and 2, whatever sources its launch lists: no call carries the
-/// candidates of `host_records`. The launch's line lists `memory` alone, a Find of `memory` is the plain gateway's, a
-/// Find of both sources is that one with `host_records` `denied` beside it, and a Find of `host_records` alone answers
-/// `denied` with that word's sentence. With a well-formed candidate, which a plain gateway that serves the source would
-/// rank and return, a call is refused. A mode that lets the source through reports it `complete` under version 1 and
-/// `unavailable` under version 2, whose row in the contract asks a caller to send the Find again.
+/// A launch binds as a plain Bind of its version does, whatever sources it lists: its line in the log lists the plain
+/// gateway's capabilities, and a Find of `memory`, of `host_records` or of both is answered with the plain gateway's line,
+/// under versions 1 and 2. `host_records` reads `complete` with no result, since no call carries a candidate, and the
+/// second block then says that none of a host's records was searched, behind the sentence of `memory`'s report, or of
+/// `denied` where the Find asks no `memory`. Under a launch that leaves the source out it reads `denied` and no block
+/// speaks of it. With a well-formed candidate, which the plain gateway would rank and return, a call is refused. Rejects a
+/// mode that serves `memory` alone, one that reports the source `unavailable` for want of a candidate, and one that leaves
+/// a model with a bare `complete`.
 #[tokio::test]
-async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
+async fn a_launch_that_allows_host_records_searches_it_and_says_that_no_call_sends_one() {
     let daemon = Daemon::start().await;
     place_marker(&daemon);
     seeded(&daemon, &put("ws-hosted", "one", "a lantern stands")).await;
     let (hosted, both) = (json!(["host_records"]), json!(["memory", "host_records"]));
     let memory = json!(["memory"]);
-    let served = [WITH_RESULTS.to_owned(), label_block("inferred")];
-    let withheld = [sentence("denied")];
+    let denied = sentence("denied");
+    let searched = |said: &str| format!("{said} {NONE_SENT}");
+    let (found, none) = (WITH_RESULTS.to_owned(), NOTHING_MATCHED.to_owned());
+    // What each launch's second block says to a Find of `memory`, of both with a result and with none, and of the records.
     let launches = [
-        (&hosted, &withheld[..], "denied"),
-        (&both, &served, "complete"),
-        (&memory, &served, "complete"),
+        (
+            &hosted,
+            "denied",
+            [
+                denied.clone(),
+                searched(&denied),
+                searched(&denied),
+                searched(&denied),
+            ],
+        ),
+        (
+            &both,
+            "complete",
+            [
+                found.clone(),
+                searched(&found),
+                searched(&none),
+                searched(&denied),
+            ],
+        ),
+        (&memory, "complete", [found.clone(), found, none, denied]),
     ];
-    for (version, (allowed, behind, word)) in [1, 2]
+    for (version, (allowed, of_memory, said)) in [1, 2]
         .into_iter()
-        .flat_map(|version| launches.map(|launch| (version, launch)))
+        .flat_map(|version| launches.clone().map(|launch| (version, launch)))
     {
         let mut bind = bind("b-1", "ws-hosted");
         bind["bind"]["versions"] = json!([version]);
         bind["bind"]["sources"] = allowed.clone();
         let mut plain = started(&daemon, &[]).await;
-        let handle = handle_of(&plain.exchange(&bind), "b-1");
+        let bound = plain.exchange(&bind);
+        let handle = handle_of(&bound, "b-1");
         let launch = ["--tools", &bind["bind"].to_string()];
         let mut server = Process::start(daemon.fixture.root(), &launch);
-        let of_memory = find("r", &handle, "lantern");
-        let line = compared(&mut plain, &mut server, 1, of_memory, behind);
-        let of_memory: Value = serde_json::from_str(&line).expect("an answer");
-        let denied = json!({"source": "host_records", "outcome": "denied"});
-        let beside = json!([of_memory["sources"][0], denied]);
-        for (id, sources, results, reports, behind) in [
-            (2, &both, &of_memory["results"], beside, behind),
-            (3, &hosted, &json!([]), json!([denied]), &withheld),
-        ] {
-            let arguments = json!({"query": "lantern", "sources": sources, "limit": 8});
-            let result = result(
-                &mut server,
-                &call(id, "memory_find", &arguments.to_string()),
+        let of_host = if *allowed == memory {
+            "denied"
+        } else {
+            "complete"
+        };
+        let mut words = vec!["bound"];
+        for (id, (sources, query, next)) in (1..).zip([
+            (&memory, "lantern", &said[0]),
+            (&both, "lantern", &said[1]),
+            (&both, "meadow", &said[2]),
+            (&hosted, "lantern", &said[3]),
+        ]) {
+            let mut asked = find("r", &handle, query);
+            asked["find"]["sources"] = sources.clone();
+            let has_result = of_memory == "complete" && query == "lantern" && *sources != hosted;
+            let labels = has_result.then(|| label_block("inferred"));
+            let behind: Vec<String> = std::iter::once(next.clone()).chain(labels).collect();
+            let line = compared(&mut plain, &mut server, id, asked, &behind);
+            let answer: Value = serde_json::from_str(&line).expect("an answer");
+            let reports = answer["sources"].as_array().expect("the reports");
+            let reports = reports.iter().map(|it| &it["outcome"]);
+            let of = |source: &Value| {
+                if source == "memory" {
+                    of_memory
+                } else {
+                    of_host
+                }
+            };
+            let expected: Vec<&str> = sources.as_array().expect("names").iter().map(of).collect();
+            assert!(
+                reports.eq(expected.iter().copied()),
+                "{version}: {bind}: {line}"
             );
-            let answer =
-                json!({"request_id": format!("call-{id}"), "results": results, "sources": reports});
-            let first = result["content"][0]["text"].as_str().expect("a text");
-            assert_eq!(result, answered(first, behind), "{version}: {bind}");
-            assert_eq!(result["structuredContent"], answer, "{version}: {bind}");
+            let found = answer["results"].as_array().expect("results").len();
+            assert_eq!(found, usize::from(has_result), "{line}");
+            let served = expected.contains(&"complete");
+            words.push(if served { "complete" } else { "denied" });
         }
         let record =
             json!({"source": "host_records", "key": "k", "revision": 1, "fields": ["lantern"]});
         let sent =
             json!({"query": "lantern", "sources": hosted, "limit": 8, "candidates": [record]});
         let refused = result(&mut server, &call(9, "memory_find", &sent.to_string()));
-        let line = r#"{"request_id":"call-4","refusal":"malformed_request"}"#;
+        let line = r#"{"request_id":"call-5","refusal":"malformed_request"}"#;
         let unknown = "The call holds an argument that `memory_find` does not take; it takes `query`, `sources` and \
                        `limit` alone.";
         assert_eq!(refused, refusal(line, unknown));
+        words.push("malformed_request");
         let log = server.finish().2;
-        let words = ["bound", word, word, "denied", "malformed_request"];
         assert_eq!(outcomes(&log), words, "{version}: {bind}");
         assert_eq!(
             notes(&log)[0]["capabilities"],
-            served_to_tools(version),
+            bound["capabilities"],
             "{log}"
         );
+        assert_eq!(bound["capabilities"], served_under(version));
         assert_eq!(plain.finish().0, 0);
     }
 }
 
 /// KTD14: the mode serves no `host_references`, since no host stands between a result and its reader. A launch that lists
 /// the source beside `memory` answers a Find of `memory` as the plain gateway does and reports the source `denied`, for a
-/// reference that the plain gateway of the same Bind hands in and finds. Rejects a mode that keeps the sources of its
-/// launch.
+/// reference that the plain gateway of the same Bind hands in and finds. Its line in the log lists what the plain gateway
+/// does, since the build's capabilities are those of every binding of one version. Rejects a mode that keeps the source
+/// of its launch.
 #[tokio::test]
 async fn a_launch_that_allows_host_references_serves_none_of_them() {
     let daemon = Daemon::start().await;
@@ -1992,7 +2033,7 @@ async fn a_launch_that_allows_host_references_serves_none_of_them() {
         assert_eq!(result["structuredContent"], answer);
     }
     let log = server.finish().2;
-    assert_eq!(notes(&log)[0]["capabilities"], served_to_tools(2), "{log}");
+    assert_eq!(notes(&log)[0]["capabilities"], served_under(2), "{log}");
     assert_eq!(plain.finish().0, 0);
 }
 
