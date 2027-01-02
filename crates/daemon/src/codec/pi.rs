@@ -242,8 +242,9 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         content
             .iter_mut()
             .for_each(|block| block.not_typed = not_typed);
+        let is_sent = mark == Ok(true) && row["givenBy"] == "extension";
         for block in &mut content {
-            block.is_added = role.is_synthetic_entry();
+            block.is_added = role.is_synthetic_entry() || is_sent;
         }
         // A `typedLine` that capture refuses names no line, and neither does one that the first text block does not begin with.
         if let Ok(Some(line)) =

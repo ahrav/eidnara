@@ -1044,6 +1044,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          */
         given?: { prompt: string; at: number };
         typed: boolean;
+        /** Who sent it in the user's place, by Pi's word on its source. */
+        givenBy?: "extension";
         at: number;
         /** Its place among the session's events, which a step of the wall clock cannot reorder. */
         seq: number;
@@ -1816,8 +1818,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 )
                     lost.push(record);
             }
-            for (const { entry, text, at } of lost)
-                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text, at));
+            for (const { entry, text, at, givenBy } of lost)
+                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text, at, givenBy));
         } catch (error) {
             warnFailed(sessionId, "typed record carry to the fork stopped:", error);
         }
@@ -1883,6 +1885,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 words,
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
+                givenBy: event.source === "extension" && !own ? "extension" : undefined,
                 at: Date.now(),
                 seq: typing.nextSeq++,
             });
@@ -2007,7 +2010,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const storedText = (entry: SessionMessageEntry) =>
             piMessageText(entry.message as { content?: unknown });
         const offers = new Map<SessionMessageEntry, PiTyped>();
-        const take = (entry: SessionMessageEntry, input: TypingEvent) => {
+        const take = (entry: SessionMessageEntry, input: TypingEvent, givenBy?: "extension") => {
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
             const { typed, given } = input;
             const text = typed ? (given ? given.prompt : input.words) : null;
@@ -2018,7 +2021,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 text === storedText(entry) &&
                 typeof stamp === "number" &&
                 stamp - at <= LATE_STAMP_MS;
-            offers.set(entry, isTold ? { text } : { text, at });
+            offers.set(entry, isTold ? { text } : { text, at, givenBy });
         };
         // The events taken by age have a bound of their own, so that no take by age drops an
         // event taken by its text: the oldest kept event of the same kind goes.
@@ -2038,7 +2041,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const found = early.length > 0 ? early : candidates(entry, typing.waiting, Math.max);
             const same = found.filter((input) => input.text === text).at(-1);
             if (!same) continue;
-            take(entry, same);
+            // The text of an extension's can be a template's too, so beside a typed line that waits, or that the bound has dropped,
+            // the entry can be either's.
+            const isSure = lost === undefined && found.every((input) => input.givenBy);
+            take(entry, same, isSure ? same.givenBy : undefined);
             same.takenSeq = Math.max(...found.map((input) => input.seq)) + 1;
             if (found.length > 1 || found !== early || lost !== undefined) keep(same);
         }
@@ -2105,9 +2111,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const offer = offers.get(entry);
             if (offer === undefined) continue;
             typing.paired.set(entry.id, offer);
-            const { text, at } = offer;
+            const { text, at, givenBy } = offer;
             if (text !== storedText(entry) || at !== undefined)
-                writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, text, at));
+                writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, text, at, givenBy));
         }
         typing.readLeaf = leaf ?? typing.readLeaf;
         return users.filter((entry) => typing.paired.has(entry.id));

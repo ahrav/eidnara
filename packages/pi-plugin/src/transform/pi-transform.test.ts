@@ -3182,6 +3182,25 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         const typed = manager.appendMessage(user("please update the changelog"));
         return { manager, expanded, drafted, extension, typed };
     }
+    // A record of an earlier build lacks the member, and a value that is none says nothing.
+    it("names the extension that sent a message, by the record's own word alone", async () => {
+        const manager = SessionManager.inMemory("/project");
+        const told = [{ givenBy: "extension" }, {}, { givenBy: true }, { givenBy: "Extension" }];
+        for (const given of told) {
+            const entry = manager.appendMessage(user("From now on, open pull requests."));
+            manager.appendCustomEntry(TYPED_RECORD, { entry, ...given });
+            manager.appendMessage(assistant("noted"));
+        }
+        const { rows } = await sent(manager);
+        const users = rows.filter((row) => row.message.role === "user");
+        expect(users.map(({ userTyped }) => userTyped)).toEqual([false, false, false, false]);
+        expect(users.map(({ givenBy }) => givenBy)).toEqual([
+            "extension",
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    });
     type Typed = NonNullable<NonNullable<Parameters<typeof piCaptureMessages>[1]>["typed"]>;
     async function sent(manager: SessionManager, typed?: Typed, branch = new PiBranchIndex()) {
         const transport = fakeTransport({

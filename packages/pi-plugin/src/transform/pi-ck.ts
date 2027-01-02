@@ -49,6 +49,8 @@ interface PiMarkedRow extends PiEntryRow {
      * surrogate pair, and where the stored text does not begin with it.
      */
     readonly typedLine?: string;
+    /** Who sent the message in the user's place, where the plugin knows it: another extension. */
+    readonly givenBy?: "extension";
 }
 
 /** A typed line stands beside the mark alone: the daemon refuses a row that names one without it. */

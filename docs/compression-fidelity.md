@@ -314,7 +314,7 @@ marker bracket become one, and for a control character and a tag's `<` one byte
 takes the place of one.
 
 A text under the user's role that a record of the harness shows as added, such as the kept output of a Pi `!` line or
-of a file given with a message, stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
+of a file given with a message, or a message that another Pi extension sent in the user's place, stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
 shows and counts that text without the mark. An output that is withheld has no mark at either site.
 
 The boundary computes a result's outcome half once per block content. The

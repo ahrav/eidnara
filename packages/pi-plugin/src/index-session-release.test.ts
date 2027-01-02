@@ -3469,15 +3469,20 @@ describe("Pi daemon transport across runtime teardown", () => {
         offers: Record<string, string | null>;
         /** The entries no pairing takes: each is offered as stored, at the run's end alone. */
         unpaired?: readonly string[];
+        /** The entries that another extension sent beyond doubt. Any other that one can have sent has no such word. */
+        givenBy?: readonly string[];
     }
     /** The records a row's offers call for: one beside each entry not offered its stored text. */
-    function recordsOf({ steps, offers }: Pick<PairingRow, "steps" | "offers">) {
+    function recordsOf({ steps, offers, givenBy = [] }: Omit<PairingRow, "row" | "order">) {
         return steps.flatMap((step) => {
             if (!("entry" in step)) return [];
             const offer = offers[step.entry] ?? null;
             if (offer === step.text) return [];
+            const given = givenBy.includes(step.entry) ? { givenBy: "extension" } : {};
             const data =
-                offer === null ? { entry: step.entry } : { entry: step.entry, text: offer };
+                offer === null
+                    ? { entry: step.entry, ...given }
+                    : { entry: step.entry, text: offer };
             return [{ customType: "eidnara-typed", data }];
         });
     }
@@ -3503,7 +3508,7 @@ describe("Pi daemon transport across runtime teardown", () => {
      * row's last checkpoint or settle, an entry that no pairing takes left out, and on the branch
      * the record of every entry so far.
      */
-    function checkpointsOf({ steps, offers, unpaired = [] }: PairingRow) {
+    function checkpointsOf({ steps, offers, unpaired = [], givenBy }: PairingRow) {
         let read = 0;
         return steps.flatMap((step, index) => {
             if (!("checkpoint" in step || "settle" in step)) return [];
@@ -3518,7 +3523,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             return [
                 {
                     offered: Object.fromEntries(offered),
-                    records: recordsOf({ steps: steps.slice(0, index), offers }),
+                    records: recordsOf({ steps: steps.slice(0, index), offers, givenBy }),
                 },
             ];
         });
@@ -3951,6 +3956,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 SETTLE,
             ],
             offers: { typed: "Use port 4321.", sent: null },
+            givenBy: ["sent"],
         },
         {
             row: "10b",
@@ -5724,7 +5730,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { id: "unreadable", role: "user", text: "An entry whose time is no string." },
             ]);
             expect(textRecords(branch)).toEqual([
-                { customType: "eidnara-typed", data: { entry: "sent" } },
+                { customType: "eidnara-typed", data: { entry: "sent", givenBy: "extension" } },
             ]);
         } finally {
             call.mockRestore();

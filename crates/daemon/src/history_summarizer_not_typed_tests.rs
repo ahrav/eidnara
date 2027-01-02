@@ -141,6 +141,24 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
             of_a_pi_row("a", typed("<file name=\"/w/p.png\"></file>\nWhat is it?")),
             "[1-2] U: «s1»<file name=\"/w/p.png\"></file> What is it? / «s2»Use tabs.",
         ),
+        // A message that another extension sent in the person's place, by the plugin's word alone.
+        (
+            pi(vec![
+                (
+                    "a",
+                    json!({ "userTyped": false, "givenBy": "extension" }),
+                    typed("Use \"four\".\nAlways."),
+                ),
+                ("b", json!({ "userTyped": false }), typed("Go on.")),
+                (
+                    "c",
+                    json!({ "userTyped": false, "givenBy": "host" }),
+                    typed("And on."),
+                ),
+                ("d", json!({ "givenBy": "extension" }), typed("Use tabs.")),
+            ]),
+            "[1-4] U: «s1»[not typed: \"Use 'four'. Always.\"] / «s2»Go on. / «s3»And on. / «s4»Use tabs.",
+        ),
         (
             of_a_pi_row("eidnara:x", extension),
             "[1-2] U: «s1»[not typed: \"Deploy is 'green'.\"] / [not typed: \"All of it.\"] / «s2»Use tabs.",
