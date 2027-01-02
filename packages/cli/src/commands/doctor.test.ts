@@ -10,7 +10,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { keepsEarlierDefaults } from "@eidnara/opencode/config/schema/earlier-defaults";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
+import { daemonHasRun } from "@eidnara/opencode/testing/earlier-installation";
 import * as adapters from "../adapters";
 import { getAdapter } from "../adapters";
 import { dispatchCli } from "../dispatch";
@@ -65,6 +67,33 @@ describe("eidnara doctor", () => {
             expect(new Set(received).size).toBe(1);
         } finally {
             for (const spy of spies) spy.mockRestore();
+        }
+    });
+
+    // Rejects a doctor that goes by a new installation's defaults where Eidnara ran before.
+    test("the checks go by the defaults that this installation has", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-doctor-"));
+        const data = process.env.XDG_DATA_HOME;
+        process.env.XDG_DATA_HOME = root;
+        const seen: boolean[] = [];
+        const spies = [
+            spyOn(harnessSelect, "resolveAdaptersForCommand").mockResolvedValue([getAdapter("pi")]),
+            spyOn(piDoctor, "runDoctor").mockImplementation(async () => {
+                seen.push(keepsEarlierDefaults());
+                return 0;
+            }),
+            spyOn(prompts.log, "step").mockImplementation(() => undefined),
+        ];
+        try {
+            await runDoctor({});
+            daemonHasRun(root);
+            await runDoctor({});
+            expect(seen).toEqual([false, true]);
+        } finally {
+            for (const spy of spies) spy.mockRestore();
+            if (data === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = data;
+            rmSync(root, { recursive: true, force: true });
         }
     });
 
