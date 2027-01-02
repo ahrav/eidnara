@@ -1298,11 +1298,7 @@ impl ConfigCache {
             found.lists_tools_in(config, &mut warnings);
             // What the file that was found turns off counts beside the document that stands in for the missing one.
             config.memory_enabled &= !found.turns_memory_off();
-            let further = found.value.iter().flat_map(left_out_by);
-            config.left_out.directories.extend(further);
-            if (found.value.iter()).any(|user| user["memory_reviewer"]["enabled"] == false) {
-                config.left_out.directories.push("/".into());
-            }
+            (config.left_out.directories).extend(found.value.iter().flat_map(left_out_by));
         }
         leave_out(&mut effective, project_root);
         if let Some(list) = &kept_list {
@@ -3035,9 +3031,10 @@ fn excluded_projects(user: &Value) -> Option<Vec<PathBuf>> {
     listed.as_array()?.iter().map(directory).collect()
 }
 
-/// The directories whose projects `user` leaves out: every one where its list cannot be read.
+/// The directories whose projects `user` leaves out: all where its list cannot be read or it says no to the review itself.
 fn left_out_by(user: &Value) -> Vec<PathBuf> {
-    excluded_projects(user).unwrap_or_else(|| vec![PathBuf::from("/")])
+    let listed = excluded_projects(user).filter(|_| user["memory_reviewer"]["enabled"] != false);
+    listed.unwrap_or_else(|| vec![PathBuf::from("/")])
 }
 
 /// Takes the review and the two consents that it alone turned on from the configuration of the canonical `root` where the
@@ -9686,8 +9683,14 @@ mod memory_switch {
         for (older, has_memory) in [
             (r#"{ "memory": { "enabled": false } }"#, false),
             (r#"{ "memory_reviewer": { "enabled": false } }"#, true),
-            (r#"{ "memory_reviewer": { "enabled": true, "excluded_projects": ["/"] } }"#, true),
-            (r#"{ "memory_reviewer": { "enabled": true, "excluded_projects": 7 } }"#, true),
+            (
+                r#"{ "memory_reviewer": { "enabled": true, "excluded_projects": ["/"] } }"#,
+                true,
+            ),
+            (
+                r#"{ "memory_reviewer": { "enabled": true, "excluded_projects": 7 } }"#,
+                true,
+            ),
         ] {
             let nested = Nested::new();
             let own = r#"{ "history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true, "excluded_projects": ["/elsewhere"] } }"#;
