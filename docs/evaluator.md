@@ -5291,7 +5291,8 @@ One run says nothing of how far two runs of one arm differ. So a result that sta
 two runs of the same build, workflow, harness files and inputs, one of them with
 `--order turned`, which lives the means of a cell and the tasks side by side in a session
 from the last to the first: what an arm owes to its place shows then as a difference, and
-so does a task that is answered from what the one ahead of it left in the request.
+so does a task that is answered from what the one ahead of it left in the request. Of
+three means the middle one keeps its place, and the two beside it trade theirs.
 
 ### A harness as a file
 
