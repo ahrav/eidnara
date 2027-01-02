@@ -430,6 +430,8 @@ pub struct Binding<D: Daemon = Wire> {
     version: u32,
     scope: BindingScope,
     host_session: String,
+    /// The session that an earlier build gave these names, where that is another one than the route's.
+    earlier_session: Option<String>,
     /// The names Bind's `sources` listed, of which the tool mode keeps `memory` alone, less each that an `end` named.
     sources: Vec<String>,
     /// The operations the host allowed and the build serves on this binding: Find and Read on every source it reaches, and
@@ -856,6 +858,7 @@ impl<D: Daemon> Gateway<D> {
             version,
             scope: scope.clone(),
             host_session: request.host_session.clone(),
+            earlier_session: identity.earlier_session(),
             sources,
             served,
             lists_reach: lists(REACH),
@@ -1119,8 +1122,8 @@ impl<D: Daemon> Gateway<D> {
     /// output, but can end the lease that a `result` names, and a `work` can have finished the commit of an earlier result. A
     /// statement is kept for the binding's principal alone. A
     /// spent budget, a look at the user's file that got no answer in time, a `result` under a lease whose earlier `result` is
-    /// still being settled, a full queue, a store that failed, a host session that the daemon still knows under another root of the
-    /// workspace, a call that failed and an answer that says none of the above are
+    /// still being settled, a full queue, a store that failed, names under which the daemon still holds what an earlier build
+    /// handed in at another root, a call that failed and an answer that says none of the above are
     /// `unavailable`.
     ///
     /// # Panics
@@ -1130,15 +1133,16 @@ impl<D: Daemon> Gateway<D> {
     pub async fn capture(&self, request: &CaptureRequest, received: Received) -> CaptureAnswer {
         let served = self.binding(&request.handle).ok().and_then(|binding| {
             let source = binding.source(MEMORY_SOURCE, Operation::Capture)?;
-            Some((source, binding.unkept(&request.form)))
+            Some((binding, source, binding.unkept(&request.form)))
         });
         let body = match served {
             None => CaptureBody::Answered(CaptureOutcome::Denied),
-            Some((_, Some(unkept))) => unkept,
-            Some((source, None)) => CaptureBody::Answered(
+            Some((_, _, Some(unkept))) => unkept,
+            Some((binding, source, None)) => CaptureBody::Answered(
                 capture::capture(
                     &self.daemon,
                     source.route,
+                    binding.earlier_session.as_deref(),
                     &self.clock,
                     &self.met,
                     request,

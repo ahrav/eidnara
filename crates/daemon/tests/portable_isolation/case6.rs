@@ -28,11 +28,11 @@ const UNSEEN_ROOT: &str =
 const UNSEEN_SCOPE: &str =
     "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
-pub(super) const NAMES: [&str; 45] = [
+pub(super) const NAMES: [&str; 48] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
     "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21", "6.22", "6.23", "6.24", "6.25",
     "6.26", "6.27", "6.28", "6.29", "6.30", "6.31", "6.32", "6.33", "6.34", "6.35", "6.36", "6.37",
-    "6.38", "6.39", "6.40", "6.41", "6.42", "6.48", "6.51", "6.52",
+    "6.38", "6.39", "6.40", "6.41", "6.42", "6.48", "6.51", "6.52", "6.58", "6.59", "6.60",
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
@@ -49,7 +49,7 @@ pub(super) const NAMES: [&str; 45] = [
 /// Where the two hold the same bytes, the class that one declares changes no answer to the other, and neither do bytes
 /// that one holds alone. New evidence under an evidence id that either holds is refused to both alike. Each reader of one
 /// session id, a project with the person that a route names, is served the guidance text and the tool descriptions that
-/// its own routes sent.
+/// its own routes sent. Hosts of equal names at two projects each hand in to capture and work their own parts alone.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -287,6 +287,7 @@ async fn case6_identical_names() {
     same_bytes(&one, &other, &mut table).await;
     imported_line(&one, &mut table).await;
     selected_by_reader(&one, &mut table).await;
+    super::equal_names::at_two_roots(&mut table).await;
     super::deployed::a_root_each_with_one_name(&one, &other, &mut table).await;
     table.finish(&NAMES);
 }

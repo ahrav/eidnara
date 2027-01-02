@@ -251,7 +251,11 @@ capability lists it.
   branch's build serves gives for that build.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
-  sessions.
+  sessions. In a build made from a revision that holds this sentence, the project that a statement maps the workspace to
+  counts beside the workspace's id, here and in each rule on a binding of the same workspace, principal and host
+  session: two Binds of three equal names whose statements map two projects, or of which one alone holds the statement,
+  get different sessions too, and a part that a `capture` hands in under one of them waits for a Bind that is mapped as
+  that one is.
 - `workspace`, `principal` and `host_session` are each compared byte for byte as decoded values, without normalization,
   trimming or folding letter case. A bound answer's `scope` returns the same decoded `workspace` and `principal` values.
 - `sources` and `operations` list what the host allows this binding; step 4 of the check order gives what a Find

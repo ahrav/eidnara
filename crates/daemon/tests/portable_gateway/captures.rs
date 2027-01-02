@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::reach::{Bound, HOST, Workspaces, bind_of};
 use super::scripted::{json_lines, read_request};
-use super::{ScriptedHost, handle_of};
+use super::{ALPHA_SESSION, ScriptedHost, handle_of};
 
 /// A lease token of the daemon's form.
 const LEASE: &str = "0123456789abcdef0123456789abcdef";
@@ -493,6 +493,44 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
         assert_eq!(*host.script.requests.lock().unwrap(), [sent]);
     }
     assert_eq!(host.opens().len(), 1);
+}
+
+/// ID3 of a mapped workspace: its session holds the project's root behind the three names, so equal names at two projects are
+/// two sessions, and two spellings of one project's path are one. An `offer` and a `work` name the session of the three
+/// names beside it, and a `result` does not. The digests are `sha256sum`'s over the tag and the three or four parts, each
+/// behind its length; each directory stands on every host of these tests, with no `.git` at or above it. Rejects a
+/// session of the spelling that Bind sends, and a build that forgets what an earlier one queued.
+#[tokio::test]
+async fn a_mapped_workspaces_session_holds_its_root_and_its_steps_name_the_earlier_one() {
+    let host = ScriptedHost::start();
+    let usr = "gw-ffab280cb58c499a1ddcf93e6fa7071ede14a8ab3aad1c2faaf04216ae64c4be";
+    let etc = "gw-3c1850d9a28060e91667173b6e876c7553b4ed52f055acb2ffb747c1201209b4";
+    for (directory, session) in [("/usr", usr), ("/etc/.././usr/", usr), ("/etc", etc)] {
+        let mut gateway = Gateway::new(host.config());
+        let mut bind = bind_of("ws-alpha", &[]);
+        (bind.directory, bind.existing_project) = (Some(directory.to_owned()), true);
+        bind.operations
+            .extend(["capture", "infer"].map(str::to_owned));
+        let handle = handle_of(&gateway.bind(&bind).await);
+        let (_, identity) = host.opens().pop().expect("an open");
+        assert_eq!(identity.session, session, "{directory}");
+        host.script.requests.lock().unwrap().clear();
+        let offer = offer_of(&[("a-kite", "user", "delta")]);
+        for form in [offer, work(), result_of(LEASE, "an output")] {
+            let form = capture_of(&handle, form);
+            let _ = gateway.capture(&form, Received::now()).await;
+        }
+        let sent = host.script.requests.lock().unwrap().clone();
+        let names =
+            |body: &Value| [&body["session_id"], &body["earlier_session_id"]].map(Value::clone);
+        let names: Vec<_> = sent.iter().map(names).collect();
+        let beside = [json!(session), json!(ALPHA_SESSION)];
+        assert_eq!(
+            names,
+            [beside.clone(), beside, [json!(session), Value::Null]]
+        );
+        gateway.close().await;
+    }
 }
 
 /// The source of each part decides an `offer` from the binding and the name alone, with no call, also where its budget is

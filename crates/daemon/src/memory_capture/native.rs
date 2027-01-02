@@ -661,6 +661,7 @@ impl HandlerCore {
             native: Arc::clone(&self.native_capture),
             reader: binding.reader(),
             binding,
+            earlier: None,
             cancel: self.cancel.clone(),
             commit_gate: Arc::clone(&self.capture_commit_gate),
             source_capture: Arc::clone(&self.source_capture),
@@ -729,7 +730,7 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.next",
-            &["model", "unattended"],
+            &["model", "unattended", "earlier_session_id"],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
@@ -825,6 +826,7 @@ impl HandlerCore {
             .for_session(&binding.config.session_keys);
         let last_restore = self.last_restore(&binding);
         let mut work = self.native_capture_work(store, binding);
+        work.earlier = super::earlier_session(request);
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
         let state = Arc::clone(&self.native_capture);
@@ -2206,7 +2208,7 @@ impl CaptureWork {
         compact_references: bool,
     ) -> Result<Option<(NativePlan, String)>, &'static str> {
         let project = self.project();
-        let session = self.binding.capture_keeps_to();
+        let mut session = self.binding.capture_keeps_to();
         let (harness, now) = (&self.binding.harness, now_ms());
         let had = (self.store)
             .cap_memory_capture_pauses(&project, harness, now)
@@ -2215,10 +2217,19 @@ impl CaptureWork {
             let mut state = self.native.lock().expect("native capture leases mutex");
             state.unanswered.note_capped_pauses(&had, now);
         }
-        let jobs = self
+        let mut jobs = self
             .store
             .pending_memory_captures_for(&project, harness, now, session)
             .map_err(|_| "store_failed")?;
+        // What waits under the session's earlier name was handed in ahead of what waits under its own.
+        if let Some(earlier) = self.earlier.as_deref() {
+            let of_earlier = (self.store)
+                .pending_memory_captures_for(&project, harness, now, Some(earlier))
+                .map_err(|_| "store_failed")?;
+            if of_earlier.iter().any(|job| job.prepared.is_none()) {
+                (session, jobs) = (Some(earlier), of_earlier);
+            }
+        }
         // Once the held readings are at a bound, the slots of this queue's
         // sources that left the queue with no completion are released.
         if self.reading.enabled

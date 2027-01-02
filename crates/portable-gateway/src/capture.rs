@@ -37,12 +37,14 @@ pub(crate) fn unkept(classes: impl IntoIterator<Item = Option<Retention>>) -> Op
     refused
 }
 
-/// Answers `request`, which its binding allows, within the budget that starts at `received`. An `offer` with no part to
+/// Answers `request`, which its binding allows, within the budget that starts at `received`. `earlier` is the session
+/// that an earlier build gave the binding's names, where that is another one than the route's. An `offer` with no part to
 /// queue is `accepted`, and a `result` whose `work_id` has not the form of a lease of the daemon's is `expired`, each with
 /// no call.
 pub(crate) async fn capture<D: Daemon>(
     daemon: &D,
     route: &D::Route,
+    earlier: Option<&str>,
     clock: &Clock,
     met: &Met,
     request: &CaptureRequest,
@@ -82,7 +84,7 @@ pub(crate) async fn capture<D: Daemon>(
         return CaptureOutcome::Unavailable;
     }
     // An answer that came is read whatever time is left: that of a `work` alone holds the name of its lease.
-    let outcome = match daemon.capture(route, step, left).await {
+    let outcome = match daemon.capture(route, step, earlier, left).await {
         Ok(answer) => (serde_json::from_slice::<StepAnswer>(&answer).ok())
             .and_then(|answer| answer.outcome(step)),
         Err(CallFailed::RouteEnded | CallFailed::Unanswered) => {
@@ -143,8 +145,8 @@ struct StepAnswer {
 }
 
 impl StepAnswer {
-    /// The outcome of `step`; `None` where it is `unavailable`, as for a full queue, a store that failed and a session that
-    /// the queue still knows under another root. So is the `pending` of an output: the daemon still settles the lease, or it
+    /// The outcome of `step`; `None` where it is `unavailable`, as for a full queue, a store that failed and names under which
+    /// an earlier build handed in at another root. So is the `pending` of an output: the daemon still settles the lease, or it
     /// met a failure behind which part of the output may be stored. Behind an outcome `pending` says that the lease is over
     /// and its sources wait, and `processed` that a reading of one is settled. An outcome that the daemon dropped, since an
     /// earlier `result` under the lease is still being settled, is `unavailable` as well: that one decides what is stored

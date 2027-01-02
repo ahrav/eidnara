@@ -20,14 +20,14 @@ use super::captures::{capture_of, offer_of, outcome_of, result_of, work};
 use super::end::end_request;
 use super::find::find_request;
 use super::label::read_request;
-use super::memory_off::{checkout, end, user_tier};
+use super::memory_off::{checkout, checkout_in, end, user_tier};
 use super::reach::{reach_of, without_id};
-use super::support::direct_host::request_json;
+use super::support::direct_host::{request_json, try_request_json};
 use super::support::in_process_host::Host as InProcess;
 use super::support::kernel_daemon::{KernelDaemon, SESSION};
 use super::support::stepped_clock::{CLOCK, ClockSteps};
 use super::support::user_tier_child::run_with_user_tier;
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, seeded};
+use super::{ALPHA_ROOT, ALPHA_SESSION, BETA_ROOT, Daemon, bind_request, handle_of, seeded};
 
 const KITE: &str = "delta is the word for a paper kite";
 const LAMP: &str = "gamma is the word for a paper lamp";
@@ -931,6 +931,106 @@ async fn a_waiting_part_is_worked_under_its_workspace_id_mapped_alike_alone() {
         let alike = Host::on(daemon.gateway(), &first).await;
         assert_eq!(sources(&alike.work().await), [KITE], "{session}");
     }
+}
+
+/// An update: what a gateway of an earlier build handed in for a mapped workspace, under the session of the three names
+/// alone, goes on under the session that holds the project's root. A part that is done is `accepted` again and makes no
+/// row. A lease that is out ends with its daemon, so its late `result` is `expired`. While its part rests, a new part is
+/// the piece; once it is due it comes ahead of a part that the new binding handed in first. A part of another text under
+/// the id of the one that is done is a part of its own, and so is the equal part at another project. Rejects a gateway or
+/// a daemon that asks under one name alone, for either form, and a daemon that knows an earlier part by its id alone.
+#[tokio::test]
+async fn an_update_loses_no_part_of_a_mapped_workspace_and_reads_none_twice() {
+    let daemon = Daemon::start().await;
+    let projects = tempfile::tempdir().unwrap();
+    let [project, other] = ["project", "other"].map(|name| checkout_in(projects.path(), name));
+    let mapped = |root: &Path| BindRequest {
+        directory: Some(root.to_str().unwrap().to_owned()),
+        existing_project: true,
+        ..bind_of(["ws-alpha", "p-1", "s-1"])
+    };
+    // What the earlier build's gateway sends: the messages of the parts `a-kite` and `a-lamp`, by `sha256sum` as in
+    // `captures.rs`.
+    let of_kite = "part-c728660afb8e42404134a49e1c35c9203816ce7f8c2224240aa1c253ca4f9800";
+    let of_lamp = "part-e1cfad8622e31fb4b5adedd78a09bca132b82fa9b66f007dcd1b65367d6b755e";
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let mut identity = route_identity(&project, "cli", ALPHA_SESSION);
+    identity.principal = Some("p-1".to_owned());
+    let route = daemon.client.open_route(target, identity).await.unwrap();
+    let call = |method: &str, mut body: Value| {
+        body["method"] = json!(method);
+        body["session_id"] = json!(ALPHA_SESSION);
+        try_request_json(&daemon.client, route, body)
+    };
+    let leased = async |id: &str, text: &str| {
+        let message = json!({"id": id, "role": "user", "text": text});
+        let taken = call("memory.capture", json!({ "messages": [message] })).await;
+        assert_eq!(taken.unwrap()["state"], "accepted");
+        let mut work = call("memory.capture.next", json!({})).await.unwrap();
+        assert_eq!(work["state"], "work", "{work}");
+        work["work_id"] = work["lease"].take();
+        work["lease_ms"] = json!(180_000);
+        serde_json::from_value::<LeasedWork>(work).expect("leased work")
+    };
+    let done = leased(of_kite, KITE).await;
+    let output = extraction_of(&done, &[KITE]);
+    let result = json!({"lease": done.work_id, "output": output});
+    let settled = call("memory.capture.submit", result).await.unwrap();
+    assert_eq!(settled["state"], "processed", "{settled}");
+    let out = leased(of_lamp, LAMP).await;
+    // Each request is served without the member, which the route of a plugin takes in no type and this one as a string.
+    let plugins = daemon.route(&project, "opencode", "a-plugin").await;
+    for (route, session, earlier) in [
+        (route, ALPHA_SESSION, json!(7)),
+        (plugins, "a-plugin", json!(ALPHA_SESSION)),
+    ] {
+        for mut body in [
+            json!({"method": "memory.capture", "told_ms": 1}),
+            json!({"method": "memory.capture.next"}),
+        ] {
+            body["session_id"] = json!(session);
+            request_json(&daemon.client, route, body.clone()).await;
+            body["earlier_session_id"] = earlier.clone();
+            let refused = try_request_json(&daemon.client, route, body).await;
+            assert_eq!(refused.unwrap_err().code(), "host.invalid_params");
+        }
+    }
+
+    let daemon = Daemon::start_over(daemon.into_state().await).await;
+    let root = daemon.fixture.root().to_owned();
+    let set = |rest: &str| {
+        let sql =
+            format!("UPDATE memory_capture_jobs SET retry_at_ms = 0, paused_until_ms = {rest}");
+        queue_of(&root).execute(&sql, []).unwrap();
+    };
+    let host = Host::on(daemon.gateway(), &mapped(&project)).await;
+    assert_eq!(host.hands_back(&out, &[LAMP]).await, "expired");
+    set("(unixepoch() + 3600) * 1000");
+    let before = rows(&root);
+    assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    assert_eq!(rows(&root), before);
+    let [berth, wren] = ["the first berth is deep", "a wren sings at six"];
+    assert_eq!(host.offer(&[("a-kite", "user", berth)]).await, "accepted");
+    let piece = host.work().await;
+    assert_eq!(sources(&piece), [berth]);
+    assert_eq!(host.hands_back(&piece, &[berth]).await, "taken");
+    assert_eq!(host.offer(&[("a-wren", "user", wren)]).await, "accepted");
+    set("0");
+    for text in [LAMP, wren] {
+        let piece = host.work().await;
+        assert_eq!(sources(&piece), [text]);
+        assert_eq!(host.hands_back(&piece, &[text]).await, "taken");
+    }
+    assert_eq!(host.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
+    assert_eq!(host.word(work()).await, "idle");
+    assert_eq!(host.summaries("delta").await, [stated(KITE)]);
+    assert_eq!(host.summaries("gamma").await, [stated(LAMP)]);
+    let second = Host::on(daemon.gateway(), &mapped(&other)).await;
+    assert_eq!(second.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    assert_eq!(sources(&second.work().await), [KITE]);
 }
 
 /// The work of a binding shows the stored memories of its own workspace and holds no mark of what the binding may not read or

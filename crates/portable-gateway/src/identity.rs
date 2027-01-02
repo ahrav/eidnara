@@ -35,9 +35,9 @@ pub fn unmapped_root(workspace: &str) -> PathBuf {
     PathBuf::from(format!("{RESERVED_PATH}/./{:x}", digest.finalize()))
 }
 
-/// The session the gateway binds with the daemon: `gw-` and the lower-case SHA-256 of the bytes
-/// `eidnara.portable.session.v1` followed by the workspace id, the principal and the host session, each preceded
-/// by its length as eight big-endian bytes. The lengths keep `("ab", "c")` apart from `("a", "bc")`.
+/// The session the gateway binds with the daemon for a workspace that no statement maps: `gw-` and the lower-case
+/// SHA-256 of the bytes `eidnara.portable.session.v1` followed by the workspace id, the principal and the host session,
+/// each preceded by its length as eight big-endian bytes. The lengths keep `("ab", "c")` apart from `("a", "bc")`.
 pub fn internal_session(workspace: &str, principal: &str, host_session: &str) -> String {
     format!(
         "gw-{}",
@@ -180,9 +180,22 @@ impl<'a> Identity<'a> {
         (real != root).then_some(root)
     }
 
-    /// The internal session of the workspace, the principal and the host session.
-    pub(crate) fn session(&self) -> String {
-        internal_session(self.workspace, self.principal, self.host_session)
+    /// The internal session at `root`, which the identity resolved to. Where a statement maps the workspace the root is a
+    /// fourth part of [`internal_session`]'s digest, so equal names at two projects are two sessions to the daemon.
+    pub(crate) fn session(&self, root: &Path) -> String {
+        if matches!(self.statement, Statement::Unmapped) {
+            return internal_session(self.workspace, self.principal, self.host_session);
+        }
+        let root = root.to_string_lossy();
+        let parts = [self.workspace, self.principal, self.host_session, &root];
+        format!("gw-{}", tagged_digest(SESSION_TAG, &parts))
+    }
+
+    /// The session that a build without the root in it gave a mapped workspace, under which the daemon's queue can hold
+    /// parts of the same names. None for an unmapped one, whose session stays.
+    pub(crate) fn earlier_session(&self) -> Option<String> {
+        matches!(self.statement, Statement::Mapped(_))
+            .then(|| internal_session(self.workspace, self.principal, self.host_session))
     }
 
     /// The principal that the identity's route names, where it names one.

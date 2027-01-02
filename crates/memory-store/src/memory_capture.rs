@@ -1478,6 +1478,32 @@ impl MemoryStore {
         })
     }
 
+    /// [`Self::enqueue_memory_capture_fragment`], but a whole message that the queue holds under the session `earlier`, the
+    /// name of `source`'s session ahead of an update, is a replay of that job, whatever became of it.
+    pub fn enqueue_memory_capture_known_as(
+        &self,
+        earlier: Option<&str>,
+        source: CaptureSource<'_>,
+        beside: BesideFragment<'_>,
+        said_at_ms: Option<i64>,
+        now_ms: i64,
+    ) -> Result<CaptureEnqueue, MemoryStoreError> {
+        if let Some(session_id) = earlier {
+            let source = CaptureSource {
+                session_id,
+                ..source
+            };
+            let text = redact_durable_text(source.text).text;
+            let job_id = job_id(JOB_ID_DOMAIN, &source, &text);
+            let held = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)";
+            if (self.inner).with_conn(|conn| conn.query_row(held, [&job_id], |row| row.get(0)))? {
+                let replayed = true;
+                return Ok(CaptureEnqueue::Accepted { job_id, replayed });
+            }
+        }
+        self.enqueue_memory_capture_fragment(source, beside, said_at_ms, now_ms)
+    }
+
     /// Takes the number of the next row. Left to itself SQLite gives the row one past the table's highest, which
     /// after a deletion of the newest row is that row's own number again.
     fn next_capture_rowid(&self, tx: &GuardedConn<'_>) -> rusqlite::Result<i64> {
