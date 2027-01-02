@@ -62,6 +62,10 @@ rule or its correction by the key in their stored prompt state: 6 of 6 and none 
 it, since a session that goes on is rebuilt without the rule and the store then holds no word that it was shown. Nine
 places hold the rule or its correction behind `done` (four stored prompt states, the fold's summary, two typed
 messages, two session files of Pi); the list made ahead of the erase names the nine, a lookback started behind it four.
+The same walk in OpenCode 1.19.6 gives the same counts for the sessions (6 of 6, then 5 of 6); OpenCode's own database
+holds the typed messages alone. With the fixture serving ranked search over a built payload, the search file holds the
+rule until the erase, which answers `pending` with the cause `search_projection` until the operator's `search rebuild`
+has made the file anew, and `done` then.
 
 ## The runs
 
@@ -70,6 +74,7 @@ messages, two session files of Pi); the list made ahead of the erase names the n
 `gw.ts` (the host at a gateway's pipes), `model.ts` (the scripted model), `scenario.ts` (one sentence, given out and
 taken back), `mock-texts.ts`, `mock-setup.ts`, `baseline.ts` and `mock-score.ts` (the mock recall and its count),
 `chart.ts`, `also.ts` and `reoffer.ts` (side runs), `scan.sh`, `tables.sh` and `scan-dir.sh` (the byte scans),
-`pi-road.ts`, `pi-score.ts` and `pi-check.ts` (Pi's road; run from `packages/e2e-tests` with `TMPDIR` set, Node.js
-24.24 first on the PATH). They read the room's
+`pi-road.ts`, `pi-score.ts` and `pi-check.ts` (Pi's road), `pi-road-search.ts` (the same with ranked search over a
+built payload), `oc-road.ts` and `oc-score.ts` (OpenCode's road); these run from `packages/e2e-tests` with `TMPDIR`
+set and Node.js 24.24 first on the PATH. They read the room's
 path from `H675_ROOM`.
