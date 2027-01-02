@@ -1180,17 +1180,17 @@ fn purge_audit_fields_are_redacted_in_every_durable_sink_and_recorded_in_the_led
     );
     assert!(!reason.contains(secret), "tombstone kept the credential");
 
-    let audits: Vec<Vec<u8>> = connection
-        .prepare("SELECT payload FROM change_event")
+    let audits: Vec<Option<Vec<u8>>> = connection
+        .prepare("SELECT payload FROM change_event UNION ALL SELECT payload FROM outbox")
         .unwrap()
-        .query_map([], |row| row.get::<_, Vec<u8>>(0))
+        .query_map([], |row| row.get(0))
         .unwrap()
         .collect::<rusqlite::Result<Vec<_>>>()
         .unwrap();
-    for payload in audits {
+    for payload in audits.into_iter().flatten() {
         assert!(
             !String::from_utf8_lossy(&payload).contains(secret),
-            "change_event payload retained the raw credential"
+            "a change's payload retained the raw credential"
         );
     }
 

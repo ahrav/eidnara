@@ -2036,22 +2036,18 @@ fn the_admission_payload_carries_the_subject_and_the_requested_event_kind() {
         ),
         "config_observed"
     );
-    // `change_event` records the projector payload; `outbox` carries the same bytes.
-    for table in ["change_event", "outbox"] {
-        let payload = inspect_text(
-            directory.path(),
-            &format!(
-                "SELECT CAST(payload AS TEXT) FROM {table}
-                 WHERE CAST(payload AS TEXT) LIKE '%\"admission_decision\"%'"
-            ),
-        );
-        let payload: serde_json::Value = serde_json::from_str(&payload).unwrap();
-        let audit = &payload["audit"];
-        assert_eq!(audit["subject_object_id"], "object-kinded", "{table}");
-        assert_eq!(audit["candidate_id"], "kinded", "{table}");
-        assert_eq!(audit["source_class"], "trusted_local_code", "{table}");
-        assert_eq!(audit["event_kind"], "config_observed", "{table}");
-    }
+    // `outbox` carries the projector payload; `change_event` has none, since no approval was cited.
+    let payload = inspect_text(
+        directory.path(),
+        "SELECT CAST(o.payload AS TEXT) FROM outbox o JOIN change_event e USING(commit_seq,ordinal)
+         WHERE o.object_kind='admission_decision' AND e.payload IS NULL",
+    );
+    let payload: serde_json::Value = serde_json::from_str(&payload).unwrap();
+    let audit = &payload["audit"];
+    assert_eq!(audit["subject_object_id"], "object-kinded");
+    assert_eq!(audit["candidate_id"], "kinded");
+    assert_eq!(audit["source_class"], "trusted_local_code");
+    assert_eq!(audit["event_kind"], "config_observed");
 }
 
 #[test]

@@ -351,6 +351,17 @@ pub(super) struct PendingChange {
     pub(super) audit: Option<serde_json::Value>,
 }
 
+impl PendingChange {
+    /// Whether the change log keeps this payload too, which the outbox loses with its prune: that of each event with an
+    /// `audit`, but for an admission whose cited and supporting approval are one, or both absent. Its own row says it all.
+    fn stays_in_the_log(&self) -> bool {
+        self.audit.as_ref().is_some_and(|audit| {
+            self.object.object_kind != "admission_decision"
+                || audit["cited_approval_object_id"] != audit["approval_object_id"]
+        })
+    }
+}
+
 #[derive(Serialize)]
 struct ChangePayload<'a> {
     change_kind: &'a str,
@@ -2363,7 +2374,7 @@ fn commit_prepared_with_writer(
                 change.object.object_id,
                 change.kind,
                 transaction_id,
-                payloads[index],
+                change.stays_in_the_log().then_some(&payloads[index]),
             ],
         )
         .map_err(map_sqlite)?;
