@@ -1287,46 +1287,38 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
-    it("a session takes the root's file only where the user who runs it owns the root", () => {
+    // Rejects a loader that drops the session's own file whole below a root of another account's, one that takes more of it
+    // than its no, and one that hears it below a root of the user's own, where the README has the root's file decide.
+    it("a session takes the root's file only where the user who runs it owns the root", async () => {
+        const { isOfLoadedProject } = await import("../shared/memory-capture");
         withTierDir((home) => {
             const fs = require("node:fs") as typeof import("node:fs");
             const root = fs.realpathSync(home);
-            const sub = join(root, "sub");
-            for (const dir of [".git", ".eidnara", "sub"]) fs.mkdirSync(join(root, dir));
-            const rootsFile = '{ "toast_duration_ms": 4321 }';
-            writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), rootsFile);
-            const toastOf = () => loadSessionConfigDetailed(sub).config.toast_duration_ms;
-            expect(sessionConfigRoot(sub)).toBe(root);
-            expect(toastOf()).toBe(4321);
+            const [sub, other] = [join(root, "sub"), join(root, "other")];
+            for (const dir of [root, sub]) fs.mkdirSync(join(dir, ".eidnara"), { recursive: true });
+            for (const dir of [join(root, ".git"), other]) fs.mkdirSync(dir);
+            const place = (dir: string, text: string) =>
+                writeFileSync(join(dir, ".eidnara", "eidnara.jsonc"), text);
+            place(root, '{ "toast_duration_ms": 4321 }');
+            place(sub, '{ "toast_duration_ms": 1234, "memory": { "enabled": false } }');
+            const read = () => {
+                const { toast_duration_ms, memory } = loadSessionConfigDetailed(sub).config;
+                return { root: sessionConfigRoot(sub), toast_duration_ms, memory: memory.enabled };
+            };
+            expect(read()).toEqual({ root, toast_duration_ms: 4321, memory: true });
 
-            const owner = fs.statSync(root).uid;
-            const user = spyOn(process, "getuid").mockReturnValue(owner + 1);
-            try {
-                expect(sessionConfigRoot(sub)).toBe(sub);
-                expect(toastOf()).toBe(5000);
-                writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), "{");
-                expect(loadSessionAdmission(sub)).toEqual({ status: "admitted" });
-                // The root goes between the search for it and the look at its owner.
-                user.mockImplementation(() => {
-                    fs.renameSync(root, `${root}-gone`);
-                    return owner;
-                });
-                expect(sessionConfigRoot(sub)).toBe(sub);
-                fs.renameSync(`${root}-gone`, root);
-            } finally {
-                user.mockRestore();
-            }
-
-            // The look is at the root's owner: the session's own directory is its user's here, and the root another's.
             const stat = fs.statSync;
             const owned = spyOn(nodeFs, "statSync").mockImplementation(((path, options) => {
                 const stats = stat(path, options as undefined);
-                if (path === root) stats.uid = owner + 1;
+                if (path === root) stats.uid += 1;
                 return stats;
             }) as typeof fs.statSync);
             try {
-                expect(stat(sub).uid).toBe(process.getuid?.() ?? Number.NaN);
-                expect(sessionConfigRoot(sub)).toBe(sub);
+                expect(read()).toEqual({ root, toast_duration_ms: 5000, memory: false });
+                // Two folders below such a root are of one project, as below any other.
+                expect(isOfLoadedProject(other, sub)).toBe(true);
+                place(root, "{");
+                expect(loadSessionAdmission(sub)).toEqual({ status: "admitted" });
             } finally {
                 owned.mockRestore();
             }

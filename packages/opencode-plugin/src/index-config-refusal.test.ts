@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as config from "./config";
@@ -256,9 +256,11 @@ describe("plugin factory with a config file that holds an unknown key", () => {
     });
 
     test("an instance in a subdirectory goes by the file at the checkout's root, at its start and at each later read", async () => {
-        const sub = join(directory, "sub");
-        mkdirSync(join(directory, ".git"));
-        const atRoot = join(directory, ".eidnara", "eidnara.jsonc");
+        // Inside a directory of the test's own, since the test opens the checkout to others.
+        const checkout = join(directory, "checkout");
+        const sub = join(checkout, "sub");
+        mkdirSync(join(checkout, ".git"), { recursive: true });
+        const atRoot = join(checkout, ".eidnara", "eidnara.jsonc");
         writeConfig(atRoot, { future_feature_flag: true });
         writeConfig(join(sub, ".eidnara", "eidnara.jsonc"), {});
         const server = await freshPluginServer();
@@ -282,13 +284,9 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             expect(readDisk().kind).toBe("native");
             writeConfig(atRoot, { future_feature_flag: true });
             expect(readDisk().reason).toContain(` in ${atRoot}. `);
-            // Under another user's root the later reads keep the session's own directory, as the start does.
-            const user = spyOn(process, "getuid").mockReturnValue(statSync(directory).uid + 1);
-            try {
-                expect(readDisk().kind).toBe("native");
-            } finally {
-                user.mockRestore();
-            }
+            // Below a root that others can write, no refusal of its file reaches the later reads.
+            chmodSync(checkout, 0o777);
+            expect(readDisk().kind).toBe("native");
             expect(warned.mock.calls.map(([message]) => String(message))).toContainEqual(
                 expect.stringContaining(`${left} is not the project's file`),
             );

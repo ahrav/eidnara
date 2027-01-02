@@ -1,0 +1,18 @@
+{
+  "about": "Whether a project's root, its .eidnara directory or its settings file is the user's alone: an entry's mode, owner and group against the user and primary group of the process. The rows hold what this rule adds to the one of crates/host-runtime/tests/fixtures/ancestor-vectors.json, which it calls: no sticky bit excuses a mode, and what root owns is not the user's. The daemon and the TypeScript plugins run every row.",
+  "rows": [
+    { "name": "the group's write bit of the user's private group", "mode": "775", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "own": true },
+    { "name": "a group that the user shares", "mode": "775", "owner": 1000, "group": 100, "uid": 1000, "gid": 100, "own": false },
+    { "name": "another owner", "mode": "755", "owner": 1001, "group": 1000, "uid": 1000, "gid": 1000, "own": false },
+    { "name": "another owner of an entry that nobody writes", "mode": "555", "owner": 1001, "group": 1000, "uid": 1000, "gid": 1000, "own": false },
+    { "name": "the group's write bit of root's group, which can have members", "mode": "775", "owner": 0, "group": 0, "uid": 0, "gid": 0, "own": false },
+    { "name": "the group's write bit under the overflow id, which stands for many groups", "mode": "775", "owner": 65534, "group": 65534, "uid": 65534, "gid": 65534, "own": false },
+    { "name": "a directory of root with the group's write bit of the user's private group", "mode": "775", "owner": 0, "group": 1000, "uid": 1000, "gid": 1000, "own": false },
+    { "name": "a sticky directory of root that everybody writes", "mode": "1777", "owner": 0, "group": 0, "uid": 1000, "gid": 1000, "own": false },
+    { "name": "a sticky directory of the user's own that everybody writes", "mode": "1777", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "own": false },
+    { "name": "a directory of root that root alone writes", "mode": "755", "owner": 0, "group": 0, "uid": 1000, "gid": 1000, "own": false },
+    { "name": "a file that its owner alone writes", "mode": "644", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "own": true },
+    { "name": "a file with the write bit of the user's private group", "mode": "664", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "own": true },
+    { "name": "a file that everybody writes", "mode": "666", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "own": false }
+  ]
+}

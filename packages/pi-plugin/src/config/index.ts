@@ -1,5 +1,5 @@
 import "@eidnara/opencode/config/prune-config-leaf";
-import { realpathSync } from "node:fs";
+import { realpathSync, type Stats } from "node:fs";
 import { basename } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
@@ -33,6 +33,7 @@ import {
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
+    whatCountsOfProject,
 } from "@eidnara/opencode/config/project-security";
 import {
     dropFailedEntries,
@@ -133,6 +134,14 @@ interface LoadedConfigFile extends ConfigKeySource {
     unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
+    /** The one warning on a project's file of which the noes to memory alone count. */
+    onlyNoes?: string;
+    /** Whether the daemon cannot read the file, and so refuses it whoever could write it. */
+    isUnreadByDaemon?: boolean;
+    /** As in {@link MemoryOptOutTier}. */
+    isCaptureMisread?: boolean;
+    /** The status of the file that was read. */
+    opened?: Stats;
     /** The line of {@link readTierFile} on the `eidnara.json` beside a file that gives an object as it is written. */
     unreadBeside?: string;
 }
@@ -176,6 +185,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             tokensSubstituted: scope === "user",
             unread: screen.unread,
             unreadBeside: screen.unread ? undefined : read.unreadBeside,
+            opened: read.opened,
+            isUnreadByDaemon: refusals.length > 0,
             scope,
             config,
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
@@ -215,8 +226,10 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             scope,
             config:
                 scope === "user" && writesPrincipal(read?.rawText ?? "") ? { principal: null } : {},
+            opened: read?.opened,
             ...optOutsBeside(beside),
             unreadPath: path,
+            isUnreadByDaemon: read?.rejections.length !== 0,
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],
@@ -543,7 +556,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const projectPath = findTierFile(eidnaraProjectConfigBasePath(cwd));
     if (projectPath) {
         const loaded = loadConfigFile(projectPath, "project");
-        if (loaded) loadedFiles.push(loaded);
+        if (loaded) loadedFiles.push(whatCountsOfProject(loaded, loaded.loadOutcome));
     }
 
     // Without an absolute home from the environment there is no user tier to read. A link can go away or come while the path
@@ -665,6 +678,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     );
     for (const { scope, unreadBeside } of loadedFiles)
         if (unreadBeside) warnings.unshift(`[${scope} config] ${unreadBeside}`);
+    const onlyNoes = loadedFiles.find((loaded) => loaded.onlyNoes)?.onlyNoes;
+    if (onlyNoes) warnings.unshift(`[project config] ${onlyNoes}`);
     const unread = userLoaded?.unreadTransientTools;
     const unreadFile = userLoaded?.unreadPath ?? userLoaded?.path ?? "";
     if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);

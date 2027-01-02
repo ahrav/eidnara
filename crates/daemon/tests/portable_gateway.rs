@@ -251,7 +251,7 @@ impl Daemon {
     }
 
     async fn start_with(state: tempfile::TempDir, user_file: Option<&str>) -> Self {
-        let scratch = tempfile::tempdir().expect("scratch directory");
+        let scratch = support::gateway_process::private_dir();
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
         if let Some(content) = user_file {
             let tier = scratch.path().join("config-home/eidnara");
@@ -265,7 +265,7 @@ impl Daemon {
     /// [`Daemon::start_over`] under the configuration directory `config_home` of the test's own, whether or not one
     /// stands there. The path is absolute and UTF-8, and `memory_off::user_tier` names no file under it.
     async fn start_under(state: tempfile::TempDir, config_home: &Path) -> Self {
-        let scratch = tempfile::tempdir().expect("scratch directory");
+        let scratch = support::gateway_process::private_dir();
         Self::start_in(state, scratch, config_home).await
     }
 
@@ -2291,7 +2291,7 @@ impl ScriptedHost {
 
     fn of_wire(word: Option<&str>) -> Self {
         let wire_digest = word.map(str::to_owned);
-        let scratch = tempfile::tempdir().expect("scratch directory");
+        let scratch = support::gateway_process::private_dir();
         let data_dir = scratch.path().join("host");
         let connection_file = host_runtime::runtime_dir_path(Some(data_dir.as_path()))
             .expect("runtime directory")

@@ -2571,7 +2571,23 @@ this. The daemon warns of each such key that the schema does not hold, of a top-
 of a project's that is `false`. It warns of every other key at the top level or inside `memory` that the schema does not
 hold, and changes nothing for it, but can turn capture off for one in the user's own file. Each plugin refuses to start
 over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a
-warning, and ignores a project's with a warning. The pinned build of the portable contract's release 1 follows
+warning, and ignores a project's with a warning. A route's own project file counts whole only where the project's root,
+its `.eidnara` directory and the file are each the user's alone, by the owner and the mode that each load reads. An
+entry is the user's alone where the daemon's effective user owns it and its mode has no write bit for others. A write
+bit for the group passes only where the group's id, the daemon's effective group id and its effective user id are one
+number, neither 0 nor 65534; the sticky bit excuses nothing. A link in the place of the root or the directory is judged
+by its target. A file that the daemon cannot read, among them a link in the place of the file, is refused wherever it
+lies. Where the check fails for a file that the daemon reads, that file counts as its noes alone: what counts as `false`
+for `memory.enabled`, `memory.auto_promote`, `memory.auto_capture` and `memory.auto_search.enabled`, a literal `false`
+for `memory_reviewer.enabled` and for `terse_text_compression.enabled`, and a higher `terse_text_compression.min_chars`.
+The daemon refuses such a file for nothing. Where it gives no JSON object, no new review starts, and the four
+switches of `memory` are off unless an object stands in that an earlier load admitted from it while the check passed.
+What was taken from a file for which the check fails stands in for no file that is refused later, but its noes hold
+until the running daemon admits the file again. One warning of the daemon's names the file and the keys of it that the
+schema does not hold at the top level, in `memory`, `history_summarizer` or `compaction`, in place of each warning by
+key that this section gives for a project's file, and no plugin refuses to start over a key of it. Each plugin makes
+the same check for the same settings but the review's, judges a link in the place of the file by its target, and names a
+key that the schema does not hold in its warning. The pinned build of the portable contract's release 1 follows
 `memory.enabled` alone. Where a route's project root holds no entry `.git` and a directory above it does, the project
 tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled`, `memory.auto_capture`
 and `memory_reviewer.enabled` opt-outs and nothing
@@ -2579,7 +2595,8 @@ else: where that tier turns `memory.enabled` off, or its file gives no JSON obje
 memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
 route's own project tier says, and no earlier object stands in for that file. A `false` of `memory_reviewer.enabled`
 there counts as one in the route's own project tier, with no warning, and a file there that gives no JSON object or
-cannot be looked up turns the review off as well. `memory.statement_reading.enabled`,
+cannot be looked up turns the review off as well. The daemon does not ask whose the file at the checkout's root is for a
+route below it. `memory.statement_reading.enabled`,
 `.model`, and `.changes` (the statement reading and the change reading, above) are user-only; the daemon ignores a
 project-tier value with a warning, each plugin strips the `memory.statement_reading` object from the project tier, and
 each plugin leaves a `.model` value that holds an `{env:}` or `{file:}` reference unset with a warning.

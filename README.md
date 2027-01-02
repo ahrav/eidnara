@@ -1941,7 +1941,9 @@ warning, and the daemon turns the project's memory off by it. A key written with
 a key Eidnara does not know, and a project's file with such a key turns Eidnara off for that project as a whole, the
 folding too, until the file is right and a new session is started, in OpenCode the server too. Below the root of a
 checkout of yours, such a key in the file of an OpenCode session's folder stops that session's memory block, capture
-and folding alone; the memory tools go on.
+and folding alone; the memory tools go on. A key the schema does not hold, in a project's file that another account can
+write, does not refuse either plugin's start and does not stop folding. The same key in a file only you can write still
+does both, and `eidnara doctor` names the key in both.
 
 A project's file may set three memory switches to `false`: `memory.enabled`, `memory.auto_promote` and
 `memory.auto_capture`. A `true` there over a `false` of your own is ignored with a warning. To learn nothing from the
@@ -1958,7 +1960,9 @@ where the folder keeps a memory of its own; where it keeps none it changes nothi
 such a folder memory is also off if the file at the root says `false` for
 `memory.enabled` or gives no JSON object; no earlier version stands in for that file there, except for the memory
 tools. A `false` there for `memory.auto_capture` or `memory_reviewer.enabled` holds for such a session as well.
-OpenCode's memory tools and its status go by the file at that root, and name no file below it.
+OpenCode's memory tools and its status go by the file at that root, and name no file below it. Where another account
+owns that root, a `false` for a memory switch in the folder's own file holds for both as well,
+and for the capture where OpenCode was started in that folder.
 
 A session that is open when you turn memory off can still have the project's memory until it ends. With the `false` in
 your own file, and in the daemon's where that is another one, capture takes nothing from what you type in it from then
@@ -2438,6 +2442,8 @@ target is missing, at the file or at a directory above it, is refused as well an
 be behind it, on a disk that is not mounted. Where both an `eidnara.jsonc` and an `eidnara.json` are there, the first counts, also where it
 is such a link. Where the first is in order and the second is another file, `eidnara doctor` says that the second is not
 read, or, where no name is in force and yours is no symbolic link and writes a `principal`, that no name is read there.
+A project's file that another account can write, and that the daemon can read, stops no new fold. A file that cannot be
+read, and a link whose target is missing, is still refused, and while it is refused Eidnara folds no new session.
 While a file is refused, Eidnara folds no new session, and one that it already folds can go on. It gets
 no new summary while your file gives no JSON object, cannot be read, turns summaries off with
 `history_summarizer.disable` or `compaction.enabled` or Eidnara as a whole with `"enabled": false`, or holds a key at
@@ -2541,7 +2547,12 @@ unless the project's own configuration sets it; a project may set some keys alon
 as the three memory switches to `false` alone ([Turning memory off for one project](#turning-memory-off-for-one-project)).
 So a project can turn `terse_text_compression`, which shortens older messages and loses words of them, off and not on,
 and raise the length from which on it shortens one (`min_chars`) and not lower it; it is off unless your own file turns
-it on. A file that `eidnara doctor --force` of an earlier release wrote sets most keys to that release's defaults:
+it on. A project's file counts whole only where the project's root, its `.eidnara` directory and the file each belong to
+you and their modes let no other account write them. Where one of them fails that, the file can only turn
+`memory.enabled`, `memory.auto_promote`, `memory.auto_capture`, `memory.auto_search.enabled`, the review
+(`memory_reviewer.enabled`) and `terse_text_compression` off and raise `min_chars`, and a warning names it. Eidnara goes
+by the owner and the mode alone: it reads no access list, and your group counts as yours alone where it bears your own
+number. A file that `eidnara doctor --force` of an earlier release wrote sets most keys to that release's defaults:
 delete the keys you did not choose. Some keys are accepted and have no effect: the schema says so of each, and
 `eidnara doctor` names those that you have set. The keys a user is most likely to change:
 
@@ -2637,10 +2648,12 @@ off in either holds. `memory.auto_promote` written as one key at the top level t
 and in a project's file `memory.auto_capture` written so turns capture off. A `config warning` line in the daemon's log
 names the file, the key and the place where it belongs; your own `"enabled": false` gets none, since it is written as it
 should be. Any other key at the top level or inside `memory` that the schema does not hold is named there too, and sets
-nothing. But in your own file any key that the schema does not hold can be a misspelled no: while it stands there, also
+nothing. For a project's file that another account can write, one line names the file and its unknown keys. But in your
+own file any key that the schema does not hold can be a misspelled no: while it stands there, also
 one with a `true`, nothing that you say is taken into memory, no new summary is made and no memory is reviewed. Both
-plugins refuse to start over a key that the schema does not hold, and name it and the file; the removed `transform_mode`
-alone they drop with a warning. They follow your own `enabled`, and read one that is no boolean as `true` with a
+plugins refuse to start over a key that the schema does not hold, unless it stands in a project's file that another
+account can write, and name it and the file; the removed `transform_mode` alone they drop with a warning. They follow
+your own `enabled`, and read one that is no boolean as `true` with a
 warning, while the daemon takes it for a no: memory is off, and a session gets no new summary. They ignore a project's
 `enabled` with a warning in the plugin's log, in `eidnara doctor`, which prints the first four warnings of a
 configuration, and in a notice of OpenCode's terminal at its start, which lists the first five, and go on, while the
@@ -2655,9 +2668,12 @@ A `true` there turns nothing on below that another file turned off.
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
 in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches, for
-a gateway and for a directory that an OpenCode server had open before the file broke. It brings back no new memory, no
-new summary and no review where the file is your own: they wait until it is right. A project whose own file is broken has
-no new review until the file is right. A harness that starts beside the
+a gateway and for a directory that an OpenCode server had open before the file broke. No version that was read while
+another account could write the project's root, its `.eidnara` directory or the file stands in for a later refusal of
+that file, but what it turned off stays off. A version read while only you could write it still stands in, with its
+switches. It brings back no new
+memory, no new summary and no review where the file is your own: they wait until it is right. A project whose own file
+is broken has no new review until the file is right. A harness that starts beside the
 file, and a new session in Pi, take memory for off, and the search hint unless the project's own file turns it on. In
 OpenCode none does for the file at the root of a checkout where the session goes by a folder below that root. The memory
 tools in OpenCode go by the root's own file wherever the session starts, so there an earlier version stands in for that

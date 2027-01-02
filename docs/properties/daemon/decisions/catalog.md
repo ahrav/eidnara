@@ -639,6 +639,11 @@ Guarantee: A project may override only `memory.auto_search.enabled`,
 or `terse_text_compression.min_chars`, and turn `memory.enabled`,
 `memory.auto_promote`, `memory.auto_capture`, `memory_reviewer.enabled` or
 `terse_text_compression.enabled` off; all other consumed keys are user-tier only.
+Where the project's root, its `.eidnara` directory or its file is not the user's alone, because another
+account owns it or can write it, the file may only turn `memory.enabled`, `memory.auto_promote`,
+`memory.auto_capture`, `memory.auto_search.enabled`, `memory_reviewer.enabled` or
+`terse_text_compression.enabled` off and raise `terse_text_compression.min_chars`, decides nothing else, and
+withdraws no admission unless the daemon cannot read it.
 Turning the review off also takes back the two consents that the review alone
 had turned on.
 Check: `always` - compare user-only and user-plus-project resolutions against
@@ -728,6 +733,17 @@ for `terse_text_compression`. For `memory_reviewer.enabled`,
 `the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`
 (`crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`)
 asserts the rows above; the plugins merge no project value of it.
+For a file that is not the user's alone, `a_file_not_the_users_alone_keeps_only_its_no` opens each of the three
+entries by its mode, `an_owner_that_cannot_be_read_keeps_only_the_files_no` fails the look, and
+`a_refused_file_of_such_a_root_takes_no_fold_authority` breaks the file, in the
+daemon's module `users_own` (`crates/daemon/src/config.rs#users_own`) and in `config/users-own.test.ts` of both
+plugins. In the daemon `a_root_opened_to_others_is_seen_by_the_next_load` asserts that a held tier does not
+outlast a change of the root's mode,
+`a_file_that_cannot_be_read_is_refused_below_any_root` the refusal that stays,
+`such_a_files_word_against_the_shortening_of_text_counts` its word on `terse_text_compression`,
+`a_version_read_while_the_user_alone_could_write_it_stands_in` the version that stands in,
+`a_refused_file_undoes_no_no_of_the_version_ahead_of_it` the noes that stay, and
+`what_counts_of_such_a_file_stands_in_for_a_missing_one_and_for_no_refused_one` what the cache holds of such a file.
 For `memory.enabled`,
 `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` asserts the
 daemon's value and each warning that names `/memory/enabled`.

@@ -1324,16 +1324,12 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(dry.transcript()).toContain("Eidnara memory is off in this project");
 
         if (start === "sub") {
-            // Under another user's root the plugin keeps the session's own directory, which holds no file, and so does setup.
-            const user = spyOn(process, "getuid").mockReturnValue(statSync(project).uid + 1);
-            try {
-                const own = new ScriptedPrompts([false, false], ["model", MODEL]);
-                await runSetup(true, { io: own });
-                expect(own.transcript()).not.toContain("Eidnara memory is off in this project");
-                expect(own.transcript()).not.toContain("the project Eidnara config does not load");
-            } finally {
-                user.mockRestore();
-            }
+            // Of the file at a root that others can write, setup takes the no to memory alone, as the plugin does.
+            chmodSync(project, 0o777);
+            const open = new ScriptedPrompts([false, false], ["model", MODEL]);
+            await runSetup(true, { io: open });
+            expect(open.transcript()).toContain("Eidnara memory is off in this project");
+            expect(open.transcript()).not.toContain("the project Eidnara config does not load");
         }
     });
 

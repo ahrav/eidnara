@@ -1,4 +1,8 @@
+import { type Stats, statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+
 import { modelKeyLookupOrder } from "../shared/prompt-surface";
+import { othersCanRename } from "../shared/safe-ancestor";
 import { KEYS_WITHOUT_EFFECT } from "./keys-without-effect";
 import type { LoadOutcome } from "./load-outcome";
 import {
@@ -13,6 +17,7 @@ import {
     MIN_EXECUTE_THRESHOLD_TOKENS,
     parseEidnaraConfig,
     shownFilePath,
+    shownUnknownKeys,
     unknownConfigKeyGroups,
 } from "./schema/eidnara";
 
@@ -738,6 +743,8 @@ export interface MemoryOptOutTier {
     unread?: boolean;
     /** The file that gave no object, where `path` is that of the `eidnara.json` beside it, whose values `raw` holds. */
     unreadPath?: string;
+    /** Whether {@link noesAlone} wrote its `false` at `memory.auto_capture` in the place of a value of a wrong form. */
+    isCaptureMisread?: boolean;
 }
 
 /**
@@ -764,9 +771,11 @@ export function loadedOffSources(tiers: readonly MemoryOptOutTier[]): LoadedOffS
         const says = [raw.enabled, ...keys.map((key) => memorySwitchIn(raw, key))];
         return tier === "user" && (unread || says.some((it) => it !== undefined && it !== true));
     });
+    // A no in a wrong form names no file, so it holds until a new start, also beside a written one.
+    const isMisread = tiers.some((tier) => tier.isCaptureMisread);
     return {
         memoryOffSources: memoryOffSources(tiers),
-        captureOffSources: memoryOffSources(tiers, "auto_capture"),
+        captureOffSources: isMisread ? undefined : memoryOffSources(tiers, "auto_capture"),
         ...(isOffByUser && { isOffByUser }),
     };
 }
@@ -801,17 +810,19 @@ export function memoryOptOutTier(
         path: string;
         unread?: boolean;
         unreadPath?: string;
+        isCaptureMisread?: boolean;
         config: Record<string, unknown>;
     },
     outcome: LoadOutcome,
 ): MemoryOptOutTier {
-    const { path, unreadPath, config } = loaded;
+    const { path, unreadPath, isCaptureMisread, config } = loaded;
     const unread =
         loaded.unread ||
         outcome === "project-file-parse-error" ||
         outcome === "project-file-io-error";
     const memory = isPlainObject(config.memory) ? { ...config.memory } : config.memory;
-    return { tier, raw: { enabled: config.enabled, memory }, path, unread, unreadPath };
+    const raw = { enabled: config.enabled, memory };
+    return { tier, raw, path, unread, unreadPath, isCaptureMisread };
 }
 
 /**
@@ -830,6 +841,140 @@ export function memorySwitchIn(
         if (value === undefined) return undefined;
     }
     return typeof value === "boolean" ? value : "misread";
+}
+
+/**
+ * The switches of memory that `config` turns off in another spelling or place than the schema's, as the daemon hears them
+ * (`switch_keys` in `crates/daemon/src/config.rs`). The product's own `enabled` at the top is none for a plugin.
+ */
+function misspelledNoes(config: Record<string, unknown>): MemorySwitch[] {
+    const isEnabled = (name: string) => /^enabled?$/i.test(name);
+    return Object.entries(config).flatMap(([key, value]): MemorySwitch[] => {
+        if (/^memory$/i.test(key)) {
+            const isOff = ([name, it]: [string, unknown]) => isEnabled(name) && it !== true;
+            return !isPlainObject(value) || Object.entries(value).some(isOff) ? ["enabled"] : [];
+        }
+        if (value === true || key === "enabled") return [];
+        if (isEnabled(key.replace(/^memory\./i, ""))) return ["enabled"];
+        return PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES.filter((leaf) => key === `memory.${leaf}`);
+    });
+}
+
+/** A project's word against the shortening of older text: its `false`, and a length, which counts where it is higher. */
+function compressionVeto({ terse_text_compression: block }: Record<string, unknown>) {
+    const { enabled, min_chars } = isPlainObject(block) ? block : {};
+    const veto = {
+        ...(enabled === false && { enabled }),
+        ...(min_chars !== undefined && { min_chars }),
+    };
+    return { terse_text_compression: veto };
+}
+
+/**
+ * The one list of what counts of a file whose every other word does not: its noes to the switches of memory, in any form
+ * and spelling that the daemon takes for one and each as a literal `false`, and its word against the shortening of older
+ * text. `loaded` is a project's file, or that of a session's own folder.
+ */
+export function noesAlone(
+    loaded: Parameters<typeof memoryOptOutTier>[1],
+    outcome: LoadOutcome,
+): MemoryOptOutTier {
+    const tier = memoryOptOutTier("project", loaded, outcome);
+    const misspelled = misspelledNoes(loaded.config);
+    const isOff = (key: MemorySwitch) =>
+        misspelled.includes(key) ||
+        [false, "misread"].includes(memorySwitchIn(tier.raw, key) ?? true);
+    const memory: Record<string, unknown> = {};
+    for (const key of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) if (isOff(key)) memory[key] = false;
+    if (isOff("auto_search.enabled")) memory.auto_search = { enabled: false };
+    const raw = {
+        ...(Object.keys(memory).length > 0 && { memory }),
+        ...compressionVeto(loaded.config),
+    };
+    const says = [memorySwitchIn(tier.raw, "auto_capture"), loaded.config["memory.auto_capture"]];
+    const isMisread = says.some((it) => !["undefined", "boolean"].includes(typeof it));
+    return { ...tier, raw, isCaptureMisread: tier.isCaptureMisread || isMisread };
+}
+
+/**
+ * Whether an entry of the file system is the user's and no other account can write it, by its owner and its mode. What root
+ * owns is not the user's. The sticky bit excuses nothing, since it lets others put a file beside one's own.
+ * `is_users_alone` in `crates/daemon/src/config.rs` is the same rule, and `users-own-vectors.json` holds the cases of both.
+ */
+export function isUsersAlone(
+    { mode, uid, gid }: { mode: number; uid: number; gid: number },
+    user: { uid: number | undefined; gid: number | undefined },
+): boolean {
+    return uid === user.uid && !othersCanRename({ mode: mode & 0o777, gid }, user, false);
+}
+
+/**
+ * Whether another account than the process's owns what stands at `path`, or nobody can tell. The path is folded as a
+ * loader folds that of the file below it.
+ */
+export function isOfAnother(path: string): boolean {
+    try {
+        return statSync(resolve(path)).uid !== process.geteuid?.();
+    } catch {
+        return true;
+    }
+}
+
+/**
+ * Whether the project's `file`, its `.eidnara` directory and the root above are each the user's alone. A failed look says no.
+ * The file is asked as it was `opened` for the read, since a save can put another one in its place behind that.
+ */
+function isProjectUsersAlone(file: string, opened?: Stats): boolean {
+    const user = { uid: process.geteuid?.(), gid: process.getegid?.() };
+    try {
+        const above = [dirname(dirname(file)), dirname(file)].map((path) => statSync(path));
+        return [...above, opened ?? statSync(file)].every((it) => isUsersAlone(it, user));
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * What a loader goes on with of the project's file, which it read as `loaded` with that `outcome`. Of a file that another
+ * account can write, or put in its place, the noes to memory and the word against the shortening of older text count. The
+ * rest is neither merged nor judged, and a key that no schema holds refuses nothing. `onlyNoes` is then the one warning on
+ * it, in place of the load's own; a file that gives no object keeps those, which say why memory is off. Where the daemon
+ * can read the file it withdraws no fold authority; where it cannot (`isUnreadByDaemon`), the refusal stands.
+ */
+export function whatCountsOfProject<
+    T extends Parameters<typeof memoryOptOutTier>[1] &
+        ConfigKeySource & {
+            warnings: string[];
+            authorityRejections: string[];
+            isUnreadByDaemon?: boolean;
+            opened?: Stats;
+            onlyNoes?: string;
+        },
+>(loaded: T, outcome: LoadOutcome): T {
+    const { path, config } = loaded;
+    if (isProjectUsersAlone(path, loaded.opened)) return loaded;
+    const { raw, unread, isCaptureMisread } = noesAlone(loaded, outcome);
+    dropRemovedConfigKeys(config);
+    const groups = unread ? [] : unknownConfigKeyGroups(parseEidnaraConfig(config));
+    // The names are looked up in the text, which a file that gave no object can hold too deeply nested for a parse.
+    const { keys, total } = shownUnknownKeys(groups, unread ? undefined : loaded);
+    const more = total > keys.length ? ` and ${total - keys.length} more` : "";
+    const unknown =
+        keys.length > 0 ? ` Eidnara does not know "${keys.join('", "')}"${more} in it.` : "";
+    const told = `${shownFilePath(path)} can only turn a memory switch, the review or the shortening of older text off: ${shownFilePath(dirname(dirname(path)))}, its .eidnara directory or the file is not yours alone.${unknown}`;
+    return {
+        ...loaded,
+        isCaptureMisread,
+        // A name and a switch of the product's that stand there are told, and never heard.
+        config: {
+            ...raw,
+            ...("principal" in config && { principal: config.principal }),
+            ...("enabled" in config && { enabled: config.enabled }),
+        },
+        warnings: unread ? loaded.warnings : [],
+        authorityRejections: loaded.isUnreadByDaemon ? loaded.authorityRejections : [],
+        onlyNoes: unread ? undefined : told,
+    };
 }
 
 /**
@@ -893,7 +1038,7 @@ export function keepMemorySwitchOptOuts(
     return warnings;
 }
 
-type TierText = ConfigKeySource & { config: Record<string, unknown> };
+type TierText = ConfigKeySource & { config: Record<string, unknown>; opened?: Stats };
 
 /** Reads the `eidnara.json` beside an `eidnara.jsonc` at `path`. It is the tier's file where the other went between the look and the open. */
 export function loadBeside<T>(path: string, load: (beside: string) => T | null): T | null {
@@ -910,10 +1055,10 @@ export function loadBeside<T>(path: string, load: (beside: string) => T | null):
  */
 export function optOutsBeside(beside: TierText | null): Partial<TierText> {
     if (!beside) return {};
-    const { path, writtenText, config } = beside;
+    const { path, writtenText, config, opened } = beside;
     dropRemovedConfigKeys(config);
     if (unknownConfigKeyGroups(parseEidnaraConfig(config)).length > 0)
-        return { path, writtenText, config };
+        return { path, writtenText, config, opened };
     const { enabled, memory } = config;
     // An object goes too where it holds no `false` or stands in a switch's place, since it would lie over the other tier's value.
     const isBlock = (key: string, value: unknown) =>
@@ -926,7 +1071,7 @@ export function optOutsBeside(beside: TierText | null): Partial<TierText> {
         if (beside.tokensSubstituted && Object.hasOwn(config, key)) off[key] = config[key];
     // The file that cannot be read may turn the agent off, and a block without `disable` runs on the host's model.
     if (off.context_researcher !== undefined) off.context_researcher = { disable: true };
-    return { path, config: off };
+    return { path, config: off, opened };
 }
 
 /**

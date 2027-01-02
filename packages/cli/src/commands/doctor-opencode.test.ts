@@ -10,7 +10,6 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
-    statSync,
     symlinkSync,
     writeFileSync,
 } from "node:fs";
@@ -1829,9 +1828,11 @@ describe("doctor OpenCode read-only checks", () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
-        const checkout = makeTempDir("eidnara-doctor-project-");
+        // Inside a directory of the test's own, since the test opens the checkout to others.
+        const checkout = join(makeTempDir("eidnara-doctor-project-"), "checkout");
         const sub = join(checkout, "sub");
-        for (const dir of [".git", ".eidnara", "sub"]) mkdirSync(join(checkout, dir));
+        for (const dir of [".git", ".eidnara", "sub"])
+            mkdirSync(join(checkout, dir), { recursive: true });
         const atRoot = join(checkout, ".eidnara", "eidnara.jsonc");
         writeJsonc(atRoot, { no_such_key: 1 });
         const told: string[] = [];
@@ -1868,18 +1869,16 @@ describe("doctor OpenCode read-only checks", () => {
             await runDoctor({ cwd: sub, force: true });
             expect(readFileSync(opencodeConfigPath, "utf-8")).not.toBe(before);
 
-            // Under another user's root the plugin keeps the session's own directory, and so does the listing.
-            const user = spyOn(process, "getuid").mockReturnValue(statSync(checkout).uid + 1);
-            try {
-                successes.length = 0;
-                await runDoctor({ cwd: sub });
-                const listed = successes.filter((line) =>
-                    line.startsWith("Eidnara project config:"),
-                );
-                expect(listed).toEqual([`Eidnara project config: ${left}`]);
-            } finally {
-                user.mockRestore();
-            }
+            // Where others can write the root the listing names its file all the same, and one that does not parse fails.
+            chmodSync(checkout, 0o777);
+            writeFileSync(atRoot, "{");
+            successes.length = 0;
+            errors.length = 0;
+            await runDoctor({ cwd: sub });
+            expect(successes.filter((line) => line.startsWith("Eidnara project config:"))).toEqual([
+                `Eidnara project config: ${atRoot}`,
+            ]);
+            expect(errors.join("\n")).toContain("Eidnara project eidnara.jsonc parse failed");
         } finally {
             infoSpy.mockRestore();
             warnSpy.mockRestore();
@@ -2813,6 +2812,46 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
 });
 
 describe("doctor OpenCode below a checkout's root", () => {
+    // The user's file has a line on its tools and four on its switches, and the session's own file has one and a refusal.
+    // Rejects a warning behind the first four, which the doctor counts and does not print.
+    it("prints_and_counts_the_line_on_a_root_that_others_can_write", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {
+            memory: { enabled: 3, auto_promote: 3, auto_capture: 3, auto_search: { enabled: 3 } },
+            retention: { transient_tools: 1 },
+        });
+        const repo = join(makeTempDir("eidnara-doctor-open-root-"), "repo");
+        const sub = join(repo, "sub");
+        for (const [dir, text] of [
+            [repo, '{"temporal_awareness":false}'],
+            [sub, '{"no_such_key":1}'],
+        ] as const) {
+            mkdirSync(join(dir, ".eidnara"), { recursive: true });
+            writeFileSync(join(dir, ".eidnara", "eidnara.jsonc"), text);
+        }
+        mkdirSync(join(repo, ".git"));
+        const warnings: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warnings.push(unjudged(message));
+        });
+        const line = `[project config] ${join(repo, ".eidnara", "eidnara.jsonc")} can only turn a memory switch, the review or the shortening of older text off: ${repo}, its .eidnara directory or the file is not yours alone.`;
+        const read = async (mode: number) => {
+            chmodSync(repo, mode);
+            warnings.length = 0;
+            await toldBy(sub);
+            const isPrinted = warnings.includes(line);
+            return [isPrinted, warnings.find((warning) => warning.startsWith("... and"))];
+        };
+        try {
+            expect(await read(0o755)).toEqual([false, "... and 4 more config warning(s)"]);
+            expect(await read(0o777)).toEqual([true, "... and 5 more config warning(s)"]);
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
     // Rejects a line for the user's file and the root's alone.
     it("the_doctor_says_the_switches_of_a_sessions_own_file", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
