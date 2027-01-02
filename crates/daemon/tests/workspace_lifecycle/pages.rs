@@ -11,7 +11,7 @@ use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
-use super::command::Scripted;
+use super::command::{Scripted, erase_in};
 use super::delete::put;
 use super::export::*;
 use super::files::{commit, send_as, start};
@@ -626,7 +626,8 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
 /// One memory of 8,300 revisions and 11,700 memories of one revision each are 20,000 revisions, which the route answers
 /// on three pages of one `snapshot`: the memory's rows stand on the first two. That memory has no file of the form, so
 /// the export ends with its line and leaves no name. Marked as stale it is left out and stays where it is, and the other
-/// memories go as two files: a memory
+/// memories go as two files: a memory whose correction is the last revision of all stands whole in the first, and the
+/// files are handed over. Retired, the long memory takes no further mark, and an erase leaves it out as well.
 /// whose correction is the last revision of all stands whole in the first, and the files are handed over.
 ///
 /// Rejects an export that stops at its first page, a file that holds a part of a memory, a line that counts the last
@@ -701,6 +702,24 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
         "the two files differ"
     );
     hand_over(&roots, &daemons[1], [11_700, 11_701]).await;
+    // Retired, the long memory takes no mark, and an erase leaves it out: the others go as before.
+    let retired = vec![retire_decision(&long[8_299])];
+    put(&daemons[0], &project, "retire", retired).await;
+    let again = commit(
+        &project,
+        "again stale",
+        vec![mark(&long[8_299], "mark_stale")],
+    );
+    let unmarked = send_as(&daemons[0], &project, None, again).await;
+    assert_eq!(
+        unmarked["state"],
+        json!({"kind": "invalid", "reason": "not_found"})
+    );
+    assert_eq!(erase_in(&roots.from, &NAMED, &long[0]).0, 0);
+    set(&roots.from, "archive", &NAMED);
+    let erased = export_of(&roots.from, &NAMED, &roots.state.path().join("erased"));
+    let told = told.replace("\"stale\":1,\"erased\":0", "\"stale\":0,\"erased\":1");
+    assert_eq!((erased.0, erased.1), (0, format!("{told}\n")));
     for daemon in daemons {
         daemon.shutdown();
     }
