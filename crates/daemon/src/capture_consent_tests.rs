@@ -594,20 +594,36 @@ async fn an_open_route_keeps_the_users_own_no_as_theirs() {
         let identity = kernel_route_fixtures::route_identity(&project, "pi", "ses");
         let bound = handler.bind(test_route(7), identity).await;
         assert!(matches!(bound, BindOutcome::Accept));
-        let hands_in = async || {
-            let typed = json!({"method": "memory.capture", "session_id": "ses", "messages": [said("m", None)]});
-            tool_body(handler.dispatch_value(test_route(7), typed).await)
+        let calls = async |method: &str, fields: Value| {
+            let mut request = json!({"method": method, "session_id": "ses"});
+            (request.as_object_mut().unwrap()).extend(fields.as_object().unwrap().clone());
+            tool_body(handler.dispatch_value(test_route(7), request).await)
         };
+        let offers = |id: &str| json!({"messages": [said(id, None)]});
+        assert_eq!(
+            calls("memory.capture", offers("ahead")).await["state"],
+            "accepted"
+        );
+        let work = calls("memory.capture.next", json!({})).await;
+        assert_eq!(work["state"], "work", "{work}");
+        let submission = json!({"lease": work["lease"], "model": work["model"], "output": "{}"});
 
         let (file, yes) = if is_own { (own, YES) } else { (projects, "{}") };
         std::fs::write(file.join("eidnara.jsonc"), no).unwrap();
-        assert_eq!(hands_in().await, answers, "{no}");
-        let mark = store.capture_mark().unwrap();
-        assert_eq!(mark.off_ms.is_some(), is_own, "{no}");
+        for (method, fields) in [
+            ("memory.capture.submit", submission),
+            ("memory.capture.next", json!({})),
+            ("memory.capture", offers("m")),
+        ] {
+            assert_eq!(calls(method, fields).await, answers, "{no}: {method}");
+            let mark = store.capture_mark().unwrap();
+            assert_eq!(mark.off_ms.is_some(), is_own, "{no}: {method}");
+        }
         std::fs::write(file.join("eidnara.jsonc"), yes).unwrap();
-        let again = hands_in().await;
+        let again = calls("memory.capture", offers("m")).await;
         assert_eq!(again["state"], "accepted", "{again}");
         assert_eq!(again["jobs"].as_array().unwrap().len(), taken, "{no}");
+        assert_eq!(again["came_on_ms"].is_i64(), is_own, "{again}");
     }
 }
 
