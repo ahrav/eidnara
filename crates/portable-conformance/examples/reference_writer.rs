@@ -1,8 +1,8 @@
 //! The second reference example of the portable contract: it binds a workspace under version 2 and writes to its memory
 //! through the contract crate's client transport, as a host's task would, and needs no harness, host system or model.
 //!
-//! `reference_writer [--existing-project <directory>] <workspace> <act> -- <gateway program> [<gateway argument>...]`,
-//! where `<act>` is one of these:
+//! `reference_writer [--existing-project <directory>] <workspace> <act> <gateway program> [<gateway argument>...]`, where
+//! `<act>` is one of these:
 //!
 //! - `put <write_id> <category> <summary> <rationale>` records a memory;
 //! - `correct <write_id> <key> <revision> <category> <summary> <rationale>` gives the record of a pair a new text;
@@ -60,7 +60,7 @@ const BIND_WAIT: Duration = Duration::from_secs(60);
 /// How long it waits for its gateway to exit behind the end of the gateway's input, past which it kills it.
 const EXIT_WAIT: Duration = Duration::from_secs(2);
 
-const USAGE: &str = "usage: reference_writer [--existing-project <directory>] <workspace> <act> -- <gateway program> [<argument>...]
+const USAGE: &str = "usage: reference_writer [--existing-project <directory>] <workspace> <act> <gateway program> [<argument>...]
   <act>: put <write_id> <category> <summary> <rationale>
          correct <write_id> <key> <revision> <category> <summary> <rationale>
          retire <write_id> <key> <revision>
@@ -138,9 +138,7 @@ fn asked(args: &[OsString]) -> Option<Asked<'_>> {
         }
         _ => return None,
     };
-    // At its one place, so no act that lacks a text takes the gateway's program for it.
-    let (separator, command) = command.split_first()?;
-    let (program, gateway_args) = command.split_first().filter(|_| separator == "--")?;
+    let (program, gateway_args) = command.split_first()?;
     Some((directory, text(workspace)?, act, program, gateway_args))
 }
 
