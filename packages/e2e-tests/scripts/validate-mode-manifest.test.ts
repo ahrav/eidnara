@@ -38,6 +38,7 @@ describe("mode manifest validator", () => {
             "tests/bedrock-only-pi.test.ts",
             "tests/compression-fidelity-pi.test.ts",
             "tests/daemon-restart-pi.test.ts",
+            "tests/deleted-stays-unread-pi.test.ts",
             "tests/drop-waiting-pi.test.ts",
             "tests/history-edits-pi.test.ts",
             "tests/installed-start.test.ts",

@@ -310,9 +310,13 @@ describe("createToolRegistry — eidnara_memory's candidates", () => {
         } as Partial<EidnaraPluginConfig>;
         expect(surface(withoutMemory)).toEqual(on);
         // The words that the golden held while every session had the action.
-        expect(on.description).toBe(
-            `${surface({}).description}\n\ncandidates: objectId, with optional after (a prior page's next) and limit (1 to 64). A read listing published sources whose text overlaps the memory lexically, each with the dispute form that would confirm it. An overlap is not a judgment. A page may hold fewer rows than its limit while next is set; keep paging with next until it is null. This tool does not file disputes here, so report a candidate and its form to the user.`,
-        );
+        const words =
+            "\n\ncandidates: objectId, with optional after (a prior page's next) and limit (1 to 64). A read listing published sources whose text overlaps the memory lexically, each with the dispute form that would confirm it. An overlap is not a judgment. A page may hold fewer rows than its limit while next is set; keep paging with next until it is null. This tool does not file disputes here, so report a candidate and its form to the user.";
+        const light = { prompt_surface: { default: "light" } } as Partial<EidnaraPluginConfig>;
+        for (const more of [{}, light]) {
+            const described = surface({ ...more, contradiction_candidates: { enabled: true } });
+            expect(described.description).toBe(surface(more).description + words);
+        }
         expect(on.properties).toMatchObject({
             objectId: { description: "Object id for revise/archive/candidates" },
             action: {
@@ -605,7 +609,7 @@ describe("createToolRegistry — what serves a memory that the tool wrote", () =
             buildRegistry({ prompt_surface } as Partial<EidnaraPluginConfig>).eidnara_memory
                 .description;
         expect(described({ default: "light" })).toBe(
-            "For eidnara_memory users, create one durable project claim with category and content; revise, archive, or merge claims by opaque object id, or get up to twenty object ids. No token is passed; revise and merge return the survivor's id. list remains memory_classifier-only, so primary agents must NEVER assume bulk-list access.",
+            "For eidnara_memory users, create one durable project claim with category and content; revise, archive, or merge claims by opaque object id, or get up to twenty object ids. No token is passed; revise and merge return the survivor's id. list remains memory_classifier-only, so primary agents must NEVER assume bulk-list access. A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule.",
         );
         for (const preset of ["full", "light"]) {
             expect(
@@ -747,7 +751,11 @@ describe("createToolRegistry — eidnara_memory on an install that names a perso
             const memory = buildRegistry(config).eidnara_memory as ToolDefinition;
             return [memory.description, JSON.stringify(providerParameters(memory))];
         };
-        for (const text of surface({ principal: "alice" })) expect(text).toContain("forProject");
-        for (const text of surface({})) expect(text).not.toContain("forProject");
+        const light = { prompt_surface: { default: "light" } } as Partial<EidnaraPluginConfig>;
+        for (const more of [{}, light]) {
+            for (const text of surface({ ...more, principal: "alice" }))
+                expect(text).toContain("forProject");
+            for (const text of surface(more)) expect(text).not.toContain("forProject");
+        }
     });
 });
