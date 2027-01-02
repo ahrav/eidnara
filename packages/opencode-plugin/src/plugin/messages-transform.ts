@@ -55,7 +55,8 @@ export function createMessagesTransformHandler(args: {
         }
         const first = readOwnDataProperty(readOwnDataProperty(output, "messages"), "0");
         const session = readOwnDataProperty(readOwnDataProperty(first, "info"), "sessionID");
-        const goesOut = noteRequest(typeof session === "string" ? session : undefined);
+        const id = typeof session === "string" ? session : undefined;
+        const goesOut = args.withholdsResults ? noteRequest(id) : undefined;
         const eidnara = args.getEidnara ? args.getEidnara() : args.eidnara;
         try {
             await eidnara?.["experimental.chat.messages.transform"]?.(input, output);
@@ -74,7 +75,7 @@ export function createMessagesTransformHandler(args: {
             logRootDecline(returnRejection, "return");
             return;
         }
-        if (args.withholdsResults) goesOut(result);
+        goesOut?.(result);
         return result;
     };
 }

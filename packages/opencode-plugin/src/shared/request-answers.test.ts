@@ -68,7 +68,7 @@ describe("what a write says of the results that its step answers", () => {
         // Each stands in the message that the harness gives an id, and one that repeats its call is not told.
         const told = (...names: string[]) =>
             said([step(), ...names.map((name, at) => result(name, { id: `m${at}` }))])?.results;
-        expect(told("read", "question", "TodoWrite", "bash")).toEqual(["m0#0", "m3#0"]);
+        expect(told("read", "question", "TodoWrite", "Question")).toEqual(["m0#0", "m3#0"]);
         // One of OpenCode's messages can hold several, over its steps, and a call that still runs has none.
         const parts = ["vault", "bash", "runs:ledger", "read"].flatMap(
             (name) => open([name]).parts,
@@ -254,6 +254,10 @@ describe("what a write says of the results that its step answers", () => {
             said([step(), ...Array.from({ length: count }, (_, at) => result(`made-${at}`))]);
         expect(many(1_024)?.tools).toHaveLength(1_024);
         expect(many(1_025)).toEqual(untold);
+        // More results than the bound are told by their tools.
+        const all = Array.from({ length: 1_025 }, (_, at) => result("bash", { id: `m${at}` }));
+        const told = said([step(), ...all]);
+        expect([told?.results.length, told?.tools]).toEqual([1_024, ["bash"]]);
         // The array of one large message is read as well: the host holds it in any case.
         const large = result("read", { content: [{ text: "x".repeat(70 * 1024 * 1024) }] });
         expect(said([step(), large])?.tools).toEqual(["read"]);
@@ -270,7 +274,7 @@ describe("what a write says of the results that its step answers", () => {
         });
         const revoked = Proxy.revocable(asked, {});
         revoked.revoke();
-        for (const row of [planted, new Proxy(asked, {}), revoked.proxy]) {
+        for (const row of [planted, new Proxy(asked, {}), revoked.proxy, 7, null]) {
             expect(said([step(), result("vault"), row])).toBeUndefined();
         }
         expect(reads).toBe(0);
@@ -352,6 +356,24 @@ describe("what a write says", () => {
         // What another plugin put into the request alone.
         noteRequest("ses")([...own.slice(0, 3), given]);
         expect(await at(own)).toEqual({ results: [], tools: ["vault", "read"], sessions: [] });
+        // A place is told of the harness's own messages alone: another plugin can have taken a part out of the request.
+        const ended = (tool: string) => [...open([tool]).parts, { type: "step-finish" }];
+        const info = { id: "m1", role: "assistant", time: {} };
+        const whole = { info, parts: [...ended("ledger"), ...ended("bash")] };
+        const now = {
+            info: { role: "assistant", time: {} },
+            parts: [
+                { type: "step-start" },
+                { type: "tool", callID: "c1", tool: "eidnara_note", state: { status: "running" } },
+            ],
+        };
+        noteRequest("ses")([{ info, parts: ended("bash") }]);
+        expect(await at([whole, now])).toEqual({
+            results: ["m1#1"],
+            tools: ["bash"],
+            sessions: [],
+        });
+        noteRequest("ses")([...own.slice(0, 3), given]);
         // The next request begins while the messages are read, and counts for its own writes alone.
         const begun = answersAt("ses", "c1", async () => {
             await Promise.resolve();
@@ -395,8 +417,12 @@ describe("what a write says", () => {
         for (const read of unread) expect(await answersAt("ses", "c1", read)).toEqual(untold);
         expect(await answersAt("ses", undefined, () => own)).toEqual(untold);
         let reads = 0;
-        const second = () => (reads++ === 0 ? refuses() : own);
-        expect((await answersAt("ses", "c1", second)).tools).toEqual(["vault"]);
+        // OpenCode's client can answer an error in the place of the messages.
+        for (const end of [refuses, () => undefined]) {
+            reads = 0;
+            const second = () => (reads++ === 0 ? end() : own);
+            expect((await answersAt("ses", "c1", second)).tools).toEqual(["vault"]);
+        }
         noteRequest("ses")([given]);
         for (const read of unread)
             expect((await answersAt("ses", "c1", read)).tools).toEqual(["read"]);
