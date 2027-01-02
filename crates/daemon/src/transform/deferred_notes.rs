@@ -916,8 +916,8 @@ fn a_session_of_one_root_is_served_its_stored_m0_and_m1_behind_an_edited_documen
 }
 
 /// With no root recorded, nothing shows whose the stored m0 is, and the row that a pass records then proves nothing of it
-/// until a fold: whether that pass defers, composes m1, serves the window raw or has nothing of its own to commit on a route
-/// that names a person, and whatever mark or inventory is left.
+/// until a fold: whether that pass defers, composes m1, serves the window raw, or has nothing of its own to commit on a route
+/// that names a person, also where its descent cannot be taken, and whatever mark or inventory is left.
 #[test]
 fn a_session_with_no_recorded_root_is_served_no_stored_m0_until_a_fold() {
     let own = format!(
@@ -925,7 +925,15 @@ fn a_session_with_no_recorded_root_is_served_no_stored_m0_until_a_fold() {
         super::tests::PROJECT_DIGEST
     );
     let left = ["nothing", "a mark", "{}", &own];
-    let firsts = ["SOFT+", "SOFT", "PASSTHROUGH", "nothing to commit"];
+    let descents = ["a malformed edge", "a parent of a newer build"];
+    let firsts = [
+        "SOFT+",
+        "SOFT",
+        "PASSTHROUGH",
+        "nothing to commit",
+        descents[0],
+        descents[1],
+    ];
     for (profile, (first, left)) in (PROFILES.into_iter())
         .flat_map(|profile| firsts.map(|first| (profile, first)))
         .flat_map(|(profile, first)| left.map(|left| (profile, (first, left))))
@@ -934,17 +942,25 @@ fn a_session_with_no_recorded_root_is_served_no_stored_m0_until_a_fold() {
         let s = Roots::new(profile, true);
         let ctx = |root| {
             let mut ctx = s.ctx(root);
-            ctx.memory_reader = (first == "nothing to commit").then(|| "hers".to_owned());
+            let is_named = first == "nothing to commit" || descents.contains(&first);
+            ctx.memory_reader = is_named.then(|| "hers".to_owned());
+            ctx.now_ms += i64::from(root == s.b);
             ctx
         };
+        if first == descents[1] {
+            // A session with a fold takes no descent.
+            s.sql("DELETE FROM history_segments");
+        }
         transform(&s.store, &s.request(DEFER), &ctx(&s.a)).unwrap();
-        let rows = match left {
-            "a mark" => {
-                "UPDATE transform_session_roots SET project_root = project_root || char(0) || 'x'"
-            }
+        // The mark that is left stands on the root of the pass, so that it leaves the m0 in doubt by itself.
+        let b = canonical_root(&s.b).display().to_string();
+        let mark = format!(
+            "UPDATE OR REPLACE transform_session_roots SET project_root = '{b}' || char(0) || 'x'"
+        );
+        s.sql(match left {
+            "a mark" => &mark,
             _ => "DELETE FROM transform_session_roots",
-        };
-        s.sql(rows);
+        });
         if left.starts_with('{') {
             let loaded = s.store.load(SESSION).unwrap();
             let mut core = loaded.core.clone();
@@ -969,17 +985,37 @@ fn a_session_with_no_recorded_root_is_served_no_stored_m0_until_a_fold() {
         } else if first == "SOFT+" {
             let grown = item("u4", 4, "a later prompt");
             request.messages.push(grown);
+        } else if descents.contains(&first) {
+            let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+            s.store.commit("prior", None, &core, &meta).unwrap();
+            request = switched(request);
+            request.messages[0] = item("s", 1, CONTINUATION_SUMMARY_PREFIX).into();
+            request.compaction_observed = true;
+            request.descent_edge_id = u64::from(first == descents[1]);
         }
         let answer = transform(&s.store, &request, &ctx(&s.b)).unwrap();
-        assert!(answer.committed, "{case}");
+        let is_descent = descents.contains(&first);
+        assert_eq!(answer.committed, !is_descent, "{case}");
         match first {
+            _ if is_descent => {
+                assert_eq!(answer.action, "PASSTHROUGH", "{case}");
+                // As the handler does behind an answer that committed nothing.
+                let marks = s.store.mark_transform_session_root(SESSION, &b, "x", 2);
+                assert!(marks.unwrap(), "{case}");
+            }
             "PASSTHROUGH" => assert_eq!(answer.action, first, "{case}"),
             "SOFT" => holds_b_alone(&answer, "SOFT"),
             _ => holds_b_alone(&answer, "SOFT+"),
         }
         assert_eq!(s.root_rows(), 1, "{case}");
-        let units = s.store.load(SESSION).unwrap().core.frozen_units;
-        let inventories = units.iter().filter(|unit| unit.key == M0_INVENTORY_KEY);
+        let stored = s.store.load(SESSION).unwrap();
+        let committed_at = if is_descent { 1 } else { 2 };
+        assert_eq!(
+            stored.meta.last_committed_pass_at_ms, committed_at,
+            "{case}"
+        );
+        let inventories =
+            (stored.core.frozen_units.iter()).filter(|unit| unit.key == M0_INVENTORY_KEY);
         assert_eq!(inventories.count(), 1, "{case}");
 
         for by in 2..=3 {
@@ -989,12 +1025,10 @@ fn a_session_with_no_recorded_root_is_served_no_stored_m0_until_a_fold() {
         request.render_config = "another".to_owned();
         let fold = transform(&s.store, &request, &ctx(&s.b)).unwrap();
         assert_eq!(fold.action, "HARD", "{case}");
-        if left != "a mark" {
-            let document = std::path::Path::new(&s.b).join("ARCHITECTURE.md");
-            std::fs::write(document, "beta-only document, edited").unwrap();
-            let kept = s.deferred(&request, &ctx(&s.b));
-            assert_eq!(m0_bytes(&kept), m0_bytes(&fold), "{case}");
-        }
+        let document = std::path::Path::new(&s.b).join("ARCHITECTURE.md");
+        std::fs::write(document, "beta-only document, edited").unwrap();
+        let kept = s.deferred(&request, &ctx(&s.b));
+        assert_eq!(m0_bytes(&kept), m0_bytes(&fold), "{case}");
     }
 }
 
@@ -1114,6 +1148,8 @@ fn a_root_that_gave_way_to_a_link_behind_the_composition_is_recorded_by_its_own_
     });
     let fold = transform(&s.store, &request, &s.ctx(a.to_str().unwrap())).unwrap();
     assert!(m0_bytes(&fold).contains("alpha-only document"));
+    let stored = s.store.load_transform_snapshot(REPLACED, &[], &[]).unwrap();
+    assert_eq!(stored.root_rows, [a.to_str().unwrap()]);
     let deferred = transform(&s.store, &request, &s.ctx(b.to_str().unwrap())).unwrap();
     assert_eq!(deferred.action, "SOFT+");
     assert!(m0_bytes(&deferred).contains("beta-only document"));

@@ -12145,7 +12145,7 @@ impl HandlerCore {
                     canonical_memory::CanonicalMemoryRead::Available,
                 )
             };
-        // Looked up once for a run: the documents are read by this name, the rule goes by it and the commit stores it. A name that
+        // Looked up once for a run: the documents are read by this name, the rule goes by it and the commit of a folding pass stores it. A name that
         // is not UTF-8 cannot be handed on, so such a run goes by the opened path, and its fold proves nothing for any root.
         let directory = memory_store::canonical_root(&binding.project_root);
         let root_moved = directory.to_str().is_none()

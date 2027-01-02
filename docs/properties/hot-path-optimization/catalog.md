@@ -95,8 +95,10 @@ on a folding route in two cases: its memory is off while the m0 rebuild is owed
 (`crates/daemon/src/transform.rs#memory_disable_due`), or the stored m0
 may be another project's
 (`crates/daemon/src/transform.rs#m0_may_be_of_another_root`), as on a SOFT too. Such an answer
-serves an m0 composed for it, and the retained prefix stays stored. Each such pass
-composes again, and with memory injected it also walks the decisions of the
+serves an m0 composed for it, and the retained prefix stays stored,
+but for the memory block that a changed principal takes out of it
+(`crates/daemon/src/transform.rs#disown_foreign_memory`). Each such
+pass composes again, and with memory injected it also walks the decisions of the
 project under its own 250 ms budget where a summary stands; a SOFT that extends
 coverage has made that walk once already. This lasts until a fold makes an m0 that
 is proved, and nothing asks for that fold; with two roots recorded, a turned path or

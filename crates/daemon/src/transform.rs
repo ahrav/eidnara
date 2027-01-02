@@ -4612,6 +4612,7 @@ fn apply_once(
                 "daemon: lineage protocol error for {}: malformed edge {} or target mismatch",
                 ingress_req.session_id, ingress_req.descent_edge_id
             }
+            doubt_ahead_of_a_mark(store, &ingress_req.session_id, ctx)?;
             return Ok(lineage_protocol_passthrough(
                 ingress_req,
                 initial_projection,
@@ -4651,6 +4652,7 @@ fn apply_once(
                 "daemon: lineage descent pending build-skew for target {} edge {}",
                 ingress_req.session_id, ingress_req.descent_edge_id
             }
+            doubt_ahead_of_a_mark(store, &ingress_req.session_id, ctx)?;
             return Ok(lineage_protocol_passthrough(
                 ingress_req,
                 initial_projection,
@@ -7179,19 +7181,19 @@ fn apply_once(
     }
     let covered_system_delta =
         CoveredSystemMessageDelta::between(&stored_covered_systems, &covered_systems);
-    let state_changed = core_changed
+    let mut state_changed = core_changed
         || meta != loaded.meta
         || !window_identities.delta.is_empty()
         || !identity_enforcement.outdated_units.is_empty()
         || !covered_system_delta.is_empty();
+    let consumes = !consumed_drop_ids.is_empty() || !pending_overlays.is_empty();
+    if keeps_m0 && (state_changed || consumes || ctx.memory_reader.is_some()) {
+        state_changed |= doubt_rootless_m0(&mut core, &root_rows);
+    }
     if state_changed {
         meta.last_committed_pass_at_ms = ctx.now_ms;
     }
-    let mut commit_required =
-        state_changed || !consumed_drop_ids.is_empty() || !pending_overlays.is_empty();
-    if keeps_m0 && (commit_required || ctx.memory_reader.is_some()) {
-        commit_required |= doubt_rootless_m0(&mut core, &root_rows);
-    }
+    let commit_required = state_changed || consumes;
     // The store assigns tag numbers and timestamps; it takes the mint inputs alone.
     let tag_mint_inputs: Vec<TagMintInput> = pending_overlays
         .tag_mints
@@ -8221,6 +8223,38 @@ fn doubt_rootless_m0(core: &mut CoreState, root_rows: &[String]) -> bool {
         core.frozen_units.push(inventory_unit(&nobodys));
     }
     owes_doubt
+}
+
+/// Stores the doubt of an m0 ahead of an answer that stores nothing else of the session, for a route that names a person: the
+/// mark that the caller writes behind it brings the first row of the root.
+fn doubt_ahead_of_a_mark(
+    store: &MemoryStore,
+    session_id: &str,
+    ctx: &ProducerContext<'_>,
+) -> Result<(), TransformError> {
+    let snapshot = store.load_transform_snapshot(session_id, &[], &[])?;
+    let mut core = snapshot.loaded.core.clone();
+    if ctx.memory_reader.is_some() && doubt_rootless_m0(&mut core, &snapshot.root_rows) {
+        let commit = TransformCommit {
+            expected: snapshot.loaded.row_version,
+            core: &core,
+            meta: &snapshot.loaded.meta,
+            consumed_drop_ids: &[],
+            first_applied_command_ids: &[],
+            history_segment_max_seq: None,
+            project_root: None,
+            first_divergence: None,
+            pass: None,
+            overlays: TransformOverlayBatch::default(),
+        };
+        store.commit_pass(
+            session_id,
+            commit,
+            ctx.project_directory,
+            &snapshot.root_rows,
+        )?;
+    }
+    Ok(())
 }
 
 fn producer_gate(pass: scheduler::PassDecision, hard_advisory: bool) -> bool {
