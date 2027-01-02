@@ -167,7 +167,7 @@ pub enum SliceOutcome {
     Blocked(String),
     /// The active record's renewal is due: it is renewable, and its deadline has passed or the wall clock stepped back past its recording. The records stay installed with no coverage, and the loop renews the record through [`SearchLifecycleOwner::renew_expired_rebuild`].
     Expired,
-    /// The record, what it names or what is selected is of a time that the store does not know, as behind a store that was put back from an earlier copy. The loop records a first build in the record's place.
+    /// The record or what it names is of a time that the store does not know, as behind a store that was put back from an earlier copy. The loop records a first build in the record's place.
     Lost,
     /// The selected Current family needs a replacement for `Cause`: its catch-up hold cannot extend or is of an earlier lease, its database is damaged, or the running identity differs from the one it was built under. The loop records the rebuild after the slice releases the manager.
     Rebuild(Cause),

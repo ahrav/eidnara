@@ -8,9 +8,9 @@ use crate::search_lifecycle_owner::{REGISTERED_CONSUMER, consumer_ordinal};
 use crate::search_seed::SEED_REPORT_FILE;
 use kernel::CommitIntent;
 
-/// Whether `kernel` does not know the time of the record `intent`, of what the record names or of what is selected: an index
-/// or a capture names its source hold by a random id, and a store that was put back from an earlier copy did not make one of
-/// the time behind the copy. Nor has it reached the target of such a record, which no store fixes past its own tip.
+/// Whether `kernel` does not know the time of the record `intent` or of what the record names: an index or a capture names
+/// its source hold by a random id, and a store that was put back from an earlier copy did not make one of the time behind
+/// the copy. Nor has it reached the target of such a record, which no store fixes past its own tip.
 pub(crate) fn is_lost(
     data_home: &Path,
     kernel: &KernelStore,
@@ -30,12 +30,8 @@ pub(crate) fn is_lost(
     if (intent.recovery_target).is_some_and(|target| target.commit_seq > tip.through_commit) {
         return Ok(true);
     }
-    let selected = match GenerationStore::open(Some(data_home))?.read_search_current()? {
-        CurrentProfile::Current(digest) => Some(digest),
-        _ => None,
-    };
+    // One of the two is selected, and the other one came ahead of it or is to come behind it.
     let named = [
-        selected.as_ref(),
         intent.staged_seed_digest.as_ref(),
         Some(&intent.selected_generation),
     ];

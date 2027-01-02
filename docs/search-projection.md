@@ -204,7 +204,7 @@ A store that was put back from an earlier copy knows nothing of the time behind 
 consumer stand beside the store and can be of that time. Until a family is open, each slice asks for it, ahead of the
 record's deadline. A family's certificate and a capture name their source hold by a random id, and the store never deletes
 the row of a hold, so one that lacks the row did not make it. Nor does a store fix a target past its own tip. The slice asks
-this of the record, of what it names and of what is selected.
+this of the record and of the families that it names, which are the selected one and the one ahead of it or behind it.
 
 Where one of them is of such a time, the slice reports that a rebuild is required, and the loop records a first build in the
 record's place. Its selected generation is `unregistered`, its cause `KernelRestored`, and its consumer comes behind each one
