@@ -624,6 +624,20 @@ describe("detectConflicts", () => {
             ]);
         });
 
+        it("says where opencode-dcp is turned off by hand alone, also where the variable loads it", () => {
+            const plugin = ["@tarquinen/opencode-dcp"];
+            const byHand = "opencode-dcp is loaded by a configuration that setup does not edit";
+            const file = join(projectDir, "opencode.json");
+            const found = (resolvedPlugins?: string[]) =>
+                detectConflicts(projectDir, { resolvedPlugins }).unresolved;
+            expect(found(plugin)).toEqual([byHand]);
+            process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ plugin });
+            expect([found(), found(plugin)]).toEqual([[byHand], [byHand]]);
+            delete process.env.OPENCODE_CONFIG_CONTENT;
+            writeFileSync(file, JSON.stringify({ plugin }));
+            expect([found(), found(plugin)]).toEqual([[], []]);
+        });
+
         it("reports an inline OPENCODE_CONFIG_CONTENT auto=false under native folds as unresolved by its source", () => {
             const prevInline = process.env.OPENCODE_CONFIG_CONTENT;
             process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ compaction: { auto: false } });

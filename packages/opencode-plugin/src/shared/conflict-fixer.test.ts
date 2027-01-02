@@ -72,6 +72,7 @@ describe("fixConflicts", () => {
             OPENCODE_CONFIG: process.env.OPENCODE_CONFIG,
             OPENCODE_CONFIG_CONTENT: process.env.OPENCODE_CONFIG_CONTENT,
             OPENCODE_DISABLE_PROJECT_CONFIG: process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
+            OPENCODE_DISABLE_AUTOCOMPACT: process.env.OPENCODE_DISABLE_AUTOCOMPACT,
             HOME: process.env.HOME,
         };
         delete process.env.OPENCODE_CONFIG_DIR;
@@ -106,7 +107,14 @@ describe("fixConflicts", () => {
             '\uFEFF{\n  // mine\n  "compaction": { "auto": false, "prune": false }, // kept\n}\n',
         );
         writeFileSync(project, '{ "compaction": { "auto": false } }');
+        // Ahead of a file that turns it on, one that turns it off has no word here, and can have one elsewhere.
         writeFileSync(nested, '{ "compaction": { "auto": true } }');
+        expect(takeOutAutoOff(projectDir)).toEqual([]);
+        rmSync(nested);
+        process.env.OPENCODE_DISABLE_AUTOCOMPACT = "1";
+        expect(placeOfAutoOff(projectDir)).toBe("the variable OPENCODE_DISABLE_AUTOCOMPACT");
+        expect(takeOutAutoOff(projectDir)).toEqual([]);
+        delete process.env.OPENCODE_DISABLE_AUTOCOMPACT;
 
         expect(placeOfAutoOff(projectDir)).toBe(`${own} and ${project}`);
         expect(takeOutAutoOff(projectDir)).toEqual([
@@ -117,7 +125,6 @@ describe("fixConflicts", () => {
             '\uFEFF{\n  // mine\n  "compaction": {"prune": false }, // kept\n}\n',
         );
         expect(JSON.parse(readFileSync(project, "utf-8"))).toEqual({ compaction: {} });
-        expect(JSON.parse(readFileSync(nested, "utf-8"))).toEqual({ compaction: { auto: true } });
         expect(placeOfAutoOff(projectDir)).toBe("OpenCode's configuration");
         // A key that stands twice is not edited, and is still named.
         writeFileSync(project, '{ "compaction": {}, "compaction": { "auto": false } }');

@@ -107,7 +107,7 @@ export function unpinnedOpenCodeMessage(version: string): string {
 export function withoutModelCalls(version: string, directory: string) {
     return {
         offCause: `the daemon runs no model call with OpenCode ${version}`,
-        offRemedy: `Take that line out of ${placeOfAutoOff(directory)}, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
+        offRemedy: `It is set by ${placeOfAutoOff(directory)}: take it out there, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
     };
 }
 
@@ -630,12 +630,12 @@ export async function runSetup(
             version !== null &&
             version !== QUALIFIED_OPENCODE_VERSION &&
             compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) >= 0;
-        const copied = isOtherRelease
-            ? copiedRelease("opencode", isRecord(host) ? host.connection_file : undefined)
-            : undefined;
+        const named = isRecord(host) ? host.connection_file : undefined;
+        const copied = isOtherRelease ? copiedRelease("opencode", named) : undefined;
         if (version !== null && copied !== undefined) log.info(goesOnWithCopy(version, copied));
-        if (version !== null && version !== QUALIFIED_OPENCODE_VERSION && copied === undefined)
-            other = version;
+        // A daemon that the file names can have a copy that nobody sees from here.
+        const isPinned = version === null || version === QUALIFIED_OPENCODE_VERSION;
+        if (!isPinned && copied === undefined && named === undefined) other = version;
         const versionWarning =
             version === null
                 ? `The OpenCode version could not be read, so setup cannot check it against OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins.`

@@ -10669,7 +10669,7 @@ describe("eidnara hook", () => {
 
         describe("in a session that nothing compacts", () => {
             const notice = (session: string, now: string, file: string) =>
-                `Nothing compacts ${session} session: Eidnara can make no summary in it (/eidnara-status says why), and OpenCode's compaction.auto is false in ${file}. Type /compact ${now}, while the conversation still fits the model. To have OpenCode compact by itself, take that line out and restart OpenCode.`;
+                `Nothing compacts ${session} session: Eidnara can make no summary in it (/eidnara-status says why), and OpenCode's compaction.auto is false by ${file}. Type /compact ${now}, while the conversation still fits the model: OpenCode's summary takes the place of any that Eidnara made. To have OpenCode compact by itself, take that out there and restart OpenCode.`;
 
             /** The sessions of a project whose own file turns OpenCode's compaction off, with a model of 100,000 tokens. */
             function uncompacted(config: Partial<EidnaraDeps["config"]> = {}) {
@@ -10701,16 +10701,19 @@ describe("eidnara hook", () => {
                 await use("ses-grows", "m-2", 65_000);
                 const elsewhere = notice("one", "there now", file);
                 expect(told()).toEqual([elsewhere]);
-                await use("ses-grows", "m-3", 90_000);
-                expect(told()).toEqual([elsewhere]);
-
+                // A terminal that shows the session by now has had it from the others.
                 const received: { message: string }[] = [];
-                const disconnect = registerNotificationSink({
-                    sessionId: "ses-grows-shown",
-                    protocol: 2,
-                    send: ({ payload }) => received.push(payload as { message: string }),
-                });
+                const views = ["ses-grows", "ses-grows-shown"].map((sessionId) =>
+                    registerNotificationSink({
+                        sessionId,
+                        protocol: 2,
+                        send: ({ payload }) => received.push(payload as { message: string }),
+                    }),
+                );
+                const disconnect = () => views.forEach((leave) => void leave());
                 __blankScreenForTest();
+                await use("ses-grows", "m-3", 90_000);
+                expect([told(), received]).toEqual([[elsewhere], []]);
                 try {
                     await use("ses-grows-shown", "m-1", 65_000);
                     __blankScreenForTest();
@@ -10748,6 +10751,11 @@ describe("eidnara hook", () => {
                 const { use, told, foldAuthority, liveSessionState } = uncompacted(config);
                 foldAuthority.nativeAuto = auto;
                 liveSessionState.foldsNothing = folds;
+                // Another plugin is in the way of the folds, and may be the one that compacts.
+                foldAuthority.conflict = "opencode-dcp is loaded";
+                await use("ses-compacted-beside", "m-1", 90_000);
+                expect(told()).toEqual([]);
+                foldAuthority.conflict = undefined;
                 // A subagent has no prompt at which the command could be typed.
                 liveSessionState.subagentSessions.add("ses-compacted-child");
                 const shown: unknown[] = [];
@@ -10760,6 +10768,34 @@ describe("eidnara hook", () => {
                 expect([...shown, ...told()]).toEqual([]);
                 await use("ses-compacted", "m-1", 90_000);
                 expect(told()).toHaveLength(times);
+            });
+
+            it("a model goes by the window that OpenCode states for it, a small one and one that comes later too", async () => {
+                const { use, told, liveSessionState } = uncompacted();
+                const { modelLimits } = liveSessionState;
+                modelLimits.table = new Map([["local/m", { underFloor: 12_000 }]]);
+                await use("ses-small", "m-1", 7_700);
+                expect(told()).toEqual([]);
+                await use("ses-small", "m-2", 7_800);
+                expect(told()).toHaveLength(1);
+                __blankScreenForTest();
+                modelLimits.table = new Map();
+                await use("ses-late-window", "m-1", 14_000);
+                expect(told()).toHaveLength(1);
+                modelLimits.table = new Map([["local/m", { contextLimit: 20_000 }]]);
+                modelLimits.onApplied?.();
+                await Bun.sleep(0);
+                expect(told()).toHaveLength(2);
+            });
+
+            it("a compaction that comes while the notice waits leaves it untold", async () => {
+                const { client, use, send } = uncompacted();
+                const held = screenHeld(client);
+                await use("ses-compacted-meanwhile", "m-1", 90_000);
+                await send("session.compacted", { sessionID: "ses-compacted-meanwhile" });
+                await held.move(60_000);
+                const about = held.said().filter((text) => text.startsWith("Nothing compacts"));
+                expect(about).toEqual([]);
             });
 
             it("a refusal that comes while the notice waits leaves it untold, since /compact is refused by then", async () => {
@@ -10805,7 +10841,7 @@ describe("eidnara hook", () => {
             expect(toasts.mock.calls).toEqual([[{ body: elsewhere }]]);
             for (const notice of [REFUSED_UNFOLDED_NOTICE, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]) {
                 expect(notice).toContain(
-                    "/compact sends nearly as much, so it is refused as well. With /fork",
+                    "/compact sends nearly as much, so it is mostly refused as well. With /fork",
                 );
                 expect(notice).not.toContain("Eidnara tries to make room");
             }
@@ -10854,7 +10890,7 @@ describe("eidnara hook", () => {
             },
         });
         const BACK =
-            "/compact sends nearly as much, so it is refused as well. With /fork choose an earlier prompt and type /compact in " +
+            "/compact sends nearly as much, so it is mostly refused as well. With /fork choose an earlier prompt and type /compact in " +
             "that new session, or start a new one.";
         const NO_ANSWER =
             "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
@@ -11279,8 +11315,12 @@ describe("eidnara hook", () => {
             await folding.send("session.error", { sessionID: "ses-overloaded", error });
             expect(folding.toasts).not.toHaveBeenCalled();
             const native = refusing({ compaction: { enabled: false } });
-            await native.refuse("ses-refused-native", "m-1");
+            await native.send("session.error", { sessionID: "ses-refused-native", error: refusal });
             expect(native.toasts).not.toHaveBeenCalled();
+            // OpenCode's compaction is off as well, so the refusal stands in the message.
+            await native.updated("ses-refused-native", "m-1", { error: refusal });
+            const away = { ...TOAST.body, message: REFUSED_UNFOLDED_ELSEWHERE_NOTICE };
+            expect(native.toasts.mock.calls).toEqual([[{ body: away }]]);
             // Nobody set OpenCode's compaction, and the daemon can make no summary, or can again.
             const unset = refusing();
             let isUnserved = true;
@@ -11289,10 +11329,20 @@ describe("eidnara hook", () => {
                 isUnserved: () => isUnserved,
             });
             const named = "The model refused a recent request as too long";
-            await unset.refuse("ses-refused-unserved", "m-1");
+            // OpenCode compacts and goes on, and no message of its holds the error.
+            const left = { sessionID: "ses-refused-unserved", error: refusal };
+            await unset.send("session.error", left);
             expect(unset.toasts).not.toHaveBeenCalled();
             expect(await unset.flush("ses-refused-unserved")).not.toContain(named);
             unset.toasts.mockClear();
+            // It had its answer for another session that it asked for at once, and gives up.
+            unset.liveSessionState.foldsNothing = () => true;
+            await unset.updated("ses-refused-unserved", "m-1", { error: refusal });
+            const way = { ...TOAST.body, message: REFUSED_UNFOLDED_ELSEWHERE_NOTICE };
+            expect(unset.toasts.mock.calls).toEqual([[{ body: way }]]);
+            expect(await unset.flush("ses-refused-unserved")).toContain(named);
+            unset.toasts.mockClear();
+            unset.liveSessionState.foldsNothing = () => false;
             isUnserved = false;
             await unset.refuse("ses-refused-served", "m-1");
             expect(unset.toasts.mock.calls).toEqual([[TOAST]]);
@@ -16771,6 +16821,9 @@ describe("rust-mode guidance fetch", () => {
                 }
                 expect(told()).toEqual([HELD, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]);
                 expect(sent()).toEqual([`session.delete ${BACK}`]);
+                // Its requests go out as OpenCode made them, so OpenCode's own compaction is the one it has.
+                const { summarizes } = hook as unknown as { summarizes: (id: string) => boolean };
+                expect([BACK, "ses-other"].map(summarizes)).toEqual([false, true]);
             });
 
             // Rejects a note that is passed over while no file stands, a hold with no end, and one by the client's own notes.

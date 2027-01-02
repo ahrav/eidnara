@@ -482,8 +482,9 @@ export async function runDoctor(
     // `unsupportedReason` names which case applies.
     let openCodeSupported = true;
     let unsupportedReason = "";
-    /** An OpenCode release with which the daemon runs no model call. */
+    /** An OpenCode release with which the daemon runs no model call. One that the file names can have a copy that nobody sees from here. */
     let unpinned: string | undefined;
+    const named = configuredConnectionFile(root);
     const installationReports = describeOpenCodeInstallations(detectOpenCodeInstallations());
     const activeInstallation = installationReports[0];
     if (!activeInstallation) {
@@ -519,6 +520,7 @@ export async function runDoctor(
         );
         if (compareVersionStrings(activeInstallation.version, OPENCODE_MINIMUM_VERSION) < 0) {
             openCodeSupported = false;
+            if (named === undefined) unpinned = activeInstallation.version;
             unsupportedReason = `this OpenCode is older than ${OPENCODE_MINIMUM_VERSION}`;
             fail(
                 `OpenCode ${activeInstallation.version} is older than the required ${OPENCODE_MINIMUM_VERSION}; the plugin may fail to load. Upgrade OpenCode.`,
@@ -526,14 +528,12 @@ export async function runDoctor(
         } else {
             pass(`OpenCode version meets minimum ${OPENCODE_MINIMUM_VERSION} requirement`);
             const isPinned = activeInstallation.version === QUALIFIED_OPENCODE_VERSION;
-            const copied = isPinned
-                ? undefined
-                : copiedRelease("opencode", configuredConnectionFile(root));
+            const copied = isPinned ? undefined : copiedRelease("opencode", named);
             if (copied !== undefined) {
                 pass(goesOnWithCopy(activeInstallation.version, copied));
             } else if (!isPinned) {
                 openCodeSupported = false;
-                unpinned = activeInstallation.version;
+                if (named === undefined) unpinned = activeInstallation.version;
                 unsupportedReason = `the daemon's harness closure pins OpenCode ${QUALIFIED_OPENCODE_VERSION}`;
                 fail(unpinnedOpenCodeMessage(activeInstallation.version));
             } else {

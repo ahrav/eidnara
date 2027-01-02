@@ -147,7 +147,10 @@ export function detectConflicts(
     if (dcpFound) {
         conflicts.dcpPlugin = true;
         reasons.push(DCP_CONFLICT_REASON);
-        if (!checkDcpPlugin(directory))
+        if (
+            !checkDcpPlugin(directory) ||
+            checkDcpPlugin(directory, readInlineConfig()?.plugin ?? [])
+        )
             unresolved.push("opencode-dcp is loaded by a configuration that setup does not edit");
     }
 
@@ -236,7 +239,8 @@ function splitCompactionPatch(
     return { compactionPatch, unresolved };
 }
 
-function compactionOverrideSource(key: "auto" | "prune"): string | null {
+/** The variable that has the last word on `key`, whatever the files hold. */
+export function compactionOverrideSource(key: "auto" | "prune"): string | null {
     const flag = key === "auto" ? "OPENCODE_DISABLE_AUTOCOMPACT" : "OPENCODE_DISABLE_PRUNE";
     if (hostFlagEnabled(flag)) return flag;
     const compaction = readInlineConfig()?.compaction;

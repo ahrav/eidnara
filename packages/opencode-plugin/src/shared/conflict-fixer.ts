@@ -5,6 +5,7 @@ import { writeFileAtomicSync } from "./atomic-file";
 import {
     asStringArray,
     type ConflictResult,
+    compactionOverrideSource,
     DCP_PACKAGE_NAMES,
     extractPluginName,
     matchesPackageName,
@@ -73,23 +74,30 @@ function readOpenCodeLayers(directory: string): JsonConfigDocument[] {
     return layers;
 }
 
-const filesWithAutoOff = (directory: string): JsonConfigDocument[] =>
-    readOpenCodeLayers(directory).filter(
-        ({ config: { compaction } }) => isRecord(compaction) && compaction.auto === false,
-    );
+/** The files that turn OpenCode's own compaction off in `directory`: those ahead of which none turns it on again. */
+function filesWithAutoOff(directory: string): JsonConfigDocument[] {
+    const isAt = (value: boolean) => (layer: JsonConfigDocument) =>
+        isRecord(layer.config.compaction) && layer.config.compaction.auto === value;
+    const layers = readOpenCodeLayers(directory);
+    return layers.slice(layers.map(isAt(true)).lastIndexOf(true) + 1).filter(isAt(false));
+}
 
-/** Where OpenCode's own compaction is turned off. A variable can hold a configuration as well, and is no file. */
-export const placeOfAutoOff = (directory: string): string =>
-    filesWithAutoOff(directory)
-        .map(({ path }) => shownFilePath(path))
-        .join(" and ") || "OpenCode's configuration";
+/** What turns OpenCode's own compaction off. */
+export function placeOfAutoOff(directory: string): string {
+    const variable = compactionOverrideSource("auto");
+    if (variable !== null) return `the variable ${variable}`;
+    const files = filesWithAutoOff(directory).map(({ path }) => shownFilePath(path));
+    return files.join(" and ") || "OpenCode's configuration";
+}
 
 /** Takes that line out of each, so that OpenCode goes by its default, and a later Eidnara that folds by the same. */
 export function takeOutAutoOff(directory: string): string[] {
+    // Under a variable no file has a word, so each stays as it is.
+    if (compactionOverrideSource("auto") !== null) return [];
     const files = filesWithAutoOff(directory).filter(({ editable }) => editable);
     return files.map(({ path, target, text }) => {
         writeConfig(target, removeJsoncProperty(text, ["compaction", "auto"]));
-        return `Took compaction.auto out of ${path}`;
+        return `Took compaction.auto out of ${shownFilePath(path)}`;
     });
 }
 

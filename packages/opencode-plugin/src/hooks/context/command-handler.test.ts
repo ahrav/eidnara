@@ -569,9 +569,9 @@ describe("createEidnaraCommandHandler", () => {
             const goOn =
                 'The model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
             const compact =
-                "The model refused a recent request as too long, and Eidnara can make no summary in this session. /compact sends nearly as much, so it is refused as well. With /fork choose an earlier prompt and type /compact in that new session, or start a new one.";
+                "The model refused a recent request as too long, and Eidnara can make no summary in this session. /compact sends nearly as much, so it is mostly refused as well. With /fork choose an earlier prompt and type /compact in that new session, or start a new one.";
             const noAnswer =
-                'The model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Send a short message, such as "go on", once the provider answers again. Until then /compact sends nearly as much, so it is refused as well. With /fork choose an earlier prompt and type /compact in that new session, or start a new one.';
+                'The model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Send a short message, such as "go on", once the provider answers again. Until then /compact sends nearly as much, so it is mostly refused as well. With /fork choose an earlier prompt and type /compact in that new session, or start a new one.';
             for (const [causes, folds, said] of [
                 [[], true, goOn],
                 [["refused"], true, goOn],

@@ -182,25 +182,38 @@ test("OpenCode's compaction is off within the turns of the sessions that Eidnara
     expect(left?.auto).toBeUndefined();
     answer({ credentialDifferences: {} }, {});
     expect(left?.auto).toBe(false);
-    // Its daemon is gone for good. The summary that its requests still go out with makes no new one possible.
-    refuse?.("incompatible_daemon", "restart_daemon");
-    expect(left?.auto).toBeUndefined();
-    answer({ credentialDifferences: {} }, {});
-    expect(left?.auto).toBe(false);
-    // No daemon has served the session yet, or it has lost one that had folded it.
-    const outcome = { kind: "declined", servedLastApplied: false };
-    pass.mockResolvedValue(outcome);
-    await request("ses_a");
-    for (const hasFolded of [false, true]) {
-        state.mockReturnValue({ hasFolded });
-        expect(left?.auto).toBe(hasFolded ? false : undefined);
+    // No daemon has served the session yet, or it has lost one that had folded it. What its last request went out with, a
+    // summary of before or none, makes no new one possible.
+    for (const servedLastApplied of [false, true]) {
+        pass.mockResolvedValue({ kind: "declined", servedLastApplied });
+        await request("ses_a");
+        for (const hasFolded of [false, true]) {
+            state.mockReturnValue({ hasFolded });
+            expect(left?.auto).toBe(hasFolded ? false : undefined);
+        }
+        // This process gets none any more, by the word of any of its instances.
+        refuse?.("incompatible_daemon", "restart_daemon");
+        expect(left?.auto).toBeUndefined();
+        answer({ credentialDifferences: {} }, {});
+        expect(left?.auto).toBe(false);
     }
+    // That word is another instance's where the session's own daemon answers it.
+    pass.mockResolvedValue(served);
+    await request("ses_a");
+    refuse?.("incompatible_daemon", "restart_daemon");
+    expect(left?.auto).toBe(false);
+    // A message that another plugin has left without its head stops no turn.
+    const headless = { messages: [{ parts: [] }] };
+    await (hooks["experimental.chat.messages.transform"] as Hook)({}, headless);
+    expect(headless.messages).toHaveLength(1);
     turn("ses_a", "idle");
     expect(left?.auto).toBeUndefined();
 });
 
 const OFF = { compaction: { auto: false } };
 const nothing = (): void => {};
+const state = (compaction: object, value: boolean): void =>
+    void Object.defineProperty(compaction, "auto", { value, enumerable: true });
 // Rejects a `config` hook behind Eidnara's that ends in an error, two compactions where it turns OpenCode's on, none where
 // it turns it off, a default taken for its word, and a decision that the tools, the notice or Desktop do not hear of.
 test.each<[string, Handed, (config: Handed) => void, boolean, null?]>([
@@ -215,6 +228,8 @@ test.each<[string, Handed, (config: Handed) => void, boolean, null?]>([
     ],
     ["prunes", {}, ({ compaction = {} }) => void (compaction.prune = true), true, null],
     ["puts an empty object", {}, (config) => void (config.compaction = {}), false],
+    ["takes auto out of it", {}, ({ compaction = {} }) => void delete compaction.auto, false],
+    ["states auto anew", {}, ({ compaction = {} }) => state(compaction, true), true, true],
     ["puts one without auto", {}, (config) => void (config.compaction = { prune: false }), false],
     ["puts one with auto on", {}, (config) => void (config.compaction = { auto: true }), true],
     ["takes the object out", OFF, (config) => void delete config.compaction, false],
@@ -235,6 +250,24 @@ test.each<[string, Handed, (config: Handed) => void, boolean, null?]>([
     expect(order(last)).toBeGreaterThan(order(other));
     // Where no plugin behind changes a word, Desktop's session is written to once.
     if (behind === nothing) expect(last).toHaveBeenCalledTimes(1);
+});
+
+// Rejects a second decision that takes back what a plugin behind Eidnara has made of its commands, or leaves their words.
+test("a command that a plugin behind Eidnara gives a model keeps it, and says all the same that Eidnara does not fold", async () => {
+    type Commands = Record<string, { model?: string; description?: string; template: string }>;
+    let commands: Commands = {};
+    const behind = (config: Handed & { command?: Commands }) => {
+        commands = config.command ?? {};
+        const { template } = commands["eidnara-aug"] ?? { template: "" };
+        commands["eidnara-wrapup"] = { ...commands["eidnara-wrapup"], model: "a/b" } as never;
+        commands["eidnara-flush"] = { description: "mine", template };
+        Object.assign(config.compaction ?? {}, { prune: true });
+    };
+    await start(await plugin.freshPluginServer(), CHAIN, {}, {}, behind);
+    expect(commands["eidnara-wrapup"]?.model).toBe("a/b");
+    expect(commands["eidnara-wrapup"]?.description).toStartWith("Unavailable (");
+    expect(commands["eidnara-recomp"]?.description).toStartWith("Unavailable (");
+    expect(commands["eidnara-flush"]?.description).toBe("mine");
 });
 
 // Rejects a plugin that takes OpenCode's compaction away where it folds nothing itself.

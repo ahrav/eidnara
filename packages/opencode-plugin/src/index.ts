@@ -16,6 +16,7 @@ import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-res
 import { stopHandledCommand } from "./hooks/context/command-handler";
 import { reduceTakenAwayBy } from "./hooks/context/eidnara-reduce-availability";
 import { getEventSession } from "./hooks/context/event-payloads";
+import { requestSessionId } from "./hooks/context/hook";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
     addBoundedSession,
@@ -352,7 +353,7 @@ const server: Plugin = async (ctx) => {
     };
     let isUnfoldedByRoute = false;
     let isUnserved = false;
-    liveSessionState.isUnserved = () => (isWithoutDaemon ? isUnfolded(pluginConfig) : isUnserved);
+    liveSessionState.isUnserved = () => isUnserved;
     const turns = createRunningTurns();
     /** Looks once at what the plugins behind this one have made of OpenCode's configuration: all have run by then. */
     let lookAgain: (() => void) | undefined;
@@ -486,7 +487,7 @@ const server: Plugin = async (ctx) => {
     /** The warnings in Desktop's sessions, one behind the other: a second look can find what the first did not. */
     let desktop = Promise.resolve<unknown>(undefined);
     /** Logs what was found in full, and tells the project's last active session in OpenCode Desktop what a person needs. */
-    const tellDesktop = (found: ConflictResult): void => {
+    const tellDesktop = (found: ConflictResult, isAgain: boolean): void => {
         // SAFETY: the conflict helpers read only `session.*` methods off the SDK client by name.
         const client = ctx.client as unknown as Record<string, unknown>;
         // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session
@@ -501,7 +502,7 @@ const server: Plugin = async (ctx) => {
             const reasons = message === undefined ? found.reasons : [message];
             const warned: ConflictResult = { ...found, disposition: "warn", reasons };
             desktop = desktop.then(() =>
-                sendConflictWarning(client, ctx.directory, warned, serverUrlStr),
+                sendConflictWarning(client, ctx.directory, warned, serverUrlStr, isAgain),
             );
         } else if (admission.status === "admitted") {
             log("[eidnara] no conflicts detected, plugin enabled");
@@ -692,7 +693,7 @@ const server: Plugin = async (ctx) => {
         }),
         // SAFETY: the wrapper matches the hook's runtime call shape; only its declared input type is narrower than the SDK's.
         "experimental.chat.messages.transform": async (input, output) => {
-            turns.sends(output.messages[0]?.info.sessionID);
+            turns.sends(requestSessionId(output));
             await transformMessages(input, output as never);
         },
         "experimental.chat.system.transform": async (input, output) => {
@@ -756,35 +757,39 @@ const server: Plugin = async (ctx) => {
                 // It holds every layer that OpenCode reads, and no value where nobody wrote one.
                 const handed = config as { compaction?: ResolvedCompaction; plugin?: unknown };
                 let auto: boolean | undefined;
-                let ours: ResolvedCompaction | undefined;
                 let judged: string | undefined;
+                let placed: ReturnType<typeof getEidnaraBuiltinCommands> | undefined;
+                // OpenCode asks at each answer, so it compacts wherever Eidnara turns out to make no summary.
+                const ours = {
+                    enumerable: true,
+                    configurable: true,
+                    get: () =>
+                        liveSessionState.isAutoUnset && eidnara && turns.some(eidnara.summarizes)
+                            ? false
+                            : auto,
+                    // A plugin behind this one can set it, and is then the one who wrote it.
+                    set(written: boolean | undefined) {
+                        auto = written;
+                        liveSessionState.isAutoUnset &&= written === undefined;
+                        lookAgain = decide;
+                    },
+                };
                 /** Decides who folds, by what OpenCode is left with. The plugins behind this one can change all of it. */
                 const decide = () => {
                     const last = handed.compaction;
-                    if (last === undefined || last !== ours) auto = last?.auto;
+                    const now = Object.getOwnPropertyDescriptor(last ?? {}, "auto");
+                    const isOurs = now?.get === ours.get;
+                    if (!isOurs) auto = last?.auto;
                     const said = { ...last, auto };
                     const seen = JSON.stringify([auto, said.prune, handed.plugin]);
-                    if (seen === judged && (last === ours || !liveSessionState.isAutoUnset)) return;
+                    if (seen === judged && (isOurs || !liveSessionState.isAutoUnset)) return;
+                    tellDesktop(foldAuthority.judge(said, handed.plugin), judged !== undefined);
                     judged = seen;
-                    tellDesktop(foldAuthority.judge(said, handed.plugin));
                     const { kind, reason } = foldAuthority.startup;
                     const isLeft = eidnara != null && kind === "eidnara" && auto === undefined;
                     liveSessionState.isAutoUnset = isLeft;
                     if (isLeft) {
-                        // OpenCode asks at each answer, so it compacts wherever Eidnara turns out to make no summary.
-                        ours = {
-                            ...said,
-                            get auto() {
-                                const isOurs = liveSessionState.isAutoUnset && auto === undefined;
-                                return isOurs && turns.some(eidnara.summarizes) ? false : auto;
-                            },
-                            // A plugin behind this one can set it, and is then the one who wrote it.
-                            set auto(written) {
-                                auto = written;
-                                lookAgain = decide;
-                            },
-                        };
-                        handed.compaction = ours;
+                        handed.compaction = Object.defineProperty(said, "auto", ours);
                         const why = `${reason}; nobody set OpenCode's compaction.auto, so it is off while Eidnara makes the summaries`;
                         foldAuthority.startup = { kind, reason: why };
                     }
@@ -794,6 +799,15 @@ const server: Plugin = async (ctx) => {
                     const builtins = getEidnaraBuiltinCommands(
                         compactionOffText(foldAuthority.startup),
                     );
+                    const before = placed;
+                    placed = builtins;
+                    // The plugins behind this one can have changed a command by now, so its words alone follow.
+                    for (const [name, { description }] of Object.entries(before ?? {})) {
+                        const command = config.command?.[name];
+                        if (command !== undefined && command.description === description)
+                            command.description = builtins[name]?.description;
+                    }
+                    if (before) return;
                     const commandConfig: NonNullable<typeof config.command> = {
                         ...(config.command ?? {}),
                         ...builtins,

@@ -533,7 +533,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(text).toContain("OpenCode compaction settings left unchanged");
         expect(prompts.messages.filter((line) => line.includes("nothing compacts"))).toEqual(
             Array(warned).fill(
-                `warn:nothing compacts a session: the daemon runs no model call with OpenCode 1.19.5, and OpenCode's compaction.auto is false. Take that line out of ${opencodeConfig}, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
+                `warn:nothing compacts a session: the daemon runs no model call with OpenCode 1.19.5, and OpenCode's compaction.auto is false. It is set by ${opencodeConfig}: take it out there, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
             ),
         );
     });

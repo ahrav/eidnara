@@ -66,9 +66,9 @@ export interface EventHandlerDeps {
      */
     onRequestOver?: (sessionId: string, answered: boolean, rowId?: string) => void;
     refusals?: Refusals;
-    /** The provider refused the session's latest request as too long. */
-    onRefusedForLength?: (sessionId: string) => void;
-    /** Called with each answer whose use of the window is known. */
+    /** The provider refused the session's latest request as too long. Where that `isNew` no more, its message tells of it as well. */
+    onRefusedForLength?: (sessionId: string, isNew: boolean) => void;
+    /** Called with each answer whose use of the window is known, and where that is counted anew. */
     onUsage?: (sessionId: string) => void;
     /** No compaction of the session is under way. */
     onCompactionOver?: (sessionId: string) => void;
@@ -113,7 +113,7 @@ export const REFUSED_ELSEWHERE_NOTICE =
 
 /** Once in a session that nothing compacts, while its conversation is still under the model's window. */
 export const uncompactedNotice = (session: "this" | "one", place: string): string =>
-    `Nothing compacts ${session} session: Eidnara can make no summary in it (/eidnara-status says why), and OpenCode's compaction.auto is false in ${place}. Type /compact ${session === "this" ? "now" : "there now"}, while the conversation still fits the model. To have OpenCode compact by itself, take that line out and restart OpenCode.`;
+    `Nothing compacts ${session} session: Eidnara can make no summary in it (/eidnara-status says why), and OpenCode's compaction.auto is false by ${place}. Type /compact ${session === "this" ? "now" : "there now"}, while the conversation still fits the model: OpenCode's summary takes the place of any that Eidnara made. To have OpenCode compact by itself, take that out there and restart OpenCode.`;
 
 /** Both again where the daemon can make no summary for the session, or where the provider refused the key at the last run. */
 export const REFUSED_UNFOLDED_NOTICE = `The model refused this request as too long, and Eidnara can make no summary in this session. ${GO_BACK} Your messages stay in this session.`;
@@ -160,7 +160,8 @@ function invalidateOnOverflow(
     const isCopy =
         typeof sessionCreatedAt === "number" && (info?.createdAt ?? Infinity) < sessionCreatedAt;
     if (!refused || info?.summary || isCopy) return;
-    if (deps.refusals?.refuse(sessionId, info?.messageID)) deps.onRefusedForLength?.(sessionId);
+    const isNew = deps.refusals?.refuse(sessionId, info?.messageID);
+    if (isNew || info?.messageID) deps.onRefusedForLength?.(sessionId, isNew === true);
 }
 
 /**
@@ -189,7 +190,11 @@ function countAnew(usages: BoundedSessionMap<ContextUsageEntry>, limits: ModelLi
 
 export function createEventHandler(deps: EventHandlerDeps) {
     const { modelLimits, contextUsageMap } = deps;
-    if (modelLimits) modelLimits.onApplied = () => countAnew(contextUsageMap, modelLimits);
+    if (modelLimits)
+        modelLimits.onApplied = () => {
+            countAnew(contextUsageMap, modelLimits);
+            for (const [sessionId] of contextUsageMap.entries()) deps.onUsage?.(sessionId);
+        };
     return async (input: { event: { type: string; properties?: unknown } }): Promise<void> => {
         const properties = getSessionProperties(input.event.properties);
 

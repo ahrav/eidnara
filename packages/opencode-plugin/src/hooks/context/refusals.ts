@@ -90,6 +90,11 @@ export function createRefusals(maxSessions: number) {
         isRefused(sessionId: string): boolean {
             return sessions.peek(sessionId)?.refused === true;
         },
+        /** Whether the refused message itself holds the error: OpenCode gives it none where it compacts and goes on. */
+        isLeft(sessionId: string): boolean {
+            const known = sessions.peek(sessionId);
+            return known?.refused === true && !known.isUnnamed;
+        },
     };
 }
 

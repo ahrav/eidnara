@@ -92,9 +92,9 @@ export function urlOf(address: string): URL | undefined {
 /** What a user of OpenCode can do where nothing folds the session and OpenCode's own compaction can be off. */
 export const TYPE_COMPACT = "In a long session, type /compact.";
 
-/** Behind a refusal for length where no summary of Eidnara's comes. OpenCode sends the whole conversation to be summarized, without the tools, so the model refuses that as well. */
+/** Behind a refusal for length where no summary of Eidnara's comes. OpenCode sends the whole conversation to be summarized, without the tools alone, so the model mostly refuses that as well. */
 export const GO_BACK =
-    "/compact sends nearly as much, so it is refused as well. With /fork choose an earlier prompt and type /compact in " +
+    "/compact sends nearly as much, so it is mostly refused as well. With /fork choose an earlier prompt and type /compact in " +
     "that new session, or start a new one.";
 
 /**

@@ -2141,14 +2141,17 @@ describe("doctor OpenCode read-only checks", () => {
             reason: "Leaving conflicts in place: the OpenCode CLI version could not be read",
         },
         {
-            label: "OpenCode is below the minimum",
+            label: "OpenCode is another release, and the daemon that the file names can have its copy",
             prepare: (configDir: string) => {
                 writeFileSync(
                     join(configDir, "..", "..", "bin", "opencode"),
-                    "#!/bin/sh\necho 1.14.9\n",
+                    "#!/bin/sh\necho 1.19.5\n",
                 );
+                const file = join(configDir, "..", "eidnara", "eidnara.jsonc");
+                const user = parseJsonc(readFileSync(file, "utf-8")) as object;
+                writeJsonc(file, { ...user, host: { connection_file: "/srv/connection.json" } });
             },
-            reason: "Leaving conflicts in place: this OpenCode is older than",
+            reason: "Leaving conflicts in place: the daemon's harness closure pins OpenCode",
         },
     ])("leaves conflicts in place under --force when $label", async ({ prepare, reason }) => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
@@ -2172,8 +2175,9 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
-    // The daemon runs no model call with either release, so only OpenCode can compact.
+    // The daemon runs no model call with any of them, so only OpenCode can compact.
     it.each([
+        "1.14.9",
         "1.18.22",
         "99.0.0",
     ])("takes only a compaction.auto that is off out of the files beside OpenCode %s", async (version) => {
@@ -2184,7 +2188,7 @@ describe("doctor OpenCode read-only checks", () => {
         );
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
         const conflicts = [
-            `Conflict: nothing compacts a session: the daemon runs no model call with OpenCode ${version}, and OpenCode's compaction.auto is false. Take that line out of ${opencodeConfigPath}, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
+            `Conflict: nothing compacts a session: the daemon runs no model call with OpenCode ${version}, and OpenCode's compaction.auto is false. It is set by ${opencodeConfigPath}: take it out there, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
         ];
         for (const [compaction, force, said, fixed, left] of [
             [{ auto: true }, true, [], [], { auto: true }],

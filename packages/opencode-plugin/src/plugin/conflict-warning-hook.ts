@@ -281,6 +281,8 @@ export async function sendConflictWarning(
     directory: string,
     conflictResult: ConflictWarning,
     serverUrl?: string,
+    /** Whether the warning takes the place of one that this start gave. */
+    isAgain = false,
 ): Promise<void> {
     const { sessionId, sidecarUrl } = readDesktopState(directory);
     if (!sessionId) {
@@ -296,8 +298,10 @@ export async function sendConflictWarning(
     // `reconcileFoldAuthorityWarning` owns the live fold-authority messages under the same header.
     const liveIds = new Set(live.flat());
     const existing = found.filter((id) => !liveIds.has(id));
-    // A message that an earlier release left says that Eidnara is off, which no conflict makes it any more.
     const deleteUrl = serverUrl ?? sidecarUrl ?? undefined;
+    if (isAgain && deleteUrl) superseded.push(...existing.splice(0));
+    if (isAgain) dropQueuedIgnoredMessages(sessionId, [CONFLICT_WARNING_HEADER]);
+    // A message that an earlier release left says that Eidnara is off, which no conflict makes it any more.
     if (superseded.length > 0 && deleteUrl) {
         const failedIds = await deleteMessages(deleteUrl, sessionId, superseded);
         if (failedIds.length > 0) {
