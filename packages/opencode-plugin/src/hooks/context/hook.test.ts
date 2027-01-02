@@ -12471,7 +12471,7 @@ describe("eidnara hook", () => {
     // search hint that goes with a `false`.
     it("has memory off in a subagent whose folder has come to lie in a checkout that turns it off, and leaves its parent as it was", async () => {
         useTempDataHome("hook-nested-no-");
-        const { tree, client, open, turnIn } = belowFile("{}");
+        const { tree, fake, client, open, turnIn } = belowFile("{}");
         const parentID = "ses-parent";
         client.session.get = mock(async ({ path: { id } }: { path: { id: string } }) => ({
             data: hostSession(id, tree.below, id === parentID ? {} : { parentID }),
@@ -12487,6 +12487,7 @@ describe("eidnara hook", () => {
             for (const [n, [written, isOn]] of (
                 [
                     ['{ "memory": { "enabled": false } }', false],
+                    ['{ "memory": { "enabled": false }, "not_a_key": true }', false],
                     ['{ "memory": { "auto_capture": false } }', true],
                     ["{}", true],
                 ] as const
@@ -12499,6 +12500,19 @@ describe("eidnara hook", () => {
             }
             writeFileSync(file, '{ "memory": { "enabled": false } }');
             expect(await passes(parentID)).toEqual([[tree.first, true, true]]);
+
+            // The read of the session fails, which leaves it on the launch's route, and an event names its folder.
+            client.session.get = mock(() => Promise.reject(new Error("starting"))) as never;
+            const deps = { client, directory: tree.first, rustModeModuleClient: fake.client };
+            const launched = requireHook(createEidnaraHook(createDeps(deps)));
+            const sessionID = "ses-named-late";
+            await turnIn(launched)(sessionID, "m-1");
+            const info = hostSession(sessionID, tree.below);
+            await launched.event({
+                event: { type: "session.updated", properties: { sessionID, info } },
+            });
+            const named = await turnIn(launched)(sessionID, "m-2");
+            expect(named.passes).toEqual([[tree.first, false, true]]);
         } finally {
             tree.remove();
         }

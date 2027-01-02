@@ -1,5 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { inspectPluginConfig, projectFileWithoutObject, sessionOwnFile } from "../../config";
+import {
+    inspectPluginConfig,
+    projectFileWithMemoryOff,
+    projectFileWithoutObject,
+    sessionOwnFile,
+} from "../../config";
 import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { HostClientError, isHostCallError } from "../../shared/host-client/errors";
@@ -232,16 +237,15 @@ export function fileAboveWithMemoryOff(
     ...[deps, sessionId]: Parameters<typeof brokenFileAbove>
 ): ReturnType<typeof projectFileWithoutObject> {
     const broken = brokenFileAbove(deps, sessionId);
-    const directory = deps.sessionDirectoryBySession?.get(sessionId);
-    if (broken || directory === undefined) return broken;
-    const root = resolveProjectRootDirectory(directory);
-    if (root === deps.projectRootBySession?.get(sessionId)) return undefined;
-    try {
-        const { memoryOffSources = [] } = inspectPluginConfig(root).config;
-        return memoryOffSources.find(({ tier }) => tier === "project");
-    } catch {
-        return undefined;
+    if (broken) return broken;
+    const held = deps.projectRootBySession?.get(sessionId);
+    for (const known of [deps.sessionDirectoryBySession, deps.namedDirectoryBySession]) {
+        const directory = known?.get(sessionId);
+        const root = directory && resolveProjectRootDirectory(directory);
+        const file = root && root !== held ? projectFileWithMemoryOff(root) : undefined;
+        if (file) return file;
     }
+    return undefined;
 }
 
 /**

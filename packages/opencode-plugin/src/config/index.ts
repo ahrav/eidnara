@@ -35,6 +35,7 @@ import {
     loadedOffSources,
     type MemoryOffSource,
     type MemoryOptOutTier,
+    memoryOffSources,
     memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -789,6 +790,12 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
  * off. One that the daemon does not read, as behind a link or with bytes that are no UTF-8, gives it none either.
  */
 export function projectFileWithoutObject(root: string): MemoryOffSource | undefined {
+    const source = projectFileWithMemoryOff(root);
+    return source?.unread ? source : undefined;
+}
+
+/** {@link projectFileWithoutObject}, or that file where it holds a `false` for `memory.enabled`, whatever else it holds. */
+export function projectFileWithMemoryOff(root: string): MemoryOffSource | undefined {
     const path = findTierFile(eidnaraProjectConfigBasePath(root));
     if (path === undefined) return undefined;
     let loaded: LoadedConfigFileDetailed | null;
@@ -801,8 +808,8 @@ export function projectFileWithoutObject(root: string): MemoryOffSource | undefi
         // This says whether the file is missing or cannot be read.
         loaded = loadConfigFileDetailed(path, "project");
     }
-    const [tier] = optOutTierOf(loaded);
-    if (!isRefused && !tier?.unread) return undefined;
+    const tiers = optOutTierOf(loaded);
+    if (!isRefused && !tiers[0]?.unread) return memoryOffSources(tiers)?.[0];
     return { tier: "project", shownPath: shownFilePath(path), unread: true };
 }
 
