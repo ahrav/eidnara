@@ -710,6 +710,18 @@ impl ExistingCaptureMemory {
     }
 }
 
+/// Whether `other` is a lasting statement of the user that stands and that could have corrected the lasting one `stated`: as
+/// a correction does, it shares the category and a content word.
+fn could_correct(other: &ExistingCaptureMemory, stated: &ExistingCaptureMemory) -> bool {
+    let words = |memory: &ExistingCaptureMemory| content_words(&memory.content);
+    other.id != stated.id
+        && other.automatic
+        && !other.current_work
+        && !stated.current_work
+        && other.category == stated.category
+        && !words(other).is_disjoint(&words(stated))
+}
+
 /// The time that the harness gave the message of `job`, and where the store holds none its arrival, which is no earlier.
 fn said_by(job: &CaptureJob) -> i64 {
     job.said_at_ms.unwrap_or(job.created_at_ms)
@@ -3745,6 +3757,9 @@ impl CaptureWork {
         // By the typed times one more message can be read late, where one waits ahead: one that the user typed between
         // the stated time of the statement and the repeat, which counts from its arrival where it has no time. Beside
         // such a one the queue is not asked for the statement's message, and the repeat is recorded.
+        //
+        // A repeat is recorded too where another statement that stands was typed between the two and could correct the
+        // repeated one: by the times on record the block would else show that other statement as the user's newer word.
         let observed = [crate::OBSERVATIONAL_HARNESS];
         let behind = || {
             let mut last = None;
@@ -3758,21 +3773,44 @@ impl CaptureWork {
                         .max(),
                 );
             }
-            let Some(last) = last else { return Some(None) };
             let copies = (output.memories.iter()).filter_map(|memory| memory.duplicate_of.clone());
             let copies: Vec<String> = copies.collect();
-            let rows = kernel.decisions_for_objects_as_of(&copies, kernel.tip().ok()?);
+            let listed: Vec<String> = output.existing.iter().map(|row| row.id.clone()).collect();
+            let tip = kernel.tip().ok()?;
+            let rows = kernel.decisions_for_objects_as_of(&copies, tip).ok()?;
+            let listed = kernel.decisions_for_objects_as_of(&listed, tip).ok()?;
+            let said: HashMap<_, _> = (listed.iter())
+                .filter_map(|row| Some((row.object_id.as_str(), said_at(row)?)))
+                .collect();
+            let is_overtaken = |row: &&kernel::DecisionRow| {
+                let at = |id: &str| said.get(id).copied();
+                let of = |id: &str| output.existing.iter().find(|listed| listed.id == id);
+                let (stated, repeated) = (at(&row.object_id), of(&row.object_id));
+                let (Some(stated), Some(repeated)) = (stated, repeated) else {
+                    return false;
+                };
+                (output.existing.iter()).any(|other| {
+                    at(&other.id).is_some_and(|said| stated < said && said < said_by(job))
+                        && could_correct(other, repeated)
+                })
+            };
+            let overtaken = rows.iter().filter(is_overtaken);
+            let overtaken: HashSet<_> = overtaken.filter_map(newest_statement).collect();
+            let last = match last {
+                None if overtaken.is_empty() => return Some(None),
+                last => last.unwrap_or(0),
+            };
             let waiting = self.store.waiting_memory_capture_times(&job.project).ok()?;
             let is_between = |record: &Value| {
                 said_at_of(record).is_some_and(|stated| {
                     (waiting.iter()).any(|&said| stated < said && said < said_by(job))
                 })
             };
-            let records: Vec<_> = rows.ok()?.iter().filter_map(newest_record).collect();
+            let records: Vec<_> = rows.iter().filter_map(newest_record).collect();
             let kept = records.iter().filter(|record| is_between(record));
             let kept: HashSet<_> = kept.filter_map(named_message).collect();
             let mut named: Vec<_> = records.iter().filter_map(named_message).collect();
-            named.retain(|message| !kept.contains(message));
+            named.retain(|message| !kept.contains(message) && !overtaken.contains(message));
             let behind = (self.store).memory_captures_queued_behind(&job.project, last, &named);
             behind.ok().map(Some)
         };

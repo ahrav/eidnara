@@ -885,6 +885,83 @@ async fn the_typed_time_stands_on_a_fact_of_the_users_message_alone() {
     morning.end(0).await;
 }
 
+/// The lines of the next session's block that hold one of `words`, each as the time that it gives, in minutes behind ten,
+/// and its words.
+async fn lines_with<'a>(morning: &Morning, words: &[&'a str]) -> Vec<(Option<i64>, &'a str)> {
+    let block = next_block(&morning.daemon).await;
+    let of = |line: &str| {
+        let text = words.iter().find(|text| line.ends_with(*text))?;
+        let time = line.split_once(" [").map(|(_, rest)| {
+            let (time, _) = rest.split_once(']').unwrap();
+            let time = chrono::NaiveDateTime::parse_from_str(time, "%Y-%m-%dT%H:%MZ").unwrap();
+            time.and_utc().timestamp_millis() - morning.ten.div_euclid(MINUTE_MS) * MINUTE_MS
+        });
+        Some((time.map(|behind_ten| behind_ten / MINUTE_MS), *text))
+    };
+    block.split("\\n").filter_map(of).collect()
+}
+
+/// The model names no rule that the user's correction changes, so both stand. The next session's block has the one that
+/// was typed later below the other, with the time of each, also where the earlier one is read last. The user then states
+/// the earlier rule again, word for word and with nothing that waits: it is the newer word, and its line stands below with
+/// the time of the repeat. A further repeat, and a repeat of a rule that shares no word with one typed behind it, leave
+/// each row as it is.
+///
+/// It rejects a daemon that orders the lines by their ids or by the order of their recording, one that gives the time of
+/// the recording, one that records such a repeat nowhere, and one that writes a rule anew at each repeat.
+#[tokio::test]
+async fn of_two_rules_that_stand_the_one_typed_later_stands_below() {
+    if ran_in_a_child("typed_time::of_two_rules_that_stand_the_one_typed_later_stands_below") {
+        return;
+    }
+    fn repeats<const OF: bool>(offered: &Value) -> Value {
+        let text = if OF { FIRST } else { OTHER };
+        json!({"content": text, "quote": text, "duplicate_of": offered_id(offered, text)})
+    }
+    let minutes = |minutes: i64| Some(minutes * MINUTE_MS);
+    for is_read_last in [false, true] {
+        let morning = Morning::start().await;
+        let (daemon, opencode) = (&morning.daemon, morning.opencode);
+        let first = (PI_SESSION, ("typed-1", FIRST), 2);
+        let correction = (opencode, ("typed-2", CORRECTION), 5);
+        morning
+            .offer(PI_SESSION, ("typed-0", OTHER), minutes(0))
+            .await;
+        extract_on(daemon, PI_SESSION, no_links).await;
+        let order = match is_read_last {
+            false => [first, correction],
+            true => [correction, first],
+        };
+        for (route, message, at) in order {
+            morning.offer(route, message, minutes(at)).await;
+            extract_on(daemon, route, no_links).await;
+        }
+        let words = [OTHER, FIRST, CORRECTION];
+        let stood = [(Some(0), OTHER), (Some(2), FIRST), (Some(5), CORRECTION)];
+        assert_eq!(lines_with(&morning, &words).await, stood, "{is_read_last}");
+
+        let mut rows = Vec::new();
+        for (id, at) in [("typed-3", 10), ("typed-4", 15)] {
+            morning.offer(PI_SESSION, (id, FIRST), minutes(at)).await;
+            extract_on(daemon, PI_SESSION, repeats::<true>).await;
+            rows.push(record_of(daemon, FIRST).await);
+        }
+        assert_eq!(rows[0], rows[1], "a further repeat leaves the row");
+        let (_, record) = &rows[0];
+        let repeat = json!({"session": SESSION, "message": "typed-3", "said_at_ms": morning.ten + 10 * MINUTE_MS});
+        assert_eq!(record["stated_again"], repeat, "{record}");
+        let other = record_of(daemon, OTHER).await;
+        morning
+            .offer(PI_SESSION, ("typed-5", OTHER), minutes(20))
+            .await;
+        extract_on(daemon, PI_SESSION, repeats::<false>).await;
+        assert_eq!(record_of(daemon, OTHER).await, other);
+        let stands = [(Some(0), OTHER), (Some(5), CORRECTION), (Some(10), FIRST)];
+        assert_eq!(lines_with(&morning, &words).await, stands, "{is_read_last}");
+        morning.end(0).await;
+    }
+}
+
 /// The message of the rule, edited but for the rule's own words.
 const EDITED: &str = "Use port 5000 for the staging server, not 4321.\n\nTidy the notes.";
 

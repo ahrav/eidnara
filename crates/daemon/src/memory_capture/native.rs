@@ -3181,16 +3181,26 @@ impl CaptureWork {
             written_beside.extend(late);
             let referenced = |memories: &[CapturedMemory]| -> Vec<_> {
                 // A user's repeat can write its row anew, and a contested row offered beside it can name that
-                // row as what contests it: the plan lists the contested rows, for the commit to read.
+                // row as what contests it: the plan lists the contested rows, for the commit to read. And it lists
+                // the rules that stand as later words than the repeated one, for the publication to record the repeat.
                 let user = Some(super::Speaker::User);
                 let restates = (memories.iter())
                     .any(|memory| memory.duplicate_of.is_some() && memory.speaker == user);
+                let said = |row: &ExistingCaptureMemory| row.stated_in.as_ref()?.said_at_ms;
+                let repeated = (plan.existing.iter()).filter(|row| {
+                    (memories.iter()).any(|it| it.duplicate_of.as_deref() == Some(&*row.id))
+                });
+                let repeated: Vec<_> = repeated.filter(|row| said(row).is_some()).collect();
+                let stands_behind = |row: &ExistingCaptureMemory| {
+                    (repeated.iter())
+                        .any(|stated| said(stated) < said(row) && could_correct(row, stated))
+                };
                 plan.existing
                     .iter()
                     .chain(plan.withheld.iter().flatten())
                     .filter(|previous| {
                         written_beside.contains(&previous.id)
-                            || (restates && previous.contested)
+                            || (restates && (previous.contested || stands_behind(previous)))
                             || memories.iter().any(|memory| {
                                 memory.replaces.as_deref() == Some(&previous.id)
                                     || memory.also_replaces.contains(&previous.id)
