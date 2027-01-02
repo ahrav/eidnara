@@ -1615,3 +1615,39 @@ async fn a_statement_kept_for_one_person_moves_nothing_of_the_projects_answer() 
     );
     fixture.daemon.shutdown().await;
 }
+
+/// The exact lane: A asks by an object id. An id that B holds is answered as an id that nobody ever wrote, so A
+/// cannot tell from this lane that B holds a record of that name. A's own id is the control.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_id_that_a_neighbour_holds_is_answered_as_an_id_never_written() {
+    let mut fixture = Fixture::build_with(&A_ROWS).await;
+    let neighbour = Neighbour::bind(&fixture, 9).await;
+    neighbour
+        .writes(
+            &fixture,
+            "b",
+            &neighbours_rows("b-quartz", "quartz mine shift plan", 3),
+        )
+        .await;
+    fixture.rebuild_projection();
+    let own = asked(&fixture, &limits(), "id:a-one");
+    let held_by_b = asked(&fixture, &limits(), "id:b-quartz-0");
+    let never = asked(&fixture, &limits(), "id:b-quartz-9");
+    println!(
+        "RESULT exact own id {} {:?}",
+        own["lanes"]["exact"],
+        objects(&own)
+    );
+    println!("RESULT exact B's id  {}", held_by_b);
+    println!("RESULT exact no id   {}", never);
+    assert!(
+        objects(&own).iter().any(|object| object == "a-one"),
+        "the control"
+    );
+    assert_eq!(
+        serde_json::to_string(&held_by_b).unwrap(),
+        serde_json::to_string(&never).unwrap(),
+        "an id that B holds is answered otherwise than an id nobody wrote"
+    );
+    fixture.daemon.shutdown().await;
+}
