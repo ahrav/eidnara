@@ -1,0 +1,11 @@
+{
+  "rule": "a_secret_of_a_known_shape_is_not_stored",
+  "why": "What the scan's rules for a key of Google find is stored as it stands.",
+  "edits": [
+    {
+      "file": "crates/context-core/src/redaction.rs",
+      "find": "scanner::describe_findings(input, &findings, 0)?",
+      "put": "scanner::describe_findings(input, &findings.into_iter().filter(|found| ![\"gcp-api-key\", \"magic-google-api-key\"].contains(&&*found.rule_id)).collect::<Vec<_>>(), 0)?"
+    }
+  ]
+}

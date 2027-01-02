@@ -1,0 +1,11 @@
+{
+  "rule": "a_note_is_redacted_before_it_is_in_the_stores_files",
+  "why": "The store keeps a text as it came and not as the redaction left it.",
+  "edits": [
+    {
+      "file": "crates/memory-store/src/lib.rs",
+      "find": "PreparedFieldPolicy::Content => text,",
+      "put": "PreparedFieldPolicy::Content => input.to_owned(),"
+    }
+  ]
+}

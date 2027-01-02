@@ -1,0 +1,11 @@
+{
+  "rule": "no_secret_of_a_text_that_holds_three_is_stored",
+  "why": "The scan drops its third finding and renders every other finding.",
+  "edits": [
+    {
+      "file": "crates/context-core/src/redaction.rs",
+      "find": "scanner::describe_findings(input, &findings, 0)?",
+      "put": "scanner::describe_findings(input, &findings.into_iter().enumerate().filter_map(|(i, f)| (i != 2).then_some(f)).collect::<Vec<_>>(), 0)?"
+    }
+  ]
+}

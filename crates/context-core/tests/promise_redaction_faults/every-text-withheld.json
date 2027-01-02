@@ -1,0 +1,11 @@
+{
+  "rule": "a_key_of_an_unknown_shape_is_stored_as_it_stands",
+  "why": "One mark is stored in the place of each text, also of one in which the scan found nothing.",
+  "edits": [
+    {
+      "file": "crates/context-core/src/redaction.rs",
+      "find": "Ok(redaction) => redaction,",
+      "put": "Ok(_) => whole_placeholder(input),"
+    }
+  ]
+}

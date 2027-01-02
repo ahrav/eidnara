@@ -1,0 +1,11 @@
+{
+  "rule": "a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored",
+  "why": "A failed scan preserves the raw tail after the placeholder.",
+  "edits": [
+    {
+      "file": "crates/context-core/src/redaction.rs",
+      "find": "Err(_) => whole_placeholder(input),",
+      "put": "Err(_) => { let mut r = whole_placeholder(input); r.text.push_str(input.get(input.len().saturating_sub(256)..).unwrap_or_default()); r },"
+    }
+  ]
+}

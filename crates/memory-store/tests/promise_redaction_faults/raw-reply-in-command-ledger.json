@@ -1,0 +1,11 @@
+{
+  "rule": "a_note_is_redacted_before_it_is_in_the_stores_files",
+  "why": "The transaction stores the raw reply and returns the prepared reply.",
+  "edits": [
+    {
+      "file": "crates/memory-store/src/lib.rs",
+      "find": "                            response,\n                            created_at_ms",
+      "put": "                            response_text.as_bytes(),\n                            created_at_ms"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "rule": "the_readme_gives_the_promise_of_the_page",
+  "why": "The README promises less than the page.",
+  "edits": [
+    {
+      "file": "README.md",
+      "find": "redacted for the secrets",
+      "put": "redacted for the usual secrets"
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "schema": "promises/1",
+  "promises": [
+    {
+      "id": "redaction",
+      "text": "Text is redacted for the secrets that the scan knows by their shape before it is stored; a key of a shape that it does not know is stored as it stands. The scan knows the usual forms of the following, and can miss one: the keys of Anthropic, OpenAI, Hugging Face, GitHub, GitLab, npm, Google, Slack, Stripe, SendGrid and DigitalOcean, and of some other makers, and the access key IDs of AWS, a token behind `Authorization: Bearer`, a private key's body, a password inside a URL, and a value that stands behind a word such as `key=`, `token:` or `password=`. Behind `token:` or `password:` a value can be stored as it stands, also a long one: where no space stands ahead of it, where a comma or more text stands behind it on its line, where it begins with a sign such as `!`, `@` or `$`, and where it holds a bracket, a comma or a semicolon. Behind `=` a value without quotes can be taken only up to its first sign such as `;`, `&` or `$`, and the rest stored. A value of plain words can be left behind a colon and in a URL, and behind `=` where dots join the words, and a number behind `key=` and `token:`. A bare key of a form that it does not know, such as a client secret of Google or a webhook secret of Stripe, is stored word for word and can be given to later sessions.",
+      "source": "docs/promises.md",
+      "required": false,
+      "checks": [
+        {
+          "name": "stored-text",
+          "judge": ["crates/context-core/tests/promise_redaction.rs"],
+          "stale": [
+            "crates/context-core/*",
+            "crates/secret-scanner/*",
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+            ".cargo/*"
+          ],
+          "rules": [
+            "a_secret_of_a_known_shape_is_not_stored",
+            "no_secret_of_a_text_that_holds_three_is_stored",
+            "a_key_of_an_unknown_shape_is_stored_as_it_stands",
+            "a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored"
+          ],
+          "run": ["cargo", "test", "--locked", "-p", "context-core", "--test", "promise_redaction", "--", "--exact", "{rule}"],
+          "holds": "^test {rule} \\.\\.\\. ok$",
+          "fails": "^test {rule} \\.\\.\\. FAILED$",
+          "faults": "crates/context-core/tests/promise_redaction_faults/*.json",
+          "seconds": 600
+        },
+        {
+          "name": "readme",
+          "judge": ["crates/context-core/tests/promise_readme.rs"],
+          "stale": ["README.md", "docs/promises.md"],
+          "rules": ["the_readme_gives_the_promise_of_the_page"],
+          "run": ["cargo", "test", "--locked", "-p", "context-core", "--test", "promise_readme", "--", "--exact", "{rule}"],
+          "holds": "^test {rule} \\.\\.\\. ok$",
+          "fails": "^test {rule} \\.\\.\\. FAILED$",
+          "faults": "crates/context-core/tests/promise_readme_faults/*.json",
+          "seconds": 600
+        },
+        {
+          "name": "note-in-the-store",
+          "judge": ["crates/memory-store/tests/promise_redaction.rs"],
+          "stale": [
+            "crates/memory-store/*",
+            "crates/cache-stability/*",
+            "crates/context-core/*",
+            "crates/lease/*",
+            "crates/secret-scanner/*",
+            "crates/storage/*",
+            "crates/storage-types/*",
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+            ".cargo/*"
+          ],
+          "rules": ["a_note_is_redacted_before_it_is_in_the_stores_files"],
+          "run": ["cargo", "test", "--locked", "-p", "memory-store", "--test", "promise_redaction", "--", "--exact", "{rule}"],
+          "holds": "^test {rule} \\.\\.\\. ok$",
+          "fails": "^test {rule} \\.\\.\\. FAILED$",
+          "faults": "crates/memory-store/tests/promise_redaction_faults/*.json",
+          "seconds": 1200
+        }
+      ]
+    }
+  ]
+}

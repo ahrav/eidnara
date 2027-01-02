@@ -1,0 +1,11 @@
+{
+  "rule": "a_note_is_redacted_before_it_is_in_the_stores_files",
+  "why": "The content is also written as it came into a file of a directory below the store's.",
+  "edits": [
+    {
+      "file": "crates/memory-store/src/lib.rs",
+      "find": "let note = insert_project_note_tx(self.tx, &input, &prepared)",
+      "put": "let file: String = self.tx.query_row(\"SELECT file FROM pragma_database_list\", [], |row| row.get(0)).unwrap(); let below = std::path::Path::new(&file).with_file_name(\"raw\"); std::fs::create_dir_all(&below).unwrap(); std::fs::write(below.join(\"note\"), content).unwrap(); let note = insert_project_note_tx(self.tx, &input, &prepared)"
+    }
+  ]
+}

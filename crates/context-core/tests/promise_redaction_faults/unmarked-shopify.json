@@ -1,0 +1,11 @@
+{
+  "rule": "a_secret_of_a_known_shape_is_not_stored",
+  "why": "What the scan's rules for a token of Shopify find is stored as it stands.",
+  "edits": [
+    {
+      "file": "crates/context-core/src/redaction.rs",
+      "find": "scanner::describe_findings(input, &findings, 0)?",
+      "put": "scanner::describe_findings(input, &findings.into_iter().filter(|found| !found.rule_id.contains(\"shopify\")).collect::<Vec<_>>(), 0)?"
+    }
+  ]
+}
