@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,6 +16,7 @@ import {
     stubKernelClient,
 } from "@eidnara/opencode/shared/kernel-client-testing/state-table";
 import { renderMemoryList } from "@eidnara/opencode/shared/memory-list";
+import { ASKED_AGAIN } from "@eidnara/opencode/testing/asked-again-table";
 import { WRITABLE_MEMORY_CATEGORIES } from "@eidnara/opencode/tools/eidnara-memory/constants";
 import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
 import {
@@ -148,7 +149,8 @@ describe("Pi eidnara_memory create", () => {
             decision_kind: "ARCHITECTURE",
             payload: { summary: "Pi uses the kernel.", rationale: "" },
         });
-        const commit = tool.transport.calls[0]?.body as {
+        // The create looks for an equal memory first, so its commit is the second call.
+        const commit = tool.transport.calls[1]?.body as {
             intent: { actor: string };
         };
         expect(commit.intent.actor).toBe(PI_EIDNARA_MEMORY_ACTOR);
@@ -205,7 +207,12 @@ describe("Pi eidnara_memory revise", () => {
         expect(tool.kernel.objects.get(survivor)?.decision?.payload.summary).toBe(
             "Pi uses the kernel routes.",
         );
-        expect(tool.transport.methods()).toEqual(["kernel.commit", "kernel.read", "kernel.commit"]);
+        expect(tool.transport.methods()).toEqual([
+            "kernel.read",
+            "kernel.commit",
+            "kernel.read",
+            "kernel.commit",
+        ]);
     });
 
     it("renders the same conflict text as OpenCode after a concurrent change", async () => {
@@ -1026,7 +1033,9 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
                 [true, undefined],
                 [undefined, true],
             ] as const) {
-                const create = { action: "create", ...written, forProject };
+                // Words of its own for each, since equal ones are answered with the memory that stands.
+                const content = `Use tabs in Go, forProject ${forProject}.`;
+                const create = { action: "create", ...written, content, forProject };
                 parseResult<CommitJson>(await execute(create, directory, `call-${forProject}`));
                 const { operations } = transport.calls.at(-1)?.body as {
                     operations: { spec: { principal_only?: boolean } }[];
@@ -1158,7 +1167,7 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
                     const valid = validateToolArguments(tool, { ...call, arguments: prepared });
                     expect(valid).toEqual({ ...args, ...said });
                     parseResult<CommitJson>(await execute(valid));
-                    const { operations } = transport.calls[0]?.body as {
+                    const { operations } = transport.calls.at(-1)?.body as {
                         operations: { spec: { principal_only?: boolean } }[];
                     };
                     expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
@@ -1212,5 +1221,23 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
                 expect(texts.sort()).toEqual([...left]);
             }
         }
+    });
+});
+
+describe("Pi eidnara_memory create asked again under a new call", () => {
+    afterEach(() => setSystemTime());
+
+    it.each(ASKED_AGAIN)("%s", async (_, run) => {
+        const { kernel, transport, execute } = harness();
+        // Pi reads the flag as a failed call, so it stands exactly where the answer is an error, beside one block of text.
+        const create = async (args: Record<string, unknown>, call: string) => {
+            const result = await execute(args, call);
+            const text = textOf(result);
+            const isError = text.startsWith("Error:");
+            expect([result.content.length, result.isError === true]).toEqual([1, isError]);
+            return text;
+        };
+        const [got, want] = await run({ kernel, transport, create, clock: setSystemTime });
+        expect(got).toEqual(want);
     });
 });

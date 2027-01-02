@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
     chmodSync,
     lstatSync,
@@ -26,7 +28,14 @@ import {
     storageSubtreePath,
 } from "./data-path";
 
+/** The home of the login by the system's record, as `getent passwd <user id>` prints it. */
+const loginHome = (): string =>
+    execFileSync("getent", ["passwd", String(process.getuid?.())], { encoding: "utf8" }).split(
+        ":",
+    )[5] ?? "";
+
 const savedEnv = {
+    HOME: process.env.HOME,
     XDG_CACHE_HOME: process.env.XDG_CACHE_HOME,
     XDG_DATA_HOME: process.env.XDG_DATA_HOME,
     LOCALAPPDATA: process.env.LOCALAPPDATA,
@@ -283,6 +292,9 @@ describe("data-path", () => {
 
     test("getEidnaraLogPath falls back to a per-user harness temp dir when the env override is unset or blank", () => {
         const userRoot = `eidnara-${process.getuid?.() ?? os.userInfo().username}`;
+        // The harness's directory is the log of the login's own home, which the `HOME` of a test run is not.
+        process.env.HOME = loginHome();
+        delete process.env.EIDNARA_TEST_DATA_DIR;
         for (const override of [undefined, "   "]) {
             if (override === undefined) delete process.env.EIDNARA_LOG_PATH;
             else process.env.EIDNARA_LOG_PATH = override;
@@ -296,7 +308,73 @@ describe("data-path", () => {
         }
     });
 
+    test("getEidnaraLogPath keeps the harness's directory for the login's own home, and gives every other data home a directory of its own", () => {
+        const owner = process.getuid?.() ?? os.userInfo().username;
+        const shared = path.join(os.tmpdir(), `eidnara-${owner}`, "pi");
+        // The home that the system records for the login, by `getent` and not by the runtime, whose answer follows `HOME`.
+        const login = loginHome();
+        const own = path.join(login, ".local", "share");
+        // The digits are the first sixteen of `printf %s <path> | sha256sum`: of the plain path, and of the one spelling
+        // that goes up, which the daemon takes for no data root, as it is written.
+        const [acme, globex] = ["data-home-474431a66a6f255e", "data-home-c562920cc83d9bf2"];
+        const [alice, bob] = ["data-home-91956b8fe1f2eccb", "data-home-39dc0e57ce2a38a8"];
+        const rows = [
+            [login, undefined, ""],
+            [login, own, ""],
+            [login, `${own}/`, ""],
+            // A relative value names no data home to the daemon, and none here.
+            [login, "srv/acme/data", ""],
+            [login, "/srv/acme/data", acme],
+            [login, "/srv/acme/data/", acme],
+            [login, "/srv/acme/./data", acme],
+            [login, "/srv/acme/./logs/../data", "data-home-2e1376a4c60c57f1"],
+            [login, "/srv/globex/data", globex],
+            // Another home has a store of its own, whether its launch names the data home or not.
+            ["/home/u/alice", "/home/u/alice/.local/share", alice],
+            ["/home/u/alice", undefined, alice],
+            ["/home/u/bob", "/home/u/bob/.local/share", bob],
+            ["/home/u/bob", undefined, bob],
+        ] as const;
+        const logOf = (home: string, dataHome: string | undefined) => {
+            process.env.HOME = home;
+            if (dataHome === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = dataHome;
+            return getEidnaraLogPath("pi");
+        };
+        delete process.env.EIDNARA_TEST_DATA_DIR;
+        for (const [home, dataHome, directory] of rows)
+            expect(logOf(home, dataHome), `HOME=${home} XDG_DATA_HOME=${dataHome}`).toBe(
+                path.join(shared, directory, "eidnara.log"),
+            );
+        // The test override moves the store where no data home is named, outside a test too, and the log with it.
+        process.env.EIDNARA_TEST_DATA_DIR = "/srv/acme/data";
+        expect(logOf(login, undefined)).toBe(path.join(shared, acme, "eidnara.log"));
+        expect(logOf(login, "/srv/globex/data")).toBe(path.join(shared, globex, "eidnara.log"));
+        process.env.EIDNARA_TEST_DATA_DIR = " ";
+        expect(logOf(login, undefined)).toBe(path.join(shared, "eidnara.log"));
+        delete process.env.EIDNARA_TEST_DATA_DIR;
+        // Where the system has no record of the login, no home is the login's own, and no data home keeps the harness's.
+        const noEntry = spyOn(process, "getuid").mockReturnValue(4_294_967_294);
+        const noRecord = spyOn(os, "userInfo").mockImplementation(() => {
+            throw new Error("no record of the login");
+        });
+        try {
+            const unknown = path.join(os.tmpdir(), "eidnara-4294967294", "pi");
+            const digits = createHash("sha256").update(own).digest("hex").slice(0, 16);
+            expect(logOf(login, undefined)).toBe(
+                path.join(unknown, `data-home-${digits}`, "eidnara.log"),
+            );
+            expect(logOf("/home/u/alice", undefined)).toBe(
+                path.join(unknown, alice, "eidnara.log"),
+            );
+        } finally {
+            noRecord.mockRestore();
+            noEntry.mockRestore();
+        }
+    });
+
     test("getEidnaraLogPath honors a non-blank EIDNARA_LOG_PATH verbatim, including inner whitespace", () => {
+        process.env.XDG_DATA_HOME = "/srv/acme/data";
         for (const override of ["/tmp/custom/eidnara.log", "/var/log/eidnara.log "]) {
             process.env.EIDNARA_LOG_PATH = override;
             expect(getEidnaraLogPath("pi")).toBe(override);

@@ -17,6 +17,7 @@ import { join } from "node:path";
 import type { Hooks } from "@opencode-ai/plugin";
 import * as config from "../../config";
 import * as logger from "../../shared/logger";
+import { flushMemoryCapture } from "../../shared/memory-capture";
 import { MAX_NOTICE_WORDS, wordsIn } from "../../shared/notice-limit";
 import { freshPluginServer, isolateEnv } from "../../testing/plugin-server";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
@@ -262,6 +263,7 @@ const REFUSED = {
     name: "APIError",
     data: { message: "400", statusCode: 400, isRetryable: false },
 };
+const ABORTED = { name: "MessageAbortedError", data: { message: "Aborted" } };
 const OVERFLOW = "prompt is too long: 213462 tokens > 200000 maximum";
 const RATES = "See the page on rate limits.";
 const LONG = "x".repeat(5_000);
@@ -357,6 +359,8 @@ describe("OpenCode native memory capture executor", () => {
         [streamError("usage_not_included"), "provider_unavailable"],
         [streamError("invalid_prompt"), "model_failed"],
         [{ name: "UnknownError", data: { message: "boom" } }, "model_failed"],
+        // A client of the server aborted the extraction's session. OpenCode 1.19.6 published the error in these words.
+        [ABORTED, "cancelled"],
         [unnamed({ type: "overloaded_error", message: "Overloaded" }), "provider_unavailable"],
         [unnamed({ type: "api_error", message: "" }), "provider_unavailable"],
         [unnamed({ type: "invalid_request_error", message: OVERFLOW }), "provider_unavailable"],
@@ -575,6 +579,17 @@ describe("OpenCode native memory capture executor", () => {
             "a refused call that names no model",
             answerOf({ error: REFUSED, modelID: undefined, providerID: undefined }),
             "provider_unavailable",
+        ],
+        // What OpenCode answers where the run is aborted ahead of the answer's message: the prompt, and no error.
+        [
+            "the prompt in the place of an answer",
+            {
+                data: {
+                    info: { role: "user", model: { providerID: "custom", modelID: "m" } },
+                    parts: [{ type: "text", text: work.prompt }],
+                },
+            },
+            "model_failed",
         ],
         [
             "another model's refused call",
@@ -923,6 +938,26 @@ describe("OpenCode native memory capture executor", () => {
         await expect(attempt).rejects.toThrow("Native memory capture: cancelled");
     });
 
+    // Rejects an executor that knows an abort by OpenCode's record alone, and one for which another recorded error outranks
+    // the caller. `fetch` ends a request whose signal is aborted as the first case does.
+    it.each([
+        ["never comes", undefined],
+        ["records another error", { name: "NewError", data: { message: "boom" } }],
+    ])("reports a capture aborted by its caller as cancelled where OpenCode's answer %s", async (_name, error) => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        const refused = new Promise<void>((_resolve, reject) =>
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+        );
+        refused.catch(() => {});
+        const answerGate = error ? undefined : refused;
+        const h = harness({ error, answerGate, onPrompt: () => controller.abort() });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        await expect(executor(work, signal)).rejects.toMatchObject({ code: "cancelled" });
+        expect(h.calls).toContain("prompt native-child-1");
+    });
+
     it("captures without git when no config sits between the private root and the filesystem root", async () => {
         const emptyPath = mkdtempSync(join(tmpdir(), "eidnara-no-git-path-"));
         const savedPath = process.env.PATH;
@@ -1171,6 +1206,28 @@ describe("OpenCode native memory capture executor", () => {
         expect(asked.providers.mock.calls[0]?.[0].signal).toBe(signal);
     });
 
+    // A network's sign-in page, a host with no route and a name that does not resolve end so. Rejects an end that no
+    // question for the list follows, and one that is told as a refused key.
+    it("asks for the list behind an error with no name of its own on an answer that holds nothing, and tells of no refused key", async () => {
+        const error = { name: "UnknownError", data: { message: "boom" } };
+        const info = { providerID: "custom", modelID: "m", error };
+        const answered = { data: { info, parts: [] } };
+        const unlisted = unlisting({ answered });
+        expect((await failureOf(unlisted.h)).obstacle).toStartWith("A message of yours ");
+        // A list that holds the model names no obstacle, and the key's flag stands as the executor set it.
+        const listed = unlisting({ answered }, async () => ({
+            data: { providers: [{ id: "custom", models: { m: {} } }] },
+        }));
+        const failure = await failureOf(listed.h);
+        expect([failure.code, failure.obstacle, failure.isKeyRefused]).toEqual([
+            "provider_unavailable",
+            undefined,
+            false,
+        ]);
+        expect(listed.providers).toHaveBeenCalledTimes(1);
+        for (const { h } of [unlisted, listed]) expect(h.calls).toContain("prompt native-child-1");
+    });
+
     it("does not wait longer than two seconds for a list", async () => {
         const { h } = unlisting({ answered: refusal }, () => new Promise(() => {}));
         const from = performance.now();
@@ -1371,12 +1428,13 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
     });
 
     // Rejects a rule on the error's name alone, and one that looks at the first or the last part, that looks at one type of
-    // part or that ends at an entry that is no part.
+    // part, that ends at an entry that is no part or that takes a text of blanks for none.
     it.each([
         [[{ type: "step-start" }, TEXT, { type: "step-finish" }]],
         [[{ type: "reasoning", text: "a" }]],
         [[null, TEXT]],
         [[{ type: "tool" }]],
+        [[{ type: "text", text: " " }]],
     ])("reports an error with no name of its own on an answer with content, %j, as model_failed", async (parts) => {
         expect(await endOf(plainUnknown("boom"), parts)).toBe("model_failed");
     });
@@ -1393,9 +1451,77 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         ["a name that is not known", { name: "NewError", data: { message: "boom" } }, {}],
         ["another model's answer", plainUnknown("boom"), { modelID: "other" }],
         ["another provider's answer", plainUnknown("boom"), { providerID: "other" }],
+        ["another model's aborted answer", ABORTED, { modelID: "other" }],
+        ["another provider's aborted answer", ABORTED, { providerID: "other" }],
+        ["an abort's text under another name", { ...ABORTED, name: "NewError" }, {}],
     ])("reports %s as model_failed without content too", async (_name, error, info) => {
         for (const parts of [[TEXT], []])
             expect([parts, await endOf(error, parts, info)]).toEqual([parts, "model_failed"]);
+    });
+
+    // Rejects a rule that asks for content, as an abort ahead of the first word leaves none, and one that reads the text.
+    it("reports an abort by OpenCode on an answer with no parts as cancelled, whatever its text", async () => {
+        for (const message of ["", "The run was stopped."])
+            for (const parts of [undefined, []])
+                expect([parts, await endOf({ ...ABORTED, data: { message } }, parts)]).toEqual([
+                    parts,
+                    "cancelled",
+                ]);
+    });
+
+    // The daemon spends a try of the message at `model_failed`, and none at `cancelled`. Rejects a pump or an executor that
+    // reports the abort as a failure.
+    it("submits no failure for three aborts by OpenCode, and then the message's answer", async () => {
+        const answers = [ABORTED, ABORTED, ABORTED, undefined].map((error, i) => {
+            const { data } = answerOf({ error });
+            return { data: { ...data, parts: [{ type: "text", text: `answer ${i + 1}` }] } };
+        });
+        const h = harness({
+            get answered() {
+                return answers.shift();
+            },
+        });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const submitted: Array<Record<string, unknown>> = [];
+        let isStored = false;
+        const daemon = {
+            call: async ({ body }: { body: unknown }) => {
+                const { method, lease, error, model, output } = body as Record<string, unknown>;
+                if (method === "memory.capture.submit") {
+                    submitted.push({ lease, error, model, output });
+                    isStored = output !== undefined;
+                    return { state: isStored ? "processed" : "pending" };
+                }
+                if (isStored) return { state: "ready" };
+                return {
+                    state: "work",
+                    lease: String(submitted.length + 1).repeat(32),
+                    model: work.model,
+                    system: work.system,
+                    prompt: work.prompt,
+                    max_output_tokens: work.maxOutputTokens,
+                    max_output_bytes: work.maxOutputBytes,
+                    max_duration_ms: work.maxDurationMs,
+                };
+            },
+        };
+        const scope = { sessionId: "s", projectRoot: "/project", model: work.model };
+        const drain = () => flushMemoryCapture(daemon, scope, executor);
+        for (let abort = 1; abort <= 3; abort++)
+            await expect(drain()).rejects.toMatchObject({ code: "cancelled" });
+        expect(await drain()).toBe("ready");
+        const cancelled = { error: "cancelled", model: undefined, output: undefined };
+        expect(submitted).toEqual([
+            { lease: "1".repeat(32), ...cancelled },
+            { lease: "2".repeat(32), ...cancelled },
+            { lease: "3".repeat(32), ...cancelled },
+            { lease: "4".repeat(32), error: undefined, model: "custom/m", output: "answer 4" },
+        ]);
+        // No session of an extraction stays in OpenCode's store.
+        expect(h.calls.filter((call) => !call.startsWith("abort"))).toEqual(
+            [1, 2, 3, 4].flatMap((n) => [`prompt native-child-${n}`, `delete native-child-${n}`]),
+        );
     });
 
     // Rejects a judge that goes by the name of an `UnknownError` wherever the answer has no content.

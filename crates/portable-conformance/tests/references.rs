@@ -965,7 +965,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 109] = {
+const ROWS: [(Fault, &str, usize); 110] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -1098,6 +1098,7 @@ const ROWS: [(Fault, &str, usize); 109] = {
         (Fault::ForgetsTheOrderAtADelete, delete, 12),
         (Fault::BarsAKeyAtADelete, delete, 13),
         (Fault::TakesEveryPointerAtADelete, delete, 16),
+        (Fault::RetiresAtAnEnd, "reference-owed-behind-an-end", 7),
     ]
 };
 
@@ -1122,7 +1123,7 @@ fn each_case_of_a_reference_or_a_host_name_fails_on_a_provider_with_one_planted_
 fn own_files() -> impl Iterator<Item = String> {
     let entries = std::fs::read_dir(fixtures_version_2_dir()).expect("the directory lists");
     let files = entries.map(|entry| entry.unwrap().path());
-    let files = files.filter(|file| own_cases::holds_in_references(file));
+    let files = files.filter(|file| own_cases::holder(file) == Some(own_cases::Holder::References));
     files.map(|file| file.file_stem().unwrap().to_str().unwrap().to_owned())
 }
 

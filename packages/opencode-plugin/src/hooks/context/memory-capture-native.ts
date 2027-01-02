@@ -27,7 +27,7 @@ import { isRecord } from "../../shared/record-type-guard";
 import { readRegularFileSync } from "../../shared/regular-file";
 import { CHOOSE_MODEL_ANSWER } from "../../shared/setup-answers";
 import { withTimeout } from "../../shared/with-timeout";
-import { createChildSession, deleteChildSession } from "./child-session-spawn";
+import { createChildSession, deleteChildSession, isRecordedAbort } from "./child-session-spawn";
 import type { EidnaraDeps } from "./hook";
 
 /** The name of the agent of an extraction, and the title of its session. */
@@ -245,7 +245,7 @@ const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usa
  * that says, and where the answer has no content, a window's text too. OpenCode gives the name where it has none: for a
  * page in the place of Amazon Bedrock, a host with no route, a name that does not resolve and a fault of its own.
  *
- * An error of any other name is the model's.
+ * An error of any other name is the model's. The executor judges a `MessageAbortedError` before it asks here.
  */
 function isProviderUnavailable(error: unknown, parts: unknown): boolean {
     const failure = error as {
@@ -648,10 +648,11 @@ function usageOf(tokens: AnswerTokens | undefined) {
  * The daemon counts an extraction's `model_failed` against the turn the user typed. A failed call is the
  * model's where the answer names another provider or model than the lease, however it ended, and where OpenCode
  * finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that `isProviderUnavailable` does not
- * take, or answered without a usable result. Of the leased model's answer an error that it does take is judged ahead of
- * the finish reason and of what the answer lacks. An answer cut at an output limit is `output_limit`, and one that
- * the caller ended is `cancelled`. Any other status, also one of OpenCode's own server, a thrown error with no word of
- * its own and this executor's own time limit are `provider_unavailable`.
+ * take, but for a `MessageAbortedError`, or answered without a usable result. Of the leased model's answer an error that
+ * it does take is judged ahead of the finish reason and of what the answer lacks. An answer cut at an output limit is
+ * `output_limit`, and one that the caller aborted, or OpenCode by its own record, is `cancelled`. Any other status,
+ * also one of OpenCode's own server, a thrown error with no word of its own and this executor's own time limit are
+ * `provider_unavailable`.
  */
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
@@ -781,6 +782,8 @@ export function openCodeMemoryCaptureExecutor(
                 (result?.info?.modelID ?? modelID) !== modelID ||
                 (result?.info?.providerID ?? providerID) !== providerID;
             const error = result?.info?.error;
+            // OpenCode recorded that the run was aborted, which says nothing of the model, whatever stands on the answer.
+            if (!isOther && isRecordedAbort(error)) throw new NativeCaptureError("cancelled");
             if (!isOther && isProviderUnavailable(error, result?.parts)) {
                 // The daemon counts a call that ends so by its tally alone.
                 const { modelID: model, providerID: provider, tokens } = result?.info ?? {};

@@ -320,6 +320,9 @@ async fn no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories()
 
 /// Of 34 memories and her two best records the Find's one list holds 32, so the records take the places of two memories.
 /// Her third record holds one term, as the memories at the cut do, falls behind it and moves no word of the report.
+/// The row `gone` with this full list: a record that is gone held a memory's place, so the Find is sent again without
+/// it, and where one is gone at each of three Finds the third list lacks a memory and the word is `partial`. Rejects an
+/// example that leaves the place empty under `complete`, one that asks a fourth time, and one that stops at the second.
 #[tokio::test]
 async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories() {
     let host = Host::start().await;
@@ -346,6 +349,23 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
     let ended = host.ask(&silent, "ada").await;
     assert_eq!(memories(&ended), 32);
     assert_eq!(ended["sources"][1]["outcome"], "unavailable");
+    let gone = Service::start(Held::new());
+    gone.held().change = Some(("records", |held| drop(held.records.remove(TIDE))));
+    let whole = host.ask(&gone, "ada").await;
+    assert_eq!(memories(&whole), 31);
+    assert_eq!(whole["results"][1], content(BUOY));
+    assert_eq!(whole["sources"][1]["outcome"], "complete");
+    assert_eq!(gone.held().log.matches(';').count(), 5);
+    // With two terms the third record stands in the list too, and every record is gone behind the fetch.
+    let mut held = Held::new();
+    held.put(CRANE, 5, "harbor quay crane");
+    held.change = Some(("records", |held| held.records.clear()));
+    let emptied = Service::start(held);
+    let lacking = host.ask(&emptied, "ada").await;
+    let shown = lacking["results"].as_array().expect("results").len();
+    assert_eq!((memories(&lacking), shown), (31, 31));
+    assert_eq!(lacking["sources"][1]["outcome"], "partial");
+    assert_eq!(emptied.held().log.matches(';').count(), 5);
 }
 
 #[test]

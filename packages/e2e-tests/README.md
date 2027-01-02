@@ -220,7 +220,9 @@ the fact, by its search, in its list and by a `get` of each id; what was typed o
 other's. The second person's first session, ahead of its own rule, and a later session of the home that names nobody are
 read the same way and have to be given the project's alone. Each list is read ahead of the session's first message, and
 each search and `get` behind a route that the run opened last in the first person's name. No request of the second
-person's sessions, capture's included, may hold a preference of the first. The shared part is `src/two-people.ts`.
+person's sessions, capture's included, may hold a preference of the first. In Pi a message of the first person also names
+a file that the agent then reads: her later session's block has to list it, and neither another reader's block nor a
+request of the second person's sessions may name it. The shared part is `src/two-people.ts`.
 
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
 against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
@@ -384,8 +386,9 @@ Environment:
   `tests/retention-scan.test.ts` with a search index that the daemon builds over that payload's embedding model.
   In them a tool that the user's `retention.transient_tools` lists returns a made-up value, which the model's
   first answer repeats and no later text. A search of every file, name and SQLite cell below the session's
-  directory, and of what the programs printed, has to find it in the harness's own files alone, and with the tool
-  unlisted in the stores that `HELD` in `src/retention-report.ts` names. `bun scripts/run-retention-scan.ts` runs
+  directory, and of what the programs printed, in the forms that the run lists, has to find it in the harness's
+  own files alone, and with the tool unlisted in the stores that `HELD` in `src/retention-report.ts` names.
+  `bun scripts/run-retention-scan.ts` runs
   the sessions of the second file there by one command, and behind them those of the first where a payload is built,
   and prints each place that it finds. Its header says what `TMPDIR` has to be. Where the temporary directory
   is none for a session (a data root below it would pass 82 bytes, or a directory at or above it is open to
@@ -619,7 +622,8 @@ and seed and starts nothing. Run reports stay outside the repository.
 project it lives the harness alone, with a keyed lookup and with Eidnara, and leaves one directory. The directory holds
 `records/` with the manifest and a record for each means of a cell, `isolation/` with the records of the isolation test set,
 `fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
-are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
+are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off. `docs/evaluator.md` defines
+each score and says how a miss is counted by its stage under "Comparison of memory means".
 
 Among files, the isolation set looks for a deleted or erased text under the daemon's data root alone. It reads no file of a
 harness or a plugin and does not see a text in base64, in a compressed log or among the terms of a search index.
@@ -629,7 +633,8 @@ which it hands to the scoring step by path and does not open, and an output dire
 The path of `--out` stands in each arm's working directory, so give it a name that tells nothing of the run.
 The form of
 the file of inputs is `GivenInputs` in `src/ab-eval/compare.ts`. `--help` says what it needs, and `--plan` prints the cells, the sessions, the
-turns and the probes and starts nothing. No command writes a workflow file or its labels file: `splitPair`
+turns and the probes and starts nothing; where the run would refuse a harness for a means, or the inputs for their tools, the
+plan ends with the same line and prints no cell. No command writes a workflow file or its labels file: `splitPair`
 (`src/ab-eval/workflow.ts`) makes both from a pair of projects, and `buildPair` (`src/ab-eval/world.ts`) generates such a
 pair.
 
@@ -638,7 +643,14 @@ for the production search route, on a checkout that is not clean, with a harness
 a harness file of another release than the pinned one, and with labels, thresholds or a workflow that an arm could read, or
 an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the production search
 route. Without `--kind` it runs the same cells as a trial and writes no gate object.
-Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
+A run with Eidnara, its memory on or off, needs `opencode` 1.19.6, the pinned `node` and `npm` on PATH, also where the one
+harness is Pi. Every run, a trial too, needs the release `direct_host_fixture`:
+`cargo build -p daemon --example direct_host_fixture --features direct-host-fixture --locked --release`. Ahead of a run of
+record, build it at the commit that the manifest will name. Ahead of
+`bun run payload:release`, which makes the payload and its manifest, build the program that it packs:
+`cargo build -p daemon --bin eidnara-host --locked --release`.
+A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`:
+without it probe 5.17 of the isolation set does not run, its case is short and the run has no gate object.
 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
 isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a

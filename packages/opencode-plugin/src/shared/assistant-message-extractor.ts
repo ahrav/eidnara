@@ -3,6 +3,7 @@ type MessageTime = { created?: number };
 type MessageInfo = {
     role?: string;
     time?: MessageTime;
+    error?: unknown;
 };
 
 type MessagePart = {
@@ -38,6 +39,7 @@ function readSessionMessage(value: unknown): SessionMessage | null {
     return {
         info: {
             role: typeof info.role === "string" ? info.role : undefined,
+            error: readField(info, "error"),
             time: isRecord(time)
                 ? {
                       created:
@@ -67,8 +69,9 @@ function getTextParts(message: SessionMessage): MessagePart[] {
         .filter((part) => part.type === "text" && Boolean(part.text));
 }
 
-export function extractLatestAssistantText(messages: unknown): string | null {
-    if (!Array.isArray(messages)) return null;
+/** The answer whose text {@link extractLatestAssistantText} reads. */
+export function latestAssistant(messages: unknown): SessionMessage | undefined {
+    if (!Array.isArray(messages)) return undefined;
 
     // `>=` lets a later array position win a timestamp tie. `ownKeys` yields only present indices
     // in ascending order, and `readField` skips an index whose accessor throws.
@@ -83,6 +86,11 @@ export function extractLatestAssistantText(messages: unknown): string | null {
             latestCreated = created;
         }
     }
+    return latest;
+}
+
+export function extractLatestAssistantText(messages: unknown): string | null {
+    const latest = latestAssistant(messages);
     if (!latest) return null;
 
     // A latest message whose parts trap on read has no readable text.
