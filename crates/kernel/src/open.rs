@@ -1,5 +1,6 @@
 use context_core::canonical_json::is_lower_hex;
 use lease::{FileLeaseStore, HeldFileLease, LeaseError, LeaseKey, protect_file};
+use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
 use rustix::fs::{Advice, OFlags};
 use std::fmt;
@@ -456,6 +457,7 @@ impl KernelStore {
         if let Some(hook) = hook.as_mut() {
             hook(OpenPhase::BeforeDatabaseOpen);
         }
+        let existing = matches!(header, HeaderState::Kernel);
         let mut writer = match header {
             HeaderState::Pristine => bootstrap(
                 &root_directory,
@@ -508,6 +510,22 @@ impl KernelStore {
             KernelError::Io,
         )?;
 
+        // The classification's connection is closed, so SQLite reads the whole log anew for the writer, and a frame
+        // that reads wrong there ends the writer's view at the commit ahead of it, with no error. The writer's own
+        // newest commit is compared with the record ahead of its first write, and a writer that stands below the
+        // record closes with no checkpoint, which leaves the store file and the log as they are.
+        if existing {
+            let checkpoint_on_close = |on: bool| {
+                writer
+                    .set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, !on)
+                    .map_err(|_| KernelError::Io)
+            };
+            checkpoint_on_close(false)?;
+            if recorded? > Some(Self::tip_on(&writer)?.max(0)) {
+                return Err(KernelError::Inconclusive);
+            }
+            checkpoint_on_close(true)?;
+        }
         activate_wal(&writer)?;
         // The lease directory is a mutable child of the root, so its epochs alone
         // do not prove exclusivity: a fresh `leases` directory swapped in beside a
