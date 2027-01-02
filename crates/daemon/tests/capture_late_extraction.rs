@@ -951,15 +951,15 @@ async fn a_correction_extracted_in_typed_order_replaces_its_statement() {
 
 /// The correction's session is deleted, and its row leaves the queue. No order is left to compare, so the earlier
 /// statement replaces the correction, as it did ahead of the rule. A newer plan stands so too: the earlier plan
-/// supersedes it, and the newer one is on no surface.
+/// ends it, and a search alone finds it.
 #[tokio::test]
 async fn a_statement_whose_queue_row_is_gone_stays_replaceable() {
     if ran_in_a_child("a_statement_whose_queue_row_is_gone_stays_replaceable") {
         return;
     }
-    for (first, later, class) in [
-        (FIRST, CORRECTION, json!({})),
-        (PLAN, OTHER_PLAN, json!({"lifetime": "current_work"})),
+    for (first, later, class, stored) in [
+        (FIRST, CORRECTION, json!({}), 0),
+        (PLAN, OTHER_PLAN, json!({"lifetime": "current_work"}), 1),
     ] {
         let daemon = start().await;
         let opencode = (bind_opencode(&daemon).await, SECOND);
@@ -987,9 +987,10 @@ async fn a_statement_whose_queue_row_is_gone_stays_replaceable() {
         assert_eq!(
             (
                 delivered_of(&daemon, first).await,
+                delivered_of(&daemon, later).await,
                 stored_of(&daemon, later).await
             ),
-            (1, 0)
+            (1, 0, stored)
         );
         daemon.shutdown().await;
     }
@@ -3014,9 +3015,9 @@ async fn a_plan_stated_again_outlives_the_late_extraction_of_another_plan() {
     }
 }
 
-/// The plan that waited replaces an older plan of its own and names the repeated one as a further target. It takes the
-/// older plan's place, and the repeated plan stays beside it. A daemon that asks the order of the first target alone
-/// retires the repeated plan.
+/// The plan that waited replaces an older plan of its own and names the repeated one as a further target. It ends the
+/// older plan, which a search alone finds then, and the repeated plan stays beside it. A daemon that asks the order of
+/// the first target alone ends the repeated plan.
 #[tokio::test]
 async fn a_plan_stated_again_is_retired_by_no_plan_that_waited() {
     if ran_in_a_child("a_plan_stated_again_is_retired_by_no_plan_that_waited") {
@@ -3043,9 +3044,10 @@ async fn a_plan_stated_again_is_retired_by_no_plan_that_waited() {
         (
             delivered_of(&daemon, PLAN).await,
             delivered_of(&daemon, OTHER_PLAN).await,
+            delivered_of(&daemon, OLDEST).await,
             stored_of(&daemon, OLDEST).await
         ),
-        (1, 1, 0)
+        (1, 1, 0, 1)
     );
     daemon.shutdown().await;
 }

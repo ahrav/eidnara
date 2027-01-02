@@ -8735,7 +8735,6 @@ fn write_captured_memories(
         // are not approved.
         let cleared = rejected.is_none() && !unread;
         let approves = attributed && cleared;
-        let records_approval = approves && approval == Approval::Record;
         // Each target with the live work in progress it names, which only a
         // whole statement may supersede, retire, or end. Every target is
         // judged before any is written.
@@ -8759,10 +8758,6 @@ fn write_captured_memories(
         }
         // A correction whose approval the Kernel refused is stored labeled.
         let labeled = attributed && approval == Approval::Refused;
-        // An approved statement classed `current_work` is a newer plan of the
-        // work it names and replaces it as a correction replaces a rule, so
-        // the earlier plan keeps no row that explicit search serves.
-        let newer_plan = states_plan && records_approval;
         // The approved targets a labeled correction leaves live. Each is
         // contested by the correction, so its line shows the user's newer
         // words.
@@ -8777,7 +8772,7 @@ fn write_captured_memories(
         for (target, primary, work, live) in named {
             let revision = checked_capture_target(envelope, project, output, target, true)?;
             match (work, revision) {
-                (Some(statement), Some(revision)) if !newer_plan => {
+                (Some(statement), Some(revision)) => {
                     ended.push((target, statement, revision));
                     captured.push(target);
                 }
@@ -8955,7 +8950,7 @@ fn write_captured_memories(
             approval_refused.set(error == kernel::KernelError::AdmissionPolicy);
             error
         };
-        let statement = if records_approval {
+        let statement = if approves && approval == Approval::Record {
             Some(
                 record_statement(envelope, project, job, memory, id, &mut domains)
                     .map_err(on_approval)?,
