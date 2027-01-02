@@ -11,12 +11,14 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
 use super::admission::{AdmissionKey, DecisionContent, StoredAdmission};
 use super::open::AcquireLimit;
 use super::redaction::{RedactedField, clear_owner, clear_owner_kind, identity, record, redact};
+use super::{DECISION_CORRECT_KIND, DECISION_RETIRE_KIND};
 use super::{KernelError, KernelStore, map_sqlite, map_sqlite_to_io};
 use crate::CachedSql;
 use crate::ProjectScope;
@@ -2346,6 +2348,8 @@ fn commit_prepared_with_writer(
         .changes
         .iter()
         .any(|change| ALIGNMENT_CHANGE_KINDS.contains(&change.kind));
+    let decision_changed = (envelope.changes.iter())
+        .any(|change| [DECISION_CORRECT_KIND, DECISION_RETIRE_KIND].contains(&change.kind));
     let observation_inserted = envelope
         .changes
         .iter()
@@ -2462,6 +2466,9 @@ fn commit_prepared_with_writer(
         super::slice::rebuild_alignment_tx(&tx)?;
     }
     tx.commit().map_err(settle_refusal(writer, lease_epoch))?;
+    if decision_changed {
+        store.alignment_owed.store(true, Ordering::Release);
+    }
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
     store.record_acknowledged(commit_seq)?;
     Ok(CommitReceipt {
@@ -2472,12 +2479,13 @@ fn commit_prepared_with_writer(
 }
 
 /// Single source for the pending-change and replay checks below, so a kind added
-/// here cannot reach only one of them.
+/// here cannot reach only one of them. No kind of a decision is among them: a
+/// rebuild reads what other projects stored, and its time would tell the caller
+/// of it. A corrected or retired decision owes one to the store's maintenance
+/// ([`KernelStore::pay_owed_alignment`]). An inserted one owes none, since no
+/// dependency can name it ahead of its commit.
 const ALIGNMENT_CHANGE_KINDS: &[&str] = &[
-    "decision_insert",
-    "decision_correct",
     "observation_correct",
-    "decision_retire",
     "observation_retire",
     "artifact_deletion",
 ];

@@ -211,37 +211,83 @@ fn rebuild_is_deterministic_and_historical_derivation_is_stable() {
     assert_eq!(current_slice.decisions[0].decision_id, "decision-2");
 }
 
+/// The commit of a corrected or retired decision leaves the projection as it stands, and the store's next maintenance
+/// brings it up: also where the one before it could not read an observation, and where the store was closed in between. One
+/// that finds no such change leaves the projection alone.
+///
+/// Rejects a commit that rebuilds the projection, and one that owes no rebuild; a maintenance that forgets what it could
+/// not pay, or whose call fails by it; an open that owes nothing; and a maintenance that rebuilds each time.
 #[test]
 fn corrected_dependency_chains_follow_successors_and_retirement_clears_projection() {
     let (root, store) = open_store();
     seed_domain(&store);
     seed_pair(&store, None);
-
-    store
-        .commit(intent("correct"), |envelope| {
-            envelope.correct_decision("decision-object-1", decision(2, None))?;
+    let stands = |decision: &str| {
+        let rows = projection_rows(root.path());
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].0, decision);
+    };
+    let correct = |store: &KernelStore, from: i64| {
+        let receipt = store.commit(intent(&format!("correct {from}")), |envelope| {
+            let object = format!("decision-object-{from}");
+            envelope.correct_decision(&object, decision(from + 1, None))?;
             Ok(String::new())
+        });
+        receipt.unwrap();
+    };
+    // What the open owes is paid here.
+    store.run_staging_maintenance(0).unwrap();
+
+    correct(&store, 1);
+    stands("decision-1");
+    store.run_staging_maintenance(0).unwrap();
+    stands("decision-2");
+
+    let raw = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+    let payload: Vec<u8> = raw
+        .query_row("SELECT observation_payload FROM observations", [], |row| {
+            row.get(0)
         })
         .unwrap();
-    assert_eq!(projection_rows(root.path())[0].0, "decision-2".to_string());
+    let store_payload = |payload: &[u8]| {
+        raw.execute("UPDATE observations SET observation_payload=?1", [payload])
+            .unwrap();
+    };
+    store_payload(b"{");
+    correct(&store, 2);
+    store.run_staging_maintenance(0).unwrap();
+    stands("decision-2");
+    store_payload(&payload);
+    store.run_staging_maintenance(0).unwrap();
+    stands("decision-3");
 
     store
         .replace_alignment_projection(&[AlignmentProjectionSpec {
-            decision_id: "decision-2".to_string(),
+            decision_id: "decision-3".to_string(),
             observation_id: "observation-1".to_string(),
             alignment_kind: "stale".to_string(),
-            alignment_payload: None,
-            built_through_commit_seq: 3,
+            alignment_payload: Some("{}".to_string()),
+            built_through_commit_seq: 4,
         }])
         .unwrap();
+    store.run_staging_maintenance(0).unwrap();
+    drop(store);
+    let store = KernelStore::open(root.path()).unwrap();
+    store.run_staging_maintenance(0).unwrap();
+    assert_eq!(projection_rows(root.path())[0].2, "stale");
+
     store
         .commit(intent("retire"), |envelope| {
-            envelope.retire_decision("decision-object-2")?;
+            envelope.retire_decision("decision-object-3")?;
             Ok(String::new())
         })
         .unwrap();
+    stands("decision-3");
+    drop(store);
+    let store = KernelStore::open(root.path()).unwrap();
+    store.run_staging_maintenance(0).unwrap();
     assert!(projection_rows(root.path()).is_empty());
-    assert!(store.alignment_as_of(4).unwrap().rows.is_empty());
+    assert!(store.alignment_as_of(5).unwrap().rows.is_empty());
 }
 
 #[test]

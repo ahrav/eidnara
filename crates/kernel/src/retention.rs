@@ -193,8 +193,9 @@ impl KernelStore {
         Ok(deleted)
     }
 
-    /// Runs capture-pin maintenance, staging abandonment and deletion, then artifact GC. Behind them it tries once the
-    /// truncation of the log that the store owes, waiting no longer than 25 ms for the writer and then for a reader.
+    /// Runs capture-pin maintenance, staging abandonment and deletion, the rebuild of the alignment projection that a
+    /// corrected or retired decision owes, then artifact GC. Behind them it tries once the truncation of the log that the
+    /// store owes, waiting no longer than 25 ms for the writer and then for a reader.
     /// The store owes one from its open on, since the build before it can have ended with one unpaid, and from each
     /// [`Self::owe_log_truncation`], until a truncating checkpoint leaves the log empty
     /// ([`Self::checkpoint_truncate`]). The try runs only where every step of the call answered and the artifact GC
@@ -249,6 +250,7 @@ impl KernelStore {
         let abandoned_runs = abandon_expired(&tx, now)?;
         let deleted_runs = delete_aged(self, &tx, now)?;
         tx.commit().map_err(map_sqlite)?;
+        self.pay_owed_alignment(&mut writer);
         // Artifact reclamation acquires the writer itself, so the staging transaction
         // commits and releases the writer before the sweep begins.
         drop(writer);

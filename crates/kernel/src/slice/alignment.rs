@@ -5,6 +5,7 @@
 //! projection in one fenced writer transaction.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::Ordering;
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -109,6 +110,34 @@ impl KernelStore {
         let mut writer = self.lock_writer()?;
         rebuild_alignment_with_writer(&mut writer, self.lease_epoch())
     }
+
+    /// Rebuilds the projection once where a decision was corrected or retired since the last build. The commit of such a
+    /// change only owes the rebuild: it reads the dependencies of every project in the store, so its time would tell the
+    /// commit's caller of records that the caller may not see. One that fails stays owed and fails no call.
+    pub(crate) fn pay_owed_alignment(&self, writer: &mut Connection) {
+        let is_owed = self.alignment_owed.swap(false, Ordering::AcqRel);
+        if is_owed && rebuild_behind_decisions(writer, self.lease_epoch()).is_err() {
+            self.alignment_owed.store(true, Ordering::Release);
+        }
+    }
+}
+
+/// Rebuilds where a decision was corrected or retired behind the projection's generation. An index holds both columns that
+/// the look reads, so it reads no text.
+fn rebuild_behind_decisions(writer: &mut Connection, lease_epoch: u64) -> Result<(), KernelError> {
+    let is_behind = writer.query_row_cached(
+        "SELECT EXISTS(
+             SELECT 1 FROM decisions
+             WHERE invalidated_commit_seq>COALESCE((SELECT built_through_commit_seq
+                                                    FROM alignment_projection_state WHERE singleton=1),0)
+         )",
+        [],
+        |row| row.get(0),
+    );
+    if is_behind.map_err(crate::map_sqlite_to_io)? {
+        rebuild_alignment_with_writer(writer, lease_epoch)?;
+    }
+    Ok(())
 }
 
 /// Uses an immediate transaction and verifies `lease_epoch` before rebuilding.
@@ -362,5 +391,169 @@ fn resolve_decision<'a>(
             return Ok(None);
         };
         current = successor;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use crate::{
+        CommitIntent, DecisionPayload, DecisionSpec, DomainSpec, Envelope, KernelError,
+        KernelStore, ObservationDependencySpec, ObservationPayload, ObservationSpec, Sensitivity,
+    };
+
+    fn commit(
+        store: &KernelStore,
+        key: &str,
+        write: impl FnOnce(&mut Envelope<'_>) -> Result<(), KernelError>,
+    ) {
+        let intent = CommitIntent {
+            producer: "alignment-test".to_owned(),
+            operation_key: key.to_owned(),
+            request_digest: "a".repeat(64),
+            actor: "test".to_owned(),
+            cause: "proof".to_owned(),
+        };
+        let done = store.commit(intent, |envelope| write(envelope).map(|()| String::new()));
+        done.unwrap_or_else(|error| panic!("{key}: {error:?}"));
+    }
+
+    /// Every decision has one text and one lineage, whoever wrote it.
+    fn decision(id: &str, source_revision: i64) -> DecisionSpec {
+        DecisionSpec {
+            decision_id: format!("decision-{id}"),
+            object_id: id.to_owned(),
+            domain_id: "domain".to_owned(),
+            proposition_id: None,
+            scope_id: None,
+            anchor_id: None,
+            evidence_id: None,
+            decision_kind: "fixture".to_owned(),
+            payload: DecisionPayload {
+                summary: "one text".to_owned(),
+                rationale: String::new(),
+            },
+            source_kind: "fixture".to_owned(),
+            source_id: "lineage".to_owned(),
+            source_revision,
+            sensitivity: Sensitivity::Normal,
+        }
+    }
+
+    fn observation(id: &str, decision: &str, kind: &str) -> ObservationSpec {
+        ObservationSpec {
+            observation_id: format!("observation-{id}"),
+            object_id: id.to_owned(),
+            domain_id: "domain".to_owned(),
+            proposition_id: None,
+            scope_id: None,
+            anchor_id: None,
+            evidence_id: None,
+            observation_kind: "fixture".to_owned(),
+            payload: ObservationPayload {
+                summary: "observed".to_owned(),
+                classification: "implemented".to_owned(),
+                detail: None,
+            },
+            observed_at: 1,
+            dependencies: vec![ObservationDependencySpec {
+                dependency_object_id: decision.to_owned(),
+                dependency_kind: kind.to_owned(),
+                dependency_payload: None,
+            }],
+            source_kind: "fixture".to_owned(),
+            source_id: id.to_owned(),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+        }
+    }
+
+    /// A store of one domain and the decision `own`, beside `others` decisions of its text and as many observations of
+    /// each of two kinds of dependency, one of which names `own`.
+    fn store_beside(others: usize) -> (tempfile::TempDir, KernelStore) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        commit(&store, "domain", |envelope| {
+            envelope.insert_domain(DomainSpec {
+                domain_id: "domain".to_owned(),
+                object_id: "domain-object".to_owned(),
+                name: "fixture".to_owned(),
+                source_kind: "fixture".to_owned(),
+                source_id: "domain".to_owned(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+            envelope.insert_decision(decision("own", 1)).map(|_| ())
+        });
+        commit(&store, "others", |envelope| {
+            for at in 0..others {
+                let named = format!("other-{at}");
+                envelope.insert_decision(decision(&named, 1))?;
+                let named = if at == 0 { "own" } else { &named };
+                for kind in [super::ALIGNMENT_DEPENDENCY_KIND, "cites"] {
+                    let id = format!("{kind}-{at}");
+                    envelope.insert_observation(observation(&id, named, kind))?;
+                }
+            }
+            Ok(())
+        });
+        (directory, store)
+    }
+
+    /// The steps that the engine takes for an insert, a correction and a retirement are the same beside 400 other
+    /// decisions of the text and 800 observations, one of which names the corrected decision by an alignment dependency,
+    /// as in a store that holds none of them. So what a caller reads from the time of such a commit says nothing of them.
+    /// The control: the steps of a rebuild, which the maintenance takes, do differ.
+    ///
+    /// Rejects a commit that rebuilds the projection, or that looks for what would change in it through every dependency.
+    #[test]
+    fn a_decisions_commit_takes_the_same_steps_whatever_else_the_store_holds() {
+        let taken = [0, 400].map(|others| {
+            let (_directory, store) = store_beside(others);
+            let steps = Arc::new(AtomicU64::new(0));
+            let counter = Arc::clone(&steps);
+            let count = move || {
+                counter.fetch_add(1, Ordering::Relaxed);
+                false
+            };
+            store
+                .lock_writer()
+                .unwrap()
+                .progress_handler(1, Some(count))
+                .unwrap();
+            // The first commits prepare the statements that the next ones find in the cache.
+            let of = |key: &str, write: &dyn Fn(&mut Envelope<'_>) -> Result<(), KernelError>| {
+                steps.store(0, Ordering::Relaxed);
+                commit(&store, key, write);
+                steps.load(Ordering::Relaxed)
+            };
+            of("warm insert", &|it| {
+                it.insert_decision(decision("warm", 1)).map(|_| ())
+            });
+            of("warm correct", &|it| {
+                it.supersede_decision("warm", decision("warm-2", 2))
+                    .map(|_| ())
+            });
+            of("warm retire", &|it| {
+                it.retire_decision("warm-2").map(|_| ())
+            });
+            let written = [
+                of("insert", &|it| {
+                    it.insert_decision(decision("new", 1)).map(|_| ())
+                }),
+                of("correct", &|it| {
+                    it.supersede_decision("own", decision("own-2", 2))
+                        .map(|_| ())
+                }),
+                of("retire", &|it| it.retire_decision("own-2").map(|_| ())),
+            ];
+            steps.store(0, Ordering::Relaxed);
+            store.pay_owed_alignment(&mut store.lock_writer().unwrap());
+            (written, steps.load(Ordering::Relaxed))
+        });
+        assert_eq!(taken[0].0, taken[1].0);
+        assert!(taken[1].1 > 10 * taken[0].1, "the control: {taken:?}");
     }
 }

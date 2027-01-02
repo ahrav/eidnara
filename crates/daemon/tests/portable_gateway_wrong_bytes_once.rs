@@ -48,8 +48,9 @@ const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WAIT: Duration = Duration::from_secs(60);
 
 /// The records of the workspace, each with a text of 3,000 bytes, so that their pages pass what one Read by key
-/// brings into the daemon's memory.
-const RECORDS: usize = 24;
+/// brings into the daemon's memory. They are few enough that the log stays under 1,000 pages: the commit that passes
+/// them has SQLite write the log's pages into the store's file, and the daemon then reads no byte of the log.
+const RECORDS: usize = 20;
 
 const WORKSPACE: &str = "ws-wrong-bytes";
 
