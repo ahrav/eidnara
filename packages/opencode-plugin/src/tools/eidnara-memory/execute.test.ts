@@ -917,6 +917,47 @@ describe("executeEidnaraMemory", () => {
         });
     });
 
+    // Rejects a `get` that hands over what a person marked stale as it hands over a memory that is labeled alone or that
+    // stands, one that drops the word with a text over the budget, and one that is silent where the daemon does not say it.
+    test("get says which memory is marked stale, and where the daemon does not say it", async () => {
+        class TellsNoMarks extends FakeKernelTransport {
+            override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
+                if (args.method === "kernel.chain") throw new Error("no such method");
+                return super.call(args);
+            }
+        }
+        const long = "x".repeat(EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES);
+        const short = "Cut releases on Thursdays.";
+        const untold = ["The daemon did not say which of these memories are marked stale."];
+        for (const [Transport, summary, stale, notes] of [
+            [FakeKernelTransport, short, true, undefined],
+            [FakeKernelTransport, long, true, undefined],
+            [TellsNoMarks, short, undefined, untold],
+        ] as const) {
+            const kernel = new FakeKernel();
+            const client = new KernelClient({
+                transport: new Transport(kernel),
+                enabled: true,
+                sessionId: SESSION,
+                projectRoot: PROJECT,
+            });
+            const rule = { decision_kind: "NAMING", summary };
+            kernel.seedDecision({ ...rule, object_id: "mem_labeled" });
+            kernel.seedDecision({ ...rule, object_id: "mem_stands", labeled: false });
+            kernel.seedDecision({ ...rule, object_id: "mem_stale", disposition: "stale" });
+            const said = async (objectId: string) => {
+                const answer = await run(client, "get", { objectIds: [objectId] }, "call-get");
+                const reply = JSON.parse(answer);
+                expect(reply.memories).toHaveLength(1);
+                return [reply.memories[0].stale, reply.notes];
+            };
+            expect(await said("mem_stale")).toEqual([stale, notes]);
+            expect(await said("mem_labeled")).toEqual([undefined, notes]);
+            // A memory with no label cannot be a stale one, so nothing is asked.
+            expect(await said("mem_stands")).toEqual([undefined, undefined]);
+        }
+    });
+
     describe("a content that opens with a label of capture's", () => {
         const LABELS = [
             "User stated:",
@@ -2458,7 +2499,13 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         ]);
         expect(reply.notes).toEqual([note("1", "3"), note("2", "3"), note("6", "7")]);
         expect(reply.missingObjectIds).toEqual([id("4"), id("9")]);
-        expect(transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.read"]);
+        // The last call asks which of the two that it found are marked stale.
+        expect(transport.methods()).toEqual([
+            "kernel.read",
+            "kernel.chain",
+            "kernel.read",
+            "kernel.chain",
+        ]);
         expect(transport.calls[1]?.body).toMatchObject({ ids: ["1", "2", "4", "6", "9"].map(id) });
         expect(transport.calls[2]?.body).toMatchObject({ object_ids: [id("3"), id("5")] });
     });
@@ -3288,7 +3335,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         [
             "get",
             { objectIds: ["mem_a", "mem_b"] },
-            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a","mem_b"]}]]',
+            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a","mem_b"]}],["kernel.chain",{"method":"kernel.chain","session_id":"ses-exec","project_root":"/tmp/exec","ids":["mem_b","mem_a"]}]]',
             '{"action":"get","knownAsOf":2,"memories":[{"objectId":"mem_b","category":"NAMING","content":"mem_b","labeled":true,"sensitivity":"normal","knownAsOf":2},{"objectId":"mem_a","category":"NAMING","content":"mem_a","labeled":true,"sensitivity":"normal","knownAsOf":2}],"missingObjectIds":[]}',
         ],
     ];

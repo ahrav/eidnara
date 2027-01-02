@@ -3719,7 +3719,9 @@ A contesting fact marked stale or disputed only by its source lineage can
 still be quoted in search and named and quoted under `contested` in the list.
 The `<project-memory>` block shows no contest in that state, since it goes by
 the marks of the fact and of its source lineage alike. A deliberate explicit
-read of the marked memory itself is unchanged.
+read of the marked memory itself is unchanged. For each labeled row that it found,
+`eidnara_memory` `get` asks `kernel.chain` at the tip, and a memory marked stale has
+`stale` `true` in its answer. Where the daemon does not say it, a note does.
 `eidnara_search` renders a
 fact capture stored with `lifetime` `current_work` with ` lifetime=current_work`
 at the end of its header line, followed by ` state=live` when the Kernel

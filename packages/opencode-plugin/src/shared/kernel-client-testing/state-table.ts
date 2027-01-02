@@ -3,6 +3,7 @@
  * exercise every state without a daemon.
  */
 
+import { Deadline } from "../host-client";
 import {
     ALL_STATE_KEYS,
     type KernelClient,
@@ -58,6 +59,7 @@ export function stubKernelClient(state: MemoryState, rows: ReadRow[] = []): Kern
         merge: commit,
         archive: commit,
         connectionIdentity: () => undefined,
+        startDeadline: (timeoutMs: number) => Deadline.start(timeoutMs),
     };
     return stub as unknown as KernelClient;
 }

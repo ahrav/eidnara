@@ -20,6 +20,7 @@ import {
     OPERATION_KEY_SEPARATOR,
     type ReadDecision,
     type ReadRow,
+    readStaleMarks,
     renderToolStateText,
     SENSITIVITIES,
     type Sensitivity,
@@ -111,8 +112,10 @@ function boundedText(text: string, fieldBytes: number): string {
     return `${truncateUtf8Bytes(text, fieldBytes)}${TRUNCATION_MARKER}`;
 }
 
-function boundedMemoryView(row: ReadRow, fieldBytes: number): Record<string, unknown> {
-    const view = memoryView(row);
+function boundedMemoryView(
+    view: Record<string, unknown>,
+    fieldBytes: number,
+): Record<string, unknown> {
     const bounded: Record<string, unknown> = { ...view };
     if (typeof view.content === "string") bounded.content = boundedText(view.content, fieldBytes);
     if (typeof view.rationale === "string") {
@@ -136,11 +139,11 @@ function serializedBytes(view: Record<string, unknown>): number {
 
 /** A raw per-field cap does not bound the serialized view: JSON escaping multiplies a field's bytes (a control character costs six), and an anti-memory repeats its summary across `content` and every parsed field. The cap therefore halves until the serialized view fits the response budget; `null` means no cap fits, which only an oversized unbounded field such as the object id or category can cause. */
 function boundedMemoryViewWithinBudget(
-    row: ReadRow,
+    whole: Record<string, unknown>,
     budgetBytes: number,
 ): Record<string, unknown> | null {
     for (let fieldBytes = MAX_RENDER_FIELD_BYTES; fieldBytes >= 1; fieldBytes >>= 1) {
-        const view = boundedMemoryView(row, fieldBytes);
+        const view = boundedMemoryView(whole, fieldBytes);
         if (serializedBytes(view) <= budgetBytes) return view;
     }
     return null;
@@ -159,7 +162,7 @@ function packMemoryViews(
         const cost = serializedBytes(view);
         if (usedBytes + cost > budgetBytes) {
             if (views.length > 0) return { views, elidedRows: rows.slice(index) };
-            const bounded = boundedMemoryViewWithinBudget(row, budgetBytes);
+            const bounded = boundedMemoryViewWithinBudget(view, budgetBytes);
             if (bounded === null) return { views, elidedRows: rows.slice(index) };
             views.push(bounded);
             return { views, elidedRows: rows.slice(index + 1) };
@@ -1106,11 +1109,19 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const heads = newest.heads.filter(([, head]) => foundIds.has(head));
         const answered = new Set([...foundIds, ...heads.map(([id]) => id)]);
         const notes = heads.map(([id, head]) => earlierVersionText(id, head));
+        // A row says that it is labeled and not why, so the daemon is asked, as a search asks it.
+        const stale = await readStaleMarks(client, found, signal);
+        if (stale === undefined)
+            notes.push("The daemon did not say which of these memories are marked stale.");
+        const viewOf = (row: ReadRow): Record<string, unknown> => ({
+            ...memoryView(row),
+            ...(stale?.has(row.object.object_id) ? { stale: true } : {}),
+        });
         const budgetBytes =
             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
             (notes.length > 0 ? serializedBytes({ notes }) : 0);
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
-        const packed = packMemoryViews(found, memoryView, budgetBytes);
+        const packed = packMemoryViews(found, viewOf, budgetBytes);
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
         const notServed = wanted.filter((id) => !answered.has(id));

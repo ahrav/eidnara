@@ -201,8 +201,8 @@ sessions, and a long session keeps working inside its context window where the h
   the summaries alone. Taking `eidnara_search` away at the harness also takes away the lookup of a folded history.
   A rule marked stale leaves the block. On a standard installation, where no search is ranked, the
   tool reads the stored rows and can still return it, behind the rules that are not stale; a search by words then says
-  that it is stale. Where ranked search is available it leaves the ranked results, and a question of more than 16 words
-  can still return it. On a standard installation ranked search is not set up, so every search of the memories reads the
+  that it is stale, and a `get` of `eidnara_memory` has `"stale": true`. Where ranked search is available it leaves the
+  ranked results, and a question of more than 16 words can still return it. On a standard installation ranked search is not set up, so every search of the memories reads the
   stored rows; the answer to a question of 16 words or fewer says so in a line ahead of its results, and each part of a
   path counts as a word here. A
   statement stored under a name that you set is not in the ranked results, as [Configuration](#configuration) says. The list

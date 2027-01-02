@@ -192,20 +192,27 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
             sessionId: session,
             projectRoot: e.workdir,
         });
-        const refused = await executeEidnaraMemory({
-            client,
-            action: "archive",
-            args: { action: "archive", objectId: id, reason: "It is done." },
-            identity: { sessionId: session, toolCallId: "call-archive" },
-            actor: EIDNARA_MEMORY_ACTOR,
-            disputeAdmitted: false,
-        });
+        const use = (action: "archive" | "get", args: { [key: string]: unknown }) =>
+            executeEidnaraMemory({
+                client,
+                action,
+                args: { action, ...args },
+                identity: { sessionId: session, toolCallId: `call-${action}` },
+                actor: EIDNARA_MEMORY_ACTOR,
+                disputeAdmitted: false,
+            });
+        const isStale = async () =>
+            JSON.parse(await use("get", { objectIds: [String(id)] })).memories[0].stale;
+        expect(await isStale()).toBeUndefined();
+        const refused = await use("archive", { objectId: id, reason: "It is done." });
         const [, mark = ""] = /\/eidnara-memory-mark (mark_stale \S+)/.exec(refused) ?? [];
         expect(mark, refused).toBe(`mark_stale ${id}`);
         const said = await fresh.command("eidnara-memory-mark", `${mark} --yes`);
         expect(said).toContain(String(id));
         const next = await rulesOfNext(fresh, "What is left behind the mark?");
         expect(next).not.toContain(shownAs(FRESH));
+        // The tool still reads it, and says so.
+        expect(await isStale()).toBe(true);
     }, 600_000);
 
     it("is told of a correction that was made in another session, behind the fold that took the rule's message", () => {
