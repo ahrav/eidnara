@@ -4308,6 +4308,55 @@ async fn a_recorded_repeat_sets_the_floor_under_a_statements_evidence() {
     }
 }
 
+/// The user states a rule, a later one about the same subject, and the first again, while an older statement of the other
+/// harness waits. That one is read last and contests the rule as words that were said before it. The rule comes to no
+/// review: the repeat stays the floor under what is later evidence. A selection that loses the floor with such a contest
+/// reviews what the user said last against the statement that she made before it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_contest_by_earlier_words_brings_a_rule_to_no_review() {
+    const OPENCODE: u16 = 34;
+    const MONDAY: &str = "We cut release branches from main every Monday.";
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.publish("s1", "m0", "user", STATED_AT_MS, THURSDAY)
+        .await;
+    rig.settle_capture().await;
+    let handler = &rig.handler;
+    let first = [("m0", "user", THURSDAY)];
+    memory_auto_delivery_tests::capture(handler, FIRST, "s1", &first, |text, _| {
+        vec![memory_auto_delivery_tests::classed(text, "lasting")]
+    })
+    .await;
+    rig.user_states_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "waits");
+    let config = rig.config.clone();
+    handler.bind_route(test_route(OPENCODE), SessionBinding { config, ..binding });
+    let waits = [("w0", "user", MONDAY)];
+    memory_auto_delivery_tests::enqueue(handler, OPENCODE, "waits", &waits).await;
+    let again = [("m1", "user", THURSDAY)];
+    memory_auto_delivery_tests::capture(handler, FIRST, "s1", &again, |_, _| Vec::new()).await;
+    memory_auto_delivery_tests::drain(handler, OPENCODE, "waits", &waits, |text, existing| {
+        let rule = existing
+            .iter()
+            .find(|row| row["content"] == stated(THURSDAY));
+        vec![memory_auto_delivery_tests::replacing(
+            text,
+            rule.unwrap()["id"].as_str().unwrap(),
+        )]
+    })
+    .await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let rule = memory_id(&rig, &stated(THURSDAY)).await;
+    let rows = kernel.decisions_for_objects_as_of(&[rule], kernel.tip().unwrap());
+    let record = &rows.unwrap()[0].payload.rationale;
+    assert!(
+        record.contains("\"said_before\":true") && record.contains("\"stated_again\""),
+        "{record}"
+    );
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 0);
+}
+
 /// The reviewer's write of a contest takes a live memory that is no pasted block. Named as the contesting memory, a live pasted block and a retired one each leave the approved statement's row as it is.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_pasted_block_live_or_retired_is_written_as_no_contest() {

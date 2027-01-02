@@ -4,7 +4,8 @@
 //! statement whose call reached no provider waits for its retry while a message typed behind it is extracted, and a
 //! statement typed in one harness waits for that harness while another extracts its own queue. These tests stand in
 //! the harness's place and write the answer a model gives. A statement read behind its correction replaces nothing: it
-//! is kept for explicit search alone, and its record names the correction under `typed_before`.
+//! contests the correction as words that were said before it, its record names the correction under `typed_before`, and
+//! the next block says the order on both lines.
 //!
 //! Each test starts the daemon in a child process of its own, because the summarizer chain that reads captured text
 //! is set in the user's tier alone, and because the tests step the wall clock past the dispatch backoff.
@@ -172,44 +173,81 @@ async fn next_block(daemon: &KernelDaemon) -> String {
     text[start..end].to_owned()
 }
 
-/// Checks that the correction stands alone: it is in the next session's block with no contest, and the first statement
-/// is out of the block, found by a search, and recorded as typed before the correction.
-async fn assert_the_correction_stands(daemon: &KernelDaemon) {
-    let block = next_block(daemon).await;
-    assert!(block.contains(CORRECTION), "{block}");
-    assert!(!block.contains(FIRST), "{block}");
-    let (_, record) = record_of(daemon, CORRECTION).await;
-    assert_eq!(record.get("contested_by"), None, "{record}");
-    assert_kept_for_search(daemon, FIRST, &["PROJECT_RULES"]).await;
+/// The newest row of the memory `id`: a contest, a repeat and an end each write the row anew.
+fn newest(daemon: &KernelDaemon, id: &Value) -> Value {
+    let mut id = id.as_str().unwrap().to_owned();
+    loop {
+        let (_, states) = daemon.store().object_states(&[id.clone()]).unwrap();
+        match states[0].as_ref().unwrap().object.superseded_by.clone() {
+            Some(next) => id = next,
+            None => return json!(id),
+        }
+    }
 }
 
-/// Checks that the rows that hold `words` are one for each of `categories`, each stored under the user's label with
-/// these words alone, for search, as typed before the stored correction.
-async fn assert_kept_for_search(daemon: &KernelDaemon, words: &str, categories: &[&str]) {
+/// Checks that the correction stands and that the first statement is kept beside it ([`assert_kept_in_order`]).
+async fn assert_the_correction_stands(daemon: &KernelDaemon) {
+    assert_kept_in_order(daemon, CORRECTION, FIRST).await;
+}
+
+/// Checks that `rule` stands and that the one row of `late`, which was typed before it, is kept beside it. The next
+/// session's block has a line of each. The rule's says that the late words contest it and were said before it, and the
+/// late one's names the rule.
+async fn assert_kept_in_order(daemon: &KernelDaemon, rule: &str, late: &str) {
+    let (rule_id, record) = record_of(daemon, rule).await;
+    let (late_id, late_record) = record_of(daemon, late).await;
+    let contest = &record["contested_by"];
+    assert_eq!(
+        (&contest["memory"], &contest["said_before"]),
+        (&late_id, &json!(true)),
+        "{record}"
+    );
+    assert_eq!(newest(daemon, &late_record["typed_before"]), rule_id);
+    let (rule_id, late_id) = (rule_id.as_str().unwrap(), late_id.as_str().unwrap());
+    let block = next_block(daemon).await;
+    for part in [
+        format!(r"\n{rule_id} (stated "),
+        format!(
+            r#" by {late_id}, said before this statement: \"User stated: {late}\"): User stated: {rule}\n"#
+        ),
+        format!(r"\n{late_id} (typed before {rule_id}, which stands): User stated: {late}\n"),
+    ] {
+        assert!(block.contains(&part), "{part} in {block}");
+    }
+}
+
+/// Checks that `rule` stands and that the one row of `late`, which was typed before it, is found by a search alone. The
+/// rule's line in the next session's block says that the late words contest it and were said before it.
+async fn assert_kept_for_search(daemon: &KernelDaemon, rule: &str, late: &str) {
+    let (rule_id, _) = record_of(daemon, rule).await;
+    let (late_id, record) = record_of(daemon, late).await;
+    assert_eq!(newest(daemon, &record["typed_before"]), rule_id, "{record}");
+    let block = next_block(daemon).await;
+    let contest = format!(
+        r#" by {}, said before this statement: \"User stated: {late}\"): User stated: {rule}\n"#,
+        late_id.as_str().unwrap()
+    );
+    assert!(block.contains(&contest), "{contest} in {block}");
+    assert!(
+        !block.contains(&format!("): User stated: {late}")),
+        "{block}"
+    );
+    assert_eq!(delivered_of(daemon, late).await, 0);
+}
+
+/// The category of each row that holds `words`. Each names the stored correction under `typed_before`.
+async fn kept_in_order(daemon: &KernelDaemon, words: &str) -> Vec<String> {
     let (correction, _) = record_of(daemon, CORRECTION).await;
     let mut kept = Vec::new();
     for row in memories_of(daemon, "explicit_search", words).await {
         let decision = &row["decision"];
-        let payload = &decision["payload"];
-        let record: Value = serde_json::from_str(payload["rationale"].as_str().unwrap()).unwrap();
-        assert_eq!(
-            (
-                &payload["summary"],
-                &record["typed_before"],
-                &record["lifetime"]
-            ),
-            (
-                &json!(format!("User stated: {words}")),
-                &correction,
-                &json!("request")
-            ),
-            "{row}"
-        );
+        let record = decision["payload"]["rationale"].as_str().unwrap();
+        let record: Value = serde_json::from_str(record).unwrap();
+        assert_eq!(newest(daemon, &record["typed_before"]), correction, "{row}");
         kept.push(decision["decision_kind"].as_str().unwrap().to_owned());
     }
     kept.sort();
-    assert_eq!(kept, categories);
-    assert_eq!(delivered_of(daemon, words).await, 0);
+    kept
 }
 
 /// Queues one message.
@@ -555,7 +593,8 @@ async fn a_correction_outlives_the_late_extraction_behind_a_clock_set_back() {
 }
 
 /// The correction is stored under the user's label for explicit search alone, as a request of its own turn. A rule
-/// over the statements that are delivered unasked takes the replacement.
+/// over the statements that are delivered unasked takes the replacement. The block has no line of the correction that a
+/// contest could stand on, so the order stands on the first statement's line alone.
 ///
 /// Three rows are offered beside the correction. Ahead of it stand an older statement of the user, whose message
 /// arrived ahead of the batch, and an assistant's report: neither has a place to compare. Behind it stands a second
@@ -608,22 +647,28 @@ async fn a_correction_kept_for_search_alone_is_a_later_statement() {
         ),
         (1, 1)
     );
-    assert_eq!(delivered_of(&daemon, FIRST).await, 0);
-    let (correction, _) = record_of(&daemon, CORRECTION).await;
-    let (_, record) = record_of(&daemon, FIRST).await;
+    let (correction, stored) = record_of(&daemon, CORRECTION).await;
+    let (first, record) = record_of(&daemon, FIRST).await;
     assert_eq!(
         record["typed_before"], correction,
         "the record names the one of the two later statements that the answer named"
     );
+    assert_eq!(stored.get("contested_by"), None, "{stored}");
+    let (first, correction) = (first.as_str().unwrap(), correction.as_str().unwrap());
+    let line = format!("{first} (typed before {correction}, which stands): User stated: {FIRST}");
+    let block = next_block(&daemon).await;
+    assert!(block.contains(&line), "{line} in {block}");
     daemon.shutdown().await;
 }
 
 /// Three messages in the order they are typed: the first in Pi, the second in OpenCode, the third in Pi. The second
 /// is stored first, and one batch then holds the first and the third, each naming it. The third typed replaces it
-/// and the first does not. A rule that compares the batch's earliest source for both keeps the third for search.
+/// and the first does not: its words are not written beside a rule that the batch replaces. A rule that compares the
+/// batch's earliest source for both leaves the second in place, and one that passes the first over at that check stores
+/// it beside the third.
 ///
 /// A batch lists its messages as they arrived, also with the clock set back ahead of the third message. A rule that
-/// orders the queue by a stamp takes the third for the first then, and keeps it for search.
+/// orders the queue by a stamp takes the third for the first then, and does not store it.
 #[tokio::test]
 async fn a_third_statement_replaces_the_correction_that_the_first_leaves_in_place() {
     if ran_in_a_child("a_third_statement_replaces_the_correction_that_the_first_leaves_in_place") {
@@ -660,17 +705,10 @@ async fn a_third_statement_replaces_the_correction_that_the_first_leaves_in_plac
                 stored_of(&daemon, CORRECTION).await,
                 stored_of(&daemon, THIRD).await
             ),
-            (1, 0, 1),
-            "the third statement replaced the second, and the first is kept"
+            (0, 0, 1),
+            "the third statement replaced the second, and the first is not written beside it"
         );
-        assert_eq!(
-            (
-                delivered_of(&daemon, FIRST).await,
-                delivered_of(&daemon, THIRD).await
-            ),
-            (0, 1),
-            "the third statement alone is served"
-        );
+        assert_eq!(delivered_of(&daemon, THIRD).await, 1);
         assert_drained(&daemon, 3).await;
         daemon.shutdown().await;
     }
@@ -726,7 +764,8 @@ async fn a_message_queued_twice_counts_at_its_last_place() {
 
 /// The statement stored from a message's first words is replaced by its edited words, which hold the message's last
 /// place in the queue. The batch opens with an earlier message, so the queue is read from ahead of that place. A rule
-/// that counts a message as typed behind itself keeps the first words.
+/// that counts a message as typed behind itself keeps the first words. The earlier message is stored beside the edited
+/// one and marked as typed before it. A rule that writes no late words beside any row that the batch replaces loses it.
 #[tokio::test]
 async fn an_edited_message_replaces_the_statement_of_its_first_words() {
     if ran_in_a_child("an_edited_message_replaces_the_statement_of_its_first_words") {
@@ -747,6 +786,9 @@ async fn an_edited_message_replaces_the_statement_of_its_first_words() {
         (Some(2), &json!(true)),
         "{prompt}"
     );
+    // The edit moved the row that the earlier message's plan names, so that message is read again.
+    kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    extract_on(&daemon, PI_SESSION, replaces).await;
     assert_eq!(
         (
             stored_of(&daemon, BETWEEN).await,
@@ -755,12 +797,19 @@ async fn an_edited_message_replaces_the_statement_of_its_first_words() {
         ),
         (1, 0, 1)
     );
+    let (between, record) = record_of(&daemon, BETWEEN).await;
+    let (correction, _) = record_of(&daemon, CORRECTION).await;
     assert_eq!(
-        delivered_of(&daemon, BETWEEN).await,
-        0,
+        newest(&daemon, &record["typed_before"]),
+        correction,
         "it shares a word with the edited message, which the answer named for it and which counts as typed behind it"
     );
-    assert_eq!(delivered_of(&daemon, CORRECTION).await, 1);
+    let (between, correction) = (between.as_str().unwrap(), correction.as_str().unwrap());
+    let line =
+        format!("{between} (typed before {correction}, which stands): User stated: {BETWEEN}");
+    let block = next_block(&daemon).await;
+    assert!(block.contains(&line), "{line} in {block}");
+    assert!(block.contains(CORRECTION), "{block}");
     daemon.shutdown().await;
 }
 
@@ -805,26 +854,24 @@ async fn a_statement_replaces_a_later_assistants_report() {
 /// leaves the statement delivered, and a replacement of another category, which keeps it for search. Neither leaves a
 /// contest on the later statement. The same contest named in typed order is the control: it is recorded.
 ///
-/// An assistant's message that arrived ahead of the correction contests it no more than the user's does, also where its
+/// An assistant's message that arrived ahead of the correction contests it as the user's does, also where its
 /// answer names the correction as replaced, which is read as a contest; it is no statement of the user, so its record
 /// names none that it was typed before. A rule that counts the user's messages alone as ahead of a statement records that
-/// contest. The control of both is the same message arriving behind the correction.
+/// contest as one of newer words. The control of both is the same message arriving behind the correction.
 #[tokio::test]
-async fn a_later_statement_takes_no_contest_from_an_earlier_message() {
-    if ran_in_a_child("a_later_statement_takes_no_contest_from_an_earlier_message") {
+async fn a_contest_from_an_earlier_message_says_that_its_words_were_said_before() {
+    if ran_in_a_child("a_contest_from_an_earlier_message_says_that_its_words_were_said_before") {
         return;
     }
     let contests = |offered: &Value| json!({"contests": [offered[0]["id"]]});
-    for (links, named, delivered) in [
+    for (links, named) in [
         (
             &contests as &dyn Fn(&Value) -> Value,
             "a contest of its own",
-            1,
         ),
         (
             &|offered| json!({"category": "CONFIG_VALUES", "replaces": offered[0]["id"]}),
             "a replacement of another category",
-            0,
         ),
     ] {
         let daemon = start().await;
@@ -834,16 +881,8 @@ async fn a_later_statement_takes_no_contest_from_an_earlier_message() {
             prompt["existing_memories"][0]["can_replace"], true,
             "{prompt}"
         );
-        assert_eq!(
-            (
-                stored_of(&daemon, FIRST).await,
-                stored_of(&daemon, CORRECTION).await,
-                stored_of(&daemon, "contested_by").await
-            ),
-            (1, 1, 0),
-            "{named}: both are stored and neither is contested"
-        );
-        assert_eq!(delivered_of(&daemon, FIRST).await, delivered, "{named}");
+        assert_eq!(stored_of(&daemon, "contested_by").await, 1, "{named}");
+        assert_the_correction_stands(&daemon).await;
         daemon.shutdown().await;
     }
 
@@ -852,14 +891,17 @@ async fn a_later_statement_takes_no_contest_from_an_earlier_message() {
     extract_on(&daemon, PI_SESSION, no_links).await;
     offer_on(&daemon, PI_SESSION, ("typed-2", "user", CORRECTION)).await;
     extract_on(&daemon, PI_SESSION, contests).await;
-    assert_eq!(stored_of(&daemon, "contested_by").await, 1);
+    let (_, record) = record_of(&daemon, FIRST).await;
+    let contest = &record["contested_by"];
+    assert!(contest["memory"].is_string(), "{record}");
+    assert_eq!(contest.get("said_before"), None, "{record}");
     daemon.shutdown().await;
 
-    for (links, ahead, recorded) in [
-        (&contests as &dyn Fn(&Value) -> Value, true, 0),
-        (&contests, false, 1),
-        (&replaces, true, 0),
-        (&replaces, false, 1),
+    for (links, ahead) in [
+        (&contests as &dyn Fn(&Value) -> Value, true),
+        (&contests, false),
+        (&replaces, true),
+        (&replaces, false),
     ] {
         let daemon = start().await;
         let opencode = (bind_opencode(&daemon).await, SECOND);
@@ -873,25 +915,30 @@ async fn a_later_statement_takes_no_contest_from_an_earlier_message() {
             offer_on(&daemon, PI_SESSION, observed).await;
         }
         let prompt = extract_on(&daemon, PI_SESSION, links).await;
+        let (report, _) = record_of(&daemon, FIRST).await;
+        let (_, record) = record_of(&daemon, CORRECTION).await;
+        let contest = &record["contested_by"];
         assert_eq!(
             (
                 &prompt["existing_memories"][0]["can_replace"],
-                stored_of(&daemon, FIRST).await,
-                stored_of(&daemon, "contested_by").await,
+                &contest["memory"],
+                contest["said_before"] == true,
                 stored_of(&daemon, "typed_before").await
             ),
-            (&json!(true), 1, recorded, 0),
+            (&json!(true), &report, ahead, 0),
             "the assistant's message arrived ahead of the correction ({ahead}): {prompt}"
         );
         daemon.shutdown().await;
     }
 }
 
-/// The correction takes none of the four contests that a statement may record: four older statements that the answer
-/// names behind it are each contested.
+/// A statement contests the first four that its answer names, and the correction is one of them: of the four older
+/// statements that the answer names behind it the last is left as it is. The contest of the correction alone says that
+/// the contesting words were said before it. A rule that reads the order of a source once for all its contests says it of
+/// the older ones too.
 #[tokio::test]
-async fn a_later_statement_takes_no_place_of_a_contest() {
-    if ran_in_a_child("a_later_statement_takes_no_place_of_a_contest") {
+async fn a_later_statement_is_one_of_the_four_that_a_statement_contests() {
+    if ran_in_a_child("a_later_statement_is_one_of_the_four_that_a_statement_contests") {
         return;
     }
     let daemon = start().await;
@@ -913,9 +960,14 @@ async fn a_later_statement_takes_no_place_of_a_contest() {
         json!({"contests": rows.iter().map(|row| &row["id"]).collect::<Vec<_>>()})
     };
     extract_on(&daemon, PI_SESSION, every).await;
-    assert_eq!(stored_of(&daemon, "contested_by").await, 4);
-    let (_, record) = record_of(&daemon, CORRECTION).await;
-    assert_eq!(record.get("contested_by"), None, "{record}");
+    assert_eq!(
+        (
+            stored_of(&daemon, "contested_by").await,
+            stored_of(&daemon, "said_before").await
+        ),
+        (4, 1)
+    );
+    assert_the_correction_stands(&daemon).await;
     daemon.shutdown().await;
 }
 
@@ -1108,9 +1160,9 @@ async fn an_answer_does_not_name_the_rule_a_statement_was_typed_before() {
 
 /// The first statement replaces an older one, and the model names the correction as one more copy of the old value. The
 /// replacement is taken in typed order, and the correction leaves its list with no contest. With the two the other way
-/// round, and the older one named as the copy of the words as well, the first statement is kept for search and the
+/// round, and the older one named as the copy of the words as well, the first statement contests the correction and the
 /// older one stays as it is. A rule that takes the further target for the released one retires it, and one that keeps
-/// the copy stores the first statement nowhere.
+/// the copy stores the first statement nowhere. In both the first statement's line in the block says the order.
 #[tokio::test]
 async fn a_later_statement_leaves_the_further_targets_of_a_replacement() {
     if ran_in_a_child("a_later_statement_leaves_the_further_targets_of_a_replacement") {
@@ -1129,7 +1181,7 @@ async fn a_later_statement_leaves_the_further_targets_of_a_replacement() {
         json!({"replaces": id(offered, CORRECTION), "also_replaces": [id(offered, OLDER)],
             "duplicate_of": id(offered, OLDER)})
     };
-    for (links, older, delivered) in [(&further as &dyn Fn(&Value) -> Value, 0, 1), (&named, 1, 0)]
+    for (links, older, contested) in [(&further as &dyn Fn(&Value) -> Value, 0, 0), (&named, 1, 1)]
     {
         let daemon = start().await;
         let opencode = (bind_opencode(&daemon).await, SECOND);
@@ -1142,27 +1194,32 @@ async fn a_later_statement_leaves_the_further_targets_of_a_replacement() {
         assert_eq!(
             (
                 delivered_of(&daemon, OLDER).await,
-                stored_of(&daemon, FIRST).await,
-                delivered_of(&daemon, FIRST).await,
                 delivered_of(&daemon, CORRECTION).await,
                 stored_of(&daemon, "contested_by").await
             ),
-            (older, 1, delivered, 1, 0)
+            (older, 1, contested)
         );
+        let (rule, _) = record_of(&daemon, CORRECTION).await;
+        let order = format!(
+            " (typed before {}, which stands): User stated: {FIRST}",
+            rule.as_str().unwrap()
+        );
+        let block = next_block(&daemon).await;
+        assert!(block.contains(&order), "{order} in {block}");
         daemon.shutdown().await;
     }
 }
 
 /// The answer gives the late words once with the replacement and a contest of an older rule, and beside that with other
-/// members, in either order: no link, another category, the correction as their copy, or one or two older rules as
-/// replaced. They are stored for search, once for each category, and change nothing. A rule that lets another entry
-/// decide the class delivers them, one that joins a category alone delivers the second, one that keeps the copy stores
-/// them nowhere, and one that clears the older rules behind the join stores them twice. Where the words are a clause, a
-/// rule that widens the entry with no link delivers their sentence, and where they are the sentence, so does one that
-/// compares the entries ahead of the widening alone.
+/// members, in either order: no link, another class, another category, the correction as their copy, or one or two older
+/// rules as replaced. Each row that holds the words names the correction under `typed_before`, whatever else the answer
+/// says of it, and the correction stands. The other links hold as for any statement: the older rules were said before the
+/// late words, so these replace and contest them. Where the words are a clause, the entry with no link is stored as their
+/// sentence, beside the clause that carries the links. A rule that marks the one entry that names the correction stores
+/// the others with no word on the order, and so does one that compares the entries ahead of the widening alone.
 #[tokio::test]
-async fn the_late_words_are_kept_for_search_whatever_else_the_answer_says_of_them() {
-    if ran_in_a_child("the_late_words_are_kept_for_search_whatever_else_the_answer_says_of_them") {
+async fn the_late_words_name_the_later_rule_whatever_else_the_answer_says_of_them() {
+    if ran_in_a_child("the_late_words_name_the_later_rule_whatever_else_the_answer_says_of_them") {
         return;
     }
     const OLDER: [&str; 2] = [
@@ -1173,31 +1230,91 @@ async fn the_late_words_are_kept_for_search_whatever_else_the_answer_says_of_the
     const CLAUSE: &str = "use port 4321 for the staging server";
     /// The entries beside the late one, for the offered memories.
     type Others = fn(&Value) -> Vec<Value>;
-    let others: [(&str, &str, Others); 9] = [
-        (FIRST, FIRST, |_| vec![json!({})]),
-        (FIRST, FIRST, |_| vec![json!({"lifetime": "lasting"})]),
-        (SENTENCE, CLAUSE, |_| vec![json!({})]),
-        (SENTENCE, SENTENCE, |_| vec![json!({"quote": CLAUSE})]),
-        (FIRST, FIRST, |_| vec![json!({"category": "CONFIG_VALUES"})]),
-        (FIRST, FIRST, |offered| {
-            vec![json!({"duplicate_of": offered[0]["id"]})]
-        }),
-        (FIRST, FIRST, |offered| {
-            vec![json!({"replaces": offered[1]["id"]})]
-        }),
-        (FIRST, FIRST, |offered| {
-            vec![json!({"replaces": offered[1]["id"], "also_replaces": [offered[2]["id"]]})]
-        }),
-        (FIRST, FIRST, |offered| {
-            vec![
-                json!({"replaces": offered[1]["id"]}),
-                json!({"replaces": offered[2]["id"]}),
-            ]
-        }),
+    /// What is typed, the late words of it, and the other entries. With each the categories of the rows that hold the
+    /// words, the older rules that stay, and the count of statements that are contested.
+    type Case = (
+        &'static str,
+        &'static str,
+        Others,
+        &'static [&'static str],
+        [usize; 2],
+        usize,
+    );
+    const ALONE: &[&str] = &["PROJECT_RULES"];
+    const APART: &[&str] = &["CONFIG_VALUES", "PROJECT_RULES"];
+    const TWICE: &[&str] = &["PROJECT_RULES", "PROJECT_RULES"];
+    let others: [Case; 9] = [
+        (FIRST, FIRST, |_| vec![json!({})], ALONE, [1, 1], 2),
+        (
+            FIRST,
+            FIRST,
+            |_| vec![json!({"lifetime": "lasting"})],
+            ALONE,
+            [1, 1],
+            2,
+        ),
+        (SENTENCE, CLAUSE, |_| vec![json!({})], TWICE, [1, 1], 0),
+        (
+            SENTENCE,
+            SENTENCE,
+            |_| vec![json!({"quote": CLAUSE})],
+            ALONE,
+            [1, 1],
+            2,
+        ),
+        (
+            FIRST,
+            FIRST,
+            |_| vec![json!({"category": "CONFIG_VALUES"})],
+            APART,
+            [1, 1],
+            2,
+        ),
+        (
+            FIRST,
+            FIRST,
+            |offered| vec![json!({"duplicate_of": offered[0]["id"]})],
+            ALONE,
+            [1, 1],
+            2,
+        ),
+        (
+            FIRST,
+            FIRST,
+            |offered| vec![json!({"replaces": offered[1]["id"]})],
+            ALONE,
+            [0, 1],
+            1,
+        ),
+        (
+            FIRST,
+            FIRST,
+            |offered| {
+                vec![json!({"replaces": offered[1]["id"], "also_replaces": [offered[2]["id"]]})]
+            },
+            ALONE,
+            [0, 0],
+            1,
+        ),
+        (
+            FIRST,
+            FIRST,
+            |offered| {
+                vec![
+                    json!({"replaces": offered[1]["id"]}),
+                    json!({"replaces": offered[2]["id"]}),
+                ]
+            },
+            TWICE,
+            [0, 0],
+            1,
+        ),
     ];
-    for (typed, words, others, is_last) in (others.iter())
-        .flat_map(|&(typed, words, others)| [false, true].map(|last| (typed, words, others, last)))
+    for (case, is_last) in others
+        .into_iter()
+        .flat_map(|case| [(case, false), (case, true)])
     {
+        let (typed, words, others, categories, older, contested) = case;
         let links = |offered: &Value| {
             let mut entries = others(offered);
             let late = json!({"replaces": offered[0]["id"], "contests": [offered[1]["id"]]});
@@ -1223,22 +1340,17 @@ async fn the_late_words_are_kept_for_search_whatever_else_the_answer_says_of_the
         assert_eq!(offered(&prompt).len(), 3, "{prompt}");
         assert!(offered(&prompt)[0].0.contains(CORRECTION), "{prompt}");
         let answer = links(&prompt["existing_memories"]);
-        let categories: &[&str] = if answer.to_string().contains("CONFIG_VALUES") {
-            &["CONFIG_VALUES", "PROJECT_RULES"]
-        } else {
-            &["PROJECT_RULES"]
-        };
-        assert_kept_for_search(&daemon, words, categories).await;
+        assert_eq!(kept_in_order(&daemon, words).await, categories, "{answer}");
         assert_eq!(
             (
-                stored_of(&daemon, "typed_before").await,
-                stored_of(&daemon, "").await,
                 delivered_of(&daemon, CORRECTION).await,
-                delivered_of(&daemon, OLDER[0]).await,
-                delivered_of(&daemon, OLDER[1]).await,
+                [
+                    delivered_of(&daemon, OLDER[0]).await,
+                    delivered_of(&daemon, OLDER[1]).await
+                ],
                 stored_of(&daemon, "contested_by").await
             ),
-            (categories.len(), 3 + categories.len(), 1, 1, 1, 0),
+            (1, older, contested),
             "{answer}"
         );
         daemon.shutdown().await;
@@ -1247,22 +1359,24 @@ async fn the_late_words_are_kept_for_search_whatever_else_the_answer_says_of_the
 
 /// A late message holds a second statement, for which the answer names no target: in a sentence of its own, and in a
 /// clause of the sentence that holds the first. It is delivered, the clause as its whole sentence, which holds the
-/// late clause too: the two stand in one sentence, and the user's rule is not lost for that. A rule over the whole
-/// message keeps it for search, and so does one that makes the late clause longer.
+/// late clause too: the two stand in one sentence, and the user's rule is not lost for that. Its line says that the
+/// correction stands against a part of it, and the line of a sentence of its own says nothing of the order. A rule over
+/// the whole message takes the statement for an earlier one, and one that compares whole quotations alone delivers the
+/// late clause with no word on the order.
 #[tokio::test]
 async fn another_statement_of_the_late_message_is_delivered() {
     if ran_in_a_child("another_statement_of_the_late_message_is_delivered") {
         return;
     }
     let clauses = "Use port 4321 for the staging server and always run the linter before a commit.";
-    for (typed, late, other, delivered, late_delivered) in [
-        (&*format!("{FIRST} {OTHER}"), FIRST, OTHER, OTHER, 0),
+    for (typed, late, other, delivered, is_partly_late) in [
+        (&*format!("{FIRST} {OTHER}"), FIRST, OTHER, OTHER, false),
         (
             clauses,
             "Use port 4321 for the staging server",
             "always run the linter before a commit",
             clauses,
-            1,
+            true,
         ),
     ] {
         let daemon = start().await;
@@ -1277,11 +1391,24 @@ async fn another_statement_of_the_late_message_is_delivered() {
             ])
         };
         extract_on(&daemon, PI_SESSION, links).await;
-        assert_eq!(delivered_of(&daemon, delivered).await, 1, "{typed}");
-        assert_eq!(delivered_of(&daemon, late).await, late_delivered, "{typed}");
-        assert_eq!(delivered_of(&daemon, CORRECTION).await, 1, "{typed}");
-        let (_, record) = record_of(&daemon, "typed_before").await;
-        assert_eq!(record["quote"], late);
+        let (rule, _) = record_of(&daemon, CORRECTION).await;
+        let order = match is_partly_late {
+            true => format!(
+                " (typed before {}, which stands against a part of it)",
+                rule.as_str().unwrap()
+            ),
+            false => String::new(),
+        };
+        let (stated, _) = record_of(&daemon, &format!("User stated: {delivered}")).await;
+        let line = format!(
+            r"\n{}{order}: User stated: {delivered}\n",
+            stated.as_str().unwrap()
+        );
+        let block = next_block(&daemon).await;
+        assert!(block.contains(&line), "{line} in {block}");
+        let quoted = format!(r#""quote\":\"{late}\""#);
+        let (_, record) = record_of(&daemon, &quoted).await;
+        assert_eq!(newest(&daemon, &record["typed_before"]), rule, "{record}");
         daemon.shutdown().await;
     }
 }
@@ -1345,20 +1472,22 @@ async fn the_late_words_are_kept_for_search_whatever_a_reading_says_of_them() {
     }
 }
 
-/// What the statement reading names beside the late words, for a message in which they stand near it. Its statement is
-/// delivered without the late words: a lead that holds them is left out, and the words themselves are held back also
-/// where a space stands ahead of their closing mark. Words of the late quotation that the user typed at a second place
-/// too are a statement of their own there and are delivered.
+/// What the statement reading names beside the late words, for a message in which they stand near it. Each statement is
+/// delivered with the lead that the reading gives it, and its line says what of it is late. Where the lead shares words
+/// with the late ones the correction stands against a part of it. Words inside the late ones are late themselves, also
+/// where a space stands ahead of their closing mark, and where the late statement delivers them the reading adds no
+/// row. Words of the late quotation that the user typed at a second place too are a statement of their own there, with
+/// no word on the order.
 ///
-/// The last three rows have the late words as a sentence and as a clause of it. Words that the reading names inside the
-/// late sentence are held back, and so is a lead that is the sentence around the late clause or a clause inside the late
-/// sentence. A rule that asks whether the late words stand inside the reading's delivers the first, and one that compares
-/// a lead with the late words one way round shows one of the two leads.
+/// The last three rows have the late words as a sentence and as a clause of it. A rule that asks whether the late words
+/// stand inside the reading's says nothing of the clause, and one that compares a lead with the late words one way round
+/// says nothing of one of the two leads. One that drops a lead for the late words takes the user's own ahead of her
+/// statement.
 #[tokio::test]
-async fn a_reading_beside_the_late_words_does_not_bring_them_into_the_block() {
+async fn a_reading_beside_the_late_words_says_what_of_it_is_late() {
     let readings = json!({"statement_reading": {"enabled": true}});
     if ran_in_a_child_with(
-        "a_reading_beside_the_late_words_does_not_bring_them_into_the_block",
+        "a_reading_beside_the_late_words_says_what_of_it_is_late",
         readings,
     ) {
         return;
@@ -1372,19 +1501,21 @@ async fn a_reading_beside_the_late_words_does_not_bring_them_into_the_block() {
     let late_twice = format!("On port 4321 of the staging server, {TWICE}.");
     let twice = format!("{late_twice}\n\n{TWICE}");
     let inside = format!("{SENTENCE} {OTHER}");
-    for (typed, late, named, lead, delivered) in [
-        (&led, FIRST, OTHER, Some(FIRST), true),
+    const WHOLE: &str = ", which stands)";
+    const PART: &str = ", which stands against a part of it)";
+    for (typed, late, named, lead, order) in [
+        (&led, FIRST, OTHER, Some(FIRST), Some(PART)),
         (
             &spaced,
             "Use port 4321 for the staging server",
             SPACED,
             None,
-            false,
+            Some(WHOLE),
         ),
-        (&twice, &late_twice, TWICE, None, true),
-        (&inside, SENTENCE, CLAUSE, None, false),
-        (&inside, CLAUSE, OTHER, Some(SENTENCE), true),
-        (&inside, SENTENCE, OTHER, Some(CLAUSE), true),
+        (&twice, &late_twice, TWICE, None, None),
+        (&inside, SENTENCE, CLAUSE, None, Some(WHOLE)),
+        (&inside, CLAUSE, OTHER, Some(SENTENCE), Some(PART)),
+        (&inside, SENTENCE, OTHER, Some(CLAUSE), Some(PART)),
     ] {
         let daemon = start().await;
         let opencode = (bind_opencode(&daemon).await, SECOND);
@@ -1407,10 +1538,28 @@ async fn a_reading_beside_the_late_words_does_not_bring_them_into_the_block() {
         extract_on(&daemon, PI_SESSION, links).await;
         let block = next_block(&daemon).await;
         let case = format!("{typed}, late {late}, lead {lead:?}");
-        assert_eq!(block.contains(named), delivered, "{case}: {block}");
-        assert!(!block.contains("port 4321"), "{case}: {block}");
+        let (rule, _) = record_of(&daemon, CORRECTION).await;
+        let lead = lead.map_or_else(String::new, |lead| format!("{lead} […] "));
+        // The late statement delivers the words inside it.
+        let shown = if named == CLAUSE { SENTENCE } else { named };
+        let lines: Vec<&str> = block
+            .split(r"\n")
+            .filter(|line| line.contains("User stated: ") && line.ends_with(shown))
+            .collect();
+        let end = match order {
+            Some(order) => format!(
+                " (typed before {}{order}: User stated: {lead}",
+                rule.as_str().unwrap()
+            ),
+            None => format!(": User stated: {lead}"),
+        };
+        assert!(
+            (lines.iter())
+                .any(|line| line.contains(&end)
+                    && line.contains(" (typed before ") == order.is_some()),
+            "{case}, {end}: {block}"
+        );
         assert!(block.contains(CORRECTION), "{case}: {block}");
-        assert_eq!(stored_of(&daemon, "typed_before").await, 1, "{case}");
         daemon.shutdown().await;
     }
 }
@@ -1538,7 +1687,7 @@ async fn a_statement_that_the_session_review_stored_is_a_later_statement() {
         .unwrap();
     let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
     assert_eq!(offered(&prompt)[0], (&*summary, true), "{prompt}");
-    assert_kept_for_search(&daemon, FIRST, &["PROJECT_RULES"]).await;
+    assert_eq!(kept_in_order(&daemon, FIRST).await, ["PROJECT_RULES"]);
     daemon.shutdown().await;
 }
 
@@ -1621,11 +1770,12 @@ async fn a_late_list_item_names_no_rule_it_was_typed_before() {
 }
 
 /// The late sentence names the correction as replaced, a clause of it names an older rule as its copy, and a second
-/// message of the batch replaces that older rule. A clause whose copy is replaced is widened to its sentence, which is
-/// then stored once, for search.
+/// message of the batch replaces that older rule. The clause is widened to its sentence, and the sentence is then the
+/// old value of a rule that the batch replaces, so it is not written. A daemon that passes late words over at that check
+/// stores it beside the newer rule.
 #[tokio::test]
-async fn a_late_clause_whose_copy_is_replaced_stores_its_sentence_once() {
-    if ran_in_a_child("a_late_clause_whose_copy_is_replaced_stores_its_sentence_once") {
+async fn a_late_sentence_whose_copy_the_batch_replaces_is_not_written() {
+    if ran_in_a_child("a_late_sentence_whose_copy_the_batch_replaces_is_not_written") {
         return;
     }
     const OLDER: &str = "Use port 4321 for staging.";
@@ -1660,15 +1810,14 @@ async fn a_late_clause_whose_copy_is_replaced_stores_its_sentence_once() {
         answer
     })
     .await;
-    assert_kept_for_search(&daemon, SENTENCE, &["PROJECT_RULES"]).await;
     assert_eq!(
         (
             stored_of(&daemon, "").await,
-            stored_of(&daemon, OLDER).await,
+            stored_of(&daemon, SENTENCE).await,
             delivered_of(&daemon, NEWER).await,
             delivered_of(&daemon, CORRECTION).await
         ),
-        (3, 0, 1, 1)
+        (2, 0, 1, 1)
     );
     daemon.shutdown().await;
 }
@@ -1676,8 +1825,8 @@ async fn a_late_clause_whose_copy_is_replaced_stores_its_sentence_once() {
 /// Two sentences that are quoted apart, in two categories, and stand as one statement: the colon of the first
 /// introduces the second. The first names the correction as replaced. They are stored as one row with the joined text.
 #[tokio::test]
-async fn late_sentences_that_are_joined_are_kept_for_search_as_one() {
-    if ran_in_a_child("late_sentences_that_are_joined_are_kept_for_search_as_one") {
+async fn late_sentences_that_are_joined_are_kept_as_one() {
+    if ran_in_a_child("late_sentences_that_are_joined_are_kept_as_one") {
         return;
     }
     const SENTENCES: [&str; 2] = [
@@ -1697,7 +1846,7 @@ async fn late_sentences_that_are_joined_are_kept_for_search_as_one() {
         ])
     };
     extract_on(&daemon, PI_SESSION, apart).await;
-    assert_kept_for_search(&daemon, &typed, &["PROJECT_RULES"]).await;
+    assert_eq!(kept_in_order(&daemon, &typed).await, ["PROJECT_RULES"]);
     assert_eq!(stored_of(&daemon, "").await, 2);
     daemon.shutdown().await;
 }
@@ -1719,7 +1868,7 @@ async fn a_late_statement_is_stored_without_the_failure_it_introduces() {
     let late =
         |offered: &Value| json!({"content": LATE, "quote": LATE, "replaces": offered[0]["id"]});
     extract_on(&daemon, PI_SESSION, late).await;
-    assert_kept_for_search(&daemon, LATE, &["PROJECT_RULES"]).await;
+    assert_eq!(kept_in_order(&daemon, LATE).await, ["PROJECT_RULES"]);
     assert_eq!(stored_of(&daemon, "already in use").await, 0);
     daemon.shutdown().await;
 }
@@ -1956,8 +2105,8 @@ fn offered_id(offered: &Value, text: &str) -> Value {
 }
 
 /// The answer gives the late words twice, once as the user closed them and once without the closing mark, and names the
-/// correction for one of the two alone. They are the same words: both are kept for search, in one row, and the block
-/// shows neither. A rule that compares the two quotations letter for letter delivers the one that names no rule.
+/// correction for one of the two alone. They are the same words, kept in one row that names the correction. A rule that
+/// compares the two quotations letter for letter delivers the one that names no rule with no word on the order.
 #[tokio::test]
 async fn the_late_words_are_the_same_words_without_their_closing_mark() {
     if ran_in_a_child("the_late_words_are_the_same_words_without_their_closing_mark") {
@@ -1977,28 +2126,17 @@ async fn the_late_words_are_the_same_words_without_their_closing_mark() {
             ])
         };
         extract_on(&daemon, PI_SESSION, links).await;
-        let block = next_block(&daemon).await;
-        assert!(block.contains(CORRECTION), "{late}: {block}");
-        assert!(!block.contains("port 4321"), "{late}: {block}");
-        assert_eq!(
-            (
-                stored_of(&daemon, UNCLOSED).await,
-                delivered_of(&daemon, UNCLOSED).await,
-                stored_of(&daemon, "typed_before").await,
-                delivered_of(&daemon, CORRECTION).await
-            ),
-            (1, 0, 1, 1),
-            "{late}"
-        );
+        assert_eq!(stored_of(&daemon, UNCLOSED).await, 1, "{late}");
+        assert_the_correction_stands(&daemon).await;
         daemon.shutdown().await;
     }
 }
 
 /// The answer for the late statement names the correction as contested and, as the copy of its words, an assistant's
 /// report that shares no content word with them. A copy named beside a contest is released where the two share no
-/// content word, and the contest of a later statement is dropped behind that check. So the statement is stored as a
-/// fact of its own that restates nothing, and no contest is recorded. A rule that drops the contest ahead of the check
-/// keeps the copy, and the statement's record then names the report as restated.
+/// content word. So the statement is stored as a fact of its own that restates nothing, and contests the correction. A
+/// rule that drops the contest of a later statement keeps the copy, and the statement's record then names the report as
+/// restated.
 #[tokio::test]
 async fn a_late_statement_keeps_no_copy_that_its_answer_names_beside_a_contest() {
     if ran_in_a_child("a_late_statement_keeps_no_copy_that_its_answer_names_beside_a_contest") {
@@ -2025,15 +2163,8 @@ async fn a_late_statement_keeps_no_copy_that_its_answer_names_beside_a_contest()
     extract_on(&daemon, PI_SESSION, links).await;
     let (_, record) = record_of(&daemon, FIRST).await;
     assert_eq!(record.get("restates"), None, "{record}");
-    assert_eq!(
-        (
-            delivered_of(&daemon, FIRST).await,
-            stored_of(&daemon, LINTER_REPORT).await,
-            delivered_of(&daemon, CORRECTION).await,
-            stored_of(&daemon, "contested_by").await
-        ),
-        (1, 1, 1, 0)
-    );
+    assert_eq!(stored_of(&daemon, LINTER_REPORT).await, 1);
+    assert_the_correction_stands(&daemon).await;
     daemon.shutdown().await;
 }
 
@@ -2177,16 +2308,22 @@ async fn a_repeat_in_a_batch_is_judged_by_its_own_place() {
     }
 }
 
-/// The answer for the late statement gives it a class of its own beside the correction that it names as replaced: work
-/// in progress, a request, a status, or a rule not yet settled. Whatever the class, the statement is kept for search as
-/// a request and the correction stands alone in the block. A rule that holds for a lasting statement alone delivers the
-/// late words as work in progress, and records no rule for the others.
+/// The answer for the late statement gives it a class of its own beside the correction that it names as replaced. It
+/// keeps the class as any statement that contests a rule does: a rule not yet settled is delivered, a request and a
+/// status are kept for search, and work in progress is a request. Whatever the class, the correction stands and its line
+/// says that the late words were said before it. A rule that holds for a lasting statement alone records no order for the
+/// others, and one that gives each late statement the class `request` delivers none.
 #[tokio::test]
-async fn a_late_statement_is_kept_for_search_whatever_class_its_answer_gives() {
-    if ran_in_a_child("a_late_statement_is_kept_for_search_whatever_class_its_answer_gives") {
+async fn a_late_statement_keeps_the_class_that_its_answer_gives() {
+    if ran_in_a_child("a_late_statement_keeps_the_class_that_its_answer_gives") {
         return;
     }
-    for lifetime in ["current_work", "request", "status", "unsettled"] {
+    for (lifetime, kept) in [
+        ("current_work", "request"),
+        ("request", "request"),
+        ("status", "status"),
+        ("unsettled", "unsettled"),
+    ] {
         let daemon = start().await;
         let opencode = (bind_opencode(&daemon).await, SECOND);
         offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
@@ -2194,8 +2331,13 @@ async fn a_late_statement_is_kept_for_search_whatever_class_its_answer_gives() {
         extract_on(&daemon, opencode, no_links).await;
         let classed = |offered: &Value| json!({"replaces": offered[0]["id"], "lifetime": lifetime});
         extract_on(&daemon, PI_SESSION, classed).await;
-        assert_eq!(stored_of(&daemon, FIRST).await, 1, "{lifetime}");
-        assert_the_correction_stands(&daemon).await;
+        let (_, record) = record_of(&daemon, FIRST).await;
+        assert_eq!(record["lifetime"], kept, "{record}");
+        if lifetime == "unsettled" {
+            assert_the_correction_stands(&daemon).await;
+        } else {
+            assert_kept_for_search(&daemon, CORRECTION, FIRST).await;
+        }
         daemon.shutdown().await;
     }
 }
@@ -2204,7 +2346,7 @@ async fn a_late_statement_is_kept_for_search_whatever_class_its_answer_gives() {
 /// answers for it the user corrects that rule in OpenCode: the first statement's plan meets a conflict at its commit
 /// and takes nothing. A third statement, typed in OpenCode behind both, replaces the correction. Pi then reads the
 /// first statement again, and its answer names the third as replaced. Its row stands ahead of the third's, so it
-/// replaces nothing: it is kept for search as typed before the third, which stands alone in the block.
+/// replaces nothing: it is kept beside the third as typed before it.
 #[tokio::test]
 async fn a_statement_read_again_behind_a_conflict_replaces_no_rule_typed_behind_it() {
     if ran_in_a_child("a_statement_read_again_behind_a_conflict_replaces_no_rule_typed_behind_it") {
@@ -2259,25 +2401,14 @@ async fn a_statement_read_again_behind_a_conflict_replaces_no_rule_typed_behind_
     )
     .await;
     assert_eq!(prompt["messages"][0]["text"], FIRST, "{prompt}");
-    let (third, _) = record_of(&daemon, THIRD).await;
-    let (_, record) = record_of(&daemon, FIRST).await;
-    assert_eq!(
-        (&record["typed_before"], &record["lifetime"]),
-        (&third, &json!("request")),
-        "{record}"
-    );
+    assert_kept_in_order(&daemon, THIRD, FIRST).await;
     assert_eq!(
         (
-            delivered_of(&daemon, FIRST).await,
-            delivered_of(&daemon, THIRD).await,
             stored_of(&daemon, CORRECTION).await,
             stored_of(&daemon, OLDER).await
         ),
-        (0, 1, 0, 0)
+        (0, 0)
     );
-    let block = next_block(&daemon).await;
-    assert!(block.contains(THIRD), "{block}");
-    assert!(!block.contains("port 4321"), "{block}");
     daemon.shutdown().await;
 }
 
@@ -2305,8 +2436,8 @@ fn none(_: &Value) -> Value {
 /// writes no fact beside the rule that stands, and the rule's record names the repeat's message as the one that stated
 /// it again, with the commit that first recorded the rule. A second repeat behind the same waiting message leaves that
 /// record. OpenCode's statement is then read, and its answer names the rule as replaced. The user's last word is the
-/// repeat, typed behind it, so it replaces nothing: it is kept for search as typed before the rule, which stands in the
-/// block.
+/// repeat, typed behind it, so it replaces nothing: it is kept beside the rule as typed before it. Its contest leaves
+/// the repeat on the rule's record. A last repeat behind a further message that waits settles that contest.
 ///
 /// The repeat's answer names the rule as its copy; or holds no memory, where the daemon finds the rule's words in the
 /// message, here pasted under another paragraph, in one case typed without their closing mark, and in one typed so
@@ -2403,31 +2534,23 @@ async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_agai
             "{prompt}"
         );
         let (_, record) = record_of(&daemon, FIRST).await;
+        assert_eq!(record["typed_before"], rule, "{case}: {record}");
+        assert_kept_in_order(&daemon, RULE, FIRST).await;
+        let (_, stated) = record_of(&daemon, RULE).await;
         assert_eq!(
-            (&record["typed_before"], &record["lifetime"]),
-            (&rule, &json!("request")),
-            "the late statement is kept for search as typed before the rule that stands; the repeat's answer \
-             {case}: {record}"
-        );
-        assert_eq!(
-            (
-                delivered_of(&daemon, RULE).await,
-                delivered_of(&daemon, FIRST).await
-            ),
-            (1, 0),
-            "{case}"
-        );
-        let block = next_block(&daemon).await;
-        assert!(
-            block.contains(RULE) && !block.contains("port 4321"),
-            "{case}: {block}"
+            stated["stated_again"]["message"], "typed-3",
+            "{case}: {stated}"
         );
         offer_on(&daemon, opencode, ("typed-5", "user", OTHER)).await;
         offer_on(&daemon, PI_SESSION, ("typed-6", "user", typed)).await;
         extract_on(&daemon, PI_SESSION, answer).await;
         let (_, stated) = record_of(&daemon, RULE).await;
+        let recorded = match stated.get("contested_by") {
+            Some(contest) => &contest["stated_seq"],
+            None => &stated["stated_seq"],
+        };
         assert_eq!(
-            (&stated["stated_again"]["message"], &stated["stated_seq"]),
+            (&stated["stated_again"]["message"], recorded),
             (&json!("typed-6"), first),
             "a repeat behind a further waiting message is recorded in the first one's place; its answer {case}"
         );
@@ -2488,14 +2611,10 @@ async fn a_repeat_read_late_leaves_the_rule_the_message_that_stated_it_last() {
         .await;
         let (_, record) = record_of(&daemon, FIRST).await;
         assert_eq!(
-            (
-                &record["typed_before"],
-                delivered_of(&daemon, RULE).await,
-                delivered_of(&daemon, FIRST).await
-            ),
-            (&row.0, 1, 0),
+            record["typed_before"], row.0,
             "the late repeat's answer {case}: {record}"
         );
+        assert_kept_in_order(&daemon, RULE, FIRST).await;
         daemon.shutdown().await;
     }
 }
@@ -2693,15 +2812,8 @@ async fn a_repeat_of_a_batch_is_read_again_behind_a_repeat_that_moved_the_row() 
     )
     .await;
     let (_, record) = record_of(&daemon, FIRST).await;
-    assert_eq!(
-        (
-            &record["typed_before"],
-            delivered_of(&daemon, RULE).await,
-            delivered_of(&daemon, FIRST).await
-        ),
-        (&rule, 1, 0),
-        "{record}"
-    );
+    assert_eq!(record["typed_before"], rule, "{record}");
+    assert_kept_in_order(&daemon, RULE, FIRST).await;
     daemon.shutdown().await;
 }
 
@@ -2877,15 +2989,8 @@ async fn the_message_that_waits_last_is_found_in_whichever_queue_holds_it() {
     .await;
     assert_eq!(prompt["messages"][0]["text"], FIRST, "{prompt}");
     let (_, record) = record_of(&daemon, FIRST).await;
-    assert_eq!(
-        (
-            &record["typed_before"],
-            delivered_of(&daemon, KEPT).await,
-            delivered_of(&daemon, FIRST).await
-        ),
-        (&rule, 1, 0),
-        "{record}"
-    );
+    assert_eq!(record["typed_before"], rule, "{record}");
+    assert_kept_in_order(&daemon, KEPT, FIRST).await;
     daemon.shutdown().await;
 }
 
@@ -2921,15 +3026,8 @@ async fn a_statement_whose_call_failed_replaces_no_rule_stated_again_meanwhile()
     .await;
     assert_eq!(prompt["messages"][0]["text"], FIRST, "{prompt}");
     let (_, record) = record_of(&daemon, FIRST).await;
-    assert_eq!(
-        (
-            &record["typed_before"],
-            delivered_of(&daemon, RULE).await,
-            delivered_of(&daemon, FIRST).await
-        ),
-        (&rule, 1, 0),
-        "{record}"
-    );
+    assert_eq!(record["typed_before"], rule, "{record}");
+    assert_kept_in_order(&daemon, RULE, FIRST).await;
     daemon.shutdown().await;
 }
 
@@ -2952,7 +3050,8 @@ fn a_copy_of_the_plan(offered: &Value) -> Value {
 /// The repeat writes no second row, and the plan's record names it, whether its answer names the plan as its copy or
 /// holds no memory, where the user left out the closing mark too. The plan that waited is read last and names the first
 /// under `replaces`. The user's last word is the
-/// first plan, so it stays, and the other is kept for search as typed before it. A daemon that records a repeat of a
+/// first plan, so it stays, and the other is kept for search: it contests the first as words said before it, and work in
+/// progress that contests a statement is a request. A daemon that records a repeat of a
 /// lasting rule alone reads the waiting plan as the newer one: it is delivered, and the first plan is on no surface.
 #[tokio::test]
 async fn a_plan_stated_again_outlives_the_late_extraction_of_another_plan() {
@@ -2992,25 +3091,18 @@ async fn a_plan_stated_again_outlives_the_late_extraction_of_another_plan() {
             )
             .await;
             assert_eq!(prompt["messages"][0]["text"], OTHER_PLAN, "{prompt}");
-            assert_eq!(record_of(&daemon, PLAN).await, kept);
             let (_, record) = record_of(&daemon, OTHER_PLAN).await;
             assert_eq!(
                 (&record["typed_before"], &record["lifetime"]),
                 (&kept.0, &json!("request")),
                 "{record}"
             );
+            assert_kept_for_search(&daemon, PLAN, OTHER_PLAN).await;
+            let (_, stands) = record_of(&daemon, PLAN).await;
             assert_eq!(
-                (
-                    delivered_of(&daemon, PLAN).await,
-                    delivered_of(&daemon, OTHER_PLAN).await
-                ),
-                (1, 0),
-                "in Pi: {in_pi}"
-            );
-            let block = next_block(&daemon).await;
-            assert!(
-                block.contains(PLAN) && !block.contains(OTHER_PLAN),
-                "{block}"
+                (&stands["stated_again"], &stands["lifetime"]),
+                (&again, &json!("current_work")),
+                "in Pi: {in_pi}: {stands}"
             );
             daemon.shutdown().await;
         }
@@ -3259,8 +3351,9 @@ async fn a_repeat_of_a_plan_marked_stale_meanwhile_is_no_rule() {
 }
 
 /// A plan typed in Pi waits there while its newer plan, typed in OpenCode, is extracted. The answer for the older plan
-/// then names the newer one under `replaces`. The message read last is not the newer plan: a rule that supersedes by the
-/// order of extraction serves the older plan and leaves the newer one on no surface.
+/// then names the newer one under `replaces`. The message read last is not the newer plan: a rule that ends a plan by the
+/// order of extraction serves the older plan and leaves the newer one to a search. The newer one stands, and its line
+/// says that the older plan was said before it.
 #[tokio::test]
 async fn a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces() {
     if ran_in_a_child("a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces") {
@@ -3271,58 +3364,21 @@ async fn a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces() {
     offer_on(&daemon, PI_SESSION, ("typed-1", "user", PLAN)).await;
     offer_on(&daemon, opencode, ("typed-2", "user", OTHER_PLAN)).await;
     extract_on(&daemon, opencode, a_plan).await;
-    // What the row holds, its record and how it is served. Its read token names the commit that the read saw, so it is
-    // left out.
-    let served = |rows: Vec<Value>| {
-        let [row] = rows.as_slice() else {
-            panic!("one memory holds the newer plan: {rows:?}");
-        };
-        ["object", "decision", "visibility"].map(|part| row[part].clone())
-    };
-    let newer = served(memories_of(&daemon, "explicit_search", OTHER_PLAN).await);
-    let (id, _) = record_of(&daemon, OTHER_PLAN).await;
     extract_on(&daemon, PI_SESSION, |offered| {
         assert_eq!(offered[0]["current_work"], true, "{offered}");
         json!({"lifetime": "current_work", "replaces": offered[0]["id"]})
     })
     .await;
-    assert_eq!(
-        served(memories_of(&daemon, "explicit_search", OTHER_PLAN).await),
-        newer,
-        "the newer plan keeps its id, its revision, its approval and its record"
-    );
-    let older = memories_of(&daemon, "explicit_search", PLAN).await;
-    assert_eq!(
-        (
-            &older[0]["visibility"],
-            &older[0]["decision"]["payload"]["summary"]
-        ),
-        (&json!("labeled"), &json!(format!("User stated: {PLAN}"))),
-        "{older:?}"
-    );
-    let (_, record) = record_of(&daemon, PLAN).await;
-    assert_eq!(
-        (&record["typed_before"], &record["lifetime"]),
-        (&id, &json!("request")),
-        "{record}"
-    );
-    for statement in [OTHER_PLAN, PLAN] {
+    assert_kept_for_search(&daemon, OTHER_PLAN, PLAN).await;
+    for (statement, lifetime) in [(OTHER_PLAN, "current_work"), (PLAN, "request")] {
         let (_, record) = record_of(&daemon, statement).await;
-        for link in ["ended_by", "contested_by", "contests"] {
-            assert_eq!(record.get(link), None, "{statement}: {record}");
-        }
+        assert_eq!(
+            (&record["lifetime"], record.get("ended_by")),
+            (&json!(lifetime), None),
+            "{statement}: {record}"
+        );
     }
-    assert_eq!(
-        (
-            delivered_of(&daemon, OTHER_PLAN).await,
-            delivered_of(&daemon, PLAN).await
-        ),
-        (1, 0)
-    );
-    let block = next_block(&daemon).await;
-    let line = format!(r"\n{}: User stated: {OTHER_PLAN}\n", id.as_str().unwrap());
-    assert!(block.contains(&line), "{block}");
-    assert!(!block.contains(PLAN), "{block}");
+    assert_eq!(delivered_of(&daemon, OTHER_PLAN).await, 1);
     assert_drained(&daemon, 2).await;
     daemon.shutdown().await;
 }

@@ -2234,6 +2234,13 @@ says so.
   as the mark of a stale record; the caller's action for the word stands: use it as history, and look for the current
   fact. Its key stays its own: a Read of it gives the ended work or that statement and names no record that took its
   place, so a caller that meets the label looks for the current fact with a Find.
+- The label `outdated` also for a statement of the user that the product read behind a later one of hers: one that
+  she typed before a statement which speaks against it or against a part of it. Capture stores it beside the later
+  statement, which has no label for it, and the earlier one is served with `outdated`, whether the product approved it
+  or not. The gateway decides this label as the one above, from the record's own stored text, so the earlier
+  statement keeps it where the later one is taken back. A Read of the pair of the later statement that a host kept from
+  before answers `changed`, since the store wrote it anew to name the earlier one, and a Read of the pair that this
+  answer names gives the same text.
 
 ## Deployment
 
@@ -2441,8 +2448,8 @@ says so.
   memory came from. A record that one principal alone reads is carried only where the operator names its principal under
   the receiving data root, and is that principal's there; every other such record is left behind. No approval is carried:
   a live record that is carried has the label `inferred` from the import's write on, also where it had no label before, or
-  `outdated` where it is work that was ended or a statement that a later one replaced or made
-  moot.
+  `outdated` where it is work that was ended, a statement that a later one replaced or made
+  moot, or one that the user typed before a later one which speaks against it.
   An erase of a record reaches neither an exported file that holds it nor a copy of it that was imported from such a file
   under another key or another data root; such a copy is erased where it stands, by the key that it has there. An import
   stops at a record that was erased since in the workspace that it is imported into, under the same data root, where the

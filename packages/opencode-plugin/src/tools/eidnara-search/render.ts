@@ -77,13 +77,18 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
     const source = result.sourceName ? ` source=${boundDynamicField(result.sourceName)}` : "";
     const policy = result.policyLabel ? ` trust=[${boundDynamicField(result.policyLabel)}]` : "";
     // The contest renders on its own line, so a long statement keeps the contesting memory's id and excerpt. The excerpt is bounded and quoted where it is made, so it renders whole with its closing quotation mark.
+    const isEarlier = result.isContestEarlier ? ", said before this statement" : "";
     const contest = result.contestedBy
-        ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${result.contestedBy.excerpt === undefined ? "" : `: ${result.contestedBy.excerpt}`}`
+        ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${isEarlier}${result.contestedBy.excerpt === undefined ? "" : `: ${result.contestedBy.excerpt}`}`
         : "";
     const evidence =
         isFinding && result.rationale
             ? `\nEvidence: ${continueLines(boundStoredText(result.rationale, readId))}`
             : "";
+    const order =
+        result.typedBefore === undefined
+            ? ""
+            : `\nTyped before ${contestMemoryId(result.typedBefore.memory)}, a later statement of the user${result.typedBefore.isPart ? " that speaks against a part of it" : ""}`;
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
     const ended =
@@ -95,7 +100,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(content)}${evidence}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(content)}${evidence}${order}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";

@@ -154,7 +154,7 @@ pub(super) async fn capture(
 }
 
 /// Runs the native drain until every one of `messages` has been extracted.
-async fn drain(
+pub(super) async fn drain(
     handler: &Handler,
     channel: u16,
     session: &str,

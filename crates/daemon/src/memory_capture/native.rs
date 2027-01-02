@@ -1328,28 +1328,30 @@ pub(super) fn collapse_quotations(
     memories
 }
 
-/// Keeps for search ([`super::keep_for_search`]) each proposal of the same
-/// words ([`super::quotation_key`]) as one that the user typed before a later
-/// statement, whatever category or link it names. The words that one proposal
-/// gives as the older side of a correction so stay out of the block. It runs
-/// ahead of the widening, which leaves such a proposal as quoted, and again on
-/// the widened quotations.
-fn keep_late_words(proposed: &mut [CapturedMemory]) {
-    let late: Vec<(String, String)> = proposed
-        .iter()
-        .filter_map(|memory| {
-            let later = memory.typed_before.clone()?;
-            Some((memory.quote.clone(), later))
-        })
-        .collect();
-    for memory in proposed {
-        let words = super::quotation_key(&memory.quote);
-        let same = |(quote, _): &&(String, String)| super::quotation_key(quote) == words;
-        if memory.typed_before.is_none()
-            && let Some((_, later)) = late.iter().find(same)
-        {
-            super::keep_for_search(memory, later.clone());
-        }
+/// The words of each memory that names a later statement under `typed_before`, beside that statement.
+fn late_words<'a>(memories: impl Iterator<Item = &'a CapturedMemory>) -> Vec<(String, String)> {
+    memories
+        .filter_map(|memory| Some((memory.quote.clone(), memory.typed_before.clone()?)))
+        .collect()
+}
+
+/// Names the later statement on each other memory of the message `text` that holds words of `late` ([`late_words`]),
+/// whatever category or link it has, so no reader shows the words without their order. A memory of the same words or of
+/// words inside them was typed before it; of one that holds them beside other words, or whose lead shares words with
+/// them, a part was.
+fn mark_late_words(text: &str, late: &[(String, String)], memories: &mut [CapturedMemory]) {
+    for memory in memories.iter_mut().filter(|it| it.typed_before.is_none()) {
+        let named = |is_late: &dyn Fn(&str) -> bool| {
+            (late.iter().find(|(words, _)| is_late(words))).map(|(_, later)| later.clone())
+        };
+        let holds = |outer: &str, inner: &str| super::holds_in_place(text, outer, inner);
+        let key = super::quotation_key(&memory.quote);
+        memory.typed_before =
+            named(&|words| super::quotation_key(words) == key || holds(words, &memory.quote));
+        memory.part_typed_before = named(&|words| {
+            let shares = |lead: &String| holds(lead, words) || holds(words, lead);
+            holds(&memory.quote, words) || memory.lead.as_ref().is_some_and(shares)
+        });
     }
 }
 
@@ -1376,7 +1378,7 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
 /// of the message that read as statements ([`super::states_whole_sentences`]): the stored quotation as it stands,
 /// and otherwise as [`super::statement_text`] compares a repeat, without its closing
 /// marks. The statement is served as
-/// approved, is not contested, and is one that the route's capture may change; work in progress counts where the message
+/// approved, is not contested but by words that were said before it, and is one that the route's capture may change; work in progress counts where the message
 /// holds its words alone, and the memory takes its class, for a commit that finds the plan approved no more. The memory
 /// quotes the words and names the statement as its copy, so the commit judges it as a repeat that an answer names: it
 /// writes no fact for it while the statement is served as approved, judges whether the message states the words and
@@ -1399,8 +1401,10 @@ fn held_repeats(
             .into_iter()
             .find(|form| super::states_whole_sentences(text, form))?;
         let alone = super::statement_text(text) == super::statement_text(stored);
+        let is_doubted =
+            row.contested && (row.stated_in.as_ref()).is_none_or(|stated| stated.is_doubted_since);
         let stands =
-            row.automatic && row.can_replace && !row.contested && (alone || !row.current_work);
+            row.automatic && row.can_replace && !is_doubted && (alone || !row.current_work);
         let users = !relayed.iter().any(|relayed| relayed.quoted_by(quote));
         (stands && users && !quote.is_empty()).then(|| CapturedMemory {
             category: row.category.clone(),
@@ -1584,7 +1588,9 @@ fn given_way_targets(
 /// settled its own links. A target any source of the batch replaces or
 /// retires is contested by none of them, so the replacement commits against
 /// the row the plan named. A target is contested by the first source that
-/// names it, so two sources leave one record on it. A memory its source
+/// names it, so two sources leave one record on it; but a source whose words
+/// were said before the target (`is_later`, of a source and a target) gives way
+/// to a later source whose words were not. A memory its source
 /// kept only for its contests (see [`settle_links`]) is dropped when this
 /// pass strips them; every other memory is still written.
 ///
@@ -1592,6 +1598,7 @@ fn given_way_targets(
 /// contest it lost to another source's replacement or retirement.
 pub(super) fn settle_batch_contests(
     batch: &mut [(Vec<CapturedMemory>, Vec<bool>)],
+    is_later: &dyn Fn(usize, &String) -> bool,
 ) -> Vec<Vec<String>> {
     let removed: Vec<String> = batch
         .iter()
@@ -1599,11 +1606,19 @@ pub(super) fn settle_batch_contests(
         .flat_map(|memory| memory.replaces.iter().chain(&memory.also_replaces))
         .cloned()
         .collect();
+    let named: Vec<Vec<String>> = (batch.iter().enumerate())
+        .map(|(at, (memories, _))| {
+            let named = memories.iter().flat_map(|memory| &memory.contests);
+            named.filter(|row| !is_later(at, row)).cloned().collect()
+        })
+        .collect();
     let mut contested: Vec<String> = Vec::new();
-    batch
-        .iter_mut()
-        .map(|(memories, kept_for_contests)| {
-            let yielded = settle_source_contests(memories, kept_for_contests, &removed, &contested);
+    (batch.iter_mut().enumerate())
+        .map(|(at, (memories, kept_for_contests))| {
+            let behind = named[at + 1..].iter().flatten();
+            let mut taken: Vec<String> = behind.filter(|row| is_later(at, row)).cloned().collect();
+            taken.extend_from_slice(&contested);
+            let yielded = settle_source_contests(memories, kept_for_contests, &removed, &taken);
             contested.extend(memories.iter().flat_map(|memory| memory.contests.clone()));
             yielded
         })
@@ -2646,6 +2661,18 @@ impl CaptureWork {
             .flat_map(|memory| memory.replaces.iter().chain(&memory.also_replaces))
             .cloned()
             .collect();
+        // The rows whose own message the batch holds again, as an edit of it. Of such a message the last words alone
+        // are later ones.
+        let edited: std::collections::HashSet<String> = (plan.existing.iter())
+            .filter(|row| {
+                row.stated_in.as_ref().is_some_and(|stated| {
+                    let (session, message) = &stated.message;
+                    (plan.jobs.iter())
+                        .any(|job| job.session_id == *session && job.message_id == *message)
+                })
+            })
+            .map(|row| row.id.clone())
+            .collect();
         let by_name = self.reader.principal().is_some();
         let shared = plan
             .existing
@@ -2698,14 +2725,17 @@ impl CaptureWork {
                 true => held_repeats(plan, index, [&memories, &evidence]),
                 false => Vec::new(),
             };
+            let late = late_words(memories.iter());
+            mark_late_words(&job.text, &late, &mut memories);
             let (mut read, mut proposed): (Vec<_>, Vec<_>) = memories
                 .into_iter()
                 .partition(|memory| memory.stands_alone && !super::keeps_quotation(memory));
-            keep_late_words(&mut proposed);
             if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
                 widen_cut_quotations(prose, &mut proposed, &evidence, &mut repeated_parts);
                 unify_paragraphs(prose, &mut proposed);
-                keep_late_words(&mut proposed);
+                let late = late_words(proposed.iter().chain(&read));
+                mark_late_words(&job.text, &late, &mut proposed);
+                mark_late_words(&job.text, &late, &mut read);
             }
             share_quotations(prose, &mut proposed);
             // The categories and quotations of the extractor's proposals. A
@@ -2913,6 +2943,20 @@ impl CaptureWork {
             };
             part_from_shared_rows(&mut memories, &shared, whole, is_old);
             part_from_shared_rows(&mut read, &shared, whole, is_old);
+            // Late words are written beside no rule that a source of the batch replaces,
+            // as a repeat of such a rule is not, unless they replace another row or
+            // contest one that stands.
+            let gives_way = |memory: &CapturedMemory| {
+                let Some(later) = &memory.typed_before else {
+                    return false;
+                };
+                let mut beside = std::iter::once(later).chain(&memory.contests);
+                memory.replaces.is_none()
+                    && !edited.contains(later)
+                    && beside.all(|row| corrected.contains(row))
+            };
+            memories.retain(|memory| !gives_way(memory));
+            read.retain(|memory| !gives_way(memory));
             written_beside.sort_unstable();
             written_beside.dedup();
             if restored {
@@ -2925,7 +2969,13 @@ impl CaptureWork {
             settled.push((memories, kept_for_contests));
             reads.push((read, extracted, written_beside, unnamed));
         }
-        for (targets, contests) in gave_way.iter_mut().zip(settle_batch_contests(&mut settled)) {
+        let rows = || (plan.existing.iter()).chain(plan.withheld.iter().flatten());
+        let is_later = |at: usize, target: &String| {
+            let source = &plan.messages[accepted[at].0];
+            rows().any(|row| row.id == *target && row.is_later_statement_for(source))
+        };
+        let yielded = settle_batch_contests(&mut settled, &is_later);
+        for (targets, contests) in gave_way.iter_mut().zip(yielded) {
             targets.extend(contests);
         }
         // The user's setting as it stands at this submission decides for
@@ -3132,8 +3182,7 @@ impl CaptureWork {
             // like one the extractor named. The links are then settled again,
             // so one that only repeats a row a sibling replaces is dropped.
             // A memory that gained failure lines the row lacks names none, and
-            // neither does one kept for search ([`super::keep_for_search`]):
-            // a plan that links it is refused.
+            // neither does one typed before a later statement that it names.
             // A statement eligible for approval names a row of its own
             // delivery class ([`copy_of_class`]). The class and the lead are
             // those that the join gives the memory, so the join runs once to
@@ -3175,8 +3224,8 @@ impl CaptureWork {
                 }
                 join(memories)
             };
-            // A statement is kept for search on the word of a later rule, which
-            // the commit then finds as it was offered, or takes nothing.
+            // A statement names the later rule on the word of its answer, and
+            // the commit finds that rule as it was offered, or takes nothing.
             let late = (quoted.iter()).filter_map(|memory| memory.typed_before.clone());
             written_beside.extend(late);
             let referenced = |memories: &[CapturedMemory]| -> Vec<_> {
@@ -3242,6 +3291,10 @@ impl CaptureWork {
                 }
                 class_earlier_repeats(&mut memories, plan, index);
                 let existing = referenced(&memories);
+                let later = (existing.iter())
+                    .filter(|row| row.is_later_statement_for(&plan.messages[index]))
+                    .map(|row| row.id.clone())
+                    .collect();
                 let extracted = memories.len();
                 let room = super::MAX_CAPTURE_MEMORIES.saturating_sub(extracted);
                 memories.extend(blocks.iter().take(room).cloned());
@@ -3251,6 +3304,7 @@ impl CaptureWork {
                     existing,
                     memories,
                     beside: written_beside.clone(),
+                    later,
                     head: head.clone(),
                 };
                 let prepared = freeze(&output)?;
@@ -3379,8 +3433,6 @@ impl CaptureWork {
 /// memories of the source, and `text` the message. For each statement, the
 /// first of these that applies decides:
 ///
-/// - A memory that is kept for search as typed before a later statement
-///   ([`super::keep_for_search`]) holds the words. The statement adds nothing.
 /// - A change a reading named stores the statement's quotation and still
 ///   names a memory. The statement adds nothing. Unless another memory
 ///   delivers the words (next), the change takes the statement's lead and,
@@ -3455,22 +3507,7 @@ pub(super) fn join_read_statements(
             .as_ref()
             .is_some_and(|target| settled_rows.contains(target))
     };
-    let late: Vec<String> = (memories.iter())
-        .filter(|memory| memory.typed_before.is_some())
-        .map(|memory| memory.quote.clone())
-        .collect();
     for mut statement in read {
-        // Words that are kept for search, since the user typed them before a
-        // rule that stands, are delivered under no reading either. A block shows
-        // a lead ahead of its statement, so no lead brings them in.
-        if (late.iter()).any(|late| super::holds_in_place(text, late, &statement.quote)) {
-            continue;
-        }
-        statement.lead = statement.lead.filter(|lead| {
-            !late.iter().any(|late| {
-                super::holds_in_place(text, lead, late) || super::holds_in_place(text, late, lead)
-            })
-        });
         let label = super::quotation_attribution(statement.speaker);
         statement.content = format!("{label}: {}", statement.quote);
         // A change a reading named for the same quotation is the memory of
@@ -3493,6 +3530,7 @@ pub(super) fn join_read_statements(
             if !delivered {
                 if change.lead.is_none() {
                     change.lead = statement.lead;
+                    change.part_typed_before = statement.part_typed_before;
                 }
                 if change.replaces.is_none() {
                     change.lifetime = joined_class(change.lifetime, statement.lifetime);
@@ -3524,6 +3562,8 @@ pub(super) fn join_read_statements(
                     speaker,
                     stands_alone: true,
                     lead: statement.lead,
+                    part_typed_before: statement.part_typed_before,
+                    typed_before: stored.typed_before.clone().or(statement.typed_before),
                     ..stored.clone()
                 };
                 judged.duplicate_of = copy(&judged);
@@ -3550,7 +3590,7 @@ pub(super) fn join_read_statements(
 }
 
 /// Restores the quoted text of each memory that passes [`user_attributed`],
-/// of each statement kept for search as typed before a later one,
+/// of each statement typed before a later one that it names,
 /// and of each change a reading named, which stores the words the reading
 /// quoted and no line beside them.
 /// Failure lines stay on the source's other memories.

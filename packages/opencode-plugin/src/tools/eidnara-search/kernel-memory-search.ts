@@ -67,6 +67,10 @@ export interface MemorySearchResult {
     contestingMemoryId?: string;
     /** Present when capture recorded an observation that contradicts this user statement and the daemon serves that observation on explicit search. */
     contestedBy?: MemoryContest;
+    /** Present where the words of `contestingMemoryId` were said before this statement and read behind it. */
+    isContestEarlier?: true;
+    /** The later statement of the user that stands against this one, or against a part of it, as the record of a statement that was read late names it. */
+    typedBefore?: { memory: string; isPart: boolean };
     /** `work` is present when the capture rationale specifies `lifetime: "current_work"`. */
     work?: WorkInProgress;
     /** Present on a labeled capture row whose rationale holds `changed_by`: a session review found a later user message that replaced the statement or made it moot. */
@@ -285,6 +289,16 @@ export function isPlainContestId(id: string): boolean {
 /** IDs outside `PLAIN_CONTEST_ID` use `contestExcerpt`'s bounded quoting to contain writer-controlled text (host wire protocol, section 7.9). The header of a search result shows its own id by the same rule, and that of a memory its category as well. */
 export function contestMemoryId(id: string): string {
     return isPlainContestId(id) ? id : contestExcerpt(id);
+}
+
+/** The later statement that `record`, a row's `captureRecordOf`, names as typed behind the whole statement or behind a part of it. */
+export function typedBeforeOf(
+    record: Record<string, unknown> | undefined,
+): MemorySearchResult["typedBefore"] {
+    const whole = record?.typed_before;
+    if (typeof whole === "string") return { memory: whole, isPart: false };
+    const part = record?.part_typed_before;
+    return typeof part === "string" ? { memory: part, isPart: true } : undefined;
 }
 
 /** The id of the memory a capture recorded as contradicting a user's statement. The record names the memory and holds none of its text. `undefined` for a row capture did not write and for a rationale that names no contesting memory. */
@@ -539,7 +553,10 @@ export function memoryResultFromRow(
         };
     }
     const contestingMemoryId = decision ? contestingMemoryOf(row, decision) : undefined;
-    const work = workInProgressOf(row, captureRecordOf(row));
+    const record = captureRecordOf(row);
+    const contest = record?.contested_by;
+    const typedBefore = typedBeforeOf(record);
+    const work = workInProgressOf(row, record);
     const changedBy = decision ? changeOf(row, decision) : undefined;
     return {
         source: "memory",
@@ -556,6 +573,8 @@ export function memoryResultFromRow(
             : {}),
         ...(policyLabel ? { policyLabel } : {}),
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
+        ...(isRecord(contest) && contest.said_before === true ? { isContestEarlier: true } : {}),
+        ...(typedBefore === undefined ? {} : { typedBefore }),
         ...(work === undefined ? {} : { work }),
         ...(changedBy === undefined ? {} : { changedBy }),
     };
@@ -616,10 +635,11 @@ export function searchKernelMemoryRows(
 
 /**
  * Where a row stands among rows of one score: a row that the daemon serves unlabeled first, such as the user's approved
- * statement, then a labeled row, then work in progress that ended. It reads the row and its `captureRecordOf` alone.
+ * statement, then a labeled row or a statement that she typed before a later one, then work in progress that ended. It
+ * reads the row and its `captureRecordOf` alone.
  */
 function standingOf(row: ReadRow, record: Record<string, unknown> | undefined): number {
-    if (!row.labeled) return 0;
+    if (!row.labeled) return typedBeforeOf(record)?.isPart === false ? 1 : 0;
     return workInProgressOf(row, record)?.state === "ended" ? 2 : 1;
 }
 

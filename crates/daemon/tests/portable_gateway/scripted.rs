@@ -5514,13 +5514,16 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
 /// beyond the lookup and the read of the head. The record of ended work is that of the plugins' standing tests of
 /// their scan, member for member (`route-search.test.ts`, the object 2), and the next is the same with JSON escapes
 /// in its strings. A change is `replaced` or `moot`, and names the later memory or none, as the scan's tests have
-/// both. A record that holds both marks is labeled too, and where one of them is no whole mark it goes by the other.
+/// both. A record that holds both marks is labeled too, and where one of them is no whole mark it goes by the other. A
+/// statement that the user typed before a later one is labeled also where it is approved, as is one of which the later
+/// speaks against a part.
 /// Every other row keeps the word of its lookup: a record with no whole mark, `ended_by` on what is no `current_work`
 /// or an unknown `effect` among them, a record of another source, a rationale that is no JSON, a head whose caution
 /// is another word and a head served with no labeled mark. It rejects a gateway that labels every inferred head
 /// `outdated`, one that goes by `ended_by` alone or by the word `current_work` anywhere in the record, one that reads
 /// no string that holds a JSON escape, one that takes a list for a mark's object, one that asks a change for a memory
-/// or for a `lifetime`, one that lets a broken mark hide the other, and one that fails on a rationale it cannot read.
+/// or for a `lifetime`, one that lets a broken mark hide the other, one that fails on a rationale it cannot read, and one
+/// that gives an approved statement typed before a later one with no word on that.
 #[tokio::test]
 async fn what_holds_no_longer_is_labeled_outdated_by_its_heads_own_record() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -5553,7 +5556,17 @@ async fn what_holds_no_longer_is_labeled_outdated_by_its_heads_own_record() {
     broken_end["ended_by"] = json!({"memory": "mem_1"});
     broken_end["changed_by"] = change("replaced");
     let inferred = Some("inferred");
+    let earlier = |member: &str, later: Value| {
+        let mut record = json!({"source": "memory_capture", "lifetime": "lasting"});
+        record[member] = later;
+        record.to_string()
+    };
+    let typed_before = earlier("typed_before", json!("mem_1"));
+    let in_part = earlier("part_typed_before", json!("mem_1"));
     let kept = [
+        typed_before.replace("memory_capture", "agent"),
+        earlier("typed_before", json!(["mem_1"])),
+        earlier("quote", json!("It was typed_before.")),
         changed(change("settled")),
         changed(json!({"session": "s2", "message": "n6"})),
         changed(json!({"effect": "moot", "message": "n6"})),
@@ -5601,6 +5614,11 @@ async fn what_holds_no_longer_is_labeled_outdated_by_its_heads_own_record() {
         (whole.clone(), Some("disputed"), true, Some("disputed")),
         (whole.clone(), inferred, false, inferred),
         (whole, None, false, None),
+        (typed_before.clone(), None, false, Some("outdated")),
+        (in_part, None, false, Some("outdated")),
+        (typed_before.clone(), inferred, true, Some("outdated")),
+        (typed_before, Some("disputed"), true, Some("disputed")),
+        (earlier("typed_before", Value::Null), None, false, None),
     ];
     rows.extend(kept.map(|rationale| (rationale, inferred, true, inferred)));
     for (rationale, caution, labeled, label) in rows {

@@ -105,8 +105,8 @@ sessions, and a long session keeps working inside its context window where the h
   Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
   behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
-  unless the rule that it names counts as the later statement under the capture ordering rules (below); then it is
-  kept for search and its session is not told. To
+  unless the rule that it names counts as the later statement under the capture ordering rules (below); then it
+  replaces nothing and its session is not told. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
   block of the session in which you stated the stale rule had taken it back, that block can still quote it in the line that
   says so. Where the
@@ -119,8 +119,10 @@ sessions, and a long session keeps working inside its context window where the h
   line. The text of
   a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
   rule with which it shares a content word, but the rule counts as the later statement under the [capture ordering
-  rules](docs/host-wire-protocol.md#79-native-automatic-memory-capture), the statement replaces nothing: it is kept for
-  search, and the list says that it was typed before the rule that stands.
+  rules](docs/host-wire-protocol.md#79-native-automatic-memory-capture), the statement replaces nothing: it is kept beside
+  the rule, as a rule of its own where you stated one. A later block can hold both, and says on the line of each which of
+  them you typed first and that the later one stands, as a search and the list do. Where the block has no room for the
+  later rule, it leaves the earlier one out too. Mark the earlier one stale to have it out of the block.
   A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale, and state the earlier rule again if it was a correction. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally

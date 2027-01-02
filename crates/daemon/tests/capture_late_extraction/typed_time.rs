@@ -60,8 +60,8 @@ impl Morning {
 }
 
 /// The rule was typed at five past ten and the older sentence at ten, and the sentence is handed in behind the rule and
-/// read last. The rule stands alone in the next session's block, and the sentence is kept for search as typed before
-/// it. In the second case the daemon's queue is resumed between the two, as a start does, so the rule's time comes out
+/// read last. The rule stands in the next session's block, and the sentence is kept beside it as typed before it. In the
+/// second case the daemon's queue is resumed between the two, as a start does, so the rule's time comes out
 /// of the rule's record.
 ///
 /// It rejects a daemon that goes by the order of arrival, one that drops the late sentence, and one that holds a rule's
@@ -94,7 +94,7 @@ async fn a_sentence_handed_in_late_replaces_no_rule_that_was_typed_after_it() {
 }
 
 /// The sentence of ten still waits in OpenCode when the user states the rule in Pi, at five past ten, and is read
-/// behind it. The rule stands alone in the next session's block, the sentence is kept for search as typed before it,
+/// behind it. The rule stands in the next session's block, the sentence is kept beside it as typed before it,
 /// and the end of the sentence's drain tells its session of no rule, neither as replaced nor as left standing. The
 /// same holds where neither message has a time and the order of arrival decides. With the two times the other way
 /// round the sentence replaces the rule, and the same answer names the rule as replaced.
@@ -102,10 +102,9 @@ async fn a_sentence_handed_in_late_replaces_no_rule_that_was_typed_after_it() {
 /// It rejects a daemon that tells a session of a rule that stands as the later statement. The last order shows that
 /// the answer read here is the one that tells.
 #[tokio::test]
-async fn a_sentence_that_waited_beside_a_later_rule_is_kept_for_search_and_its_session_is_told_nothing()
- {
+async fn a_sentence_that_waited_beside_a_later_rule_is_kept_and_its_session_is_told_nothing() {
     if ran_in_a_child(
-        "typed_time::a_sentence_that_waited_beside_a_later_rule_is_kept_for_search_and_its_session_is_told_nothing",
+        "typed_time::a_sentence_that_waited_beside_a_later_rule_is_kept_and_its_session_is_told_nothing",
     ) {
         return;
     }
@@ -135,6 +134,17 @@ async fn a_sentence_that_waited_beside_a_later_rule_is_kept_for_search_and_its_s
         }
         morning.end(0).await;
     }
+}
+
+/// Checks that the sentence replaced the rule: the block has the sentence with no word on an order, and no row holds the
+/// rule.
+async fn assert_replaced(daemon: &KernelDaemon, case: &str) {
+    let block = next_block(daemon).await;
+    assert!(
+        block.contains(&format!(": User stated: {FIRST}")) && !block.contains("typed before"),
+        "{case}: {block}"
+    );
+    assert_eq!(stored_of(daemon, CORRECTION).await, 0, "{case}");
 }
 
 /// What became of the queue's row of the rule's message ahead of the reading of the sentence.
@@ -239,16 +249,11 @@ impl Telling {
     /// queue of the sentence is settled.
     async fn assert_stands(&self, morning: &Morning, (route, session): (RouteHandle, &str)) {
         let (daemon, case) = (&morning.daemon, self.case);
-        let (other, kept) = match self.stands == FIRST {
-            true => (CORRECTION, 0),
-            false => (FIRST, 1),
-        };
-        let block = next_block(daemon).await;
-        assert!(
-            block.contains(self.stands) && !block.contains(other),
-            "{case}: {block}"
-        );
-        assert_eq!(stored_of(daemon, other).await, kept, "{case}");
+        if self.stands == FIRST {
+            assert_replaced(daemon, case).await;
+        } else {
+            assert_the_correction_stands(daemon).await;
+        }
         let next = json!({"method": "memory.capture.next", "session_id": session, "model": MODEL});
         let ended = daemon.call_on(route, next).await;
         assert_eq!(
@@ -516,10 +521,7 @@ async fn a_rule_stated_again_goes_by_the_time_of_the_repeat() {
         return;
     }
     let [five, ten, twenty] = [5, 10, 20].map(|minutes| minutes * MINUTE_MS);
-    for (again, sentence, stands, other) in [
-        (Some(twenty), ten, CORRECTION, FIRST),
-        (None, 0, FIRST, CORRECTION),
-    ] {
+    for (again, sentence, is_replaced) in [(Some(twenty), ten, false), (None, 0, true)] {
         let morning = Morning::start().await;
         let (daemon, opencode) = (&morning.daemon, morning.opencode);
         morning.store_the_rule(PI_SESSION, Some(five)).await;
@@ -543,11 +545,11 @@ async fn a_rule_stated_again_goes_by_the_time_of_the_repeat() {
             .offer(opencode, ("typed-4", FIRST), Some(sentence))
             .await;
         extract_on(daemon, opencode, replaces_the_rule).await;
-        let block = next_block(daemon).await;
-        assert!(
-            block.contains(stands) && !block.contains(other),
-            "{again:?}: {block}"
-        );
+        if is_replaced {
+            assert_replaced(daemon, "a repeat with no time").await;
+        } else {
+            assert_the_correction_stands(daemon).await;
+        }
         morning.end(0).await;
     }
 }
@@ -749,7 +751,9 @@ async fn a_rule_outlives_a_sentence_that_is_read_ahead_of_an_edit_of_its_message
         }
         assert_drained(daemon, 3).await;
         assert_eq!(delivered_of(daemon, CORRECTION).await, 1, "{case}");
-        assert_eq!(delivered_of(daemon, FIRST).await, 0, "{case}");
+        let (rule, _) = record_of(daemon, CORRECTION).await;
+        let (_, sentence) = record_of(daemon, FIRST).await;
+        assert_eq!(newest(daemon, &sentence["typed_before"]), rule, "{case}");
         morning.end(0).await;
     }
 }

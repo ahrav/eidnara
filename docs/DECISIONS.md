@@ -398,12 +398,14 @@ repository.
   where the daemon holds both, they are of two sessions and of different seconds, and no clock was set back between
   them; an edit of the rule's message that arrived behind the other statement keeps the rule the later one, and by their
   order of arrival in every other case, and takes no replacement of a later statement. Where the two statements share a
-  content word, the earlier one
-  is kept for explicit search alone, and the list says that it was typed before the rule while that rule stands; where
-  they share none, the earlier one is stored as any other. Where the queue holds no such row (its rows are pruned and
+  content word, the earlier one is stored beside the rule under its own class, with each contest that it names, and
+  contests the rule. Each reader that shows it says the order: the block while the rule stands, a search and the list
+  by the rule's id, and the gateway by the label `outdated`; the rule's own line says of that contest that its words
+  were said before the rule. Until #1324 the earlier one was kept for explicit search alone. Where they share none, the
+  earlier one is stored as any other. Where the queue holds no such row (its rows are pruned and
   swept), the time in the rule's record decides where it has one and no other row shows a clock set back, and the
   ordinary replacement checks apply in every other case. A waiting plan that names such a rule under `typed_before`
-  is refused by an earlier build, as one with `beside` is (D81). Points (b) and (c) read as they were changed on
+  or `later` is refused by an earlier build, as one with `beside` is (D81). Points (b) and (c) read as they were changed on
   2026-12-22. Since the change of
   2026-12-30 (#2200) the lookup drops the lead of an agent's report or a relayed text for every row that is not
   approved, so the rule on the lead holds for a match with an approved row, and the exception for a reason in prose

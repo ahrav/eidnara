@@ -2087,7 +2087,7 @@ async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
         let records = [
             json!({"source": source, "session": session, "quote": CAPTURED, "restates": key("note"), "contested_by": by(key("report")), "replaces_observation": {"recorded_seq": 3}}),
             json!({"source": source, "session": session, "contests": [key("said"), " ", key("ab\\sent")], "citation_evidence": ["note"]}),
-            json!({"source": source, "session": session, "lead": "n\u{e9}e", "typed_before": key("said"), "ended_by": by(key("report")), "changed_by": by(key("said"))}),
+            json!({"source": source, "session": session, "lead": "n\u{e9}e", "typed_before": key("said"), "part_typed_before": key("report"), "ended_by": by(key("report")), "changed_by": by(key("said"))}),
             json!({"source": source, "session": session, "changed_by": {"effect": "moot"}, "restates": 7, "typed_before": null, "contests": "said", "contested_by": ["said"], "ended_by": "said"}),
             json!({"session": session, "restates": "said"}),
             json!({"source": source, "session": session, "restates": "said"}),

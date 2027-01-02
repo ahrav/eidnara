@@ -110,7 +110,13 @@ async function blockSentence(
     signal: AbortSignal | undefined,
     autoInject: boolean | undefined,
 ): Promise<string> {
-    if (entersBlock(row)) return `It can enter the block${autoInject === false ? BLOCK_OFF : "."}`;
+    if (entersBlock(row)) {
+        const order =
+            laterRule === undefined
+                ? ""
+                : ` Its line there names the later rule ${laterRule} that stands.`;
+        return `It can enter the block${autoInject === false ? BLOCK_OFF : "."}${order}`;
+    }
     const { changedBy, work }: Pick<MemorySearchResult, "changedBy" | "work"> =
         result.source === "memory" ? result : {};
     const cannot = "It cannot enter the block:";
@@ -149,12 +155,14 @@ async function blockSentence(
 }
 
 function contestLines({ result }: ListedMemory): string[] {
-    const contest = result.source === "memory" ? result.contestedBy : undefined;
-    if (contest === undefined) return [];
+    if (result.source !== "memory" || result.contestedBy === undefined) return [];
+    const contest = result.contestedBy;
     const id = whole(contestMemoryId(contest.memory));
     return contest.excerpt === undefined
         ? [`It may be contested by ${id}, which could not be checked.`]
-        : [`Contested by ${id}: ${whole(contest.excerpt)}`];
+        : [
+              `Contested by ${id}${result.isContestEarlier ? ", said before this statement" : ""}: ${whole(contest.excerpt)}`,
+          ];
 }
 
 /** The answer as plain text, or the list's own where its read serves no such memory; `undefined` once cancelled. `autoInject` is the `memory.auto_inject.enabled` that the plugin loaded. */

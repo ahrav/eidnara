@@ -747,8 +747,11 @@ describe("a contested statement in explicit search", () => {
         expect(rationale).not.toContain("500");
     });
 
-    test("a captured memory names no writer in its header line, approved or kept for search, contested or not", async () => {
+    test("a captured memory names no writer in its header line, approved or kept for search, and says what contests it and what was typed behind it", async () => {
         const plain = JSON.stringify({ source: "memory_capture", session: "s1" });
+        const earlier = (member: string) =>
+            JSON.stringify({ source: "memory_capture", session: "s1", [member]: OBJECT_B });
+        const order = `Typed before ${OBJECT_B}, a later statement of the user`;
         // On a clock that stands still, a stalled runner cannot run out the time of the mark check.
         const still = () => 0;
         for (const [visibility, tag] of [
@@ -761,6 +764,14 @@ describe("a contested statement in explicit search", () => {
             for (const [rationale, contest] of [
                 [plain, []],
                 [contestedBy(record), [`Contested by ${OBJECT_B}: ${JSON.stringify(observation)}`]],
+                [
+                    contestedBy({ ...(record as object), said_before: true }),
+                    [
+                        `Contested by ${OBJECT_B}, said before this statement: ${JSON.stringify(observation)}`,
+                    ],
+                ],
+                [earlier("typed_before"), [order]],
+                [earlier("part_typed_before"), [`${order} that speaks against a part of it`]],
             ] as const) {
                 const labeled = visibility === "labeled";
                 const row = { ...contested(rationale), visibility, labeled };
@@ -2871,7 +2882,7 @@ describe("the scan's order among rows of one score", () => {
         expect(await answered(order.join(" "))).toEqual(order.map((object) => [object, "exact"]));
     });
 
-    test("a rule stands ahead of newer labeled rows that say otherwise: a statement typed before it and stored later, and an agent's note", () => {
+    test("a rule stands ahead of newer rows that say otherwise: a statement typed before it and stored later, and an agent's note", () => {
         const rows = [
             captured(
                 1,
@@ -2883,11 +2894,11 @@ describe("the scan's order among rows of one score", () => {
                 2,
                 "User stated: The valve belongs in slot four.",
                 {
-                    lifetime: "request",
+                    lifetime: "lasting",
                     quote: "The valve belongs in slot four.",
                     typed_before: id(1),
                 },
-                true,
+                false,
             ),
             readRow({
                 objectId: id(3),

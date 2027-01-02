@@ -282,10 +282,11 @@ async fn state(
     assert_eq!(submitted["state"], "processed", "{submitted}");
 }
 
-/// A host saves the key of a rule that the user typed in Pi. A sentence that the user typed ahead of it in OpenCode is
-/// then handed in and names the rule as replaced. A Read of the saved pair still answers the rule's content, and a Find
-/// finds the rule and the sentence. It rejects a daemon that orders the two by their arrival, on which the pair is
-/// gone.
+/// O5.5: a host saves the key of a rule that the user typed in Pi. A sentence that the user typed ahead of it in OpenCode
+/// is then handed in and names the rule as replaced. The sentence contests the rule, so the saved pair reads `changed`, and
+/// the pair it leads to has the rule's content with no label. A Find finds the rule and the sentence, and the sentence
+/// alone reads `outdated`. It rejects a daemon that orders the two by their arrival, on which the key leads to the
+/// sentence, and a gateway that gives the two with no word on which holds.
 #[tokio::test]
 async fn a_saved_rule_is_read_behind_an_older_sentence_that_is_handed_in_last() {
     let chain = json!({"history_summarizer": {"model": MODEL}}).to_string();
@@ -314,17 +315,15 @@ async fn a_saved_rule_is_read_behind_an_older_sentence_that_is_handed_in_last() 
         Some(PORT_RULE),
     )
     .await;
-    let read = answer(&gateway, &handle, key).await;
-    assert_eq!(
-        (&read["outcome"], &read["content"]["rationale"]),
-        (&json!("content"), &json!(PORT_RULE)),
-        "{read}"
-    );
+    let read = followed(&gateway, &handle, &(key.clone(), 2)).await;
+    assert_eq!(read["content"]["rationale"], PORT_RULE, "{read}");
+    assert_eq!(read["provenance"].get("label"), None, "{read}");
     let both = found(&gateway, &handle, "4321").await;
     assert!(both.len() == 2 && both.contains(key), "{both:?}");
     let other = both.iter().find(|found| *found != key).unwrap();
     let other = answer(&gateway, &handle, other).await;
     assert_eq!(other["content"]["rationale"], OLDER_PORT, "{other}");
+    assert_eq!(other["provenance"]["label"], "outdated", "{other}");
     gateway.close().await;
 }
 

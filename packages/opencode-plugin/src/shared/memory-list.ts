@@ -15,6 +15,7 @@ import {
     type MemoryChange,
     memoryResultFromRow,
     resolveContests,
+    typedBeforeOf,
     typedStatementSeq,
 } from "../tools/eidnara-search/kernel-memory-search";
 import { earlierVersionText, newestVersions } from "./earlier-version";
@@ -257,7 +258,7 @@ const LATER_RULE_DEADLINE_MS = 2_000;
 
 /**
  * The id, as the list prints it, of the rule that stands where `row` is a statement that memory read late: one that the
- * user typed before that rule. The record names the rule as it was then, so its newest version is asked for where that
+ * user typed before that rule, or of which a part was. The record names the rule as it was then, so its newest version is asked for where that
  * one is gone. A rule that this session's read does not serve is none, and so is one that is marked stale or disputed,
  * was replaced or ended, has no record of capture's, or was itself typed before another.
  */
@@ -268,8 +269,8 @@ async function laterRuleOf(
     deadline: Deadline,
     signal: AbortSignal | undefined,
 ): Promise<string | undefined> {
-    const named = row.labeled ? captureRecordOf(row)?.typed_before : undefined;
-    if (typeof named !== "string" || !isPlainContestId(named)) return undefined;
+    const named = typedBeforeOf(captureRecordOf(row))?.memory;
+    if (named === undefined || !isPlainContestId(named)) return undefined;
     const served = async (id: string) =>
         rows.find(({ object }) => object.object_id === id) ??
         (await readMemoryRow(client, id, signal, { deadlineMs: deadline.remainingMs() })).row;
@@ -322,10 +323,11 @@ function listedRow(
     }
     const text = listedText(row).replace(/\s+/g, " ").trim();
     const shown = shownSentence(text, MAX_SHOWN_TEXT_CHARS);
+    const isPart = typedBeforeOf(captureRecordOf(row))?.isPart;
     const late =
         laterRule === undefined
             ? ""
-            : `\n  kept for search: typed before the rule ${laterRule} that stands`;
+            : `\n  ${row.labeled ? "kept for search: " : ""}typed before the rule ${laterRule} that stands${isPart ? " against a part of it" : ""}`;
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}${late}`;
 }
 
@@ -343,7 +345,8 @@ function contestLine(result: KernelMemorySearchResult): string | undefined {
     const text = (JSON.parse(contest.excerpt) as string).replace(/["\\]/g, "\\$&");
     const [words, end] = contest.isCut ? [text.slice(0, -1), "…"] : [text, ""];
     const quote = `"${shownSentence(words, Number.POSITIVE_INFINITY)}${end}"`;
-    return `  contested by ${markableId(contest.memory)}: ${quote}`;
+    const isEarlier = result.source === "memory" && result.isContestEarlier;
+    return `  contested by ${markableId(contest.memory)}${isEarlier ? ", said before this statement" : ""}: ${quote}`;
 }
 
 function contestLegend(shown: readonly KernelMemorySearchResult[]): string[] {

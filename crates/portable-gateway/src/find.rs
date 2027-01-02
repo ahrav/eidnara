@@ -282,12 +282,26 @@ impl Payload {
     /// the lookup of its key read. It is the caution, but for `inferred` on a labeled row whose record says that it
     /// holds no longer ([`Payload::is_past`]): that is `outdated`. `inferred` is the word of a labeled head of which
     /// the store says no more than that it is not approved, so the record says more; `disputed` and `outdated` are
-    /// marks of the store's own and stay, and a head with no caution gets none.
+    /// marks of the store's own and stay. A head with no caution gets none, but for `outdated` on one whose record says
+    /// that the user typed it before a statement that stands against it ([`Payload::is_earlier`]).
     pub(crate) fn label(&self, labeled: bool, caution: Option<Label>) -> Option<Label> {
         match caution {
             Some(Label::Inferred) if labeled && self.is_past() => Some(Label::Outdated),
+            None | Some(Label::Inferred) if self.is_earlier() => Some(Label::Outdated),
             _ => caution,
         }
+    }
+
+    /// Whether the rationale is a capture's record of a statement that the user typed before a later one, which stands
+    /// against it or a part of it: its `typed_before` or its `part_typed_before` is a string. The record does not say
+    /// whether the later one was taken back since.
+    fn is_earlier(&self) -> bool {
+        self.rationale.contains("typed_before")
+            && captured(&self.rationale).is_some_and(|record| {
+                ["typed_before", "part_typed_before"]
+                    .iter()
+                    .any(|name| member::<String>(&record, name).is_some())
+            })
     }
 
     /// Whether the rationale is a capture's record ([`captured`]) of what holds no longer. One form is work in

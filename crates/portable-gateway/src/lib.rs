@@ -79,8 +79,10 @@
 //! place of `inferred` where the head's row is labeled and its rationale is a capture's record (below) of work in
 //! progress that ended, one whose `lifetime` is `current_work` and whose `ended_by` is an object with a string
 //! `memory` and a string `session`, or of a statement that a later one changed, one whose `changed_by` is an object with
-//! the `effect` `replaced` or `moot`, a string `session` and a string `message`; Find labels a result by the same rule. The
-//! class adds no label of its own, and the
+//! the `effect` `replaced` or `moot`, a string `session` and a string `message`. It is `outdated` too in the place of
+//! `inferred` or of no label where that record is of a statement that the user typed before a later one which stands
+//! against it or a part of it, one whose `typed_before` or `part_typed_before` is a string. Find labels a result by the
+//! same rules. The class adds no label of its own, and the
 //! provenance holds no member for it. The surface hides the class `secret` and a memory the store
 //! marks `rejected`, `contradicted` or `quarantined`.
 //!

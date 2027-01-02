@@ -643,20 +643,33 @@ describe("renderMemoryList", () => {
         h.transport.calls.length = 0;
         await listedMemory(h.client, id(4));
         expect(h.transport.calls.map((call) => call.timeoutMs).slice(2)).toEqual([2_000, 2_000]);
-        // A member that is no text or no plain id names no rule and asks nothing, and so does one of a row that can
-        // enter the block.
-        for (const [labeled, named] of [
-            [false, id(1)],
-            [true, "mem one"],
-            [true, 1],
-        ] as const) {
-            h.capture(6, "User stated: Use port 4321.", labeled, { typed_before: named });
+        // A member that is no text or no plain id names no rule and asks nothing.
+        for (const named of ["mem one", 1]) {
+            h.capture(6, "User stated: Use port 4321.", true, { typed_before: named });
             h.transport.calls.length = 0;
             expect(await listedMemory(h.client, id(6))).not.toContain("typed before");
-            // The read of the row, and the lookup of the marks of a labeled one.
-            const asked = labeled ? ["kernel.read", "kernel.chain"] : ["kernel.read"];
-            expect(h.transport.methods()).toEqual(asked);
+            // The read of the row, and the lookup of its marks.
+            expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
         }
+        // A statement that can enter the block is listed so, with the rule that stands against it or a part of it.
+        for (const [member, end] of [
+            ["typed_before", ""],
+            ["part_typed_before", " against a part of it"],
+        ]) {
+            h.capture(6, "User stated: Use port 4321.", false, { [member as string]: id(1) });
+            expect(await listedMemory(h.client, id(6))).toBe(
+                `- ${id(6)}\n  block: User stated: Use port 4321.\n  typed before the rule ${id(1)} that stands${end}`,
+            );
+        }
+        h.kernel.objects.delete(id(6));
+        // The rule that the late words contest: its line says that they were said before it.
+        h.capture(7, "User stated: Use port 5000.", false, {
+            contested_by: { memory: id(2), stated_seq: 1, said_before: true },
+        });
+        expect(await h.list()).toContain(
+            `\n  contested by ${id(2)}, said before this statement: "User stated: Use port 4321."\n`,
+        );
+        h.kernel.objects.delete(id(7));
         const lists = async (rows: string[]) => {
             const pages = `${await h.list("list 1")}\n${await h.list("list 2")}`;
             for (const listed of rows) {

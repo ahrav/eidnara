@@ -295,7 +295,7 @@ fn holds_capture_record(row: &Revision) -> bool {
 fn names(record: &str) -> Vec<&str> {
     let record = members(record);
     let member = |name: &str| record.get(name).copied();
-    let one = ["restates", "typed_before"].map(member);
+    let one = ["restates", "typed_before", "part_typed_before"].map(member);
     let by = ["contested_by", "ended_by", "changed_by"]
         .map(|name| members(member(name)?.get()).remove("memory"));
     let list = member("contests").map(|list| serde_json::from_str::<Vec<&RawValue>>(list.get()));
