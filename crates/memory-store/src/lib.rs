@@ -17330,8 +17330,8 @@ impl MemoryStore {
     /// Empties what keeps the words that a note had ahead of its last write, and answers how many rows of the notes' feed
     /// it took. A row that has a later one of the same note holds `{}` from here on and keeps its `feed_seq`, which is all
     /// that the product reads of the feed. A note's newest row stays, and of a deleted note that is its last text. A
-    /// stored answer of the note tool with other words than the note has now ends ahead of them, which is what a command
-    /// that is delivered again is told. The words stand in the write-ahead log until [`Self::truncate_write_ahead_log`],
+    /// stored answer of the note tool with other words than the note has now ends ahead of them, so a command that is
+    /// delivered again is not told them. The words stand in the write-ahead log until [`Self::truncate_write_ahead_log`],
     /// and in `authority_seed_rows` where an authority seed brought them.
     pub fn drop_replaced_note_texts(&self) -> Result<usize, MemoryStoreError> {
         let take = |tx: &GuardedConn<'_>| {

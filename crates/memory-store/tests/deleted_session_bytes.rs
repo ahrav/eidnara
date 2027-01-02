@@ -231,16 +231,16 @@ fn the_replaced_texts_of_an_earlier_builds_notes_go_at_the_first_call() {
         texts,
         [None, None, Some(with_nul), kept.clone(), kept, None, last]
     );
-    let kept: Vec<String> = store
+    let kept: Vec<Vec<u8>> = store
         .with_conn_for_test(|conn| {
-            let answers =
-                "SELECT CAST(response_json AS TEXT) FROM facade_mutation_ledger ORDER BY rowid";
+            let answers = "SELECT response_json FROM facade_mutation_ledger
+                            ORDER BY CAST(command_id AS INTEGER)";
             conn.prepare(answers)?
                 .query_map([], |row| row.get(0))?
                 .collect()
         })
         .unwrap();
-    assert_eq!(kept, answers.map(|(_, left)| left));
+    assert_eq!(kept, answers.map(|(_, left)| left.into_bytes()));
 
     assert_eq!(store.drop_replaced_note_texts().unwrap(), 0);
     let log = std::fs::metadata(dir.path().join("memory.sqlite-wal"));
