@@ -1644,3 +1644,51 @@ async fn two_hosts_of_equal_names_that_hand_in_first_at_one_time_are_both_accept
         }
     }
 }
+
+/// A message that a deletion at a project kept out stays out of it when the same names have another session there behind the
+/// deletion: the further one, since another project has captured first meanwhile, or the gateway's own, since that other
+/// project's is gone too. A message of a later time is taken each time. Rejects a look at the marks of one session alone.
+#[tokio::test]
+async fn a_deleted_message_stays_out_of_its_project_whichever_session_its_names_have_there() {
+    let daemon = Daemon::start().await;
+    let [one, other] = ["one", "other"].map(|name| checkout(&daemon, name));
+    let asks = async |root: &Path, session: &str, mut body: Value| {
+        let route = route_on(&daemon.client, root, ["cli", session], Some("p-1")).await;
+        body["session_id"] = json!(session);
+        request_json(&daemon.client, route, body).await
+    };
+    let now = || Received::now().unix_ms;
+    let jobs = async |root: &Path, session: &str, id: &str, said: u64| {
+        let message = json!({"id": id, "role": "user", "text": format!("the delta is read by {id}"), "created_at_ms": said});
+        let answer = asks(
+            root,
+            session,
+            json!({"method": "memory.capture", "messages": [message]}),
+        )
+        .await;
+        assert_eq!(answer["state"], "accepted", "{session} {id}: {answer}");
+        answer["jobs"].as_array().unwrap().len()
+    };
+    for is_first in [true, false] {
+        let session = internal_session("ws-alpha", "p-1", &format!("s-{is_first}"));
+        let said = now();
+        if !is_first {
+            assert_eq!(jobs(&other, &session, "m-0", said).await, 1);
+        }
+        assert_eq!(jobs(&one, &session, "m-1", said).await, 1);
+        let deleted = if is_first {
+            vec![&one]
+        } else {
+            vec![&one, &other]
+        };
+        for root in deleted {
+            let answer = asks(root, &session, json!({"method": "session.delete"})).await;
+            assert_eq!(answer["ok"], true, "{answer}");
+        }
+        if is_first {
+            assert_eq!(jobs(&other, &session, "m-0", now() + 1_000).await, 1);
+        }
+        assert_eq!(jobs(&one, &session, "m-1", said).await, 0, "{is_first}");
+        assert_eq!(jobs(&one, &session, "m-2", now() + 1_000).await, 1);
+    }
+}

@@ -2534,19 +2534,8 @@ fn capture_session(
     store: &MemoryStore,
     binding: &SessionBinding,
 ) -> Result<String, memory_store::MemoryStoreError> {
-    store.session_at(
-        &binding.harness,
-        &binding.session,
-        &capture_project(binding),
-    )
-}
-
-/// The sessions that a deletion on the route takes, one behind the other: the further one of a contract host at the route's
-/// project ([`further_session`]), and the route's own.
-pub(crate) fn sessions_to_delete(binding: &SessionBinding) -> Vec<String> {
     let (harness, session) = (&binding.harness, &binding.session);
-    let further = further_session(harness, session, &capture_project(binding));
-    further.into_iter().chain([session.clone()]).collect()
+    store.session_at(harness, session, &capture_project(binding))
 }
 
 /// The queues that hold what the route's session captured: [`capture_project`], and for a root that was gone at its bind
@@ -2986,17 +2975,20 @@ impl HandlerCore {
             };
             let is_anothers = tools.is_empty() && !is_served && !is_own();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
-                return respond(json!({"state":"store_failed","accepted":[]}));
-            };
             // Asked under the gate, so of two projects that hand in first at one time the later one finds the other's rows.
-            let Ok(own) = capture_session(&store, &binding) else {
+            // What a deletion kept out of the project stays out of it, whichever of the two sessions it was of.
+            let further = further_session(&queue.harness, &queue.session, &queue.project);
+            let names = further.into_iter().chain([queue.session.clone()]);
+            let keeps_out = names.map(|name| deleted.keeps_out(&store, &name, &queue.queues));
+            let keeps_out: Result<Vec<_>, _> = keeps_out.collect();
+            let (Ok(keeps_out), Ok(own)) = (keeps_out, capture_session(&store, &binding)) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
-            // A further session has no lineage, and no pass ever shows a message of it.
+            // A further session has no lineage elsewhere, and no pass ever shows a message of it.
             let is_anothers = is_anothers && own == queue.session;
             queue.session = own;
             let queue = Arc::new(queue);
+            let keeps_out = |said| keeps_out.iter().any(|keeps_out| keeps_out(said));
             let mut offered =
                 (offered.filter(|(_, beside)| !keeps_out(beside.said_at_ms))).peekable();
             if offered.peek().is_none() {
@@ -3232,8 +3224,7 @@ impl HandlerCore {
             return Some("off");
         }
         let project = capture_project(binding);
-        let session = capture_session(store, binding).ok()?;
-        if store.refuses_capture_of(&session, &project).ok()? {
+        if store.refuses_capture_of(&binding.session, &project).ok()? {
             return Some("refused");
         }
         match looked? {
@@ -3252,8 +3243,7 @@ impl HandlerCore {
         store: &MemoryStore,
         binding: &SessionBinding,
     ) -> Option<Value> {
-        let session = capture_session(store, binding).ok()?;
-        let keeps_to = binding.capture_keeps_to().map(|_| &*session);
+        let keeps_to = binding.capture_keeps_to();
         let queue = store.unprepared_for(&capture_project(binding), &binding.harness, keeps_to);
         let (count, oldest, others) = queue.ok()?;
         let mut waiting = json!({"count": count, "oldest_at_ms": oldest?});
@@ -3286,6 +3276,24 @@ impl HandlerCore {
         extra_fields: &[&str],
     ) -> Result<(String, SessionBinding), PreparedOutcome> {
         self.closed_binding(channel, request, operation, extra_fields, "memory capture")
+    }
+
+    /// `bound` by the session of [`capture_session`], which is another one than the route's for a contract host at a further
+    /// project alone. The store is read on the blocking pool.
+    pub(crate) async fn in_capture_session(
+        &self,
+        bound: Result<(String, SessionBinding), PreparedOutcome>,
+    ) -> Result<(String, SessionBinding), PreparedOutcome> {
+        let (session, mut binding) = bound?;
+        let Some(store) = self.store().filter(|_| binding.is_observational()) else {
+            return Ok((session, binding));
+        };
+        let asked = kernel_routes::blocking(move || {
+            binding.session = capture_session(&store, &binding).ok()?;
+            Some((binding.session.clone(), binding))
+        });
+        let asked = asked.await.ok().flatten();
+        asked.ok_or_else(store_unavailable_error)
     }
 
     /// The session and binding of a routed management request whose body is closed: the routed envelope, `extra_fields`, and a `project_root` the route accepts. `subject` names the method family in a refusal.
@@ -3342,8 +3350,6 @@ struct CaptureWork {
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,
-    /// [`SessionBinding::capture_keeps_to`], which a claim sets to the session of [`capture_session`].
-    keeps_to: Option<String>,
     /// [`SessionBinding::reader`]: what the work reads, writes and has judged.
     reader: ProjectBinding,
     /// The summarizer chain of the bound configuration. It is empty for an observational route, whose work names no model
