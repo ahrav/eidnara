@@ -7,6 +7,7 @@ use portable_contract::{
     Refusal, ResultForm, Retention, WorkForm, WorkOutcome, WorkResult,
 };
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::Received;
 use crate::find::{Budget, Clock, Met};
@@ -129,6 +130,42 @@ fn is_lease(work_id: &str) -> bool {
     work_id.len() == 32 && work_id.bytes().all(is_digit)
 }
 
+/// The members of a stored memory in a prompt that a host is shown.
+const SHOWN_OF_A_MEMORY: [&str; 7] = [
+    "id",
+    "category",
+    "content",
+    "can_replace",
+    "user_statement",
+    "contested",
+    "current_work",
+];
+
+/// The daemon's `prompt` as the gateway hands it to a contract host, whom no answer may tell a position in the store: of
+/// each stored memory it keeps [`SHOWN_OF_A_MEMORY`] alone. The daemon's route tells the memory's commit and revision
+/// beside them where the prompt names it by its own id. A prompt with nothing to leave out stands byte for byte.
+fn for_a_host(prompt: String) -> String {
+    let Ok(mut document) = serde_json::from_str::<Value>(&prompt) else {
+        return prompt;
+    };
+    let Some(Value::Array(memories)) = document.get_mut("existing_memories") else {
+        return prompt;
+    };
+    let mut is_whole = true;
+    for memory in memories.iter_mut().filter_map(Value::as_object_mut) {
+        memory.retain(|name, _| {
+            let is_shown = SHOWN_OF_A_MEMORY.contains(&name.as_str());
+            is_whole &= is_shown;
+            is_shown
+        });
+    }
+    if is_whole {
+        prompt
+    } else {
+        document.to_string()
+    }
+}
+
 /// What the gateway reads of the daemon's answer to a step. The daemon's counts are none of it.
 #[derive(Deserialize)]
 struct StepAnswer {
@@ -156,7 +193,7 @@ impl StepAnswer {
             (CaptureStep::Next, "work") => CaptureOutcome::Work(LeasedWork {
                 work_id: self.lease?,
                 system: self.system?,
-                prompt: self.prompt?,
+                prompt: for_a_host(self.prompt?),
                 max_output_tokens: self.max_output_tokens?,
                 lease_ms: LEASE_MS,
             }),

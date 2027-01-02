@@ -2507,12 +2507,6 @@ impl CaptureWork {
         });
         let (reference_ids, prompt) =
             ReferenceIds::offer(compact_references && !linked, &messages, &existing, prompt);
-        let prompt = match reference_ids {
-            ReferenceIds::Canonical if self.binding.is_observational() => {
-                compact_references::render_with_no_position(&messages, &existing)?
-            }
-            _ => prompt,
-        };
         Ok(Some((
             NativePlan {
                 reference_ids,

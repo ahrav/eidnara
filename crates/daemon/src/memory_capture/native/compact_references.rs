@@ -67,19 +67,6 @@ fn render<'a>(
     })
 }
 
-/// The canonical prompt for a contract host, which no answer may tell a position in the store.
-pub(super) fn render_with_no_position(
-    messages: &[CaptureMessage],
-    existing: &[ExistingCaptureMemory],
-) -> Result<String, &'static str> {
-    render(
-        messages,
-        existing,
-        existing.iter().map(|row| row.id.as_str()),
-    )
-    .map_err(|_| "capture input cannot be encoded")
-}
-
 /// Room for an encoded object id in the extracted source's plan, before optional
 /// failure lines or pasted blocks. The store still checks the actual plan and its text.
 fn serialized_id_limit(messages: &[CaptureMessage], canonical_bytes: usize) -> usize {

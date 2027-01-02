@@ -1616,3 +1616,48 @@ async fn a_hosts_lease_is_counted_for_no_project() {
     plugin.answer(&work, &extraction(&work, json!([]))).await;
     assert_eq!(counted_for_the_project(&host).await, unreported_row(1, 0));
 }
+
+/// Alone here: a reference memory under its own id carries its revision and its commit on a host's own route as on a
+/// plugin's, which is where the daemon falls back to those ids, since the message names one of the short ones. Under a
+/// short one it carries neither. Rejects a daemon that leaves them out on an observational route: the gateway does that,
+/// in what it hands a contract host.
+#[tokio::test]
+async fn a_canonical_reference_carries_its_commit_on_a_hosts_route_as_on_a_plugins() {
+    const LANTERN: &str = "The harbor lantern is lit at dusk.";
+    let (handler, _store, dir, project) = handler_on_a_kernel().await;
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let [other, bound] = [&other, &project].map(|root| kernel_routes::ProjectBinding::new(root));
+    // A commit of another project goes ahead, so the place in the store is no count of this project's rows.
+    kernel_routes::project::tests::lay(&kernel, &other, &[("mem-rope", None, "Coil it.")]);
+    kernel_routes::project::tests::lay(&kernel, &bound, &[("mem-lit", None, LANTERN)]);
+    let commit = kernel.tip().unwrap();
+    assert!(commit > 1, "{commit}");
+    let mut route = 6;
+    for harness in [OBSERVATIONAL_HARNESS, "pi"] {
+        for (asked, is_canonical) in [
+            ("Who lights the harbor lantern at berth m1?", true),
+            ("Who lights the harbor lantern?", false),
+        ] {
+            route += 1;
+            let session = format!("{harness}-{route}");
+            let host = Host::bind(&handler, route, binding_of(&project, harness, &session));
+            host.offer("a-message", "user", asked).await;
+            let work = host.work().await;
+            let offered = prompt_of(&work)["existing_memories"].clone();
+            let mut offered = offered.as_array().unwrap().iter();
+            let row = offered.find(|row| row["content"] == LANTERN).unwrap();
+            let shown = ["id", "source_revision", "created_commit_seq"].map(|name| row.get(name));
+            let canonical = [json!("mem-lit"), json!(1), json!(commit)];
+            let expected = if is_canonical {
+                canonical.each_ref().map(Some)
+            } else {
+                [Some(&json!("m1")), None, None]
+            };
+            assert_eq!(shown, expected, "{session}: {row}");
+            let output = extraction(&work, json!([]));
+            assert_eq!(host.answer(&work, &output).await["state"], "processed");
+        }
+    }
+}

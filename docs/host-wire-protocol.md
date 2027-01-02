@@ -2238,14 +2238,14 @@ A pasted block is a row
 of the first read, so in a project that holds more rows it can take the place
 of an older candidate. When that read holds all of the project's rows, a
 pasted block does not itself displace a reference. A canonical reference
-carries `created_commit_seq`, except on an observational route (Section 8.2):
-publishing claim descriptors for a pasted block can move the sequence of later
-memories and change their prompt bytes. This also applies to a request that
-falls back to canonical ids. A compact row omits the sequence and revision, and
-so does a canonical reference on an observational route. In either form prompt
-text is determined
+carries `created_commit_seq`: publishing claim descriptors for a pasted block
+can move the sequence of later memories and change their prompt bytes. This
+also applies to a request that falls back to canonical ids. A compact row
+omits the sequence and revision. In either form prompt text is determined
 by the messages and the fields serialized for the ordered rows after
-selection and trimming. Equal prompt text does not mean equal leases. The store
+selection and trimming. Equal prompt text does not mean equal leases. The
+portable gateway hands a contract host the prompt without the sequence and the
+revision of a canonical reference. The store
 can refuse a plan, for its size or by its secret scan, for these memories or
 for the failure lines appended to a quotation (above), and a refusal does not
 say for which. A refused plan is frozen again with less, in this order, and
