@@ -231,7 +231,7 @@ async fn behind_done_no_file_holds_a_word_of_an_erased_memory() {
 }
 
 /// A message that says something else waits with a plan that quotes the memory: the erase takes the plan, and the message is
-/// read anew. While an erase owes a search to a queue, none of the queue's messages becomes a memory, and behind that it
+/// read anew. A memory that is one word, which each plan has for a name of its own members, takes none. While an erase owes a search to a queue, none of the queue's messages becomes a memory, and behind that it
 /// does. Rejects an erase that leaves the plan, one that drops the message, and a publication that outruns the search.
 #[tokio::test]
 async fn a_plan_that_quotes_the_memory_goes_and_its_message_waits() {
@@ -255,13 +255,24 @@ async fn a_plan_that_quotes_the_memory_goes_and_its_message_waits() {
     assert_eq!(places(root), [""; 0]);
 
     plan(json!([]));
+    let act = memory_store::memory_capture::OperatorAct::Erase {
+        texts: r#"["version"]"#,
+    };
+    let soon = || Instant::now() + Duration::from_secs(20);
+    let queue = daemon.project_digest();
+    (memory.abandon_captures_of_project(&queue, act, 1, soon(), &|| false)).unwrap();
+    assert!(cells(root).is_empty());
+    let plans = "SELECT count(prepared_json) FROM memory_capture_jobs";
+    let plans = memory_store(root).query_row(plans, [], |row| row.get(0));
+    assert_eq!(plans, Ok(1));
     let owed = memory_store::erase_cut::OwedCut {
         root: daemon.project().display().to_string(),
         queue: daemon.project_digest(),
         record: rule,
         texts: json!(["An unrelated text of four words."]).to_string(),
     };
-    let soon = || Instant::now() + Duration::from_secs(20);
+    // The daemon's own maintenance pays it behind this pass alone.
+    let at_work = memory.begin_pass(daemon.project());
     memory
         .owe_cuts(std::slice::from_ref(&owed), soon())
         .unwrap();
@@ -272,6 +283,7 @@ async fn a_plan_that_quotes_the_memory_goes_and_its_message_waits() {
     // The message that the rule came from is one.
     assert_eq!(completed().await, 1);
     memory.settle_cuts(&[owed], true, soon()).unwrap();
+    drop(at_work);
     assert_eq!(completed().await, 2);
 }
 

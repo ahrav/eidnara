@@ -228,11 +228,21 @@ impl NativeCaptureState {
     }
 
     /// Drops the start held for a repeat of `project`, those of each principal among them, where `is_erased` says of the rejected memory, or of the row that
-    /// holds the repeat, that its text was erased. The id still waits for its session.
+    /// holds the repeat, that its text was erased. The id still waits for its session. An answer to a request that showed an
+    /// erased memory would bring its words into the store, so its lease is over, and the message is asked about anew.
     pub(crate) fn drop_starts(&mut self, project: &str, is_erased: impl Fn(&str) -> bool) {
         self.erases += 1;
         // A held link does not say what project its quotation is of, so an erase takes them all.
         self.unlinked.clear();
+        let shows = |lease: &NativeLease| {
+            let plan = lease.plan.iter();
+            let shown = plan.flat_map(|it| it.existing.iter().chain(it.withheld.iter().flatten()));
+            shown.map(|row| &*row.id).any(&is_erased)
+        };
+        self.leases.retain(|_, lease| {
+            (lease.displaced).take_if(|ahead| shows(&ahead.lease));
+            !shows(lease)
+        });
         for repeat in &mut self.held {
             if repeat.key.0.split(':').next() == Some(project) {
                 (repeat.start).take_if(|_| is_erased(&repeat.memory) || is_erased(&repeat.row));
@@ -2538,6 +2548,8 @@ impl CaptureWork {
         settlements: &JobSettlements,
         counted: Option<Call>,
     ) -> Result<Vec<i64>, &'static str> {
+        // An erase waits for what this answer will store: [`MemoryStore::begin_pass`].
+        let _began = self.store.begin_pass(self.binding.kernel_project.root());
         // The queue is read as it stands at the answer: a message can have entered or left it since the claim.
         for rows in std::iter::once(&mut plan.existing).chain(&mut plan.withheld) {
             self.place_statements(rows, &plan.messages, &plan.jobs)?;
@@ -3651,6 +3663,46 @@ pub(super) mod pasted_text;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two requests are out, and one of them showed a memory that an erase then took: its lease is over, so its answer stores
+    /// no plan that quotes it, and the other one stands. Rejects an erase that ends none, and one that ends each.
+    #[test]
+    fn an_erase_ends_the_lease_of_a_request_that_showed_the_memory() {
+        let lease = |shown: &str| {
+            NativeLease {
+            token: String::new(),
+            session: String::new(),
+            route: None,
+            expires: Instant::now() + Duration::from_secs(60),
+            plan: Some(NativePlan {
+                reference_ids: ReferenceIds::Canonical,
+                jobs: Vec::new(),
+                messages: Vec::new(),
+                existing: vec![
+                    serde_json::from_value(serde_json::json!({
+                        "id": shown, "category": "PROJECT_RULES", "content": "Use tabs.", "can_replace": true,
+                        "source_revision": 1, "created_commit_seq": 1,
+                    }))
+                    .unwrap(),
+                ],
+                withheld: None,
+                model: None,
+                kind: PlanKind::Extraction,
+                last_attempt: Vec::new(),
+                read: Vec::new(),
+            }),
+            displaced: None,
+        }
+        };
+        let mut state = NativeCaptureState::default();
+        for shown in ["erased", "other"] {
+            let key = (shown.to_owned(), "pi".to_owned());
+            state.leases.insert(key, lease(shown));
+        }
+        state.drop_starts("project", |id| id == "erased");
+        let left: Vec<_> = state.leases.keys().map(|(shown, _)| &**shown).collect();
+        assert_eq!(left, ["other"]);
+    }
 
     /// The daemon adds a repeat only of a statement of the user. A row that is
     /// served on `auto_inject`, that the route may change and whose text is the

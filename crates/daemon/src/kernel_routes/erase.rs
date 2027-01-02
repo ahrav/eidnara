@@ -17,7 +17,7 @@ use kernel::{
     SupersessionPredecessor, SupersessionPredecessors, is_forgotten_address,
 };
 use memory_store::erase_cut::{OwedCut, Until};
-use memory_store::erased_words::ErasedWords;
+use memory_store::erased_words::{ErasedWords, sealed};
 use memory_store::memory_capture::OperatorAct;
 use memory_store::{MemoryStore, MemoryStoreError, marked_root};
 use serde_json::{Value, json};
@@ -101,7 +101,8 @@ pub(super) fn refuse_target(
 
 /// The texts of the stored decision `object_id`, `None` behind an erase: its summary and its rationale. Of a captured message
 /// the rationale is a record, of which the user's words count, and the line ahead of them only together with them, since
-/// other messages have it too. Where the scanner of today masks a part of a text, so was the line that a session was shown.
+/// other messages have it too. Where the scanner of today masks a part of a text, so was the line that a session was shown,
+/// and the part itself is answered [`sealed`].
 fn stored_texts(
     envelope: &Envelope<'_>,
     object_id: &str,
@@ -127,28 +128,40 @@ fn stored_texts(
     texts.extend((stored.summary != OPERATOR_REDACTION_PLACEHOLDER).then(|| stored.summary.into()));
     let masked = texts.iter().map(|text| redact_durable_text(text).text);
     let masked: Vec<_> = masked.filter(|masked| !texts.contains(masked)).collect();
+    let texts = texts.iter().map(|text| sealed(text)).collect();
     Ok(Some([texts, masked].concat()))
 }
 
 /// Whom the rows under the scope `scope_id` of the project are served to, by the terms of the scope: the root of the sessions,
-/// as the Memory Store keeps it, and their capture queues. They are the project's, or those of the one person that the rows
-/// are kept for.
+/// as the Memory Store keeps it, and their capture queues. They are the project's, or those of each person that the rows are
+/// kept for.
 fn readers(
     envelope: &Envelope<'_>,
     project: &ProjectBinding,
     scope_id: Option<&str>,
-) -> Result<(String, String), KernelError> {
+) -> Result<Vec<(String, String)>, KernelError> {
     let terms = scope_id.map(|id| envelope.scope_terms(id)).transpose()?;
     let terms = terms.flatten().unwrap_or_default();
-    let person = terms.iter().find(|term| term.dimension == "entity");
-    // Of a scope for several persons no one reader can be named.
-    let person = person.map(|term| term.exact_value.as_deref().ok_or(KernelError::InvalidInput));
     let (root, digest) = (project.root(), project.digest());
-    let (root, queue) = match person.transpose()? {
-        Some(person) => (marked_root(root, person), format!("{digest}:{person}")),
-        None => (root.to_owned(), digest.to_owned()),
+    let Some(term) = terms.iter().find(|term| term.dimension == "entity") else {
+        return Ok(vec![(
+            root.to_string_lossy().into_owned(),
+            digest.to_owned(),
+        )]);
     };
-    Ok((root.to_string_lossy().into_owned(), queue))
+    let persons = term
+        .exact_value
+        .iter()
+        .chain(term.set_values.iter().flatten());
+    let of = |person: &String| {
+        let root = marked_root(root, person).to_string_lossy().into_owned();
+        (root, format!("{digest}:{person}"))
+    };
+    let readers: Vec<_> = persons.map(of).collect();
+    // A term that names nobody tells no reader.
+    (!readers.is_empty())
+        .then_some(readers)
+        .ok_or(KernelError::InvalidInput)
 }
 
 /// What the erase of the decisions `rows` will owe, without those whose text was overwritten.
@@ -168,13 +181,13 @@ fn owed_of(
         let Some(texts) = stored_texts(envelope, object_id)?.or_else(none) else {
             continue;
         };
-        let (root, queue) = readers(envelope, project, state.scope_id.as_deref())?;
-        owed.push(OwedCut {
+        let readers = readers(envelope, project, state.scope_id.as_deref())?;
+        owed.extend(readers.into_iter().map(|(root, queue)| OwedCut {
             root,
             queue,
             record: object_id.clone(),
             texts: json!(texts).to_string(),
-        });
+        }));
     }
     Ok(owed)
 }
@@ -224,11 +237,12 @@ impl<'a> Begun<'a> {
             Err(KernelError::NotFound) => Vec::new(),
             read => read?.1,
         };
+        // Ahead of what is stored: nobody would take that back behind a wait that failed.
+        let gate = waiting.hold_gate(&is_over).ok_or(KernelError::Deadline)?;
         memory.owe_cuts(&owed, budget.deadline()).map_err(|error| {
             reportln!("daemon: an erase could not be begun in the Memory Store: {error}");
             KernelError::Busy
         })?;
-        let gate = waiting.hold_gate(&is_over).ok_or(KernelError::Deadline)?;
         Ok(Self {
             owed,
             gate,
@@ -248,8 +262,8 @@ impl<'a> Begun<'a> {
             return;
         };
         if is_applied {
+            let until: Until = (Instant::now() + LOG_TRY, &|| false);
             for owed in &self.owed {
-                let until: Until = (Instant::now() + LOG_TRY, &|| false);
                 // What fails here is paid with the rest.
                 let _ =
                     waiting.abandon_holders(memory, &self.gate, (&owed.queue, &owed.texts), until);
@@ -284,7 +298,7 @@ fn erased_of(
         let (mut erased, mut others) = (Vec::new(), Vec::new());
         for owed in owed {
             let stands = preview.object_state(&owed.record)?.is_some();
-            let is_erased = stands && stored_texts(preview, &owed.record) == Ok(None);
+            let is_erased = stands && stored_texts(preview, &owed.record)?.is_none();
             if is_erased { &mut erased } else { &mut others }.push(owed);
         }
         Ok((erased, others))
@@ -455,8 +469,8 @@ pub(super) fn settle(
     let until: Until = (budget.deadline(), &|| false);
     let ids: BTreeSet<&str> = decisions.iter().map(|row| &*row.object_id).collect();
     let is_cut = waiting.pay_cuts(store, Some(&ids), until);
-    // `None` where the cut is not made, and where that cannot be told.
-    let is_unsearched = is_cut.then(|| waiting.was_never_cut(&ids)).flatten();
+    // `None` where that cannot be told.
+    let is_unsearched = waiting.was_never_cut(&ids);
     let emptied = |within| {
         let deadline = until.0.min(Instant::now() + within);
         let memory = waiting.store.as_ref();
@@ -464,7 +478,9 @@ pub(super) fn settle(
     };
     let cause = left_outside(store, &decisions, false, behind, data_home, emptied, until);
     let cause = match cause {
-        None | Some("write_ahead_log") if is_unsearched.is_none() => Some("session_history"),
+        None | Some("write_ahead_log") if !is_cut || is_unsearched.is_none() => {
+            Some("session_history")
+        }
         cause => cause,
     };
     let mut erase = erase_member(cause, &record.joined);
@@ -1766,7 +1782,70 @@ mod tests {
         // One that stands behind an error takes nothing back.
         begun.end(&kernel, &waiting, false);
         assert_eq!(owed(), stored);
+        // Nobody can tell whether a row that does not read was overwritten, so what it owes stays.
+        let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let payload = |payload: Vec<u8>| {
+            let was = db.query_row("SELECT decision_payload FROM decisions", [], |row| {
+                row.get(0)
+            });
+            let write = "UPDATE decisions SET decision_payload=?1";
+            db.execute(write, [payload]).unwrap();
+            was.unwrap()
+        };
+        let overwritten = payload(b"{".to_vec());
+        assert_eq!((pay(), says(), owed()), (false, true, stored));
+        payload(overwritten);
         assert_eq!((pay(), says(), owed()), (true, false, vec![]));
+    }
+
+    /// An erase that does not get the queues' gate in its time has stored nothing. Rejects one that leaves what it stored to the
+    /// maintenance, which holds each message of the project until then.
+    #[test]
+    fn an_erase_without_the_queues_gate_stores_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (kernel, memory, project, waiting) = noted_and_served(dir.path(), "noted");
+        let _publishes = waiting.gate.lock().unwrap();
+        let idle = CancelSignal::observing(CancellationToken::new());
+        let budget = RequestBudget::derive(idle, Some(200), Some(READ_WAIT)).unwrap();
+        let begun = Begun::new(&kernel, &waiting, &project, "note", budget.shared());
+        assert_eq!(begun.err(), Some(KernelError::Deadline));
+        assert_eq!(memory.owed_cuts(Instant::now() + READ_WAIT).unwrap(), []);
+    }
+
+    /// A memory that is kept for a set of persons is looked for in the sessions of each, and in no other's. Rejects an erase
+    /// that is refused, and one that goes over the whole project.
+    #[test]
+    fn the_sessions_of_each_person_of_a_set_are_searched() {
+        let dir = tempfile::tempdir().unwrap();
+        let (kernel, _, project, _) = noted_and_served(dir.path(), "noted");
+        let of_two = kernel.commit(intent("two"), |envelope| {
+            let mut scope = project.scope_spec("memory");
+            for id in [
+                &mut scope.scope_id,
+                &mut scope.object_id,
+                &mut scope.source_id,
+            ] {
+                *id = "two".to_owned();
+            }
+            scope.terms.push(kernel::ScopeTermSpec {
+                dimension: "entity".to_owned(),
+                operator: "set".to_owned(),
+                set_values: Some(vec!["alice".to_owned(), "bob".to_owned()]),
+                ..kernel::ScopeTermSpec::default()
+            });
+            envelope.insert_scope(scope)?;
+            Ok(String::new())
+        });
+        of_two.unwrap();
+        let read = kernel.preview(Instant::now() + READ_WAIT, |preview| {
+            readers(preview, &project, Some("two"))
+        });
+        let queues = read.unwrap().1.into_iter().map(|(_, queue)| queue);
+        let of = |person: &str| format!("{}:{person}", project.digest());
+        assert_eq!(
+            queues.collect::<BTreeSet<_>>(),
+            BTreeSet::from(["alice", "bob"].map(of))
+        );
     }
 
     /// A revision whose texts are not stored is overwritten by no erase: the commit changes nothing of the record. Rejects an
@@ -1801,6 +1880,11 @@ mod tests {
         };
         let unsearched = json!({"state": "done", "joined": [], "session_history": "not_searched"});
         assert_eq!(asked(), unsearched);
+        // Another erase is being paid for as long as this call lasts.
+        let paid = waiting.erases.paid.lock().unwrap();
+        let held = json!({"state": "pending", "cause": "session_history", "joined": [], "session_history": "not_searched"});
+        assert_eq!(asked(), held);
+        drop(paid);
         let unreadable = "ALTER TABLE facade_mutation_ledger RENAME TO gone";
         memory.execute_tag_sql_for_test(unreadable).unwrap();
         assert_eq!(asked()["cause"], "session_history");
@@ -1862,7 +1946,7 @@ mod tests {
         assert_eq!(texts(marker, ""), None);
         let secret = "password=hunter2-correct-horse";
         let of_secret = texts(secret, "").unwrap();
-        assert!(of_secret.contains(&secret.to_owned()));
+        assert!(of_secret.contains(&sealed(secret)) && !of_secret.concat().contains(secret));
         assert!(
             of_secret.iter().any(|text| text.contains("<REDACTED:")),
             "{of_secret:?}"

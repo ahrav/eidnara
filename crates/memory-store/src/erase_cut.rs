@@ -1,5 +1,6 @@
 //! The cut of an erased memory's texts out of what the store keeps of its project's sessions, open or ended.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -68,8 +69,9 @@ pub type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 
 /// Longer than any pass works: a plugin waits five seconds for one.
 const PASSES_END_WITHIN: Duration = Duration::from_secs(10);
-/// Between two sessions, for a caller that waits for the store's one connection.
+/// Between two sessions, for a caller that waits for the store's one connection, and how many go by from one turn to the next.
 const TURN: Duration = Duration::from_millis(3);
+const SESSIONS_A_TURN: usize = 16;
 
 /// What the erase of one decision owes, stored from ahead of its commit until it is done: the commit overwrites the one
 /// other copy of the texts, and a daemon that ends behind it finds here what to look for. Its row stays behind that without a
@@ -245,31 +247,34 @@ impl MemoryStore {
         until: Until<'_>,
     ) -> Result<bool, MemoryStoreError> {
         let erased = ErasedWords::new(texts).map_err(|_| unreadable("an erase's texts"))?;
+        let (mut looked_at, mut failed) = (BTreeSet::new(), None);
         loop {
-            // A session that begins meanwhile, or is handed the history of another, can have it from one that was not cut yet.
-            let marks = self.first_marks();
             let reader = self.reader_of(root, until.0)?;
+            let sessions = format!("SELECT session_id, {HANDED_ON} {SESSIONS}");
             let sessions = self.inner.with_conn_within(until.0, |conn| {
-                let mut sessions = conn.prepare_cached(&format!("SELECT session_id {SESSIONS}"))?;
-                let sessions = sessions.query_map([&reader[0], &reader[1]], |row| row.get(0))?;
-                sessions.collect::<rusqlite::Result<Vec<String>>>()
+                let mut sessions = conn.prepare_cached(&sessions)?;
+                let row = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?));
+                let sessions = sessions.query_map([&reader[0], &reader[1]], row)?;
+                sessions.collect::<rusqlite::Result<BTreeSet<(String, Option<String>)>>>()
             })?;
-            let mut failed = None;
-            for session in sessions {
+            // A session that began meanwhile, or was handed the history of another, can have it from one that was not cut yet.
+            let left = Vec::from_iter(sessions.difference(&looked_at).cloned());
+            if left.is_empty() {
+                return failed.map_or(Ok(true), Err);
+            }
+            for (at, one) in left.into_iter().enumerate() {
                 if until.1() || Instant::now() >= until.0 {
                     return Ok(false);
                 }
                 let cut = (self.inner).with_conn_fenced_within(until.0, |tx| {
                     self.mark_text_cleared();
-                    cut_session(tx, &session, &reader, texts, &erased)
+                    cut_session(tx, &one.0, &reader, texts, &erased)
                 });
-                failed = cut.err().or(failed);
-                std::thread::sleep(TURN);
-            }
-            match failed {
-                Some(failed) => return Err(failed.into()),
-                None if self.first_marks() == marks => return Ok(true),
-                None => {}
+                failed = cut.err().map(MemoryStoreError::from).or(failed);
+                looked_at.insert(one);
+                if at % SESSIONS_A_TURN == 0 {
+                    std::thread::sleep(TURN);
+                }
             }
         }
     }
@@ -290,7 +295,12 @@ const SESSIONS: &str = "FROM (SELECT DISTINCT session_id FROM transform_session_
          OR EXISTS(SELECT 1 FROM transform_session_roots AS own WHERE own.session_id = named.session_id
                       AND own.project_root IN (SELECT value || char(0) || ?2 FROM json_each(?1)))
          OR EXISTS(SELECT 1 FROM cache_state AS state WHERE state.session_id = named.session_id AND json_valid(meta)
-                      AND meta ->> '$.project_memory_reader' = ?2)))";
+                      AND meta ->> '$.project_memory_reader' = ?2))) AS theirs";
+
+/// What tells a session that was handed the history of another from what it was ahead of that, which happens once.
+const HANDED_ON: &str =
+    "(SELECT iif(json_valid(meta), meta ->> '$.lineage_descent_disposition', NULL)
+      FROM cache_state AS state WHERE state.session_id = theirs.session_id)";
 
 fn unreadable(what: &str) -> MemoryStoreError {
     MemoryStoreError::Serde(format!("{what} could not be read"))
@@ -393,19 +403,19 @@ fn cut_claims(tx: &GuardedConn<'_>, session: &str, erased: &ErasedWords) -> rusq
     let rows = rows.query_map([session], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
     let rows: Vec<(i64, Option<String>, String)> = rows.collect::<Result<_, _>>()?;
     for (sequence, p1, stored) in rows {
-        let cut = p1.as_deref().and_then(|p1| erased.cut(p1));
-        let is_found = cut.is_some() || erased.cut(&stored).is_some();
-        if !is_found {
-            continue;
-        }
-        let p1 = cut.or(p1);
         let of = |text: &str| erased.cut(text);
-        let mut claims: Vec<Claim> = serde_json::from_str(&stored).unwrap_or_default();
+        let cut = p1.as_deref().and_then(of);
+        let as_read: Vec<Claim> = serde_json::from_str(&stored).unwrap_or_default();
+        let (p1_is_cut, p1, mut claims) = (cut.is_some(), cut.or(p1), as_read.clone());
         claims.retain(|claim| of(&claim.key).is_none());
         for claim in &mut claims {
             claim.value = of(&claim.value).unwrap_or_else(|| claim.value.clone());
             let part = p1.as_deref().unwrap_or_default().trim();
             (claim.anchor).take_if(|anchor| of(anchor).is_some() || !part.contains(&**anchor));
+        }
+        // Claims that do not read are none, and go with the words in them.
+        if !p1_is_cut && claims == as_read && of(&stored).is_none() {
+            continue;
         }
         let claims = serde_json::to_string(&claims)
             .map_err(|_| refuse_serde("a claim could not be written".to_owned()))?;
@@ -603,8 +613,16 @@ mod tests {
         }
         assert_eq!(cells(&store, "elsewhere"), elsewhere);
         // Its version and its epoch moved; its words did not.
-        let words = kept.len() - 2;
-        assert_eq!(cells(&store, "kept")[..words], kept[..words]);
+        for ((column, cell), (_, before)) in cells(&store, "kept").into_iter().zip(kept) {
+            let expected = match &*column {
+                "cache_state.row_version" => Some("6".to_owned()),
+                "cache_state.meta" => {
+                    before.map(|meta| meta.replacen('{', r#"{"revert_epoch":1,"#, 1))
+                }
+                _ => before,
+            };
+            assert_eq!(cell, expected, "{column}");
+        }
         let left = |table: &str| {
             let sql = format!(
                 "SELECT group_concat(session_id) FROM (SELECT session_id FROM {table} ORDER BY 1)"
@@ -732,40 +750,28 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
         lay(&store, "first", SAID);
-        assert!(
-            !store
-                .cut_sessions("/project", &texts(), (later(), &|| true))
-                .unwrap()
-        );
-        assert!(
-            cells(&store, "first")[0]
-                .1
-                .as_ref()
-                .unwrap()
-                .contains("4321")
-        );
-        let begun = std::cell::Cell::new(false);
+        let cut = |is_over: &dyn Fn() -> bool| {
+            let cut = store.cut_sessions("/project", &texts(), (later(), is_over));
+            cut.unwrap()
+        };
+        let says = |session: &str| format!("{:?}", cells(&store, session)).contains("4321");
+        assert!(!cut(&|| true) && says("first"));
+        let asked = std::cell::Cell::new(0);
         let is_over = || {
-            if !begun.replace(true) {
+            asked.set(asked.get() + 1);
+            if asked.get() == 1 {
                 lay(&store, "later", SAID);
-                store
-                    .first_marks
-                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             }
+            // Each later round finds a session of another project that began.
+            let other = format!("other-{}", asked.get());
+            lay(&store, &other, KEPT);
+            let moved = "UPDATE transform_session_roots SET project_root='/other' WHERE session_id LIKE 'other-%'";
+            run(&store, moved);
             false
         };
-        assert!(
-            store
-                .cut_sessions("/project", &texts(), (later(), &is_over))
-                .unwrap()
-        );
-        assert!(begun.get());
-        for session in ["first", "later"] {
-            assert!(
-                !format!("{:?}", cells(&store, session)).contains("4321"),
-                "{session}"
-            );
-        }
+        assert!(cut(&is_over));
+        assert_eq!(asked.get(), 2);
+        assert!(!says("first") && !says("later"));
     }
 
     /// Of the passes over a project, those that began ahead of the call are waited for, also by a later call, and one that
@@ -906,7 +912,22 @@ mod tests {
             ],
             ..crate::StoredHistorySegment::default()
         };
-        store.append_history_segments("open", &[segment]).unwrap();
+        // The value of this one breaks off, and nothing else of its row holds the words.
+        let broken_off = crate::StoredHistorySegment {
+            sequence: 2,
+            start_message: 3,
+            end_message: 4,
+            p1: Some(KEPT.to_owned()),
+            claims: vec![claim(
+                "staging",
+                "The staging deploy port is",
+                "light is green",
+            )],
+            ..crate::StoredHistorySegment::default()
+        };
+        store
+            .append_history_segments("open", &[segment, broken_off])
+            .unwrap();
         run(
             &store,
             "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('open','/project',1)",
@@ -916,7 +937,10 @@ mod tests {
                 .cut_sessions("/project", &texts(), (later(), NEVER))
                 .unwrap()
         );
-        let cut = store.load_history_segments("open").unwrap().remove(0);
+        let mut segments = store.load_history_segments("open").unwrap();
+        let broken_off = [claim("staging", ERASED, "light is green")];
+        assert_eq!(segments.remove(1).claims, broken_off);
+        let cut = segments.remove(0);
         assert_eq!(cut.p1, Some(format!("They say: {ERASED}. And: {KEPT}")));
         let unanchored = Claim {
             anchor: None,
@@ -936,16 +960,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
         let (one, other) = (owed("/project"), owed("/other\0person"));
-        // The first is the newer one by its time, in the order that they are paid in by their ids.
+        // The older one is paid first, whatever its id.
         let one = OwedCut {
             record: "one".to_owned(),
             ..one
         };
         store.owe_cuts(std::slice::from_ref(&one), later()).unwrap();
-        std::thread::sleep(Duration::from_millis(5));
         store
             .owe_cuts(std::slice::from_ref(&other), later())
             .unwrap();
+        run(
+            &store,
+            "UPDATE facade_mutation_ledger SET created_at_ms=iif(command_id='one', 1, 2)",
+        );
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
         assert_eq!(
