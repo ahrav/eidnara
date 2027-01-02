@@ -299,101 +299,128 @@ pub(crate) fn unconfirm_lifts<'a>(
     }
 }
 
-/// The waiting lines one row retires at render, and what stands beside its constraints.
+/// The waiting lines one row retires at render.
 #[derive(Debug)]
 struct Retired {
     /// A newer summarized segment exists, so every waiting line leaves.
     aged: bool,
     /// The keys whose last status line in the row's own `p1` settles them.
     answered: BTreeSet<String>,
-    /// The words of each lift of a constraint that the row states, oldest first: a later row's, or
-    /// this row's where its `p1` ends the key with a `Lifted` line.
-    lifts: Vec<Correction>,
+}
+
+/// Whether `segment` is a summarized one, with or without its text loaded: a legacy row renders flat, and
+/// an archive row renders empty over a span no fold summarized.
+fn is_summarized(segment: &StoredHistorySegment) -> bool {
+    segment.legacy != 1 && !segment.is_archive()
 }
 
 /// What each row retires, aligned with `segments`; `None` for a row that renders flat or states
 /// no key.
 fn retirements(segments: &[StoredHistorySegment]) -> Vec<Option<Retired>> {
     let mut out: Vec<Option<Retired>> = segments.iter().map(|_| None).collect();
-    // Over the newer summarized segments, newest first: the lifts behind which no claim that is
-    // none stands under their key, the keys of such claims, and whether such a segment exists.
-    let mut lifts_later: Vec<&Claim> = Vec::new();
-    let mut claimed_later: BTreeSet<&str> = BTreeSet::new();
     let mut newer = false;
     for (at, segment) in segments.iter().enumerate().rev() {
-        // A legacy row renders flat and an archive row renders empty over a span no fold
-        // summarized. Every other row is a summarized segment, with or without its text loaded.
-        if segment.legacy == 1 || segment.is_archive() {
+        if !is_summarized(segment) {
             continue;
         }
-        let lifts_here = (segment.claims.iter().rev())
-            .filter(|claim| lifts(claim) && !claimed_later.contains(claim.key.as_str()));
-        let lifts_here: Vec<&Claim> = lifts_here.collect();
         if let Some(p1) = segment.p1.as_deref().filter(|p1| !p1.is_empty()) {
-            // Each key's last status line in `p1`, the keys of the constraints that the row states, and
-            // the `Lifted` lines of each key behind its last constraint line in `p1`.
-            let mut last: BTreeMap<&str, Status> = BTreeMap::new();
-            let mut set: BTreeSet<&str> = BTreeSet::new();
-            let mut lifted: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-            for line in memchr_lines(p1) {
-                let Some((status, key)) = status_line(line) else {
-                    continue;
-                };
-                last.insert(key, status);
-                match status {
-                    Status::Constraint => {
-                        set.insert(key);
-                        lifted.remove(key);
-                    }
-                    Status::Lifted => lifted.entry(key).or_default().push(line),
-                    Status::Waiting | Status::Decided => {}
-                }
-            }
-            let mut states_a_key = !last.is_empty();
-            // A key that only a lower tier states still follows the later rows' lifts.
+            // Each key's last status line in `p1`.
+            let last: BTreeMap<&str, Status> = memchr_lines(p1)
+                .filter_map(status_line)
+                .map(|(status, key)| (key, status))
+                .collect();
             let lower = [&segment.p2, &segment.p3, &segment.p4];
-            for line in lower
+            let mut lower = lower
                 .into_iter()
                 .flatten()
-                .flat_map(|tier| memchr_lines(tier))
-            {
-                if let Some((status, key)) = status_line(line) {
-                    states_a_key = true;
-                    if status == Status::Constraint {
-                        set.insert(key);
-                    }
-                }
-            }
-            if states_a_key {
-                let own = lifts_here.iter().rev().filter(|lift| {
-                    let lines = lifted.get(&*lift.key).into_iter().flatten();
-                    lines.copied().any(|line| is_line_of(line, lift))
-                });
+                .flat_map(|tier| memchr_lines(tier));
+            if !last.is_empty() || lower.any(|line| status_line(line).is_some()) {
+                let settled = last.iter().filter(|(_, status)| !status.is_open());
                 out[at] = Some(Retired {
                     aged: newer,
-                    answered: last
-                        .iter()
-                        .filter(|(_, status)| !status.is_open())
-                        .map(|(key, _)| (*key).to_owned())
-                        .collect(),
-                    lifts: (own.chain(lifts_later.iter().rev()))
-                        .filter(|lift| set.contains(&*lift.key))
-                        .map(|claim| Correction {
-                            anchor: None,
-                            key: claim.key.clone(),
-                            live_value: claim.value.clone(),
-                            live_ordinal: claim.ordinal,
-                        })
-                        .collect(),
+                    answered: settled.map(|(key, _)| (*key).to_owned()).collect(),
                 });
             }
         }
         newer = true;
-        lifts_later.extend(lifts_here);
-        let others = segment.claims.iter().filter(|claim| !lifts(claim));
-        claimed_later.extend(others.map(|claim| claim.key.as_str()));
     }
     out
+}
+
+/// What each row lists beside its constraints, aligned with `segments`, which are oldest first: what the
+/// user said in the message of each lift that stands behind the constraint, up to where the constraint is
+/// set again behind one. A claim with the key that is no lift takes the ones ahead of it off the list.
+fn lifts_behind(segments: &[StoredHistorySegment]) -> Vec<Vec<Correction>> {
+    let mut out: Vec<Vec<Correction>> = segments.iter().map(|_| Vec::new()).collect();
+    if !segments.iter().flat_map(|row| &row.claims).any(lifts) {
+        return out;
+    }
+    // For each key the rows whose constraint a lift would stand behind, and whether one does.
+    let mut set: BTreeMap<&str, (Vec<usize>, bool)> = BTreeMap::new();
+    let rows = segments.iter().enumerate();
+    for (at, segment) in rows.filter(|(_, segment)| is_summarized(segment)) {
+        let (mut lifts, others): (Vec<&Claim>, Vec<&Claim>) =
+            segment.claims.iter().partition(|claim| lifts(claim));
+        for claim in others {
+            for &row in set.get(&*claim.key).map_or(&[][..], |(rows, _)| rows) {
+                out[row].retain(|lift| lift.key != claim.key);
+            }
+        }
+        let p1 = segment.p1.as_deref().unwrap_or_default();
+        let stated = |text| memchr_lines(text).filter_map(|line| Some((line, status_line(line)?)));
+        let lower = [&segment.p2, &segment.p3, &segment.p4]
+            .into_iter()
+            .flatten();
+        // A constraint that only a lower tier states stands ahead of what `p1` states.
+        let is_in_p1 = |key| stated(p1).any(|(_, item)| item == (Status::Constraint, key));
+        let lower = (lower.flat_map(|tier| stated(tier)))
+            .filter(|(_, (status, key))| *status == Status::Constraint && !is_in_p1(key));
+        for (line, (status, key)) in lower.chain(stated(p1)) {
+            match status {
+                Status::Constraint => {
+                    let (rows, is_lifted) = set.entry(key).or_default();
+                    if std::mem::take(is_lifted) {
+                        rows.clear();
+                    }
+                    if rows.last() != Some(&at) {
+                        rows.push(at);
+                    }
+                }
+                Status::Lifted => lifts.retain(|lift| {
+                    let is_here = lift.key == key && is_line_of(line, lift);
+                    if is_here {
+                        list_lift(lift, &mut set, &mut out);
+                    }
+                    !is_here
+                }),
+                Status::Waiting | Status::Decided => {}
+            }
+        }
+        // The lifts of a row that was loaded without its text.
+        for lift in lifts {
+            list_lift(lift, &mut set, &mut out);
+        }
+    }
+    out
+}
+
+/// Lists `lift` beside the constraint of its key in each row that `set` names.
+fn list_lift(
+    lift: &Claim,
+    set: &mut BTreeMap<&str, (Vec<usize>, bool)>,
+    out: &mut [Vec<Correction>],
+) {
+    if let Some((rows, is_lifted)) = set.get_mut(&*lift.key) {
+        *is_lifted = true;
+        for &row in rows.iter() {
+            out[row].push(Correction {
+                anchor: None,
+                key: lift.key.clone(),
+                live_value: lift.value.clone(),
+                live_ordinal: lift.ordinal,
+            });
+        }
+    }
 }
 
 /// The stored `text` after `retired` takes its open lines and each waiting line that a settling
@@ -485,22 +512,21 @@ pub(crate) fn owned_rows(
     mut segments: Vec<StoredHistorySegment>,
     corrections: &mut [Vec<Correction>],
 ) -> impl Iterator<Item = DecayRenderHistorySegment> + use<> {
-    let retired = retirements(&segments);
+    let lifts = lifts_behind(&segments);
     let left: Vec<LeftTiers> = (segments.iter())
-        .zip(&retired)
+        .zip(retirements(&segments))
         .map(|(segment, retired)| {
             let Some(retired) = retired else {
                 return LeftTiers::default();
             };
             [&segment.p1, &segment.p2, &segment.p3, &segment.p4]
-                .map(|tier| retire_lines(tier.as_deref()?, retired))
+                .map(|tier| retire_lines(tier.as_deref()?, &retired))
         })
         .collect();
     segments.iter_mut().for_each(serve_history_segment);
-    let rows = segments.iter().zip(&left).zip(retired);
-    for (((segment, left), retired), corrections) in rows.zip(corrections) {
+    let rows = segments.iter().zip(&left).zip(lifts);
+    for (((segment, left), lifts), corrections) in rows.zip(corrections) {
         beside_open_lines(segment, left, corrections);
-        let lifts = retired.map(|retired| retired.lifts).unwrap_or_default();
         corrections.retain(|correction| lifts.iter().all(|lift| lift.key != correction.key));
         corrections.extend(lifts);
     }
@@ -1603,7 +1629,6 @@ mod tests {
         let aged = Retired {
             aged: true,
             answered: BTreeSet::new(),
-            lifts: Vec::new(),
         };
         let text = format!(
             "{WAITING}\n\nFirst paragraph.\n\n{WAITING}\n\n  Indented line.\n\n{WAITING}\n\n"
@@ -1775,41 +1800,73 @@ mod tests {
             .collect()
     }
 
-    /// The rows whose claims a reading of the module rules lists at row `at`, by key: beside a constraint
-    /// each lift behind it, oldest first, and else the key's newest claim where that is a later row's and
-    /// the row's own claim is no lift.
-    fn listed(generated: &[Generated], at: usize) -> Vec<(&'static str, i64)> {
-        let (tiers, stored) = &generated[at];
+    /// What bears on one key, in the order of the history: the constraint is set, a row's claim lifts it, or a row
+    /// has another claim of the key.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Event {
+        Set,
+        Lift,
+        Other,
+    }
+
+    /// The events of `key`, each with its row. A constraint of a lower tier alone is set ahead of the row's `p1`, a lift
+    /// stands at its first line in `p1` or else at the end, and another claim speaks for the whole row.
+    fn events(generated: &[Generated], key: usize) -> Vec<(usize, Event)> {
         let mut out = Vec::new();
-        let mut instead = Vec::new();
-        for (key, name) in KEYS.into_iter().enumerate() {
-            let states = |status| move |line: &Line| *line == Line::Status(status, key);
-            let (set, lifted) = (states(Status::Constraint), states(Status::Lifted));
-            let claims: Vec<(usize, Stored)> = (at..generated.len())
-                .map(|row| (row, generated[row].1[key]))
-                .filter(|(_, stored)| *stored != Stored::None)
-                .collect();
-            let other = claims
-                .iter()
-                .rposition(|(_, stored)| *stored == Stored::Other);
-            let lifts: Vec<_> = (claims[other.map_or(0, |last| last + 1)..].iter())
-                .filter(|(row, _)| {
-                    let last_set = tiers[0].iter().rposition(set);
-                    *row > at || tiers[0].iter().rposition(lifted) > last_set
-                })
-                .map(|(row, _)| (name, *row as i64))
-                .collect();
-            if tiers.iter().flatten().any(set) && !lifts.is_empty() {
-                out.extend(lifts);
-            } else if let (Stored::Other, Some((row, _))) = (stored[key], claims.last())
-                && *row > at
-            {
-                instead.push((name, *row as i64));
+        for (row, (tiers, stored)) in generated.iter().enumerate() {
+            let set = Line::Status(Status::Constraint, key);
+            let mut lift = stored[key] == Stored::Lift;
+            if stored[key] == Stored::Other {
+                out.push((row, Event::Other));
+            }
+            if !tiers[0].contains(&set) && tiers[1..].iter().flatten().any(|line| *line == set) {
+                out.push((row, Event::Set));
+            }
+            for line in &tiers[0] {
+                if *line == set {
+                    out.push((row, Event::Set));
+                } else if *line == Line::Status(Status::Lifted, key) && std::mem::take(&mut lift) {
+                    out.push((row, Event::Lift));
+                }
+            }
+            if lift {
+                out.push((row, Event::Lift));
             }
         }
-        // The lifts stand behind what else the row lists.
-        instead.extend(out);
-        instead
+        out
+    }
+
+    /// The rows whose claims a reading of the module rules lists at row `at`, by key: the lifts behind its
+    /// constraint, and for a key that has none the key's newest claim, where the row's own is another claim.
+    fn listed(generated: &[Generated], at: usize) -> Vec<(&'static str, i64)> {
+        let mut out = Vec::new();
+        for (key, name) in KEYS.into_iter().enumerate() {
+            let events = events(generated, key);
+            let mut lifts = Vec::new();
+            if let Some(set) = events.iter().rposition(|event| *event == (at, Event::Set)) {
+                let mut is_lifted = false;
+                for (row, event) in &events[set + 1..] {
+                    match event {
+                        Event::Set if is_lifted => break,
+                        Event::Set => {}
+                        Event::Lift => {
+                            is_lifted = true;
+                            lifts.push((name, *row as i64));
+                        }
+                        Event::Other => lifts.clear(),
+                    }
+                }
+            }
+            let newest = (at..generated.len()).rfind(|row| generated[*row].1[key] != Stored::None);
+            if lifts.is_empty()
+                && generated[at].1[key] == Stored::Other
+                && let Some(row) = newest.filter(|row| *row > at)
+            {
+                lifts.push((name, row as i64));
+            }
+            out.extend(lifts);
+        }
+        out
     }
 
     #[test]

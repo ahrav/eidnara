@@ -713,7 +713,8 @@ fn no_words_that_a_tools_lift_cites_take_the_users_rule_out_of_the_history() {
 
 /// The user lifts her rule, and behind it a tool's `Lifted` line of the key cites later words of hers, in
 /// one summary with her rule set again between the two, or in the next. Her own line keeps its form
-/// and her words, and her rule lists them ahead of the later ones. A build in which the later claim
+/// and her words, and her rule lists them, ahead of the later ones where it was not set again. A build in
+/// which the later claim
 /// takes the key words her line as unconfirmed in the first case, and in the second one writes the later
 /// words over it.
 #[test]
@@ -749,23 +750,20 @@ fn a_tools_lift_takes_nothing_from_the_users_own() {
             let (row, history) = folded(&messages, &p1, &claims);
             let told = [&*hers, CONSTRAINT_LINE, line].join("\n");
             assert_eq!(row.p1.as_ref(), Some(&told), "{words}");
-            // The order of the claims is the order of the entries here.
             let mut stored: Vec<String> = (row.claims.iter())
                 .map(|claim| entry(&claim.value, claim.ordinal as u64))
                 .collect();
-            for tier in &history[0] {
-                assert!(tier.ends_with(&listed(&stored)), "{words}: {tier}");
-            }
             stored.sort_unstable_by_key(|entry| !entry.ends_with("@5"));
             assert_eq!(stored, entries, "{words}");
-            // The rule set again lists what was said behind it.
+            // Each setting of the rule lists what was said behind it, and the first one ends at the second.
+            for tier in &history[0] {
+                assert!(tier.ends_with(&listed(&entries[..1])), "{words}: {tier}");
+            }
             let again = &history[2][0];
-            assert_eq!(
-                tells_her_lift(again),
-                entries.len() == 2,
-                "{words}: {again}"
-            );
-            assert!(!again.contains(&entry(HER_LIFT, 5)), "{words}: {again}");
+            match &entries[1..] {
+                [] => assert!(!tells_her_lift(again), "{words}: {again}"),
+                later => assert!(again.ends_with(&listed(later)), "{words}: {again}"),
+            }
             claims.reverse();
         }
         // Two summaries.
