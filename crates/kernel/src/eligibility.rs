@@ -107,6 +107,11 @@ impl ProjectScope {
         self
     }
 
+    /// The `entity` value that the reader resolves, where [`Self::with_entity`] gave it one.
+    pub(crate) fn entity(&self) -> Option<&str> {
+        self.context.value(Dimension::Entity)
+    }
+
     /// The digest the scope was made from: the value of the project term it names.
     pub fn digest(&self) -> &str {
         self.context

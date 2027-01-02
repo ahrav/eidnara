@@ -13,6 +13,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
+use super::matching::memories;
 use super::memory_off::checkout;
 use super::process::{place_marker, seeded};
 use super::scripted::{find_request, read_request};
@@ -830,5 +831,79 @@ async fn a_seeding_line_names_its_author_and_its_reader() {
         let found: Vec<&Value> = results.map(|result| &result["provenance"]).collect();
         assert_eq!(found, stated, "{principal}");
         reader.gateway.close().await;
+    }
+}
+
+/// A Find whose only match is a record that stands out of the order of the store's commits serves it and reports
+/// `complete`, for each reader it is visible to, both while the daemon that another program moved the record under still
+/// runs and behind a restart. Alice has records of her own beside the workspace's, so her walk reads two scopes, and
+/// bob reads the workspace's alone. Of each scope an old record is put over the rows of every newer one but its
+/// newest, and then one of the newest commits under the rows of every older one. The store holds more records than
+/// one page's walk tests (8,192), so either record stands behind a page's bound: a walk by the scopes' rows that rests
+/// on their order leaves it out, with no sign.
+#[tokio::test]
+async fn a_record_out_of_the_order_of_its_commits_is_found_by_each_reader_it_is_visible_to() {
+    let mut daemon = Daemon::start().await;
+    let own = [SeedStanding::Authored, SeedStanding::Own];
+    let mut records = Vec::new();
+    for (age, words) in [
+        ("old", ["quartz", "onyx"]),
+        ("new", ["beryl", "opal"]),
+        ("newest", ["topaz", "garnet"]),
+    ] {
+        for (word, standing) in words.into_iter().zip(own) {
+            let text = format!("the {word} is {age}");
+            let written = state(&daemon, "alice", &note(word, &text, "alice"), standing).await;
+            records.push((age, word, written.expect("the record is written").object_id));
+        }
+        if age == "old" {
+            memories(&daemon, 0..8_448, 256, |_| "a filler".to_owned()).await;
+        }
+    }
+    let change = |daemon: &Daemon, sql: &str| {
+        let store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
+        assert!(store.execute(sql, []).unwrap() > 0, "{sql}");
+    };
+    // Ten times each rowid leaves room between two rows, and their order as it was.
+    change(&daemon, "UPDATE decisions SET rowid=-10*rowid");
+    change(&daemon, "UPDATE decisions SET rowid=-rowid");
+    for (index, (age, word, id)) in records.iter().enumerate().take(4) {
+        let place = match *age {
+            "old" => "(SELECT MAX(d.rowid)-5 FROM decisions d WHERE d.scope_id=decisions.scope_id)",
+            _ => "-1",
+        };
+        let row: i64 = rusqlite::Connection::open(daemon.kernel_file())
+            .unwrap()
+            .query_row(
+                "SELECT rowid FROM decisions WHERE object_id=?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let of_it = format!("WHERE object_id='{id}'");
+        change(
+            &daemon,
+            &format!("UPDATE decisions SET rowid={place} {of_it}"),
+        );
+        for restarted in [false, true] {
+            if restarted {
+                daemon = Daemon::start_over(daemon.into_state().await).await;
+            }
+            // Each second record is alice's own.
+            for principal in &["alice", "bob"][..2 - index % 2] {
+                let reader = Reader::bound(&daemon, principal, 2).await;
+                let answer = decoded(&reader.find(word, 4).await);
+                let what = format!("{word}, {principal}, restarted: {restarted}: {answer}");
+                assert_eq!(answer["sources"][0]["outcome"], "complete", "{what}");
+                assert_eq!(answer["results"][0]["key"], **id, "{what}");
+                assert_eq!(answer["results"].as_array().unwrap().len(), 1, "{what}");
+                reader.gateway.close().await;
+            }
+        }
+        change(
+            &daemon,
+            &format!("UPDATE decisions SET rowid={row} {of_it}"),
+        );
+        daemon = Daemon::start_over(daemon.into_state().await).await;
     }
 }
