@@ -27,6 +27,7 @@ use crate::claim_sources::{CLAIM_CONSUMER, PUBLISHED_OBJECTS, published_ids};
 use crate::harness_sources::{retire_descriptors, retire_uncited_evidence};
 use crate::memory_capture::{
     CommitGate, DeletedSessions, STATEMENT_DOMAIN_ID, approving_statement, id_beside,
+    is_capture_memory,
 };
 use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
@@ -139,7 +140,11 @@ impl Record {
         let named = target(envelope, filter, object_id)?.object;
         let mut record = Self::chain(envelope, filter, named)?;
         // The row of a plan's ended words and the plan that a newer one replaced are one record, whichever is named.
-        let ids = |rows: &[ObjectRow]| rows.iter().map(|row| row.object_id.clone()).collect();
+        // Capture writes both, so a row of another writer that has such an id by chance or by choice is no part of it.
+        let ids = |rows: &[ObjectRow]| {
+            let captured = rows.iter().filter(|row| is_capture_memory(row));
+            captured.map(|row| row.object_id.clone()).collect()
+        };
         let mut open: Vec<String> = ids(&record.revisions);
         let mut seen: HashSet<String> = open.iter().cloned().collect();
         while let Some(id) = open.pop() {
@@ -147,6 +152,7 @@ impl Record {
                 continue;
             };
             let row = envelope.object_state(&beside)?;
+            let row = row.filter(|row| is_capture_memory(&row.object));
             if let Some(row) = row.filter(|_| !seen.contains(&beside)) {
                 let other = Self::chain(envelope, filter, row.object)?;
                 open.extend::<Vec<_>>(ids(&other.revisions));

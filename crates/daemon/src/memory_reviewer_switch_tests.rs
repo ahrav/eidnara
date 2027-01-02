@@ -4176,8 +4176,8 @@ async fn the_ended_words_of_a_replaced_plan_contest_no_statement_in_a_review() {
                 memory_auto_delivery_tests::memory_id(&rig.handler, &rig.project, &stated(MOVE));
             let kernel = rig.handler.kernel.kernel_store().unwrap();
             let max = std::num::NonZeroUsize::new(8).unwrap();
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            let rows = kernel.preview(until, |preview| {
+            let budget = kernel::applicability::EvalBudget::unbounded();
+            let rows = kernel.preview_within_budget(&budget, |preview| {
                 preview.linked_decision_evidence(&plan, max)
             });
             let rows = rows.unwrap().1.into_iter();

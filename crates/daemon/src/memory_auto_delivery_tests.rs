@@ -12338,10 +12338,11 @@ async fn state_two_plans(handler: &Handler) {
 /// the plan's own rows, the statement record of each, the kept row, and the newer plan with them, which is a correction
 /// of it, also where a third plan replaced that and its words are kept too. A further plan that the newer one named is a
 /// memory of its own and goes by either of its own two ids. A plan of
-/// the same words that the user stated later stands. A second run of each erase finds the same rows. An erase that
+/// the same words that the user stated later stands, and so does another writer's note whose id is the turn of one of them. A second run of each erase finds the same rows. An erase that
 /// follows the chain alone answers that it is done while a search still gives the words.
 #[tokio::test]
 async fn an_erase_takes_the_words_of_a_replaced_plan_out_of_every_row() {
+    const NOTE: &str = "The retry budget has a dashboard.";
     let newer = "Put the retry budget in the server config instead.";
     let newest = "Put the retry budget in the environment instead.";
     let doubt = "The retry budget of the client config was dropped last week.";
@@ -12377,6 +12378,14 @@ async fn an_erase_takes_the_words_of_a_replaced_plan_out_of_every_row() {
         .await;
         let ended_newer = memory_id(&handler, &project, &stated(newer));
         let last = memory_id(&handler, &project, &stated(newest));
+        let digits: String = last["mem_".len()..].chars().rev().collect();
+        let note = format!("mem_{digits}");
+        let insert = json!({"op": "insert_decision", "spec": {
+            "decision_id": "dec-note", "object_id": note, "domain_id": "memory", "decision_kind": "PROJECT_RULES",
+            "payload": {"summary": NOTE, "rationale": ""}, "source_id": "eidnara_memory", "source_revision": 1,
+        }});
+        let noted = commit_operation(&handler, &project, "note", insert).await;
+        assert_eq!(noted["state"]["kind"], "available", "{noted}");
         let messages = [("m5", "user", RETRY_PLAN)];
         capture(&handler, FIRST, "s1", &messages, |_, _| {
             vec![classed(RETRY_PLAN, "current_work")]
@@ -12396,8 +12405,8 @@ async fn an_erase_takes_the_words_of_a_replaced_plan_out_of_every_row() {
         };
         let kernel = handler.kernel.kernel_store().unwrap();
         let texts = |ids: &[&String]| {
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            let read = kernel.preview(until, |preview| {
+            let budget = kernel::applicability::EvalBudget::unbounded();
+            let read = kernel.preview_within_budget(&budget, |preview| {
                 ids.iter()
                     .map(|id| preview.decision_content(id))
                     .collect::<Result<Vec<_>, _>>()
@@ -12441,7 +12450,9 @@ async fn an_erase_takes_the_words_of_a_replaced_plan_out_of_every_row() {
                 );
             }
         }
-        assert!(texts(&[&again.0])[0].contains("retry budget"), "{named}");
+        for standing in texts(&[&again.0, &note]) {
+            assert!(standing.contains("retry budget"), "{named}: {standing}");
+        }
         let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
         found.sort();
         assert_eq!(
@@ -12451,6 +12462,7 @@ async fn an_erase_takes_the_words_of_a_replaced_plan_out_of_every_row() {
                     format!("Assistant reported: {doubt}"),
                     "labeled".to_string()
                 ),
+                (NOTE.to_string(), "labeled".to_string()),
                 (stated(RETRY_PLAN), "visible".to_string()),
             ],
             "{named}"
