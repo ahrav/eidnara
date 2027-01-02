@@ -99,7 +99,10 @@ composed the project's block from a list without that path, an empty list
 included, retires the live capture-domain row there
 (`crates/daemon/src/source_capture.rs#retire_unlisted`), but not where the default
 list stands in for one the loader refused. Each such job reads every live
-`RepositoryDocuments` descriptor of the store once for it. Each retirement
+`RepositoryDocuments` descriptor of the store once for it. With no session, the
+maintenance pass retires such rows of every project by the list of the user's
+own file (`crates/daemon/src/source_capture.rs#end_unlisted`), and none where the
+file is absent, unreadable or refused. Each retirement
 takes along the evidence that no other live row cites, and a publication ends
 that of the revision it replaces in its own commit. The documents batch of a
 pass that composed ahead of the last one applied to the project applies nothing
@@ -167,4 +170,4 @@ stays pending (`crates/daemon/src/source_capture.rs#publish_locked`), so the rec
 wait with it, and the units publish once reclamation finishes. A purge committed after the screening read and before
 the commit takes the same path for one pass; the next pass's screening read
 refuses the purged unit and its siblings publish. The test seam between the two
-is `SourceCapture::between_screen_and_commit` (`crates/daemon/src/source_capture.rs:295-297`).
+is `SourceCapture::between_screen_and_commit` (`crates/daemon/src/source_capture.rs:301-303`).

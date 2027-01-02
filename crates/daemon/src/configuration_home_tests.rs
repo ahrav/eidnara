@@ -13,11 +13,12 @@ const CHILD: &str = "EIDNARA_ONE_HOME_TEST_CHILD";
 const USER_FILE: &str = r#"{
     "memory": { "enabled": false, "pasted_text": { "enabled": true } },
     "verifier": { "enabled": true },
-    "memory_reviewer": { "enabled": true, "review": "session", "model": "one/a" }
+    "memory_reviewer": { "enabled": true, "review": "session", "model": "one/a" },
+    "project_docs": { "files": ["ONE.md"] }
 }"#;
 
 /// What each reader makes of [`USER_FILE`], by the key that it reads there.
-const READ: [&str; 10] = [
+const READ: [&str; 11] = [
     "route.memory=false",
     "route.pasted_text=true",
     "route.verifier=true",
@@ -25,13 +26,14 @@ const READ: [&str; 10] = [
     "consent.pasted_text=true",
     "consent.review_reads=Sessions",
     "verifier.enabled=true",
+    "documents.listed=Some([DocumentPath(\"ONE.md\")])",
     "listing.review=Some(\"one/a\")",
     "sweep.candidates=true, behind a project's no true",
     "listing.memory_by_root=Sessions, behind a project's no Nothing",
 ];
 
 /// What each reader answers where no file is read. With memory on in [`USER_FILE`] each one answers otherwise.
-const UNREAD: [&str; 10] = [
+const UNREAD: [&str; 11] = [
     "route.memory=false",
     "route.pasted_text=false",
     "route.verifier=false",
@@ -39,6 +41,7 @@ const UNREAD: [&str; 10] = [
     "consent.pasted_text=false",
     "consent.review_reads=Nothing",
     "verifier.enabled=false",
+    "documents.listed=None",
     "listing.review=None",
     "sweep.candidates=false, behind a project's no false",
     "listing.memory_by_root=Nothing, behind a project's no Nothing",
@@ -103,6 +106,7 @@ async fn print_what_each_reader_reads() {
         "verifier.enabled={}",
         verifier_task::enabled_reader()(&project)
     );
+    println!("documents.listed={:?}", handler.listed_documents().word());
     let sweep = handler.candidates_enabled();
     let sweeps = sweep();
     // The worker runs passes of its own from its start, and the first listing of a switched root gives the root its
@@ -149,7 +153,14 @@ fn child_under(name: &str, variable: &str, home: &Path, scratch: &Path) -> (Vec<
     let printed = String::from_utf8_lossy(&child.stdout);
     let stderr = String::from_utf8_lossy(&child.stderr).into_owned();
     assert!(child.status.success(), "{variable}: {printed}\n{stderr}");
-    let of_readers = ["route.", "consent.", "verifier.", "sweep.", "listing."];
+    let of_readers = [
+        "route.",
+        "consent.",
+        "verifier.",
+        "documents.",
+        "sweep.",
+        "listing.",
+    ];
     let read = printed
         .lines()
         .filter(|line| of_readers.iter().any(|reader| line.starts_with(reader)))
@@ -183,7 +194,7 @@ async fn every_reader_of_the_daemon_takes_one_home() {
         let (read, log) = child_under(name, variable, &home, scratch.path());
         let mut expected = READ;
         expected[5] = "consent.review_reads=Memories";
-        expected[9] = "listing.memory_by_root=Nothing, behind a project's no Nothing";
+        expected[10] = "listing.memory_by_root=Nothing, behind a project's no Nothing";
         assert_eq!(read, expected, "{variable}, with memory off: {log}");
     }
 }

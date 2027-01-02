@@ -1429,6 +1429,18 @@ impl ConfigCache {
         effective.admission == ConfigAdmission::Admitted && effective.memory_pasted_text
     }
 
+    /// The user's own `project_docs.files` as the user tier stands at this call, which decides what stays of the captured documents; a file that names no list has the default one. `None` where there is no file, where the merge cannot resolve it, and where its list is refused: none of them says that a document left the list.
+    pub(crate) fn listed_documents(
+        &mut self,
+        xdg_config_home: Option<&std::ffi::OsStr>,
+        home: Option<&std::ffi::OsStr>,
+    ) -> Option<Vec<crate::project_docs::DocumentPath>> {
+        let tier = self.user_tier(xdg_config_home, home);
+        let is_resolved = tier.admission == ConfigAdmission::Admitted;
+        (is_resolved && !tier.project_doc_files_refused && !self.user.is_absent())
+            .then(|| tier.project_doc_files.clone())
+    }
+
     /// [`DaemonConfig::review_reads`] by the user tier as it stands at this call, as the worker goes by it. A tier that the
     /// merge cannot resolve reviews nothing. A key that Eidnara does not know, where it can be a misspelled no to memory, to
     /// the summarizer or to the review itself, leaves open what the user wants, as it does for capture and for a summary.

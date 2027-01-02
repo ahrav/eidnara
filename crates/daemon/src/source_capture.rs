@@ -14,7 +14,10 @@ use std::time::{Duration, Instant};
 use host_runtime::wire::{ByteBudget, ByteCharge};
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
-use kernel::{CommitIntent, KernelError, KernelStore, ProviderEgress, Sensitivity};
+use kernel::{
+    CommitIntent, CommitReadTarget, KernelError, KernelStore, LiveDescriptorPage, ProviderEgress,
+    Sensitivity,
+};
 use serde_json::{Value, json};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -33,6 +36,7 @@ use crate::harness_sources::{
 };
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{KernelOpenCoordinator, ProjectBinding};
+use crate::memory_capture::UserConsent;
 use crate::project_docs::{ComposedReads, DocumentPath, DocumentRead};
 use crate::repository_identity::{
     DerivationFailure, MAX_ROOT_WALK_COMMITS, RepositoryIdentity, derive,
@@ -278,6 +282,8 @@ pub(crate) struct SourceCapture {
     swept_paths: Mutex<HashSet<String>>,
     /// The latest composition of each project whose list a documents batch applied ([`ComposedReads::order`]), recorded ahead of the batch's reads, so that one which fails behind its sweep still holds off an earlier one. A job runs behind its pass's response, so it can run behind the job of a pass that composed later, and its documents batch then applies nothing.
     applied_compositions: Mutex<HashMap<String, u64>>,
+    /// The user's list and the store's tip that the last [`Self::end_unlisted`] which reached its end went by.
+    ended_by: Mutex<Option<(Vec<DocumentPath>, CommitReadTarget)>>,
     /// The number of the last `session.delete`, which advances it under the capture commit gate. A job whose session was deleted since it was taken publishes nothing ([`crate::memory_capture::DeletedSessions::deleted_since`]).
     delete_epoch: AtomicU64,
     counters: Counters,
@@ -321,6 +327,7 @@ impl Default for SourceCapture {
             repository_ids: Mutex::default(),
             swept_paths: Mutex::default(),
             applied_compositions: Mutex::default(),
+            ended_by: Mutex::default(),
             delete_epoch: AtomicU64::new(0),
             counters: Counters::default(),
             settlements: Mutex::default(),
@@ -721,6 +728,37 @@ impl SourceCapture {
     pub(crate) fn record_expiry(&self, expiry: kernel::CaptureExpiry) {
         self.counters.add(Count::ExpiryRetired, expiry.retired);
         self.counters.add(Count::ExpiryRetained, expiry.retained);
+    }
+
+    /// Retires the live captured documents of every project at the paths that the user's own list does not hold, whatever the switches say, and returns whether there were any; none where the file gives no list. The rows are walked only where the list or the store's tip has changed since the last walk that ended. The list is read ahead of the rows and again ahead of each retirement, and one that changed between ends the call, so that a copy which a session stored under a newer list stays.
+    pub(crate) fn end_unlisted(
+        &self,
+        store: &KernelStore,
+        list: &UserConsent<Option<Vec<DocumentPath>>>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<bool, KernelError> {
+        let Some(listed) = list.word() else {
+            return Ok(false);
+        };
+        let budget = EvalBudget::new(Some(Instant::now() + UNLISTED_BUDGET), Arc::default());
+        let at = store.capture_commit_read_target_within_budget(&budget)?;
+        let mut ended_by = (self.ended_by.lock()).unwrap_or_else(PoisonError::into_inner);
+        if matches!(&*ended_by, Some((by, tip)) if *by == listed && *tip == at) {
+            return Ok(false);
+        }
+        let (class, tip) = (OccurrenceClass::RepositoryDocuments, at.through_commit);
+        let unlisted = document_rows(
+            |after| store.live_source_descriptors(class, tip, after, DOCUMENT_PAGE_ROWS, &budget),
+            |_, path| !listed.iter().any(|listed| listed.as_str() == path),
+        )?;
+        for object_id in &unlisted {
+            if cancelled() || budget.is_exhausted() || list.word().as_ref() != Some(&listed) {
+                return Ok(true);
+            }
+            CaptureJob::retire_document(store, &budget, object_id, LEFT_THE_LIST)?;
+        }
+        *ended_by = Some((listed, at));
+        Ok(!unlisted.is_empty())
     }
 
     /// Adds one committed memory-capture publish's capture decisions, one
@@ -1230,11 +1268,10 @@ impl CaptureJob {
                 return kernel_end(error);
             }
         };
+        let retire = |id: &str, cause: &str| Self::retire_document(store, &self.budget, id, cause);
         // Every stale row retires in its own commit before the current lineage publishes, so a crash between the two leaves the path with no live row rather than two.
         for object_id in plan.stale {
-            if let Err(error) =
-                self.retire_document(store, &object_id, "repository identity changed")
-            {
+            if let Err(error) = retire(&object_id, "repository identity changed") {
                 self.capture.counters.add(Count::DocumentsRefused, count);
                 return kernel_end(error);
             }
@@ -1250,9 +1287,7 @@ impl CaptureJob {
             match step {
                 DocumentStep::Publish(unit) => units.push(unit),
                 DocumentStep::Retire(object_id) => {
-                    if let Err(error) =
-                        self.retire_document(store, &object_id, "repository document removed")
-                    {
+                    if let Err(error) = retire(&object_id, "repository document removed") {
                         self.capture
                             .counters
                             .add(Count::DocumentsRefused, count - handled);
@@ -1435,28 +1470,29 @@ impl CaptureJob {
             if composed.list_refused {
                 return Ok(Vec::new());
             }
-            document_rows(preview, project_id, |_, path| {
-                !(composed.reads.iter()).any(|(listed, _)| listed.as_str() == path)
-            })
+            document_rows(
+                |after| project_documents(preview, project_id, after),
+                |_, path| !(composed.reads.iter()).any(|(listed, _)| listed.as_str() == path),
+            )
         })?;
         for object_id in unlisted {
-            self.retire_document(store, &object_id, "repository document left the list")?;
+            Self::retire_document(store, &self.budget, &object_id, LEFT_THE_LIST)?;
             self.capture.counters.add(Count::DocumentsRetired, 1);
         }
         Ok(())
     }
 
-    /// Retires the revision `object_id` of a document where it is live, and in the same commit the evidence it cites where no other live row cites it, within the job's budget; the receipt is keyed by the revision, so a retry replays it.
+    /// Retires the revision `object_id` of a document where it is live, and in the same commit the evidence it cites where no other live row cites it, within `budget`; the receipt is keyed by the revision, so a retry replays it, and so does a maintenance pass behind a session.
     fn retire_document(
-        &self,
         store: &KernelStore,
+        budget: &EvalBudget,
         object_id: &str,
         cause: &str,
     ) -> Result<(), KernelError> {
         let digest = kernel::source_identity::identity_digest(object_id.as_bytes());
         store
             .commit_within_budget(
-                &self.budget,
+                budget,
                 CommitIntent {
                     producer: PRODUCER.to_owned(),
                     operation_key: format!("source-document-retire:{digest}"),
@@ -1882,6 +1918,10 @@ fn document_lineage(identity: &[(&'static str, String)]) -> Result<String, Kerne
 
 /// Live document rows one page of [`document_rows`] reads.
 const DOCUMENT_PAGE_ROWS: std::num::NonZeroUsize = std::num::NonZeroUsize::new(256).unwrap();
+/// The cause of a retirement by the list, by a composing pass and by the maintenance pass.
+const LEFT_THE_LIST: &str = "repository document left the list";
+/// How long one [`SourceCapture::end_unlisted`] reads and retires. What it leaves is for the next one.
+const UNLISTED_BUDGET: Duration = Duration::from_secs(10);
 
 /// The live capture-domain document rows of `project_id` at a path in `paths` whose `repository_id` differs from `repository_id`: lineages an earlier identity of the same checkout left live.
 fn stale_documents(
@@ -1893,27 +1933,31 @@ fn stale_documents(
     if paths.is_empty() {
         return Ok(Vec::new());
     }
-    document_rows(preview, project_id, |repository, path| {
-        repository != Some(repository_id) && paths.contains(&path)
-    })
+    document_rows(
+        |after| project_documents(preview, project_id, after),
+        |repository, path| repository != Some(repository_id) && paths.contains(&path),
+    )
 }
 
-/// The live capture-domain document rows of `project_id` that `selects` takes by their `repository_id` and their `relative_path`.
-fn document_rows(
+/// A page of the live documents of `project_id`.
+fn project_documents(
     preview: &kernel::Envelope<'_>,
     project_id: &str,
+    after: Option<&str>,
+) -> Result<LiveDescriptorPage, KernelError> {
+    let (class, rows) = (OccurrenceClass::RepositoryDocuments, DOCUMENT_PAGE_ROWS);
+    preview.live_source_descriptors_with(class, "project_id", &[project_id], after, rows)
+}
+
+/// The capture-domain rows of the live documents that `page` lists, page after page, that `selects` takes by their `repository_id` and their `relative_path`.
+fn document_rows(
+    page: impl Fn(Option<&str>) -> Result<LiveDescriptorPage, KernelError>,
     selects: impl Fn(Option<&str>, &str) -> bool,
 ) -> Result<Vec<String>, KernelError> {
     let mut selected = Vec::new();
     let mut after: Option<String> = None;
     loop {
-        let page = preview.live_source_descriptors_with(
-            OccurrenceClass::RepositoryDocuments,
-            "project_id",
-            &[project_id],
-            after.as_deref(),
-            DOCUMENT_PAGE_ROWS,
-        )?;
+        let page = page(after.as_deref())?;
         selected.extend(
             page.rows
                 .iter()

@@ -14,7 +14,8 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::kernel_routes::{KernelOpenCoordinator, KernelState, erase};
-use crate::memory_capture::{PASS_TRUNCATION_WAIT, truncate_cleared_captures};
+use crate::memory_capture::{PASS_TRUNCATION_WAIT, UserConsent, truncate_cleared_captures};
+use crate::project_docs::DocumentPath;
 use crate::source_capture;
 
 /// Idle interval between passes when the last slice advanced nothing and the sample landed.
@@ -653,13 +654,14 @@ pub fn pass_then_sweep(
     Some(pass)
 }
 
-/// Blocking work runs off the runtime thread and is joined before the task ends, so shutdown observes physical completion. The blocking pass checks the token between steps, so the join waits for at most one in-flight step. Each pass runs through [`pass_then_sweep`]; the loop carries `step` from pass to pass, and a worker that fails restarts its watermark at the first row.
+/// Blocking work runs off the runtime thread and is joined before the task ends, so shutdown observes physical completion. The blocking pass checks the token between steps, so the join waits for at most one in-flight step. Each pass runs through [`pass_then_sweep`]; the loop carries `step` from pass to pass, and a worker that fails restarts its watermark at the first row. Behind a pass with the Kernel, [`source_capture::SourceCapture::end_unlisted`] ends the captured documents that the user's list does not name.
 pub(crate) async fn run(
     status: Arc<MemoryReviewerStatus>,
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     capture: Arc<crate::source_capture::SourceCapture>,
     mut step: CandidateStep,
+    listed: UserConsent<Option<Vec<DocumentPath>>>,
     cancel: CancellationToken,
 ) {
     loop {
@@ -676,8 +678,9 @@ pub(crate) async fn run(
             enabled: Arc::clone(&step.enabled),
             sweep: std::mem::take(&mut step.sweep),
         };
+        let (documents, listed) = (Arc::clone(&capture), listed.clone());
         let mut worker = tokio::task::spawn_blocking(move || {
-            let pass = pass_then_sweep(
+            let mut pass = pass_then_sweep(
                 &store,
                 kernel_store.as_deref(),
                 now_ms,
@@ -685,6 +688,14 @@ pub(crate) async fn run(
                 &|| probe.is_cancelled(),
                 &mut carried,
             );
+            if let (Some(pass), Some(kernel)) = (&mut pass, &kernel_store) {
+                match documents.end_unlisted(kernel, &listed, &|| probe.is_cancelled()) {
+                    Ok(ended) => pass.advanced |= ended,
+                    Err(error) => reportln!(
+                        "daemon: captured documents off the user's list could not be ended: {error:?}"
+                    ),
+                }
+            }
             (pass, carried.sweep)
         });
         let pass = tokio::select! {
@@ -1706,6 +1717,7 @@ mod tests {
             Arc::new(KernelOpenCoordinator::new()),
             Arc::default(),
             step,
+            UserConsent::default(),
             cancel.clone(),
         ));
         let mut begun = Vec::new();

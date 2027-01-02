@@ -9,6 +9,8 @@ use kernel::{ArtifactHandle, KernelStore, LiveDescriptor, SourceClass, Surface, 
 use super::use_outcome_writer_tests::seed_memories;
 use super::*;
 use crate::harness_sources::MAX_SOURCE_BATCH_UNITS;
+use crate::memory_capture::UserConsent;
+use crate::project_docs::DocumentPath;
 use crate::source_capture::{Count, Settlement};
 
 const SESSION: &str = "ses";
@@ -4690,6 +4692,220 @@ async fn a_refused_list_ends_no_document() {
     assert_eq!(count(&handler, "documents_retired"), 1);
     assert_eq!(captured_paths(&store), ["ARCHITECTURE.md"]);
     assert_eq!(evidence_is_live(&store, &guide), [false]);
+}
+
+/// What the maintenance pass asks for its list: the user's file under the configuration home `home`.
+fn listed_under(home: &Path) -> UserConsent<Option<Vec<DocumentPath>>> {
+    let home = home.as_os_str().to_owned();
+    let base = move || (Some(home.clone()), None);
+    UserConsent::of_user_tier(base, ConfigCache::listed_documents)
+}
+
+/// Writes the user's file under `home`, with memory and both switches that store documents at `on`.
+fn write_list(home: &Path, on: bool, files: &[&str]) {
+    let switch = json!({ "enabled": on });
+    let file = json!({ "memory": switch, "source_capture": switch, "memory_reviewer": switch, "project_docs": { "files": files } });
+    std::fs::create_dir_all(home.join("eidnara")).unwrap();
+    std::fs::write(home.join("eidnara/eidnara.jsonc"), file.to_string()).unwrap();
+}
+
+/// The maintenance pass ends each copy that the user's list does not name, with no session and with memory and the switches on or off: in two projects and in one whose checkout is gone, among rows on several pages. A listed file keeps its copies, also where it is gone. The evidence ends with its row, but for what a memory cites; a row of another domain stays, and the pass behind it writes nothing. It rejects a pass that acts on one project or one page alone, one that looks at the files, one that waits for a switch, and one that takes cited evidence.
+#[tokio::test]
+async fn a_maintenance_pass_ends_a_document_off_the_list_in_every_project() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let [other, gone, home] = ["other", "gone", "home"].map(|name| dir.path().join(name));
+    for (route, root) in (300..).zip([&project, &other, &gone]) {
+        std::fs::create_dir_all(root).unwrap();
+        for path in ["ARCHITECTURE.md", "STRUCTURE.md"] {
+            std::fs::write(root.join(path), format!("# {path} of {route}\n")).unwrap();
+        }
+        document_pass_at(&handler, root, route, "base-1").await;
+    }
+    let store = kernel_store(&handler);
+    let captured = live(&store, OccurrenceClass::RepositoryDocuments);
+    let named = |rows: &[LiveDescriptor], name: &str| -> Vec<LiveDescriptor> {
+        let is_named = |row: &&LiveDescriptor| identity_of(row)[2].1 == name;
+        rows.iter().filter(is_named).cloned().collect()
+    };
+    let (kept, ended) = (
+        named(&captured, "ARCHITECTURE.md"),
+        named(&captured, "STRUCTURE.md"),
+    );
+    assert_eq!((kept.len(), ended.len()), (3, 3));
+    cite(&store, &project, "mem-cites", &ended[0]);
+    let foreign: Vec<String> = (0..600).map(|n| format!("foreign/{n}.md")).collect();
+    publish_under_another_domain(&store, &project, &foreign);
+    std::fs::remove_dir_all(&gone).unwrap();
+    std::fs::remove_file(other.join("ARCHITECTURE.md")).unwrap();
+
+    let listed = listed_under(&home);
+    let pass = || {
+        let tip = store.tip().unwrap();
+        let ended = handler
+            .source_capture
+            .end_unlisted(&store, &listed, &|| false);
+        let rows = live(&store, OccurrenceClass::RepositoryDocuments);
+        assert_eq!(named(&rows, "foreign/7.md").len(), 1);
+        let own = rows.len() - foreign.len();
+        (ended.unwrap(), store.tip().unwrap() - tip, own)
+    };
+    write_list(&home, true, &["ARCHITECTURE.md", "STRUCTURE.md"]);
+    assert_eq!(pass(), (false, 0, 6));
+    write_list(&home, true, &["ARCHITECTURE.md"]);
+    assert_eq!(pass(), (true, 3, 3));
+    assert_eq!(evidence_is_live(&store, &ended), [true, false, false]);
+    assert_eq!(pass(), (false, 0, 3));
+    write_list(&home, false, &["ARCHITECTURE.md"]);
+    assert_eq!(pass(), (false, 0, 3));
+    assert_eq!(evidence_is_live(&store, &kept), [true; 3]);
+    write_list(&home, false, &[]);
+    assert_eq!(pass(), (true, 3, 0));
+    assert_eq!(evidence_is_live(&store, &kept), [false; 3]);
+    assert_eq!(pass(), (false, 0, 0));
+}
+
+/// Where the user's file gives no list, the maintenance pass ends no copy: a file that is gone, one that cannot be read or parsed, one that gives no object, and a refused list, each behind a version that named the document. A file that names no list has the default one, which ends the copies beside it. It rejects a pass that takes an absent file or a refused list for the default one or for an empty one, and one that takes the default list for no list or for an empty one.
+#[tokio::test]
+async fn a_file_that_gives_no_list_ends_no_document_in_a_maintenance_pass() {
+    let paths = ["ARCHITECTURE.md", "GUIDE.md"];
+    let (handler, dir, project) = capture_handler(docs_config(&paths), true).await;
+    for path in paths {
+        std::fs::write(project.join(path), format!("# {path}\n")).unwrap();
+    }
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let home = dir.path().join("home");
+    let file = home.join("eidnara/eidnara.jsonc");
+    let listed = listed_under(&home);
+    let pass = || {
+        let capture = &handler.source_capture;
+        let ended = capture.end_unlisted(&store, &listed, &|| false).unwrap();
+        (ended, captured_paths(&store))
+    };
+    let stays = (false, paths.map(str::to_owned).to_vec());
+    for refused in [
+        None,
+        Some("{"),
+        Some("[]"),
+        Some(r#"{ "project_docs": [] }"#),
+        Some(r#"{ "project_docs": { "files": "GUIDE.md" } }"#),
+        Some(r#"{ "project_docs": { "files": ["A.md", "A.md"] } }"#),
+        Some(r#"{ "project_docs": { "files": ["../A.md"] } }"#),
+    ] {
+        write_list(&home, true, &paths);
+        assert_eq!(pass(), stays, "the list names both");
+        match refused {
+            None => std::fs::remove_file(&file).unwrap(),
+            Some(text) => std::fs::write(&file, text).unwrap(),
+        }
+        assert_eq!(pass(), stays, "{refused:?}");
+    }
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    assert_eq!(pass(), stays, "a directory in the file's place");
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::write(&file, "{}").unwrap();
+    assert_eq!(pass(), (true, vec!["ARCHITECTURE.md".to_owned()]));
+}
+
+/// The list is read ahead of the rows and again ahead of each retirement. One that grows behind the first read keeps the copy that a session stored under it, which the walk finds off the older list, and the next pass keeps it too. Two passes that end one row write one commit, and a copy that an open session stores again ends at the next one. It rejects a pass that reads the list once, a receipt by the pass in place of the revision, and a walk left out while the list alone stands still.
+#[tokio::test]
+async fn a_list_that_grows_behind_its_first_read_keeps_the_new_copy() {
+    let (handler, _dir, project) = capture_handler(docs_config(&["GUIDE.md"]), true).await;
+    std::fs::write(project.join("GUIDE.md"), "# guide\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let list = |paths: &[&str]| crate::project_docs::admit_document_paths(paths).ok();
+    let (older, newer) = (list(&[]), list(&["GUIDE.md"]));
+    let reads = Arc::new(AtomicU64::new(0));
+    let read = Arc::clone(&reads);
+    let grows = UserConsent::of(move || match read.fetch_add(1, Ordering::SeqCst) {
+        0 => older.clone(),
+        _ => newer.clone(),
+    });
+    let capture = &handler.source_capture;
+    let tip = store.tip().unwrap();
+    assert_eq!(capture.end_unlisted(&store, &grows, &|| false), Ok(true));
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
+    assert_eq!(capture.end_unlisted(&store, &grows, &|| false), Ok(false));
+    assert_eq!(
+        (captured_paths(&store), store.tip()),
+        (vec!["GUIDE.md".to_owned()], Ok(tip))
+    );
+
+    // The second of two passes ends the row between the first one's walk and its retirement.
+    let emptied = UserConsent::of(move || list(&[]));
+    let (other, of_other, beside) = (
+        crate::source_capture::SourceCapture::default(),
+        emptied.clone(),
+        Arc::clone(&store),
+    );
+    let ends_first = move || {
+        assert!(!other.end_unlisted(&beside, &of_other, &|| false).is_err());
+        false
+    };
+    assert_eq!(
+        capture.end_unlisted(&store, &emptied, &ends_first),
+        Ok(true)
+    );
+    assert_eq!((captured_paths(&store), store.tip()), (vec![], Ok(tip + 1)));
+
+    // The open session, whose list still names the file, stores it again. The next pass ends that copy too.
+    document_pass(&handler, "base-2").await;
+    assert_eq!(captured_paths(&store), ["GUIDE.md"]);
+    assert_eq!(capture.end_unlisted(&store, &emptied, &|| false), Ok(true));
+    assert_eq!(captured_paths(&store), [""; 0]);
+}
+
+/// The running loop ends the copies, asks for its next pass early behind that, and walks the rows again only once the list or the store's tip changed: a row that no longer reads is met by the walk alone. It rejects a loop that leaves the step out, one that takes the end for no work, and a walk on every pass.
+#[tokio::test(start_paused = true)]
+async fn the_maintenance_loop_ends_documents_off_the_list_and_idles_behind_it() {
+    let paths = ["ARCHITECTURE.md", "GUIDE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    for path in paths {
+        std::fs::write(project.join(path), format!("# {path}\n")).unwrap();
+    }
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    while maintain(&handler) {}
+    let (seen, mut passes) = tokio::sync::mpsc::unbounded_channel();
+    let started = tokio::time::Instant::now();
+    let listed = Arc::new(Mutex::new(docs_config(&paths[..1]).project_doc_files));
+    let list = Arc::clone(&listed);
+    let cancel = CancellationToken::new();
+    let task = tokio::spawn(crate::memory_reviewer::lifecycle::run(
+        Arc::default(),
+        handler.store().unwrap(),
+        Arc::clone(&handler.kernel),
+        Arc::clone(&handler.source_capture),
+        crate::memory_reviewer::lifecycle::CandidateStep {
+            counts: Arc::default(),
+            enabled: Arc::new(move || seen.send(started.elapsed().as_secs()).is_err()),
+            sweep: Default::default(),
+        },
+        UserConsent::of(move || Some(list.lock().unwrap().clone())),
+        cancel.clone(),
+    ));
+    assert_eq!(passes.recv().await, Some(0));
+    assert_eq!(passes.recv().await, Some(5));
+    assert_eq!(captured_paths(&store), paths[..1]);
+    cancel.cancel();
+    task.await.unwrap();
+
+    let capture = &handler.source_capture;
+    let pass = || {
+        let list = Some(listed.lock().unwrap().clone());
+        capture.end_unlisted(&store, &UserConsent::of(move || list.clone()), &|| false)
+    };
+    assert_eq!(pass(), Ok(false));
+    let kernel_db = project.parent().unwrap().join("kernel/kernel.sqlite");
+    let kernel_db = rusqlite::Connection::open(kernel_db).unwrap();
+    let broken = "UPDATE observations SET observation_payload=x'00' WHERE object_id=?1";
+    let row = captured_document(&store, "ARCHITECTURE.md").object_id;
+    assert_eq!(kernel_db.execute(broken, [&row]), Ok(1));
+    assert_eq!(pass(), Ok(false));
+    listed.lock().unwrap().clear();
+    assert_eq!(pass(), Err(kernel::KernelError::CorruptCanonicalRow));
 }
 
 /// Composes a pass of session `ses-{route}` on `route`, anew for each `render`, and returns the answer's after-response work, in which its capture job waits.

@@ -4785,6 +4785,7 @@ impl HandlerCore {
         let source_capture = Arc::clone(&self.source_capture);
         let contradiction_candidates = Arc::clone(&self.contradiction_candidates);
         let candidates_enabled = self.candidates_enabled();
+        let listed_documents = self.listed_documents();
         let memory_reviewer_home = Arc::clone(&self.memory_reviewer_home);
         let memory_reviewer_worker = Arc::clone(&self.memory_reviewer_worker);
         let review_producers = Arc::clone(&self.producer_factory);
@@ -4848,6 +4849,7 @@ impl HandlerCore {
                             enabled: Arc::clone(&candidates_enabled),
                             sweep: Default::default(),
                         },
+                        listed_documents,
                         cancel.clone(),
                     ));
                     task_admission.spawn(verifier_task::task(
@@ -6298,6 +6300,19 @@ impl HandlerCore {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .contradiction_candidates_enabled()
         })
+    }
+
+    /// The list of the user's own file for the maintenance pass. A look that does not answer in time gives none.
+    fn listed_documents(
+        &self,
+    ) -> memory_capture::UserConsent<Option<Vec<project_docs::DocumentPath>>> {
+        #[cfg(test)]
+        if let Some(config) = &self.fixed_config {
+            let list =
+                (!config.project_doc_files_refused).then(|| config.project_doc_files.clone());
+            return memory_capture::UserConsent::of(move || list.clone());
+        }
+        memory_capture::UserConsent::of_user_tier(config_home, ConfigCache::listed_documents)
     }
 
     /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed. An archive that stands now is an off too, also one that came behind the binding's copy.
