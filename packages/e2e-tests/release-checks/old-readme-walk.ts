@@ -9,13 +9,15 @@
  * It asserts nothing: a sentence's verdict is read from the lines. A step that throws is written down and the walk goes on.
  *
  * Run it from `packages/e2e-tests` with the pinned Node.js, OpenCode and `openssl` on `PATH`, and `TMPDIR` at a directory of
- * the run's own: each harness gets a home under it, which the walk takes away at its end. Three variables choose the way:
+ * the run's own: each harness gets a home under it, which the walk takes away at its end. Four variables choose the way:
  * - `WALK_STOPS=1`: the update by the two stops of the README's steps 3 and 5; without it the old daemon is left running,
  *   a harness is opened too early, and `eidnara daemon restart` takes the place of the stops.
  * - `WALK_SETUP=1`: the harness's step of the README ahead of the first session and again as step 6 of the update:
  *   `eidnara doctor --force` for Pi and `eidnara setup` at a pseudo terminal, with Enter at each question.
  * - `WALK_BOTH_ON=from|to`: a walk of its own with one build alone, for OpenCode: a summarizer named in the person's file
  *   beside OpenCode's own compaction, what a session is given and told there, and the way back by setup.
+ * - `WALK_OFF_ON=from|to`: a walk of its own with one build alone: the README's section "Turning Eidnara off" done whole,
+ *   with the harness's own compaction set back in its step 3, and Eidnara then turned on again by changing the file.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -1143,6 +1145,81 @@ async function main(): Promise<void> {
             list: (await back.command("eidnara-memory-mark", "list")).slice(0, 700),
         });
         await back.close();
+        await ends.run();
+        home.clear(join(OUT, "logs"));
+        return;
+    }
+
+    // ---- A walk of its own: the section "Turning Eidnara off" done whole, with its step 3, and Eidnara turned on again by the file.
+    if (process.env.WALK_OFF_ON) {
+        const build = process.env.WALK_OFF_ON === "to" ? TO : FROM;
+        install.replaceWith(build);
+        note("off and on: the build", { sha256sum: manifest(build) });
+        const doctor = () => {
+            const env = {
+                ...home.shell(),
+                ...(home.fullEnv().OPENCODE_CONFIG_DIR
+                    ? { OPENCODE_CONFIG_DIR: home.fullEnv().OPENCODE_CONFIG_DIR as string }
+                    : {}),
+            };
+            const ran = cli(["doctor", "--harness", HARNESS === "Pi" ? "pi" : "opencode"], env);
+            return {
+                exit: ran.exit,
+                lines: ran.stdout
+                    .split("\n")
+                    .filter((line) => /disabled|Conflict|conflict|FAIL|Fold authority/.test(line)),
+            };
+        };
+        const before = await home.open();
+        await untilOn(before);
+        await state(before, R1);
+        await settle(before);
+        note("off and on: before, as setup leaves it", {
+            ...(await ask(before, "What is next?")),
+            told: before.told,
+        });
+        await before.close();
+        setOwnFile({ ...OWN_FILE, enabled: false });
+        note("off and on: step 3, the harness's own compaction restored", {
+            set: home.ownCompaction(true),
+        });
+        const off = await home.open();
+        const first = await ask(off, "Good morning.");
+        await state(off, R5);
+        await sleep(6_000);
+        note("off and on: step 4, a session while it is off", {
+            first,
+            told: off.told,
+            queue: store.queue(off.sessionId),
+            doctor: doctor(),
+        });
+        await off.close();
+        setOwnFile({ ...OWN_FILE, enabled: true });
+        const on = await home.open();
+        const captures = peer.requests.filter(({ caller }) => caller === "memory_capture").length;
+        const opening = await ask(on, "Good morning.");
+        await sleep(8_000);
+        const later = await ask(on, "What is next?");
+        await state(on, R3);
+        await sleep(10_000);
+        note("off and on: on again by changing the file (sentence 13)", {
+            first: opening,
+            later,
+            told: on.told,
+            queue: store.queue(on.sessionId),
+            "requests for memory since":
+                peer.requests.filter(({ caller }) => caller === "memory_capture").length - captures,
+            "/eidnara-status": (
+                await on.command("eidnara-status", "").catch((error) => `threw: ${error}`)
+            ).slice(0, 700),
+            doctor: doctor(),
+            "the plugin's log": (
+                on
+                    .wholeLog()
+                    .match(/[^\n]*(?:conflicts|Eidnara is off|takes what you say)[^\n]*/g) ?? []
+            ).slice(0, 6),
+        });
+        await on.close();
         await ends.run();
         home.clear(join(OUT, "logs"));
         return;
