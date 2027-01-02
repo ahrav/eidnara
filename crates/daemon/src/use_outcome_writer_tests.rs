@@ -1504,9 +1504,9 @@ async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set()
         served.unwrap().unwrap_or_default()
     };
     // A revert of a switched session defers the rebuild that the other root's rules ask for.
-    let reverted = |is_longer: bool| {
-        let mut window = vec![ck("a", 1, "raw"), ck("t4", 2, "new turn")];
-        window.extend(is_longer.then(|| ck("t5", 3, "another")));
+    let reverted = |turns: u64| {
+        let mut window = vec![ck("a", 1, "raw")];
+        window.extend((2..2 + turns).map(|at| ck(&format!("new-{at}"), at, "new turn")));
         asked(8, transform_request(window, 0, 200_000))
     };
     let holds_b_alone = |answer: &Value, commits: bool| {
@@ -1517,13 +1517,7 @@ async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set()
         assert_eq!(held, [false, true, true], "{answer}");
     };
 
-    // With the writer down the answer goes out as it is, and commits.
-    *handler.use_outcome_fault.lock().unwrap() = Some(None);
-    let unrecorded = call_transform_request_on_channel(&handler, 8, reverted(false)).await;
-    holds_b_alone(&unrecorded, true);
-    assert_eq!(served(&other), []);
-
-    // The boundary cannot be read behind the composition, so the answer fails and nobody received the block.
+    // The pass commits, and the boundary cannot be read behind it. So the answer fails and nobody received the block.
     let StorageBackend::Sqlite { path } =
         dev_descriptor_at(dir.path().join("data").to_str().unwrap()).backend
     else {
@@ -1549,7 +1543,7 @@ async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set()
             core.output_revisions = edit_recipe::RevisionAllocator::starting_at("host", u64::MAX);
         }
         let failed = handler
-            .handle_transform_applied_for_test(test_route(8), reverted(false))
+            .handle_transform_applied_for_test(test_route(8), reverted(1))
             .await;
         assert!(
             matches!(failed, PreparedOutcome::Error { .. }),
@@ -1560,24 +1554,40 @@ async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set()
     }
     Arc::get_mut(&mut handler.core).unwrap().output_revisions = Default::default();
 
-    // The record of a pass that commits has the time of that pass, and one that commits nothing leaves it.
+    // With the writer down the answer goes out as it is, and commits. The next pass commits nothing and writes the record, which has
+    // no time of a commit. One more changes nothing.
+    *handler.use_outcome_fault.lock().unwrap() = Some(None);
     let mut recorded = Vec::new();
-    for commits in [true, false, false] {
+    for (commits, records) in [(true, 0), (false, 1), (false, 1)] {
         // A later clock makes a touch of this pass observable.
         tokio::time::sleep(Duration::from_millis(2)).await;
-        let answer = call_transform_request_on_channel(&handler, 8, reverted(true)).await;
+        let answer = call_transform_request_on_channel(&handler, 8, reverted(2)).await;
         handler.use_outcome_writes.settled().await;
         holds_b_alone(&answer, commits);
         let stands = served(&other);
-        assert_eq!(stands.len(), 1);
-        assert_eq!(stands[0].decision_object_ids, ["mem-b", "mem-c"]);
-        let serve = &stands[0].serve;
-        assert_eq!(serve.last_transform_at, Some(serve.recorded_at));
-        if !commits {
+        assert_eq!(stands.len(), records);
+        for record in &stands {
+            assert_eq!(record.decision_object_ids, ["mem-b", "mem-c"]);
+            assert_eq!(record.serve.last_transform_at, None);
+        }
+        if !recorded.is_empty() {
             assert_eq!(stands, recorded);
         }
         recorded = stands;
     }
+
+    // The record that a committing pass writes has the time of that pass.
+    seed_memories(&kernel, &other, &[("mem-d", "Rule d.")]);
+    let answer = call_transform_request_on_channel(&handler, 8, reverted(3)).await;
+    handler.use_outcome_writes.settled().await;
+    holds_b_alone(&answer, true);
+    let stands = served(&other);
+    assert_eq!(stands.len(), 2);
+    let grown = stands
+        .iter()
+        .find(|record| record.decision_object_ids.len() == 3);
+    let serve = &grown.unwrap().serve;
+    assert_eq!(serve.last_transform_at, Some(serve.recorded_at));
     assert_eq!(served(&project).len(), 1);
     let stored = format!("{:?}", store.load(SESSION).unwrap().core);
     assert!(!stored.contains("Rule b."), "{stored}");
