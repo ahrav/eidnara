@@ -562,9 +562,13 @@ fn ended_by_content_filter(err: &HistorySummarizerProducerError) -> bool {
     matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_filter(detail))
 }
 
-/// Whether the run ended on a provider's error that can be about the content of the request. It is told as no refusal of the content. The chunk goes to no further model in that firing, and the next one is built under half of the budget ([`ChunkFault::Doubted`]).
+/// Whether the run ended on a provider's error that can be about the content of the request. An error of another scope is none, whatever its words are. It is told as no refusal of the content. The chunk goes to no further model in that firing, and the next one is built under half of the budget ([`ChunkFault::Doubted`]).
 fn ended_in_content_doubt(err: &HistorySummarizerProducerError) -> bool {
-    matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_doubt(detail))
+    matches!(
+        without_cleanup(err),
+        HistorySummarizerProducerError::RunFailed { detail, classification: Some(found), .. }
+            if found.scope == ErrorScope::Model && is_content_doubt(detail)
+    )
 }
 
 /// What the end of one model's run by `err` adds to the count of the chunk, where `falls_back` says that the firing asks another model behind it. An end that would come again for certain counts there as well, since the next firing asks this model with the same bytes whatever the ones behind it say. They are asked without a `retry_key` then, so a firing counts once, also where a restart comes between.
@@ -7415,6 +7419,17 @@ mod tests {
         let overran = Some(ChunkFault::Overran);
         let certain = Some(ChunkFault::Certain);
         let ended_by_the_host = "pi backend timed out after 660s";
+        let doubt = "pi provider reported an error that can be about the request's content";
+        let doubt_of = |scope: Option<ErrorScope>| HistorySummarizerProducerError::RunFailed {
+            run_id: "run-1".to_owned(),
+            detail: doubt.to_owned(),
+            classification: scope.map(|scope| ErrorClassification {
+                class: ErrorClass::Permanent,
+                retry_after_secs: None,
+                scope,
+            }),
+            class_field_present: true,
+        };
         for (error, fault) in [
             (HistorySummarizerProducerError::TimedOut, overran),
             (wrapped(HistorySummarizerProducerError::TimedOut), overran),
@@ -7449,6 +7464,13 @@ mod tests {
                 certain,
             ),
             (over_the_hosts_bound(), certain),
+            (
+                wrapped(doubt_of(Some(ErrorScope::Model))),
+                Some(ChunkFault::Doubted),
+            ),
+            // The source of a key, or a scope that nobody knows, says nothing of the text in the same words.
+            (doubt_of(Some(ErrorScope::CredentialSource)), None),
+            (doubt_of(None), None),
             // Nobody named a filter, so a second try can pass.
             (provider_stop(backend::PI_PROVIDER_STOP_MESSAGE), None),
             (
