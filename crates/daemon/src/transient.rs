@@ -108,7 +108,7 @@ impl TransientTools {
         &NONE
     }
 
-    /// The list of `tier`, a user's file as it was read, or why it holds none that can be read. A document without the key lists none. Of a key that stood twice in the file the document holds the last value, so the tier answers for that ahead of this.
+    /// The list of `tier`, a user's file as it was read, or why it holds none that can be read. A document without the key lists none. Of a key that stood twice in the file the document holds the last value alone. `TierConfig::transient_tools`, in `config.rs`, answers for that, and only of the file as it stands.
     pub(crate) fn read(tier: Option<&Value>) -> Result<Self, String> {
         Ok(Self::of(names(tier)?))
     }
