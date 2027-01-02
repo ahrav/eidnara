@@ -4,7 +4,19 @@
  * project, value, label and bound here is invented by the seat. No model is asked and no call leaves the loopback.
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+    chmodSync,
+    cpSync,
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { type ArmReport, type Comparison, compare, type GivenInputs, type Means } from "../src/ab-eval/compare";
@@ -25,10 +37,18 @@ import { type AnswerEvents, textEvents, toolUseEvents } from "../src/bedrock-pee
 
 export const REPO = join(import.meta.dir, "../../..");
 export const RUNNER = join(REPO, "target/debug/examples/eval_runner");
-/** Where the small records of each case are kept. */
-export const KEPT = join(process.env.HOME ?? "", "research/outside");
-/** The seat's scratch room, which `mktemp -d` made. */
-export const ROOM = readFileSync(join(KEPT, "scratch-path.txt"), "utf8").trim();
+/** Where the small records of each case are kept: `H672_KEPT`, or the seat's own place. */
+export const KEPT = process.env.H672_KEPT ?? join(process.env.HOME ?? "", "research/outside");
+/**
+ * The room in which each run lives and which it leaves again: `H672_ROOM`, or a directory of its own under the
+ * temporary directory. Its path stands in each arm's requests, so two rooms of unequal length give token sums that
+ * differ by a few.
+ */
+export function room(): string {
+    made ??= process.env.H672_ROOM ?? mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "h672-"));
+    return made;
+}
+let made: string | undefined;
 /** The search of the keyed server as the invented harness names it. */
 export const SEARCH = "mcp__keyed__search";
 
@@ -165,9 +185,9 @@ export interface Lived {
 }
 
 function program(): string {
-    const path = join(ROOM, "bin/invented-harness");
+    const path = join(room(), "bin/invented-harness");
     if (!existsSync(path)) {
-        mkdirSync(join(ROOM, "bin"), { recursive: true });
+        mkdirSync(join(room(), "bin"), { recursive: true });
         writeFileSync(path, INVENTED_PROGRAM);
         chmodSync(path, 0o755);
     }
@@ -182,10 +202,10 @@ function step(words: string[]): void {
 /** Lives `given` once with the tree's driver, scores and reports it with the tree's `eval_runner`, and keeps the records. */
 export async function lived(given: Case): Promise<Lived> {
     const { name, workflow, labels, thresholds, means, upstream } = given;
-    const dir = join(ROOM, "runs", name);
+    const dir = join(room(), "runs", name);
     const kept = join(KEPT, name);
     if (existsSync(dir) || existsSync(kept)) throw new Error(`${name} was lived before`);
-    mkdirSync(join(ROOM, "runs"), { recursive: true });
+    mkdirSync(join(room(), "runs"), { recursive: true });
     mkdirSync(kept, { recursive: true });
     const harness = given.harness ?? parseHarness(JSON.stringify(inventedFile(program())));
     // Each call that reaches the model's place, by its time behind the run's start, its caller and what its tools say of the means.
@@ -233,7 +253,7 @@ export async function lived(given: Case): Promise<Lived> {
     for (const part of ["records", "report", "scores.json", "work.json"]) {
         cpSync(join(dir, part), join(kept, part), { recursive: true });
     }
-    if (!given.keepRun && dir.startsWith(`${ROOM}/runs/`)) {
+    if (!given.keepRun && dir.startsWith(`${room()}/runs/`)) {
         console.error(`deleting ${dir}`);
         rmSync(dir, { recursive: true });
     }

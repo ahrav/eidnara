@@ -9,13 +9,13 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOM, RUNNER } from "./lab";
+import { RUNNER, room } from "./lab";
 
 const [labels = "", thresholds = "", ...runs] = process.argv.slice(2);
 if (runs.length < 2) throw new Error("usage: spread.ts <labels> <thresholds> <run directory> <run directory>...");
-const room = mkdtempSync(join(ROOM, "spread-"));
+const scratch = mkdtempSync(join(room(), "spread-"));
 const scored = runs.map((run, i) => {
-    const out = join(room, `scores-${i}.json`);
+    const out = join(scratch, `scores-${i}.json`);
     const words = ["compare-score", "--run", join(run, "records"), "--labels", labels, "--thresholds", thresholds, "--out", out];
     const done = spawnSync(RUNNER, words, { encoding: "utf8" });
     if (done.status !== 0) throw new Error(`${run}: ${done.stderr}`);
