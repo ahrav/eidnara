@@ -1297,7 +1297,7 @@ impl ConfigCache {
             let config = Arc::make_mut(&mut effective);
             found.lists_tools_in(config, &mut warnings);
             // What the file that was found turns off counts beside the document that stands in for the missing one.
-            config.memory_enabled &= !found.turns_memory_off();
+            config.memory_enabled &= !found.turns_memory_off() && !found.gives_no_object();
             (config.left_out.directories).extend(found.value.iter().flat_map(left_out_by));
         }
         leave_out(&mut effective, project_root);
@@ -9681,6 +9681,7 @@ mod memory_switch {
     #[test]
     fn what_an_older_file_turns_off_counts_beside_the_list_of_a_missing_one() {
         for (older, has_memory) in [
+            ("{", false),
             (r#"{ "memory": { "enabled": false } }"#, false),
             (r#"{ "memory_reviewer": { "enabled": false } }"#, true),
             (
@@ -9791,21 +9792,29 @@ mod memory_switch {
         }
     }
 
-    /// An earlier version stands in for a user's file that the daemon refuses, and the list in the refused one counts beside it, so the route takes none of what the review alone turned on. Rejects a load that goes by the earlier version's list alone.
+    /// An earlier version stands in for a user's file that the daemon refuses, and the list in the refused one, or its no to the review, counts beside it, so the route takes none of what the review alone turned on. Rejects a load that goes by the earlier version alone.
     #[test]
     fn a_list_in_a_refused_users_file_leaves_its_projects_out() {
         let nested = Nested::new();
         let user = |further: &str| {
             format!(
-                r#"{{ "history_summarizer": {{ "model": "one/a" }}, "memory_reviewer": {{ "enabled": true{further} }}"#
+                r#"{{ "history_summarizer": {{ "model": "one/a" }}, "memory_reviewer": {{ "enabled": {further} }}"#
             )
         };
-        let list = format!(r#", "excluded_projects": ["{}"]"#, nested.project.display());
-        let unread = r#", "excluded_projects": 7"#;
-        for (further, kept) in [("", true), (&*list, false), (unread, false)] {
+        let list = format!(
+            r#"true, "excluded_projects": ["{}"]"#,
+            nested.project.display()
+        );
+        let unread = r#"true, "excluded_projects": 7"#;
+        for (further, kept) in [
+            ("true", true),
+            ("false", false),
+            (&*list, false),
+            (unread, false),
+        ] {
             let refused = format!(r#"{}, "compaction": {{ "nope": 1 }} }}"#, user(further));
             let mut cache = ConfigCache::default();
-            for (text, mtime) in [(format!("{} }}", user("")), 1_000), (refused, 2_000)] {
+            for (text, mtime) in [(format!("{} }}", user("true")), 1_000), (refused, 2_000)] {
                 write_tier(nested.home.join("eidnara"), Some(&text), mtime);
                 let (config, _) =
                     cache.effective_for_env(nested.home.to_str(), None, &nested.project);

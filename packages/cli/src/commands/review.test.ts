@@ -10,8 +10,8 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import reviewedByTheDaemon from "@eidnara/opencode/config/__fixtures__/refused-files-the-daemon-reviews-by.json";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import { WIRE_DIGEST } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
@@ -1327,7 +1327,8 @@ describe("the session review in the status", () => {
         const at = said.findIndex((line) => line.startsWith("Session review"));
         expect(said.splice(at + 1, 1)).toEqual([LINE]);
         expect(said.join("\n")).toBe(without);
-        for (const listed of [scratch, `${project}/`, join(link, "no-names-here"), "/"])
+        const fromHome = `~/${relative(homedir(), project)}`;
+        for (const listed of [scratch, `${project}/`, join(link, "no-names-here"), fromHome, "/"])
             expect(await run(leaving([listed]))).toContain(`\n${LINE}\n`);
         expect(await run(leaving([project]), below)).toContain(`\n${LINE}\n`);
         expect(await run(leaving([scratch]), dotted)).toContain(`\n${LINE}\n`);
