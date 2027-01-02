@@ -17138,10 +17138,17 @@ pub(crate) mod tests {
     }
 
     /// A session that has named no provider so far can name its first one on the pass that the switch meets, which takes
-    /// that name for no change of its render configuration. Rejects a build that takes the switch for none either.
+    /// that name for no change of its render configuration. Rejects a build that takes the switch for none either, also
+    /// where memory is off already.
     #[test]
     fn switching_auto_inject_off_rebuilds_m0_without_a_stored_profile_block() {
-        for (folds, named) in [(true, false), (false, false), (true, true), (false, true)] {
+        for (folds, named, memory) in [
+            (true, false, true),
+            (false, false, true),
+            (true, true, true),
+            (false, true, true),
+            (true, true, false),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
             let mut request = req(
@@ -17151,11 +17158,12 @@ pub(crate) mod tests {
             );
             let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
             ctx.fold_authority.eidnara_folds = folds;
-            ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
-                crate::kernel_routes::KernelOutcome::unavailable(
+            ctx.memory_enabled = memory;
+            ctx.project_memory = memory.then(|| {
+                CanonicalMemoryRead::Withheld(crate::kernel_routes::KernelOutcome::unavailable(
                     crate::kernel_routes::UnavailableReason::StoreStarting,
-                ),
-            ));
+                ))
+            });
             assert_eq!(transform(&store, &request, &ctx).unwrap().action, "HARD");
             lay_profile_in_stored_m0(
                 &store,
@@ -17168,7 +17176,10 @@ pub(crate) mod tests {
             ctx.memory_auto_inject = false;
             request.provider_id = named.then(|| "anthropic".to_owned());
             let off = transform(&store, &request, &ctx).unwrap();
-            assert_eq!(off.action, "HARD", "folds {folds}, named {named}");
+            assert_eq!(
+                off.action, "HARD",
+                "folds {folds}, named {named}, memory {memory}"
+            );
             assert!(!served_bytes(&off).contains("Prefers short commit subjects."));
         }
     }

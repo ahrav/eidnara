@@ -4029,10 +4029,11 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     assert_eq!(queued(&dir), before);
 }
 
-/// On a plugin's route of an archived project whose newest committed window ends on a transient result, a commit and a
-/// preview of `mark_stale` under the source kind `assistant` are refused as a write beside that result is, and the same
-/// two under `user` as every commit of an archived project is. None of the four writes anything. Rejects a daemon whose
-/// check of the archive stands ahead of its check of a waiting result.
+/// On a plugin's route of an archived project whose newest committed window ends on a transient result, a
+/// `kernel.user.mark` and its preview of `mark_stale` under the source kind `assistant` are refused as a write beside that
+/// result is, and the same two under `user` as every commit of an archived project is. A `kernel.commit` of the same bodies
+/// is refused as on a route whose memory is off, which tells nothing of the result. None of them writes anything. Rejects
+/// a daemon whose check of the archive stands ahead of its check of a waiting result.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_waiting_result_is_told_ahead_of_the_archive() {
     let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
@@ -4044,16 +4045,22 @@ async fn a_waiting_result_is_told_ahead_of_the_archive() {
     let tip = kernel.tip().unwrap();
     let waits = json!({ "state": { "kind": "invalid", "reason": "unsupported_retention", "path": "memory_write" } });
     let archive = json!({ "state": { "kind": "invalid", "reason": "admission_policy" } });
-    for (kind, refusal) in [("assistant", &waits), ("user", &archive)] {
+    for (method, kind, refusal) in [
+        ("kernel.user.mark", "assistant", &waits),
+        ("kernel.user.mark", "user", &archive),
+        ("kernel.commit", "assistant", &archive),
+        ("kernel.commit", "user", &archive),
+    ] {
         for is_preview in [false, true] {
             let mark =
                 json!({ "op": "disposition", "object_id": "mem-kept", "event": "mark_stale" });
-            let request = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+            let request = json!({ "method": method, "session_id": SESSION, "project_root": project,
                 "intent": { "producer": "plugin", "operation_key": "made", "request_digest": "a".repeat(64), "actor": "assistant", "cause": "made" },
                 "tokens": [], "operations": [mark], "source_kind": kind, "preview": is_preview });
             let answer = tool_body(Box::pin(handler.dispatch_value(test_route(7), request)).await);
-            assert_eq!(&answer, refusal, "{kind}, preview {is_preview}");
-            assert_eq!(kernel.tip().unwrap(), tip, "{kind}, preview {is_preview}");
+            let case = format!("{method}, {kind}, preview {is_preview}");
+            assert_eq!(&answer, refusal, "{case}");
+            assert_eq!(kernel.tip().unwrap(), tip, "{case}");
         }
     }
 }

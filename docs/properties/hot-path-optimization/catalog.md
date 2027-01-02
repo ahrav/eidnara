@@ -91,7 +91,8 @@ this seam.
 History records cover HARD/refold rendering. Ordinary SOFT keeps existing m0
 but can replace m1 and other rendered units; pressure refold can rematerialize
 m0. Pure Defer/SoftPlus replays its retained prefix unchanged, except for a
-folding route whose memory is off while the m0 rebuild is owed
+folding route whose memory or automatic injection is off while the m0 rebuild is
+owed
 (`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an m0
 composed for it, and the retained prefix stays stored. The
 [core transitions][soft-core] and [daemon SOFT inputs][soft-inputs] establish

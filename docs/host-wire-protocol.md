@@ -4675,10 +4675,8 @@ does not accept answers `invalid`/`project_mismatch` first, and neither the
 Kernel's state nor its store is read. The answer does not tell this refusal from
 another refusal of the admission policy. It comes ahead of the receipt lookup,
 so a repeat of a commit that was applied earlier is refused there too, and the
-answer does not tell that it was applied. Where the archive of the project alone
-turns the route's memory off, an unready Kernel, a body that does not parse and one
-past its size are answered ahead of this refusal, and so is the refusal of Section 7.21.
-A person's own list and mark have methods of their own, which ask nothing of the switch (Section 7.25).
+answer does not tell that it was applied. A person's own list and mark have
+methods of their own, which ask nothing of the switch (Section 7.25).
 On a `cli` route, `kernel.commit` is
 answered as with memory on, except for the restrictions on an archived project
 in Section 7.20. On a route of

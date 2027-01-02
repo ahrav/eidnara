@@ -160,7 +160,8 @@ the store tip.
 - Missing evidence: none.
 - Conclusion: resolved with answer; the record always describes the stored m0.
   It describes the served bytes as well, except on a folding pass of a route
-  whose memory is off that defers while the m0 rebuild is owed
+  whose memory or automatic injection is off that defers while the m0 rebuild
+  is owed
   (`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an
   m0 composed without memory and carries no record
   (`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`).

@@ -29,7 +29,7 @@ revision.
 - Soft and Defer passes keep the frozen m0 unit and the stored
   `meta.project_memory`; the response field `project_memory` is read from meta
   (`apply_additive_only` (`crates/daemon/src/transform.rs:2871`)).
-- A folding pass of a route whose memory is off that defers while
+- A folding pass of a route whose memory or automatic injection is off that defers while
   `crates/daemon/src/transform.rs#memory_disable_due` holds keeps both as well,
   and serves neither: its answer holds an m0 composed without memory and no
   `project_memory`
