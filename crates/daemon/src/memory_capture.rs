@@ -6888,7 +6888,9 @@ const CARRIED_CITATIONS: std::num::NonZeroUsize = std::num::NonZeroUsize::new(25
 
 /// The record a rewrite leaves on the row that supersedes a statement.
 enum Rewrite {
-    Contested(Contest),
+    /// The contest, and the message of a repeat that the same commit records as the statement's newest, as
+    /// `Settled` does.
+    Contested(Contest, Option<Value>),
     /// Lifts a contest, where the statement holds one. `Some` names the message of a repeat that is the
     /// statement's newest, as the superseding row does under [`STATED_AGAIN`], which keeps the commit that first
     /// recorded the statement.
@@ -6947,7 +6949,7 @@ fn rewrite_statement(
         return Ok(None);
     };
     let seed = match &rewrite {
-        Rewrite::Contested(contest) => {
+        Rewrite::Contested(contest, _) => {
             format!("{}:contested:{}", statement.object_id, contest.memory)
         }
         Rewrite::Settled(_) => format!("{}:settled:{job_id}", statement.object_id),
@@ -6966,9 +6968,10 @@ fn rewrite_statement(
         }
     };
     let approval = match rewrite {
-        Rewrite::Contested(contest) => {
+        Rewrite::Contested(contest, again) => {
             rationale.remove("stated_seq");
             rationale.insert("contested_by".to_owned(), json!(contest));
+            rationale.extend(again.map(|repeat| (STATED_AGAIN.to_owned(), repeat)));
             Some(approval)
         }
         Rewrite::Settled(again) => {
@@ -7100,12 +7103,13 @@ fn refuse_occupied_successor(
 /// memory. A contested statement names its newest contesting observation,
 /// the one closest to what the repository holds now, and keeps the commit
 /// that first recorded it; naming the observation it already names writes
-/// nothing.
+/// nothing. `again` is the repeat that the commit records on the same row.
 fn contest_statement(
     envelope: &mut kernel::Envelope<'_>,
     plan: &Publication<'_>,
     (contested, revision): (&kernel::DecisionRow, i64),
     observation: &str,
+    again: Option<Value>,
     recorded_at: i64,
 ) -> Result<Option<String>, kernel::KernelError> {
     if observation == contested.object_id {
@@ -7121,11 +7125,14 @@ fn contest_statement(
         envelope,
         (plan.project, &plan.job.job_id),
         (contested, revision),
-        Rewrite::Contested(Contest {
-            memory: observation.to_owned(),
-            stated_seq: stated_commit(contested),
-            session: Some(plan.job.session_id.clone()),
-        }),
+        Rewrite::Contested(
+            Contest {
+                memory: observation.to_owned(),
+                stated_seq: stated_commit(contested),
+                session: Some(plan.job.session_id.clone()),
+            },
+            again,
+        ),
         recorded_at,
     )
 }
@@ -7203,11 +7210,14 @@ fn record_reviewed_contest(
         envelope,
         (project, ""),
         (statement, state.object.source_revision),
-        Rewrite::Contested(Contest {
-            memory: later.to_owned(),
-            stated_seq: stated_commit(statement),
-            session: None,
-        }),
+        Rewrite::Contested(
+            Contest {
+                memory: later.to_owned(),
+                stated_seq: stated_commit(statement),
+                session: None,
+            },
+            None,
+        ),
         recorded_at,
     )
 }
@@ -7619,12 +7629,14 @@ struct PendingContest<'a> {
 /// its existing contest unchanged; a later unmarked observation in the plan can
 /// still contest it. Each target takes at most one contest. `renamed` maps a
 /// statement this commit rewrote to its successor, and is returned with the
-/// targets that took a contest.
+/// targets that took a contest. `repeats` holds the repeat that the commit records on a target
+/// beside its contest.
 fn contest_statements(
     envelope: &mut kernel::Envelope<'_>,
     plan: &Publication<'_>,
     pending: &[PendingContest<'_>],
     passed_over: &HashSet<String>,
+    repeats: &HashMap<String, Value>,
     mut renamed: HashMap<String, String>,
     recorded_at: i64,
 ) -> Result<HashMap<String, String>, kernel::KernelError> {
@@ -7706,6 +7718,7 @@ fn contest_statements(
                     plan,
                     (statement, revision),
                     observation,
+                    repeats.get(target).cloned(),
                     recorded_at,
                 )?
             {
@@ -9004,6 +9017,7 @@ fn write_captured_memories(
         }
     }
     let mut renamed = HashMap::new();
+    let mut repeats = HashMap::new();
     for (target, text) in reaffirmed {
         if passed_over.contains(target) {
             continue;
@@ -9032,12 +9046,26 @@ fn write_captured_memories(
         // and the rewrite succeeds, which needs the target live and served
         // as approved at normal sensitivity. The same rewrite records the
         // statement's newest repeat.
+        // Where it settles none and the same commit contests the statement, one
+        // row records both.
         if let Some(statement) = earlier.get(target)
-            && (again.is_some() || capture_rationale(statement).contested_by.is_some())
+            && (again.is_some() || is_contested(statement))
             && statement_text(&statement.payload.summary) == statement_text(text)
             && let Some(revision) =
                 checked_capture_target(envelope, project, output, target, false)?
         {
+            let mut doubts = (pending.iter())
+                .filter(|it| it.observation != *target && it.targets.contains(target));
+            let is_doubted = doubts.try_fold(false, |is_doubted, it| {
+                Ok(is_doubted || !envelope.contest_observation_marked(&it.observation)?)
+            })?;
+            if let Some(again) = again
+                .as_ref()
+                .filter(|_| is_doubted && !is_contested(statement))
+            {
+                repeats.insert(target.clone(), again.clone());
+                continue;
+            }
             if let Some(id) = rewrite_statement(
                 envelope,
                 (plan.project, &plan.job.job_id),
@@ -9050,8 +9078,32 @@ fn write_captured_memories(
             passed_over.insert(target.clone());
         }
     }
-    let mut renamed =
-        contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
+    let mut renamed = contest_statements(
+        envelope,
+        plan,
+        &pending,
+        &passed_over,
+        &repeats,
+        renamed,
+        recorded_at,
+    )?;
+    // A contest of a ring is not recorded, and the repeat beside it is.
+    for (target, again) in repeats {
+        if !renamed.contains_key(&target)
+            && let Some(statement) = earlier.get(&target)
+            && let Some(revision) =
+                checked_capture_target(envelope, project, output, &target, false)?
+            && let Some(id) = rewrite_statement(
+                envelope,
+                (plan.project, &plan.job.job_id),
+                (statement, revision),
+                Rewrite::Settled(Some(again)),
+                recorded_at,
+            )?
+        {
+            renamed.insert(target, id);
+        }
+    }
     // A contested statement that the plan lists, and that names as what
     // contests it a statement which this commit wrote anew, follows that
     // statement to its new row, and so does one that names the follower. One
@@ -9083,7 +9135,7 @@ fn write_captured_memories(
                 envelope,
                 (plan.project, &plan.job.job_id),
                 (statement, revision),
-                Rewrite::Contested(contest),
+                Rewrite::Contested(contest, None),
                 recorded_at,
             )?,
             None => None,

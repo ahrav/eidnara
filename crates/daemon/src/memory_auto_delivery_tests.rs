@@ -23696,27 +23696,53 @@ async fn send_again(
 }
 
 /// A statement follows the rule where the commit records no contest through it. The release day is contested by the
-/// later statement, a correction of another rule waits, and the user sends the later statement again, word for word,
-/// with a question about the release day as a second paragraph. The answer names the later statement as the copy of
+/// later statement, and a correction of another rule waits. The user says that rule again with a doubt about the later
+/// statement, which the day follows to the row that holds the doubt. She then sends the later statement again, word for
+/// word, with a question about the release day as a second paragraph. The answer names the later statement as the copy of
 /// the first paragraph, and gives the question as a copy of the release day that contests the later statement. The
-/// repeat is recorded and writes the later statement anew, so that row takes no contest in this commit, and none is
+/// repeat settles the doubt, so the later statement takes no contest in this commit, and none is
 /// recorded through the release day: the day follows the later statement to its new row, and the block shows its
 /// contest line. A commit that keeps the day's row for a contest that it does not record leaves the day naming a row
 /// that is gone.
 #[tokio::test]
 async fn a_statement_follows_where_the_contest_through_it_is_not_recorded() {
     let asked = "Are release branches not cut from main every Thursday any more?";
+    let doubt = "The release cut of this month was on a Wednesday.";
     let (handler, store, _dir, project, moved) = a_day_contested_by_its_move().await;
+    let doubted = format!("{PNPM}\n\n{doubt}");
     let both = format!("{TUESDAY}\n\n{asked}");
-    let messages = [("m2", "user", YARN), ("m3", "user", both.as_str())];
-    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    let messages = [
+        ("m2", "user", YARN),
+        ("m3", "user", doubted.as_str()),
+        ("m4", "user", both.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages[..2]).await;
     let manager = memory_id(&handler, &project, &stated(PNPM));
     occupy_derived_id(&handler, &project, &jobs[0], &manager, Occupant::Capture);
-    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+    drain(&handler, SECOND, "s2", &messages[..2], |text, existing| {
         let id = |s: &str| ids_of(existing, &[&stated(s)]);
         if text == YARN {
             return vec![replacing(YARN, &id(PNPM)[0])];
         }
+        let repeat = Extracted {
+            duplicate_of: id(PNPM).into_iter().next(),
+            ..fact(PNPM)
+        };
+        let doubts = Extracted {
+            contests: id(TUESDAY),
+            ..classed(doubt, "status")
+        };
+        vec![repeat, doubts]
+    })
+    .await;
+    let (doubted, _, record) = stored_row(&handler, &project, &stated(TUESDAY));
+    assert!(record["contested_by"].is_object(), "{record}");
+    assert_ne!(doubted, moved);
+    let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
+    assert_eq!(day["contested_by"]["memory"], doubted, "{day}");
+    let jobs = enqueue(&handler, SECOND, "s2", &messages[2..]).await;
+    drain(&handler, SECOND, "s2", &messages[2..], |_, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
         let repeat = Extracted {
             duplicate_of: id(TUESDAY).into_iter().next(),
             ..fact(TUESDAY)
@@ -23729,10 +23755,10 @@ async fn a_statement_follows_where_the_contest_through_it_is_not_recorded() {
         vec![repeat, question]
     })
     .await;
-    assert!(job_outcome(&store, &jobs[1]).0, "the repeat commits");
+    assert!(job_outcome(&store, &jobs[0]).0, "the repeat commits");
     let (again, _, record) = stored_row(&handler, &project, &stated(TUESDAY));
-    assert_eq!(record["stated_again"]["message"], "m3", "{record}");
-    assert_ne!(again, moved);
+    assert_eq!(record.get("contested_by"), None, "{record}");
+    assert_ne!(again, doubted);
     let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
     assert_eq!(day["contested_by"]["memory"], again, "{day}");
     let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();

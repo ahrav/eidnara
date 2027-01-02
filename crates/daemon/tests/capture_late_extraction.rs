@@ -14,6 +14,8 @@
 #![cfg(unix)]
 
 mod support;
+#[path = "capture_late_extraction/typed_early.rs"]
+mod typed_early;
 #[path = "capture_late_extraction/typed_time.rs"]
 mod typed_time;
 
