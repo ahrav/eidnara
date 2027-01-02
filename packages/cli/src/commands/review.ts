@@ -24,6 +24,7 @@ import { evaluateWire } from "@eidnara/opencode/shared/host-lifecycle/compatibil
 import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { stateKey } from "@eidnara/opencode/shared/kernel-client/state";
 import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
+import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import {
@@ -306,11 +307,10 @@ function nextPageCommand(projectRoot: string, limit: number, next: string): stri
  * say it: the review of single memories runs by the same one, and neither runs without a model. A file that this reader
  * refuses says nothing for certain, since the daemon reads it by a check of its own.
  */
-function sessionReviewLine(
-    path: string,
-    { config, admission }: ReturnType<typeof loadUserTierConfigDetailed>,
-): string {
+function sessionReviewLine(path: string | undefined): string {
+    if (path === undefined) return "Session review: off; you have no configuration file.";
     const file = `your file ${shownFilePath(path)}`;
+    const { config, admission } = loadUserTierConfigDetailed(path);
     if (admission.status === "unresolved") {
         return `Session review: not certain; ${file} is refused by the plugins' reader, and the daemon may still review by it: ${printableLine(admission.reason, MAX_TEXT_BYTES)}`;
     }
@@ -318,10 +318,9 @@ function sessionReviewLine(
         return `Session review: off; ${file} does not turn it on.`;
     }
     const turnsOn = `Session review: off; ${file} turns the switch on and`;
-    // The reader takes such a list for none and says so, and the daemon reviews no project by it.
-    if (config.configWarnings?.some((warning) => warning.includes('"excluded_projects"'))) {
-        return `${turnsOn} its memory_reviewer.excluded_projects is no list of directories, each absolute or from ~/, with no white space at an end and no {env:} or {file:} reference, so no project is reviewed.`;
-    }
+    // The reader takes a list with a wrong entry for none and says so, and the daemon reviews no project by it.
+    const fault = config.configWarnings?.join("\n").match(/"excluded_projects".*(No project .*)/);
+    if (fault) return `${turnsOn} its memory_reviewer.excluded_projects is wrong. ${fault[1]}`;
     const reviewer = activeReviewer(config);
     const named = literalChainModel(reviewer?.model);
     const model = named ?? normalizeSummarizerChain(config.history_summarizer)[0];
@@ -348,23 +347,23 @@ function sessionReviewLine(
     return `Session review: off; ${file} turns on the review of single memories: mode ${reviewer.apply}; review model ${shown(model)}; first-stage model ${firstStage}${classifier}.`;
 }
 
-/** The line of the person's switch, and behind it one where their file leaves the working directory's project out of the review: a directory that it lists is the root or holds it, with each link followed. One that is not there holds no project that is. That line names no project and no path. */
+/** The line of the person's switch, and behind it one where it is on and their file leaves the working directory's project out of the review: a directory that it lists is the root or holds it, with each link followed, or is there and nobody can tell where it leads. That line names no project and no path. */
 function reviewSwitchText(dependencies: ReviewCommandDependencies): string {
     const path = dependencies.userConfigFile();
-    if (path === undefined) return "Session review: off; you have no configuration file.";
-    const loaded = loadUserTierConfigDetailed(path);
-    const own = sessionReviewLine(path, loaded);
+    const own = sessionReviewLine(path);
     try {
+        const reviewer = path && loadUserTierConfigDetailed(path).config.memory_reviewer;
+        if (!reviewer || !reviewer.enabled) return own;
         const root = realpathSync.native(dependencies.resolveProjectRoot(dependencies.cwd()));
         const holds = (listed: string) => {
             try {
                 const at = realpathSync.native(expandConfigPath(listed));
                 return !/^\.\.(?:\/|$)/.test(relative(at, root));
-            } catch {
-                return false;
+            } catch (error) {
+                return !isRecord(error) || error.code !== "ENOENT";
             }
         };
-        if (!loaded.config.memory_reviewer?.excluded_projects?.some(holds)) return own;
+        if (!reviewer.excluded_projects?.some(holds)) return own;
     } catch {
         return own;
     }

@@ -2740,9 +2740,14 @@ describe("fold-authority parity fixture", () => {
         expect(config.cache_ttl).toEqual({ default: "5m", excluded_projects: "10m" });
         expect(config.memory_reviewer?.excluded_projects).toBeUndefined();
         const told = config.configWarnings?.filter((w) => w.includes('"excluded_projects"'));
-        expect(told).toHaveLength(1);
+        // The warning says what follows and which entry is wrong, and not its text. The other loader names the file another way.
+        expect(told).toEqual([
+            expect.stringContaining(
+                ", using defaults for those. No project is reviewed until entry 1 is right: each directory is absolute or from ~/, with no NUL, no white space at an end and no {env:} or {file:} reference.",
+            ),
+        ]);
         expect(EidnaraConfigSchema.safeParse({ memory_reviewer }).success).toBe(false);
-        const plain = { ...memory_reviewer, excluded_projects: ["/", "~", "~/", "/work/one/"] };
+        const plain = { ...memory_reviewer, excluded_projects: ["/", "~/", "/work/one/"] };
         expect(EidnaraConfigSchema.safeParse({ memory_reviewer: plain }).success).toBe(true);
     });
 

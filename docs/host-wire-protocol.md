@@ -2586,7 +2586,9 @@ cites and the source text recorded after it. The user-only `memory_reviewer.excl
 absolute or beginning with `~/`, as it is written: with no white space (JavaScript's `\s`) at an end, no
 NUL and no `{env:}` or `{file:}` reference. A project whose root, with links followed, is one of these or lies below one has no
 review, in open sessions as in new ones, and for the routes that bind there the review turns on neither of the two. A
-value that is no such list turns the review off for every project, with a warning.
+value that is no such list turns the review off for every project, with a warning that names the first wrong entry by its
+place, and a listed directory whose lookup fails for another cause than that it is not there does so for as long as it fails.
+While a save has the file aside, the list that was read last holds beside the older file that stands there.
 `source_capture.enabled` consents to a different capture: the daemon
 retaining the exact bytes of user and completed assistant message text, tool outputs, tool errors, and the configured
 repository documents a pass reads for its prompt block, as Kernel source descriptors, published by a background

@@ -447,8 +447,13 @@ function parsePiConfig(
             if (prunedBlock !== undefined) {
                 patched[key] = prunedBlock;
                 const owner = merged !== undefined && !projectIssue ? OWNED_BY_USER : "";
+                // The daemon does not take the default of this one, so its message goes along.
+                const list = parsed.error.issues.find(
+                    ({ path }) => path[1] === "excluded_projects",
+                );
+                const unread = list?.path[0] === key ? ` ${list.message}` : "";
                 warnings.push(
-                    `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}${owner}, using defaults for those.`,
+                    `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}${owner}, using defaults for those.${unread}`,
                 );
                 continue;
             }

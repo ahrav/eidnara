@@ -1314,7 +1314,7 @@ describe("the session review in the status", () => {
             deps.resolveProjectRoot = defaultResolveProjectRoot;
             expect(await runReviewCommand(args, deps)).toBe(0);
             // Each file has a name of its own.
-            return recorded.stdout.join("\n").replace(/your file \S+/g, "your file");
+            return recorded.stdout.join("\n").replace(/your file .*?eidnara\.jsonc/g, "your file");
         };
         const leaving = (excluded_projects: unknown, enabled = true) => ({
             memory_reviewer: { enabled, model: "prov/reviewer", excluded_projects },
@@ -1332,7 +1332,12 @@ describe("the session review in the status", () => {
             expect(await run(leaving([listed]))).toContain(`\n${LINE}\n`);
         expect(await run(leaving([project]), below)).toContain(`\n${LINE}\n`);
         expect(await run(leaving([scratch]), dotted)).toContain(`\n${LINE}\n`);
-        expect(await run(leaving([project], false))).toContain(`does not turn it on.\n${LINE}\n`);
+        // A list is looked up where there is a review to keep the project out of.
+        expect(await run(leaving([project], false))).not.toContain(LINE);
+        const looped = join(scratch, "loop");
+        symlinkSync(looped, looped);
+        // It is there, and nobody can tell where it leads.
+        expect(await run(leaving([looped]))).toContain(`\n${LINE}\n`);
         expect(await run(leaving([project]), project, ["status", "--json"])).not.toContain(
             "out of review",
         );
@@ -1352,19 +1357,21 @@ describe("the session review in the status", () => {
         );
         expect(await run(leaving([]))).toBe(without);
         // The daemon reviews no project by such a list.
-        for (const unread of [
-            project,
-            [7],
-            ["no-names-here"],
-            ["~someone/one"],
-            ["/{env:HOME}/one"],
-            [project, "/two "],
-            [project, "/two\ufeff"],
-            [project, "/two\0"],
-            [` ${project}`],
+        for (const [unread, place] of [
+            [project, "it is a list"],
+            [null, "it is a list"],
+            [[7], "entry 1 is right"],
+            [["~"], "entry 1 is right"],
+            [["no-names-here"], "entry 1 is right"],
+            [["~someone/one"], "entry 1 is right"],
+            [["/{env:HOME}/one", project], "entry 1 is right"],
+            [[project, "/two "], "entry 2 is right"],
+            [[project, "/two\ufeff"], "entry 2 is right"],
+            [[project, "/two\0", 7], "entry 2 is right"],
+            [[` ${project}`], "entry 1 is right"],
         ])
             expect(await run(leaving(unread))).toContain(
-                "Session review: off; your file turns the switch on and its memory_reviewer.excluded_projects is no list of directories, each absolute or from ~/, with no white space at an end and no {env:} or {file:} reference, so no project is reviewed.\n",
+                `Session review: off; your file turns the switch on and its memory_reviewer.excluded_projects is wrong. No project is reviewed until ${place}: each directory is absolute or from ~/, with no NUL, no white space at an end and no {env:} or {file:} reference.\n`,
             );
     });
 

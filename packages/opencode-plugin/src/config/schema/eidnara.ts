@@ -438,6 +438,15 @@ export interface EidnaraConfig {
     context_researcher?: ContextResearcherConfig;
 }
 
+/** What a list of directories with a wrong entry does to the review, with the place of that entry and not its text. */
+const UNREAD_LIST = {
+    error: ({ path = [] }: { path?: PropertyKey[] }) => {
+        const at = path.at(-1);
+        const wrong = typeof at === "number" ? `entry ${at + 1} is right` : "it is a list";
+        return `No project is reviewed until ${wrong}: each directory is absolute or from ~/, with no NUL, no white space at an end and no {env:} or {file:} reference.`;
+    },
+};
+
 export const EidnaraConfigSchema = z
     .strictObject({
         $schema: z.string().optional(),
@@ -749,15 +758,16 @@ export const EidnaraConfigSchema = z
                 excluded_projects: z
                     .array(
                         z
-                            .string()
+                            .string(UNREAD_LIST)
                             .regex(
-                                /^(?![\s\S]*\{(?:env|file):)(?:\/|~$|~\/)(?:[^\0]*[^\0\s])?$/,
-                                "No project is reviewed until each directory is absolute or begins with ~/, with no white space at an end and no {env:} or {file:} reference.",
+                                /^(?![\s\S]*\{(?:env|file):)(?:\/|~\/)(?:[^\0]*[^\0\s])?$/,
+                                UNREAD_LIST,
                             ),
+                        UNREAD_LIST,
                     )
                     .optional()
                     .describe(
-                        "User-only: the directories whose projects no review reads while the others are reviewed, each absolute or from ~/, as it is written: with no white space at an end and no {env:} or {file:} reference. A project is left out where its root, with links followed, is one of them or lies below one: neither its sessions nor its memories go to a review model, in open sessions as well, and the review turns neither source_capture nor contradiction_candidates on for a session that binds there from then on. With a value that is no list of such directories no project is reviewed.",
+                        "User-only: the directories whose projects no review reads while the others are reviewed, each absolute or from ~/, as it is written: with no NUL, no white space at an end and no {env:} or {file:} reference. A project is left out where its root, with links followed, is one of them or lies below one: neither its sessions nor its memories go to a review model, in open sessions as well, and the review turns neither source_capture nor contradiction_candidates on for a session that binds there from then on. With a value that is no list of such directories no project is reviewed.",
                     ),
             })
             .default({ enabled: false, apply: "contest", review: "session" })
