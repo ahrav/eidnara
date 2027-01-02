@@ -268,7 +268,15 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     .replace(inactive ?? "", inactiveToolsLine(pi, isOff) ?? "");
                 // The log keeps neither the file nor the name, whose line was joined behind a line break.
                 const logged = stored.replace(`\n${name}`, "");
-                answer(ctx, text, "info", { sessionId, daemonStatus }, stored, logged);
+                // The counts that the text says. The whole answer also names the user's file by its path.
+                const counts = daemonStatus && {
+                    usage: daemonStatus.usage,
+                    boundary_present: daemonStatus.boundary_present,
+                    coverage_ordinal: daemonStatus.coverage_ordinal,
+                    history_segment_count: daemonStatus.history_segment_count,
+                    tail_hygiene: daemonStatus.tail_hygiene,
+                };
+                answer(ctx, text, "info", { sessionId, daemonStatus: counts }, stored, logged);
             } catch (error) {
                 answer(ctx, `## Eidnara Status: Failed\n\n${describeError(error).brief}`, "error");
             }

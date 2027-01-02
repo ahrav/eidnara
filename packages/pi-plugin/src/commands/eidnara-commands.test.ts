@@ -302,7 +302,8 @@ describe("Pi /eidnara-status", () => {
         }
     });
 
-    // Rejects a stored entry or a log line that holds the path of the session's file, and a line that nobody is shown.
+    // Rejects a stored entry or a log line that holds the path of the session's file or of the user's, as the daemon's
+    // whole answer in the details does, and a line that nobody is shown.
     it.each([
         ["tui", true],
         ["rpc", true],
@@ -314,7 +315,10 @@ describe("Pi /eidnara-status", () => {
             getAllTools: () => [{ name: "eidnara_note" }],
             getActiveTools: () => [],
         });
-        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        const summary = "fold authority eidnara; user config encoded:/canary/eidnara.jsonc; idle";
+        const pass_trace = { last_reject_error: "open /canary/store.db" };
+        const answer = { ...DAEMON_STATUS, coverage_ordinal: 7, summary, pass_trace };
+        const module = fakeModuleClient(() => ({ result: answer }));
         registerCtxStatusCommand(withTools, statusDeps(module.client));
         const { sessionManager } = fakeContext("ses-1", CWD);
         const notified: string[] = [];
@@ -332,6 +336,8 @@ describe("Pi /eidnara-status", () => {
             expect(shown[0]?.includes("`pi --session /s/canary.jsonl --tools")).toBe(isShown);
             const kept = [JSON.stringify(entries), JSON.stringify(log.mock.calls)];
             expect(entries).toHaveLength(mode === "rpc" ? 0 : 1);
+            const details = { sessionId: "ses-1", daemonStatus: { coverage_ordinal: 7 } };
+            for (const entry of entries) expect(entry.details).toMatchObject(details);
             const named = "Tools of Eidnara's that are off in this session: eidnara_note.";
             for (const text of mode === "rpc" ? kept.slice(1) : kept) expect(text).toContain(named);
             expect(kept.join()).not.toContain("canary");
