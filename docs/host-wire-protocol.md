@@ -2997,9 +2997,10 @@ of the fact or of
 the report it quotes, and a kernel restore that changes the line. A statement's time and the order of the lines are
 outside the proof: a block gives the times only while it has room for them or lists a file (below), and an m0 that an
 earlier build composed can hold neither, so in a held m0 a statement's time may be missing, or stand as it did, until
-the next `HARD`. The proof leaves out each trailing time of a statement, so a restore that changes only a time at the
-end of the statement's own text leaves the line's digest unchanged unless a contest or replacement mark follows it in
-the text the digest takes. The digest takes a
+the next `HARD`, and its value moves only with a restore or where a repeat of the statement is recorded. The proof
+leaves out each trailing time of a statement, so a restore that changes only a time at the end of the statement's own
+text leaves the line's digest unchanged unless a contest or replacement mark follows it in the text the digest takes.
+The digest takes a
 statement's text followed by any contest or replacement mark as one text, so a restore that changes only the division
 of those bytes between the statement's own text and such a mark leaves the line's digest unchanged. A file is
 held by its path while its records are eligible, whatever its place among the eight lines a read lists: another
