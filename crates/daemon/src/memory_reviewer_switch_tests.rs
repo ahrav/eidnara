@@ -24,7 +24,8 @@ use crate::memory_reviewer::model_request::Providers;
 use crate::memory_reviewer::review_cycle::Walk;
 use crate::memory_reviewer::settlement::list_review_outcomes;
 use crate::memory_reviewer::worker::{
-    MemoryByRoot, MemoryReviewerHost, SwitchedReview, Worker, memory_by_root, module_projects,
+    MemoryByRoot, MemoryReviewerHost, RootWord, SwitchedReview, Worker, memory_by_root,
+    module_projects,
 };
 
 #[path = "refused_review_tests.rs"]
@@ -7355,7 +7356,7 @@ async fn no_memory_is_reviewed_by_the_file_of_another_project_at_its_path() {
         }
     };
     let asks = worker.switched.memory_by_root.as_ref().unwrap();
-    let of_the_other = asks(&scope(&rig.project, &other));
+    let of_the_other = asks(&scope(&rig.project, &other)).reads;
     assert_eq!(of_the_other, ReviewReads::Memories);
     for (first, then) in [(&moved, &other), (&other, &moved)] {
         let _ = std::fs::remove_file(&link);
@@ -7369,7 +7370,7 @@ async fn no_memory_is_reviewed_by_the_file_of_another_project_at_its_path() {
             config.memory_reviewer.enabled = text != REVIEW_OFF;
             Arc::new(config)
         });
-        let read = asks(&scope(&link, &moved));
+        let read = asks(&scope(&link, &moved)).reads;
         assert_eq!(read, ReviewReads::Nothing, "{first:?} and then {then:?}");
         assert_eq!(std::fs::read_link(&link).unwrap(), *then);
     }
@@ -7452,6 +7453,7 @@ async fn a_projects_no_that_the_looks_do_not_hold_counts_while_its_file_is_aside
                 scope_id: bound.scope_id(),
                 bound: true,
             })
+            .reads
         };
         if only_a_route_has_it {
             write_project_file(&rig.project, "{}");
@@ -9361,6 +9363,43 @@ async fn a_session_review_that_is_under_way_goes_on_behind_a_projects_no() {
     }
 }
 
+/// A review of a session goes by what the project's file says of capture as the review begins. A no there keeps what was said from the review model and covers it, so a later yes sends nothing of it. A route of Pi whose last look at the files found them silent, or found a no that is gone by now, keeps nothing out: no request follows a session's end to look again. A gateway's route goes by its bind. Rejects a review that goes by the route's last look, one that goes by the bind for a plugin's session, and one that does not for a gateway's.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_review_goes_by_what_the_projects_file_says_of_capture_then() {
+    for (harness, text, is_sent) in [
+        ("pi", "{}", true),
+        ("pi", r#"{ "memory": { "enabled": false } }"#, false),
+        ("pi", r#"{ "memory": { "auto_capture": false } }"#, false),
+        ("pi", r#"{ "memory": { "auto_promote": false } }"#, false),
+        ("cli", r#"{ "memory": { "auto_capture": false } }"#, true),
+    ] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", later_than_now(1_000), "That went well.")
+            .await;
+        rig.settle_capture().await;
+        rig.answers(&[NO_CHANGES, NO_CHANGES]);
+        {
+            let mut bindings = rig.handler.bindings.lock().unwrap();
+            let RouteBindings {
+                by_route, reviewed, ..
+            } = &mut *bindings;
+            let bound = by_route.values_mut().map(|route| &mut route.binding);
+            for binding in bound.chain(reviewed.values_mut().map(|(_, binding)| binding)) {
+                binding.harness = harness.to_owned();
+                binding.config.taken_back = crate::config::TakenBack::by(None);
+            }
+        }
+        let worker = by_the_files(&rig, r#""review": "session""#);
+        let before = detection_attempts(&rig).len();
+        for text in [text, "{}"] {
+            write_project_file(&rig.project, text);
+            worker.drain(&CancellationToken::new()).await;
+            let sent = detection_attempts(&rig).len() - before;
+            assert_eq!(sent, usize::from(is_sent), "{harness}, {text}");
+        }
+    }
+}
+
 /// How long a first look that missed a file counts, from its beginning to the end of the second one. Behind it the second look is a first one again, so a test whose machine stalled for longer tells nothing.
 const A_MISS_COUNTS: Duration = crate::OPEN_LOAD_BOUND.saturating_add(crate::config::REMOVAL_WAIT);
 
@@ -9533,7 +9572,7 @@ async fn a_root_whose_files_give_no_answer_is_reviewed_by_neither() {
     let unanswered = |rig: &Rig| {
         let mut worker = rig.restarted();
         Arc::get_mut(&mut worker).unwrap().switched.memory_by_root =
-            Some(Arc::new(|_| ReviewReads::Unanswered));
+            Some(Arc::new(|_| RootWord::default()));
         worker
     };
     let rig = thursday_stated().await;

@@ -119,11 +119,11 @@ async fn print_what_each_reader_reads() {
     let memory_by_root = worker.switched.memory_by_root.as_ref().unwrap();
     let root = scope_of(&project);
     std::fs::write(project.join("a-file"), "").unwrap();
-    let reads = memory_by_root(&root);
+    let reads = memory_by_root(&root).reads;
     std::fs::create_dir(project.join(".eidnara")).unwrap();
     let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
     std::fs::write(project.join(".eidnara/eidnara.jsonc"), no).unwrap();
-    let behind_it = memory_by_root(&root);
+    let behind_it = memory_by_root(&root).reads;
     let identity = kernel_route_fixtures::route_identity(&project, "pi", "ses-behind");
     let bound = handler.bind(test_route(8), identity).await;
     assert!(matches!(bound, BindOutcome::Accept));
@@ -225,14 +225,14 @@ async fn a_pass_over_many_projects_leaves_what_their_routes_hold() {
     assert_eq!(is_held(&projects[0]), (70.0, true));
     for project in &projects {
         assert_eq!(
-            looks(&scope_of(project)),
+            looks(&scope_of(project)).reads,
             crate::config::ReviewReads::Sessions
         );
     }
     let (answers, answer) = std::sync::mpsc::channel();
     let read = std::thread::scope(|scope| {
         let at_the_routes = handler.config.lock().unwrap();
-        scope.spawn(|| answers.send(looks(&scope_of(&projects[1]))));
+        scope.spawn(|| answers.send(looks(&scope_of(&projects[1])).reads));
         let read = answer.recv_timeout(Duration::from_secs(30));
         drop(at_the_routes);
         read

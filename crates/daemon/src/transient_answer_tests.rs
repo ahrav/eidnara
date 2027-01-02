@@ -3071,7 +3071,7 @@ async fn erase_the_project(handler: &Handler, project: &Path) -> Value {
 /// dropped where the user's word, its time or a row of its session in another person's queue of the project keeps capture
 /// from it, and with a deletion of the session, a new
 /// bind of the route and a restart. That row leaves a record in its queue, the one row of the message there, without text. A row of its session in another project's queue keeps it out no more, since the pass
-/// has put the session's lineage on this one. Where the queue, the store or the user's file does not answer, it waits for the later
+/// has put the session's lineage on this one. Where the queue, the store, the user's file or those of the session do not answer, it waits for the later
 /// pass. A queue that asks once, at the offer, stores a message behind the user's no, and one that asks for the project's
 /// last restore at the offer alone stores a message from ahead of that restore.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -3094,6 +3094,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         ("another project's queue", true, true),
         ("a full queue", false, true),
         ("no word", false, true),
+        ("no word of the session's files", false, true),
         ("a mark that is not kept", false, true),
     ] {
         let (mut handler, mut store, dir, project) =
@@ -3135,6 +3136,11 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
                 store
                     .enqueue_memory_capture_fragment(source, beside, None, now_ms())
                     .unwrap();
+            }
+        };
+        let look_finds = |handler: &Handler, taken_back| {
+            for route in handler.bindings.lock().unwrap().by_route.values_mut() {
+                route.binding.config.taken_back = taken_back;
             }
         };
         match behind {
@@ -3179,6 +3185,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
             "another project's queue" => wait(&store, "made", SESSION, 1),
             "a full queue" => wait(&store, &capture_key(&project), "other", 1_024),
             "no word" => is_silent.store(true, Ordering::SeqCst),
+            "no word of the session's files" => look_finds(&handler, config::TakenBack::by(None)),
             "a mark that is not kept" => {
                 no(&handler).await;
                 let refuse = "CREATE TRIGGER made BEFORE INSERT ON cache_state WHEN hex(NEW.session_id) LIKE '%'||hex('capture-mark')
@@ -3199,6 +3206,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
             assert!(!is_queued());
         }
         is_silent.store(false, Ordering::SeqCst);
+        look_finds(&handler, config::TakenBack::default());
         yeses.store(usize::MAX, Ordering::SeqCst);
         let restore = "DELETE FROM memory_capture_jobs WHERE message_id LIKE 'w%'; DROP TRIGGER IF EXISTS made";
         store.execute_tag_sql_for_test(restore).unwrap();

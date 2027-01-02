@@ -1213,9 +1213,15 @@ async fn a_rerun_from_the_retained_bytes_at_one_tip_rebuilds_the_rows_and_the_ke
     );
 }
 
-/// The review is the only grant here, so the consents of a route come from it. A route that bound ahead of the project's no keeps its candidates and its classifier work, and its capture of source text rests until the no is taken out. One that binds behind it has none of them.
+/// The review grants the candidates and the classifier's work, and source capture too where no key of its own does. All that it grants rests on a route that bound ahead of the project's no until the no is taken out, and the route still reads the candidates that are there. A route that binds behind the no has none of them. Source capture with a key of its own goes on in both. Rejects a no to the review that leaves an open route one of the three, and one that takes the user's own source capture.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it() {
+async fn a_projects_no_to_the_review_takes_back_what_the_review_granted() {
+    for keeps_sources in [false, true] {
+        projects_no_to_the_review(keeps_sources).await;
+    }
+}
+
+async fn projects_no_to_the_review(keeps_sources: bool) {
     let (mut handler, store, dir, project) =
         handler_with_store_and_kernel(Arc::new(ProducerState::default()), default_test_config())
             .await;
@@ -1223,8 +1229,11 @@ async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it()
     for above in [&home.join("eidnara"), &project.join(".eidnara")] {
         std::fs::create_dir_all(above).unwrap();
     }
-    let own = r#"{ "memory_reviewer": { "enabled": true, "model": "test/reviewer", "classifier": "test/classifier" } }"#;
-    std::fs::write(home.join("eidnara/eidnara.jsonc"), own).unwrap();
+    let own = json!({
+        "memory_reviewer": { "enabled": true, "model": "test/reviewer", "classifier": "test/classifier" },
+        "source_capture": { "enabled": keeps_sources },
+    });
+    std::fs::write(home.join("eidnara/eidnara.jsonc"), own.to_string()).unwrap();
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     core.fixed_config = None;
     core.tier_reader = crate::config::tiers_with_the_users_in(&home);
@@ -1251,19 +1260,23 @@ async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it()
         route_call_on(&handler, behind, ask).await,
         Ok(json!({ "kind": "terminal", "terminal": "disabled" }))
     );
-    assert!(!transform_on_and_settle(&handler, behind, window(0, "said behind the no")).await);
-    assert!(live_messages(&kernel).is_empty());
-    assert!(!transform_on_and_settle(&handler, ahead, window(1, "said under it")).await);
-    assert!(live_messages(&kernel).is_empty());
+    for (channel, at) in [(behind, 0), (ahead, 1)] {
+        let said = window(at, "said under the no");
+        let captured = transform_on_and_settle(&handler, channel, said).await;
+        assert_eq!(captured, keeps_sources, "{channel}");
+    }
+    let kept = live_messages(&kernel).len();
+    assert_eq!(kept > 0, keeps_sources);
+    assert_eq!(counts(&handler)["offered"], 0);
 
     let next = json!({
         "method": crate::memory_reviewer::classifier_wire::NEXT,
         "session_id": SESSION, "classifier": "test/classifier",
     });
-    for (channel, state) in [(ahead, "ready"), (behind, "disabled")] {
+    for channel in [ahead, behind] {
         assert_eq!(
             route_call_on(&handler, channel, next.clone()).await,
-            Ok(json!({ "state": state }))
+            Ok(json!({ "state": "disabled" }))
         );
     }
     let malformed = json!({
@@ -1271,18 +1284,27 @@ async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it()
         "session_id": SESSION, "classifier": "test/classifier", "lease": 7, "error": "cancelled",
     });
     assert_eq!(
-        route_call_on(&handler, ahead, malformed.clone()).await,
-        Err("invalid_params".to_owned())
-    );
-    assert_eq!(
-        route_call_on(&handler, behind, malformed).await,
+        route_call_on(&handler, behind, malformed.clone()).await,
         Ok(json!({ "state": "disabled" }))
     );
 
     std::fs::remove_file(project.join(".eidnara/eidnara.jsonc")).unwrap();
-    assert!(!transform_on_and_settle(&handler, behind, window(2, "opened under it")).await);
-    assert!(transform_on_and_settle(&handler, ahead, window(3, "said without it")).await);
-    assert_eq!(live_messages(&kernel).len(), 1);
+    for (channel, state) in [(ahead, "ready"), (behind, "disabled")] {
+        assert_eq!(
+            route_call_on(&handler, channel, next.clone()).await,
+            Ok(json!({ "state": state }))
+        );
+    }
+    assert_eq!(
+        route_call_on(&handler, ahead, malformed).await,
+        Err("invalid_params".to_owned())
+    );
+    for (channel, at, offered) in [(behind, 2, 0), (ahead, 3, 1)] {
+        let said = window(at, "said without it");
+        let captured = transform_on_and_settle(&handler, channel, said).await;
+        assert_eq!(captured, keeps_sources || channel == ahead, "{channel}");
+        assert_eq!(counts(&handler)["offered"], offered, "{channel}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

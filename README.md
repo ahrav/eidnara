@@ -2659,11 +2659,10 @@ project's `false` reaches an open session of those two at the next request: what
 and the session keeps the project's memory until it ends. Any other route takes the three as they stood when it was bound.
 An OpenCode server that opened the session's folder with the line there, and with no other no to capture, reads the file at
 each message, so there a line that is written again keeps what you say next in an open session out too. What is said
-under it can be read later once the line is out and a session of that time goes on, in Pi once the session is opened
-again, and in OpenCode with a server that is started anew where it had opened the session under the line: the last 48
-hours of it.
-In OpenCode, what you typed behind a command's name is read later only where the instance that reads it has listed or
-run that command; where its list answered and it has done neither, the session says so once.
+under it can be read later once the line is out and a session of that time goes on, in Pi once a session that began under
+the line is opened again, and in OpenCode with a server that is started anew where it had opened the session under the
+line: the last 48 hours of it. In OpenCode, what you typed behind a command's name is read later only where the instance
+that reads it has listed or run that command; where its list answered and it has done neither, the session says so once.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
 `memory.enabled` at `false` in your own file the agent is offered no `eidnara_memory`, and in OpenCode its guidance has
 no line on saving to memory. The tool goes by your file as the harness read it when it loaded the plugin: an OpenCode

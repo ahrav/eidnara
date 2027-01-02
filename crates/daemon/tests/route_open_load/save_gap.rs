@@ -213,6 +213,46 @@ async fn a_users_file_aside_at_the_first_lookup_and_back_at_the_second_reads_off
     }
 }
 
+/// A save has the project's file aside at the first lookup of a request of an open session, and back at the second. The
+/// file turns capture off and leaves memory on, so what the user typed is refused all the same. Rejects a look that waits
+/// for the file of a no to memory or to the review alone. A file that says nothing is the control that the route takes
+/// messages.
+#[tokio::test]
+async fn a_message_in_the_gap_of_a_file_that_turns_capture_off_is_refused() {
+    if !alone("a_message_in_the_gap_of_a_file_that_turns_capture_off_is_refused") {
+        return;
+    }
+    for (key, says, state) in [
+        ("auto_capture", false, "disabled"),
+        ("auto_promote", false, "disabled"),
+        ("auto_capture", true, "accepted"),
+    ] {
+        let fixture = Fixture::holding(Tier::Project, OFF).await;
+        let text = json!({ "memory": { key: says } }).to_string();
+        std::fs::write(&fixture.file, text).unwrap();
+        let hands_in = async |id: &str| {
+            let typed = json!({ "id": id, "role": "user", "text": "Use port 5432 for staging." });
+            let typed =
+                json!({ "method": "memory.capture", "session_id": SESSION, "messages": [typed] });
+            fixture.daemon.call_on(super::route(20), typed).await["state"].clone()
+        };
+        assert_eq!(hands_in("m-1").await, state, "{key}: {says}");
+        let file = fixture.file.clone();
+        fixture.during(move |at, lookup| match (at, lookup) {
+            (Tier::Project, 1) => move_aside(&file),
+            (Tier::Project, 2) => put_back(&file),
+            _ => {}
+        });
+        // Where the file holds no no, nothing looks a second time, and it stays aside.
+        assert_eq!(hands_in("m-2").await, state, "{key}: {says}, in the gap");
+        assert_eq!(
+            fixture.lookups()[1],
+            if says { 1 } else { 2 },
+            "{key}: {says}"
+        );
+    }
+}
+
 /// Where neither file stands, discovery names the `eidnara.jsonc`, so a held `eidnara.json` is missed under another
 /// path than its own.
 #[tokio::test]

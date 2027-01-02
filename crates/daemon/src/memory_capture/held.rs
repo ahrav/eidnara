@@ -300,7 +300,7 @@ impl HandlerCore {
             .any(|hold| !lock_hold(hold).fragments.is_empty())
     }
 
-    /// Queues what is held for the session of a pass and what the pass has `shown`, or an earlier one where it did not commit, to be no transient answer, on each route of the same list and person. A fragment that the queue has no room for, or that comes while the user's file says nothing, waits for the next pass.
+    /// Queues what is held for the session of a pass and what the pass has `shown`, or an earlier one where it did not commit, to be no transient answer, on each route of the same list and person. A fragment that the queue has no room for, or that comes while the user's file or those of the session say nothing, waits for the next pass.
     pub(crate) fn queue_shown_fragments(&self, binding: &SessionBinding, shown: Option<Shown>) {
         let shown = shown.map(Arc::new);
         let session = binding.session.clone();
@@ -313,6 +313,9 @@ impl HandlerCore {
                 let mut held = lock_hold(&hold);
                 let shown = shown.clone().unwrap_or_else(|| held.shown());
                 let shown = held.show(&shown);
+                if binding.config.taken_back.unanswered {
+                    continue;
+                }
                 if !is_on {
                     held.fragments
                         .retain(|held| !shown.iter().any(|shown| Arc::ptr_eq(held, shown)));

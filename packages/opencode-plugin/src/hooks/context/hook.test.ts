@@ -12322,6 +12322,7 @@ describe("eidnara hook", () => {
     // A session of a folder below a checkout's root is held to that root, whose file alone the daemon reads for it. Once the
     // folder's own file turns memory or capture off, the next message is not offered, at its typing and at the end of its
     // turn, and behind a no to memory the next pass says that it stores nothing, and has the project's memory all the same.
+    // So does a wrap-up.
     // With the no taken out both go on as before. Rejects a plugin that reads that file only as the session begins, and one
     // that takes a no to capture for one to memory.
     it.each([
@@ -12354,11 +12355,17 @@ describe("eidnara hook", () => {
                 await hook["experimental.chat.messages.transform"]({}, { messages });
                 await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
                 await hook.memoryCaptureDrain.settle();
+                const command = { command: "eidnara-wrapup", sessionID, arguments: "" };
+                await hook["command.execute.before"](command, { parts: [] }).catch(() => {});
                 const bodies = (name: string) =>
                     fake.calls.filter(({ method }) => method === name).map(({ body }) => body);
                 const offers = bodies("memory.capture") as { messages: CaptureMessage[] }[];
                 const offered = offers.flatMap(({ messages }) => messages.map(({ text }) => text));
                 const passes = bodies("transform") as Record<string, unknown>[];
+                const wrapups = bodies("session.wrapup") as Record<string, unknown>[];
+                expect(wrapups.map((wrapup) => wrapup.stores_memory)).toEqual(
+                    passes.map((pass) => pass.stores_memory),
+                );
                 const sent = passes.map((pass) => [pass.memory_enabled, pass.stores_memory]);
                 expect(new Set(fake.calls.map(({ projectRoot }) => projectRoot))).toEqual(
                     new Set([tree.first]),

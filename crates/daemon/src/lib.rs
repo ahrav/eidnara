@@ -291,6 +291,11 @@ pub struct SessionBinding {
     pub context_capabilities: context_capabilities::LatchedCapabilities,
 }
 
+/// Whether an open route of `harness` obeys what a file turns off behind its open: one of Pi and OpenCode. Any other, a gateway's among them, keeps what its bind read, as the portable contract gives for a binding.
+pub(crate) fn follows_files(harness: &str) -> bool {
+    [PI_HARNESS, OPENCODE_HARNESS].contains(&harness)
+}
+
 impl SessionBinding {
     /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records, capture of the messages that the route's queue holds, the record of the files that its messages named, the texts that the route selected for its session, the lineage rule, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
     pub(crate) fn reader(&self) -> kernel_routes::ProjectBinding {
@@ -313,11 +318,6 @@ impl SessionBinding {
     /// The memory switch as the configuration this route was opened with has it, off as well while the route's project is archived. The copy that a pass takes for itself holds it joined with the pass's `memory_enabled`.
     pub(crate) fn memory_on(&self) -> bool {
         self.config.memory_enabled
-    }
-
-    /// Whether an open route obeys what a file turns off behind its open: one of Pi and OpenCode. Any other, a gateway's among them, keeps what its bind read, as the portable contract gives for a binding.
-    fn follows_files(&self) -> bool {
-        [PI_HARNESS, OPENCODE_HARNESS].contains(&self.harness.as_str())
     }
 
     /// Whether a request's `project_root` names this binding's project: its bytes are the root the route was opened with or that root's resolved form. Both are held since the open, so the file system is not asked.
@@ -429,24 +429,16 @@ impl RouteBindings {
         }
     }
 
-    /// Takes from each open route of Pi and OpenCode on `root`, and from the binding kept for the root's reviews, what `files` turn off, as reads from `reads_from` on found them, unless a later look has done so by now. What they leave on is back as the open gave it.
+    /// Takes from each open route of Pi and OpenCode on `root` what `files` turn off, as reads from `reads_from` on found them, unless a later look has done so by now. What they leave on is back as the open gave it.
     fn follow(&mut self, root: &Path, reads_from: Instant, files: Option<&DaemonConfig>) {
-        let taken_back = config::TakenBack::by(files);
-        let follows = |binding: &SessionBinding| {
-            binding.follows_files() && binding.kernel_project.root() == root
-        };
-        let mut is_latest = false;
         for route in self.by_route.values_mut() {
+            let binding = &mut route.binding;
             let is_later = route.followed.is_none_or(|followed| followed < reads_from);
-            if is_later && follows(&route.binding) {
+            if is_later && follows_files(&binding.harness) && binding.kernel_project.root() == root
+            {
                 route.followed = Some(reads_from);
-                route.binding.config.taken_back = taken_back;
-                is_latest = true;
+                binding.config.taken_back = config::TakenBack::by(files);
             }
-        }
-        let kept = self.reviewed.values_mut().map(|(_, binding)| binding);
-        for binding in kept.filter(|binding| is_latest && follows(binding)) {
-            binding.config.taken_back = taken_back;
         }
     }
 
@@ -6394,7 +6386,8 @@ impl HandlerCore {
         let root = {
             let bindings = self.bindings.lock().expect("bindings mutex");
             let bound = bindings.get(&channel);
-            let follows = bound.filter(|binding| binding.follows_files() && binding.memory_on());
+            let follows =
+                bound.filter(|binding| follows_files(&binding.harness) && binding.memory_on());
             follows.map(|binding| binding.kernel_project.root().to_owned())
         };
         let Some(root) = root else {
@@ -7885,7 +7878,7 @@ impl HandlerCore {
                     cfg.history_summarizer_context_limit_tokens,
                 ),
                 boundary: boundary.clone(),
-                memory_enabled: cfg.memory_enabled,
+                memory_enabled: cfg.memory_enabled && !binding.config.taken_back.memory,
                 auto_promote: cfg.auto_promote,
                 user_memory_collection_enabled: cfg.user_memory_collection_enabled,
                 extraction_free: false,
@@ -10002,11 +9995,13 @@ impl HandlerCore {
     ) -> PreparedOutcome {
         let store = self.store();
         let asked = Some(self.first_marks());
-        let (session_id, binding) =
+        let (session_id, mut binding) =
             match self.bound_session(channel, request, "session.wrapup").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
             };
+        // As a pass says it ([`TransformRequest::stores_memory`]).
+        binding.config.taken_back.memory |= request.get("stores_memory") == Some(&json!(false));
         let command_id = match request.get("command_id") {
             None => None,
             Some(value) => match value.as_str() {
@@ -11660,7 +11655,8 @@ impl HandlerCore {
             window: parsed.native_messages.clone().unwrap_or_default(),
             epoch: self.source_capture.epoch(),
             documents: document_reads.clone(),
-            candidates: binding.config.contradiction_candidates_enabled,
+            candidates: binding.config.contradiction_candidates_enabled
+                && !binding.config.taken_back.candidates,
             transient_tools: binding.config.transient_tools.clone(),
             transient_answers: parsed.transient_answers.clone(),
         });

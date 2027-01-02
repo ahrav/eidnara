@@ -2489,9 +2489,15 @@ impl PendingFragment {
 /// that follows says no to it for as long as the models named there are asked
 /// under other keys ([`UserConsent::for_session`]).
 pub(crate) fn capture_enabled(binding: &SessionBinding) -> bool {
+    let taken_back = binding.config.taken_back;
+    captured_at_open(binding) && !taken_back.memory && !taken_back.capture
+}
+
+/// [`capture_enabled`] by the configuration of the bind alone.
+fn captured_at_open(binding: &SessionBinding) -> bool {
     let config = &binding.config;
     let consents = config.memory_auto_capture || config.session_keys.held;
-    config.stores_memory() && !config.taken_back.capture && config.auto_promote && consents
+    binding.memory_on() && config.auto_promote && consents
 }
 
 /// What a call of capture answers on a route that [`capture_enabled`] keeps out. Files that gave no answer say nothing of what
@@ -3189,12 +3195,12 @@ impl HandlerCore {
 
     /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
     /// the last look at the user's own file, which each call of capture takes, the open of the store and each status that a user
-    /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"refused"`,
+    /// asks for, or by what the bind turned off or a later look at the session's files has taken back. It is `"refused"`,
     /// with a look or without, where the store keeps a capture identity of the session that keeps its messages out here: under
     /// another project where the store holds transform lineage of the session on that other project or holds no transform
     /// lineage row for the session, under a principal the route does not name, or under none where the route names one. It
     /// is nothing where the store does not answer that. It is `"on"` where
-    /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
+    /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file or those of the session gave none in time. A status that
     /// took no look says neither. A session with other keys than the daemon's, or whose
     /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so it is told neither that capture is on nor that nobody could tell. Which one that is hangs
     /// on the models that `looked` has found, as in each call of capture.
@@ -3205,9 +3211,10 @@ impl HandlerCore {
         binding: &SessionBinding,
     ) -> Option<&'static str> {
         let config = &binding.config;
+        let is_silent = config.taken_back.unanswered && captured_at_open(binding);
         let is_off = matches!(looked, Some(CaptureWord::No { .. }))
             || store.capture_mark().is_ok_and(|mark| mark.off_ms.is_some())
-            || !capture_enabled(binding);
+            || !is_silent && !capture_enabled(binding);
         if is_off {
             return Some("off");
         }
@@ -3216,6 +3223,7 @@ impl HandlerCore {
             return Some("refused");
         }
         match looked? {
+            _ if is_silent => Some("unanswered"),
             CaptureWord::Yes { models, .. } => {
                 (!models.hold_back(&config.session_keys)).then_some("on")
             }

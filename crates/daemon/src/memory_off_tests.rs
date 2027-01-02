@@ -145,13 +145,16 @@ async fn a_row_queued_by_an_earlier_route_outlives_a_session_over_an_emptied_fil
 /// wrap-up: its prompt holds no project memory and asks for no fact, and a fact that the producer returns all the same is
 /// dropped. The file that reads is the control that a wrap-up here does all three: its fact passes the check and is
 /// turned away for want of a reviewer alone. So does one over the file that reads where the project was archived since
-/// the route's open. A session that is new to the daemon has no wrap-up over such a file.
+/// the route's open, and one that says `stores_memory` as `false`. A session that is new to the daemon has no wrap-up over
+/// such a file.
 #[tokio::test]
 async fn a_wrapup_over_an_emptied_file_composes_no_memory_and_asks_for_no_fact() {
-    for (text, archived, on) in [
-        (WHOLE, false, true),
-        (EMPTIED, false, false),
-        (WHOLE, true, false),
+    for (text, archived, says, on) in [
+        (WHOLE, false, None, true),
+        (WHOLE, false, Some(true), true),
+        (EMPTIED, false, None, false),
+        (WHOLE, true, None, false),
+        (WHOLE, false, Some(false), false),
     ] {
         let (handler, producer, store, _dir, project) = session_over(Some(text)).await;
         if archived {
@@ -165,7 +168,10 @@ async fn a_wrapup_over_an_emptied_file_composes_no_memory_and_asks_for_no_fact()
             .unwrap();
         cache_wrapup_messages(&handler, wrapup_messages(80, 800));
         *producer.next_fact.lock().unwrap() = Some("[s1:0-7] A rule of the session.".to_owned());
-        let wrapup = json!({"method": "session.wrapup", "session_id": "ses"});
+        let mut wrapup = json!({"method": "session.wrapup", "session_id": "ses"});
+        if let Some(says) = says {
+            wrapup["stores_memory"] = json!(says);
+        }
         let answer = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
         assert_eq!(answer["disposition"], "completed", "{text:?}: {answer}");
         let prompts = producer.prompts.lock().unwrap();
@@ -2890,23 +2896,29 @@ async fn a_gateways_route_keeps_the_switch_of_its_bind() {
 }
 
 /// Files that do not answer, as on a disk that hangs, hold a request of an open session for the bound of a look and no
-/// longer, and what it hands in is refused with the cause, since nobody can tell whether one of them says no. A further
+/// longer, and what it hands in is refused with the cause, since nobody can tell whether one of them says no. A memory of
+/// the agent's is refused as well, and a status that the user asks for says that nobody can tell. A further
 /// request waits for no look of its own while that one hangs, and a session of another project is served meanwhile. Once the
 /// files answer, the same route takes messages again. Rejects a look that takes no answer for a yes, one that waits for
-/// good, one that keeps the route off behind it, and a refusal that reads as the user's own no.
+/// good, one that keeps the route off behind it, one that takes back capture alone, and a refusal or a status that reads
+/// as the user's own no.
 #[tokio::test]
 async fn an_open_session_whose_files_do_not_answer_stores_nothing() {
     const BOUND: Duration = Duration::from_millis(300);
     let (mut handler, _producer, _store, dir, project) = session_over(None).await;
-    let disk = Arc::new(std::sync::RwLock::new(()));
+    let hangs = Arc::new(AtomicBool::new(false));
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared");
-    let (read, hangs, slow) = (
+    let (read, disk, slow) = (
         Arc::clone(&core.tier_reader),
-        Arc::clone(&disk),
+        Arc::clone(&hangs),
         memory_store::canonical_root(&project),
     );
     core.tier_reader = Arc::new(move |root, held| {
-        let _answers = (root == Some(&*slow)).then(|| hangs.read().unwrap());
+        // It ends by itself, so that a check that fails meanwhile ends the test.
+        let until = Instant::now() + Duration::from_secs(30);
+        while root == Some(&*slow) && disk.load(Ordering::SeqCst) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         read(root, held)
     });
     core.open_load_bound = BOUND;
@@ -2925,17 +2937,23 @@ async fn an_open_session_whose_files_do_not_answer_stores_nothing() {
         (answer, began.elapsed())
     };
     assert_eq!(hands_in(MAIN, "u1").await.0["state"], "accepted");
-    {
-        let _hang = disk.write().unwrap();
-        let unanswered = json!({"state": "disabled", "unanswered": true});
-        let (answer, waited) = hands_in(MAIN, "u2").await;
-        assert_eq!(answer, unanswered);
-        assert!(waited >= BOUND && waited < 5 * BOUND, "{waited:?}");
-        let (answer, waited) = hands_in(MAIN, "u3").await;
-        assert_eq!(answer, unanswered);
-        assert!(waited < BOUND, "{waited:?}");
-        assert_eq!(hands_in(OTHER, "u4").await.0["state"], "accepted");
-    }
+    hangs.store(true, Ordering::SeqCst);
+    let unanswered = json!({"state": "disabled", "unanswered": true});
+    let (answer, waited) = hands_in(MAIN, "u2").await;
+    assert_eq!(answer, unanswered);
+    assert!(waited >= BOUND && waited < 5 * BOUND, "{waited:?}");
+    let (answer, waited) = hands_in(MAIN, "u3").await;
+    assert_eq!(answer, unanswered);
+    assert!(waited < BOUND, "{waited:?}");
+    assert_eq!(hands_in(OTHER, "u4").await.0["state"], "accepted");
+    let status = json!({"method": "session.status", "session_id": "ses", "looks": true});
+    let status = handler.dispatch_value(test_route(MAIN), status).await;
+    assert_eq!(tool_body(status)["capture"], "unanswered");
+    let typed = vec![insertion("mem-typed")];
+    let commit = kernel_route_fixtures::commit_request(&project, "ses", "typed", typed, Vec::new());
+    let refused = handler.dispatch_value(test_route(MAIN), commit).await;
+    assert_eq!(tool_body(refused)["state"]["reason"], "admission_policy");
+    hangs.store(false, Ordering::SeqCst);
     // The look that hung ends now.
     while !handler.open_loads.lock().unwrap().is_empty() {
         tokio::time::sleep(Duration::from_millis(1)).await;
@@ -2944,13 +2962,11 @@ async fn an_open_session_whose_files_do_not_answer_stores_nothing() {
 }
 
 /// Two looks at one project's files can end in the other order than they began, and the one that began first has read the
-/// older text: behind the later one it changes nothing. The binding that is kept for the root's reviews goes with the
-/// route. Rejects a route that goes by the look that ended last, and a review that goes by the bind.
+/// older text: behind the later one it changes nothing. Rejects a route that goes by the look that ended last.
 #[test]
 fn an_earlier_look_changes_nothing_behind_a_later_one() {
     let mut bindings = RouteBindings::default();
-    let mut bound = binding_with_harness("/project", "pi", "ses");
-    bound.config.memory_reviewer.by_user = true;
+    let bound = binding_with_harness("/project", "pi", "ses");
     let root = bound.kernel_project.root().to_owned();
     bindings.insert(test_route(MAIN), bound);
     let on = DaemonConfig::default();
@@ -2960,15 +2976,13 @@ fn an_earlier_look_changes_nothing_behind_a_later_one() {
     };
     let mut stores_behind = |began: Instant, files: &DaemonConfig| {
         bindings.follow(&root, began, Some(files));
-        let kept = bindings.reviewed.values().map(|(_, binding)| binding);
-        let all = bindings.values().chain(kept);
-        all.map(|binding| binding.config.stores_memory())
-            .collect::<Vec<_>>()
+        let bound = bindings.get(&test_route(MAIN)).unwrap();
+        bound.config.stores_memory()
     };
     let [first, second, third] = [0, 1, 2].map(|n| Instant::now() + Duration::from_secs(n));
-    assert_eq!(stores_behind(second, &off), [false, false]);
-    assert_eq!(stores_behind(first, &on), [false, false]);
-    assert_eq!(stores_behind(third, &on), [true, true]);
+    assert!(!stores_behind(second, &off));
+    assert!(!stores_behind(first, &on));
+    assert!(stores_behind(third, &on));
 }
 
 /// A session that is held for its keys passes the gate of capture, and the look at the user's file keeps it out for as

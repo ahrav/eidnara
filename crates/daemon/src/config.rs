@@ -449,7 +449,11 @@ pub struct TakenBack {
     pub capture: bool,
     /// `source_capture.enabled`, or the review that turned it on.
     pub sources: bool,
-    /// The files gave no answer in time, which takes back each of the three.
+    /// `contradiction_candidates.enabled`, or the review that turned it on.
+    pub candidates: bool,
+    /// The classifier of the reviews, with the review or by itself.
+    pub classifier: bool,
+    /// The files gave no answer in time, which takes back each of the others.
     pub unanswered: bool,
 }
 
@@ -461,6 +465,8 @@ impl TakenBack {
             memory: off(|files| files.memory_enabled),
             capture: off(|files| files.auto_promote && files.memory_auto_capture),
             sources: off(|files| files.source_capture_enabled),
+            candidates: off(|files| files.contradiction_candidates_enabled),
+            classifier: off(|files| files.memory_reviewer_classifier().is_some()),
             unanswered: files.is_none(),
         }
     }
@@ -737,6 +743,15 @@ impl TierConfig {
         self.value.as_ref().and_then(memory_enabled_at) == Some(false)
     }
 
+    /// Whether the file turns memory, its promotion, its capture or the review off.
+    fn holds_a_no(&self) -> bool {
+        let off = |key: ConfigKey| {
+            (self.value.iter()).any(|tier| switch_at(tier, key.pointer()) == Some(false))
+        };
+        let captures_not = off(ConfigKey::MemoryAutoPromote) || off(ConfigKey::MemoryAutoCapture);
+        self.turns_memory_off() || captures_not || self.turns_review_off()
+    }
+
     /// Whether the file says `false` for the review itself. A value that is no boolean says nothing.
     fn turns_review_off(&self) -> bool {
         (self.value.iter()).any(|tier| tier["memory_reviewer"]["enabled"] == false)
@@ -874,10 +889,10 @@ impl Admitted {
             && (load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load))
     }
 
-    /// Whether a load whose lookup began and ended at `looked` found no file where this document was read, and the document turns memory or the review off. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before, from the end of its lookup to the beginning of this one: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together, from the beginning of its lookup to the end of this one, counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file behind the earlier miss forgets it. One that found it ahead of that miss leaves the miss, and its read is marked so that it replaces no admission and leaves no memo. What a lookup that began by then misses is no miss behind that sighting, and the document stands in for its load alone.
+    /// Whether a load whose lookup began and ended at `looked` found no file where this document was read, and the document holds a no ([`TierConfig::holds_a_no`]). The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before, from the end of its lookup to the beginning of this one: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together, from the beginning of its lookup to the end of this one, counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file behind the earlier miss forgets it. One that found it ahead of that miss leaves the miss, and its read is marked so that it replaces no admission and leaves no memo. What a lookup that began by then misses is no miss behind that sighting, and the document stands in for its load alone.
     fn misses_file(&mut self, read: &mut Arc<TierConfig>, looked: (Instant, Instant)) -> bool {
         let (began, ended) = looked;
-        if !self.tier.turns_memory_off() && !self.tier.turns_review_off() {
+        if !self.tier.holds_a_no() {
             return false;
         }
         if !read.misses(&self.tier.path) {
@@ -927,7 +942,7 @@ struct KeptList {
     missed: Option<(Instant, Instant)>,
 }
 
-/// How long the file of a held document that turns memory or the review off, or a user's that lists transient tools, is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
+/// How long the file of a held document that turns memory, its capture or the review off, or a user's that lists transient tools, is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
 pub const REMOVAL_WAIT: Duration = Duration::from_millis(250);
 
 /// The admitted projects a cache holds, with and without a document. Past it, the oldest entry of a root without a config file gives way first, also the one just loaded and however few documents are held, and then the root whose load merged longest ago. An entry without a document leaves its place to [`ConfigCache::unheld_absence`] and moves no fence.
@@ -1341,11 +1356,13 @@ impl ConfigCache {
             let mut held = of.admitted_projects.iter();
             held.any(|(root, held)| *root == *at && what(&held.tier))
         };
-        let no = |tier: &TierConfig| tier.turns_memory_off() || tier.turns_review_off();
         let looks = cache.lock().expect("config mutex");
         let (is_known, routes) = (holds(&looks, |_| true), looks.routes.clone());
         drop(looks);
-        let says_no = |of: Arc<Mutex<Self>>| of.try_lock().map_or(true, |of| holds(&of, no));
+        let says_no = |of: Arc<Mutex<Self>>| {
+            of.try_lock()
+                .map_or(true, |of| holds(&of, TierConfig::holds_a_no))
+        };
         let (mut config, _) = Self::load_for_project(cache, read, root);
         if !is_known || routes.is_some_and(says_no) {
             Arc::make_mut(&mut config).opt_out_missing = true;

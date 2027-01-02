@@ -197,17 +197,27 @@ impl SwitchedReview {
     /// Whether the stored memories of `root` may be reviewed now. It can wait for the user's file and for the root's.
     fn reviews_memories_of(&self, root: &RootScope) -> bool {
         self.review_reads.word() == ReviewReads::Memories
-            && (self.memory_by_root.as_ref()).is_some_and(|of| of(root) == ReviewReads::Memories)
+            && (self.memory_by_root.as_ref())
+                .is_some_and(|of| of(root).reads == ReviewReads::Memories)
     }
 
-    /// Whether the sessions of `root` may be reviewed now, by the files that decide for it, which it can wait for. The review asks the user's own file by itself, and nobody asks here whether memory is on.
-    fn reviews_sessions_of(&self, root: &RootScope) -> bool {
-        (self.memory_by_root.as_ref()).is_some_and(|of| of(root) == ReviewReads::Sessions)
+    /// Whether the sessions of `root` may be reviewed now, by the files that decide for it, which it can wait for, and then whether these leave capture on. The review asks the user's own file by itself.
+    fn reviews_sessions_of(&self, root: &RootScope) -> Option<bool> {
+        let word = (self.memory_by_root.as_ref())?(root);
+        (word.reads == ReviewReads::Sessions).then_some(word.captures)
     }
 }
 
-/// The review that a root has. A root whose configuration is refused has none: a file that nobody can read can hold a no.
-pub(crate) type MemoryByRoot = Arc<dyn Fn(&RootScope) -> ReviewReads + Send + Sync>;
+/// What the files that decide for a root say now.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct RootWord {
+    /// The review that the root has. A root whose configuration is refused has none: a file that nobody can read can hold a no.
+    pub(crate) reads: ReviewReads,
+    /// Whether memory, its promotion and its capture are on.
+    pub(crate) captures: bool,
+}
+
+pub(crate) type MemoryByRoot = Arc<dyn Fn(&RootScope) -> RootWord + Send + Sync>;
 
 /// Asks `load`, a root's configuration by the user's file, the project's and the one at the root of its checkout. A
 /// directory that is away can hold a no that nobody reads, as on a disk that is not mounted, so it is no yes, and an
@@ -220,7 +230,7 @@ pub(crate) fn memory_by_root(
     load: impl Fn(&Path) -> Arc<crate::config::DaemonConfig> + Send + Sync + 'static,
 ) -> MemoryByRoot {
     let load = Arc::new(load);
-    let roots = Mutex::new(BTreeMap::<(PathBuf, String), UserConsent<ReviewReads>>::new());
+    let roots = Mutex::new(BTreeMap::<(PathBuf, String), UserConsent<RootWord>>::new());
     Arc::new(move |root: &RootScope| {
         let is_on = {
             let mut roots = (roots.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -239,7 +249,12 @@ pub(crate) fn memory_by_root(
                     let found = found.digest() == pinned && at.is_dir() && !is_empty;
                     let reads = config.review_reads();
                     let on = found && (config.memory_enabled || reads == ReviewReads::Sessions);
-                    if on { reads } else { ReviewReads::Nothing }
+                    RootWord {
+                        reads: if on { reads } else { ReviewReads::Nothing },
+                        captures: config.memory_enabled
+                            && config.auto_promote
+                            && config.memory_auto_capture,
+                    }
                 };
                 UserConsent::of_user_tier(|| (None, None), asks)
             });
@@ -386,10 +401,9 @@ pub(crate) fn module_projects(
                 record_sentences: config.memory_enabled
                     && config.auto_promote
                     && config.memory_auto_capture
-                    && binding.config.stores_memory()
+                    && binding.config.memory_enabled
                     && binding.config.auto_promote
-                    && binding.config.memory_auto_capture
-                    && !binding.config.taken_back.capture,
+                    && binding.config.memory_auto_capture,
                 harness: binding.harness.clone(),
                 credential_fingerprints: binding.credential_fingerprints.clone(),
                 provider_addresses: binding.provider_addresses.clone(),
@@ -856,10 +870,10 @@ impl Worker {
             if switch.review == crate::config::ReviewScope::Session
                 && switch.apply != ReviewApply::Propose
             {
-                let is_on = || self.switched.reviews_sessions_of(&root);
-                if !tokio::task::block_in_place(is_on) {
+                let word = || self.switched.reviews_sessions_of(&root);
+                let Some(captures) = tokio::task::block_in_place(word) else {
                     continue;
-                }
+                };
                 // The root's path is resolved again here; a path that now names another project than the one its route bound is left unread.
                 let project =
                     tokio::task::block_in_place(|| ProjectBinding::new(&root.project_root));
@@ -899,7 +913,9 @@ impl Worker {
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),
                         numbered_block: switch.numbered_block,
                         writes: super::change_detection::Writes {
-                            record_sentences: switch.record_sentences,
+                            // A no that came behind the bind counts where an open session obeys one.
+                            record_sentences: switch.record_sentences
+                                && (captures || !crate::follows_files(&switch.harness)),
                         },
                     },
                     cancel,

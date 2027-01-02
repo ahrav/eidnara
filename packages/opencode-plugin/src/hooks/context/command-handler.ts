@@ -680,6 +680,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     keepsOldBlock?: (sessionId: string) => boolean;
     /** Whether this instance hands in what is said in the session, its subagents aside. */
     offersCapture?: (sessionId: string) => boolean;
+    /** Whether the session stores for memory by the files that the daemon does not read for it. */
+    storesMemory?: (sessionId: string) => boolean;
     /** The rejected memories whose rules the session's user stated again. */
     rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
     /** How many of the session's typed lines were passed over since no listing names their command. */
@@ -1036,6 +1038,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                                 session_id: sessionId,
                                 keep,
                                 command_id: rustCommandId("wrapup"),
+                                ...(deps.storesMemory?.(sessionId) === false
+                                    ? { stores_memory: false }
+                                    : {}),
                             },
                             MAX_WRAPUP_REQUEST_BUDGET_MS,
                             projectRoot,

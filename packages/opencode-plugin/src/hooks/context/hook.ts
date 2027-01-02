@@ -2231,6 +2231,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         memoryOff: (sessionId) => sessionMemoryOff(deps.config, isOfThisProject(sessionId), true),
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: (sessionId) => !captureDisabled(sessionId),
+        storesMemory: (sessionId) => laterFolderNo(sessionDirectoryDeps, sessionId) !== "memory",
         standingNotice: (sessionId) => standingNotices.get(sessionId),
         keepsOldBlock: (sessionId) => {
             const last = declined.peek(sessionId);
