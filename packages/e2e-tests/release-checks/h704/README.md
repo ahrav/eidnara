@@ -30,9 +30,22 @@ H704_ROOM=/some/short/dir H704_INSTALL=/where/npm/install/ran NOSNOOP=1 \
 # then: $H704_ROOM/runs/ol/{day.log,table.tsv,stores.tsv,ledger.json,census/*.json,peer-requests.json,host-answers.json}
 ```
 
-What the days of 2 January 2027 showed stands in the seat's requests `OUTSIDE-explore-table-1.md` to `-5.md`,
+What the days of 2 January 2027 showed stands in the seat's requests `OUTSIDE-explore-table-1.md` to `-6.md`,
 `OUTSIDE-explore-a-second-name.md`, `OUTSIDE-explore-a-second-name-2.md` and `OUTSIDE-explore-the-kernels-count.md`.
 
 Limits: Linux, `strace` with the right to trace its children, one host. The ledger sees opens and not the bytes of a
 write. The census sees plain bytes, UTF-16, hex, base64 and SHA-256 of whole texts, and a cell of raw DEFLATE; a mark
 that is split or compressed otherwise is not seen.
+
+## The refused roads
+
+`offer.ts`, `offer-class.ts` and `offer-stopped.ts` start the installed `eidnara-host gateway` on a data root whose daemon
+runs and write lines of the portable contract to it: a capture `offer` and a `write` under `host_records`, whose class
+in Bind is `transient`, beside controls under `memory`; a Bind and a part with a member that states a class; and the
+same lines with the daemon stopped behind Bind (the script waits for the file named last). Each text holds a mark of
+its own, to be searched for afterwards.
+
+```sh
+bun offer.ts <eidnara-host> <home> <data home> <config home> <work directory>
+bun offer-stopped.ts <eidnara-host> <home> <data home> <config home> <work directory> <file to wait for>
+```
