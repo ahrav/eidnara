@@ -30,7 +30,10 @@
 //!
 //! Of the new Find it takes no labeled result: a host checks what such a record says before an act rests on it, and nobody
 //! checked one for the task. The task asks for the record that it used and not again for its query, so a correction that was
-//! stored as a record of its own beside that record is not found: the Read answers `content`. A Find of the saved query
+//! stored as a record of its own beside that record is not found: the Read answers `content`. Behind such a Read the task
+//! sends one Find of the saved query and counts the other records with no label that it names: where there is one, the
+//! printed line holds the count as `beside` and standard error says it, and the task still prints the record that it
+//! used, since no answer says which of two records with no label is the later one. A Find of the saved query
 //! names such a correction only where it holds a word of the query.
 //!
 //! Where the state file keeps another project root or another data root than this start's, the task ends with 1 ahead of
@@ -159,6 +162,9 @@ struct Used {
     #[serde(skip_serializing_if = "Option::is_none")]
     label: Option<Label>,
     content: MemoryContent,
+    /// How many other records with no label the saved query finds beside the one that the task used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    beside: Option<usize>,
 }
 
 /// The word that the first Read of a pair answered, and the record behind its follows, or none where it is gone.
@@ -417,7 +423,9 @@ impl Gateway {
     fn resumed(&mut self, saved: &Saved, now: &Start) -> Result<Used, Fault> {
         let (told, used) = self.read(&saved.source, &saved.key, saved.revision)?;
         let (state, cause) = match used {
-            Some(used) if used.label != Some(Label::Outdated) => return Ok(used),
+            Some(used) if used.label != Some(Label::Outdated) => {
+                return Ok(self.with_others(used, &saved.query));
+            }
             Some(_) => ("is marked outdated", ""),
             None => (
                 "reads `missing`",
@@ -450,6 +458,31 @@ impl Gateway {
             None if results.is_empty() => "the Find named no result".into(),
             None => "the record that the Find named is gone".into(),
         })
+    }
+
+    /// `used` with the count of the other records with no label that the saved query finds now. A record that was stored
+    /// beside the one that the task used, as a correction that replaced nothing, changes no Read of the saved pair: the
+    /// count is all that the task can say of it, and the host shows it with the content. A Find that is not served
+    /// leaves the count out, which the task says.
+    fn with_others(&mut self, mut used: Used, query: &str) -> Used {
+        match self.find(query) {
+            Ok(results) => {
+                let others = (results.iter())
+                    .filter(|result| result.label.is_none() && result.key != used.key)
+                    .count();
+                if others > 0 {
+                    say(&format!(
+                        "{others} other record(s) with no label match the saved query; the record that the \
+                         task used may not be the one that holds"
+                    ));
+                    used.beside = Some(others);
+                }
+            }
+            Err(_) => say(
+                "the saved query was not searched; whether another record matches it is not known",
+            ),
+        }
+        used
     }
 
     fn find(&mut self, query: &str) -> Result<Vec<FindResult>, Fault> {
@@ -521,6 +554,7 @@ impl Gateway {
                         revision,
                         label: provenance.label,
                         content,
+                        beside: None,
                     };
                     return Ok((told, Some(used)));
                 }
