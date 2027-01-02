@@ -2783,10 +2783,6 @@ async fn within_bound<T>(
     (tokio::time::timeout_at(ends_at, awaited).await).unwrap_or_else(|_| Err(at_its_bound(limit)))
 }
 
-fn is_a_bounds_end(err: &HistorySummarizerProducerError) -> bool {
-    matches!(err, HistorySummarizerProducerError::TimedOut) || err.harness_limit_ms().is_some()
-}
-
 fn at_its_bound(limit: Option<Duration>) -> HistorySummarizerProducerError {
     let timed_out = HistorySummarizerProducerError::TimedOut;
     limit.map_or(timed_out, HistorySummarizerProducerError::harness_limit)
@@ -3135,9 +3131,9 @@ where
         let wait = async {
             let id = &handle.run_id;
             let now = tokio::time::Instant::now;
-            if now() < ends_at {
+            if named_at < ends_at {
                 let looked = within_bound(limit, ends_at, producer.await_output(id)).await;
-                if now() < ends_at || !looked.as_ref().is_err_and(is_a_bounds_end) {
+                if now() < ends_at || looked.as_ref().map_or_else(tells_the_runs_end, |_| true) {
                     return looked;
                 }
             }
