@@ -14,16 +14,21 @@ pub const FINDING_AGAIN: &str = "the record reads `missing`: it is gone, or this
 /// What it says where it finds again behind content that is marked `outdated`.
 pub const OUTDATED_AGAIN: &str = "the record is marked outdated; finding again";
 
+/// The absolute path of `state_file` as the example says it, with what does not print escaped.
+fn shown(state_file: &Path) -> String {
+    let path = std::path::absolute(state_file).expect("an absolute path");
+    let path = path.to_str().expect("a UTF-8 path");
+    path.escape_debug().to_string()
+}
+
 /// What a start says that finds no state at `state_file`.
 pub fn beginning(state_file: &Path) -> String {
-    let path = std::path::absolute(state_file).expect("an absolute path");
-    format!("no state at `{}`; beginning the task", path.display())
+    format!("no state at `{}`; beginning the task", shown(state_file))
 }
 
 /// What a first half says at its end.
 pub fn half_way(state_file: &Path) -> String {
-    let path = std::path::absolute(state_file).expect("an absolute path");
-    format!("half way; the state is in `{}`", path.display())
+    format!("half way; the state is in `{}`", shown(state_file))
 }
 
 /// The lines on standard error that hold `phrases`, one each.

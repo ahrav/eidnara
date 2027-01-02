@@ -14,11 +14,12 @@
 //! kill there leaves no process behind. The file takes its name once it is whole, so a kill ahead of that leaves the task
 //! at its start. It is its owner's alone, and it takes the place of no file that came to stand there meanwhile.
 //!
-//! That start says first that it found no state, and names the file by its absolute path there and at the half-way line.
+//! That start says first that it found no state, and names the file by its absolute path there and at the half-way line,
+//! where a quote, a backslash and what does not print stand escaped.
 //! The query stays in the file, and it can hold a record's words. The file also keeps what the start named: the real path
 //! of the directory, the one of the data root, which is `XDG_DATA_HOME` where that is set and else `.local/share` in
-//! `HOME`, and the name behind `--principal`. A state too long with these is saved without them, which the task says, and a
-//! later start is then not compared.
+//! `HOME`, and the name behind `--principal`. A state too long with these is saved without them, which the task says. A
+//! later start on a state without them is not compared, and says so.
 //!
 //! Where the state file stands, the task sends a Read of the saved pair and follows `changed` within the client rules'
 //! bound. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
@@ -37,7 +38,8 @@
 //! So a start that names another folder of the first start's checkout ends there though it reaches the same memory, and so
 //! does one that names a link whose target does not stand yet. Not noticed are a link that is turned while the first start
 //! runs, a `.git` that comes to stand in the directory between the two starts, and a store that was put back or begun
-//! anew under the same data root; the task then prints what the memory that it reaches holds under the saved pair.
+//! anew under the same data root; the task then prints what the memory that it reaches holds under the saved pair. Nor is
+//! a data root that the gateway's command sets for itself: the one of the task's own environment is compared.
 //!
 //! Behind a `missing` and behind content that is marked `outdated` the task takes no record and ends with 1 where the
 //! first start named a principal and this one names another or none. A pair that was saved under no name is the project's,
@@ -295,8 +297,9 @@ impl<'a> Task<'a> {
         let Some(saved) = saved else {
             // A start in another working directory finds the file by this path.
             let path = std::path::absolute(self.state_file).unwrap_or(self.state_file.into());
-            // A line break in the name would let it stand for another line of the task.
-            let state_file = path.to_string_lossy().replace(char::is_control, "?");
+            // Escaped, a line break in the name makes no line of the task's own, and two names stay two.
+            let quoted = format!("{path:?}");
+            let state_file = &quoted[1..quoted.len() - 1];
             say(&format!("no state at `{state_file}`; beginning the task"));
             let mut gateway = self.bound()?;
             // Named behind the binding, since a path of the daemon's can come to stand while the Bind is sent again.
@@ -308,6 +311,9 @@ impl<'a> Task<'a> {
             let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
             return Ok(());
         };
+        if saved.first.is_none() {
+            say("the state holds no first start; nothing is compared");
+        }
         self.start_as(saved.first.as_ref())?;
         let mut gateway = self.bound()?;
         // The gateway resolves the directory at each Bind, so a link that was turned while it was sent again is seen here.
@@ -432,11 +438,13 @@ impl Gateway {
                 label = used.label;
             }
         }
+        // The second half of such a start would print no outdated record either.
+        let hint = match label {
+            Some(Label::Outdated) => "",
+            _ => "; a start with no state file takes it",
+        };
         Err(match serde_json::json!(label).as_str() {
-            Some("outdated") => "only a record marked `outdated` is left; no result".into(),
-            Some(label) => format!(
-                "only a record marked `{label}` is left; no result; a start with no state file takes it"
-            ),
+            Some(label) => format!("only a record marked `{label}` is left; no result{hint}"),
             None if results.is_empty() => "the Find named no result".into(),
             None => "the record that the Find named is gone".into(),
         })

@@ -124,9 +124,15 @@ fn a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text() {
             query: QUERY,
             data_root: &data_root,
         };
-        let state = task.stopped_half_way();
+        let link = build.scratch.path().join("link");
+        let linked = Task {
+            data_root: &link,
+            ..task
+        };
+        let state = linked.stopped_half_way();
         let saved: Value = serde_json::from_str(&state).expect("the state is JSON");
-        // Beside the pair and the query, the directory and the data root that the start named, by their real paths.
+        // Beside the pair and the query, the directory and the data root that the start named, by their real paths. It
+        // named the data root through a link, and each later start names it directly.
         let first = json!({"directory": directory.canonicalize().expect("the directory's real path"),
             "data_root": data_root.canonicalize().expect("the data root's real path")});
         let pair = json!({"source": "memory", "key": stored.key, "revision": 1, "query": QUERY, "first": first});
@@ -276,6 +282,8 @@ fn run(
     let mut command = Command::new(program);
     command.env_remove("XDG_DATA_HOME").env_remove("HOME");
     command.envs(data_root);
+    // The gateway goes by `HOME` only where the other variable is not set.
+    command.envs(data_root.filter(|it| it.0 != "HOME").map(|_| ("HOME", "/")));
     command.args(principal.map(|name| ["--principal", name]).iter().flatten());
     command.arg(state_file).args([directory, QUERY]);
     command.args(match answers {
@@ -385,11 +393,14 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     let unsearched = |id, report: Value| answer(id, json!({"results": [], "sources": [report]}));
     let read = |id, outcome: &str| answer(id, json!({"outcome": outcome}));
     let moved = |id| changed(id, ["k", "other"][(id + 1) % 2], 1);
-    let state = json!({"source": "memory", "key": "k", "revision": 1, "query": QUERY}).to_string();
+    let state = json!({"source": "memory", "key": "k", "revision": 1, "query": QUERY,
+        "first": {"directory": "/project"}});
+    let state = state.to_string();
     let kept = scratch.path().join("kept");
     std::fs::write(&kept, &state).expect("the state file");
     let with = |path: &Path, gateway: Vec<OsString>| {
         let mut command = Command::new(&program);
+        command.env_remove("XDG_DATA_HOME").env_remove("HOME");
         command.arg(path).args(["/project", QUERY]).args(gateway);
         command
     };
@@ -534,38 +545,40 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
     // A result beside an outcome word that the client does not know is none.
     let unsearched = |id| match id % 2 {
         0 => answer(id, json!({"results": [], "sources": no_store})),
-        _ => found(id, &["l"]).replace("complete", "sampled"),
+        _ => found(id, &["m"]).replace("complete", "sampled"),
     };
     let rebind = "the Bind found no daemon ready; sending it again";
     let absent = |id| refused(id, "daemon_unreachable");
     let late = [absent(1), absent(2), bound_at(3), content(4, 1, None)];
-    let printed = vec![used("content", "k", 1)];
-    assert_eq!(run(PLAIN, task, &late).0, (0, printed, said(&[rebind; 2])));
+    let [kept, again] =
+        [("content", "k"), ("missing", "l")].map(|(told, key)| [used(told, key, 1)]);
+    let served = (0, kept.to_vec(), said(&[rebind; 2]));
+    assert_eq!(run(PLAIN, task, &late).0, served);
 
     let gone = [bound("a"), word(2, "missing")];
     let either = |id| refused(id, ["daemon_busy", "daemon_unreachable"][id % 2]);
     type Answer<'a> = &'a dyn Fn(usize) -> String;
     #[rustfmt::skip]
-    type Row<'a> = (&'a str, &'a [String], &'a [&'a str], [Answer<'a>; 2], [&'a str; 2]);
+    type Row<'a> = (&'a str, &'a [String], &'a [&'a str], [Answer<'a>; 2], [&'a str; 2], &'a [Value]);
     #[rustfmt::skip]
     let rows: [Row; 3] = [
-        (r#"{"bind""#, &[], &[], [&either, &bound_at], [rebind, "the Bind was refused; see the gateway's log"]),
-        (r#"{"find""#, &gone, &[FINDING_AGAIN], [&unsearched, &|id| found(id, &["l"])], ["the Find answered `unavailable`; sending it again", "the Find was not served; see the gateway's log"]),
-        (r#"{"read""#, &late[..3], &[rebind; 2], [&|id| word(id, "unavailable"), &|id| content(id, 1, None)], ["the Read answered `unavailable`; sending it again", "the Read was not served; see the gateway's log"]),
+        (r#"{"bind""#, &[], &[], [&either, &bound_at], [rebind, "the Bind was refused; see the gateway's log"], &kept),
+        (r#"{"find""#, &gone, &[FINDING_AGAIN], [&unsearched, &|id| found(id, &["l"])], ["the Find answered `unavailable`; sending it again", "the Find was not served; see the gateway's log"], &again),
+        (r#"{"read""#, &late[..3], &[rebind; 2], [&|id| word(id, "unavailable"), &|id| content(id, 1, None)], ["the Read answered `unavailable`; sending it again", "the Read was not served; see the gateway's log"], &kept),
     ];
-    for (kind, ahead, said_ahead, [unready, ready], [line, end]) in rows {
-        for (times, status, ends) in [(8, (0, 1), &[][..]), (9, (1, 0), &[end])] {
+    for (kind, ahead, said_ahead, [unready, ready], [line, end], record) in rows {
+        for (times, code, printed, ends) in [(8, 0, record, &[][..]), (9, 1, &[], &[end])] {
             let next = ahead.len() + 1 + times;
             let mut answers = ahead.to_vec();
             answers.extend((next - times..next).map(unready));
             answers.extend([ready(next), content(next + 1, 1, None)]);
             let began = Instant::now();
-            let ((code, printed, lines), sent) = run(PLAIN, task, &answers);
+            let (ended, sent) = run(PLAIN, task, &answers);
+            let waited = began.elapsed();
             let expected = [said_ahead, &[line; 8], ends].concat();
-            assert_eq!(lines, said(&expected), "{kind}");
-            assert_eq!((code, printed.len()), status, "{kind}");
-            let waits = (lines.iter().filter(|line| line.contains("sending it"))).count();
-            assert!(began.elapsed() >= Duration::from_millis(250) * waits as u32);
+            assert_eq!(ended, (code, printed.to_vec(), said(&expected)), "{kind}");
+            let waits = (expected.iter().filter(|line| line.contains("sending it"))).count();
+            assert!(waited >= Duration::from_millis(250) * waits as u32);
             let requests = (sent.iter().enumerate()).filter(|(_, line)| line.starts_with(kind));
             let requests: Vec<String> = requests
                 .map(|(at, line)| line.replace(&format!("\"c{}\"", at + 1), "\"id\""))
@@ -662,42 +675,64 @@ fn a_state_too_long_with_what_the_start_named_is_saved_without_that() {
         let saved = std::fs::read_to_string(&state_file).expect("the state file");
         assert_eq!(saved.contains("first"), is_whole, "{length}");
         let (end, _) = run(long, task, &[bound("a"), content(2, 1, None)]);
-        assert_eq!(end, (0, vec![used("content", "k", 1)], vec![]), "{length}");
+        let lines = said(&["the state holds no first start; nothing is compared"]);
+        let lines = lines[usize::from(is_whole)..].to_vec();
+        assert_eq!(end, (0, vec![used("content", "k", 1)], lines), "{length}");
     }
 }
 
-/// A link that is turned to another directory once the paths were compared, here by the gateway's own start, is seen behind
-/// the Bind, and the saved pair is not read there.
+/// The first start names its directory behind the Bind: the gateway's own start makes the target of the link here, and the
+/// state keeps its real path. At the second start the gateway turns the link once the paths were compared, which is seen
+/// behind the Bind, and the saved pair is not read there.
 #[test]
 fn a_link_that_is_turned_ahead_of_the_bind_is_seen_behind_it() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let program = example("resumed_task");
-    let [link, state_file, log] = ["link", "state", "log"].map(|name| scratch.path().join(name));
-    std::os::unix::fs::symlink(scratch.path(), &link).expect("a link");
-    let named = (None, link.to_str().expect("a UTF-8 path"), None);
-    assert_eq!(run(named, (&program, &state_file), &first_half()).0.0, 0);
-    let mut command = Command::new(&program);
-    command.env_remove("XDG_DATA_HOME").env_remove("HOME");
-    command.args([&state_file, &link]).args([QUERY, "sh", "-c"]);
-    command.arg(r#"ln -sfn / "$0"; exec "$@""#).arg(&link);
-    command.args(scripted(&log, &[bound("a"), content(2, 1, None)]));
+    let root = scratch.path().canonicalize().expect("the real path");
+    let [link, target, state_file, log] =
+        ["link", "target", "state", "log"].map(|name| root.join(name));
+    std::os::unix::fs::symlink(&target, &link).expect("a link to what does not stand yet");
+    let start = |act: &str, log: &Path, answers: &[String]| {
+        let mut command = Command::new(&program);
+        command.env_remove("XDG_DATA_HOME").env_remove("HOME");
+        command.args([&state_file, &link]).args([QUERY, "sh", "-c"]);
+        command.arg(format!(r#"{act}; exec "$@""#)).arg(&link);
+        command.args(scripted(log, answers));
+        ended(command)
+    };
+    let begun = start(
+        r#"mkdir "$(readlink "$0")""#,
+        Path::new("/dev/null"),
+        &first_half(),
+    );
+    assert_eq!(begun.0, 0, "{begun:?}");
+    let saved = std::fs::read_to_string(&state_file).expect("the state file");
+    let saved: Value = serde_json::from_str(&saved).expect("the state is JSON");
+    assert_eq!(saved["first"], json!({"directory": target}));
+    let end = start(
+        r#"ln -sfn / "$0""#,
+        &log,
+        &[bound("a"), content(2, 1, None)],
+    );
     let line = "this start names another directory than the first start's; no result";
-    assert_eq!(ended(command), (1, vec![], said(&[line])));
+    assert_eq!(end, (1, vec![], said(&[line])));
     let sent = std::fs::read_to_string(&log).expect("the request lines");
     assert_eq!(sent.lines().count(), 1, "{sent}");
 }
 
 /// A state file that is named relatively is said by its absolute path, at the start that finds none and at the half-way
-/// line, so that a start in another working directory can name it. A line break in it makes no line of its own there.
+/// line, so that a start in another working directory can name it. A line break in it makes no line of its own there, also
+/// not one of those that JavaScript's `^` takes for one, and no other name reads the same.
 #[test]
 fn a_relative_state_file_is_said_by_its_absolute_path() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let folder = scratch.path().canonicalize().expect("the real path");
     let mut command = Command::new(example("resumed_task"));
-    command.args(["st\nate", PROJECT, QUERY]);
+    command.args(["st\n\u{2028}\u{2029}ate", PROJECT, QUERY]);
     command.args(scripted(Path::new("/dev/null"), &first_half()));
     command.current_dir(&folder);
-    let state_file = folder.join("st?ate");
-    let lines = said(&[&beginning(&state_file), &half_way(&state_file)]);
+    let path = format!(r"{}/st\n\u{{2028}}\u{{2029}}ate", folder.display());
+    let begun = format!("no state at `{path}`; beginning the task");
+    let lines = said(&[&begun, &format!("half way; the state is in `{path}`")]);
     assert_eq!(ended(command), (0, vec![], lines));
 }
