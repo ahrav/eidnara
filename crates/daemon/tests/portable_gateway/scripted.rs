@@ -6200,13 +6200,14 @@ async fn a_listing_and_a_refused_write_call_make_no_call_of_the_daemon() {
     }
 }
 
-/// A Read's content whose two texts each stand at the contract's bound is whole in a tool result: the JSON of the first
-/// text block is the answer, with the texts as the daemon's row holds them. The summary is of characters that JSON
-/// escapes, of more than one byte and outside the basic plane, and the rationale of the character JSON writes longest,
-/// so the answer's line passes three million characters. A result whose text block is cut short of that, or holds
-/// another character for one outside ASCII, differs.
+/// A Read's content whose two texts each stand at the contract's bound is whole in both copies of a tool result:
+/// `structuredContent`, but for its member `next_steps`, and the JSON of the first text block are each the answer, with
+/// the texts as the daemon's row holds them. The summary is of characters that JSON escapes, of more than one byte and
+/// outside the basic plane, and the rationale of the character JSON writes longest, so the answer's line passes three
+/// million characters. A result whose text block is cut short of that, or holds another character for one outside ASCII,
+/// differs.
 #[tokio::test]
-async fn a_tool_result_holds_content_at_the_text_bound_whole() {
+async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
     // The first unit is of 16 bytes, so a text of whole units stands exactly at the bound.
     let units = ["é\"\\\n\u{1}\u{2028}𝄞 <>", "\u{1}"];
     let [summary, rationale] = units.map(|unit| {
@@ -6233,9 +6234,13 @@ async fn a_tool_result_holds_content_at_the_text_bound_whole() {
         "provenance": {"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred", "scope": "workspace"},
     });
     assert_eq!(replies.len(), 1);
-    // An answer that differs is not printed: it holds more than a megabyte.
-    let held = answer_in(&replies[0]["result"]);
-    assert!(held == answer, "the first block differs");
+    // A copy that differs is not printed: each holds more than a megabyte.
+    let result = &replies[0]["result"];
+    assert!(answer_in(result) == answer, "the first block differs");
+    let mut structured = result["structuredContent"].clone();
+    let steps = structured.as_object_mut().expect("an answer");
+    assert!(steps.remove("next_steps").is_some_and(|it| it.is_array()));
+    assert!(structured == answer, "the structured copy differs");
 }
 
 /// The tool mode's `memory` alone holds for its launch's Bind and for no later one: behind a launch refused for its

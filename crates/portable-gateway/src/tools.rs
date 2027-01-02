@@ -468,14 +468,15 @@ impl<'a> Call<'a> {
     }
 }
 
-/// The result of a call of `tool` received `at` that Unix time in milliseconds, text blocks alone, since a client can hand
-/// on one form of a result and drop the other: the contract's answer as it is, what its word, its results, its content's
-/// expiry or its fault ask of the caller, with a line behind it for the gap of a `partial` Find, and, in a last block
-/// where the answer carries a label, a line for each of its labels, in the order of [`label_step`], with what the label
-/// asks. A `written` is told for whom the change is, by whether the call `puts`. `ends` is whether the call found the
-/// daemon lost, so that the server ends behind this result.
+/// The result of a call of `tool` received `at` that Unix time in milliseconds. Its text blocks are the contract's answer
+/// as it is, what its word, its results, its content's expiry or its fault ask of the caller, with a line behind it for
+/// the gap of a `partial` Find, and, in a last block where the answer carries a label, a line for each of its labels, in
+/// the order of [`label_step`], with what the label asks. `structuredContent` is the answer with the texts of the blocks
+/// behind the first as one member more, `next_steps`, since a client can hand on one form of a result and drop the other.
+/// A `written` is told for whom the change is, by whether the call `puts`. `ends` is whether the call found the daemon
+/// lost, so that the server ends behind this result.
 fn result(answered: &Answered, tool: &Tool, puts: bool, at: u64, ends: bool) -> io::Result<Value> {
-    let answer: Value = serde_json::from_slice(&answered.line)?;
+    let mut answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
     let reports = answer["sources"].as_array();
@@ -534,8 +535,10 @@ fn result(answered: &Answered, tool: &Tool, puts: bool, at: u64, ends: bool) -> 
             .collect();
         blocks.push(json!({"type": "text", "text": lines.join("\n")}));
     }
+    answer["next_steps"] = blocks[1..].iter().map(|it| it["text"].clone()).collect();
     let mut result = json!({});
     result["content"] = blocks.into();
+    result["structuredContent"] = answer;
     if is_malformed {
         result["isError"] = json!(true);
     }
@@ -1064,6 +1067,8 @@ mod tests {
             assert_eq!(line, Some(&*answered.line), "at {unix_ms}");
             let said = said["text"].as_str().expect("a sentence");
             assert!(said.starts_with(opening), "at {unix_ms}: {said}");
+            let structured = &read["structuredContent"]["next_steps"];
+            assert_eq!(*structured, json!([said]), "at {unix_ms}");
         }
     }
 }
