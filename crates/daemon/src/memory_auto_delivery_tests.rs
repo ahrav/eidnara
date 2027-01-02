@@ -9663,7 +9663,7 @@ async fn a_held_capture_gate_holds_up_the_drop_of_what_was_read_alone() {
 /// Another holder of the store's connection keeps the drop of what was read from its write. The drop holds the capture gate
 /// meanwhile, and its one deadline ends both: it says that it is held up, the gate goes free and the message stays whole. It
 /// rejects a write without an end under the gate, which holds up each publication and can still take the message once
-/// nobody waits for the answer any more.
+/// nobody waits for the answer any more, and a write behind a gate that was let go, which a publication can come ahead of.
 #[tokio::test]
 async fn a_drop_of_what_was_read_holds_the_gate_over_no_wait_of_the_store_without_an_end() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -9685,7 +9685,19 @@ async fn a_drop_of_what_was_read_holds_the_gate_over_no_wait_of_the_store_withou
     });
     is_taken.recv().unwrap();
     let busy = drop_read(&handler, Some(&counted));
-    let busy = tokio::time::timeout(memory_capture::COMMIT_WAIT * 4, busy).await;
+    let holds = async {
+        while !gate_is_held(&handler) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        gate_is_held(&handler)
+    };
+    let longest = memory_capture::COMMIT_WAIT * 4;
+    let (busy, holds) = tokio::join!(
+        tokio::time::timeout(longest, busy),
+        tokio::time::timeout(longest, holds)
+    );
+    assert_eq!(holds, Ok(true), "the gate is held while the write waits");
     let is_free = !gate_is_held(&handler);
     drop(release);
     holder.join().unwrap();
