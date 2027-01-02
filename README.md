@@ -699,9 +699,9 @@ To update Eidnara, Pi or OpenCode, with either harness:
    `npm install`: two builds can have the same version, and while either of the two is there npm can leave you the old
    packages with no error. `sha256sum node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json` tells two builds
    apart. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara folds, setup has
-   turned OpenCode's own compaction off, and without the package nothing folds a long session. Where you declined setup's
-   repair, OpenCode then summarizes a long session by itself, in the place of Eidnara's summaries for good: to go on in
-   one without the package and without that, set `compaction.auto` to `false` in the configuration that applies there,
+   turned OpenCode's own compaction off, and without the package nothing folds a long session. Where OpenCode's
+   own compaction stands on, as where you declined setup's repair of it, OpenCode then summarizes a long session by
+   itself, in the place of Eidnara's summaries for good: to go on in one without the package and without that, set `compaction.auto` to `false` in the configuration that applies there,
    before you start OpenCode. Open no Pi session
    either until the install has finished: one that is opened without the package runs without Eidnara's tools until its
    next opening. Where your shell's profile has the install directory's `node_modules/.bin` ahead of `$PATH`, as this
@@ -1156,8 +1156,8 @@ What a fresh install does:
   model calls for that harness: it folds no history and sorts no memories. The OpenCode TUI and Pi say so once, with the
   steps; a headless run writes it to the plugin log alone. Where `compaction.auto` is `false` in OpenCode's
   configuration, as setup writes it where Eidnara folds, nothing compacts such a session, whatever keeps Eidnara from a
-  summary. OpenCode then says so once in the session, while `/compact` still fits the model, and names the file: take the
-  line out and restart OpenCode, and it compacts by itself. Beside another release of OpenCode
+  summary. OpenCode then says so once in the session, while `/compact` still fits the model, and names the file or the
+  variable: take `compaction.auto` out there and restart OpenCode, and it compacts by itself. Beside another release of OpenCode
   `eidnara doctor --harness opencode` names the file as well, and takes the line out with `--force`.
 - When the memory store does not open, the daemon still runs and Eidnara is off. The OpenCode TUI and Pi show one
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
@@ -2852,7 +2852,8 @@ try helps, `/eidnara-status` says whether summaries fail in the session, and why
 for the session, as with another key or address than yours, where no daemon could be started, or where your own file
 turns summaries off or cannot be read, choose an earlier prompt with `/fork` and run `/compact` in the new session, as
 [Turning Eidnara off](#turning-eidnara-off) says: OpenCode's own summary then takes the place of those that Eidnara
-made. In the session itself `/compact` sends nearly as much as the refused request, and is refused as well. The notice
+made. In the session itself `/compact` sends nearly as much as the refused request, all but the tools, and is mostly
+refused as well. The notice
 at the refusal says whether a short message or that way can help.
 
 Where they are on, Eidnara's own tools and guidance are part of every request of the agent's turns, whatever the window

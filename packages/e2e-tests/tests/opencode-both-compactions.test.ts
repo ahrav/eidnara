@@ -286,9 +286,14 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
         };
     }
 
-    // With the daemon of the test before, and the `false` that setup wrote while Eidnara could fold.
+    // The `false` that setup wrote while Eidnara could fold, and a daemon that can make no summary.
+    const uncompacted = async () => {
+        await home({ EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER: "1" });
+        return start({ auto: false });
+    };
+
     it("a session that nothing compacts is told ahead of its full window, and /compact then makes the room", async () => {
-        const talk = await start({ auto: false });
+        const talk = await uncompacted();
         const { live } = product.peers;
         const heard = await notices();
         try {
@@ -300,7 +305,7 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
             live.conversationInputTokens = 8_000;
             await talk.prompt("the turn that comes to the threshold");
             const told = await heard.comes("Nothing compacts");
-            expect(told).toContain(`is false in ${join(env.configDir, "opencode.json")}.`);
+            expect(told).toContain(`is false by ${join(env.configDir, "opencode.json")}.`);
             expect(told).toContain("Type /compact there now");
             const before = requestsFor(live, "anchored summary").length;
             await compact(id);
@@ -315,7 +320,7 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
     }, 300_000);
 
     it("behind a refusal for length /compact is refused as well, and the way that the notice names makes the summary", async () => {
-        const talk = await start({ auto: false });
+        const talk = await uncompacted();
         const { live } = product.peers;
         const heard = await notices();
         try {
@@ -327,11 +332,12 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
             await talk.prompt(`too long: ${BALLAST.repeat(4)}`);
             const told = await heard.comes("The model refused");
             expect(told).toContain("With /fork choose an earlier prompt");
-            const made = () =>
-                requestsFor(live, "anchored summary").filter(({ status }) => status === 200).length;
-            const before = made();
+            const asked = (answer: number) =>
+                requestsFor(live, "anchored summary").filter(({ status }) => status === answer);
+            const made = () => asked(200).length;
+            const [before, refused] = [made(), asked(400).length];
             await compact(id);
-            expect(made()).toBe(before);
+            expect([made(), asked(400).length > refused]).toEqual([before, true]);
 
             const messages = await call(`${id}/message`);
             const users = messages.filter(

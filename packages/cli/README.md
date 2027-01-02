@@ -48,11 +48,13 @@ writes:
   native `compaction.auto` and `compaction.prune`. When
   Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
   is `true`, or `compaction.enabled` is `false` in `eidnara.jsonc`), setup sets
-  `compaction.auto` to `true` and leaves `compaction.prune` as it is. Beside an
-  OpenCode that the daemon cannot run, of another release and with no copy from
-  before, setup leaves both as they are and asks about no conflict: Eidnara folds
-  nothing there. A `compaction.auto` that is `false` then is named with its file,
-  since nothing compacts a session. Declining a
+  `compaction.auto` to `true` and leaves `compaction.prune` as it is. With a
+  summarizer model beside an OpenCode of a release that the daemon cannot run,
+  and with no copy from before, setup leaves both as they are and asks about no
+  conflict: Eidnara folds nothing there. A `compaction.auto` that is `false` then
+  is named with its file or variable, since nothing compacts a session. Where
+  `host.connection_file` names the daemon, setup cannot see its copies and goes
+  on as if it had one. Declining a
   conflict fix leaves both fields as they are. Where a fix takes opencode-dcp out or turns off hooks of oh-my-opencode,
   Enter means no, and Eidnara makes no summary in OpenCode until that conflict
   is gone; all else of it stays on. With `enabled: false`, setup leaves both fields as they are;
@@ -201,14 +203,14 @@ No project is named where a session has none.
   other than the release the harness closure pins
   ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
   fails, unless the daemon has its copy of the pinned release from before.
-  OpenCode Desktop, an unreadable version, a release below the plugin
-  minimum, a missing local server plugin
-  entry, and, with `OPENCODE_CONFIG_DIR` set, a user OpenCode file that cannot
+  OpenCode Desktop, an unreadable version, another release beside a daemon that
+  `host.connection_file` names, a missing local server plugin entry, and, with `OPENCODE_CONFIG_DIR` set, a user OpenCode file that cannot
   be parsed each make `--force` withhold the repairs that turn off native
   compaction, remove DCP, or disable OMO hooks; turning `compaction.auto` back on under native
-  folds still runs. Beside an off-pin release without that copy Eidnara folds
-  nothing, so those are no conflicts, and doctor reports a `compaction.auto` that
-  is `false` with its file: `--force` takes that line out. With `enabled: false`, doctor reports no conflict, only
+  folds still runs. Beside another release without that copy, or one below
+  the plugin minimum, Eidnara folds nothing, so those are no conflicts, and doctor reports a `compaction.auto` that
+  is `false` with its file: `--force` takes that line out, in the files that
+  have the last word here. With `enabled: false`, doctor reports no conflict, only
   what one will do to the summaries later, and `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing

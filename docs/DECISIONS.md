@@ -3520,8 +3520,8 @@ serve versions 1 and 2 already.
   so Eidnara looks once more at the first event. The warning to OpenCode Desktop keeps its write (D23).
 - Reason: a default is nobody's word, and "Context management starts once a summarizer model is configured" has no
   condition. Against a written `true` that sentence is not kept: the user's own setting goes ahead of it.
-- Where nothing folds: setup writes `compaction.auto: false` only where Eidnara folds, and not beside an OpenCode that
-  the daemon cannot run. A written `false` is overruled by nobody, since setup leaves no mark and its line looks like the
+- Where nothing folds: setup writes `compaction.auto: false` only where Eidnara is to fold, and not beside an OpenCode of
+  a release that the daemon cannot run. Another build of the pinned release is not told apart. A written `false` is overruled by nobody, since setup leaves no mark and its line looks like the
   user's own. Instead a session that nothing compacts is told so once, at Eidnara's threshold, with the file and both
   ways: behind a refusal for length OpenCode's `/compact` is refused too. Setup goes on writing the line where Eidnara
   folds: without it, one start without the plugin puts OpenCode's summary in the place of Eidnara's.
