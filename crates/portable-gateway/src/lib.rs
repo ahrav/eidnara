@@ -603,6 +603,11 @@ impl<D: Daemon> Binding<D> {
                 .all(|entry| self.lists(&entry.source) && !has_host_prefix(&entry.source))
     }
 
+    /// Whether the binding takes an `end` under `handle`: the handle names it, it is of version 2 and Bind listed `end`.
+    fn takes_end(&self, handle: &str) -> bool {
+        self.version == CONTRACT_VERSION_2 && self.lists_end && self.is_named(handle)
+    }
+
     /// Whether `handle` names the binding, compared in a time that tells nothing of where the two differ.
     fn is_named(&self, handle: &str) -> bool {
         self.handle.as_bytes().ct_eq(handle.as_bytes()).into()
@@ -683,6 +688,8 @@ pub struct Gateway<D: Daemon = Wire> {
     met: Met,
     /// The gateway's log has named the daemon's other build, which it does once.
     named_another_build: bool,
+    /// The room of the ingress whose lines are served, for the `end`s in it; an empty one where there is none.
+    read_ahead: Arc<serve::Room>,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -728,6 +735,7 @@ impl<D: Daemon> Gateway<D> {
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
+            read_ahead: Arc::default(),
         }
     }
 
@@ -762,6 +770,28 @@ impl<D: Daemon> Gateway<D> {
             scan_bound: rows,
             ..self
         }
+    }
+
+    /// The same gateway over the lines of `ingress`, which leaves a source unsearched for a line that an `end` of it
+    /// already waits behind, since the host drops whatever that line answers of the source. A Find reports it
+    /// `unavailable` and searches its other sources, and a Read of it answers `unavailable`, with no call to the daemon
+    /// for it. An `end` counts where [`Gateway::end`] would answer it `ended`, and where it names none for every source but
+    /// [`HOST_RECORDS_SOURCE`], whose search asks the daemon nothing.
+    pub fn with_ends_ahead(self, ingress: &Ingress) -> Self {
+        Self {
+            read_ahead: Arc::clone(&ingress.room),
+            ..self
+        }
+    }
+
+    /// Whether an `end` that waits behind the line in work will end `source` of the binding.
+    fn is_ending(&self, source: &str) -> bool {
+        self.binding.as_ref().is_some_and(|binding| {
+            self.read_ahead.holds_end(|end| {
+                let names = end.source.as_ref().is_none_or(|ended| ended == source);
+                names && binding.takes_end(&end.handle)
+            })
+        })
     }
 
     /// Answers a Bind request with a binding or with one refusal, checked in the contract's order:
@@ -973,10 +1003,7 @@ impl<D: Daemon> Gateway<D> {
             let body = EndBody::Refused { refusal };
             return EndAnswer { request_id, body };
         }
-        let binding = (self.binding.as_mut()).filter(|binding| {
-            let serves_end = binding.version == CONTRACT_VERSION_2 && binding.lists_end;
-            binding.is_named(&request.handle) && serves_end
-        });
+        let binding = (self.binding.as_mut()).filter(|binding| binding.takes_end(&request.handle));
         let outcome = match (binding, &request.source) {
             (None, _) => EndOutcome::Denied,
             // No route is of a name that the binding does not list, those of a dropped `reach` among them.
@@ -1272,7 +1299,9 @@ impl<D: Daemon> Gateway<D> {
             };
         }
         let binding = self.binding(&request.handle).ok();
-        let memories: Vec<_> = (request.sources.iter())
+        let (ending, asked): (Vec<_>, Vec<_>) =
+            (request.sources.iter()).partition(|source| self.is_ending(source));
+        let memories: Vec<_> = (asked.iter())
             .filter_map(|source| binding?.source(source, Operation::Find))
             .collect();
         let asks_host_records = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
@@ -1282,7 +1311,7 @@ impl<D: Daemon> Gateway<D> {
             asks_host_records && (version == CONTRACT_VERSION || request.candidates.is_some());
         let candidates = has_candidates.then(|| request.candidates.as_deref().unwrap_or_default());
         let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
-        let asks_references = (request.sources.iter()).any(|it| it == HOST_REFERENCES_SOURCE);
+        let asks_references = asked.iter().any(|it| *it == HOST_REFERENCES_SOURCE);
         let references =
             (binding.filter(|_| asks_references)).and_then(Binding::references_to_find);
         let searched = find::search(
@@ -1304,6 +1333,11 @@ impl<D: Daemon> Gateway<D> {
                 }
                 None if references.is_some() && source == HOST_REFERENCES_SOURCE => {
                     searched.of_references
+                }
+                None if ending.contains(&source)
+                    && binding.is_some_and(|it| it.allows(source, Operation::Find)) =>
+                {
+                    Coverage::Unavailable
                 }
                 None => Coverage::Denied,
             };
@@ -1354,6 +1388,7 @@ impl<D: Daemon> Gateway<D> {
         let source = (self.binding(&request.handle).ok())
             .and_then(|binding| binding.source(&request.source, Operation::Read));
         let outcome = match source {
+            Some(_) if self.is_ending(&request.source) => ReadOutcome::Unavailable,
             Some(source) => {
                 read::read(
                     &self.daemon,

@@ -96,7 +96,7 @@ pub(super) struct Store {
     hidden: BTreeMap<String, i64>,
     /// The state each answered read was asked at, `None` for the tip.
     asked_at: Vec<Option<u64>>,
-    behind: Option<Behind>,
+    pub(super) behind: Option<Behind>,
     /// Each step of the capture queue, by its route's root and what it carries, and the limit it was given.
     pub(super) steps: Vec<(PathBuf, Value)>,
     pub(super) step_limits: Vec<Duration>,

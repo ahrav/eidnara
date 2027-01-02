@@ -2,12 +2,13 @@
 //! answer and the close behind it, what costs no call, and a close that ends the connection. The tests against the
 //! internal client take the host's record of its routes and the daemon's count of its connections as their witnesses.
 
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use portable_contract::{BindRequest, EndRequest, FindRequest, Request};
 use portable_gateway::{
-    Arrival, CallFailed, Cause, Gateway, GatewayConfig, Served, serve, serve_arrivals,
+    Arrival, CallFailed, Cause, Gateway, GatewayConfig, Ingress, Served, serve, serve_arrivals,
     unmapped_root,
 };
 use serde_json::{Value, json};
@@ -616,4 +617,273 @@ async fn the_process_logs_the_word_of_each_reach_and_end() {
     let log = json_lines(stderr.into_bytes());
     let words: Vec<&Value> = log[1..=6].iter().map(|line| &line["outcome"]).collect();
     assert_eq!(words, requests.map(|(_, word)| word));
+}
+
+/// An input that a test writes a text at a time. It says when it is asked for the next one, and the ingress has then
+/// read every line of the last.
+struct Written {
+    texts: mpsc::Receiver<String>,
+    asked: mpsc::Sender<()>,
+}
+
+impl Read for Written {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let _ = self.asked.send(());
+        let text = self.texts.recv().unwrap_or_default();
+        text.as_bytes().read(buffer)
+    }
+}
+
+/// Writes requests behind those of an input, and returns once the ingress has read them. The input ends with its drop.
+type WriteBehind = Box<dyn Fn(&[Request]) + Send>;
+
+/// `bound` over an ingress that has read every line of `requests` and handed none over, as it has where a host wrote
+/// them while the gateway worked an earlier line.
+fn read_ahead(mut bound: Bound, requests: &[Request]) -> (Bound, Ingress, WriteBehind) {
+    let (texts, asked) = (mpsc::channel(), mpsc::channel());
+    let input = Written {
+        texts: texts.1,
+        asked: asked.0,
+    };
+    let ingress = Ingress::start(io::BufReader::new(input)).unwrap();
+    asked.1.recv().unwrap();
+    let write = move |requests: &[Request]| {
+        texts.0.send(lines(requests)).unwrap();
+        asked.1.recv().unwrap();
+    };
+    write(requests);
+    bound.gateway = bound.gateway.with_ends_ahead(&ingress);
+    (bound, ingress, Box::new(write))
+}
+
+/// The answers of `bound` to the lines of `ingress`, whose input ends.
+async fn served(mut bound: Bound, ingress: Ingress) -> Vec<Value> {
+    let mut output = Vec::new();
+    let served = serve_arrivals(&mut bound.gateway, ingress, &mut output, io::sink()).await;
+    assert_eq!(served.unwrap(), Served::Ended);
+    json_lines(output)
+}
+
+/// The answers to `requests`, each served with every line behind it read.
+async fn served_ahead(bound: Bound, requests: &[Request]) -> Vec<Value> {
+    let (bound, ingress, write) = read_ahead(bound, requests);
+    drop(write);
+    served(bound, ingress).await
+}
+
+/// A binding whose `memory` holds one record that matches `alpha`, whose `alias_a` holds two and whose `alias_b` holds
+/// one that does not.
+async fn reached_two(double: &Workspaces) -> Bound {
+    double.write("ws-own", 1, "own", "alpha");
+    double.write("w-a", 2, "a-1", "alpha");
+    double.write("w-a", 3, "a-2", "alpha");
+    double.write("w-b", 1, "in-b", "bravo");
+    reached(double, &[("alias_a", "w-a"), ("alias_b", "w-b")]).await
+}
+
+fn unavailable(source: &str) -> Value {
+    word(source, "unavailable")
+}
+
+/// A line that waits ahead of an `end` loses the source that the `end` names and keeps its others: the Find of three
+/// sources answers the record of `memory`, reports the ending alias `unavailable` and the other `complete`, the Find and
+/// the Read of that alias alone are `unavailable`, and none calls the daemon on the alias's route. Behind the `end` the
+/// alias is `denied`. `host_references` is lost alike, and `memory` beside it costs the calls that it costs alone.
+/// Rejects a gateway that works such a line whole, one that gives the whole line up, and one that searches the source
+/// and drops what it found.
+#[tokio::test]
+async fn a_line_ahead_of_an_end_loses_the_ending_source_and_keeps_its_others() {
+    let double = Workspaces::default();
+    let bound = reached_two(&double).await;
+    let handle = bound.handle.clone();
+    let all = ["memory", "alias_a", "alias_b"];
+    let requests = [
+        find(&handle, &all),
+        find(&handle, &["alias_a"]),
+        read(&handle, "alias_a", "a-1"),
+        end(&handle, Some("alias_a")),
+        find(&handle, &all),
+    ];
+    let answers = served_ahead(bound, &requests).await;
+    let kept = |alias_a| {
+        let reports = vec![complete("memory"), alias_a, complete("alias_b")];
+        found(&[("memory", "own")], reports)
+    };
+    let of = |at: usize| without_id(answers[at].clone(), "f-1");
+    assert_eq!(of(0), kept(unavailable("alias_a")));
+    assert_eq!(of(1), found(&[], vec![unavailable("alias_a")]));
+    let unread = json!({"request_id": "r-1", "outcome": "unavailable"});
+    assert_eq!(answers[2..4], [unread, answered("ended")]);
+    assert_eq!(of(4), kept(word("alias_a", "denied")));
+    let (calls, of_a) = (double.store().calls.clone(), unmapped_root("w-a"));
+    assert!(calls.iter().all(|(root, _)| *root != of_a), "{calls:?}");
+
+    let double = Workspaces::default();
+    double.write("ws-own", 1, "own", "alpha");
+    let bound = Bound::new(&double, &bind_with_end(&["host_references"])).await;
+    let handle = bound.handle.clone();
+    let requests = [
+        find(&handle, &["memory", "host_references"]),
+        end(&handle, Some("host_references")),
+        find(&handle, &["memory"]),
+    ];
+    let answers = served_ahead(bound, &requests).await;
+    let reports = vec![complete("memory"), unavailable("host_references")];
+    let ahead = without_id(answers[0].clone(), "f-1");
+    assert_eq!(ahead, found(&[("memory", "own")], reports));
+    let calls = double.store().calls.clone();
+    let (ahead, alone) = calls.split_at(calls.len() / 2);
+    assert_eq!(ahead, alone);
+}
+
+/// An `end` that ends nothing leaves the line ahead of it whole: one under another handle, one of a binding whose Bind
+/// listed no `end`, one of a binding of version 1, which has none, one of a name that the binding does not list, and one
+/// of `memory`, which is malformed. Rejects a gateway that takes an `end` by its source alone.
+#[tokio::test]
+async fn an_end_that_ends_nothing_of_a_line_leaves_the_line_ahead_of_it_whole() {
+    let named = bind_with_end(&["alias_a"]);
+    let version_1 = BindRequest {
+        versions: vec![1],
+        ..named.clone()
+    };
+    let malformed = json!({"request_id": "e-1", "refusal": "malformed_request"});
+    let rows = [
+        (&named, Some("another"), None, answered("denied")),
+        (
+            &bind_of("ws-own", &["alias_a"]),
+            None,
+            None,
+            answered("denied"),
+        ),
+        (&version_1, None, None, answered("denied")),
+        (&named, None, Some("nobodys"), answered("ended")),
+        (&named, None, Some("memory"), malformed),
+    ];
+    for (bind, other, source, its_answer) in rows {
+        let double = Workspaces::default();
+        double.write("ws-own", 1, "own", "alpha");
+        let bound = Bound::new(&double, bind).await;
+        let alone = bound.find(&["memory"], "alpha", 2).await;
+        assert_eq!(alone["results"][0]["key"], "own", "{alone}");
+        let handle = bound.handle.clone();
+        let ending = end(other.unwrap_or(&handle), source);
+        let answers = served_ahead(bound, &[find(&handle, &["memory"]), ending]).await;
+        assert_eq!(without_id(answers[0].clone(), "f-1"), alone, "{its_answer}");
+        assert_eq!(answers[1], its_answer);
+    }
+}
+
+/// Every `end` that waits behind a line counts for it, and none that stands ahead. A Find ahead of the `end`s of two
+/// aliases keeps `memory` alone. Ahead of an alias's `end` and the binding's a Find loses both and keeps the host's own
+/// records, which cost the daemon nothing; between the two the alias is `denied`; and behind the binding's all are `denied`,
+/// also where a second one waits. Rejects a gateway that looks at the first `end` alone or at the last.
+#[tokio::test]
+async fn two_ends_in_a_row_count_together_for_the_lines_ahead_of_both() {
+    let double = Workspaces::default();
+    let bound = reached_two(&double).await;
+    let handle = bound.handle.clone();
+    let requests = [
+        find(&handle, &["memory", "alias_a", "alias_b"]),
+        end(&handle, Some("alias_a")),
+        end(&handle, Some("alias_b")),
+    ];
+    let answers = served_ahead(bound, &requests).await;
+    let lost = ["alias_a", "alias_b"].map(unavailable);
+    let reports = [vec![complete("memory")], lost.to_vec()].concat();
+    let ahead = without_id(answers[0].clone(), "f-1");
+    assert_eq!(ahead, found(&[("memory", "own")], reports));
+    assert_eq!(answers[1..], [answered("ended"), answered("ended")]);
+
+    let double = Workspaces::default();
+    let bound = reached_two(&double).await;
+    let handle = bound.handle.clone();
+    let all = || {
+        Request::Find(FindRequest {
+            candidates: Some(Vec::new()),
+            ..find_over(&handle, &["memory", "alias_a", HOST], "alpha", 2)
+        })
+    };
+    let requests = [
+        all(),
+        end(&handle, Some("alias_a")),
+        all(),
+        end(&handle, None),
+        all(),
+        end(&handle, None),
+    ];
+    let answers = served_ahead(bound, &requests).await;
+    let reports = |memory, alias_a, host| {
+        let reports = vec![word("memory", memory), word("alias_a", alias_a), host];
+        found(&[], reports)
+    };
+    let of = |at: usize| without_id(answers[at].clone(), "f-1");
+    assert_eq!(of(0), reports("unavailable", "unavailable", complete(HOST)));
+    assert_eq!(of(2), reports("unavailable", "denied", complete(HOST)));
+    assert_eq!(of(4), reports("denied", "denied", word(HOST, "denied")));
+    let words = ["ended", "ended", "denied"].map(answered);
+    assert_eq!([1, 3, 5].map(|at| answers[at].clone()), words);
+    assert_eq!(double.store().calls, []);
+}
+
+/// The line in work as an `end` is read is answered whole. The `end` of the alias is read behind the first page that a
+/// Find of `memory` and the alias asks for: that Find answers the alias's records, and the same Find behind it loses
+/// them. Rejects a gateway that judges a source when it comes to search it or to report it.
+#[tokio::test]
+async fn the_line_in_work_as_an_end_is_read_is_answered_whole() {
+    let double = Workspaces::default();
+    let bound = reached_two(&double).await;
+    let handle = bound.handle.clone();
+    let both = ["memory", "alias_a"];
+    let (bound, ingress, write) = read_ahead(bound, &[find(&handle, &both)]);
+    let behind = [find(&handle, &both), end(&handle, Some("alias_a"))];
+    double.store().behind = Some((0, "page", Box::new(move |_| write(&behind))));
+    let answers = served(bound, ingress).await;
+    let whole = [("alias_a", "a-2"), ("alias_a", "a-1")];
+    let in_work = without_id(answers[0].clone(), "f-1");
+    assert_eq!(in_work, found(&whole, both.map(complete).to_vec()));
+    let reports = vec![complete("memory"), unavailable("alias_a")];
+    let waiting = without_id(answers[1].clone(), "f-1");
+    assert_eq!(waiting, found(&[("memory", "own")], reports));
+    assert_eq!(answers[2..], [answered("ended")]);
+}
+
+/// An `end` that was read and that no serving takes up ends nothing. A serving that ends ahead of it, at an output that
+/// takes no answer, leaves the gateway to the next one, whose Find of the alias is whole. Rejects a gateway that goes by
+/// the lines of an ingress that is gone.
+#[tokio::test]
+async fn an_end_that_no_serving_takes_up_ends_nothing() {
+    let double = Workspaces::default();
+    let bound = reached_two(&double).await;
+    let handle = bound.handle.clone();
+    let requests = [find(&handle, &["memory"]), end(&handle, Some("alias_a"))];
+    let (mut bound, ingress, _write) = read_ahead(bound, &requests);
+    let waiting = bound.find(&["alias_a"], "alpha", 2).await;
+    assert_eq!(waiting, found(&[], vec![unavailable("alias_a")]));
+    let mut full: &mut [u8] = &mut [];
+    let served = serve_arrivals(&mut bound.gateway, ingress, &mut full, io::sink()).await;
+    assert_eq!(served.unwrap_err().kind(), io::ErrorKind::WriteZero);
+    let whole = [("alias_a", "a-2"), ("alias_a", "a-1")];
+    let behind = bound.find(&["alias_a"], "alpha", 2).await;
+    assert_eq!(behind, found(&whole, vec![complete("alias_a")]));
+}
+
+/// The process goes by the `end`s that it has read: of 16 Finds of an alias and its `end` in one write the last Find,
+/// whose turn comes behind the work of the others, is `unavailable`, and the Find of `memory` behind them is served.
+/// Rejects a process whose gateway is not given its ingress, which answers each Find `complete`.
+#[tokio::test]
+async fn the_process_leaves_an_ending_source_unsearched() {
+    let daemon = Daemon::start().await;
+    let mut process = started(&daemon, &[]).await;
+    let bound = process.exchange(&json!({ "bind": bind_with_end(&["a"]) }));
+    let handle = gateway_process::handle_of(&bound, "b-1");
+    let reach = Request::Reach(reach_of(&handle, &[("a", "ws-a")]));
+    assert_eq!(process.exchange(&json!(reach))["outcome"], "reached");
+    let mut requests = vec![find(&handle, &["a"]); 16];
+    requests.extend([end(&handle, Some("a")), find(&handle, &["memory"])]);
+    process.send(lines(&requests).trim_end().as_bytes());
+    let answers: Vec<Value> = requests.iter().map(|_| process.answer()).collect();
+    let of = |at: usize| without_id(answers[at].clone(), "f-1");
+    assert_eq!(of(15), found(&[], vec![unavailable("a")]));
+    assert_eq!(answers[16], answered("ended"));
+    assert_eq!(of(17), found(&[], vec![complete("memory")]));
 }

@@ -1013,7 +1013,9 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
     if let Ok(root) = host_runtime::data_dir_path(None) {
         config = config.with_data_root(&root);
     }
-    let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    let mut gateway = portable_gateway::Gateway::new(config)
+        .with_scan_bound(scan_bound)
+        .with_ends_ahead(&arrivals);
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
         let served = match tools {

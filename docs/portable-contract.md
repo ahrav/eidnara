@@ -2078,6 +2078,15 @@ says so.
   waits. The gateway reads about 1,024 lines or 1 MiB of its input ahead of its work, whichever is less. It reads an
   `end` behind more than that, and this time begins, only as it takes up the lines ahead. A Bind, a `reach` or another
   `end` ahead adds its own time, the release of what that `end` ended included.
+- No search for a line ahead of an `end` of what that `end` ends, since the host drops it, as
+  [What the host holds under an ended source](#what-the-host-holds-under-an-ended-source) gives. Where the gateway takes
+  a Find or a Read up and has read an `end` behind it that it will answer `ended`, it leaves the source that the `end`
+  names unsearched and asks the daemon nothing for it. Where the `end` names none, that is every source but
+  `host_records`, whose search asks the daemon nothing. A Find reports such a source `unavailable` with no result of it,
+  and searches and reports its other sources as before; a Read of it answers `unavailable`. A source that the binding
+  does not serve is still `denied`. The line that is in work when the gateway reads the `end` is answered whole, and so
+  is each `write`, `capture` and `reach` ahead of it. An `end` whose line holds 1,024 bytes or more changes no line
+  ahead of it.
 - A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
   `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
   version 1 alone in its `versions` is bound as before.

@@ -3,6 +3,7 @@
 //! [`Ingress`] read ahead of their turn, each with the instant it arrived, and sheds a line whose client has given
 //! it up, as [`serve_arrivals`] states.
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 use std::sync::mpsc::{Receiver, sync_channel};
@@ -11,9 +12,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody,
+    BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, EndRequest, Fault, FindBody,
     HOST_REFERENCES_SOURCE, MAX_LINE_BYTES, Malformed, ReachBody, ReadBody, ReadOutcome, Refusal,
-    Request, SourceReport, WriteBody, WriteForm, decode_request_or_fault,
+    Request, SourceReport, WriteBody, WriteForm, decode_request, decode_request_or_fault,
 };
 use serde::Serialize;
 
@@ -131,7 +132,7 @@ pub async fn serve<D: Daemon>(
 /// an archive, and answers `unavailable` also where that question would have denied it. A wait of exactly the deadline
 /// and the grace is not shed, a
 /// Bind, a `reach` and an `end` never are, and every other line is answered
-/// as [`serve`] answers it.
+/// as [`serve`] answers it, but for a source that [`Gateway::with_ends_ahead`] leaves unsearched.
 ///
 /// The log is [`serve`]'s, and an `answered` line's `wait_us` holds the line's wait from its arrival to its take-up.
 /// A wait for the next arrival blocks as a read of [`serve`]'s input does.
@@ -228,6 +229,10 @@ const INGRESS_LINES: usize = 1024;
 /// `1..=INGRESS_BYTES`, so a longer line waits for an empty queue and then holds the whole budget alone.
 const INGRESS_BYTES: usize = 1 << 20;
 
+/// The length from which a line is not looked at for an `end` as it is read, so that no long Find is decoded twice. The
+/// values of an `end` take at most 320 bytes where none is escaped.
+const END_BYTES: usize = 1024;
+
 /// The lines of an input, read by a thread of their own as they arrive and stamped with [`Instant::now`] when their
 /// last byte is read, so the gateway knows how long a line waited when it takes the line up. The stamp is of the
 /// process's clock, which is the gateway's unless a test replaced it. On Linux that clock leaves out time the host
@@ -246,10 +251,10 @@ const INGRESS_BYTES: usize = 1 << 20;
 /// - at the next line it would hand over once the `Ingress` is dropped.
 ///
 /// A thread blocked in a read of the input stays so until the read ends, and the process may end around it.
-#[derive(Debug)]
 pub struct Ingress {
-    arrivals: Receiver<io::Result<Arrival>>,
-    room: Arc<Room>,
+    /// Each arrival, and whether the room holds its line as an `end`.
+    arrivals: Receiver<io::Result<(Arrival, bool)>>,
+    pub(crate) room: Arc<Room>,
     reader: Option<JoinHandle<()>>,
 }
 
@@ -282,7 +287,9 @@ impl Ingress {
                         return;
                     }
                     let line = within.then(|| buffer.clone());
-                    if lines.send(Ok(Arrival { line, at })).is_err() {
+                    // Ahead of the hand-over, which takes the `end` out again.
+                    let is_end = line.as_deref().is_some_and(|line| shared.keep_end(line));
+                    if lines.send(Ok((Arrival { line, at }, is_end))).is_err() {
                         return;
                     }
                 }
@@ -309,10 +316,11 @@ impl Iterator for Ingress {
                 .is_some_and(|reader| reader.join().is_err());
             return panicked.then(|| Err(io::Error::other("the input's reader panicked")));
         };
-        if let Ok(arrival) = &arrival {
-            self.room.give(arrival.line.as_ref().map_or(0, Vec::len));
-        }
-        Some(arrival)
+        Some(arrival.map(|(arrival, is_end)| {
+            let bytes = arrival.line.as_ref().map_or(0, Vec::len);
+            self.room.give(bytes, is_end);
+            arrival
+        }))
     }
 }
 
@@ -322,18 +330,20 @@ impl Drop for Ingress {
     }
 }
 
-/// The bytes of the lines an [`Ingress`] holds, and whether it was dropped.
-#[derive(Debug, Default)]
-struct Room {
+/// The bytes of the lines an [`Ingress`] holds and the `end`s among them, and whether it was dropped.
+#[derive(Default)]
+pub(crate) struct Room {
     held: Mutex<Held>,
     freed: Condvar,
     #[cfg(test)]
     stamped: std::sync::atomic::AtomicUsize,
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Held {
     bytes: usize,
+    /// In the order of the input.
+    ends: VecDeque<EndRequest>,
     closed: bool,
 }
 
@@ -358,14 +368,38 @@ impl Room {
         !held.closed
     }
 
-    /// Counts a line of `bytes` as handed over; it was counted by [`Room::take`], so the count holds its charge.
-    fn give(&self, bytes: usize) {
+    /// Keeps the `end` that `line` decodes as, where it does, until [`Room::give`] takes it out; `false` where it keeps
+    /// none.
+    fn keep_end(&self, line: &[u8]) -> bool {
+        if line.len() < END_BYTES
+            && let Ok(Request::End(end)) = decode_request(line)
+        {
+            let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+            held.ends.push_back(end);
+            return true;
+        }
+        false
+    }
+
+    /// Whether `is_one` holds of an `end` that was read and not handed over. None of a dropped ingress counts, since
+    /// nobody takes its lines up.
+    pub(crate) fn holds_end(&self, is_one: impl FnMut(&EndRequest) -> bool) -> bool {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        !held.closed && held.ends.iter().any(is_one)
+    }
+
+    /// Counts a line of `bytes` as handed over, the first `end` with it where the line `is_end`; it was counted by
+    /// [`Room::take`], so the count holds its charge.
+    fn give(&self, bytes: usize, is_end: bool) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         debug_assert!(
             held.bytes >= charge(bytes),
             "a line handed over was never counted"
         );
         held.bytes = held.bytes.saturating_sub(charge(bytes));
+        if is_end {
+            held.ends.pop_front();
+        }
         self.freed.notify_one();
     }
 
@@ -951,6 +985,38 @@ mod tests {
             ended.recv_timeout(Duration::from_secs(10)).is_ok(),
             "the thread held its reader"
         );
+    }
+
+    /// An ingress holds each `end` from its read to its hand-over. Of 2,000 behind a Read it holds those among the 1,025
+    /// lines that it has read and no more; the Read's hand-over takes none out, and each `end`'s takes out that one.
+    /// Rejects an ingress that keeps an `end` past its turn, which a host could fill without bound, and one that takes
+    /// an `end` out with another line. A line of 1,024 bytes is not looked at, as the contract's document says.
+    #[test]
+    fn an_ingress_holds_each_end_from_its_read_to_its_hand_over() {
+        let end = |at: usize| format!(r#"{{"end":{{"request_id":"e-{at}","handle":"h-1"}}}}"#);
+        let ends = (0..2000).map(|at| end(at) + "\n").collect::<String>();
+        let input = std::io::Cursor::new(unbound_read("r-1") + &ends);
+        let mut ingress = Ingress::start(input).unwrap();
+        let held = |ingress: &Ingress| {
+            let held = ingress.room.held.lock().unwrap();
+            let first = held.ends.front().map(|end| end.request_id.clone());
+            (held.ends.len(), first.unwrap_or_default())
+        };
+        assert_eq!(settled(&ingress.room.stamped, 1025), 1025);
+        assert_eq!(held(&ingress), (1024, "e-0".to_owned()));
+        for (read, first) in [(1026, "e-0"), (1027, "e-1"), (1028, "e-2")] {
+            assert!(ingress.next().is_some_and(|arrival| arrival.is_ok()));
+            assert_eq!(settled(&ingress.room.stamped, read), read);
+            assert_eq!(held(&ingress), (1025, first.to_owned()));
+        }
+        while ingress.next().is_some() {}
+        assert_eq!(held(&ingress), (0, String::new()));
+        let keeps = |bytes: usize| {
+            ingress
+                .room
+                .keep_end(format!("{:bytes$}", end(0)).as_bytes())
+        };
+        assert_eq!([1023, 1024].map(keeps), [true, false]);
     }
 
     /// The bytes `read` counts once they reach `at_least` and then stay the same for five readings 20 ms apart. A count
