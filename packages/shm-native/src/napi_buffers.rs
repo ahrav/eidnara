@@ -19,7 +19,7 @@ thread_local! {
 
 /// Counts a failpoint down: `0` is disarmed, `1` fires now and disarms, `n` fires on the
 /// `n`th call from now.
-fn failpoint_fires(counter: &'static std::thread::LocalKey<Cell<u32>>) -> bool {
+pub(crate) fn failpoint_fires(counter: &'static std::thread::LocalKey<Cell<u32>>) -> bool {
     counter.with(|remaining| match remaining.get() {
         0 => false,
         1 => {

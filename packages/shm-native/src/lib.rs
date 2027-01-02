@@ -690,6 +690,13 @@ pub fn set_reference_failpoint(call: u32) {
     napi_buffers::set_reference_failpoint(call);
 }
 
+/// Loses the `call`th readiness call from now, as where the runtime accepts it and never runs
+/// it; `0` disarms.
+#[napi]
+pub fn set_lost_call_failpoint(call: u32) {
+    scheduling::set_lost_call_failpoint(call);
+}
+
 /// Process-wide teardown counts: `[cleanup hook runs, alias-free channels the hook closed,
 /// alias-holding channels the hook quarantined and leaked, borrowed views finalized]`.
 #[napi]
@@ -1583,7 +1590,7 @@ mod tests {
 }
 
 #[napi]
-pub fn watch(channel_id: u32, callback: Function<(), ()>) -> Result<()> {
+pub fn watch(env: &Env, channel_id: u32, callback: Function<(), ()>) -> Result<()> {
     REGISTRY.with(|registry| {
         let mut registry = registry
             .try_borrow_mut()
@@ -1596,7 +1603,7 @@ pub fn watch(channel_id: u32, callback: Function<(), ()>) -> Result<()> {
             return Err(error("native channel is closed"));
         }
         if registry.reactor.is_none() {
-            registry.reactor = Some(scheduling::Reactor::new(callback)?);
+            registry.reactor = Some(scheduling::Reactor::new(env, callback)?);
         }
         let Registry {
             channels, reactor, ..

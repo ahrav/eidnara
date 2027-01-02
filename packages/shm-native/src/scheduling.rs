@@ -1,17 +1,21 @@
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use napi::bindgen_prelude::Function;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
-use napi::{Error, Result, Status};
+use napi::{Env, Error, Result, Status};
 use rustix::buffer::spare_capacity;
-use rustix::event::{EventfdFlags, epoll, eventfd};
+use rustix::event::{EventfdFlags, Timespec, epoll, eventfd};
 use rustix::io::Errno;
 use shm_transport::backend::ring::Ring;
+
+use crate::napi_buffers::failpoint_fires;
 
 fn retry_interrupted<T>(
     closing: &AtomicBool,
@@ -129,6 +133,23 @@ fn register_setup_socket(
     Ok(setup.into())
 }
 
+/// How long an asked dispatch may take to begin before the watcher asks again.
+///
+/// A runtime can accept a call and leave it in its queue until a later call comes. Bun before
+/// 1.4 does so when the call arrives between its dispatcher's last look at the queue and the
+/// store that marks it idle. The reactor has one dispatch under way at a time, so without a
+/// second call no channel of the process would hear its doorbell again. A JavaScript thread
+/// that is busy for longer costs one more queued call, which finds nothing to run.
+const DISPATCH_BEGINS_WITHIN: Duration = Duration::from_millis(100);
+
+thread_local! {
+    static LOSE_CALL_AFTER: Cell<u32> = const { Cell::new(0) };
+}
+
+pub(crate) fn set_lost_call_failpoint(call: u32) {
+    LOSE_CALL_AFTER.with(|remaining| remaining.set(call));
+}
+
 /// Native worker limit.
 pub(crate) const WORKER_LIMIT: u32 = 0;
 
@@ -154,9 +175,23 @@ pub(crate) struct Reactor {
 }
 
 impl Reactor {
-    pub(crate) fn new(callback: Function<(), ()>) -> Result<Self> {
+    pub(crate) fn new(env: &Env, callback: Function<(), ()>) -> Result<Self> {
+        // Set by the watcher with each dispatch it asks for, and cleared by the call that begins
+        // it. A call that was made again finds the flag clear and runs nothing, so a dispatch
+        // runs once however often it was asked for.
+        let owed = Arc::new(AtomicBool::new(false));
+        let begin = {
+            let owed = Arc::clone(&owed);
+            let dispatch = callback.create_ref()?;
+            env.create_function_from_closure::<(), (), _>("beginReadiness", move |context| {
+                if failpoint_fires(&LOSE_CALL_AFTER) || !owed.swap(false, Ordering::AcqRel) {
+                    return Ok(());
+                }
+                dispatch.borrow_back(context.env)?.call(())
+            })?
+        };
         let callback = Arc::new(
-            callback
+            begin
                 .build_threadsafe_function::<()>()
                 .weak::<true>()
                 .max_queue_size::<2>()
@@ -195,10 +230,20 @@ impl Reactor {
                 .name("shm-readiness".to_owned())
                 .spawn(move || {
                     let mut events = Vec::with_capacity(64);
+                    // When this thread last asked for a dispatch that has not been seen to begin.
+                    // Without one it waits with no limit, so an idle process sets no timer.
+                    let mut asked: Option<Instant> = None;
                     loop {
                         events.clear();
+                        let limit = asked.map(|at| {
+                            let left = DISPATCH_BEGINS_WITHIN.saturating_sub(at.elapsed());
+                            Timespec {
+                                tv_sec: 0,
+                                tv_nsec: left.subsec_nanos().into(),
+                            }
+                        });
                         match retry_interrupted(&closing, || {
-                            epoll::wait(&epoll, spare_capacity(&mut events), None)
+                            epoll::wait(&epoll, spare_capacity(&mut events), limit.as_ref())
                         }) {
                             Ok(Some(_)) => {}
                             Ok(None) => break,
@@ -212,10 +257,13 @@ impl Reactor {
                                         Ordering::Acquire,
                                     )
                                     .is_ok()
-                                    && callback.call((), ThreadsafeFunctionCallMode::NonBlocking)
-                                        != Status::Ok
                                 {
-                                    pending.store(false, Ordering::Release);
+                                    owed.store(true, Ordering::Release);
+                                    if callback.call((), ThreadsafeFunctionCallMode::NonBlocking)
+                                        != Status::Ok
+                                    {
+                                        pending.store(false, Ordering::Release);
+                                    }
                                 }
                                 break;
                             }
@@ -260,15 +308,25 @@ impl Reactor {
                             if let Ok(mut state) = ready_state.lock() {
                                 state.seal();
                             }
-                            let status = callback.call((), ThreadsafeFunctionCallMode::NonBlocking);
-                            if status != Status::Ok {
-                                // A rejected call ends the reactor: nothing drains the doorbells
-                                // or reports the setup hangup.
-                                failed.store(true, Ordering::Release);
-                                pending.store(false, Ordering::Release);
-                                break;
+                            owed.store(true, Ordering::Release);
+                        } else {
+                            if !owed.load(Ordering::Acquire) {
+                                asked = None;
+                            }
+                            if asked.is_none_or(|at| at.elapsed() < DISPATCH_BEGINS_WITHIN) {
+                                continue;
                             }
                         }
+                        let status = callback.call((), ThreadsafeFunctionCallMode::NonBlocking);
+                        // A full queue holds a call already, and that one begins the dispatch.
+                        if !matches!(status, Status::Ok | Status::QueueFull) {
+                            // A rejected call ends the reactor: nothing drains the doorbells
+                            // or reports the setup hangup.
+                            failed.store(true, Ordering::Release);
+                            pending.store(false, Ordering::Release);
+                            break;
+                        }
+                        asked = Some(Instant::now());
                     }
                 })
                 .map_err(|_| Error::new(Status::GenericFailure, "readiness reactor failed"))?

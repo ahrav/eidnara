@@ -441,6 +441,67 @@ describe("raw N-API descriptor boundary", () => {
         expect(report.receiveErrors).toBe(0);
     });
 
+    test("a readiness call that never runs is made again, and a late one runs once", () => {
+        const addon = loadRawAddon();
+        if (!supportsMechanismTests(addon)) return;
+        const addonPath = resolve(
+            dirname(fileURLToPath(import.meta.url)),
+            "../shm_native.node",
+        );
+        // Each frame is published once, so only the addon can ask again. The second frame meets a
+        // JavaScript thread that is busy for long enough to fill the queue with asked calls.
+        const script = join(scratch, "lost-call.mjs");
+        writeFileSync(
+            script,
+            `import { createRequire } from "node:module";\n` +
+                `const addon = createRequire(import.meta.url)(${JSON.stringify(addonPath)});\n` +
+                `const pair = addon.createTestPair();\n` +
+                `const received = [];\n` +
+                `let dispatches = 0;\n` +
+                `let closed = false;\n` +
+                `const onReady = () => {\n` +
+                `  if (closed) { addon.readinessHandled(); return; }\n` +
+                `  dispatches += 1;\n` +
+                `  try { while (addon.poll(pair.second, (token, _header, segments) => { received.push(segments[0][0]); addon.release(pair.second, token); })) {} }\n` +
+                `  finally { if (addon.readinessHandled()) queueMicrotask(onReady); }\n` +
+                `};\n` +
+                `addon.watch(pair.second, onReady);\n` +
+                `const header = new Uint8Array(20);\n` +
+                `const view = new DataView(header.buffer);\n` +
+                `view.setUint32(0, 1, true); view.setUint8(4, 3);\n` +
+                `view.setUint16(6, 1, true); view.setUint32(8, 1, true); view.setBigUint64(12, 7n, true);\n` +
+                `const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));\n` +
+                `const report = [];\n` +
+                `for (const kind of ["lost", "late", "plain"]) {\n` +
+                `  const before = dispatches;\n` +
+                `  const frame = received.length + 1;\n` +
+                `  if (kind === "lost") addon.setLostCallFailpoint(1);\n` +
+                `  addon.produce(pair.first, header, 1, (segments) => { segments[0][0] = frame; return 1; }, () => {});\n` +
+                `  if (kind === "late") { const until = Date.now() + 600; while (Date.now() < until) {} }\n` +
+                `  const deadline = Date.now() + 5000;\n` +
+                `  while (received.length < frame && Date.now() < deadline) await sleep(1);\n` +
+                `  await sleep(250);\n` +
+                `  report.push({ kind, received: received.length, dispatches: dispatches - before });\n` +
+                `}\n` +
+                `console.log(JSON.stringify(report));\n` +
+                `closed = true;\n` +
+                `addon.close(pair.first);\n` +
+                `addon.close(pair.second);\n`,
+        );
+        const child = spawnSync(process.execPath, [script], {
+            encoding: "utf8",
+            timeout: 20_000,
+        });
+        expect(child.signal).toBeNull();
+        expect(child.stderr).toBe("");
+        expect(child.status).toBe(0);
+        expect(JSON.parse(child.stdout.trim())).toEqual([
+            { kind: "lost", received: 1, dispatches: 1 },
+            { kind: "late", received: 2, dispatches: 1 },
+            { kind: "plain", received: 3, dispatches: 1 },
+        ]);
+    });
+
     test("a handler that throws over an undrained frame does not liveloop the event loop", () => {
         const addon = loadRawAddon();
         if (!supportsMechanismTests(addon)) return;
