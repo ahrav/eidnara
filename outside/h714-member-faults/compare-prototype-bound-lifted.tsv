@@ -1,0 +1,42 @@
+line	depth	fault	lines	refused	tip: one place left	tip: median left	tip: most left	prototype: at in the fault's text	prototype: one place left	prototype: median left	prototype: most left
+64 KiB or less	0	outer form	51	51	51	1	1	51	51	1	1
+64 KiB or less	1	absent	53	53	53	1	1	51	53	1	1
+64 KiB or less	1	another type	114	114	114	1	1	114	114	1	1
+64 KiB or less	1	no integer of its range	58	58	58	1	1	58	58	1	1
+64 KiB or less	1	null	57	57	57	1	1	57	57	1	1
+64 KiB or less	1	past its bound	119	119	119	1	1	14	119	1	1
+64 KiB or less	1	unknown member	16	16	16	1	1	16	16	1	1
+64 KiB or less	1	written twice	56	56	56	1	1	56	56	1	1
+64 KiB or less	2	another type	40	40	40	1	1	40	40	1	1
+64 KiB or less	2	no integer of its range	15	15	15	1	1	15	15	1	1
+64 KiB or less	2	null	20	20	20	1	1	20	20	1	1
+64 KiB or less	2	past its bound	52	52	52	1	1	3	52	1	1
+64 KiB or less	3	absent	8	8	8	1	1	8	8	1	1
+64 KiB or less	3	another type	16	16	16	1	1	16	16	1	1
+64 KiB or less	3	no integer of its range	10	10	10	1	1	10	10	1	1
+64 KiB or less	3	null	8	8	8	1	1	8	8	1	1
+64 KiB or less	3	past its bound	12	12	2	7	7	2	2	7	7
+64 KiB or less	3	unknown member	4	4	4	1	1	4	4	1	1
+64 KiB or less	3	written twice	8	8	8	1	1	8	8	1	1
+64 KiB or less	4	another type	8	8	8	1	1	8	8	1	1
+64 KiB or less	4	null	4	4	4	1	1	4	4	1	1
+over 64 KiB	0	outer form	3	3	3	1	1	3	3	1	1
+over 64 KiB	1	absent	6	6	6	1	1	6	6	1	1
+over 64 KiB	1	another type	12	12	12	1	1	12	12	1	1
+over 64 KiB	1	no integer of its range	12	12	12	1	1	12	12	1	1
+over 64 KiB	1	null	6	6	6	1	1	6	6	1	1
+over 64 KiB	1	past its bound	12	12	12	1	1	1	12	1	1
+over 64 KiB	1	unknown member	2	2	2	1	1	2	2	1	1
+over 64 KiB	1	written twice	7	7	7	1	1	7	7	1	1
+over 64 KiB	2	another type	8	8	8	1	1	8	8	1	1
+over 64 KiB	2	null	4	4	4	1	1	4	4	1	1
+over 64 KiB	2	past its bound	5	5	5	1	1	0	5	1	1
+over 64 KiB	3	absent	12	12	12	1	1	12	12	1	1
+over 64 KiB	3	another type	24	24	24	1	1	24	24	1	1
+over 64 KiB	3	no integer of its range	15	15	15	1	1	15	15	1	1
+over 64 KiB	3	null	12	12	12	1	1	12	12	1	1
+over 64 KiB	3	past its bound	18	18	3	7	7	3	3	7	7
+over 64 KiB	3	unknown member	6	6	6	1	1	6	6	1	1
+over 64 KiB	3	written twice	12	12	12	1	1	12	12	1	1
+over 64 KiB	4	another type	12	12	12	1	1	12	12	1	1
+over 64 KiB	4	null	6	6	6	1	1	6	6	1	1

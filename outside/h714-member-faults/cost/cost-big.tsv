@@ -1,0 +1,72 @@
+tip-big-decode-last-1	refused 30	lines 30	min 2037	p10 2040	median 2073	p90 2203	max 5169
+tip-big-decode-last-1	fault      30 {"what":"wrong_type"}
+tip-big-decode-first-1	refused 30	lines 30	min 903	p10 904	median 908	p90 924	max 962
+tip-big-decode-first-1	fault      30 {"what":"wrong_type"}
+tip-big-missing-1	refused 30	lines 30	min 1892	p10 1895	median 1914	p90 1965	max 4930
+tip-big-missing-1	fault      30 {"what":"missing_member"}
+tip-big-range-last-1	refused 30	lines 30	min 1942	p10 1963	median 1983	p90 2346	max 4962
+tip-big-range-last-1	fault      30 {"what":"out_of_range","member":"candidates"}
+pro-big-decode-last-1	refused 30	lines 30	min 2043	p10 2057	median 2074	p90 2155	max 5289
+pro-big-decode-last-1	fault      30 {"what":"wrong_type","at":4158575}
+pro-big-decode-first-1	refused 30	lines 30	min 897	p10 899	median 905	p90 919	max 989
+pro-big-decode-first-1	fault      30 {"what":"wrong_type","at":168}
+pro-big-missing-1	refused 30	lines 30	min 1901	p10 1906	median 1922	p90 1995	max 4793
+pro-big-missing-1	fault      30 {"what":"missing_member","at":4162594}
+pro-big-range-last-1	refused 30	lines 30	min 2014	p10 2022	median 2032	p90 2312	max 4702
+pro-big-range-last-1	fault      30 {"what":"out_of_range","member":"candidates","entry":1023}
+lift-big-decode-last-1	refused 30	lines 30	min 2297	p10 2301	median 2312	p90 2432	max 5366
+lift-big-decode-last-1	fault      30 {"what":"wrong_type","member":"candidates","entry":1023,"at":4158575}
+lift-big-decode-first-1	refused 30	lines 30	min 967	p10 970	median 976	p90 1000	max 1064
+lift-big-decode-first-1	fault      30 {"what":"wrong_type","member":"candidates","entry":0,"at":168}
+lift-big-missing-1	refused 30	lines 30	min 2182	p10 2189	median 2196	p90 2267	max 5301
+lift-big-missing-1	fault      30 {"what":"missing_member","member":"deadline_ms","at":4162594}
+lift-big-range-last-1	refused 30	lines 30	min 2094	p10 2096	median 2125	p90 2160	max 4773
+lift-big-range-last-1	fault      30 {"what":"out_of_range","member":"candidates","entry":1023}
+tip-big-decode-last-2	refused 30	lines 30	min 2026	p10 2033	median 2048	p90 2108	max 4806
+tip-big-decode-last-2	fault      30 {"what":"wrong_type"}
+tip-big-decode-first-2	refused 30	lines 30	min 895	p10 899	median 904	p90 920	max 963
+tip-big-decode-first-2	fault      30 {"what":"wrong_type"}
+tip-big-missing-2	refused 30	lines 30	min 1893	p10 1899	median 1915	p90 1997	max 5059
+tip-big-missing-2	fault      30 {"what":"missing_member"}
+tip-big-range-last-2	refused 30	lines 30	min 1942	p10 1942	median 1960	p90 2239	max 4868
+tip-big-range-last-2	fault      30 {"what":"out_of_range","member":"candidates"}
+pro-big-decode-last-2	refused 30	lines 30	min 2022	p10 2032	median 2052	p90 2101	max 4834
+pro-big-decode-last-2	fault      30 {"what":"wrong_type","at":4158575}
+pro-big-decode-first-2	refused 30	lines 30	min 898	p10 899	median 904	p90 923	max 975
+pro-big-decode-first-2	fault      30 {"what":"wrong_type","at":168}
+pro-big-missing-2	refused 30	lines 30	min 1899	p10 1904	median 1918	p90 1954	max 4881
+pro-big-missing-2	fault      30 {"what":"missing_member","at":4162594}
+pro-big-range-last-2	refused 30	lines 30	min 2018	p10 2023	median 2038	p90 2336	max 4908
+pro-big-range-last-2	fault      30 {"what":"out_of_range","member":"candidates","entry":1023}
+lift-big-decode-last-2	refused 30	lines 30	min 2300	p10 2303	median 2313	p90 2377	max 5193
+lift-big-decode-last-2	fault      30 {"what":"wrong_type","member":"candidates","entry":1023,"at":4158575}
+lift-big-decode-first-2	refused 30	lines 30	min 967	p10 971	median 975	p90 996	max 1083
+lift-big-decode-first-2	fault      30 {"what":"wrong_type","member":"candidates","entry":0,"at":168}
+lift-big-missing-2	refused 30	lines 30	min 2183	p10 2185	median 2201	p90 2256	max 5083
+lift-big-missing-2	fault      30 {"what":"missing_member","member":"deadline_ms","at":4162594}
+lift-big-range-last-2	refused 30	lines 30	min 2109	p10 2115	median 2129	p90 2427	max 4934
+lift-big-range-last-2	fault      30 {"what":"out_of_range","member":"candidates","entry":1023}
+tip-big-decode-last-3	refused 30	lines 30	min 2054	p10 2060	median 2084	p90 2136	max 4839
+tip-big-decode-last-3	fault      30 {"what":"wrong_type"}
+tip-big-decode-first-3	refused 30	lines 30	min 897	p10 898	median 903	p90 930	max 966
+tip-big-decode-first-3	fault      30 {"what":"wrong_type"}
+tip-big-missing-3	refused 30	lines 30	min 1902	p10 1904	median 1926	p90 1995	max 4625
+tip-big-missing-3	fault      30 {"what":"missing_member"}
+tip-big-range-last-3	refused 30	lines 30	min 1930	p10 1940	median 1966	p90 2240	max 4724
+tip-big-range-last-3	fault      30 {"what":"out_of_range","member":"candidates"}
+pro-big-decode-last-3	refused 30	lines 30	min 2036	p10 2037	median 2049	p90 2110	max 4757
+pro-big-decode-last-3	fault      30 {"what":"wrong_type","at":4158575}
+pro-big-decode-first-3	refused 30	lines 30	min 904	p10 904	median 908	p90 926	max 978
+pro-big-decode-first-3	fault      30 {"what":"wrong_type","at":168}
+pro-big-missing-3	refused 30	lines 30	min 1903	p10 1905	median 1918	p90 1953	max 4798
+pro-big-missing-3	fault      30 {"what":"missing_member","at":4162594}
+pro-big-range-last-3	refused 30	lines 30	min 2043	p10 2053	median 2060	p90 2323	max 4930
+pro-big-range-last-3	fault      30 {"what":"out_of_range","member":"candidates","entry":1023}
+lift-big-decode-last-3	refused 30	lines 30	min 2308	p10 2313	median 2321	p90 2405	max 5642
+lift-big-decode-last-3	fault      30 {"what":"wrong_type","member":"candidates","entry":1023,"at":4158575}
+lift-big-decode-first-3	refused 30	lines 30	min 970	p10 971	median 976	p90 1004	max 1044
+lift-big-decode-first-3	fault      30 {"what":"wrong_type","member":"candidates","entry":0,"at":168}
+lift-big-missing-3	refused 30	lines 30	min 2179	p10 2183	median 2193	p90 2240	max 4990
+lift-big-missing-3	fault      30 {"what":"missing_member","member":"deadline_ms","at":4162594}
+lift-big-range-last-3	refused 30	lines 30	min 2088	p10 2096	median 2118	p90 2407	max 4855
+lift-big-range-last-3	fault      30 {"what":"out_of_range","member":"candidates","entry":1023}

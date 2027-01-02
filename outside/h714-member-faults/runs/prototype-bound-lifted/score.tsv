@@ -1,0 +1,55 @@
+line	depth	fault	lines	refused	the member	entry	its list alone	no member	another member	another entry	no member, and none to name	at in the fault's text	one place left	median places left	most places left	what
+64 KiB or less	0	outer form	51	51	0	0	0	0	0	0	51	51	51	1	1	no_operation 51
+64 KiB or less	1	absent	53	53	53	0	0	0	0	0	0	51	53	1	1	missing_member 51, out_of_range 2
+64 KiB or less	1	another type	114	114	114	0	0	0	0	0	0	114	114	1	1	wrong_type 114
+64 KiB or less	1	no integer of its range	58	58	58	0	0	0	0	0	0	58	58	1	1	out_of_range 18, wrong_type 40
+64 KiB or less	1	null	57	57	57	0	0	0	0	0	0	57	57	1	1	wrong_type 57
+64 KiB or less	1	past its bound	119	119	119	0	0	0	0	0	0	14	119	1	1	out_of_range 119
+64 KiB or less	1	unknown member	16	16	0	0	0	16	0	0	0	16	16	1	1	unknown_member 16
+64 KiB or less	1	written twice	56	56	56	0	0	0	0	0	0	56	56	1	1	repeated_member 56
+64 KiB or less	2	another type	40	40	0	40	0	0	0	0	0	40	40	1	1	wrong_type 40
+64 KiB or less	2	no integer of its range	15	15	0	15	0	0	0	0	0	15	15	1	1	wrong_type 12, out_of_range 3
+64 KiB or less	2	null	20	20	0	20	0	0	0	0	0	20	20	1	1	wrong_type 20
+64 KiB or less	2	past its bound	52	52	0	52	0	0	0	0	0	3	52	1	1	out_of_range 52
+64 KiB or less	3	absent	8	8	0	8	0	0	0	0	0	8	8	1	1	missing_member 8
+64 KiB or less	3	another type	16	16	0	16	0	0	0	0	0	16	16	1	1	wrong_type 16
+64 KiB or less	3	no integer of its range	10	10	0	10	0	0	0	0	0	10	10	1	1	wrong_type 8, out_of_range 2
+64 KiB or less	3	null	8	8	0	8	0	0	0	0	0	8	8	1	1	wrong_type 8
+64 KiB or less	3	past its bound	12	12	0	12	0	0	0	0	0	2	2	7	7	out_of_range 12
+64 KiB or less	3	unknown member	4	4	0	4	0	0	0	0	0	4	4	1	1	unknown_member 4
+64 KiB or less	3	written twice	8	8	0	8	0	0	0	0	0	8	8	1	1	repeated_member 8
+64 KiB or less	4	another type	8	8	0	8	0	0	0	0	0	8	8	1	1	wrong_type 8
+64 KiB or less	4	null	4	4	0	4	0	0	0	0	0	4	4	1	1	wrong_type 4
+over 64 KiB	0	outer form	3	3	0	0	0	0	0	0	3	3	3	1	1	no_operation 3
+over 64 KiB	1	absent	6	6	6	0	0	0	0	0	0	6	6	1	1	missing_member 6
+over 64 KiB	1	another type	12	12	12	0	0	0	0	0	0	12	12	1	1	wrong_type 12
+over 64 KiB	1	no integer of its range	12	12	12	0	0	0	0	0	0	12	12	1	1	out_of_range 4, wrong_type 8
+over 64 KiB	1	null	6	6	6	0	0	0	0	0	0	6	6	1	1	wrong_type 6
+over 64 KiB	1	past its bound	12	12	12	0	0	0	0	0	0	1	12	1	1	out_of_range 12
+over 64 KiB	1	unknown member	2	2	0	0	0	2	0	0	0	2	2	1	1	unknown_member 2
+over 64 KiB	1	written twice	7	7	7	0	0	0	0	0	0	7	7	1	1	repeated_member 7
+over 64 KiB	2	another type	8	8	0	8	0	0	0	0	0	8	8	1	1	wrong_type 8
+over 64 KiB	2	null	4	4	0	4	0	0	0	0	0	4	4	1	1	wrong_type 4
+over 64 KiB	2	past its bound	5	5	0	5	0	0	0	0	0	0	5	1	1	out_of_range 5
+over 64 KiB	3	absent	12	12	0	12	0	0	0	0	0	12	12	1	1	missing_member 12
+over 64 KiB	3	another type	24	24	0	24	0	0	0	0	0	24	24	1	1	wrong_type 24
+over 64 KiB	3	no integer of its range	15	15	0	15	0	0	0	0	0	15	15	1	1	wrong_type 12, out_of_range 3
+over 64 KiB	3	null	12	12	0	12	0	0	0	0	0	12	12	1	1	wrong_type 12
+over 64 KiB	3	past its bound	18	18	0	18	0	0	0	0	0	3	3	7	7	out_of_range 18
+over 64 KiB	3	unknown member	6	6	0	6	0	0	0	0	0	6	6	1	1	unknown_member 6
+over 64 KiB	3	written twice	12	12	0	12	0	0	0	0	0	12	12	1	1	repeated_member 12
+over 64 KiB	4	another type	12	12	0	12	0	0	0	0	0	12	12	1	1	wrong_type 12
+over 64 KiB	4	null	6	6	0	6	0	0	0	0	0	6	6	1	1	wrong_type 6
+
+# lines not refused: 0
+
+# controls: 9
+CONTROL	RBI reference client Bind	answered	{"request_id":"m001RBI","version":1,"handle":"8a939b88a74557d6b5d228bd37155272812685de64067e240fe5195ac27f0b65","capabilities":[{"source":"memory","operations":
+CONTROL	MBI mapped Bind by the table	answered	{"request_id":"m001MBI","version":1,"handle":"4b000052db96bc8ac59e4a957118100e18f3b3d571d3392b1bfd0565a1fcc341","capabilities":[{"source":"memory","operations":
+CONTROL	SBI suite Bind with a directory	answered	{"request_id":"m001SBI","version":1,"handle":"825e7812dfcf06f1836b22ef83a3bc489488dc0c9211207d03fbac596ec64799","capabilities":[{"source":"memory","operations":
+CONTROL	RFI reference client Find	answered	{"request_id":"m001RFI","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	RRE reference client Read	answered	{"request_id":"m001RRE","outcome":"missing"}
+CONTROL	CFI Find with two candidates	answered	{"request_id":"m001CFI","results":[{"source":"host_records","key":"rec-1","revision":3},{"source":"host_records","key":"rec-2","revision":0}],"sources":[{"sourc
+CONTROL	SFI suite Find of two sources	answered	{"request_id":"m001SFI","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"derived","outcome":"denied"}]}
+CONTROL	SRE suite Read	answered	{"request_id":"m001SRE","outcome":"missing"}
+CONTROL	LFI Find with forty candidates, over 64 KiB	answered	{"request_id":"m001LFI","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}

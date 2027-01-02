@@ -1,0 +1,13 @@
+diff --git a/crates/portable-contract/src/request.rs b/crates/portable-contract/src/request.rs
+index 1bef3649af..875f5b643c 100644
+--- a/crates/portable-contract/src/request.rs
++++ b/crates/portable-contract/src/request.rs
+@@ -792,7 +792,7 @@ const MEMBERS: [&str; 25] = [
+ ];
+ 
+ /// The most bytes of a refused line that [`request_fault`] reads a second time for its member.
+-const REREAD_BYTES: usize = 64 * 1024;
++const REREAD_BYTES: usize = MAX_LINE_BYTES;
+ 
+ /// The fault of a line that [`decode_request`] refuses, given with or without its line feed; `None` for a line it
+ /// decodes. The line is decoded for it; a provider that also wants the refusal takes both from

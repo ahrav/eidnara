@@ -56,3 +56,11 @@ list alone, every place under that list is left; where it names no member, every
 
 Nine base lines and one fault a line. Two faults at once, a line that is no JSON and the forms of version 2 were not
 run. One run a build: the decode is deterministic, and no time enters the score.
+
+## The bound of 64 KiB on the second read
+
+`lift-the-reread-bound.patch` is one line over the prototype commit: the second read of a refused line, which finds
+the member and the entry, goes over a line of any length. It is a patch and no commit, since four tests of the two
+crates hold the bound. `runs/prototype-bound-lifted/` is the 932 lines on that build (`eidnara-host` sha256
+`022cb7ec...1531`), `compare-prototype-bound-lifted.tsv` its table beside the prototype's, and `cost/cost-big.tsv`
+what a refused Find of 4,162,6xx bytes costs the three builds. `cost/make-lines.sh` makes the lines of both cost runs.
