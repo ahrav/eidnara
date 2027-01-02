@@ -27,6 +27,7 @@ use portable_gateway::{
 use serde_json::{Value, json};
 
 use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served_to_tools};
+use crate::support::gateway_process::answer_in;
 
 #[path = "host_records_scripted.rs"]
 mod host_records_scripted;
@@ -608,6 +609,8 @@ pub(super) fn resolved_entry(
         "head_id": head_id,
         "head_first_id": head_first_id,
         "head_revision": revision,
+        // One correction where the head is not its own first id, and none where it is.
+        "head_hops": u64::from(head_id != head_first_id),
         "head_live": live,
     });
     if live {
@@ -2315,14 +2318,27 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
         fixture.calls();
     }
 
-    // A first lookup that gives no entries, fewer or more entries than ids, or a state that is not available
+    // A first lookup that gives no entries, fewer or more entries than ids, a state that is not available, or an
+    // entry whose count its own ids or the walk's bound contradict,
     // leaves out every row, also where the entries it holds are right for the rows they stand beside.
     let pair = || vec![memory(3, "m-3", "alpha"), memory(1, "m-1", "alpha")];
     let unavailable = Some(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
     let mut refused = chains(&["m-3", "m-1"]);
     refused.as_mut().unwrap()["state"]["kind"] = json!("unavailable");
     let longer = chains(&["m-3", "m-1", "m-1"]);
-    for lookup in [None, chains(&["m-3"]), longer, unavailable, refused] {
+    // A correction counted behind a head that is its own first id, none behind one that is not, and more than a
+    // walk takes.
+    let counted = |first: &str, hops: u64| {
+        let mut lookup = chains(&["m-3", "m-1"]);
+        let entry = &mut lookup.as_mut().unwrap()["chains"][1];
+        entry["head_first_id"] = json!(first);
+        entry["head_hops"] = json!(hops);
+        lookup
+    };
+    let miscounted =
+        [("m-1", 1), ("m-0", 0), ("m-0", 65_537)].map(|(first, hops)| counted(first, hops));
+    let failing = [None, chains(&["m-3"]), longer, unavailable, refused];
+    for lookup in failing.into_iter().chain(miscounted) {
         let failed = chain(0, lookup.clone()).asking(&["m-3", "m-1"]);
         fixture.script(vec![read(0, page(pair(), false)), failed]);
         let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
@@ -3231,7 +3247,11 @@ async fn a_tie_row_without_a_key_is_partial() {
             "corrected behind",
             2,
             at_9(&pair),
-            vec![altered(&pair, &[1], json!({"head_id": "new"}))],
+            vec![altered(
+                &pair,
+                &[1],
+                json!({"head_id": "new", "head_hops": 1}),
+            )],
             &["a-9", "short-key"],
             full(),
         ),
@@ -6005,7 +6025,7 @@ async fn tool_session(
 ) -> (Option<Served>, Vec<(Value, Value)>, Vec<Value>) {
     let (served, replies, log) = tool_replies(fixture, arrivals).await;
     let answers = replies.into_iter().map(|mut reply| {
-        let answer = reply["result"]["structuredContent"].take();
+        let answer = answer_in(&reply["result"]);
         (reply["id"].take(), answer)
     });
     (served, answers.collect(), log)
@@ -6186,7 +6206,7 @@ async fn a_listing_and_a_refused_write_call_make_no_call_of_the_daemon() {
         };
         let logged = if writes {
             for reply in &replies[1..] {
-                let answer = &reply["result"]["structuredContent"];
+                let answer = answer_in(&reply["result"]);
                 assert_eq!(answer["refusal"], "malformed_request", "{reply}");
             }
             vec![
@@ -6204,10 +6224,11 @@ async fn a_listing_and_a_refused_write_call_make_no_call_of_the_daemon() {
 }
 
 /// A Read's content whose two texts each stand at the contract's bound is whole in both copies of a tool result:
-/// `structuredContent` and the JSON of the first text block are each the answer, with the texts as the daemon's row
-/// holds them. The summary is of characters that JSON escapes, of more than one byte and outside the basic plane, and
-/// the rationale of the character JSON writes longest, so the answer's line passes three million characters. A result
-/// whose text block is cut short of that, or holds another character for one outside ASCII, differs.
+/// `structuredContent` and the JSON of the first text block are one, and but for `next_steps` the answer, with the texts as
+/// the daemon's row holds them. The summary is of characters that JSON escapes, of more than one byte and
+/// outside the basic plane, and the rationale of the character JSON writes longest, so the answer's line passes three
+/// million characters. A result whose text block is cut short of that, or holds another character for one outside ASCII,
+/// differs.
 #[tokio::test]
 async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
     // The first unit is of 16 bytes, so a text of whole units stands exactly at the bound.
@@ -6236,15 +6257,15 @@ async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
         "provenance": {"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred", "scope": "workspace"},
     });
     assert_eq!(replies.len(), 1);
-    let result = &replies[0]["result"];
     // A copy that differs is not printed: each holds more than a megabyte.
-    assert!(
-        result["structuredContent"] == answer,
-        "the structured copy differs"
-    );
+    let result = &replies[0]["result"];
+    assert!(answer_in(result) == answer, "the first block differs");
     let block = result["content"][0]["text"].as_str().expect("a text");
     let block: Value = serde_json::from_str(block).expect("the first block is JSON");
-    assert!(block == answer, "the first block differs");
+    assert!(
+        result["structuredContent"] == block,
+        "the structured copy differs"
+    );
 }
 
 /// The tool mode's `memory` alone holds for its launch's Bind and for no later one: behind a launch refused for its

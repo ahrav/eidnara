@@ -2438,6 +2438,11 @@ serve versions 1 and 2 already.
 - What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
   the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
   binds, names a workspace or seeds.
+- The result's form: a client may hand its model one form of a result alone, the text blocks or `structuredContent`, so
+  each holds the answer whole with the sentence on the next step and the labels' lines. They stand as one member more,
+  `next_steps`, in `structuredContent` and in the first block's JSON alike, and as blocks of their own. To leave
+  `structuredContent` out was shorter; it stays, since a released page promises it as the same JSON as the first block,
+  and a client that reads it alone would lose the answer.
 - Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
   harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
   user can read the workspace, the principal, the session and the directory from the process list, unless the host hides
@@ -3516,3 +3521,16 @@ serve versions 1 and 2 already.
     the host's words, and says `read_interrupted`. Evidence:
     `crates/daemon/src/kernel_routes/read.rs#a_secret_in_the_array_of_a_reference_is_masked_where_it_stands` and
     `crates/daemon/tests/portable_gateway/host_references.rs#a_find_names_no_masked_key_and_no_row_of_another_writer`.
+
+### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
+
+- State: in force (#1324). Written on 2027-01-02.
+- Choice: each change still adds its row to `change_event`, with a NULL `payload`. An event with an `audit` keeps the
+  bytes of its outbox row, an admission only where its cited and supporting approval differ, or where it cited an
+  observation and was neither admitted nor promoted. Rows that stand keep what they hold.
+- Reason: no reader of the product asks for an ordinary event's copy, and each start and each backup reads it.
+- Loss, once the outbox is pruned: an operator finds an ordinary event's kind and object with `sqlite3`, and no longer the
+  object's row at that time. No row says which trigger an admission of another kind named, where its subject's rows do
+  not, nor which of two decisions that one commit folded into a third went with which event. No page promises either.
+  To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
+- Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.
