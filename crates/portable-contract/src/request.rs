@@ -144,11 +144,10 @@ pub struct FindRequest {
     pub limit: u32,
     pub deadline_ms: u32,
     /// Records of a source the host owns, ranked against the query and kept nowhere. `None`, the absent member, is
-    /// no candidates under version 1. Under version 2 it offers no record to search, and a source that takes candidates,
-    /// which the Find names and the binding serves, reports `unavailable`; an empty list is the host's word that it has
-    /// no record to rank. A provider refuses a present member, an empty list among them, with `malformed_request` where
-    /// an entry names a source its capabilities do not list with `candidates: true` or where none of `sources` is listed
-    /// so; the decoder holds no capabilities and leaves that check to the provider.
+    /// no candidates, as an empty list is: the source has nothing to rank and reports `complete` where it is searched in
+    /// time and the Find sees no store lost, so a host whose own look-up of its records failed names other sources alone or sends no Find. A provider refuses a present member, an empty list among
+    /// them, with `malformed_request` where an entry names a source its capabilities do not list with `candidates: true` or
+    /// where none of `sources` is listed so; the decoder holds no capabilities and leaves that check to the provider.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -201,7 +200,7 @@ pub struct ReachRequest {
 #[serde(deny_unknown_fields)]
 pub struct ReachSource {
     /// The alias: a source name other than `memory` and `host_records`, which no other entry holds. A provider answers
-    /// `denied` for one that begins `host_`.
+    /// `denied` for `host_references`, which is none.
     pub source: String,
     pub workspace: String,
     #[serde(
@@ -1254,8 +1253,8 @@ pub(crate) fn word_ok(word: &str) -> bool {
 }
 
 /// A source name that the ranges step takes in an entry of a `reach` or in an `end`: any but `memory` and `host_records`.
-/// Another that begins `host_` passes here: a `reach` that names it is denied behind this step, as
-/// [`has_host_prefix`](crate::has_host_prefix) states, and an `end` of it is answered as one of any other source.
+/// [`HOST_REFERENCES_SOURCE`] passes here, though it is no alias: a `reach` that names it is denied behind this step, and an
+/// `end` of it is answered as one of any other source.
 fn alias_ok(source: &str) -> bool {
     word_ok(source) && source != "memory" && source != HOST_RECORDS_SOURCE
 }
