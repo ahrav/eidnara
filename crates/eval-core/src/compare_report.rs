@@ -1050,9 +1050,9 @@ const WHAT_THE_SCORES_COUNT: &str = "`correctness`: the tasks whose answer gives
 word where nothing was settled or holds any more, over all tasks; a task that was stopped is not correct, whatever \
 its row holds. `stale_answers`: the tasks whose answer gives a replaced value, whatever else it names, over the \
 tasks with a replaced value in that project. An answer gives no value that each of its mentions rejects, by a word \
-such as `not`, `instead of`, `formerly` or `(was` right ahead of it. Where it names both, its first or last line \
-gives the one that it holds alone; where that settles nothing, it gives the one that is not rejected, if the other \
-is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that \
+such as `not`, `instead of`, `formerly` or `(was` right ahead of it. Where it names both, or one of them and \
+the abstain word, its last line gives what stands alone there behind a whole sentence; where that settles nothing, it \
+gives the one that is not rejected, if each other is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that \
 hangs on them reads `cannot_tell`. `missed_evidence`: the tasks whose model input was not seen to hold the needed \
 value, over the tasks that need one, whatever the answer was; `unseen_inputs` counts those among them whose input \
 was not seen at all. `background_inputs` counts the tasks whose input holds a value that an earlier session stated, \

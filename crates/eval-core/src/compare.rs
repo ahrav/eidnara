@@ -1050,7 +1050,8 @@ pub fn quality_scores(
         };
         let answer = row.answer.as_deref().unwrap_or_default();
         let live = label.required.as_deref().unwrap_or(abstain);
-        let given = given(answer, live, replaced);
+        let word = label.required.as_ref().map(|_| abstain);
+        let given = given(answer, live, replaced, word);
         // An answer that stands beside a spent budget came too late to be right.
         let in_time = row.censored.is_none();
         let current = in_time && given == Given::Current;

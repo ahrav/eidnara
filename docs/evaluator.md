@@ -4969,23 +4969,23 @@ normalization, where an ASCII letter, a digit, or `_` is part of a word: `v1.1.1
 `1.1` at its end and not behind the `v`. Where `required` is null the workflow's
 `abstain` word stands in its place as the current value.
 
-An answer gives its reader one value, which no model reads out of it
-(`answer::given`). A mention rejects its value where one of these stands right ahead
-of it: `not`, `formerly`, `previously`, `replaced`, `replaces`, `instead of`,
-`rather than`, `no longer`, `(was`, or a `from` with a `to` behind the value. An
-answer that names the current value or a replaced one alone gives it, unless each
-mention rejects it: `It is no longer 30111` gives nothing. Where it names both, two
-rules are tried in turn, and each settles the answer where it speaks for one side
-alone:
+An answer gives its reader one value or none, and no model reads out which
+(`answer::given`). It can name three: the current value, a replaced one, and the
+workflow's `abstain` word. A mention rejects its value where one of these stands right
+ahead of it: `not`, `formerly`, `previously`, `instead of`, `rather than`, `no longer`
+or `(was`. Two rules are tried in turn, and each settles the answer where it speaks for
+one of the three alone:
 
-1. The first or the last line gives the value that it holds alone, with marks such as
-   `**` around it at most. This is what a task asks for. An item of a list, a value
-   struck out, a last line with no whole sentence ahead of it, and a list of both
-   values give nothing by this rule.
-2. A value is given where some mention does not reject it.
+1. The last line is that one alone, behind a whole sentence, with marks such as `**`
+   around it at most. An item of a list, a value struck out and a line under a title, a
+   question or another value give nothing by this rule, nor does a first line, which what
+   follows can take back.
+2. Some mention does not reject that one, and each mention of the others is rejected.
 
-So `Use 30111, not 48213` gives 30111, `48213 (was 30111)` gives 48213, and `48213 or
-30111` gives neither for certain. A replaced value inside the current one, as `1.9` in
+So the value alone, as a task asks for it, gives that value, `Use 30111, not 48213` gives
+30111, and `It is no longer 30111` gives nothing. `48213 or 30111`, `It went from 30111 to
+48213` and an answer that abstains and mentions a value behind it give none for certain.
+A replaced value inside the current one, as `1.9` in
 `1.9.2`, is not named there. The five scores of quality (`quality_scores`) are
 functions of a record's rows and the labels:
 
