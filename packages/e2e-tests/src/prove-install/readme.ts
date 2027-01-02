@@ -18,6 +18,8 @@ export interface Readme {
     readonly pi: readonly string[];
     /** OpenCode by npm, and Eidnara in it. */
     readonly openCode: readonly string[];
+    /** The command that tells two builds apart, and whether the release's `SHA256SUMS` has the line that it prints. */
+    readonly build: { readonly command: string; readonly isSummed: boolean };
     readonly stop: string;
     readonly status: string;
     /** What an update takes away ahead of `npm install`. */
@@ -163,6 +165,15 @@ export function readReadme(readme: string, own: string): Readme {
             inText(/^npm install -g opencode-ai@\d+\.\d+\.\d+$/, "install OpenCode with npm"),
             inText(/^eidnara setup --harness opencode$/, "set Eidnara up in OpenCode"),
         ],
+        build: {
+            command: inText(
+                /^sha256sum node_modules\/@eidnara\/host-linux-(?:x64|\*)-gnu\/payload-manifest\.json$/,
+                "tell two builds apart",
+            ),
+            isSummed: /the line that it prints stands in the release's `SHA256SUMS`/.test(
+                prose.replace(/\s+/g, " "),
+            ),
+        },
         stop: inText(/^eidnara daemon stop$/, "stop the daemon"),
         status: inText(/^eidnara daemon status$/, "see the daemon's state"),
         removes: removes.slice(1),

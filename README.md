@@ -750,7 +750,7 @@ To update Eidnara, Pi or OpenCode, with either harness:
 4. Install the new release. For Eidnara, remove `node_modules` and `package-lock.json` in the install directory before
    `npm install --no-audit`: two builds can have the same version, and while either of the two is there npm can leave you
    the old packages with no error. `sha256sum node_modules/@eidnara/host-linux-*-gnu/payload-manifest.json` tells two builds
-   apart. If the install breaks off, run `npm install --no-audit` again before you open OpenCode: where Eidnara folds, setup has
+   apart: the line that it prints stands in the release's `SHA256SUMS`, from the release behind `eidnara-2026.12.29` on. If the install breaks off, run `npm install --no-audit` again before you open OpenCode: where Eidnara folds, setup has
    turned OpenCode's own compaction off, and without the package nothing folds a long session. Open no Pi session
    either until the install has finished: one that is opened without the package runs without Eidnara's tools until its
    next opening. Where your shell's profile has the install directory's `node_modules/.bin` ahead of `$PATH`, as this

@@ -276,11 +276,14 @@ async function installPackages(): Promise<void> {
     if (!found.output.startsWith(home.install))
         throw new Red(`eidnara is not the one of ${home.install}`);
     if (isUpdate) await type(readme.stop, "the second stop");
-    await type(
-        `sha256sum node_modules/${OWN_PACKAGE}/payload-manifest.json`,
+    const { output: line } = await type(
+        readme.build.command,
         "the digest of the build",
         home.install,
     );
+    const sums = readFileSync(join(tarballs, "SHA256SUMS"), "utf8").split("\n");
+    if (readme.build.isSummed && !sums.includes(line))
+        throw new Red(`SHA256SUMS of the release does not have this line: ${line}`);
 }
 
 /** Nobody has published a name of Eidnara's in the public registry, so whoever did it first would be installed. */

@@ -27,6 +27,10 @@ describe("the README's Install, as the proof types it", () => {
                 "eidnara setup --harness pi",
             ],
             openCode: ["npm install -g opencode-ai@1.19.6", "eidnara setup --harness opencode"],
+            build: {
+                command: "sha256sum node_modules/@eidnara/host-linux-*-gnu/payload-manifest.json",
+                isSummed: true,
+            },
             stop: "eidnara daemon stop",
             status: "eidnara daemon status",
             removes: ["node_modules", "package-lock.json"],
