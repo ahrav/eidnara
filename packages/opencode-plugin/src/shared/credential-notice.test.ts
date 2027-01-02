@@ -837,12 +837,22 @@ describe("the notice of a daemon that has no runner for the harness", () => {
                 "memories for this session. This installation brings none (Node 24.1.0 is not\\u001b[2J the pinned Node). ",
         );
         const step =
-            " Run `eidnara setup --harness pi`, which can fetch both. Then start again. Or let Pi compact by itself: " +
-            "set `compaction.enabled` to `false` in eidnara.jsonc, and start again. Run";
+            " Run `eidnara setup --harness pi`, which can fetch both. Then start again. Until then Pi compacts by itself " +
+            "unless you turned that off in its own settings. Run";
         expect(notice).toContain(step);
-        const another = { reason: "the installed release is not 1.11.0" };
-        for (const withheld of [another, undefined])
-            expect(of(anthropic, absent, withheld)).toContain(step);
+        // What is shown has it too, whatever the reason: a Pi of another release, or another Node.js.
+        for (const reason of [
+            "the installed release is 1.9.1",
+            `Node 26.15.1 is not the pinned Node ${harness_runtimes.node}`,
+            undefined,
+        ]) {
+            const notices = routeNotices(reason === undefined ? undefined : { reason });
+            expect(notices.answered(anthropic, absent, DAEMON)).toContain(step);
+            const shown: string[] = [];
+            notices.deliver((said) => shown.push(said) > 0);
+            expect(shown).toHaveLength(1);
+            expect(shown[0]).toContain(step);
+        }
     });
 
     test("names what kept the start from bringing the runner, and no install", () => {

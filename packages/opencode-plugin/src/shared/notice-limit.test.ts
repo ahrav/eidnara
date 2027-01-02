@@ -109,7 +109,7 @@ function told(route: (typeof ROUTES)[number]): { whole: string | undefined; show
     const { provider, second, difference, address, stated, harnessUnavailable } = route;
     const providers = second === undefined ? [provider] : [provider, second];
     const notices = createRouteNotices(
-        () => ({ reason: "the installed release is not 1.11.0" }),
+        () => ({ reason: "the installed release is 1.9.1" }),
         () => route.leftOut,
         new Set(),
     );

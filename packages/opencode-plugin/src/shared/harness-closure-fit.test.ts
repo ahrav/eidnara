@@ -76,7 +76,8 @@ describe("installFitsClosure", () => {
         expect(fit(linked)).toEqual(refused(BESIDE));
         const other = install();
         lay(other, BESIDE, "@scope/lib", "2.0.1");
-        expect(fit(other)).toEqual(refused(BESIDE, "holds another version"));
+        const another = { ...refused(BESIDE, "holds another version"), installed: "2.0.1" };
+        expect(fit(other)).toEqual(another);
         const bare = install();
         mkdirSync(join(bare, BESIDE), { recursive: true });
         expect(fit(bare)).toEqual(refused(BESIDE, "has no readable package.json"));

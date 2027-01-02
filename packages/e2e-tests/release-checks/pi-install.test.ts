@@ -73,7 +73,7 @@ interface User {
     stopDaemon(): Promise<void>;
 }
 
-const OTHER_RELEASE = "pi offers no files of the pinned release: the installed release is not ";
+const OTHER_RELEASE = "pi offers no files of the pinned release: the installed release is ";
 
 function runnerOf(dataDir: string): string | undefined {
     const copies = join(managedSubtreePath(dataDir), "harness-closures");

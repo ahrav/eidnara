@@ -178,7 +178,7 @@ import { type LoadPiConfigResult, loadPiConfig, unreadProjectFileNotice } from "
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, listedModels, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
-import { piNetworkEnvironment } from "./network-environment";
+import { piNetworkEnvironment, piSettings } from "./network-environment";
 import {
     goneNotice,
     noteGoneTold,
@@ -477,6 +477,9 @@ export async function handlePiSessionBeforeCompact(args: {
     return { cancel: true };
 }
 
+/** The session id of the route that is opened to ask whether the daemon can run Pi. No session of Pi's has such an id. */
+const RUNNER_QUESTION = "eidnara-runner-question";
+
 /** The entry that says which loss of turns the user has been told of. */
 const MISSING_TURNS_TOLD = "eidnara-missing-turns";
 
@@ -531,6 +534,23 @@ const COMPACT_CANCELLED_NOTICE =
     "Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost.";
 const COMPACT_UNANSWERED_NOTICE =
     "Eidnara manages this session's context, so /compact was cancelled: its question got no answer, and nothing was lost.";
+
+/** Once in a session that nothing compacts, from where Pi would have. */
+const UNCOMPACTED_NOTICE =
+    "Nothing compacts this session: Eidnara can make no summary in it (/eidnara-status says why), and Pi's Auto-compact is off. Type /compact now, while the conversation still fits the model. To have Pi compact by itself, turn Auto-compact on in /settings.";
+
+/** The room for an answer that Pi leaves free where no setting says otherwise: it compacts from there on. */
+const PI_RESERVED_TOKENS = 16_384;
+
+/** Whether the session has come to where Pi compacts by itself and its user has turned that off. */
+function isLeftByPi(ctx: ExtensionContext): boolean {
+    const { tokens, contextWindow } = ctx.getContextUsage?.() ?? {};
+    if (!tokens || !contextWindow) return false;
+    const { compaction } = piSettings(process.env, process.env.PI_CODING_AGENT_DIR);
+    const { enabled, reserveTokens } = Object(compaction);
+    const reserved = typeof reserveTokens === "number" ? reserveTokens : PI_RESERVED_TOKENS;
+    return enabled === false && tokens > contextWindow - reserved;
+}
 
 /** How an answer ends by itself, and the one end that is the user's own. */
 const ANSWERS: ReadonlySet<string> = new Set(["stop", "toolUse", "aborted"]);
@@ -1481,6 +1501,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const noAnswerNoticed = new Set<string>();
     const noWindowNoticed = new Set<string>();
     const keepsFailingNoticed = new Set<string>();
+    const uncompactedNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
@@ -1629,6 +1650,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 [unresolved, unresolvedNoticed, `${SESSION_UNRESOLVED_NOTICE} ${unresolved}`],
                 [noWindow, noWindowNoticed, noWindow ?? ""],
                 [keepsFailing, keepsFailingNoticed, KEEPS_FAILING_NOTICE],
+                [isUnfolded && isLeftByPi(ctx), uncompactedNoticed, UNCOMPACTED_NOTICE],
             ] as const) {
                 if (!isDue || noticed?.has(sessionId)) continue;
                 // Pi throws on a context it has replaced. The notice waits for the next pass that
@@ -2966,6 +2988,29 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     });
 
+    /**
+     * Whether the daemon can make no summary for a session of this Pi now: it has no copy of Pi to run, or refuses the first
+     * model of the chain for its key or its address. It says so as it opens a route, and a route outlasts the answer. So
+     * this opens one for the question, of no session. Without an answer in time the last one stands.
+     */
+    async function foldsNothingNow(ctx: ExtensionContext): Promise<boolean> {
+        try {
+            await callDaemonSession(
+                daemonSessionDeps,
+                { cwd: ctx.cwd },
+                "session.status",
+                { method: "session.status", session_id: RUNNER_QUESTION },
+                FLUSH_STATUS_TIMEOUT_MS,
+            );
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "the daemon's copy of Pi not asked for:", error);
+        } finally {
+            // The next question opens one anew, also where this one's opens only now.
+            await moduleClient.forgetRoute(RUNNER_QUESTION, resolveProjectRootDirectory(ctx.cwd));
+        }
+        return isUnfolded;
+    }
+
     pi.on("session_before_compact", async (event, ctx) => {
         await checkpointAndDrainMemory(ctx);
         const sessionId = sessionIdFromContext(ctx);
@@ -3003,6 +3048,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                       )
                     : undefined,
         });
+        // Nobody but Pi can make room in such a session. Where Eidnara had folded it before, Pi goes on from its latest summary.
+        if (answer && "cancel" in answer && !ownEviction && (await foldsNothingNow(ctx))) {
+            info(
+                "session_before_compact: native Pi compaction proceeds while the daemon can make no summary",
+            );
+            answer = undefined;
+        }
         if (sessionId && answer && "compaction" in answer) offered.add(sessionId);
         // Pi gives the plugin's own eviction the reason of a typed /compact.
         const cancelsAsked =
@@ -3126,6 +3178,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         piTransform.clearSession(sessionId);
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
+        uncompactedNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
         pipedFileNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);

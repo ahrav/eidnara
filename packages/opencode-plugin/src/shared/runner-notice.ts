@@ -22,12 +22,11 @@ export function pinnedReleases({ version, also_qualified = [] }: Pinned): readon
     );
 }
 
-const COMPACTION_OFF = "set `compaction.enabled` to `false` in eidnara.jsonc";
 const OPENCODE = pinnedReleases(harnesses.opencode);
 const PI = pinnedReleases(harnesses.pi);
 
-/** `byItself` is what a user sets so that the harness compacts and Eidnara does not. */
-const RUNNERS: Readonly<
+/** `byItself` says who compacts while the daemon has no copy: Pi does, and OpenCode once the user has it do so. */
+export const RUNNERS: Readonly<
     Record<HarnessId, { name: string; release: string; install: string; byItself: string }>
 > = {
     opencode: {
@@ -35,13 +34,16 @@ const RUNNERS: Readonly<
         release: `OpenCode ${anyRelease(OPENCODE)}`,
         install: `Install it with \`npm install -g opencode-ai@${OPENCODE.at(-1)}\``,
         // Setup has turned OpenCode's own compaction off. Doctor turns it on again where Eidnara's is off.
-        byItself: `${COMPACTION_OFF} and run \`eidnara doctor --harness opencode --force\``,
+        byItself:
+            "Or let OpenCode compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc and run " +
+            "`eidnara doctor --harness opencode --force`, and start again.",
     },
     pi: {
         name: "Pi",
         release: `Pi ${anyRelease(PI)} under Node.js ${harness_runtimes.node}`,
         install: "Run `eidnara setup --harness pi`, which can fetch both",
-        byItself: COMPACTION_OFF,
+        byItself:
+            "Until then Pi compacts by itself unless you turned that off in its own settings.",
     },
 };
 
@@ -106,9 +108,7 @@ export function runnerNotice(
     const cause =
         `For its model calls, Eidnara's daemon runs ${release} alone and has no copy, ` +
         `so it cannot ${jobs.join(" or ")} for this session.`;
-    const others = jobs.includes(FOLD_HISTORY)
-        ? [`Or let ${name} compact by itself: ${byItself}, and start again.`]
-        : [];
+    const others = jobs.includes(FOLD_HISTORY) ? [byItself] : [];
     if (origin !== "managed-default") {
         const remedy = `Take \`host.connection_file\` out of your settings, so that ${name} starts its own daemon.`;
         return { cause, remedy, key, end: START_AGAIN, others };

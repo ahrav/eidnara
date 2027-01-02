@@ -9,8 +9,10 @@ import {
     OTHER_THAN_FIRST,
     UNSTATED_ADDRESS,
 } from "./moved-address";
+import { RUNNERS } from "./runner-notice";
 import {
     parseFailedRuns,
+    RUNS,
     refusedModelNotices,
     type SummarizerHost,
     summarizerDoctorText,
@@ -174,10 +176,19 @@ describe("summarizerNotice", () => {
 
     it("offers no other model where that is no way out", () => {
         const harness = text("Pi", ["openai/gpt-6", "harness_unavailable"]);
-        // A session of the release brings a daemon that runs its copy.
+        for (const [host, id] of [
+            ["Pi", "pi"],
+            ["OpenCode", "opencode"],
+        ] as const) {
+            const { release, install } = RUNNERS[id];
+            expect(RUNS[host].release).toBe(release);
+            expect(RUNS[host].install).toBe(install.charAt(0).toLowerCase() + install.slice(1));
+        }
+        // The doctor names the same releases: the README's table has ones that the daemon does not run.
         expect(harness).toEndWith(
-            "It can lack a verified copy of Pi, or a slow disk kept it from verifying one in time. Eidnara tries again by " +
-                "itself. If this stays, install the release of Pi that Eidnara's README names, and open Pi again.",
+            "It runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone for that, and can lack a verified copy, or a slow " +
+                "disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, run " +
+                "`eidnara setup --harness pi`, which can fetch both, and open Pi again.",
         );
         expect(harness).not.toContain("Or choose another model");
         expect(text("OpenCode", ["openrouter/a", "provider_unsupported"])).toEndWith(
@@ -488,7 +499,9 @@ describe("summarizerNotice", () => {
             chain,
         );
         // The daemon answers another address as another credential, so this one is a missing copy.
-        expect(refused).toContain("It can lack a verified copy of OpenCode");
+        expect(refused).toContain(
+            "It runs OpenCode 1.19.6 alone for that, and can lack a verified copy",
+        );
         expect(refused).not.toContain("you moved");
         expect(summarizerDoctorText({ pi: failed.pi }, "OpenCode", chain)).toBeUndefined();
         expect(summarizerDoctorText(undefined, "Pi", chain)).toBeUndefined();

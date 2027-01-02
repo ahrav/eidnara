@@ -314,19 +314,26 @@ sessions, and a long session keeps working inside its context window where the h
   text goes into the summary with the message. Where OpenCode's database cannot be read and no earlier read is
   remembered, a request behind a summary can lack the text. In Pi an extension that writes into your first prompt is not
   noticed either.
-  While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
+  While Eidnara can fold a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
   instructions typed after it are not used. Where it is cancelled and you typed no instructions, a notice says that
   Eidnara manages the session's context and that nothing was lost; where you typed instructions, a warning says that
   they were not used.
   Where you answered its question with no, no notice follows. Both come where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
   where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
-  Eidnara could not fold. Where a notice says that Eidnara can take in nothing more of the session, or could not
+  Eidnara could not fold or while Eidnara can make no summary.
+  Where a notice says that Eidnara can take in nothing more of the session, or could not
   prepare its last three requests, a `/compact` that would be cancelled asks you first. On a yes Pi makes a summary of
   its own, with your instructions, from Eidnara's latest one and the messages behind it, and keeps the newest messages
   as they are. That can take the cause out of the session. Once Eidnara can take the session in again, its own
   summaries of it are deleted, and a search finds nothing in them any more; until then a search still finds them. Your
   memories stay. On a no, without an answer in two minutes, or without an interface, it is cancelled.
+  While the daemon can make no summary for a Pi session, since it has no copy of Pi or no key for the summarizer's first
+  model, each compaction is Pi's own: the one that Pi begins by itself, and `/compact`, which uses your instructions.
+  Where Eidnara had summarized the session before, Pi goes on from its latest summary. Eidnara's own summaries are
+  deleted with the next request then, and a search finds nothing in them any more. Your memories stay. With Auto-compact
+  off in Pi's settings nothing compacts such a session by itself. A notice says so once, where Pi would have: type
+  `/compact` then.
   In OpenCode, `/compact` makes OpenCode's own summary, from OpenCode's own messages. A session that Eidnara folds needs
   none. Where such a session is long, its messages can be too many for the model, which refuses the summary then, and
   nothing is lost.

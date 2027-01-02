@@ -6,12 +6,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import productionInputs from "../../../../release/production-inputs.lock.json";
-import {
-    anyRelease,
-    installFitsClosure,
-    isPinnedFile,
-    type PinnedFile,
-} from "./harness-closure-fit";
+import { installFitsClosure, isPinnedFile, type PinnedFile } from "./harness-closure-fit";
 import { fetchedPiPath, fetchedPiRoots, resolveLifecycleDataRoot } from "./host-lifecycle/paths";
 import type { Withheld } from "./runner-notice";
 
@@ -150,8 +145,9 @@ function closureCandidate(
             if (!fit.fits) {
                 const own = anchor.source_path.startsWith(`${fit.directory}/`);
                 const otherRelease = own && fit.reason === "holds another version";
-                const withheld = `${fit.directory} ${fit.reason}`;
-                return otherRelease ? { withheld, otherRelease } : { withheld };
+                if (otherRelease)
+                    return { withheld: `the installed release is ${fit.installed}`, otherRelease };
+                return { withheld: `${fit.directory} ${fit.reason}` };
             }
         }
         sourceRoots[root] = sourceRoot;
@@ -240,9 +236,7 @@ export function runnerOffer(
     // Where no closure fits, the reason that counts is that of the one whose release is installed.
     const installed = attempts.findIndex((attempt) => !("otherRelease" in attempt));
     const result = attempts.find((attempt) => "candidate" in attempt) ??
-        attempts[installed] ?? {
-            withheld: `the installed release is not ${anyRelease(closures.map(({ version }) => version))}`,
-        };
+        attempts.at(installed) ?? { withheld: "the lock names no release" };
     const directory = fetchedAt();
     const fetched = directory === undefined ? undefined : fetchedCandidate(closures, directory);
     if ("candidate" in result) {

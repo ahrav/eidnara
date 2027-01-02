@@ -58,6 +58,7 @@ mod unix {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
+    use host_runtime::handler::RunnerQuestion;
     use host_runtime::local_embeddings::embed_tokens::EmbedTokens;
     use host_runtime::local_embeddings::inference::InferenceError;
     use host_runtime::local_embeddings::{
@@ -66,7 +67,7 @@ mod unix {
     use host_runtime::model_execution::ModelExecutionComponent;
     use host_runtime::model_execution::backend::{
         BackendError, BackendEvent, BackendFuture, BackendRequest, BackendTerminal, ErrorClass,
-        EventSink, FinishReason, LlmExecutionBackend, SinkStatus,
+        EventSink, FinishReason, Harness, LlmExecutionBackend, SinkStatus,
     };
     use host_runtime::{CancellationToken, HostConfig, HostInit, StaticComposite};
     use serde::{Deserialize, Serialize};
@@ -350,6 +351,14 @@ mod unix {
     /// Set to `1`, a session whose harness calls a provider elsewhere differs from this host, as from `eidnara-host`.
     /// The harnesses of the tests call the tests' own peers, so the host takes such a session for its own otherwise.
     const MOVED_CLAIMS_DIFFER_ENV: &str = "EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER";
+    /// Set to `1`, the host has no copy of Pi, as `eidnara-host` beside a Pi of another release: each route of Pi's is told
+    /// so, and each model call of Pi's is refused.
+    const NO_PI_COPY_ENV: &str = "EIDNARA_FIXTURE_NO_PI_COPY";
+
+    fn missing_copy(harness: Harness) -> Option<&'static str> {
+        let is_missing = std::env::var_os(NO_PI_COPY_ENV).is_some_and(|set| set == "1");
+        (is_missing && harness == Harness::Pi).then_some("descriptor_absent")
+    }
 
     /// Runs the configured summarizer command over one request as the leader
     /// of its own process group. Dropping this future before the command
@@ -413,6 +422,14 @@ mod unix {
     }
 
     impl LlmExecutionBackend for ControlledBackend {
+        fn unavailable_reason(&self, harness: Harness) -> Option<&'static str> {
+            missing_copy(harness)
+        }
+
+        fn missing_runner(&self, harness: Harness) -> Option<RunnerQuestion> {
+            missing_copy(harness).map(|reason| Box::new(move || Some(reason)) as RunnerQuestion)
+        }
+
         fn execute(
             &self,
             request: BackendRequest,

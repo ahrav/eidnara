@@ -81,6 +81,18 @@ const GAVE_WAY =
     "The last try to summarize this session gave way to a newer request before it asked a model, so nothing failed. " +
     "The next request can start it again, and after three such tries in a row one goes on.";
 
+/** What the daemon runs for its calls and how a user brings it. OpenCode's terminal has no lock, so a test holds them to it. */
+export const RUNS: Readonly<Record<SummarizerHost, { release: string; install: string }>> = {
+    OpenCode: {
+        release: "OpenCode 1.19.6",
+        install: "install it with `npm install -g opencode-ai@1.19.6`",
+    },
+    Pi: {
+        release: "Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0",
+        install: "run `eidnara setup --harness pi`, which can fetch both",
+    },
+};
+
 interface Words {
     readonly short: (model: string) => string;
     readonly fact: (model: string, host: SummarizerHost) => string;
@@ -158,9 +170,9 @@ const WORDS: Readonly<Record<string, Words>> = {
     harness_unavailable: {
         short: (model) => `the daemon could not call ${model}`,
         fact: (model, host) =>
-            `The daemon could not call ${model}. It can lack a verified copy of ${host}, or a slow disk kept it from verifying one in time.`,
+            `The daemon could not call ${model}. It runs ${RUNS[host].release} alone for that, and can lack a verified copy, or a slow disk kept it from verifying one in time.`,
         step: (host) =>
-            `${TRIES_AGAIN}. If this stays, install the release of ${host} that Eidnara's README names, and open ${host} again`,
+            `${TRIES_AGAIN}. If this stays, ${RUNS[host].install}, and open ${host} again`,
         otherModel: false,
     },
     too_long: {

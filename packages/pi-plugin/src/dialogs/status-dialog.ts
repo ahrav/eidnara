@@ -141,6 +141,8 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     pendingOpsCount: number;
     /** Absent where the last read failed. The counts are then those of the read before it. */
     history_summarizerRunning?: boolean;
+    /** Whether the daemon can make no summary for the session, so that Pi's own compaction goes ahead. */
+    foldsNothing?: boolean | undefined;
     /** Why the summarizer's last run gave the session nothing. */
     summarizerNotice?: SummarizerNotice;
     awsCredentials: AwsCredentialsView;
@@ -189,6 +191,10 @@ const DIALOG_WIDTH = 78;
  * Shows the dialog until its user closes it, and answers `true` then. It answers `false` with nothing shown where the
  * terminal has fewer rows than the dialog: Pi leaves out the lines that find no room, and nothing scrolls to them.
  */
+/** What the status says where the daemon can make no summary for the session. */
+export const PI_COMPACTS =
+    "Eidnara's daemon can make no summary for this session now, so Pi compacts by itself unless you turned that off in its own settings.";
+
 export async function showStatusDialog(
     pi: ExtensionAPI,
     ctx: ExtensionCommandContext,
@@ -494,6 +500,8 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
                       : theme.fg("accent", "idle")
         }`,
     );
+    if (s.foldsNothing)
+        for (const line of wrapTextWithAnsi(PI_COMPACTS, innerWidth)) lines.push(line);
     if (s.summarizerNotice) {
         for (const line of wrapTextWithAnsi(s.summarizerNotice.first, innerWidth)) {
             lines.push(theme.fg("warning", line));
@@ -719,6 +727,7 @@ export function buildPiStatusDetail(
         personLine: personLine(person) + changed,
         pendingOpsCount,
         history_summarizerRunning,
+        foldsNothing: deps.foldsNothing?.(),
         ...(notice === undefined ? {} : { summarizerNotice: notice }),
         awsCredentials: awsCredentialsHealth(daemonStatus?.aws_credentials),
         ...(refusedModels ? { refusedModels } : {}),

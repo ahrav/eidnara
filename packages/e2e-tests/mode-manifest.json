@@ -334,6 +334,14 @@
             ]
         },
         {
+            "path": "tests/pi-without-a-copy.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a Pi session with a summarizer named beside a daemon that has no copy of Pi (#1324), driven past Pi's threshold at a provider that refuses what is longer than its model's window: the RPC process and Pi's own terminal show Pi's compactions done and none cancelled, and no request is refused for its length",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pi-rust-eviction.test.ts",
             "tier": "pi-rust",
             "rationale": "Pi eviction and cold import against the direct-host fixture: an idle eviction keeps the rendered boundary's end entry and m0 bytes; with the daemon down Pi sends m0 text; after a store reset the summary is sent once as content; navigation before the compaction restores full history and refolds keeping the prefix; cold 1M-message Pi and OpenCode sessions upload one half-cap suffix and fire the summarizer",

@@ -31,6 +31,7 @@ import {
 import {
     inactiveToolsLine,
     memoryCountText,
+    PI_COMPACTS,
     readStatusMemory,
     type StatusDialogDeps,
     showStatusDialog,
@@ -180,7 +181,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         editsAloneText(deps.foldAuthority, "Pi", daemonStatus?.summary) ??
                             `**Compaction:** disabled (${deps.compactionOff}). Pi's own compaction, if it is on, owns the context window.`,
                     );
-                }
+                } else if (deps.foldsNothing?.()) lines.push("", `**Compaction:** ${PI_COMPACTS}`);
                 if (daemonStatus) {
                     const value = daemonStatus as Record<string, unknown>;
                     const unserved = deps.unservedAddresses?.();

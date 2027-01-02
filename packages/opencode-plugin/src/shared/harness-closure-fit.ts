@@ -23,6 +23,8 @@ export type ClosureFit =
               | "has no readable package.json"
               | "holds another package"
               | "holds another version";
+          /** The other version, where the package holds one. */
+          readonly installed?: unknown;
       };
 
 /** What a manifest says of a file. */
@@ -131,7 +133,8 @@ export function installFitsClosure(
             return { fits: false, directory, reason: "holds another package" };
         }
         if (installed.version !== version) {
-            return { fits: false, directory, reason: "holds another version" };
+            const reason = "holds another version";
+            return { fits: false, directory, reason, installed: installed.version };
         }
     }
     return { fits: true };

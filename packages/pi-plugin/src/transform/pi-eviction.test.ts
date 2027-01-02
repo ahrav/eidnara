@@ -11,7 +11,10 @@ import {
     type SessionBeforeCompactResult,
     SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import {
+    HostModuleTransport,
+    type RouteAnswerListener,
+} from "@eidnara/opencode/hooks/context/module-transport";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { Type } from "typebox";
@@ -738,6 +741,142 @@ describe("Pi eviction", () => {
         };
         return { reasons, recordsReasons };
     }
+
+    /**
+     * A daemon that serves each message as it is and answers each route that is opened with `says`: a name other than
+     * `undefined` is why it has no copy of Pi. The route of the session is opened with its first request, and one of the
+     * plugin's own ahead of a cancel. `questions` counts these.
+     */
+    function daemonWithoutCopy(says: { copy: string | undefined; isAway?: boolean }) {
+        const call = unfoldedDaemon();
+        const serve = call.getMockImplementation() as HostModuleTransport["call"];
+        const opened = new Set<string>();
+        const questions: unknown[] = [];
+        call.mockImplementation(async function (this: HostModuleTransport, input) {
+            const isQuestion = input.sessionId === "eidnara-runner-question";
+            if (isQuestion) questions.push(input.method);
+            const isNew = !opened.has(input.sessionId);
+            opened.add(input.sessionId);
+            if (isQuestion && says.isAway) throw new Error("no answer in time");
+            if (isNew) {
+                const answer = says.copy === undefined ? {} : { harnessUnavailable: says.copy };
+                const told = this as unknown as { onRouteAnswer?: RouteAnswerListener };
+                told.onRouteAnswer?.(answer, Uint8Array.of(1), {});
+            }
+            return serve.call(this, input);
+        });
+        const forget = spyOn(HostModuleTransport.prototype, "forgetRoute").mockImplementation(
+            async (sessionId) => void opened.delete(sessionId),
+        );
+        const restore = () => {
+            call.mockRestore();
+            forget.mockRestore();
+        };
+        return { restore, questions };
+    }
+
+    // The daemon's word as the session's route was opened, its word now, whether it gives one, and whose the compaction is.
+    // Rejects a hook that cancels while no summary can come, one that goes by the word of the session's own route, by which a
+    // copy that came or went since then is not seen, and one that leaves every compaction to Pi.
+    it.each([
+        ["has no copy", "descriptor_absent", "descriptor_absent", false, "Pi's"],
+        ["has lost its copy since", undefined, "closure_incomplete", false, "Pi's"],
+        ["has got a copy since", "descriptor_absent", undefined, false, "cancelled"],
+        ["has a copy", undefined, undefined, false, "cancelled"],
+        ["had none and does not answer now", "descriptor_absent", undefined, true, "Pi's"],
+        ["had one and does not answer now", undefined, "descriptor_absent", true, "cancelled"],
+    ] as const)("where the daemon %s, a compaction that Pi begins is whose it has to be", async (_, first, now, isAway, whose) => {
+        const says: Parameters<typeof daemonWithoutCopy>[0] = { copy: first };
+        const { restore, questions } = daemonWithoutCopy(says);
+        const { ui, notices } = recordingUi();
+        try {
+            const h = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                contextWindow: 20_000,
+                settings: {
+                    compaction: { enabled: true, keepRecentTokens: 1, reserveTokens: 16_000 },
+                },
+                ui,
+            });
+            harness = h;
+            const ends = compactionEnds(h);
+            await h.session.prompt(`one ${"x".repeat(400)}`);
+            expect(questions).toEqual([]);
+            Object.assign(says, { copy: now, isAway });
+            h.respond([
+                fauxAssistantMessage("two"),
+                fauxAssistantMessage("what Pi says of one and two"),
+            ]);
+            await h.session.prompt(`two ${"x".repeat(20_000)}`);
+            await eventually(() => ends.length > 0);
+            expect(questions).toEqual(["session.status"]);
+            expect(ends[0]).toMatchObject({ reason: "threshold", aborted: whose !== "Pi's" });
+            // Pi adds what it says of the turn that it split.
+            const made = compactions(h).map(({ summary }) => summary.split("\n")[0]);
+            expect(made).toEqual(whose === "Pi's" ? ["what Pi says of one and two"] : []);
+            // One that the user types goes by the daemon's word of then, which is the other one by now.
+            Object.assign(says, {
+                copy: whose === "Pi's" ? undefined : "descriptor_absent",
+                isAway: false,
+            });
+            await h.session.prompt("three");
+            const typed = notices.length;
+            expect(await compactWith(h, undefined)).toBe(
+                whose === "Pi's" ? "Compaction cancelled" : "compacted",
+            );
+            expect(notices.slice(typed)).toEqual(whose === "Pi's" ? [CANCELLED_NOTICE] : []);
+        } finally {
+            restore();
+        }
+    });
+
+    // Pi's own compaction on or off, whether the daemon has a copy of Pi, and whether the user is told. Rejects a notice
+    // where Pi or Eidnara compacts, one ahead of the place where Pi would, and one at each request from there on.
+    it.each([
+        [false, "descriptor_absent", true],
+        [true, "descriptor_absent", false],
+        [false, undefined, false],
+    ] as const)("where Pi's compaction is %p and the daemon's copy is %p, says that nothing compacts: %p", async (enabled, copy, isTold) => {
+        const agentDir = process.env.PI_CODING_AGENT_DIR;
+        process.env.PI_CODING_AGENT_DIR = join(root, "agent");
+        const compaction = { enabled, keepRecentTokens: 1, reserveTokens: 16_000 };
+        mkdirSync(join(root, "agent"));
+        writeFileSync(join(root, "agent", "settings.json"), JSON.stringify({ compaction }));
+        const { restore } = daemonWithoutCopy({ copy });
+        const { ui, notices } = recordingUi();
+        try {
+            const h = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                contextWindow: 20_000,
+                // The session's own compaction stays off in each case, so that the requests stay long.
+                settings: { compaction: { ...compaction, enabled: false } },
+                ui,
+            });
+            harness = h;
+            const told = () => notices.filter(([said]) => said.startsWith("Nothing compacts"));
+            await h.session.prompt("short");
+            await h.session.prompt("short as well");
+            expect(told()).toEqual([]);
+            await h.session.prompt(`long ${"x".repeat(20_000)}`);
+            await h.session.prompt("behind it");
+            expect(told()).toEqual(
+                isTold
+                    ? [
+                          [
+                              "Nothing compacts this session: Eidnara can make no summary in it (/eidnara-status says why), and Pi's Auto-compact is off. Type /compact now, while the conversation still fits the model. To have Pi compact by itself, turn Auto-compact on in /settings.",
+                              "warning",
+                          ],
+                      ]
+                    : [],
+            );
+        } finally {
+            restore();
+            if (agentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+            else process.env.PI_CODING_AGENT_DIR = agentDir;
+        }
+    });
 
     it("answers a threshold compaction with the fold", async () => {
         const { reasons, recordsReasons } = recordingReasons();

@@ -28,6 +28,27 @@ export const STARTED_SETTINGS = [
  */
 export const STARTED_SETTINGS_ENV = "EIDNARA_PI_STARTED_SETTINGS";
 
+/** The user's own settings of Pi in `agentDir`, and none where they cannot be read. */
+export function piSettings(
+    started: Environment,
+    agentDir: string | undefined,
+): { httpProxy?: unknown; compaction?: unknown } {
+    try {
+        // An account without an entry has no home to answer with, and `userInfo` throws.
+        const home = started.HOME && isAbsolute(started.HOME) ? started.HOME : userInfo().homedir;
+        const configured = agentDir?.trim();
+        const directory = configured
+            ? configured.replace(/^~(?=\/|$)/, home)
+            : join(home, ".pi", "agent");
+        if (!isAbsolute(directory)) return {};
+        const text = readRegularFileSync(join(directory, "settings.json"), MAX_CONFIG_TIER_BYTES);
+        // Pi takes one byte order mark off, and reads strict JSON.
+        return Object(JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text));
+    } catch {
+        return {};
+    }
+}
+
 /**
  * `started` with `httpProxy` of the settings in `agentDir` where it names no proxy. Pi applies the setting so: to the two
  * upper-case names, and to neither that is set, even to nothing. It takes it from the user's settings alone, so a
@@ -39,22 +60,7 @@ export const STARTED_SETTINGS_ENV = "EIDNARA_PI_STARTED_SETTINGS";
  */
 export function withPiProxy(started: Environment, agentDir: string | undefined): Environment {
     if (started.HTTP_PROXY !== undefined && started.HTTPS_PROXY !== undefined) return started;
-    let proxy: unknown;
-    try {
-        // An account without an entry has no home to answer with, and `userInfo` throws.
-        const home = started.HOME && isAbsolute(started.HOME) ? started.HOME : userInfo().homedir;
-        const configured = agentDir?.trim();
-        const directory = configured
-            ? configured.replace(/^~(?=\/|$)/, home)
-            : join(home, ".pi", "agent");
-        if (!isAbsolute(directory)) return started;
-        const text = readRegularFileSync(join(directory, "settings.json"), MAX_CONFIG_TIER_BYTES);
-        // Pi takes one byte order mark off, and reads strict JSON.
-        const settings: unknown = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
-        proxy = (settings as { httpProxy?: unknown } | null)?.httpProxy;
-    } catch {
-        return started;
-    }
+    const proxy = piSettings(started, agentDir).httpProxy;
     if (typeof proxy !== "string" || proxy.trim() === "") return started;
     return {
         ...started,

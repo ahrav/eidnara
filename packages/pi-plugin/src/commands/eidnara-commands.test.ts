@@ -23,6 +23,7 @@ import {
 import { ALICE, ALICE_LINE, evenBlanks } from "@eidnara/opencode/testing/named-person";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
+import { PI_COMPACTS } from "../dialogs/status-dialog";
 import { registerCtxFlushCommand } from "./eidnara-flush";
 import { registerCtxRecompCommand } from "./eidnara-recomp";
 import { registerCtxStatusCommand } from "./eidnara-status";
@@ -947,6 +948,8 @@ describe("Pi /eidnara-status", () => {
             for (const text of [...(drawn === "" ? [] : [drawn]), entry?.text ?? ""]) {
                 expect(text).toContain(isSummarized ? `${off} ${still}` : off);
                 expect(text.includes(still)).toBe(isSummarized);
+                // Nobody has to ask why a compaction went ahead, and no status says so where Eidnara summarizes.
+                expect(text.includes(PI_COMPACTS)).toBe(isUnfolded === true);
             }
         }
     });
