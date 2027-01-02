@@ -603,7 +603,7 @@ fn a_value_behind_a_quote_that_nothing_closes_is_redacted() {
             chosen(),
             begun_by_a_digit,
             "correct horse battery".to_owned(),
-            "Blue7\\ River8; a & b".to_owned(),
+            "Blue7\\ River8\\\"; a & b".to_owned(),
             "\u{c9}clair7 \u{7d42}".to_owned(),
         ] {
             for quote in ["'", "\""] {
@@ -635,7 +635,7 @@ fn a_value_behind_a_quote_that_nothing_closes_is_redacted() {
     }
     // The scan is charged for what it reads in search of a closing quote, here once the whole text.
     let work = |quote: &str| {
-        let text = format!("key={quote}{}", "a ".repeat(5_000));
+        let text = format!("key={quote}+{}", "a ".repeat(5_000));
         redactor().unwrap().scanner.scan(&text).unwrap().work_bytes
     };
     let charged = work("\"") - work("`");
