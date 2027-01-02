@@ -14,7 +14,7 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle";
 import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/contract";
 import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
-import { namesLink } from "@eidnara/opencode/shared/host-lifecycle/policy";
+import { namesLink, PLACES_OF } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import {
     adviceBeside,
     harnessHint,
@@ -409,8 +409,8 @@ export function renderDaemonHuman(
         );
     }
     for (const check of result.checks) {
-        // The link is why the two stores are not ready. Another check can have a cause of its own.
-        const isOfLink = namesLink(obstacle) && /\.(storage|kernel)$/.test(check.id);
+        // The link is why a store did not open. Another check, and another reason of a store, has a cause of its own.
+        const isOfLink = namesLink(obstacle) && check.reason in PLACES_OF;
         const told = isOfLink ? { ...check, remediation: null } : check;
         lines.push(`Check ${renderDaemonCheck(told)}`);
     }
@@ -451,7 +451,9 @@ export async function runDaemonCommand(
                 result.reason === "harness_unavailable" && result.state === "unavailable";
             const cause = policyRefusedAwsSource ? harnessHint(dependencies.env) : "";
             const known = shownPlainText(cause, Number.POSITIVE_INFINITY);
-            obstacle = [known, obstacleOf(policy, result)].filter(Boolean).join(" ") || undefined;
+            // Nothing below the data root has a part in a restart that is not made.
+            obstacle =
+                [!kept && obstacleOf(policy, result), known].filter(Boolean).join(" ") || undefined;
             const begun = policy.newStore?.(result);
             if (begun) obstacle = newStoreNotice(begun, Number.POSITIVE_INFINITY);
         }

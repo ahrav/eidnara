@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KERNEL_NOTICES } from "../../shared/host-lifecycle/start-notice";
@@ -60,13 +60,14 @@ describe("showHostToast", () => {
 
 describe("showKernelRefusal", () => {
     it("names a link in the place of the Kernel's directory, and logs no path", async () => {
-        const root = mkdtempSync(join(tmpdir(), "kernel-linked-"));
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "kernel-linked-")));
         const saved = process.env.XDG_DATA_HOME;
         process.env.XDG_DATA_HOME = join(root, "data");
         const error = spyOn(log, "error").mockImplementation(() => undefined);
         try {
-            const at = join(root, "data", "eidnara", "context", "kernel");
-            leaveLink(at, join(root, "disk"));
+            const place = "eidnara/context/kernel";
+            leaveLink(join(root, "data", place), join(root, "disk"));
+            const link = linkedSentence(join(root, "data"), place, { isNotice: true });
             const showToast = mock(async (_toast: { body: { message: string } }) => ({
                 data: true,
             }));
@@ -74,7 +75,7 @@ describe("showKernelRefusal", () => {
             expect(await showKernelRefusal(client, "store_unavailable", () => true)).toBe(true);
             expect(showToast.mock.calls.map(([{ body }]) => body.message)).toEqual([
                 "Eidnara's project memory is off: the Kernel store could not be opened or read " +
-                    `(kernel_unavailable: store_unavailable). ${linkedSentence(at)} Then open the harness again.`,
+                    `(kernel_unavailable: store_unavailable). ${link} Then open the harness again.`,
             ]);
             expect(error.mock.calls).toEqual([[`[eidnara] ${KERNEL_NOTICES.store_unavailable}`]]);
         } finally {

@@ -1133,7 +1133,10 @@ describe("managed lifecycle owner", () => {
             const isRefusedAhead = /^eidnara(\/host-bootstrap.*)?$/.test(place);
             expect(launched).toHaveBeenCalledTimes(isRefusedAhead ? 0 : 1);
             expect([result.state, result.reason, result.remediation]).toEqual([...answer]);
-            expect(policy.obstacle(result)).toBe(linkedSentence(at));
+            expect(policy.obstacle(result)).toBe(linkedSentence(f.dataRoot, place));
+            const isNotice = true;
+            const notice = linkedSentence(f.dataRoot, place, { isNotice });
+            expect(policy.obstacle(result, isNotice)).toBe(notice);
             expect(JSON.stringify(result)).not.toContain(f.root);
             expect(readdirSync(moved)).toEqual([]);
         } finally {
@@ -1158,18 +1161,33 @@ describe("managed lifecycle owner", () => {
         leaveLink(join(own, "context"), moved);
         const bootstrap = join(own, "host-bootstrap");
         leaveLink(bootstrap, moved);
-        expect(await told()).toBe(linkedSentence(bootstrap));
+        expect(await told()).toBe(linkedSentence(f.dataRoot, "eidnara/host-bootstrap"));
         const coordination = join(f.dataRoot, ".eidnara-coordination");
         leaveLink(coordination, moved);
-        expect(await told()).toBe(linkedSentence(coordination));
+        expect(await told()).toBe(linkedSentence(f.dataRoot, ".eidnara-coordination"));
         // A command with a path that is not shown as it is spelled would name another one.
         const unshown = join(f.root, "da\u00a0ta");
         leaveLink(join(unshown, "eidnara"), moved);
-        expect(await told(unshown)).toBe(linkedSentence(join(unshown, "eidnara"), false));
+        expect(await told(unshown)).toBe(linkedSentence(unshown, "eidnara", { isShown: false }));
         expect(readdirSync(moved)).toEqual([]);
     });
 
-    test("a start behind a data home whose disk is not there is refused where its mount point cannot be written, and begins there where it can", async () => {
+    test("a data root that a link replaced under an open session is what is named, and no link behind it", async () => {
+        const f = fixture();
+        mkdirSync(f.dataRoot, { mode: 0o700 });
+        const policy = managedPolicy(f, f.dataRoot, "observational");
+        rmSync(f.dataRoot, { recursive: true });
+        const disk = join(f.root, "disk");
+        leaveLink(join(disk, "eidnara", "context"), join(f.root, "elsewhere"));
+        symlinkSync(disk, f.dataRoot);
+        const refused = await policy.status();
+        expect([refused.ok, refused.reason]).toEqual([false, "data_dir_insecure"]);
+        const said = policy.obstacle(refused) ?? "";
+        expect(said).toContain(`'${f.dataRoot}'`);
+        expect(said).not.toContain("eidnara/context");
+    });
+
+    test("a start behind a data home whose disk is not there is refused where its mount point cannot be written, and reaches the launcher where it can", async () => {
         if (process.geteuid?.() === 0) return;
         const f = fixture();
         const share = join(f.root, "disk", "share");

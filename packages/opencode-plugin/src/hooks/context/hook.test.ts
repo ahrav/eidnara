@@ -91,7 +91,7 @@ import {
 } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { everyLogCall } from "../../testing/every-log-call";
-import { leaveLink } from "../../testing/linked-directory";
+import { leaveLink, linkedSentence } from "../../testing/linked-directory";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
 import { createEidnaraMemoryTools } from "../../tools/eidnara-memory/tools";
@@ -14039,7 +14039,8 @@ describe("eidnara hook", () => {
         });
         // A store that could not be opened or read is told in words of its own. A link in the place of a directory here is
         // none of the daemon's that `host.connection_file` names.
-        leaveLink(join(dataHome, "eidnara", "context", "kernel"), join(dataHome, "disk"));
+        const place = "eidnara/context/kernel";
+        leaveLink(join(dataHome, place), join(dataHome, "disk"));
         state = "unavailable:store_unavailable";
         expect([await pass(), await pass(), await pass()]).toEqual([4, 5, 5]);
         expect(client.tui.showToast).toHaveBeenLastCalledWith({
@@ -14055,6 +14056,19 @@ describe("eidnara hook", () => {
         expect(await pass()).toBe(5);
         // Nothing is asked of the daemon for it.
         expect(fake.calls.map((call) => call.method)).toEqual(Array(10).fill("transform"));
+        // Eidnara's own daemon has its directories here.
+        state = "unavailable:store_unavailable";
+        const ofOwn = createClientMock();
+        const { "experimental.chat.messages.transform": ownPass } = requireHook(
+            createEidnaraHook(createDeps({ client: ofOwn, rustModeModuleClient: fake.client })),
+        );
+        await ownPass({}, { messages: installOneRawMessage("ses-own-daemon") });
+        await Bun.sleep(0);
+        const link = linkedSentence(dataHome, place, { isNotice: true });
+        expect(ofOwn.tui.showToast).toHaveBeenCalledWith({
+            body: expect.objectContaining({ message: expect.stringContaining(link) }),
+        });
+        state = "unavailable:store_unsupported";
         const other = createClientMock();
         const { "experimental.chat.messages.transform": transform } = requireHook(
             createEidnaraHook(createDeps({ client: other, rustModeModuleClient: fake.client })),

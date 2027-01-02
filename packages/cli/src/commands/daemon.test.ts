@@ -718,16 +718,17 @@ describe("daemon command contract", () => {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-daemon-linked-")));
         onTestFinished(() => rmSync(root, { recursive: true, force: true }));
         const dataRoot = join(root, "data");
-        const at = join(dataRoot, "eidnara", "context");
-        leaveLink(at, join(root, "disk"));
+        const place = "eidnara/context";
+        leaveLink(join(dataRoot, place), join(root, "disk"));
         // The profile without a region is an AWS source that a start refuses too.
         const env = { HOME: root, XDG_DATA_HOME: dataRoot, AWS_PROFILE: "corp" };
-        const said = linkedSentence(at);
+        const said = linkedSentence(dataRoot, place);
         const AWS_CAUSE =
             "The AWS source selection is not admissible (AWS_REGION: missing). Set AWS_REGION, or unset AWS_PROFILE.";
         for (const [command, state, reason, remediation] of [
             ["start", "wedged", "wedged", "inspect_daemon_process"],
             ["start", "stopped", "native_payload_invalid", "reinstall_eidnara"],
+            ["status", "running", "native_payload_invalid", "reinstall_eidnara"],
             ["start", "unavailable", "harness_unavailable", null],
             ["status", "running", "storage_starting", "wait_and_retry"],
             ["status", "stopped", "not_running", "run_daemon_start"],
@@ -737,24 +738,34 @@ describe("daemon command contract", () => {
             const id = "readiness.storage";
             const isOfAws = reason === "harness_unavailable";
             const starting = { status: "warn", reason: "storage_starting" } as const;
-            // The one on embeddings has a cause of its own, and keeps its advice.
+            const failed = { status: "fail", reason: "kernel_unavailable" } as const;
+            // These have a cause of their own, and keep their advice.
             const degraded = { status: "warn", reason: "local_embeddings_degraded" } as const;
-            const [other, mended] = [
+            const lagging = { status: "warn", reason: "kernel_lagging" } as const;
+            const [embeddings, kernel] = [
                 "readiness.local_embeddings",
-                "inspect_local_embeddings",
+                "readiness.kernel",
             ] as const;
+            const mended = "inspect_local_embeddings";
+            const caughtUp = "inspect_kernel_projector";
+            const isLagging = reason === "storage_starting";
             const checks = isOfAws
                 ? []
                 : ([
                       { id, ...starting, remediation: "wait_and_retry" },
-                      { id: other, ...degraded, remediation: mended },
+                      { id: embeddings, ...degraded, remediation: mended },
+                      isLagging
+                          ? { id: kernel, ...lagging, remediation: caughtUp }
+                          : { id: kernel, ...failed, remediation: "inspect_storage" },
                   ] as const);
             const open_files = { limit: 1, needed: 2 };
             const refusal = { ok: false, state, reason, remediation, checks: [...checks] };
             const left_out = { NODE_EXTRA_CA_CERTS: "file_missing" } as const;
             const network = { taken: [], left_out };
             const refused = result(command, { ...refusal, open_files, network });
-            const h = harness(() => refused);
+            // What the first run changes in its result shows in the second one's, and the answer expected is another object.
+            const handed = structuredClone(refused);
+            const h = harness(() => handed);
             const { createPolicy } = h.dependencies;
             const policy = new HostLifecyclePolicy({ env });
             const obstacle = (answer: DaemonResultV1) => policy.obstacle(answer);
@@ -767,19 +778,23 @@ describe("daemon command contract", () => {
             const seen = reason === "native_probe_unavailable" ? "unknown" : state;
             expect(lines[0]).toBe(`Daemon ${command}: ${seen} (${reason})`);
             const cause = isOfAws ? [AWS_CAUSE] : [];
-            expect(lines[command === "status" ? 2 : 1]).toBe([...cause, said].join(" "));
+            expect(lines[command === "status" ? 2 : 1]).toBe([said, ...cause].join(" "));
             expect(lines.filter((line) => line.startsWith("Remediation"))).toEqual([]);
             expect(lines.filter((line) => line.startsWith("Check"))).toEqual(
                 [
                     `Check ${id}: warn (storage_starting)`,
-                    `Check ${other}: warn (local_embeddings_degraded) remediation=${mended}`,
-                ].slice(isOfAws ? 2 : 0),
+                    `Check ${embeddings}: warn (local_embeddings_degraded) remediation=${mended}`,
+                    isLagging
+                        ? `Check ${kernel}: warn (kernel_lagging) remediation=${caughtUp}`
+                        : `Check ${kernel}: fail (kernel_unavailable)`,
+                ].slice(isOfAws ? 3 : 0),
             );
 
             expect(await runDaemonCommand([command, "--json"], h.dependencies)).toBe(1);
             expect(JSON.parse(h.stdout.pop() ?? "")).toEqual(refused);
 
-            const doctor = async () => ({ ...refused, obstacle: obstacle(refused) });
+            const own = structuredClone(refused);
+            const doctor = async () => ({ ...own, obstacle: obstacle(own) });
             expect(await daemonStorageCheck(doctor, env)).toEqual({
                 status: "fail",
                 reason,
@@ -1023,10 +1038,16 @@ describe("daemon command contract", () => {
         for (const env of [{}, { AWS_ENDPOINT_URL: "https://other.corp" }]) {
             const h = told("https://gw.corp");
             h.dependencies.env = env;
+            // No directory has a part in a restart that is not made, so none is asked for.
+            const { createPolicy } = h.dependencies;
+            const obstacle = () => linkedSentence("/srv/data", "eidnara/context");
+            h.dependencies.createPolicy = (...asked) => ({ ...createPolicy(...asked), obstacle });
             expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(1);
             const text = h.stdout.pop() ?? "";
-            expect(text).toStartWith("Daemon restart: running (harness_unavailable)\n");
-            expect(text).toContain("Effects: stop_committed=false start_committed=false\n");
+            expect(text).toStartWith(
+                "Daemon restart: running (harness_unavailable)\n" +
+                    "Effects: stop_committed=false start_committed=false\n",
+            );
             expect(text).toContain(
                 "Run it in a terminal that has that address.\n" +
                     "Bedrock calls that the daemon makes through Pi go to https://gw.corp. ",

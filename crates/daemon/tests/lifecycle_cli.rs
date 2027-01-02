@@ -7187,7 +7187,8 @@ fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
 }
 
 /// A link at one place below a data root that no daemon has used, to an empty directory. The host refuses the start at
-/// nine of the lifecycle's seventeen places and leaves the directory empty. Behind the five of the stores the daemon
+/// nine of the lifecycle's seventeen places and leaves the directory empty. At the first three it refuses a stop as well, so
+/// that the lifecycle's text names the daemon's process there. Behind the five of the stores the daemon
 /// runs and the store does not open: at `eidnara/context` a lease and an empty file can come behind the link ahead of the
 /// refusal, and at the Kernel's four nothing. Of the other three, `eidnara/host-bootstrap` and the release's directory in
 /// it are the plugins' launcher's and no part of the host, and `eidnara/model_execution/cwd` is opened by a model's run.
@@ -7236,7 +7237,7 @@ fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_
         ("eidnara/model_execution/runs", "stopped", "startup_timeout"),
         ("eidnara/sqlite-tmp", "stopped", "startup_timeout"),
     ] {
-        start_behind(place, &|_, disk, out| {
+        start_behind(place, &|data, disk, out| {
             let answer = out.json();
             assert_eq!(
                 (out.code, &answer["state"], &answer["reason"]),
@@ -7244,8 +7245,16 @@ fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_
                 "{place}: {}",
                 out.stderr
             );
+            let is_refused = matches!(place, ".eidnara-coordination" | "eidnara" | "eidnara/run");
+            let stopped = run(data, &["stop"]);
+            assert_eq!(
+                stopped.code,
+                i32::from(is_refused),
+                "{place}: {}",
+                stopped.stdout
+            );
             let behind = std::fs::read_dir(disk).expect("the disk").count();
-            assert_eq!(behind, 0, "{place}: the start wrote behind the link");
+            assert_eq!(behind, 0, "{place}: something was written behind the link");
         });
     }
     for (place, attempt) in [
@@ -7275,7 +7284,8 @@ fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_
                 assert_eq!(run(data, &["stop"]).code, 0, "{place}")
             });
             let mut behind = Vec::new();
-            for entry in std::fs::read_dir(disk).expect("the disk").flatten() {
+            for entry in std::fs::read_dir(disk).expect("the disk") {
+                let entry = entry.expect("an entry of the disk");
                 let name = entry.file_name().into_string().expect("a name");
                 let length = entry.metadata().expect("a file").len();
                 let holds_nothing =
@@ -7371,6 +7381,12 @@ async fn a_store_moved_back_behind_a_stop_is_the_one_that_the_next_daemon_opens(
             .any(|entry| file(&entry.path()).is_ok_and(|found| found == own)),
         "the daemon does not hold the store that was moved back"
     );
+    // By these two the lifecycle's text finds the daemon that a link keeps a stop from.
+    let program = std::fs::read(format!("/proc/{pid}/cmdline")).expect("its command line");
+    assert!(program.starts_with(b"eidnara-host\0"), "{program:?}");
+    let output = std::fs::read_link(format!("/proc/{pid}/fd/1")).expect("its standard output");
+    let canonical = data.canonicalize().expect("the data root");
+    assert_eq!(output, canonical.join(".eidnara-coordination/eidnara.log"));
     let mut session = GatewayProcess::start(&data, &[]);
     let handle = handle_of(&session.exchange(&bind("b-1", workspace)), "b-1");
     let answer = session.exchange(&read("r-1", &handle, &key, 1));

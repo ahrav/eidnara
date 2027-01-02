@@ -15,7 +15,7 @@
  * path, stderr text, or native error chain rides on any result.
  */
 
-import { lstatSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { ShownEndpoint } from "../bedrock";
@@ -60,6 +60,7 @@ import {
     fixedStateForReason,
     preNativeState,
     probeFallbackVerdict,
+    type Remediation,
     reasonPrecedence,
     remediationForReason,
 } from "./contract";
@@ -522,7 +523,16 @@ const REFUSED_TO_A_STOP = [
     `${OWN}/host-bootstrap/${hostRelease.release.version}`,
     `${OWN}/${hostRelease.layout.runtime_directory}`,
 ];
-/** The directories below the data root that the launcher, the host or a store opens as its own and refuses as a link, each behind those above it. */
+/** The directories that keep the Kernel's store from opening where one is a link. The first two keep the Memory Store too. */
+const OF_THE_KERNEL = [
+    OWN,
+    STORES,
+    `${STORES}/kernel`,
+    `${STORES}/kernel/artifacts`,
+    `${STORES}/kernel/artifacts/objects`,
+    `${STORES}/kernel/artifacts/tmp`,
+];
+/** The directories below the data root that the launcher, the host or a store opens as its own and refuses as a link, each behind those above it. The last one is opened by a model's run alone. */
 const OPENED_AS_OWN = [
     ...REFUSED_TO_A_STOP,
     `${OWN}/lifecycle`,
@@ -530,57 +540,101 @@ const OPENED_AS_OWN = [
     `${OWN}/harness-closures`,
     `${OWN}/model_execution`,
     `${OWN}/model_execution/runs`,
-    `${OWN}/model_execution/cwd`,
     `${OWN}/sqlite-tmp`,
-    STORES,
-    `${STORES}/kernel`,
-    `${STORES}/kernel/artifacts`,
-    `${STORES}/kernel/artifacts/objects`,
-    `${STORES}/kernel/artifacts/tmp`,
+    ...OF_THE_KERNEL.slice(1),
+    `${OWN}/model_execution/cwd`,
 ];
 
-function isLink(at: string): boolean {
+/** Where a link keeps a store of a running daemon from opening, by the reason of each store that did not open. */
+export const PLACES_OF: Partial<Record<DaemonReason, readonly string[]>> = {
+    storage_starting: OF_THE_KERNEL.slice(0, 2),
+    storage_unavailable: OF_THE_KERNEL.slice(0, 2),
+    kernel_starting: OF_THE_KERNEL,
+    kernel_unavailable: OF_THE_KERNEL,
+};
+
+/** The advice of the reasons that no link below the data root brings about. It stands, and a later result names the link. */
+const IS_OF_ANOTHER_CAUSE: ReadonlySet<Remediation | null> = new Set([
+    "set_data_directory",
+    "use_supported_platform",
+    "use_supported_install_layout",
+    "align_versions",
+    "free_storage",
+    "close_a_terminal",
+    "inspect_local_embeddings",
+]);
+
+/** The first of `places` that is no directory, where that is a link. One that cannot be looked at is a fault of its own. */
+function linkAt(dataRoot: string, places: readonly string[]): string | undefined {
+    const entryAt = (own: string) => lstatSync(join(dataRoot, own), { throwIfNoEntry: false });
     try {
-        return lstatSync(at).isSymbolicLink();
+        const place = places.find((own) => entryAt(own)?.isDirectory() === false);
+        return place && entryAt(place)?.isSymbolicLink() ? place : undefined;
     } catch {
-        return false;
+        return undefined;
     }
 }
 
 /**
- * A stop of the daemon of `root`, which it meets from any shell. Where the root does not stand in a command as it is shown,
- * the harness's variables are named.
+ * A stop of the daemon of `root`, or another `command`, which meets that root from any shell. Where the root has more than
+ * `most` characters or does not stand in a command as it is shown, the harness's variables are named.
  */
-export const stopOf = (root: string): string =>
-    DISPLAY_UNSAFE.test(root) || root.includes("'")
-        ? "`eidnara daemon stop` with its HOME and XDG_DATA_HOME"
-        : `\`XDG_DATA_HOME=${shellQuote(root)} eidnara daemon stop\``;
-
-/** The reasons that no link below the data root brings about. What the result says of them stands, and a later one names the link. */
-const HAS_ITS_OWN_CAUSE: ReadonlySet<string> = new Set([
-    "data_dir_too_long",
-    "unsupported_filesystem",
-    "unsupported_platform",
-    "unsupported_install_layout",
-    "incompatible_daemon",
-]);
+export const stopOf = (root: string, most = Number.POSITIVE_INFINITY, command = "daemon stop") =>
+    root.length > most || DISPLAY_UNSAFE.test(root) || root.includes("'")
+        ? `\`eidnara ${command}\` with its HOME and XDG_DATA_HOME`
+        : `\`XDG_DATA_HOME=${shellQuote(root)} eidnara ${command}\``;
 
 /**
- * Names the first of Eidnara's own directories below `dataRoot` that is a link, for a result that is not ok: what refuses
- * the link says that it is no directory, or nothing of it. No link is followed and nothing is written. A directory that a
- * part of Eidnara makes by its path, as the Kernel's leases, is followed today and not looked at.
+ * How the daemon of `dataRoot` ends where a link keeps a stop from it, with no number where not exactly one process is it. Its
+ * standard output is the log there, and no other data root's daemon has that file. A log that was moved is the same file on
+ * its disk. Elsewhere the daemon holds the one that is gone, which the system shows by its name and " (deleted)"; the name
+ * alone can be that of a daemon in a container. The number of the process is read as the line is printed and never kept,
+ * since it can be another's later.
  */
-export function linkObstacle(dataRoot: string): string | undefined {
-    const name = OPENED_AS_OWN.find((own) => isLink(join(dataRoot, own)));
-    if (name === undefined) return undefined;
-    const link = join(dataRoot, name);
-    const aside = REFUSED_TO_A_STOP.includes(name)
-        ? " (where that is refused too, `pkill -f '^eidnara-host'` ends all your daemons)"
-        : "";
-    const look = DISPLAY_UNSAFE.test(link)
-        ? ""
-        : ` \`namei -l ${shellQuote(link)}\` shows the link.`;
-    return `Eidnara cannot use ${shellQuote(link)}: ${LINKED} Close every harness, run ${stopOf(dataRoot)}${aside}, then move the directory back, or take the link away.${look}`;
+function endOfDaemon(dataRoot: string): string {
+    const log = join(coordinationDirPath(dataRoot), "eidnara.log");
+    const fileAt = (at: string): string => `${statSync(at).dev}:${statSync(at).ino}`;
+    const [id, ...others] = readdirSync("/proc").filter((entry) => {
+        const fd = `/proc/${entry}/fd/1`;
+        try {
+            const isHost = /^eidnara-host\0/.test(readFileSync(`/proc/${entry}/cmdline`, "utf8"));
+            return isHost && (readlinkSync(fd).startsWith(`${log} `) || fileAt(fd) === fileAt(log));
+        } catch {
+            return false;
+        }
+    });
+    if (!id || others[0]) return ", make sure that no `eidnara-host` of this data home runs";
+    return `, run \`kill ${id} && tail --pid=${id} -f /dev/null\`, which ends this data home's daemon and waits for its end`;
+}
+
+/**
+ * Names the first of `places` below `dataRoot` that is no directory, where that is a link, for a result that is not ok: what
+ * refuses the link says that it is no directory, or nothing of it. No link is followed but to tell the daemon's own log, and
+ * nothing is written. A directory that a part of Eidnara makes by its path, as the Kernel's leases, is followed today and not
+ * looked at. Where the step that refused a start recorded a `fault` that is none of these links, that is the cause. A notice
+ * that comes by itself is short, and holds no number of a process, since it can be read an hour later.
+ */
+export function linkObstacle(
+    dataRoot: string,
+    places: readonly string[] = OPENED_AS_OWN,
+    isNotice = false,
+    fault?: StagingFault,
+): string | undefined {
+    const place = linkAt(dataRoot, places);
+    const refused = places.filter((own) => !fault || join(dataRoot, own) === fault.directory);
+    if (place === undefined || linkAt(dataRoot, refused) === undefined) return undefined;
+    const link = shellQuote(join(dataRoot, place));
+    const cannot = `Eidnara cannot use ${link}: ${LINKED}`;
+    const isStopped = !REFUSED_TO_A_STOP.includes(place);
+    const most = isNotice ? 40 : undefined;
+    if (isNotice && !isStopped)
+        return `${cannot} ${stopOf(dataRoot, most, "doctor")} says how to end the daemon and put the directory back.`;
+    const end = isStopped ? `, run ${stopOf(dataRoot, most)}` : endOfDaemon(dataRoot);
+    const steps = `${cannot} Close every harness${end}, then remove the link, and move the directory back if you moved it.`;
+    if (isNotice) return steps;
+    return DISPLAY_UNSAFE.test(link)
+        ? `${steps} A path in question holds characters that cannot be shown, so no command names it here.`
+        : `${steps} \`namei -l ${link}\` shows the link.`;
 }
 
 /** What {@link linkObstacle} says, as it stands or escaped for a screen. A path stands between quotes, so its words match nothing here. */
@@ -793,11 +847,15 @@ export class HostLifecyclePolicy {
     }
 
     /** What the step that refused a start knew beside the reason, for the user. It can name a path, so no result carries it. */
-    obstacle(result: DaemonResultV1): string | undefined {
+    obstacle(result: DaemonResultV1, isNotice = false): string | undefined {
         const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         if (result.ok) return undefined;
         if (!data.ok) return refusedRootObstacle(data);
-        const link = HAS_ITS_OWN_CAUSE.has(result.reason) ? undefined : linkObstacle(data.root);
+        const recorded = this.rootFaults.get(result) ?? this.stagingFault;
+        const fault = startObstacle(result.reason, data.root, recorded) ? recorded : undefined;
+        const isOther = IS_OF_ANOTHER_CAUSE.has(remediationForReason(result.reason));
+        const places = isOther ? [] : PLACES_OF[result.reason];
+        const link = linkObstacle(data.root, places, isNotice, fault);
         if (link !== undefined) return link;
         if (
             result.reason === "native_probe_unavailable" &&

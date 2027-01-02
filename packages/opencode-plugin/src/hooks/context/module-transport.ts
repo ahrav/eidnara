@@ -459,7 +459,7 @@ export function createLazyManagedDemandStart(
                 result.remediation ?? null,
                 shared,
                 result.state,
-                attempt.obstacle(result),
+                attempt.obstacle(result, true),
             );
         const { onLateRefusal, ...asked } = request;
         const outcome = await attempt

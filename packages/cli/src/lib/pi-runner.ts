@@ -244,7 +244,7 @@ export function runnerRoot(): { readonly root: string } | { readonly refused: st
         const { reason, staging } = error as BootstrapError;
         return {
             refused:
-                linkObstacle(root) ??
+                linkObstacle(root, undefined, false, staging) ??
                 startObstacle(reason, root, staging) ??
                 `It cannot be used: ${reasonOf(error)}.`,
         };

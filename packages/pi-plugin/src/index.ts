@@ -1663,7 +1663,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
                 startRefusals.kernelRefused(
                     result.outcome.kernelStoreRefused,
-                    deps.config.host?.connection_file !== undefined,
+                    daemonSessionDeps.isNamedDaemon === true,
                 );
             if (sent.tool_present === true && piTransform.nativeAuthority(sessionId) !== true)
                 taggedSessions.add(sessionId);

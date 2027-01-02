@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -24,14 +24,16 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { KEEPS_FAILING_NOTICE } from "@eidnara/opencode/shared/summarizer-failure";
-import { leaveLink } from "@eidnara/opencode/testing/linked-directory";
+import { leaveLink, linkedSentence } from "@eidnara/opencode/testing/linked-directory";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
-import eidnaraPiExtension, { __test, showPendingStartNotices } from "../index";
+import * as piIndex from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 import { NOTE_LEFT_OUT } from "./pi-changed-context";
 import { missingTurnsNotice } from "./pi-transform";
+
+const { default: eidnaraPiExtension, __test, showPendingStartNotices } = piIndex;
 
 type Json = Record<string, unknown>;
 type Row = { id: string; message: Json };
@@ -676,11 +678,23 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
-    it("queues one notice for each reason once a pass is served without memory for a Kernel store that is not served", async () => {
-        writeUserConfig({ ...CHAIN, host: { connection_file: join(root, "connection.json") } });
-        // It is none of the directories of the daemon that the config names, so no notice speaks of it.
-        const own = join(process.env.XDG_DATA_HOME ?? "", "eidnara", "context", "kernel");
-        leaveLink(own, join(root, "disk"));
+    // The link is in the place of a directory of Eidnara's own daemon, and none of one that `host.connection_file` names.
+    it.each([
+        ["a daemon that the config names at the start", true],
+        ["Eidnara's own daemon", false],
+    ])("queues one notice for each reason once a pass of %s is served without memory for a Kernel store that is not served", async (_, isNamed) => {
+        const named = { ...CHAIN, host: { connection_file: join(root, "connection.json") } };
+        const [atStart, later] = isNamed ? [named, CHAIN] : [CHAIN, named];
+        writeUserConfig(atStart);
+        // The session's project is read behind the start, and the connection stays the one of the start.
+        const isEdited = () => writeUserConfig(later);
+        // Each module tells each reason once.
+        const { default: extension, showPendingStartNotices } = isNamed
+            ? piIndex
+            : ((await import("../index?own-daemon" as string)) as typeof piIndex);
+        const place = "eidnara/context/kernel";
+        const dataRoot = join(realpathSync(root), "data");
+        leaveLink(join(dataRoot, place), join(root, "disk"));
         let state = "unavailable:store_starting";
         let recipe: Json = {};
         const { call } = daemon((body) => ({
@@ -697,7 +711,7 @@ describe("Pi context handler in compaction-off mode", () => {
         try {
             harness = await createTestAgentSession({
                 cwd: root,
-                extensionFactories: [eidnaraPiExtension],
+                extensionFactories: [extension, isEdited],
             });
             await harness.session.prompt("the store is still opening");
             expect(shown()).toEqual([]);
@@ -723,7 +737,11 @@ describe("Pi context handler in compaction-off mode", () => {
             state = "unavailable:store_unavailable";
             await harness.session.prompt("the store could not be read");
             await harness.session.prompt("and still cannot");
-            expect(shown()).toEqual([KERNEL_UNAVAILABLE_NOTICE]);
+            const link = linkedSentence(dataRoot, place, { isNotice: true });
+            const ofLink =
+                "Eidnara's project memory is off: the Kernel store could not be opened or read " +
+                `(kernel_unavailable: store_unavailable). ${link} Then open the harness again.`;
+            expect(shown()).toEqual([isNamed ? KERNEL_UNAVAILABLE_NOTICE : ofLink]);
         } finally {
             call.mockRestore();
         }
