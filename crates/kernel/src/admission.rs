@@ -1155,9 +1155,19 @@ impl Envelope<'_> {
         ids: &[&str],
         scope: Option<ScopeTermFilter<'_>>,
     ) -> Result<HashMap<String, ServedRow>, KernelError> {
+        self.served_rows_at(self.commit_seq, ids, scope)
+    }
+
+    /// [`Self::served_rows_for`] by the admissions in force at the commit `requested`.
+    pub(crate) fn served_rows_at(
+        &self,
+        requested: i64,
+        ids: &[&str],
+        scope: Option<ScopeTermFilter<'_>>,
+    ) -> Result<HashMap<String, ServedRow>, KernelError> {
         let ids: Vec<String> = ids.iter().filter_map(|id| identity(id).ok()).collect();
         let ids = serde_json::to_string(&ids).map_err(|_| KernelError::InvalidInput)?;
-        Ok(served_classes(self.tx, self.commit_seq, &ids, scope)?
+        Ok(served_classes(self.tx, requested, &ids, scope)?
             .into_iter()
             .map(|row| (row.object.object_id.clone(), row))
             .collect())

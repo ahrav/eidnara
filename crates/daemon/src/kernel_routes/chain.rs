@@ -20,8 +20,8 @@
 
 use context_core::redaction::reject_secret_text;
 use kernel::{
-    Disposition, Envelope, KernelError, Preview, ScopeListSlot, ScopesThatCanMatch,
-    SupersessionPredecessor, SupersessionPredecessors, SupersessionRow, Surface, SurfaceVisibility,
+    Disposition, KernelError, Preview, ScopeListSlot, ScopesThatCanMatch, SupersessionPredecessor,
+    SupersessionPredecessors, SupersessionRow, Surface, SurfaceVisibility,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -237,34 +237,34 @@ pub(crate) fn caution(
 /// The explicit-search read runs a second statement over any approvals named
 /// by the head's latest own and lineage admissions.
 pub(crate) fn head_caution(
-    envelope: &Envelope<'_>,
+    preview: &Preview<'_>,
     head_id: &str,
     head: &SupersessionRow,
 ) -> Result<Option<Caution>, KernelError> {
-    head_standing(envelope, head_id, head).map(|(_, caution)| caution)
+    head_standing(preview, head_id, head).map(|(_, caution)| caution)
 }
 
 /// Whether the explicit-search surface serves no row of the head `head_id`,
 /// and the head's caution, by the reads and in the order that
 /// [`head_caution`] states. The first holds for a live head whose id the
 /// redactor does not flag and that the read by its id gives no row for or a
-/// row the surface hides: on a store with no admission dated past its tip, a
-/// `kernel.read` of the id at the tip serves no row of it.
+/// row the surface hides. The read is made at the tip that the preview stands
+/// on, so a `kernel.read` of the id at that tip serves no row of such a head.
 fn head_standing(
-    envelope: &Envelope<'_>,
+    preview: &Preview<'_>,
     head_id: &str,
     head: &SupersessionRow,
 ) -> Result<(bool, Option<Caution>), KernelError> {
     if head.invalidated_commit_seq.is_some() {
         return Ok((false, None));
     }
-    let Some(row) = envelope.served_rows_for(&[head_id], None)?.remove(head_id) else {
+    let Some(row) = preview.served_rows_at_tip_for(&[head_id])?.remove(head_id) else {
         let is_flagged = reject_secret_text(head_id).is_err();
         return Ok((!is_flagged, is_flagged.then_some(Caution::Disputed)));
     };
     let served = row.visibility(Surface::ExplicitSearch);
     let disposition = if served == SurfaceVisibility::Labeled {
-        match envelope.subject_admission(head_id) {
+        match preview.subject_admission(head_id) {
             Ok(own) => own.map(|(own, _)| own.disposition),
             Err(KernelError::AdmissionPolicy) => return Ok((false, Some(Caution::Disputed))),
             Err(error) => return Err(error),

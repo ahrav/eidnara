@@ -3121,6 +3121,17 @@ impl<'tx> Preview<'tx> {
             },
         }
     }
+
+    /// [`Envelope::served_rows_for`] of any scope at the tip that the preview stands on, where a read of the store
+    /// serves. The preview is numbered as the next commit, and by that number an admission dated there, which no
+    /// writer of the kernel leaves behind, would be in force one commit ahead of every read.
+    pub fn served_rows_at_tip_for(
+        &self,
+        ids: &[&str],
+    ) -> Result<HashMap<String, crate::ServedRow>, KernelError> {
+        let tip = self.envelope.commit_seq - 1;
+        self.envelope.served_rows_at(tip, ids, None)
+    }
 }
 
 /// A staging request after identity checks, redaction, and provenance encoding.

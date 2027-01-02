@@ -1154,3 +1154,32 @@ async fn beside_a_scope_that_does_not_load_a_hidden_key_answers_as_one_never_wri
     change_scope(&daemon, &hers, &no_text.1);
     alike(&daemon, &asker, &unseen, "no list, mended", "missing").await;
 }
+
+/// The lookup of a Read reads the surface at the tip that the read of its head reads it at. The kernel's writers date
+/// no admission past the tip; here some stand one commit past it, laid by hand. A rejection dated so is in force for
+/// neither read: the Read answers the record's content from its two calls. The admissions of a record of the
+/// workspace, all dated so, serve it to neither: the Read answers `missing` from its one lookup, as for a key never
+/// written. Rejects a lookup that reads the surface by the number of the commit that comes next: it answers the first
+/// `missing`, and the second from three calls.
+#[tokio::test]
+async fn the_lookup_of_a_read_and_the_read_of_its_head_take_one_tip() {
+    let daemon = Daemon::start().await;
+    let (unseen, [shared, _]) = unseen(&daemon).await;
+    let asker = scripted(&daemon, usize::MAX, Act::Wait).await;
+    let rejected = unseen.iter().find(|(kind, _)| *kind == "rejected");
+    let rejected = &rejected.unwrap().1;
+    let store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
+    // The log holds no commit of that number, so the fixture's connection checks no foreign key.
+    store.pragma_update(None, "foreign_keys", "OFF").unwrap();
+    let past = "UPDATE admission_decisions SET commit_seq=(SELECT MAX(commit_seq) FROM commit_log)+1 \
+                WHERE subject_object_id=?1";
+    let newest = "SELECT MAX(commit_seq) FROM admission_decisions WHERE subject_object_id=?1";
+    let its_newest = format!("{past} AND commit_seq=({newest})");
+    assert_eq!(store.execute(&its_newest, [&rejected.0]), Ok(1));
+    assert!(store.execute(past, [&shared.0]).unwrap() > 0);
+    for (pair, outcome, calls) in [(rejected, "content", 2), (&shared, "missing", 1)] {
+        asker.1.calls.store(0, Ordering::SeqCst);
+        assert_eq!(asker.0.read(pair).await["outcome"], outcome);
+        assert_eq!(asker.1.calls.load(Ordering::SeqCst), calls, "{outcome}");
+    }
+}
