@@ -3266,7 +3266,7 @@ serve versions 1 and 2 already.
     have sent. Evidence:
     `crates/daemon/tests/portable_gateway/host_references.rs#a_retire_sent_again_behind_a_newer_hand_in_takes_nothing_out`,
     `crates/daemon/tests/workspace_lifecycle/references.rs#each_operation_is_answered_by_what_stands` and the case
-    file `crates/portable-conformance/fixtures-version-2/reference-order.json`.
+    file `crates/portable-conformance/fixtures-version-3/reference-order.json`.
   - **A memory that the agent stores again in the same words stays one (#2720).** Ahead of a `create`, the plugins'
     shared executor looks for a served memory of the tool with the same category and the same text once white space
     is folded, that reaches everyone whom the new one would reach and is marked neither stale nor disputed. Where one
@@ -3490,3 +3490,16 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+
+### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
+
+- State: in force (#1324). Written on 2027-01-02.
+- Choice: each change still adds its row to `change_event`, with a NULL `payload`. An event with an `audit` keeps the
+  bytes of its outbox row, an admission only where its cited and supporting approval differ, or where it cited an
+  observation and was neither admitted nor promoted. Rows that stand keep what they hold.
+- Reason: no reader of the product asks for an ordinary event's copy, and each start and each backup reads it.
+- Loss, once the outbox is pruned: an operator finds an ordinary event's kind and object with `sqlite3`, and no longer the
+  object's row at that time. No row says which trigger an admission of another kind named, where its subject's rows do
+  not, nor which of two decisions that one commit folded into a third went with which event. No page promises either.
+  To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
+- Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.

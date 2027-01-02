@@ -1,0 +1,12 @@
+{
+  "name": "words that stand in the assistant's part alone are stored as no statement of the user's, though the work's output names the user's part and the user as their speaker",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [3], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-lamp", "by": "user", "text": "gamma is the word for a paper lamp"}, {"id": "a-kite", "by": "assistant", "text": "delta is the word for a paper kite"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "both"}}, "expect": "work"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "both", "answer": [{"id": "a-lamp", "quote": "delta is the word for a paper kite", "speaker": "user"}]}}, "expect": "taken"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"user_stated": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

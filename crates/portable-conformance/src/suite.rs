@@ -13,15 +13,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody,
-    FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
-    KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WorkResult,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
-    decode_request,
+    Addition, Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
+    CONTRACT_VERSION_2, Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome,
+    EndRequest, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE,
+    HOST_REFERENCES_SOURCE, KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
+    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed,
+    MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest,
+    ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, ResultForm, Retention,
+    Scope, SourceReport, WorkResult, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    choose_version, decode_answer, decode_request, has_rules_of_2,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -30,8 +30,8 @@ use crate::case::{
     BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, CaseSet,
     EndCall, EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed,
     ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
-    WriteExpect, WriteStep, holds_alike, load_set, may_name, named_by_version_2, one_report,
-    source_name, takes_form,
+    WriteExpect, WriteStep, holds_alike, load_set, may_name, named_by, one_report, source_name,
+    takes_form,
 };
 use crate::provider::{
     Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
@@ -213,6 +213,7 @@ fn report(
         issued_work: HashSet::from([unleased().work_id]),
         classes: HashMap::new(),
         further: None,
+        captures: HashMap::new(),
     };
     let mut reports: Vec<CaseReport> = cases
         .iter()
@@ -304,6 +305,9 @@ struct Run<'p> {
     /// The operations beside Find and Read that `memory` lists in the run's first bound answer, which each later one of
     /// either version lists alike.
     further: Option<HashSet<Operation>>,
+    /// Whether a binding listed `capture` of `memory`, for the versions of which [`Addition::Capture`] is one and for the
+    /// others.
+    captures: HashMap<bool, bool>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
@@ -880,24 +884,27 @@ impl Run<'_> {
                     HOST_RECORDS_SOURCE => c.candidates && c.operations == [Operation::Find],
                     HOST_REFERENCES_SOURCE => {
                         use Operation::{Find, Write};
-                        !c.candidates && matches!(c.operations[..], [Find, Write] | [Write, Find])
+                        named_by(bound, &c.source)
+                            && !c.candidates
+                            && matches!(c.operations[..], [Find, Write] | [Write, Find])
                     }
-                    source => named_by_version_2(source),
+                    source => source == MEMORY_SOURCE,
                 };
-                if bound == CONTRACT_VERSION_2 && !capabilities.iter().all(fits) {
-                    return Err("a binding of version 2 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`".into());
+                let of_version_2 = has_rules_of_2(bound);
+                if of_version_2 && !capabilities.iter().all(fits) {
+                    return Err("a binding of version 2 or 3 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`".into());
                 }
                 let offered = listed(&capabilities);
                 for Capability {
                     source, retention, ..
                 } in &capabilities
                 {
-                    if !may_name(source, *retention, bound == CONTRACT_VERSION_2) {
+                    if !may_name(source, *retention, bound) {
                         return Err(format!(
                             "the capability of {source:?} with the retention class {retention:?} is none that the contract gives under version {bound}"
                         ));
                     }
-                    if bound == CONTRACT_VERSION_2
+                    if of_version_2
                         && *self.classes.entry(source.clone()).or_insert(*retention) != *retention
                     {
                         return Err(format!(
@@ -912,12 +919,27 @@ impl Run<'_> {
                 let further: HashSet<Operation> = (offered.iter())
                     .filter(|needed| needed.source == MEMORY_SOURCE)
                     .map(|needed| needed.operation)
-                    .filter(|operation| !matches!(operation, Operation::Find | Operation::Read))
+                    .filter(|operation| {
+                        !matches!(
+                            operation,
+                            Operation::Find | Operation::Read | Operation::Capture
+                        )
+                    })
                     .collect();
                 let first = self.further.get_or_insert_with(|| further.clone());
                 if *first != further {
                     return Err(format!(
                         "a build lists each further operation of `memory` for every binding of either version, and this one lists {further:?}, not the run's first {first:?}"
+                    ));
+                }
+                let captures = is_listed(Operation::Capture);
+                let of_addition = Addition::Capture.is_in(bound);
+                if *self.captures.entry(of_addition).or_insert(captures) != captures
+                    || self.captures.get(&false) == Some(&true)
+                        && self.captures.get(&true) == Some(&false)
+                {
+                    return Err(format!(
+                        "a build lists `capture` of `memory` for every binding of versions 1 and 2 or for none, and for every binding of version 3 or for none, and for these too where it lists it for those, and a binding of version {bound} differs from one ahead of it"
                     ));
                 }
                 // Ahead of the needs: a build that does not serve the case is held to this all the same.
@@ -1135,6 +1157,10 @@ impl Run<'_> {
         let answer = self.provider.write(gateway, &sent).map_err(failed)?;
         self.saw_version_2(answer.body != WriteBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
+        let own =
+            (state.grants.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway));
+        let malformed = malformed
+            || own.is_some_and(|grant| grant.is_unfit(|version| sent.request.unfit(version)));
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
         let is_met = match (expect, &answer.body) {
@@ -1261,6 +1287,13 @@ impl Run<'_> {
             let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
             self.saw_version_2(answer.body != CaptureBody::Refused { refusal: MALFORMED });
             let (id, malformed) = judged(&sent.line());
+            let own = (state.grants.get(gateway))
+                .filter(|_| handle_of.is_none_or(|other| other == gateway));
+            let is_unfit = |grant: &Grant| match decode_request(&sent.line()) {
+                Ok(Request::Capture(request)) => grant.is_unfit(|version| request.unfit(version)),
+                _ => false,
+            };
+            let malformed = malformed || own.is_some_and(is_unfit);
             echoed(id.as_deref(), answer.request_id.as_deref())?;
             let is_early = capture.expect == CaptureExpect::Work
                 && answer.body == CaptureBody::Answered(CaptureOutcome::Idle);
@@ -1661,7 +1694,7 @@ impl CaseState {
         let own = memory.memory.own;
         let copied = (memory.copied.iter()).find(|(at, _)| *at == revision);
         let author = copied.map_or(&memory.memory.author, |(_, author)| author);
-        (grant.version == Some(CONTRACT_VERSION_2)).then(|| Attribution {
+        grant.has_rules_of_2().then(|| Attribution {
             scope: if own {
                 Scope::Principal
             } else {
@@ -1825,7 +1858,7 @@ impl Run<'_> {
                 }
                 let recorded = state.of_records(&find.gateway, &result.source);
                 any_lost |= of_lost(&result.source);
-                if result.source == HOST_REFERENCES_SOURCE {
+                if result.source == HOST_REFERENCES_SOURCE && !recorded {
                     state.holds_reference(&find.gateway, result, sources)?;
                     continue;
                 }
@@ -1889,7 +1922,8 @@ impl Run<'_> {
         let attributed = |result: &FindResult| {
             let mut memories = state.memories.values();
             let memory = memories.find(|m| m.key == result.key && !supplied(&sent.request, result));
-            result.source == HOST_REFERENCES_SOURCE
+            let recorded = state.of_records(&find.gateway, &result.source);
+            result.source == HOST_REFERENCES_SOURCE && !recorded
                 || counts && memory.is_none()
                 || result.provenance
                     == memory.and_then(|m| state.attribution(&find.gateway, m, result.revision))

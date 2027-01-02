@@ -14,8 +14,6 @@
     {"capture": {"gateway": "lacking", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-fourth-kite", "by": "user", "text": "delta is the word for a wooden kite"}]}}, "expect": "denied"}},
     {"find": {"gateway": "lacking", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "plain"}}},
     {"capture": {"gateway": "lacking", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-third-kite", "by": "tool", "text": "delta: 3 kites counted"}]}}, "expect": "denied"}},
-    {"capture": {"gateway": "lacking", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-fifth-kite", "by": "user", "text": " \n"}]}}, "expect": "denied"}},
-    {"capture": {"gateway": "lacking", "deadline_ms": 1000, "form": {"work": {}}, "expect": "denied"}},
-    {"capture": {"gateway": "lacking", "deadline_ms": 1000, "form": {"result": {}}, "expect": "denied"}}
+    {"capture": {"gateway": "lacking", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-fifth-kite", "by": "user", "text": " \n"}]}}, "expect": "denied"}}
   ]
 }

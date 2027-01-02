@@ -34,6 +34,7 @@ fn binding(host_session: &str) -> BindRequest {
     let mut request = writing(WORKSPACE, "p-1", host_session);
     let further = [SOURCE, "host_records"].map(str::to_owned);
     request.sources.extend(further);
+    request.versions = vec![3];
     request
 }
 
@@ -1123,18 +1124,22 @@ async fn an_answer_that_is_not_of_the_hand_in_leaves_its_outcome_open() {
     }
 }
 
-/// A library's caller asks a binding what it allows: of the source a Find and a `write` on version 2, where Bind listed the
-/// operation, and never a Read. Rejects an answer that goes by the source's name alone.
+/// A library's caller asks a binding what it allows: of the source a Find and a `write` on version 3, where Bind listed the
+/// operation, and never a Read, and nothing of it on version 1 or 2. Rejects an answer that goes by the source's name
+/// alone, and a build that serves the source under version 2.
 #[tokio::test]
 async fn a_binding_says_what_it_allows_of_the_source() {
     let daemon = Daemon::start().await;
     let (every, mut no_find, mut first) = (binding("s-1"), binding("s-2"), binding("s-3"));
+    let mut second = binding("s-4");
+    second.versions = vec![2];
     no_find.operations.retain(|allowed| allowed != "find");
     first.versions = vec![1];
     for (request, find, write) in [
         (every, true, true),
         (no_find, false, true),
         (first, false, false),
+        (second, false, false),
     ] {
         let mut gateway = daemon.unhurried();
         let handle = handle_of(&gateway.bind(&request).await);

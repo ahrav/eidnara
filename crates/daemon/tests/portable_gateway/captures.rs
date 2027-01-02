@@ -77,9 +77,51 @@ fn noted<const N: usize>(words: [&str; N]) -> Vec<Value> {
     words.map(line).into_iter().chain([ended]).collect()
 }
 
+/// Versions 1 and 2 define no `source` of a part: an `offer` that names one is refused for its form with no call to the
+/// daemon, wherever the part stands, and the log names the rule it broke. Under a handle of no binding it is `denied`, and
+/// version 3 takes it. Rejects a gateway that denies it as it denies each `capture` of those versions, and a log that
+/// leaves the fault out.
+#[tokio::test]
+async fn a_part_that_names_a_source_is_refused_under_a_version_that_defines_none() {
+    let double = Workspaces::default();
+    let mut form = offer_of(&[("k", "user", "a harbor"), ("l", "tool", "a lantern")]);
+    form["offer"]["parts"][1]["source"] = json!("memory");
+    let mut bind = bind_of("ws-own", &[]);
+    bind.operations
+        .extend(["capture", "infer"].map(str::to_owned));
+    for version in [1, 2, 3] {
+        bind.versions = vec![version];
+        let mut bound = Bound::new(&double, &bind).await;
+        let before = double.store().seam_calls;
+        let line = |handle: &str| json!({"capture": capture_of(handle, form.clone())});
+        let input = format!("{}\n{}\n", line("another-handle"), line(&bound.handle));
+        let (mut output, mut log) = (Vec::new(), Vec::new());
+        if version == 3 {
+            (double.store().step_answers).push_back(Ok(json!({"state": "accepted"})));
+        }
+        let served = serve(&mut bound.gateway, input.as_bytes(), &mut output, &mut log).await;
+        assert_eq!(served.unwrap(), Served::Ended);
+        let (member, word) = match version {
+            3 => ("outcome", "accepted"),
+            _ => ("refusal", "malformed_request"),
+        };
+        let denied = json!({"request_id": "c-1", "outcome": "denied"});
+        let answered = json!({"request_id": "c-1", member: word});
+        assert_eq!(json_lines(output), [denied, answered], "{version}");
+        let calls = double.store().seam_calls - before;
+        assert_eq!(calls > 0, version == 3, "{version}");
+        let mut expected = noted(["denied", word]);
+        if version != 3 {
+            expected[1]["fault"] = json!({"what": "unknown_member"});
+        }
+        assert_eq!(timeless(&mut json_lines(log)), expected, "{version}");
+    }
+}
+
 /// A gateway on the double whose binding has `capture`.
 async fn capturing(double: &Workspaces) -> Bound {
     let mut bind = bind_of("ws-own", &[]);
+    bind.versions = vec![3];
     let words = ["capture", "infer"].map(str::to_owned);
     bind.operations.extend(words);
     Bound::new(double, &bind).await
@@ -99,7 +141,7 @@ async fn answered(bound: &Bound, form: Value) -> Value {
 }
 
 /// Each form is `denied` alike before Bind, under a handle of no binding and on each binding that lacks one of what a
-/// `capture` needs: version 2, `capture`, `infer`, `memory` among Bind's sources. None calls the daemon. The same forms on a
+/// `capture` needs: version 3, `capture`, `infer`, `memory` among Bind's sources. None calls the daemon. The same forms on a
 /// binding that has all four each take a step, which is the control of the calls. The log holds the word of each answer and
 /// nothing of a part, a lease or an output, served or denied.
 #[tokio::test]
@@ -132,12 +174,13 @@ async fn a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call() {
     denied(&mut unbound, "h", "before Bind").await;
 
     let all = ["capture", "infer"];
-    let cases: [(&str, u32, &[&str], &[&str]); 5] = [
+    let cases: [(&str, u32, &[&str], &[&str]); 6] = [
         ("version 1", 1, &["memory"], &all),
-        ("no `capture`", 2, &["memory"], &["infer"]),
-        ("no `infer`", 2, &["memory"], &["capture"]),
-        ("no `memory`", 2, &["host_records"], &all),
-        ("an alias in the place of `memory`", 2, &["notes"], &all),
+        ("version 2", 2, &["memory"], &all),
+        ("no `capture`", 3, &["memory"], &["infer"]),
+        ("no `infer`", 3, &["memory"], &["capture"]),
+        ("no `memory`", 3, &["host_records"], &all),
+        ("an alias in the place of `memory`", 3, &["notes"], &all),
     ];
     for (case, version, sources, words) in cases {
         let mut bind = bind_of("ws-own", &[]);
@@ -443,6 +486,7 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
     let host = ScriptedHost::start();
     let mut gateway = Gateway::new(host.config());
     let mut bind = bind_of("ws-own", &[]);
+    bind.versions = vec![3];
     bind.operations
         .extend(["capture", "infer"].map(str::to_owned));
     let handle = handle_of(&gateway.bind(&bind).await);
@@ -508,6 +552,7 @@ async fn the_source_of_a_part_is_decided_with_no_call() {
     let double = Workspaces::default();
     let words = ["capture", "infer"].map(str::to_owned);
     let mut bind = bind_of("ws-own", &["notes", "team", "host_references"]);
+    bind.versions = vec![3];
     bind.operations.extend(words);
     let mut listing = Bound::new(&double, &bind).await;
     let reached = listing.reach(&[("notes", "w-notes")]).await;

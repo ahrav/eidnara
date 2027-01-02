@@ -671,11 +671,13 @@ the native payload from the tarballs, so both have to stay:
 ```
 
 The `export` below holds for this terminal alone. Put it into your shell's profile with the directory's full path in
-place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`.
+place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`. The directory holds the commands of
+other packages as well, such as `tsc`. Keep it last on your `PATH`, as the line has it: then none of them stands in the
+place of a command of yours.
 
 ```bash
 npm install
-export PATH="$PWD/node_modules/.bin:$PATH"
+export PATH="$PATH:$PWD/node_modules/.bin"
 ```
 
 To update Eidnara, Pi or OpenCode, with either harness:
@@ -691,7 +693,10 @@ To update Eidnara, Pi or OpenCode, with either harness:
    apart. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara folds, setup has
    turned OpenCode's own compaction off, and without the package nothing folds a long session. Open no Pi session
    either until the install has finished: one that is opened without the package runs without Eidnara's tools until its
-   next opening.
+   next opening. Where your shell's profile has the install directory's `node_modules/.bin` ahead of `$PATH`, as this
+   page once said, put it behind `$PATH` there, as [Install](#install) has it now, and open a new terminal in the
+   install directory: until then the commands of other packages there come ahead of your own. Go on only once
+   `command -v eidnara` names this directory: an older one elsewhere on your `PATH` is found first.
 5. Behind a new build of Eidnara, run `eidnara daemon stop` once more. A harness that was still open can have started
    the old daemon again: close it first. Until the new build has started or stopped a daemon here, `eidnara daemon status`
    cannot tell whether the old one runs, and says so.
@@ -707,8 +712,9 @@ block and without memory. Where the file is not there, as behind a stop, a Pi wi
 earlier one still stands, as behind a daemon that was killed, no notice names the file. In both, the session's first
 request brings the notice that it went out without the project's memory. `/eidnara-status` and
 `/eidnara-memory-mark list` say it when asked.
-For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
-old release runs.
+For another install directory, first put its `node_modules/.bin` on your `PATH` in the place of the old one's and take
+the old registrations out, or the old release runs. The `export` of the [Install](#install) alone puts it behind the old
+one, which is found first then: go on only once `command -v eidnara` names the new directory.
 
 For an update of Eidnara alone one command can take the place of the two stops, unless `host.connection_file` names the
 daemon: with every harness closed and the new build installed, `eidnara daemon restart`, run with the `HOME`,
@@ -727,6 +733,12 @@ says what to copy then. Without the copy, the steps of the way back below bring 
 earlier store; where the baselines differ, the earlier build refuses the store that the later one left. The second
 copies of what was said that the later build deletes in the background are read by no session, and that they are gone
 keeps no earlier build of an equal baseline from opening the store.
+
+A host of the portable contract that hands in parts by `capture` offers version 3 in its Bind: under version 2 a
+`capture` is `denied`, as the release `eidnara-2026.12.29` answered it.
+Where a host of the portable contract handed in references on a build of the default branch under version 2 of the
+contract, it offers version 3 in its Bind to find and retire them: under version 2 `host_references` is a name of the
+host's own again, as in the release `eidnara-2026.12.29`.
 
 Behind an update from `eidnara-2026.12.27.2` or an older release, Eidnara also reads for memory what you typed in
 OpenCode as an answer to the agent's question and as a comment on a line, and of a session that goes on what you typed
@@ -1538,7 +1550,8 @@ it to a provider which records a bounded scan reads; the cases with a scan bound
 write first, a correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
-`fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No contract
+`fixtures_version_2_dir()` names that directory, and those of what version 3 adds and of `capture`, which a
+build of this source serves from version 3 on, in `fixtures-version-3` beside it, which `fixtures_version_3_dir()` names; the crates at the tag `contract-release-1` hold neither. No contract
 release names these cases yet: version 2 is a draft until one publishes it, and its cases are run on a build of the same
 commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
 `eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
@@ -1549,8 +1562,8 @@ result: a report's `program`, and in the crates of a tag whose report has no suc
 `BuildProvider::new` was given that program itself as the launcher. The suite's own test runs version 2's cases on its
 scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
-runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, and which leaves the
-cases that need `select`, `summarize` or `edit` not served; they are part of no run against the pinned build
+runs them on a build of the default branch, whose gateway binds versions 2 and 3 and serves `write`, and which leaves the
+cases that need `select`, `summarize` or `edit`, and those of version 2 that need `capture`, not served; they are part of no run against the pinned build
 of release 1, which binds version 1 alone. The count of 6 in the block above is the tag's: the crates of the default branch
 hold more cases that the pinned build does not serve, so the block fails there at its last line. Such a run compares
 `report.not_served` with the manifest's `not_served` of the same checkout, as
@@ -1567,10 +1580,20 @@ providers of this checkout do that themselves, and a provider of your own that c
 `cargo test --locked -p portable-conformance --test version_2` runs the cases on the scripted provider. On x86-64 Linux
 with glibc, `cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it`
 runs them on a build of the checkout; on other targets `portable_build` holds no test. Each holds the report in
-its own checks and prints none. The cases of `host_references` have a
-further test, `--test references` of the first crate, which runs each on a provider with one planted fault.
+its own checks and prints none. The cases in `fixtures-version-3` bind version 3, and
+`the_cases_of_versions_2_and_3_pass_on_a_real_build_at_version_3` of the same target runs them on a build. Those of
+`host_references` have a further test, `--test references` of the first crate, which runs each on a provider with one
+planted fault.
 
-A host that hands in references to records of its own finds them by the words of the fields it handed in and never by a
+What a build of the default branch serves under each version that a host's Bind can offer:
+
+| Version | Sources, each with its operations | Further operations of `memory` | Requests that no capability lists |
+| --- | --- | --- | --- |
+| 1 | `memory` with Find and Read, `host_records` with Find | none: the capability names `write`, and a `write` is `denied` | none |
+| 2 | those, and each alias that a `reach` maps, with Find and Read | `write` | `reach`, `end` |
+| 3 | those, and `host_references` with Find and `write` | `write`, `capture` | `reach`, `end` |
+
+A host that hands in references to records of its own offers version 3 in its Bind. It finds them by the words of the fields it handed in and never by a
 word of a record's body, which Eidnara does not hold; it fetches the record through its own access before it shows one.
 Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no
 answer says so: the host hands each record in again and retires again what it retired since. A hand-in of every record
@@ -1677,7 +1700,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
 - The tool mode serves no `host_references`: a Find of it reports `denied`, since no host stands between the result and its reader.
 - **Connections.** Each running server holds one of the daemon's connections until it ends, beside those of your terminals.
 - **A lost daemon.** A server whose daemon is lost during a call answers that call `unavailable` and ends with status 1. A new launch serves again once a daemon runs; whether the harness makes that launch by itself is the harness's.
-- **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, for a `write` by its word, and for a call refused with `malformed_request` it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The mode serves no source that takes candidates: where the launch lists `host_records`, its line in the log lists no capability for it, and a Find that names it reports it `denied`. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time.
+- **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, for a `write` by its word, and for a call refused with `malformed_request` it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is, but for one that names `host_records` under a launch that allows it. No call sends a record of `host_records`, so where the launch lists that source and `find`, a Find that names it has nothing to rank there: its report is `complete`, unless the deadline or a lost daemon makes it `unavailable`, and the second block then says, behind what it says of `memory` where the Find names that too, that none of a host's records was searched. The launch's line in the log lists the capabilities of the build, as the answer to a host's Bind does, and under version 3 `host_references` is among them, but no call of the tool server reaches that source. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time.
 - **The listing.** `memory_find` carries the contract's Find, `memory_read` its Read and `memory_write` its `write`. The third is listed only where the launch offers version 2 and lists `write` and `memory`; under any other launch it is an unknown tool:
 
   ```text
@@ -1689,7 +1712,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
         "type": "object",
         "properties": {
           "query": {"type": "string", "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."},
-          "sources": {"type": "array", "items": {"type": "string"}, "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`."},
+          "sources": {"type": "array", "items": {"type": "string"}, "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. Pass `[\"memory\"]`: no call of this server finds a record of another source."},
           "limit": {"type": "integer", "description": "The most results to return, 1 to 32. A number outside that range is refused."}
         },
         "required": ["query", "sources", "limit"],

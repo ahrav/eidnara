@@ -1,0 +1,21 @@
+{
+  "name": "an offer with a part of an alias, mapped or not, or of a source that Bind did not list is denied, beside a part of the host's own records too and in either order, and no part of it makes work or is found",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that each of these leaves served alone", "writer": "assistant", "lineage": "own"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [3], "sources": ["memory", "host_records", "north"], "operations": ["find", "read", "capture", "infer", "reach"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "before", "expect": {"count": 1, "includes": ["own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite", "source": "memory"}, {"id": "a-map", "by": "user", "text": "delta was on a page of the north", "source": "north"}]}}, "expect": "denied"}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-map", "by": "user", "text": "delta was on a page of the north", "source": "north"}]}}, "expect": "denied"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-lamp", "by": "user", "text": "delta was on the host's own page", "source": "host_records"}, {"id": "a-map", "by": "user", "text": "delta was on a page of the north", "source": "north"}]}}, "expect": "denied"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-map", "by": "user", "text": "delta was on a page of the north", "source": "north"}, {"id": "a-lamp", "by": "user", "text": "delta was on the host's own page", "source": "host_records"}]}}, "expect": "denied"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-bell", "by": "user", "text": "delta was on a page of the south", "source": "south"}]}}, "expect": "denied"}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [3], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-lamp", "by": "user", "text": "delta was on the host's own page", "source": "host_records"}]}}, "expect": "denied"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}}
+  ]
+}

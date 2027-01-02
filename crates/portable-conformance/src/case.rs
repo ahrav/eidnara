@@ -22,12 +22,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use portable_contract::{
-    BindRequest, CONTRACT_VERSION_2, Candidate, CorrectForm, Coverage, EndRequest, FindRequest,
-    Freshness, Gap, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Label, MAX_LINEAGE_BYTES,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PassForm,
-    PutForm, REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, ReferForm, Refusal,
-    ResultForm, Retention, RetireForm, SourceReport, Unsupported, UnsupportedReason, WorkOutcome,
-    WriteForm, WriteOutcome, WriteRequest, decode_request, expired, has_host_prefix, query_terms,
+    Addition, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, Candidate, CaptureRequest,
+    CorrectForm, Coverage, EndRequest, Fault, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE,
+    HOST_REFERENCES_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
+    MemoryContent, NAME_BYTES, Operation, PassForm, PutForm, REJECTED_APPROACH, ReachRequest,
+    ReachSource, ReadRequest, ReferForm, Refusal, Request, ResultForm, Retention, RetireForm,
+    SourceReport, Unsupported, UnsupportedReason, WorkOutcome, WriteForm, WriteOutcome,
+    WriteRequest, decode_request, expired, has_rules_of_2, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -55,15 +56,15 @@ const MAX_BOUND_GATEWAYS: usize = 4;
 /// The source of every memory a case puts.
 pub(crate) const MEMORY_SOURCE: &str = "memory";
 
-/// Whether both versions of the contract name the source. Version 2 names each that begins `host_` as well, and every other
-/// name there is an alias of the host's.
+/// Whether both versions of the contract name the source.
 pub(crate) fn of_contract(source: &str) -> bool {
     source == MEMORY_SOURCE || source == HOST_RECORDS_SOURCE
 }
 
-/// Whether a capability of version 2 may list the source: `memory`, or a name that the contract keeps for itself.
-pub(crate) fn named_by_version_2(source: &str) -> bool {
-    source == MEMORY_SOURCE || has_host_prefix(source)
+/// Whether a version behind the first names the source, and so may list it: every other name there is an alias of the
+/// host's. Version 3 alone names `host_references`.
+pub(crate) fn named_by(version: u32, source: &str) -> bool {
+    of_contract(source) || Addition::References.is_in(version) && source == HOST_REFERENCES_SOURCE
 }
 
 /// Whether the source takes a `write` of the form, where it takes one at all.
@@ -75,19 +76,17 @@ pub(crate) fn takes_form(source: &str, form: &WriteForm) -> bool {
     }
 }
 
-/// Whether a capability of the source may name the class, or none, on a binding of a version, which is version 2 where
-/// `of_version_2`: that version alone defines a class, `transient` for `host_records`, `reference` for `host_references`
-/// and `durable` for `memory`. Of another source that begins `host_` this crate knows no class, so it may name any. A
-/// binding of version 1 lists no `host_references` at all.
-pub(crate) fn may_name(source: &str, class: Option<Retention>, of_version_2: bool) -> bool {
+/// Whether a capability of the source may name the class, or none, on a binding of the version: version 1 defines no class,
+/// and the later ones `transient` for `host_records`, `reference` for `host_references`, which version 3 alone lists, and
+/// `durable` for `memory`.
+pub(crate) fn may_name(source: &str, class: Option<Retention>, version: u32) -> bool {
     let own = match source {
-        HOST_RECORDS_SOURCE => Some(Retention::Transient),
-        HOST_REFERENCES_SOURCE => Some(Retention::Reference),
-        _ if has_host_prefix(source) => None,
-        _ => Some(Retention::Durable),
+        HOST_RECORDS_SOURCE => Retention::Transient,
+        HOST_REFERENCES_SOURCE => Retention::Reference,
+        _ => Retention::Durable,
     };
-    (of_version_2 || source != HOST_REFERENCES_SOURCE)
-        && class.is_none_or(|class| of_version_2 && own.is_none_or(|own| class == own))
+    (Addition::References.is_in(version) || source != HOST_REFERENCES_SOURCE)
+        && class.is_none_or(|class| has_rules_of_2(version) && class == own)
 }
 
 /// The word of Bind's `operations` that allows a binding of version 2 its `reach`.
@@ -217,7 +216,7 @@ pub struct Case {
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
     /// [`CAUTIONED_SOURCE`] but in [`run_with_marks`](crate::run_with_marks), and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
     /// that a `reach` mapped: a
-    /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` and names that begin `host_` alone, so
+    /// call on one needs its operation on `memory`. A Bind of version 2 lists the sources that the contract names alone, so
     /// a case that needs another source binds version 1 first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
@@ -2174,7 +2173,7 @@ impl Grant {
         self.takes_word(REACH_WORD)
             && self.aliases.is_none()
             && (entries.iter()).all(|entry| {
-                self.sources.contains(&entry.source) && !has_host_prefix(&entry.source)
+                self.sources.contains(&entry.source) && !self.names_source(&entry.source)
             })
     }
 
@@ -2185,11 +2184,27 @@ impl Grant {
 
     /// Whether the binding is of version 2 and its Bind's `operations` list the word.
     fn takes_word(&self, word: &str) -> bool {
-        self.version == Some(CONTRACT_VERSION_2) && self.lists(word)
+        self.has_rules_of_2() && self.lists(word)
     }
 
     fn lists(&self, word: &str) -> bool {
         self.operations.iter().any(|listed| listed == word)
+    }
+
+    /// Whether the binding is of version 2 or 3.
+    pub(crate) fn has_rules_of_2(&self) -> bool {
+        self.version.is_some_and(has_rules_of_2)
+    }
+
+    /// Whether `unfit`, that of a `write` or a `capture`, tells what the binding's version does not define, so that the
+    /// request is refused as malformed.
+    pub(crate) fn is_unfit(&self, unfit: impl Fn(u32) -> Option<Fault>) -> bool {
+        (self.version).is_some_and(|version| unfit(version).is_some())
+    }
+
+    /// Whether the version of the binding names the source.
+    fn names_source(&self, source: &str) -> bool {
+        named_by(self.version.unwrap_or(CONTRACT_VERSION), source)
     }
 
     /// Whether an `end` has ended the binding: a Bind lists one operation at least.
@@ -2211,31 +2226,30 @@ impl Grant {
         }
     }
 
-    /// Whether the binding allows the operation on the source. Under version 2 every source but `memory` and one that begins
-    /// `host_` is an alias, which a `reach` has to map first. A `write` and a `capture` are allowed under version 2
+    /// Whether the binding allows the operation on the source. Under version 2 every source that the contract does not name is
+    /// an alias, which a `reach` has to map first. A `write` and a `capture` are allowed under version 2
     /// alone: a `write` of `memory` or of `host_references`, and a `capture` of `memory`. No Read of `host_references` is
-    /// allowed, which version 2 alone names.
+    /// allowed where the version names it, which version 3 alone does.
     pub(crate) fn allows(&self, source: &str, operation: Operation) -> bool {
         if matches!(operation, Operation::Write | Operation::Capture) {
-            return self.version == Some(CONTRACT_VERSION_2)
-                && self.admits_under_version_2(source, operation);
+            return self.has_rules_of_2() && self.admits_under_version_2(source, operation);
         }
-        if source == HOST_REFERENCES_SOURCE
-            && (self.version != Some(CONTRACT_VERSION_2) || operation == Operation::Read)
+        let of_references = source == HOST_REFERENCES_SOURCE;
+        if of_references && self.names_source(source) && operation == Operation::Read
+            || of_references && !self.has_rules_of_2()
         {
             return false;
         }
         self.operations.iter().any(|word| word == operation.word())
             && self.sources.iter().any(|allowed| allowed == source)
-            && (self.version != Some(CONTRACT_VERSION_2)
-                || named_by_version_2(source)
-                || self.of_records(source))
+            && (!self.has_rules_of_2() || self.names_source(source) || self.of_records(source))
     }
 
     /// Whether the binding's `operations` and `sources` admit a `write` or a `capture` of the source under version 2. A
     /// `capture` that the binding lacks for want of inference is not admitted.
     fn admits_under_version_2(&self, source: &str, operation: Operation) -> bool {
-        let of_references = (source, operation) == (HOST_REFERENCES_SOURCE, Operation::Write);
+        let of_references = (source, operation) == (HOST_REFERENCES_SOURCE, Operation::Write)
+            && self.names_source(source);
         (source == MEMORY_SOURCE || of_references)
             && self.lists(operation.word())
             && self.sources.iter().any(|listed| listed == source)
@@ -2245,19 +2259,20 @@ impl Grant {
     /// What a `capture` of the form that the binding allows is answered for the sources that the parts of an `offer` name,
     /// ahead of any of them being taken in: `None` where nothing keeps the `offer` out. A part names an alias, a source that
     /// this crate does not know or one that Bind did not list, or else `host_records` or `host_references`, whose classes
-    /// are not `durable`, or a part of `assistant` names none on a binding that a `reach` has mapped, also behind an `end`
-    /// of its aliases.
+    /// are not `durable`, or a part of `assistant` names none on a binding of version 3 that a `reach` has mapped, also
+    /// behind an `end` of its aliases.
     pub(crate) fn unkept(&self, form: &CaptureCallForm) -> Option<CaptureExpect> {
         let mut named = form.named_sources();
         let is_denied = |source: &str| {
-            let is_known = of_contract(source) || source == HOST_REFERENCES_SOURCE;
-            !is_known || !self.sources.iter().any(|listed| listed == source)
+            !self.names_source(source) || !self.sources.iter().any(|listed| listed == source)
         };
         if named.clone().any(is_denied) {
             return Some(CaptureExpect::Denied);
         }
+        let asks_source = self.aliases.is_some()
+            && (self.version).is_some_and(|it| Addition::PartSource.is_in(it));
         let is_refused = named.any(|source| source != MEMORY_SOURCE)
-            || self.aliases.is_some() && form.leaves_a_source_out();
+            || asks_source && form.leaves_a_source_out();
         is_refused.then_some(CaptureExpect::Refused(Refusal::UnsupportedUse))
     }
 
@@ -2287,8 +2302,7 @@ impl Grant {
     /// Whether the binding finds and reads a memory that is `reader`'s own, or with none one that every principal of its
     /// workspace reads.
     pub(crate) fn reads(&self, reader: Option<&String>) -> bool {
-        let version_2 = self.version == Some(CONTRACT_VERSION_2);
-        reader.is_none_or(|reader| version_2 && *reader == self.principal)
+        reader.is_none_or(|reader| self.has_rules_of_2() && *reader == self.principal)
     }
 
     /// The source under which the binding reaches the memory of the workspace `home`: `memory` for Bind's own
@@ -2425,18 +2439,20 @@ impl Case {
         declared.gather()?;
         declared.gather()?;
         let mut needed = declared.needed.iter();
-        if (declared.first_version).is_some_and(|first| first != CONTRACT_VERSION_2)
+        if (declared.first_version).is_some_and(|first| !named_by(first, HOST_REFERENCES_SOURCE))
             && needed.any(|needed| needed.source == HOST_REFERENCES_SOURCE)
         {
-            return Err("the case needs `host_references`, which no binding of version 1 lists, and its first accepted Bind is of that version".into());
+            return Err("the case needs `host_references`, which version 3 alone lists, and its first accepted Bind is of another version".into());
         }
         // Version 2 lists the contract's own names alone, so its Bind would leave the case unserved, whatever a later Bind lists.
-        if declared.first_version == Some(CONTRACT_VERSION_2)
-            && !declared.unserved_versions.contains(&CONTRACT_VERSION_2)
-            && let Some(other) = (declared.needed.iter()).find(|n| !named_by_version_2(&n.source))
+        if let Some(first) = declared
+            .first_version
+            .filter(|first| has_rules_of_2(*first))
+            && !declared.unserved_versions.contains(&first)
+            && let Some(other) = (declared.needed.iter()).find(|n| !named_by(first, &n.source))
         {
             return Err(format!(
-                "the case needs {:?} of a build, and its first accepted Bind may be of version 2, which lists the sources that the contract names alone",
+                "the case needs {:?} of a build, and its first accepted Bind may be of version {first}, which lists the sources that the contract names alone",
                 other.source
             ));
         }
@@ -3035,12 +3051,13 @@ impl BindCall {
             let left: Vec<u32> = self.versions.iter().filter(served).copied().collect();
             let shown = |v: &u32| left.len() == 1 || declared.needed_versions.contains(&vec![*v]);
             let decided = version.or(left.iter().max().copied().filter(shown));
-            let open = decided.is_none() && left.contains(&CONTRACT_VERSION_2);
+            let open = decided.is_none() && left.iter().any(|left| has_rules_of_2(*left));
             let lacking = lacking_inference(&self.operations);
             if open && !lacking.is_empty() {
                 return Err("what a Bind that lists `capture` or `summarize` without `infer` lacks turns on the version of its binding, so the Bind states it, or the case shows it".into());
             }
-            let of_version_2 = decided == Some(CONTRACT_VERSION_2);
+            let bound = decided.unwrap_or(CONTRACT_VERSION);
+            let of_version_2 = has_rules_of_2(bound);
             let lacking = if of_version_2 { &lacking[..] } else { &[] };
             if !holds_alike(unsupported, lacking) {
                 return Err(format!(
@@ -3057,17 +3074,16 @@ impl BindCall {
             if open && !self.sources.iter().all(|source| of_contract(source)) {
                 return Err("a Bind that offers version 2 beside another and lists more than `memory` and `host_records` states its version, or the case shows it".into());
             }
-            let lists =
-                |source| source_name(source) && (!of_version_2 || named_by_version_2(source));
+            let lists = |source| source_name(source) && (!of_version_2 || named_by(bound, source));
             if let Some(source) = retention.keys().find(|source| !lists(source)) {
                 return Err(format!(
                     "{source:?} is no source that a capability of the binding lists"
                 ));
             }
             for (source, class) in retention {
-                if !may_name(source, *class, of_version_2) {
+                if !may_name(source, *class, bound) {
                     return Err(format!(
-                        "{source:?} never names the retention class {class:?} there: `memory` is durable, `host_records` transient and `host_references` reference, under version 2 alone, which the Bind states or the case shows"
+                        "{source:?} never names the retention class {class:?} there: `memory` is durable, `host_records` transient and, under version 3 alone, `host_references` reference, and version 1 names none, which the Bind states or the case shows"
                     ));
                 }
                 if of_version_2
@@ -3266,8 +3282,10 @@ impl WriteCall {
         (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
         let request = self.request(format!("{REQUEST_IDS}1"), "h".into(), KeyRef::placeholder);
         let is_taken = takes_form(&self.source, &request.form);
+        let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
+        let is_unfit = grant.is_some_and(|grant| grant.is_unfit(|version| request.unfit(version)));
         let extra = Map::new();
-        if decode_request(&Sent { request, extra }.line()).is_err() {
+        if is_unfit || decode_request(&Sent { request, extra }.line()).is_err() {
             return match self.expect {
                 WriteExpect::Refused(Refusal::MalformedRequest) => self.joins(declared, None),
                 _ => Err("the call's request is malformed, so it is refused".into()),
@@ -3586,7 +3604,12 @@ impl CaptureCall {
             _ => None,
         };
         let sent = self.sent(format!("{REQUEST_IDS}1"), "h".into(), &unleased());
-        if decode_request(&sent.line()).is_err() {
+        let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
+        let fits = |request: &CaptureRequest| {
+            !grant.is_some_and(|grant| grant.is_unfit(|version| request.unfit(version)))
+        };
+        if !matches!(decode_request(&sent.line()), Ok(Request::Capture(request)) if fits(&request))
+        {
             return match self.expect {
                 CaptureExpect::Refused(Refusal::MalformedRequest) => Ok(()),
                 _ => Err("the call's request is malformed, so it is refused".into()),
@@ -3774,7 +3797,7 @@ impl FindExpect {
         meetable(&line, self.refused, self.expects_results(), may_be_refused)?;
         let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
         let bound = declared.bound.get(&find.gateway);
-        let version_2 = bound.is_some_and(|grant| grant.version == Some(CONTRACT_VERSION_2));
+        let version_2 = bound.is_some_and(Grant::has_rules_of_2);
         let reads = |grant: &Grant| version_2 && grant.allows(MEMORY_SOURCE, Operation::Read);
         // The call's own statement, since the run reads the results of no other Find that this one equals.
         if find.expect.user_stated.is_some()
@@ -3782,14 +3805,12 @@ impl FindExpect {
         {
             return Err("user_stated counts results of a Find of `memory` alone, on a binding of version 2 that allows Read".into());
         }
-        // Which of these names a build lists with candidates the run tells.
-        let takes = |source: &str| named_by_version_2(source) && source != HOST_REFERENCES_SOURCE;
         let taken = |entries: &Vec<Candidate>| {
-            entries.iter().all(|entry| takes(&entry.source))
-                && find.sources.iter().any(|source| takes(source))
+            entries.iter().all(|entry| of_contract(&entry.source))
+                && find.sources.iter().any(|source| of_contract(source))
         };
         if version_2 && self.expects_results() && !find.candidates.as_ref().is_none_or(taken) {
-            return Err("no capability of version 2 lists candidates of an alias or of `host_references`, so a Find with candidates of one, or that asks these alone, is refused".into());
+            return Err("no capability of version 2 or 3 lists candidates of an alias or of `host_references`, so a Find with candidates of one, or that asks these alone, is refused".into());
         }
         let allowed =
             |source: &str| grant.is_some_and(|grant| grant.allows(source, Operation::Find));
@@ -4452,7 +4473,8 @@ impl Declared {
         }
         let view = self.view(member, source);
         let grant = member.grant.as_ref();
-        let of_references = source == HOST_REFERENCES_SOURCE;
+        // A binding of version 2 can have mapped the name as an alias.
+        let of_references = source == HOST_REFERENCES_SOURCE && !member.of_records(source);
         let word = if member.lost {
             // A source of no records that no step put behind may answer apart from the store, but for `host_references`.
             (view < member.step || member.of_store(source)).then_some(Word::Lost)
