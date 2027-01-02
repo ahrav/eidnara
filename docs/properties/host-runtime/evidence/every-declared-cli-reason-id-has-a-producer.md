@@ -141,7 +141,7 @@ digest name, asserting the emitted reason is not `native_payload_invalid`. Nothi
 constructs it. Since issue #2345 a unit test of `spawn_failure` holds the reason of a
 refused spawn, and a test of `start` and `restart` the command's answer
 (`crates/daemon/tests/lifecycle_cli.rs#a_daemon_binary_that_may_not_be_run_is_the_file_systems_fault_and_another_failure_is_not`);
-neither constructs a condition of the generation store. An adjacent test,
+neither constructs a failed exchange or rename of the store. An adjacent test,
 `remediation_mapping_matches_release_contract` (`eidnara-host.rs:2988-3089`), compares
 the table with the contract for each id the contract declares, and for the arms its
 own list names, and holds `harness_unavailable` to none; it says nothing about

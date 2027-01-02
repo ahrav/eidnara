@@ -540,8 +540,8 @@ export function startObstacle(
     if (reason === "unsupported_filesystem")
         // The path can be long, and a toast shows the beginning alone. A fault of the root itself is the mount check's.
         return staging?.directory === dataRoot
-            ? `Eidnara starts no daemon on its data root: the table of mounts, /proc/self/mounts, did not tell what file system it is on. Where this process cannot read that table, another data root does not help. Data root: ${shellQuote(dataRoot)}.`
-            : `Eidnara's daemon cannot run from its data root: its file system runs no program or is unsupported. Set XDG_DATA_HOME, for the harness and \`eidnara\`, to a local-disk directory where programs run. First copy what the old one holds, or memories and OpenCode's sessions stay behind (README: "Another \`XDG_DATA_HOME\`"). Data root: ${shellQuote(dataRoot)}.`;
+            ? `Eidnara starts no daemon on its data root: the table of mounts did not tell what file system it is on. Where this process cannot read that table, another data root does not help. Data root: ${shellQuote(dataRoot)}.`
+            : `The data root's file system runs no program or is unsupported. Set XDG_DATA_HOME, for the harness and \`eidnara\`, to a directory on a local disk where programs run, by the steps in the README ("Another \`XDG_DATA_HOME\`"); without them memories and OpenCode's sessions stay behind. Data root: ${shellQuote(dataRoot)}.`;
     if (reason === "data_dir_insecure" && refusedAt !== undefined) {
         const { directory, fault } = refusedAt;
         const command = cureOf(refusedAt);

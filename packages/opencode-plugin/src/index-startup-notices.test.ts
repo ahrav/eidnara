@@ -1235,10 +1235,10 @@ describe("automatic startup notices", () => {
             const [message = ""] = toasts(sent).map((toast) => toast.message);
             expect(message).toStartWith("Run `eidnara doctor --harness opencode` for details.\n");
             expect(message).toContain("Set XDG_DATA_HOME");
-            expect(message).toContain(
-                "First copy what the old one holds, or memories and OpenCode's sessions stay behind",
-            );
+            expect(message).toContain('by the steps in the README ("Another `XDG_DATA_HOME`")');
             expect(message.includes(root)).toBe(isShown);
+            // Where nothing folds, six words more stand in it, and two of the doctor's go.
+            expect(wordsIn(message) + 6 - 2).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
         } finally {
             await disposeInstance(hooks, directory);
         }

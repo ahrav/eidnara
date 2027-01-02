@@ -1367,7 +1367,7 @@ Exercised: partial - `crates/daemon/tests/lifecycle_cli.rs` has the daemon's spa
 Guarantee: Each reason id the release contract declares is emitted by the layer
 the remediation implies, and a condition that maps to one id is not reported under
 another.
-Check: `always` - for every classified failure condition in the Rust layer, the reason id it produces is the one the release contract declares for that condition, and each declared id has at least one producer in the layer the remediation implies. The first clause is a predicted violation at HEAD for the filesystem conditions named below: an atomic exchange unsupported on the volume and a rename that fails for another reason than storage, as across devices, both map to the payload-invalid result rather than `unsupported_filesystem`. `always` because the mapping must hold for every condition, not once per vocabulary entry.
+Check: `always` - for every classified failure condition in the Rust layer, the reason id it produces is the one the release contract declares for that condition, and each declared id has at least one producer in the layer the remediation implies. The first clause is a predicted violation at HEAD for the filesystem conditions named below: an atomic exchange unsupported on the volume and a cross-device rename both map to the payload-invalid result rather than `unsupported_filesystem`. `always` because the mapping must hold for every condition, not once per vocabulary entry.
 Fault/timing angle: Premise corrected after portfolio evaluation. no timing angle. An earlier revision of this record claimed
 `unsupported_filesystem` has **no** producer anywhere in the workspace. That is
 false and is corrected here: it is produced in TypeScript, by the path preflight
@@ -1375,9 +1375,9 @@ false and is corrected here: it is produced in TypeScript, by the path preflight
 with its own passing tests, and since #2345 also in Rust, where the daemon's `exec` is refused
 (`crates/daemon/src/bin/eidnara-host.rs#spawn_failure`). What remains true, and is the real
 finding, is narrower: two **Rust** conditions that ought to yield it - an atomic exchange
-unsupported on the volume, a rename that fails as across devices - map to the payload-invalid
+unsupported on the volume, a cross-device rename - map to the payload-invalid
 error instead, so a user whose filesystem cannot support the operation is told to reinstall the
-payload. Missing rename flags alone do not: the rename then goes by a plain one. The declared id exists and is
+payload. Missing rename flags alone do not: a free name then takes a plain rename. The declared id exists and is
 reachable; the generation store's classification does not use it.
 Required faults and enabling state: a data root on a filesystem lacking atomic
 same-filesystem exchange, with a corrupt unprotected occupant at the digest name so
