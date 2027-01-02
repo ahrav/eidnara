@@ -1080,11 +1080,13 @@ impl Envelope<'_> {
     ) -> Result<(Vec<LiveDescriptor>, Option<i64>), KernelError> {
         const OF_SCOPE: &str = "observations b INDEXED BY idx_observations_scope_fk";
         let end = format!(
-            "SELECT max(row) FROM (SELECT b.rowid AS row FROM {OF_SCOPE}
+            "SELECT max(row),count(*)={max_rows} FROM (SELECT b.rowid AS row FROM {OF_SCOPE}
              WHERE b.scope_id=?1 AND b.rowid>?2 ORDER BY b.rowid LIMIT {max_rows})"
         );
-        let end: Option<i64> = (self.tx)
-            .query_row_cached(&end, rusqlite::params![scope_id, after], |row| row.get(0))
+        let (end, is_full): (Option<i64>, bool) = (self.tx)
+            .query_row_cached(&end, rusqlite::params![scope_id, after], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
             .map_err(map_sqlite)?;
         let sql = format!(
             "SELECT {DESCRIPTOR_COLUMNS} FROM {OF_SCOPE}
@@ -1101,7 +1103,7 @@ impl Envelope<'_> {
             .query_map(params, raw_descriptor)
             .map_err(map_sqlite)?;
         let rows = rows.map(|raw| checked(raw.map_err(map_sqlite)?, class));
-        Ok((rows.collect::<Result<_, _>>()?, end))
+        Ok((rows.collect::<Result<_, _>>()?, end.filter(|_| is_full)))
     }
 
     /// The descriptors of `class` live in this envelope's view whose identity field `field` holds one of `values`, keyset-paged by object id from `after`. The view is the committed rows and the rows this commit wrote, less the rows it retired, so a writer can read the matching descriptors and act on them in one transaction. Every returned row passes [`KernelStore::live_source_descriptors`]' liveness predicate and integrity checks, and its decoded identity holds one of `values` at the field's position in the class's field order. A page examines at most `max_rows` live descriptors of the class, matching or not, so one call's work is bounded and a caller can stop between pages. A page can hold fewer rows than `max_rows`, none included, while `next` names a later page, so a caller reads until `next` is `None`. An empty `values` examines no descriptor: its page is empty and ends the inventory.

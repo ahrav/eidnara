@@ -11,7 +11,8 @@ use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
     ArtifactDestination, ArtifactEligibility, ArtifactError, ArtifactErrorKind, ArtifactHandle,
-    KernelError, KernelStore, LiveDescriptor, ToolOutcome, ToolStatus, reads_within,
+    EgressCandidate, KernelError, KernelStore, LiveDescriptor, Sensitivity, SurfaceVisibility,
+    ToolOutcome, ToolStatus, reads_within,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -23,7 +24,7 @@ use super::{
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
 use crate::git_reconcile::identity_field;
-use crate::harness_sources::HARNESS_CAPTURE_RETENTION_MS;
+use crate::harness_sources::{HARNESS_CAPTURE_RETENTION_MS, Harness};
 use crate::memory_tool::{Question, Tally};
 use crate::parallel_map::map_with;
 use crate::served_text::{served, served_or_none};
@@ -61,35 +62,45 @@ struct Printed {
     outcome: ToolOutcome,
     byte_length: u64,
     handle: ArtifactHandle,
-    /// The part of the artifact that is this result. The whole of it is where there is none.
-    span: Option<(u64, u64)>,
+    /// Whether a script of Pi's printed it.
+    is_script: bool,
 }
 
 impl Printed {
-    /// `None` for a row that source capture did not write of the project `digest`, and for one without a record of its tool:
-    /// no list of tools can be held to it. A time ahead of the clock is now.
+    /// `None` for a row that source capture did not write of the project `digest`, for a secret one, and for one without a
+    /// record of its tool: no list of tools can be held to it. Source capture stores each result whole, so a row that
+    /// selects a part of an artifact is none of its. A time ahead of the clock is now.
     fn of(row: LiveDescriptor, digest: &str, now_ms: i64) -> Option<Self> {
-        let is_captured = row.domain_id == CAPTURE_DOMAIN;
-        if !is_captured || identity_field(&row, "project_id")? != digest {
+        let is_captured = row.domain_id == CAPTURE_DOMAIN && row.detail.span.is_none();
+        let is_secret = row.sensitivity == Sensitivity::Secret;
+        if !is_captured || is_secret || identity_field(&row, "project_id")? != digest {
             return None;
         }
         let session_id = identity_field(&row, "session_id")?.to_owned();
+        let is_pis = identity_field(&row, "harness")? == Harness::Pi.as_str();
+        let outcome = row.detail.outcome?;
         Some(Self {
             object_id: row.object_id,
             at_ms: row.detail.revision.parse::<i64>().ok()?.min(now_ms),
             session_id,
-            outcome: row.detail.outcome?,
+            is_script: is_pis && outcome.tool_name == SCRIPT_TOOL,
+            outcome,
             byte_length: row.byte_length,
             handle: ArtifactHandle {
                 digest: row.detail.artifact_digest,
                 evidence_id: row.detail.evidence_id,
             },
-            span: row.detail.span,
         })
     }
 
-    /// What the tool printed, as this build gives it out. `None` where the reference has ended, the file is missing or
-    /// damaged, or the scan fails.
+    /// Whether `listed` keeps it out. A stored result does not say which tools its own tool called, so while any is listed a
+    /// script's is kept out whole.
+    fn is_kept_out(&self, listed: &TransientTools) -> bool {
+        listed.matches(&self.outcome.tool_name) || (self.is_script && !listed.is_empty())
+    }
+
+    /// What the tool printed, as this build gives it out. `None` where the reference has ended, the file is missing,
+    /// damaged or cannot be read, or the scan fails.
     fn text(&self, store: &KernelStore) -> Result<Option<String>, ArtifactError> {
         let bytes = match store.read_artifact(&self.handle) {
             Ok(bytes) => bytes,
@@ -100,18 +111,9 @@ impl Printed {
             }
             Err(_) => return Ok(None),
         };
-        let selected = self.span.map_or(Some(&*bytes), |(start, end)| {
-            bytes.get(usize::try_from(start).ok()?..usize::try_from(end).ok()?)
-        });
-        let text = selected.and_then(|selected| std::str::from_utf8(selected).ok());
-        Ok(text.and_then(served_or_none).map(|text| text.into_owned()))
+        let text = std::str::from_utf8(&bytes).ok().and_then(served_or_none);
+        Ok(text.map(|text| text.into_owned()))
     }
-}
-
-/// Whether `listed` keeps out what `tool` printed. A stored result does not say which tools its own tool called, so while
-/// any is listed a script's is kept out whole.
-fn keeps_out(listed: &TransientTools, tool: &str) -> bool {
-    listed.matches(tool) || (tool == SCRIPT_TOOL && !listed.is_empty())
 }
 
 #[derive(Serialize)]
@@ -128,10 +130,11 @@ struct Hit {
 }
 
 impl Hit {
-    /// A session's id and a tool's name are stored texts too, which a build gives out as its own scanner knows them.
+    /// A session's id is a stored text too, which a build gives out as its own scanner knows it. The Kernel reads no row
+    /// whose tool has a name that the scanner would change.
     fn of(one: Printed, text: String) -> Self {
         Self {
-            tool: served(&one.outcome.tool_name).into_owned(),
+            tool: one.outcome.tool_name,
             session_id: served(&one.session_id).into_owned(),
             at_ms: one.at_ms,
             status: one.outcome.status,
@@ -181,8 +184,7 @@ impl HandlerCore {
         let Ok(Some(by_now)) = blocking(move || look.word()).await else {
             return refused();
         };
-        let mut listed = binding.config.transient_tools.clone();
-        listed.add(&by_now);
+        let at_open = binding.config.transient_tools.clone();
         let scope = match self.scope_of(entry.route, binding) {
             // The archive of a project is known with the store, which can have opened since the binding was read.
             Ok(scope) if scope.archived => return refused(),
@@ -206,7 +208,7 @@ impl HandlerCore {
                 budget,
                 project,
                 &query,
-                &listed,
+                (&at_open, by_now),
                 by_then,
                 crate::now_ms(),
             ) {
@@ -239,8 +241,8 @@ fn newest(
             preview.live_source_descriptors_in_scope(class, &scope_id, behind, PAGE_ROWS)
         })?;
         for one in (rows.into_iter()).filter_map(|row| Printed::of(row, digest, now_ms)) {
-            let tool = &*one.outcome.tool_name;
-            if one.at_ms >= oldest_ms && !OWN_TOOLS.contains(&tool) && !keeps_out(listed, tool) {
+            let is_own = OWN_TOOLS.contains(&&*one.outcome.tool_name);
+            if one.at_ms >= oldest_ms && !is_own && !one.is_kept_out(listed) {
                 stored += 1;
                 results.push((stored, one));
             }
@@ -322,37 +324,50 @@ fn looked_through<'q>(
     Ok(tally)
 }
 
-/// The first of `ranked` that are still to be given out, with their texts. The session of one can have been deleted since
-/// the list, or its bytes made a secret of: each is looked at once more, in one snapshot, behind its text.
+/// Whether the model that asks may get `owner`, a live row and its artifact, by what the Kernel says of the two now.
+fn may_go_out(owner: &EgressCandidate) -> bool {
+    let is_allowed =
+        (owner.artifact).is_some_and(|facts| facts.eligibility == ArtifactEligibility::Allowed);
+    let is_hidden = (owner.served).is_some_and(|row| row.visibility == SurfaceVisibility::Hidden);
+    is_allowed && !is_hidden
+}
+
+/// The first of `ranked` that still stand, with their texts. The session of one can have been deleted since the list, or its
+/// bytes made a secret of: all are looked at once more, in one snapshot behind their texts, and one that stands no more
+/// gives its place to the next.
 fn last_look(
     store: &KernelStore,
     budget: &EvalBudget,
     project: &ProjectBinding,
     ranked: impl IntoIterator<Item = Printed>,
 ) -> Result<Vec<(Printed, String)>, KernelError> {
-    let mut shown = Vec::new();
-    for one in ranked {
-        if shown.len() == MAX_HITS {
-            break;
+    let mut ranked = ranked.into_iter();
+    let mut shown: Vec<(Printed, String)> = Vec::new();
+    loop {
+        while shown.len() < MAX_HITS
+            && let Some(one) = ranked.next()
+        {
+            let text = reads_within(budget, || one.text(store)).map_err(|_| unread(budget))?;
+            shown.extend(text.map(|text| (one, text)));
         }
-        let text = reads_within(budget, || one.text(store)).map_err(|_| unread(budget))?;
-        let Some(text) = text else {
-            continue;
+        let owners = (shown.iter()).map(|(one, _)| (&*one.object_id, &*one.handle.digest));
+        let owners: Vec<_> = owners.collect();
+        let owners = reads_within(budget, || store.egress_owners(project.scope(), &owners, TO))?;
+        let stands = |owner: Option<(EgressCandidate, bool)>| {
+            owner.is_some_and(|(owner, _)| may_go_out(&owner))
         };
-        let (scope, digest) = (project.scope(), &one.handle.digest);
-        let owner = || store.egress_owner(scope, &one.object_id, digest, TO);
-        let owner = reads_within(budget, owner)?;
-        let facts = owner.and_then(|(candidate, _)| candidate.artifact);
-        if facts.is_some_and(|facts| facts.eligibility == ArtifactEligibility::Allowed) {
-            shown.push((one, text));
+        let (before, mut stands) = (shown.len(), owners.into_iter().map(stands));
+        shown.retain(|_| stands.next() == Some(true));
+        if shown.len() == before {
+            return Ok(shown);
         }
     }
-    Ok(shown)
 }
 
 /// Searches the results of `project` by the words of `query`, as the summaries are searched by them
-/// ([`crate::memory_tool::search_history_segments_by_words`]), the newer of two equal ones first. `by_then` is asked right
-/// ahead of the answer for the tools that the user's file lists: `None`, which is no lookup by then, gives `None`.
+/// ([`crate::memory_tool::search_history_segments_by_words`]), the newer of two equal ones first. A tool is listed by
+/// `at_open`, or by `by_now`, the user's file. `by_then` asks the file again behind the walk: `None`, which is no lookup by
+/// then, gives `None`, and another list than `by_now` another walk, since it decides which results count.
 ///
 /// # Errors
 ///
@@ -363,45 +378,51 @@ fn search(
     budget: &EvalBudget,
     project: &ProjectBinding,
     query: &str,
-    listed: &TransientTools,
-    by_then: impl FnOnce() -> Option<TransientTools>,
+    (at_open, mut by_now): (&TransientTools, TransientTools),
+    by_then: impl Fn() -> Option<TransientTools>,
     now_ms: i64,
 ) -> Result<Option<Found>, KernelError> {
     let question = Question::new(query);
-    let (results, left_out) = newest(store, budget, project, listed, now_ms)?;
-    let oldest = results.last().filter(|_| left_out > 0);
-    let since_ms = oldest.map(|one| one.at_ms);
-    let (weights, ranked) = looked_through(store, budget, project, &question, results)?.ranked();
-    let ranked = ranked.into_iter().map(|(one, _)| one);
-    let mut shown = last_look(store, budget, project, ranked)?;
-    let Some(by_then) = by_then() else {
-        return Ok(None);
-    };
-    shown.retain(|(one, _)| !keeps_out(&by_then, &one.outcome.tool_name));
-    let hit = |(one, text): (Printed, String)| {
-        Hit::of(one, question.heaviest_piece(&text, &weights, PIECE_BYTES))
-    };
-    let found = Found {
-        hits: shown.into_iter().map(hit).collect(),
-        left_out: (left_out > 0).then_some(left_out),
-        since_ms,
+    let found = loop {
+        let mut listed = at_open.clone();
+        listed.add(&by_now);
+        let (results, left_out) = newest(store, budget, project, &listed, now_ms)?;
+        let oldest = results.last().filter(|_| left_out > 0);
+        let since_ms = oldest.map(|one| one.at_ms);
+        let tally = looked_through(store, budget, project, &question, results)?;
+        let (weights, ranked) = tally.ranked();
+        let Some(by_then) = by_then() else {
+            break None;
+        };
+        if by_then != by_now {
+            by_now = by_then;
+            continue;
+        }
+        let ranked = ranked.into_iter().map(|(one, _)| one);
+        let shown = last_look(store, budget, project, ranked)?;
+        let hit = |(one, text): (Printed, String)| {
+            Hit::of(one, question.heaviest_piece(&text, &weights, PIECE_BYTES))
+        };
+        break Some(Found {
+            hits: shown.into_iter().map(hit).collect(),
+            left_out: (left_out > 0).then_some(left_out),
+            since_ms,
+        });
     };
     if budget.is_exhausted() {
         return Err(KernelError::Deadline);
     }
-    Ok(Some(found))
+    Ok(found)
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use kernel::{ProviderEgress, Sensitivity, TOOL_OUTCOME_VERSION, ToolStatus};
+    use kernel::{ProviderEgress, TOOL_OUTCOME_VERSION};
 
     use super::*;
-    use crate::harness_sources::{
-        Harness, Representation, SourcePublisher, SourceUnit, publish_batch,
-    };
+    use crate::harness_sources::{Representation, SourcePublisher, SourceUnit, publish_batch};
     use crate::source_capture::{CapturedSession, retire_session_pages};
 
     const NOW: i64 = 1_800_000_000_000;
@@ -464,15 +485,15 @@ mod tests {
             project.scope_id()
         }
 
-        /// Publishes the part `span` of `buffer`, all of whose readers cite one artifact, as what `bash` printed in
-        /// `session`: in `domain`, under the scope of `project` and with the project `digest` in its identity.
+        /// Publishes `buffer`, or its part `span`, as what `bash` printed in `session`: in `domain`, under the scope of
+        /// `project` and with the project `digest` in its identity. All rows of one buffer cite one artifact.
         fn select(
             &self,
-            (project, domain, digest): (&ProjectBinding, &str, &str),
+            (project, domain, digest, of_row): (&ProjectBinding, &str, &str, Sensitivity),
             session: &str,
             buffer: &str,
-            span: std::ops::Range<usize>,
-        ) {
+            span: Option<std::ops::Range<usize>>,
+        ) -> String {
             self.scope_in(project, CAPTURE_DOMAIN);
             let scope_id = self.scope_in(project, domain);
             let of_buffer = kernel::source_identity::identity_digest(buffer.as_bytes());
@@ -504,14 +525,15 @@ mod tests {
                 ("result_revision", &*at_ms),
                 ("block_index", "0"),
             ];
-            let outcome = outcome("bash", span.len());
+            let length = span.as_ref().map_or(buffer.len(), |span| span.len());
+            let outcome = outcome("bash", length);
             let request = kernel::SourceDescriptorRequest {
                 occurrence: kernel::source_identity::Occurrence {
                     class: OccurrenceClass::RawToolSpans.code(),
                     identity: &identity,
                     revision: &at_ms,
                     representation: Representation::ToolOutput.as_str(),
-                    span: Some(kernel::source_identity::Span {
+                    span: span.map(|span| kernel::source_identity::Span {
                         start: span.start as u64,
                         end: span.end as u64,
                     }),
@@ -522,7 +544,7 @@ mod tests {
                 evidence_id: &handle.evidence_id,
                 artifact_digest: &handle.digest,
                 buffer,
-                sensitivity: Sensitivity::Sensitive,
+                sensitivity: of_row,
                 observed_at: NOW,
                 expected_head: None,
                 outcome: Some(&outcome),
@@ -532,17 +554,18 @@ mod tests {
                 Ok(published.object_id)
             };
             let key = format!("{scope_id}:{domain}:{digest}:{session}");
-            self.store.commit(intent(&key), publish).unwrap();
+            let receipt = self.store.commit(intent(&key), publish).unwrap();
+            receipt.result
         }
 
         /// Publishes `(session, tool, at_ms, text)` in this order, a call each.
         fn print(&self, project: &ProjectBinding, results: &[(&str, &str, i64, &str)]) {
-            self.print_as(Sensitivity::Sensitive, project, results);
+            self.print_as((Harness::Pi, Sensitivity::Sensitive), project, results);
         }
 
         fn print_as(
             &self,
-            sensitivity: Sensitivity,
+            (harness, sensitivity): (Harness, Sensitivity),
             project: &ProjectBinding,
             results: &[(&str, &str, i64, &str)],
         ) {
@@ -561,7 +584,7 @@ mod tests {
                     class: OccurrenceClass::RawToolSpans,
                     identity: vec![
                         ("project_id", digest.to_owned()),
-                        ("harness", Harness::Pi.as_str().to_owned()),
+                        ("harness", harness.as_str().to_owned()),
                         ("session_id", (*session).to_owned()),
                         ("parent_message_id", "m".to_owned()),
                         ("tool_call_id", format!("call-{at_ms}-{n}")),
@@ -617,8 +640,9 @@ mod tests {
             let listed = serde_json::json!({ "retention": { "transient_tools": listed } });
             let listed = TransientTools::read(Some(&listed)).unwrap();
             let budget = EvalBudget::unbounded();
-            let by_then = || Some(listed.clone());
-            let found = search(&self.store, &budget, project, query, &listed, by_then, NOW);
+            let (none, by_then) = (TransientTools::none(), || Some(listed.clone()));
+            let listed = (none, listed.clone());
+            let found = search(&self.store, &budget, project, query, listed, by_then, NOW);
             found.unwrap().unwrap()
         }
 
@@ -711,57 +735,80 @@ mod tests {
         stored.print(&own, &script);
         assert_eq!(stored.found(&own, ASKED, &[])[0], "script");
         assert_eq!(stored.found(&own, ASKED, &["vault_*"])[0], "4th");
+        // OpenCode runs none, whatever a tool there is called.
+        let opencode = (Harness::OpenCode, Sensitivity::Sensitive);
+        stored.print_as(opencode, &own, &[("opencode", "codemode", NOW, text)]);
+        assert_eq!(stored.found(&own, ASKED, &["vault_*"])[0], "opencode");
     }
 
-    /// A publisher of another domain, another project's result under this one's scope, and the rest of a buffer of which a
-    /// result is a part. Two results cite one artifact, so that of a deleted session is told by its own row alone.
+    /// A publisher of another domain, another project's result under this one's scope, a part of a buffer, which source
+    /// capture never selects and of which nothing could say that the rest tells no secret in it, and a row that is secret
+    /// by itself. All rows of a buffer cite one artifact, so what has become of one is told by that row alone.
     #[test]
     fn a_hit_is_what_capture_stored_of_the_project_and_still_stands() {
         let stored = Stored::new();
         let (own, other) = (stored.project("own"), stored.project("other"));
-        let printed = "the harbor test failed with error code E-48213";
-        let buffer = |end: &str| format!("the quay suite\n{printed}\nthe quay suite {end}");
-        let at = 15..15 + printed.len();
-        let of_capture = (&own, CAPTURE_DOMAIN, own.digest());
-        stored.select(
-            (&own, "another", own.digest()),
-            "domain",
-            &buffer("waits"),
-            at.clone(),
-        );
-        stored.select(
-            (&own, CAPTURE_DOMAIN, other.digest()),
-            "foreign",
-            &buffer("sleeps"),
-            at.clone(),
-        );
-        assert_eq!(stored.found(&own, ASKED, &[]), [""; 0]);
-
-        for session in ["first", "second"] {
-            stored.select(of_capture, session, &buffer("is quiet"), at.clone());
+        let text = "the harbor test failed with error code E-48213";
+        let sensitive = Sensitivity::Sensitive;
+        let of_capture = (&own, CAPTURE_DOMAIN, own.digest(), sensitive);
+        let printed = |end: &str| format!("{text}{end}");
+        for (publisher, session, span) in [
+            ((&own, "another", own.digest(), sensitive), "domain", None),
+            (
+                (&own, CAPTURE_DOMAIN, other.digest(), sensitive),
+                "foreign",
+                None,
+            ),
+            (
+                (&own, CAPTURE_DOMAIN, own.digest(), Sensitivity::Secret),
+                "secret",
+                None,
+            ),
+            (of_capture, "part", Some(4..text.len())),
+        ] {
+            stored.select(publisher, session, &printed(session), span);
+            assert_eq!(stored.found(&own, ASKED, &[]), [""; 0], "{session}");
         }
-        let hits = stored.search(&own, ASKED, &[]).hits;
-        let shown = hits.iter().map(|hit| (&*hit.session_id, &*hit.text));
-        assert!(shown.eq([("second", printed), ("first", printed)]));
-        assert_eq!(stored.found(&own, "quay suite", &[]), [""; 0]);
 
+        let sessions = ["1st", "2nd", "3rd", "4th", "5th"];
+        let rows = sessions.map(|session| stored.select(of_capture, session, text, None));
+        assert_eq!(stored.found(&own, ASKED, &[]), ["5th", "4th", "3rd"]);
+        // Two of the first three stand no more behind the list, and give their places to the next.
         let (results, _) = stored.newest(&own);
-        stored.delete(&own, "second");
+        stored.delete(&own, "5th");
+        let quarantine = |envelope: &mut kernel::Envelope<'_>| {
+            let request = kernel::AdmissionRequest {
+                candidate_id: None,
+                subject_object_id: Some(rows[2].clone()),
+                source_class: Some(kernel::SourceClass::TrustedToolResult),
+                taint_class: Some(kernel::TaintClass::ToolUntrustedOutput),
+                event: kernel::AdmissionEvent {
+                    kind: kernel::EventKind::Quarantine,
+                    trigger_object_id: None,
+                    approval_object_id: None,
+                    evidence_id: None,
+                    reason: "test".to_owned(),
+                },
+            };
+            envelope.record_admission(request)?;
+            Ok(String::new())
+        };
+        stored
+            .store
+            .commit(intent("quarantine"), quarantine)
+            .unwrap();
         let budget = EvalBudget::unbounded();
         let shown = last_look(&stored.store, &budget, &own, results).unwrap();
-        let sessions = shown.iter().map(|(one, _)| &*one.session_id);
-        assert!(sessions.eq(["first"]));
+        let shown = shown.iter().map(|(one, _)| &*one.session_id);
+        assert_eq!(shown.collect::<Vec<_>>(), ["4th", "2nd", "1st"]);
 
         // One that is longer than all that a search reads is counted, and nothing else can say how far it went back.
-        let long = format!("{printed}{}", " ".repeat(16 << 20));
         let third = stored.project("third");
-        let of_third = (&third, CAPTURE_DOMAIN, third.digest());
-        stored.select(of_third, "long", &long, 0..printed.len());
+        let of_third = (&third, CAPTURE_DOMAIN, third.digest(), sensitive);
+        stored.select(of_third, "long", &printed(&" ".repeat(16 << 20)), None);
         let found = stored.search(&third, ASKED, &[]);
-        assert_eq!(
-            (found.hits.len(), found.left_out, found.since_ms),
-            (0, Some(1), None)
-        );
+        let said = (found.hits.len(), found.left_out, found.since_ms);
+        assert_eq!(said, (0, Some(1), None));
     }
 
     /// The older of two results holds the one half of the words and the newer one the other half. Results that no model may
@@ -778,53 +825,59 @@ mod tests {
         let asked = "alpha bravo carol delta";
         assert_eq!(stored.found(&project, asked, &[]), ["newer", "older"]);
         let secret = ["1", "2", "3"].map(|n| format!("carol delta {n}"));
-        let secret = secret
-            .each_ref()
-            .map(|text| ("secret", "bash", NOW, &**text));
-        stored.print_as(Sensitivity::Secret, &project, &secret);
+        let at = |at_ms: i64| {
+            secret
+                .each_ref()
+                .map(|text| ("secret", "bash", at_ms, &**text))
+        };
+        // The bytes of a row that is none become a secret by a later one.
+        stored.print(&project, &at(NOW));
+        stored.print_as((Harness::Pi, Sensitivity::Secret), &project, &at(NOW - 3));
         assert_eq!(stored.found(&project, asked, &[]), ["newer", "older"]);
     }
 
-    /// The user's file is asked once more behind the walk, and a search that ends behind its deadline gives no hit.
+    /// The user's file is asked once more behind the walk. What it lists by then takes no place from the results behind it,
+    /// and a search that ends behind its deadline gives no answer but that.
     #[test]
     fn the_answer_goes_by_the_file_and_the_clock_as_they_stand_then() {
         let stored = Stored::new();
         let project = stored.project("own");
         let text = "the harbor test failed with error code E-48213";
+        let results = [("read", 4), ("bash", 3), ("bash", 2), ("bash", 1)];
         stored.print(
             &project,
-            &[
-                ("bash", "bash", NOW - 1, text),
-                ("read", "read", NOW - 2, text),
-            ],
+            &results.map(|(tool, ago)| (tool, tool, NOW - ago, text)),
         );
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let budget = EvalBudget::new(None, std::sync::Arc::clone(&stop));
         let ask = |by_then: &dyn Fn() -> Option<TransientTools>| {
-            let none = TransientTools::none();
-            let found = search(&stored.store, &budget, &project, ASKED, none, by_then, NOW);
-            found.map(|found| {
-                found.map(|found| {
-                    found
-                        .hits
-                        .into_iter()
-                        .map(|hit| hit.tool)
-                        .collect::<Vec<_>>()
-                })
-            })
+            let listed = (TransientTools::none(), TransientTools::default());
+            let found = search(
+                &stored.store,
+                &budget,
+                &project,
+                ASKED,
+                listed,
+                by_then,
+                NOW,
+            )?;
+            let tools = found.map(|found| found.hits.into_iter().map(|hit| hit.tool).collect());
+            Ok::<Option<Vec<String>>, KernelError>(tools)
         };
         let listed = serde_json::json!({ "retention": { "transient_tools": ["bash"] } });
         let listed = TransientTools::read(Some(&listed)).unwrap();
-        assert_eq!(
-            ask(&|| Some(listed.clone())),
-            Ok(Some(vec!["read".to_owned()]))
-        );
+        let bash = ["bash"; 3].map(str::to_owned).to_vec();
+        assert_eq!(ask(&|| Some(Default::default())), Ok(Some(bash)));
+        let read = Ok(Some(vec!["read".to_owned()]));
+        assert_eq!(ask(&|| Some(listed.clone())), read);
         assert_eq!(ask(&|| None), Ok(None));
-        let late = || {
-            stop.store(true, std::sync::atomic::Ordering::SeqCst);
-            Some(Default::default())
-        };
-        assert_eq!(ask(&late), Err(KernelError::Deadline));
+        for answer in [None, Some(TransientTools::default())] {
+            let late = || {
+                stop.store(true, std::sync::atomic::Ordering::SeqCst);
+                answer.clone()
+            };
+            assert_eq!(ask(&late), Err(KernelError::Deadline));
+        }
     }
 
     /// The running build masks a secret that the one which stored the result did not know: no hit shows it, and it is no
@@ -848,18 +901,15 @@ mod tests {
         assert!(!found[0].text.contains("lantern"), "{}", found[0].text);
         assert_eq!(stored.found(&project, &secret, &[]), [""; 0]);
 
-        // So can the id of a session, and the name of a tool.
+        // So can the id of a session.
         let (mut results, _) = stored.newest(&project);
         let mut one = results.remove(0);
         one.session_id = format!("GPG_PASSPHRASE={secret}");
-        one.outcome.tool_name = one.session_id.clone();
-        let hit = Hit::of(one, String::new());
-        for shown in [hit.session_id, hit.tool] {
-            assert!(
-                shown.starts_with("GPG_PASSPHRASE=") && !shown.contains("lantern"),
-                "{shown}"
-            );
-        }
+        let shown = Hit::of(one, String::new()).session_id;
+        assert!(
+            shown.starts_with("GPG_PASSPHRASE=") && !shown.contains("lantern"),
+            "{shown}"
+        );
     }
 
     /// 4,097 results, of which the oldest alone holds the value, and 257 of 64 KiB, of which it is the same.
@@ -906,7 +956,7 @@ mod tests {
         // The same bytes came again and were classed as a secret, which governs each row of them, also behind a list.
         let (before, _) = stored.newest(&project);
         stored.print_as(
-            Sensitivity::Secret,
+            (Harness::Pi, Sensitivity::Secret),
             &project,
             &[("kept", "bash", NOW - 1, &kept)],
         );
@@ -922,7 +972,7 @@ mod tests {
         let question = Question::new(ASKED);
         let read = |budget: &EvalBudget| {
             let listed = || stored.newest(&project).0;
-            assert_eq!(listed().len(), 3);
+            assert_eq!(listed().len(), 2);
             let read = looked_through(store, budget, &project, &question, listed());
             [
                 read.err(),

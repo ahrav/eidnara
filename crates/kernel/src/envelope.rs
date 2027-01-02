@@ -3047,11 +3047,26 @@ impl KernelStore {
         digest: &str,
         destination: crate::ArtifactDestination,
     ) -> Result<Option<(crate::EgressCandidate, bool)>, KernelError> {
+        let owners = self.egress_owners(asker, &[(object_id, digest)], destination)?;
+        Ok(owners.into_iter().next().flatten())
+    }
+
+    /// [`Self::egress_owner`] for each of `owners`, an object and the digest that it names, in their order and all in one
+    /// snapshot.
+    pub fn egress_owners(
+        &self,
+        asker: &ProjectScope,
+        owners: &[(&str, &str)],
+        destination: crate::ArtifactDestination,
+    ) -> Result<Vec<Option<(crate::EgressCandidate, bool)>>, KernelError> {
         use crate::admission::{ArtifactFacts, egress_candidates_tx};
-        if !crate::cas::is_artifact_digest(digest) {
+        if !owners
+            .iter()
+            .all(|(_, digest)| crate::cas::is_artifact_digest(digest))
+        {
             return Err(KernelError::InvalidInput);
         }
-        let read = |tx: &Transaction<'_>, tip| {
+        let read = |tx: &Transaction<'_>, tip, (object_id, digest): (&str, &str)| {
             // Only a live, unsuperseded owner vouches: a retired or replaced object's registry row still carries its
             // scope and citation. Without a citation any own-project object id would authorize any digest.
             let Some(owner) = load_object_state(tx, object_id)?.filter(|state| {
@@ -3088,7 +3103,9 @@ impl KernelStore {
             let candidate = egress_candidates_tx(tx, tip, &named, destination, facts)?.pop();
             Ok(candidate.map(|candidate| (candidate, cites_directly)))
         };
-        self.egress_read(read).map(|(_, owner)| owner)
+        let (_, owners) = self
+            .egress_read(|tx, tip| (owners.iter()).map(|owner| read(tx, tip, *owner)).collect())?;
+        Ok(owners)
     }
 }
 

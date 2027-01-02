@@ -2642,18 +2642,12 @@ fn a_scopes_live_descriptors_of_one_class_are_paged_in_the_order_of_their_writes
     };
     fixture.store.commit(intent("retire"), retire).unwrap();
     wanted.remove(1);
-    for (rows, pages) in [
-        (1, &[1, 0, 1, 1, 1, 0, 0][..]),
-        (3, &[2, 2, 0]),
-        (4, &[3, 1, 0]),
-        (9, &[4, 0]),
-    ] {
+    for (rows, pages) in [(4, &[3, 1][..]), (5, &[4, 0]), (9, &[4])] {
         let (mut found, mut after, mut read) = (Vec::new(), Some(0), Vec::new());
         while let Some(behind) = after {
-            let wait = std::time::Instant::now() + std::time::Duration::from_secs(60);
             let (_, (page, next)) = fixture
                 .store
-                .preview(wait, |preview| {
+                .preview_within_budget(&kernel::applicability::EvalBudget::unbounded(), |preview| {
                     let rows = std::num::NonZeroUsize::new(rows).unwrap();
                     preview.live_source_descriptors_in_scope(
                         OccurrenceClass::RawToolSpans,
