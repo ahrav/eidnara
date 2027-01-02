@@ -1,0 +1,89 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/pi-rust-folding.test.ts:
+(pass) pi folding against the direct-host fixture > folds a Pi session to the m0, m1, and tail an equivalent OpenCode session gets [1421.56ms]
+(pass) pi folding against the direct-host fixture > re-walks to the same entry ids after a plugin restart and infers no revert [510.51ms]
+(pass) pi folding against the direct-host fixture > tells the first message of an OpenCode session that grows past half the window cap ahead of its first fold [837.54ms]
+(pass) pi folding against the direct-host fixture > tells each message where one large step carries an OpenCode session past half the window cap [611.76ms]
+(pass) pi folding against the direct-host fixture > tells a subagent of OpenCode its task past half the window cap and past the whole of it [515.30ms]
+(pass) pi folding against the direct-host fixture > tells OpenCode's own summary and all that it kept once that grows past half the window cap [678.39ms]
+(pass) pi folding against the direct-host fixture > tells the first message of a Pi session that grows past half the window cap ahead of its first fold [744.65ms]
+(pass) pi folding against the direct-host fixture > keeps the summaries of a Pi session behind /eidnara-recomp, which is off [510.41ms]
+(pass) pi folding against the direct-host fixture > tells every message of a long session behind a return from an edit of its first prompt [1502.68ms]
+449 |                 await run.harness.session.prompt("one more on the new branch");
+450 |                 await run.harness.session.navigateTree(tip);
+451 |                 // The row of the eviction is number 1 now, and the first message that Pi kept is number 2.
+452 |                 const shift = settings ? COVERED - 2 : 0;
+453 |                 for (const prompt of ["the first behind the return", "the second", "the third"])
+454 |                     expect(await send(prompt, shift)).toMatchObject(all);
+                                                            ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "twice": [],
++   "newest": "431-435",
++   "prompt": "the first behind the return",
++   "twice": [
++     436,
++     437,
++     438,
++     439,
++     440,
++     441,
++     442,
++     443,
++     444,
++     445,
++     446,
++     447,
++     448,
++     449,
++     450,
++     451,
++     452,
++     453,
++     454,
++     455,
++     456,
++     457,
++     458,
++     459,
++     460,
++     461,
++     462,
++     463,
++     464,
++     465,
++     466,
++     467,
++     468,
++     469,
++     470,
++     471,
++     472,
++     473,
++   ],
+    "untold": [],
+  }
+
+- Expected  - 1
++ Received  + 42
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/pi-rust-folding.test.ts:454:55)
+(fail) pi folding against the direct-host fixture > tells every message of a long session behind a return from an edit of its first prompt, with the folded messages evicted [1341.93ms]
+(pass) pi folding against the direct-host fixture > tells every message of a long session behind a return from an edit of a later prompt [1760.57ms]
+(pass) pi folding against the direct-host fixture > tells every message of a long session behind a start with compaction off [1519.74ms]
+(pass) pi folding against the direct-host fixture > meets a long OpenCode session for the first time and tells every message of it [890.96ms]
+(pass) pi folding against the direct-host fixture > meets a long Pi session for the first time and tells every message of it [1078.13ms]
+(pass) pi folding against the direct-host fixture > meets a session anew behind a restart ahead of its first fold and tells every message [1531.09ms]
+(pass) pi folding against the direct-host fixture > resolves navigation across the rendered boundary and keeps every surviving segment [563.16ms]
+(pass) pi folding against the direct-host fixture > gives the agent a summary of its own session through eidnara_search [495.96ms]
+(pass) pi folding against the direct-host fixture > folds the Pi RPC process's context through the fixture and refuses a cross-root call [1266.90ms]
+(pass) pi folding against the direct-host fixture > after a /cd, forms lineage on the new root at its first pass, before any tool call [470.07ms]
+(skip) pi folding prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+ 18 pass
+ 1 skip
+ 1 fail
+ 97 expect() calls
+Ran 20 tests across 1 file. [19.04s]

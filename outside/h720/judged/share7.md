@@ -1,0 +1,1542 @@
+## D1-prompt-while-the-eviction-compacts: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 39 messages: H u? 49-84 87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 87 (say): ok · 41 messages: H u? 49-84 87 86 89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 91 (say): ok · 35 messages: H u? 57-84 87 86 89 88 91 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 during 85: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 pending: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 89: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 91: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main during: {"act":"prompt","step":3,"result":"{\"threw\":\"Error: Cannot submit a prompt while compaction is in progress. Wait for compaction to finish and retry.\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 446692 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## D2-tree-deep-while-the-eviction-compacts: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 201 (say): ok · 39 messages: H u? 49-84 201 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 203 (say): ok · 41 messages: H u? 49-84 201-203 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 205 (say): ok · 35 messages: H u? 57-84 201-205 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 during 41: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 pending: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 201: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 203: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 205: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main during: {"act":"tree","step":3,"result":"{\"threw\":\"Error: Wait for the current compaction or tree navigation to finish before navigating the session tree.\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 446701 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## D3-escape-while-the-eviction-compacts: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 during: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 4 pending: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main during: {"act":"escape","step":3,"result":"null"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 446692 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## D4-model-while-the-eviction-compacts: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 during: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 pending: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main during: {"act":"model","step":3,"result":"null"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 219 messages in all, the largest 83; 416097 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## D5-compact-while-the-eviction-compacts: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 during: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 4 pending: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main during: {"act":"compact","step":3,"result":"{\"threw\":\"TypeError: undefined is not an object (evaluating 'this._compactionAbortController.signal')\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 446692 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## D6-prompts-with-no-pause-behind-the-applying-turn: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 3 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 89 (say): ok · 43 messages: H u? 49-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 91 (say): ok · 37 messages: H u? 57-91 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 89: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 91: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - cost: 2 calls of the summarizer's model; 6 requests of 280 messages in all, the largest 83; 532078 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## D7-prompt-20-ms-behind-the-applying-turn: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 3 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 89 (say): ok · 43 messages: H u? 49-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 91 (say): ok · 37 messages: H u? 57-91 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 89: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 91: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - cost: 2 calls of the summarizer's model; 6 requests of 280 messages in all, the largest 83; 532078 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## E1-escape-while-applying-pass-is-sent: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 83 (say): ok · 39 messages: H u? 49-83 a? 85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 85 (say): ok · 41 messages: H u? 49-83 a? 85 84 87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-83 a? 85 84 87 86 89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 abortAt: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 4 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main escape: {"where":"pass-sent","step":3}
+  - cost: 2 calls of the summarizer's model; 4 requests of 198 messages in all, the largest 83; 371166 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## E2-escape-as-applying-pass-is-answered: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 83 (say): ok · 31 messages: H u? 57-83 a? 85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 6 prompt 85 (say): ok · 33 messages: H u? 57-83 a? 85 84 87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 8 prompt 89 (say): ok · 34 messages: H u? 58-83 a? 85 84 87 86 89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 abortAt: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 4 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 turn 89: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main escape: {"where":"pass-answered","step":3}
+  - cost: 3 calls of the summarizer's model; 4 requests of 181 messages in all, the largest 83; 338836 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## E3-escape-while-choosing-pass-is-sent: held
+- main step 3 prompt 81 (say): ok · 85 messages: H u? 1-81 a? 83 | no summary
+- main step 5 prompt 83 (say): ok · 39 messages: H u? 49-81 a? 83 82 85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 85 (say): ok · 41 messages: H u? 49-81 a? 83 82 85 84 87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-81 a? 83 82 85 84 87 86 89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 abortAt: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 settle: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 83: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 4 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main escape: {"where":"pass-sent","step":1}
+  - cost: 2 calls of the summarizer's model; 4 requests of 200 messages in all, the largest 85; 373070 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## E4-escape-as-choosing-pass-is-answered: held
+- main step 3 prompt 81 (say): ok · 37 messages: H u? 49-81 a? 83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 83 (say): ok · 33 messages: H u? 55-81 a? 83 82 85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54
+- main step 6 prompt 85 (say): ok · 35 messages: H u? 55-81 a? 83 82 85 84 87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54
+- main step 8 prompt 89 (say): ok · 34 messages: H u? 58-81 a? 83 82 85 84 87 86 89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54,55-55,56-56,57-57
+  - end of main step 0 abortAt: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 12@m54; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54 13:55-55@m55 14:56-56@m56 15:57-57@m57; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m54[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54]
+  - end of main step 6 turn 87: rendered 12@m54; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54 13:55-55@m55 14:56-56@m56 15:57-57@m57; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m54[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54]
+  - end of main step 7 reopen: rendered 12@m54; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54 13:55-55@m55 14:56-56@m56 15:57-57@m57; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m54[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54]
+  - end of main step 8 turn 89: rendered 15@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54 13:55-55@m55 14:56-56@m56 15:57-57@m57; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m54[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54] 15>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54,55-55,56-56,57-57]
+  - main escape: {"where":"pass-answered","step":1}
+  - cost: 3 calls of the summarizer's model; 4 requests of 139 messages in all, the largest 37; 254721 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## K1-kill-pi-in-applying-turn-then-compact: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (kill): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 30 messages: H u? 57-83 85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 5 prompt 87 (say): ok · 32 messages: H u? 57-83 85-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 7 prompt 89 (say): ok · 33 messages: H u? 58-83 85-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 compact: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 4 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 5 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 turn 89: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main killed: {"where":"model","step":2}
+  - main compact: {"step":3,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 215 messages in all, the largest 83; 408446 bytes of text; 1 keys named to the daemon; 6 asks for the anchors
+## K1-kill-pi-in-applying-turn-then-go-on: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (kill): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 3 prompt 85 (say): ok · 30 messages: H u? 57-83 85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 4 prompt 87 (say): ok · 32 messages: H u? 57-83 85-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 6 prompt 89 (say): ok · 33 messages: H u? 58-83 85-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 4 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 5 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 turn 89: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main killed: {"where":"model","step":2}
+  - cost: 3 calls of the summarizer's model; 5 requests of 215 messages in all, the largest 83; 408446 bytes of text; 1 keys named to the daemon; 6 asks for the anchors
+## K1-kill-pi-in-applying-turn-then-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (kill): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 201 (say): ok · 3 messages: H u? 201 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 5 prompt 203 (say): ok · 5 messages: H u? 201-203 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 7 prompt 205 (say): ok · 7 messages: H u? 201-205 | summaries 1-8,9-16,17-24,25-32,33-40
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 4 turn 201: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 5 turn 203: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 6 reopen: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 7 turn 205: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - main killed: {"where":"model","step":2}
+  - main tree: {"step":3,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 135 messages in all, the largest 83; 248636 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
+## K1-kill-pi-in-applying-turn-then-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (kill): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 201 (say): ok · 29 messages: H u? 57-82 201 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 5 prompt 203 (say): ok · 31 messages: H u? 57-82 201-203 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 7 prompt 205 (say): ok · 32 messages: H u? 58-82 201-205 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 tree 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 4 turn 201: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 5 turn 203: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 turn 205: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main killed: {"where":"model","step":2}
+  - main tree: {"step":3,"to":"32b5056d","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 212 messages in all, the largest 83; 402539 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
+## K2-kill-pi-at-eviction-then-go-on: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 5 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 7 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 4 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 5 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main killed: {"where":"session_compact","step":3}
+  - cost: 2 calls of the summarizer's model; 5 requests of 219 messages in all, the largest 83; 416250 bytes of text; 1 keys named to the daemon; 6 asks for the anchors
+## K2-kill-pi-at-eviction-then-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 201 (say): ok · 3 messages: H u? 201 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 6 prompt 203 (say): ok · 5 messages: H u? 201-203 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 8 prompt 205 (say): ok · 7 messages: H u? 201-205 | summaries 1-8,9-16,17-24,25-32,33-40
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 4 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 201: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 6 turn 203: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 7 reopen: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 8 turn 205: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - main killed: {"where":"session_compact","step":3}
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 135 messages in all, the largest 83; 248636 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
+## K2-kill-pi-at-eviction-then-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 201 (say): ok · 29 messages: H u? 57-82 201 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 6 prompt 203 (say): ok · 31 messages: H u? 57-82 201-203 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 8 prompt 205 (say): ok · 32 messages: H u? 58-82 201-205 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 4 tree 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 201: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 turn 203: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 turn 205: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main killed: {"where":"session_compact","step":3}
+  - main tree: {"step":4,"to":"159d9ddf","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 212 messages in all, the largest 83; 402539 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
+## K2-kill-pi-before-eviction-row-then-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 201 (say): ok · 29 messages: H u? 57-82 201 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 6 prompt 203 (say): ok · 31 messages: H u? 57-82 201-203 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 8 prompt 205 (say): ok · 32 messages: H u? 58-82 201-205 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 4 tree 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 201: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 turn 203: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 turn 205: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main killed: {"where":"session_before_compact","step":3}
+  - main tree: {"step":4,"to":"4608b627","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 212 messages in all, the largest 83; 402539 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
+## K3-kill-pi-under-way-then-tree-deep: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 8 prompt 203 (say): ok · 32 messages: H u? 14-40 201-203 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 10 prompt 205 (say): ok · 34 messages: H u? 14-40 201-205 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 12 prompt 207 (say): ok · 32 messages: H u? 18-40 201-207 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 4 tree 41: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 6 release: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 7 settle: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 8 turn 203: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 9 settle: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 10 turn 205: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 11 reopen: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 12 turn 207: rendered 10@m17; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17]
+  - main killed: {"where":"between","step":3}
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main released: {"answer":{"released":true}}
+  - cost: 3 calls of the summarizer's model; 5 requests of 224 messages in all, the largest 83; 424290 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+## K4-restart-daemon-then-compact: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 7 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 9 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 daemon: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 compact: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 9 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main compact: {"step":5,"result":"{\"threw\":\"Error: Already compacted\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 219 messages in all, the largest 83; 416250 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## K4-restart-daemon-then-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 201 (say): ok · 3 messages: H u? 201 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 7 prompt 203 (say): ok · 5 messages: H u? 201-203 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 9 prompt 205 (say): ok · 7 messages: H u? 201-205 | summaries 1-8,9-16,17-24,25-32,33-40
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 daemon: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 6 turn 201: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 7 turn 203: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 8 reopen: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 9 turn 205: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - main tree: {"step":5,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 135 messages in all, the largest 83; 248636 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
+## K4-restart-daemon-then-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 201 (say): ok · 29 messages: H u? 57-82 201 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 7 prompt 203 (say): ok · 31 messages: H u? 57-82 201-203 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 9 prompt 205 (say): ok · 32 messages: H u? 58-82 201-205 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 daemon: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 tree 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 6 turn 201: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 turn 203: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 9 turn 205: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main tree: {"step":5,"to":"524d6a05","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 212 messages in all, the largest 83; 402539 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## K5-restart-daemon-under-way-then-tree-deep: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 7 prompt 203 (say): ok · 32 messages: H u? 14-40 201-203 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 9 prompt 205 (say): ok · 34 messages: H u? 14-40 201-205 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 11 prompt 207 (say): ok · 32 messages: H u? 18-40 201-207 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 daemon: rendered none; segments none; rows in her branch none
+  - end of main step 4 tree 41: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 7 turn 203: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 8 settle: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 9 turn 205: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 10 reopen: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 11 turn 207: rendered 10@m17; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 224 messages in all, the largest 83; 424290 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+## K6-kill-pi-in-her-compact-after-fold: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 9 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 killAt: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 compact: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main compact: {"step":5,"result":"{\"threw\":\"Error: Already compacted\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 446692 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## K7-second-terminal-killed-mid-turn-after-fold: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- second step 0 prompt 401 (kill): ok · 39 messages: H u? 49-84 401 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 second: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - second killed: {"where":"model","step":0}
+  - main second: {"step":4,"answer":{"exit":137}}
+  - cost: 2 calls of the summarizer's model; 6 requests of 274 messages in all, the largest 83; 520247 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## K8-kill-pi-at-applying-pass-then-compact: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 85 (say): ok · 30 messages: H u? 57-83 85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 6 prompt 87 (say): ok · 32 messages: H u? 57-83 85-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 58-83 85-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 4 compact: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 5 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 turn 89: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main killed: {"where":"pass","step":3}
+  - main compact: {"step":4,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 3 calls of the summarizer's model; 4 requests of 178 messages in all, the largest 83; 338836 bytes of text; 1 keys named to the daemon; 6 asks for the anchors
+## K8-kill-pi-at-applying-pass-then-go-on: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 85 (say): ok · 30 messages: H u? 57-83 85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 5 prompt 87 (say): ok · 32 messages: H u? 57-83 85-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 7 prompt 89 (say): ok · 33 messages: H u? 58-83 85-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 4 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 5 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 turn 89: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main killed: {"where":"pass","step":3}
+  - cost: 3 calls of the summarizer's model; 4 requests of 178 messages in all, the largest 83; 338836 bytes of text; 1 keys named to the daemon; 6 asks for the anchors
+## K8-kill-pi-at-applying-pass-then-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 201 (say): ok · 3 messages: H u? 201 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 6 prompt 203 (say): ok · 5 messages: H u? 201-203 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 8 prompt 205 (say): ok · 7 messages: H u? 201-205 | summaries 1-8,9-16,17-24,25-32,33-40
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 4 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 201: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 6 turn 203: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 7 reopen: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 8 turn 205: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - main killed: {"where":"pass","step":3}
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 4 requests of 98 messages in all, the largest 83; 179026 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
+## K8-kill-pi-at-applying-pass-then-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 201 (say): ok · 29 messages: H u? 57-82 201 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 6 prompt 203 (say): ok · 31 messages: H u? 57-82 201-203 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 8 prompt 205 (say): ok · 32 messages: H u? 58-82 201-205 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 4 tree 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 201: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 turn 203: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 turn 205: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main killed: {"where":"pass","step":3}
+  - main tree: {"step":4,"to":"7257846c","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 4 requests of 175 messages in all, the largest 83; 332929 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
+## M1-abort: held
+- main step 0 prompt 301 (abort): ok · 83 messages: H u? 1-80 301 | no summary
+- main step 1 prompt 303 (say): ok · 85 messages: H u? 1-80 301 a? 303 | no summary
+- main step 2 prompt 81 (say): ok · 87 messages: H u? 1-80 301 a? 303-304 81 | no summary
+- main step 4 prompt 83 (say): ok · 40 messages: H u? 50-80 301 a? 303-304 81-83 | summaries 1-8,9-16,17-24,25-33,34-41,42-49
+- main step 6 prompt 85 (say): ok · 42 messages: H u? 50-80 301 a? 303-304 81-85 | summaries 1-8,9-16,17-24,25-33,34-41,42-49
+- main step 7 prompt 87 (say): ok · 44 messages: H u? 50-80 301 a? 303-304 81-87 | summaries 1-8,9-16,17-24,25-33,34-41,42-49
+- main step 9 prompt 89 (say): ok · 37 messages: H u? 59-80 301 a? 303-304 81-89 | summaries 1-8,9-16,17-24,25-33,34-41,42-49,50-50,51-52,53-53,54-55,56-56,57-58
+  - end of main step 0 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 303: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49; rows in her branch none
+  - end of main step 3 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49; rows in her branch none
+  - end of main step 4 turn 83: rendered 6@m49; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49 7:50-50@m50 8:51-52@m52 9:53-53@m53 10:54-55@m55 11:56-56@m56 12:57-58@m58; rows in her branch 6>m49[1-8,9-16,17-24,25-33,34-41,42-49]
+  - end of main step 5 settle: rendered 6@m49; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49 7:50-50@m50 8:51-52@m52 9:53-53@m53 10:54-55@m55 11:56-56@m56 12:57-58@m58; rows in her branch 6>m49[1-8,9-16,17-24,25-33,34-41,42-49]
+  - end of main step 6 turn 85: rendered 6@m49; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49 7:50-50@m50 8:51-52@m52 9:53-53@m53 10:54-55@m55 11:56-56@m56 12:57-58@m58; rows in her branch 6>m49[1-8,9-16,17-24,25-33,34-41,42-49]
+  - end of main step 7 turn 87: rendered 6@m49; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49 7:50-50@m50 8:51-52@m52 9:53-53@m53 10:54-55@m55 11:56-56@m56 12:57-58@m58; rows in her branch 6>m49[1-8,9-16,17-24,25-33,34-41,42-49]
+  - end of main step 8 reopen: rendered 6@m49; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49 7:50-50@m50 8:51-52@m52 9:53-53@m53 10:54-55@m55 11:56-56@m56 12:57-58@m58; rows in her branch 6>m49[1-8,9-16,17-24,25-33,34-41,42-49]
+  - end of main step 9 turn 89: rendered 12@m58; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49 7:50-50@m50 8:51-52@m52 9:53-53@m53 10:54-55@m55 11:56-56@m56 12:57-58@m58; rows in her branch 6>m49[1-8,9-16,17-24,25-33,34-41,42-49] 12>m58[1-8,9-16,17-24,25-33,34-41,42-49,50-50,51-52,53-53,54-55,56-56,57-58]
+  - cost: 2 calls of the summarizer's model; 7 requests of 418 messages in all, the largest 87; 788020 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M1-compact: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 compact: rendered none; segments none; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 1 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main compact: {"step":0,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 446692 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M1-compact-words: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 compact: rendered none; segments none; rows in her branch none; notices ["warning: Eidnara manages this session's context, so the instructions you gave /compact were not used."]
+  - end of main step 1 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main compact: {"step":0,"words":"Keep the file names.","result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 446692 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M1-fork: held
+- main step 1 prompt 201 (say): ok · 81 messages: H u? 1-78 201 | no summary
+- main step 3 prompt 203 (say): ok · 37 messages: H u? 47-78 201-203 | summaries 1-7,8-15,16-23,24-30,31-38,39-46
+- main step 5 prompt 205 (say): ok · 39 messages: H u? 47-78 201-205 | summaries 1-7,8-15,16-23,24-30,31-38,39-46
+- main step 6 prompt 207 (say): ok · 41 messages: H u? 47-78 201-207 | summaries 1-7,8-15,16-23,24-30,31-38,39-46
+- main step 8 prompt 209 (say): ok · 35 messages: H u? 55-78 201-209 | summaries 1-7,8-15,16-23,24-30,31-38,39-46,47-47,48-48,49-50,51-51,52-53,54-54
+  - end of main step 0 fork 79: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 201: rendered none; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46; rows in her branch none
+  - end of main step 3 turn 203: rendered 6@m46; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46]
+  - end of main step 4 settle: rendered 6@m46; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46]
+  - end of main step 5 turn 205: rendered 6@m46; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46]
+  - end of main step 6 turn 207: rendered 6@m46; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46]
+  - end of main step 7 reopen: rendered 6@m46; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46]
+  - end of main step 8 turn 209: rendered 12@m54; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46] 12>m54[1-7,8-15,16-23,24-30,31-38,39-46,47-47,48-48,49-50,51-51,52-53,54-54]
+  - main forked: {"step":0,"from":"/data/tsw/tmp/h720-r1FbuK/c-pQWPgd/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-pQWPgd/2027-01-02T14-19-42-328Z_01a2d6c5-4578-7279-a14c-46e568f1c01a.jsonl","session":"01a2d6c5-4578-7279-a14c-46e568f1c01a","leaf":"m78"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 233 messages in all, the largest 81; 442773 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M1-model: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 model: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main model: {"step":0,"now":"faux-other","window":200000,"result":"null"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 446641 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M1-retry: held
+- main step 0 prompt 301 (error): ok · 83 messages: H u? 1-80 301 | no summary
+- main step 0 prompt 301 (say): ok · 83 messages: H u? 1-80 301 | no summary
+- main step 1 prompt 303 (say): ok · 85 messages: H u? 1-80 301-303 | no summary
+- main step 2 prompt 81 (say): ok · 87 messages: H u? 1-80 301-304 81 | no summary
+- main step 4 prompt 83 (say): ok · 38 messages: H u? 52-80 301-304 81-83 | summaries 1-8,9-17,18-25,26-34,35-42,43-51
+- main step 6 prompt 85 (say): ok · 40 messages: H u? 52-80 301-304 81-85 | summaries 1-8,9-17,18-25,26-34,35-42,43-51
+- main step 7 prompt 87 (say): ok · 42 messages: H u? 52-80 301-304 81-87 | summaries 1-8,9-17,18-25,26-34,35-42,43-51
+- main step 9 prompt 89 (say): ok · 35 messages: H u? 61-80 301-304 81-89 | summaries 1-8,9-17,18-25,26-34,35-42,43-51,52-52,53-54,55-55,56-57,58-58,59-60
+  - end of main step 0 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 303: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 81: rendered none; segments 1:1-8@m8 2:9-17@m17 3:18-25@m25 4:26-34@m34 5:35-42@m42 6:43-51@m51; rows in her branch none
+  - end of main step 3 settle: rendered none; segments 1:1-8@m8 2:9-17@m17 3:18-25@m25 4:26-34@m34 5:35-42@m42 6:43-51@m51; rows in her branch none
+  - end of main step 4 turn 83: rendered 6@m51; segments 1:1-8@m8 2:9-17@m17 3:18-25@m25 4:26-34@m34 5:35-42@m42 6:43-51@m51 7:52-52@m52 8:53-54@m54 9:55-55@m55 10:56-57@m57 11:58-58@m58 12:59-60@m60; rows in her branch 6>m51[1-8,9-17,18-25,26-34,35-42,43-51]
+  - end of main step 5 settle: rendered 6@m51; segments 1:1-8@m8 2:9-17@m17 3:18-25@m25 4:26-34@m34 5:35-42@m42 6:43-51@m51 7:52-52@m52 8:53-54@m54 9:55-55@m55 10:56-57@m57 11:58-58@m58 12:59-60@m60; rows in her branch 6>m51[1-8,9-17,18-25,26-34,35-42,43-51]
+  - end of main step 6 turn 85: rendered 6@m51; segments 1:1-8@m8 2:9-17@m17 3:18-25@m25 4:26-34@m34 5:35-42@m42 6:43-51@m51 7:52-52@m52 8:53-54@m54 9:55-55@m55 10:56-57@m57 11:58-58@m58 12:59-60@m60; rows in her branch 6>m51[1-8,9-17,18-25,26-34,35-42,43-51]
+  - end of main step 7 turn 87: rendered 6@m51; segments 1:1-8@m8 2:9-17@m17 3:18-25@m25 4:26-34@m34 5:35-42@m42 6:43-51@m51 7:52-52@m52 8:53-54@m54 9:55-55@m55 10:56-57@m57 11:58-58@m58 12:59-60@m60; rows in her branch 6>m51[1-8,9-17,18-25,26-34,35-42,43-51]
+  - end of main step 8 reopen: rendered 6@m51; segments 1:1-8@m8 2:9-17@m17 3:18-25@m25 4:26-34@m34 5:35-42@m42 6:43-51@m51 7:52-52@m52 8:53-54@m54 9:55-55@m55 10:56-57@m57 11:58-58@m58 12:59-60@m60; rows in her branch 6>m51[1-8,9-17,18-25,26-34,35-42,43-51]
+  - end of main step 9 turn 89: rendered 12@m60; segments 1:1-8@m8 2:9-17@m17 3:18-25@m25 4:26-34@m34 5:35-42@m42 6:43-51@m51 7:52-52@m52 8:53-54@m54 9:55-55@m55 10:56-57@m57 11:58-58@m58 12:59-60@m60; rows in her branch 6>m51[1-8,9-17,18-25,26-34,35-42,43-51] 12>m60[1-8,9-17,18-25,26-34,35-42,43-51,52-52,53-54,55-55,56-57,58-58,59-60]
+  - cost: 2 calls of the summarizer's model; 8 requests of 493 messages in all, the largest 87; 943892 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M1-second: held
+- second step 0 prompt 401 (say): ok · 83 messages: H u? 1-80 401 | no summary
+- main step 1 prompt 81 (say): ok · 35 messages: H u? 49-81 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 3 prompt 83 (say): ok · 31 messages: H u? 55-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54
+- main step 5 prompt 85 (say): ok · 33 messages: H u? 55-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54
+- main step 6 prompt 87 (say): ok · 35 messages: H u? 55-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54
+- main step 8 prompt 89 (say): ok · 34 messages: H u? 58-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54,55-55,56-56,57-57
+  - end of second step 0 turn 401: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 0 second: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 turn 81: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 2 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 turn 83: rendered 12@m54; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54 13:55-55@m55 14:56-56@m56 15:57-57@m57; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m54[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54]
+  - end of main step 4 settle: rendered 12@m54; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54 13:55-55@m55 14:56-56@m56 15:57-57@m57; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m54[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54]
+  - end of main step 5 turn 85: rendered 12@m54; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54 13:55-55@m55 14:56-56@m56 15:57-57@m57; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m54[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54]
+  - end of main step 6 turn 87: rendered 12@m54; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54 13:55-55@m55 14:56-56@m56 15:57-57@m57; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m54[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54]
+  - end of main step 7 reopen: rendered 12@m54; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54 13:55-55@m55 14:56-56@m56 15:57-57@m57; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m54[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54]
+  - end of main step 8 turn 89: rendered 15@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-51@m51 10:52-52@m52 11:53-53@m53 12:54-54@m54 13:55-55@m55 14:56-56@m56 15:57-57@m57; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m54[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54] 15>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-51,52-52,53-53,54-54,55-55,56-56,57-57]
+  - main second: {"step":0,"answer":{"exit":0}}
+  - cost: 3 calls of the summarizer's model; 6 requests of 251 messages in all, the largest 83; 476723 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## M1-tree-deep: held
+- main step 1 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 3 prompt 203 (say): ok · 32 messages: H u? 14-40 201-203 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 5 prompt 205 (say): ok · 34 messages: H u? 14-40 201-205 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 6 prompt 207 (say): ok · 36 messages: H u? 14-40 201-207 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 8 prompt 209 (say): ok · 34 messages: H u? 18-40 201-209 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17
+  - end of main step 0 tree 41: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 201: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 3 turn 203: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 4 settle: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 5 turn 205: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 6 turn 207: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 7 reopen: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 8 turn 209: rendered 10@m17; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17]
+  - main tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 179 messages in all, the largest 43; 336057 bytes of text; 1 keys named to the daemon; 5 asks for the anchors
+## M1-tree-last: held
+- main step 1 prompt 201 (say): ok · 81 messages: H u? 1-78 201 | no summary
+- main step 3 prompt 203 (say): ok · 37 messages: H u? 47-78 201-203 | summaries 1-7,8-15,16-23,24-30,31-38,39-46
+- main step 5 prompt 205 (say): ok · 39 messages: H u? 47-78 201-205 | summaries 1-7,8-15,16-23,24-30,31-38,39-46
+- main step 6 prompt 207 (say): ok · 41 messages: H u? 47-78 201-207 | summaries 1-7,8-15,16-23,24-30,31-38,39-46
+- main step 8 prompt 209 (say): ok · 35 messages: H u? 55-78 201-209 | summaries 1-7,8-15,16-23,24-30,31-38,39-46,47-47,48-48,49-50,51-51,52-53,54-54
+  - end of main step 0 tree 79: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 201: rendered none; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46; rows in her branch none
+  - end of main step 3 turn 203: rendered 6@m46; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46]
+  - end of main step 4 settle: rendered 6@m46; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46]
+  - end of main step 5 turn 205: rendered 6@m46; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46]
+  - end of main step 6 turn 207: rendered 6@m46; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46]
+  - end of main step 7 reopen: rendered 6@m46; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46]
+  - end of main step 8 turn 209: rendered 12@m54; segments 1:1-7@m7 2:8-15@m15 3:16-23@m23 4:24-30@m30 5:31-38@m38 6:39-46@m46 7:47-47@m47 8:48-48@m48 9:49-50@m50 10:51-51@m51 11:52-53@m53 12:54-54@m54; rows in her branch 6>m46[1-7,8-15,16-23,24-30,31-38,39-46] 12>m54[1-7,8-15,16-23,24-30,31-38,39-46,47-47,48-48,49-50,51-51,52-53,54-54]
+  - main tree: {"step":0,"to":"m79","n":79,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 233 messages in all, the largest 81; 442773 bytes of text; 1 keys named to the daemon; 5 asks for the anchors
+## M2-abort: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 301 (abort): ok · 85 messages: H u? 1-82 301 | no summary
+- main step 4 prompt 83 (say): ok · 87 messages: H u? 1-82 301 a? 83 | no summary
+- main step 7 prompt 85 (say): ok · 41 messages: H u? 49-82 301 a? 83-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 9 prompt 87 (say): ok · 43 messages: H u? 49-82 301 a? 83-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 11 prompt 89 (say): ok · 35 messages: H u? 59-82 301 a? 83-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 7 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 11 turn 89: rendered 12@m58; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m58[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58]
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 6 requests of 374 messages in all, the largest 87; 708537 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M2-compact: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 83 (say): ok · 85 messages: H u? 1-83 | no summary
+- main step 7 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 9 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 11 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 compact: rendered none; segments none; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 7 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 11 turn 89: rendered 12@m58; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m58[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58]
+  - main compact: {"step":3,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 5 requests of 281 messages in all, the largest 85; 536891 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M2-compact-words: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 83 (say): ok · 85 messages: H u? 1-83 | no summary
+- main step 7 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 9 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 11 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 compact: rendered none; segments none; rows in her branch none; notices ["warning: Eidnara manages this session's context, so the instructions you gave /compact were not used."]
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 7 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 11 turn 89: rendered 12@m58; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m58[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58]
+  - main compact: {"step":3,"words":"Keep the file names.","result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 5 requests of 281 messages in all, the largest 85; 536891 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M2-fork: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 201 (say): ok · 83 messages: H u? 1-80 201 | no summary
+- main step 7 prompt 203 (say): ok · 37 messages: H u? 49-80 201-203 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 9 prompt 205 (say): ok · 39 messages: H u? 49-80 201-205 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 11 prompt 207 (say): ok · 33 messages: H u? 57-80 201-207 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 fork 81: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 7 turn 203: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 205: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 11 turn 207: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main forked: {"step":3,"from":"/data/tsw/tmp/h720-r1FbuK/c-DeD0m7/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-DeD0m7/2027-01-02T14-19-43-425Z_01a2d6c5-49c1-74df-9133-8e9febe789c6.jsonl","session":"01a2d6c5-49c1-74df-9133-8e9febe789c6","leaf":"2eeb6cc7"}
+  - main released: {"answer":{"released":true}}
+  - cost: 3 calls of the summarizer's model; 5 requests of 275 messages in all, the largest 83; 525075 bytes of text; 2 keys named to the daemon; 6 asks for the anchors
+## M2-model: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 83 (say): ok · 85 messages: H u? 1-83 | no summary
+- main step 7 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 9 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 11 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 model: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 7 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 11 turn 89: rendered 12@m58; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m58[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58]
+  - main model: {"step":3,"now":"faux-other","window":200000,"result":"null"}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 5 requests of 281 messages in all, the largest 85; 536840 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M2-retry: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 301 (error): ok · 85 messages: H u? 1-82 301 | no summary
+- main step 3 prompt 301 (say): ok · 85 messages: H u? 1-82 301 | no summary
+- main step 4 prompt 83 (say): ok · 87 messages: H u? 1-82 301-302 83 | no summary
+- main step 7 prompt 85 (say): ok · 41 messages: H u? 49-82 301-302 83-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 9 prompt 87 (say): ok · 43 messages: H u? 49-82 301-302 83-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 11 prompt 89 (say): ok · 33 messages: H u? 61-82 301-302 83-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-50,51-52,53-54,55-56,57-58,59-60
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 7 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-50@m50 8:51-52@m52 9:53-54@m54 10:55-56@m56 11:57-58@m58 12:59-60@m60; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-50@m50 8:51-52@m52 9:53-54@m54 10:55-56@m56 11:57-58@m58 12:59-60@m60; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-50@m50 8:51-52@m52 9:53-54@m54 10:55-56@m56 11:57-58@m58 12:59-60@m60; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-50@m50 8:51-52@m52 9:53-54@m54 10:55-56@m56 11:57-58@m58 12:59-60@m60; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 11 turn 89: rendered 12@m60; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-50@m50 8:51-52@m52 9:53-54@m54 10:55-56@m56 11:57-58@m58 12:59-60@m60; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m60[1-8,9-16,17-24,25-32,33-40,41-48,49-50,51-52,53-54,55-56,57-58,59-60]
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 7 requests of 457 messages in all, the largest 87; 876239 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M2-second: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- second step 0 prompt 401 (say): ok · 85 messages: H u? 1-82 401 | no summary
+- main step 4 prompt 83 (say): ok · 85 messages: H u? 1-83 | no summary
+- main step 7 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 9 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 11 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of second step 0 turn 401: rendered none; segments none; rows in her branch none
+  - end of main step 3 second: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 7 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 11 turn 89: rendered 12@m58; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m58[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58]
+  - main second: {"step":3,"answer":{"exit":0}}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 6 requests of 366 messages in all, the largest 85; 700645 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## M2-tree-deep: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 7 prompt 203 (say): ok · 32 messages: H u? 14-40 201-203 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 9 prompt 205 (say): ok · 34 messages: H u? 14-40 201-205 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 11 prompt 207 (say): ok · 32 messages: H u? 18-40 201-207 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 41: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 7 turn 203: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 8 settle: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 9 turn 205: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 10 reopen: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 11 turn 207: rendered 10@m17; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17]
+  - main tree: {"step":3,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main released: {"answer":{"released":true}}
+  - cost: 3 calls of the summarizer's model; 5 requests of 224 messages in all, the largest 83; 424290 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+## M2-tree-deep-long: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 5 prompt 203 (say): ok · 32 messages: H u? 14-40 201-203 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 6 prompt 205 (say): ok · 30 messages: H u? 18-40 201-205 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17
+- main step 7 prompt 207 (say): ok · 30 messages: H u? 20-40 201-207 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19
+- main step 8 prompt 209 (say): ok · 30 messages: H u? 22-40 201-209 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21
+- main step 9 prompt 211 (say): ok · 30 messages: H u? 24-40 201-211 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23
+- main step 10 prompt 213 (say): ok · 30 messages: H u? 26-40 201-213 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25
+- main step 11 prompt 215 (say): ok · 30 messages: H u? 28-40 201-215 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27
+- main step 12 prompt 217 (say): ok · 30 messages: H u? 30-40 201-217 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29
+- main step 15 prompt 219 (say): ok · 30 messages: H u? 32-40 201-219 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29,30-30,31-31
+- main step 17 prompt 221 (say): ok · 32 messages: H u? 32-40 201-221 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29,30-30,31-31
+- main step 19 prompt 223 (say): ok · 32 messages: H u? 34-40 201-223 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29,30-30,31-31,32-32,33-33
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 41: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 5 turn 203: rendered 6@m13; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 6 turn 205: rendered 10@m17; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17]
+  - end of main step 7 turn 207: rendered 12@m19; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19]
+  - end of main step 8 turn 209: rendered 14@m21; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21]
+  - end of main step 9 turn 211: rendered 16@m23; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23 17:24-24@m24 18:25-25@m25; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21] 16>m23[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23]
+  - end of main step 10 turn 213: rendered 18@m25; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23 17:24-24@m24 18:25-25@m25 19:26-26@m26 20:27-27@m27; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21] 16>m23[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23] 18>m25[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25]
+  - end of main step 11 turn 215: rendered 20@m27; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23 17:24-24@m24 18:25-25@m25 19:26-26@m26 20:27-27@m27 21:28-28@m28 22:29-29@m29; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21] 16>m23[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23] 18>m25[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25] 20>m27[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27]
+  - end of main step 12 turn 217: rendered 22@m29; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23 17:24-24@m24 18:25-25@m25 19:26-26@m26 20:27-27@m27 21:28-28@m28 22:29-29@m29 23:30-30@m30 24:31-31@m31; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21] 16>m23[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23] 18>m25[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25] 20>m27[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27] 22>m29[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29]
+  - end of main step 13 release: rendered 22@m29; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23 17:24-24@m24 18:25-25@m25 19:26-26@m26 20:27-27@m27 21:28-28@m28 22:29-29@m29 23:30-30@m30 24:31-31@m31; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21] 16>m23[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23] 18>m25[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25] 20>m27[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27] 22>m29[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29]
+  - end of main step 14 settle: rendered 22@m29; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23 17:24-24@m24 18:25-25@m25 19:26-26@m26 20:27-27@m27 21:28-28@m28 22:29-29@m29 23:30-30@m30 24:31-31@m31; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21] 16>m23[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23] 18>m25[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25] 20>m27[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27] 22>m29[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29]
+  - end of main step 15 turn 219: rendered 24@m31; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23 17:24-24@m24 18:25-25@m25 19:26-26@m26 20:27-27@m27 21:28-28@m28 22:29-29@m29 23:30-30@m30 24:31-31@m31 25:32-32@m32 26:33-33@m33; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21] 16>m23[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23] 18>m25[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25] 20>m27[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27] 22>m29[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29] 24>m31[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29,30-30,31-31]
+  - end of main step 16 settle: rendered 24@m31; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23 17:24-24@m24 18:25-25@m25 19:26-26@m26 20:27-27@m27 21:28-28@m28 22:29-29@m29 23:30-30@m30 24:31-31@m31 25:32-32@m32 26:33-33@m33; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21] 16>m23[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23] 18>m25[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25] 20>m27[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27] 22>m29[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29] 24>m31[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29,30-30,31-31]
+  - end of main step 17 turn 221: rendered 24@m31; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23 17:24-24@m24 18:25-25@m25 19:26-26@m26 20:27-27@m27 21:28-28@m28 22:29-29@m29 23:30-30@m30 24:31-31@m31 25:32-32@m32 26:33-33@m33; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21] 16>m23[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23] 18>m25[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25] 20>m27[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27] 22>m29[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29] 24>m31[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29,30-30,31-31]
+  - end of main step 18 reopen: rendered 24@m31; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23 17:24-24@m24 18:25-25@m25 19:26-26@m26 20:27-27@m27 21:28-28@m28 22:29-29@m29 23:30-30@m30 24:31-31@m31 25:32-32@m32 26:33-33@m33; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21] 16>m23[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23] 18>m25[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25] 20>m27[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27] 22>m29[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29] 24>m31[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29,30-30,31-31]
+  - end of main step 19 turn 223: rendered 26@m33; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13 7:14-14@m14 8:15-15@m15 9:16-16@m16 10:17-17@m17 11:18-18@m18 12:19-19@m19 13:20-20@m20 14:21-21@m21 15:22-22@m22 16:23-23@m23 17:24-24@m24 18:25-25@m25 19:26-26@m26 20:27-27@m27 21:28-28@m28 22:29-29@m29 23:30-30@m30 24:31-31@m31 25:32-32@m32 26:33-33@m33; rows in her branch 6>m13[1-2,3-4,5-6,7-9,10-11,12-13] 10>m17[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17] 12>m19[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19] 14>m21[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21] 16>m23[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23] 18>m25[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25] 20>m27[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27] 22>m29[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29] 24>m31[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29,30-30,31-31] 26>m33[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19,20-20,21-21,22-22,23-23,24-24,25-25,26-26,27-27,28-28,29-29,30-30,31-31,32-32,33-33]
+  - main tree: {"step":3,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main released: {"answer":{"released":true}}
+  - cost: 11 calls of the summarizer's model; 13 requests of 462 messages in all, the largest 83; 877509 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+## M2-tree-last: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 201 (say): ok · 83 messages: H u? 1-80 201 | no summary
+- main step 7 prompt 203 (say): ok · 37 messages: H u? 49-80 201-203 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 9 prompt 205 (say): ok · 39 messages: H u? 49-80 201-205 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 11 prompt 207 (say): ok · 33 messages: H u? 57-80 201-207 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 81: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 7 turn 203: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 205: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 11 turn 207: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main tree: {"step":3,"to":"f4431bea","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main released: {"answer":{"released":true}}
+  - cost: 3 calls of the summarizer's model; 5 requests of 275 messages in all, the largest 83; 525075 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+## M3-abort: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 301 (abort): ok · 39 messages: H u? 49-84 301 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 41 messages: H u? 49-84 301 a? 85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 87 (say): ok · 43 messages: H u? 49-84 301 a? 85-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 37 messages: H u? 57-84 301 a? 85-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 301: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - cost: 2 calls of the summarizer's model; 6 requests of 280 messages in all, the largest 83; 526166 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M3-compact: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 compact: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main compact: {"step":4,"result":"{\"threw\":\"Error: Already compacted\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 446692 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M3-compact-words: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 compact: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main compact: {"step":4,"words":"Keep the file names.","result":"{\"threw\":\"Error: Already compacted\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 446692 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M3-fork: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 201 (say): ok · 85 messages: H u? 1-82 201 | no summary
+- main step 6 prompt 203 (say): ok · 38 messages: H u? 50-82 201-203 | summaries 1-8,9-16,17-24,25-33,34-41,42-49
+- main step 8 prompt 205 (say): ok · 40 messages: H u? 50-82 201-205 | summaries 1-8,9-16,17-24,25-33,34-41,42-49
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 fork 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49; rows in her branch none
+  - end of main step 6 turn 203: rendered 6@m49; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49; rows in her branch 6>m49[1-8,9-16,17-24,25-33,34-41,42-49]
+  - end of main step 7 reopen: rendered 6@m49; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49; rows in her branch 6>m49[1-8,9-16,17-24,25-33,34-41,42-49]
+  - end of main step 8 turn 205: rendered 6@m49; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-33@m33 5:34-41@m41 6:42-49@m49; rows in her branch 6>m49[1-8,9-16,17-24,25-33,34-41,42-49]
+  - main forked: {"step":4,"from":"/data/tsw/tmp/h720-r1FbuK/c-1z9xIS/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-1z9xIS/2027-01-02T14-19-46-462Z_01a2d6c5-559e-752b-a49a-206c48030b9e.jsonl","session":"01a2d6c5-559e-752b-a49a-206c48030b9e","leaf":"2bf414c8"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 283 messages in all, the largest 85; 540238 bytes of text; 2 keys named to the daemon; 6 asks for the anchors
+## M3-model: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 model: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main model: {"step":4,"now":"faux-other","window":200000,"result":"null"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 219 messages in all, the largest 83; 416097 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M3-retry: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 301 (error): ok · 39 messages: H u? 49-84 301 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 301 (say): ok · 39 messages: H u? 49-84 301 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 33 messages: H u? 57-84 301-302 85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 6 prompt 87 (say): ok · 35 messages: H u? 57-84 301-302 85-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 8 prompt 89 (say): ok · 32 messages: H u? 62-84 301-302 85-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57,58-58,59-59,60-60,61-61
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 301: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57 14:58-58@m58 15:59-59@m59 16:60-60@m60 17:61-61@m61; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57 14:58-58@m58 15:59-59@m59 16:60-60@m60 17:61-61@m61; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57 14:58-58@m58 15:59-59@m59 16:60-60@m60 17:61-61@m61; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 turn 89: rendered 17@m61; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57 14:58-58@m58 15:59-59@m59 16:60-60@m60 17:61-61@m61; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 17>m61[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57,58-58,59-59,60-60,61-61]
+  - cost: 3 calls of the summarizer's model; 7 requests of 298 messages in all, the largest 83; 565758 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M3-second: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- second step 0 prompt 401 (say): ok · 39 messages: H u? 49-84 401 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of second step 0 turn 401: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 second: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main second: {"step":4,"answer":{"exit":0}}
+  - cost: 2 calls of the summarizer's model; 6 requests of 274 messages in all, the largest 83; 520247 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## M3-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 201 (say): ok · 3 messages: H u? 201 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 6 prompt 203 (say): ok · 5 messages: H u? 201-203 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 8 prompt 205 (say): ok · 7 messages: H u? 201-205 | summaries 1-8,9-16,17-24,25-32,33-40
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 201: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 6 turn 203: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 7 reopen: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 8 turn 205: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 135 messages in all, the largest 83; 248636 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
+## M3-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 201 (say): ok · 29 messages: H u? 57-82 201 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 6 prompt 203 (say): ok · 31 messages: H u? 57-82 201-203 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 8 prompt 205 (say): ok · 32 messages: H u? 58-82 201-205 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 tree 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 201: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 turn 203: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 turn 205: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main tree: {"step":4,"to":"cf607618","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 212 messages in all, the largest 83; 402539 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## M3a-abort-in-applying-turn: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (abort): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-83 a? 85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 5 prompt 87 (say): ok · 33 messages: H u? 57-83 a? 85-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 7 prompt 89 (say): ok · 34 messages: H u? 58-83 a? 85-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 4 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 5 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 turn 89: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - cost: 3 calls of the summarizer's model; 5 requests of 218 messages in all, the largest 83; 408446 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M3a-retry-in-applying-turn: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (error): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 5 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 7 prompt 89 (say): ok · 34 messages: H u? 58-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 3 settle: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 4 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 5 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 turn 89: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - cost: 3 calls of the summarizer's model; 6 requests of 247 messages in all, the largest 83; 468751 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M4-abort: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 301 (abort): ok · 41 messages: H u? 49-86 301 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 87 (say): ok · 43 messages: H u? 49-86 301 a? 87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 45 messages: H u? 49-86 301 a? 87-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 10 prompt 91 (say): ok · 39 messages: H u? 57-86 301 a? 87-91 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 301: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 turn 91: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - cost: 2 calls of the summarizer's model; 7 requests of 327 messages in all, the largest 83; 615496 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M4-compact: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 43 messages: H u? 49-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 10 prompt 91 (say): ok · 37 messages: H u? 57-91 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 compact: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 7 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 turn 91: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main compact: {"step":6,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 280 messages in all, the largest 83; 532078 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M4-compact-words: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 43 messages: H u? 49-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 10 prompt 91 (say): ok · 37 messages: H u? 57-91 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 compact: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]; notices ["warning: Eidnara manages this session's context, so the instructions you gave /compact were not used."]
+  - end of main step 7 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 turn 91: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main compact: {"step":6,"words":"Keep the file names.","result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 280 messages in all, the largest 83; 532078 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M4-fork: NOT held in 3 of 6 requests
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 201 (say): NOT · 41 messages: H u? H 48-84 201 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+- main step 8 prompt 203 (say): NOT · 43 messages: H u? H 48-84 201-203 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+- main step 10 prompt 205 (say): NOT · 45 messages: H u? H 48-84 201-205 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 fork 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 201: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 203: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 reopen: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 turn 205: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - main forked: {"step":6,"from":"/data/tsw/tmp/h720-r1FbuK/c-klhxI7/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-klhxI7/2027-01-02T14-19-47-201Z_01a2d6c5-5881-746c-b361-34b9ce0b8db5.jsonl","session":"01a2d6c5-5881-746c-b361-34b9ce0b8db5","leaf":"743f94f0"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 288 messages in all, the largest 83; 541761 bytes of text; 2 keys named to the daemon; 6 asks for the anchors
+## M4-model: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 10 prompt 91 (say): ok · 37 messages: H u? 57-91 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 model: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 9 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 10 turn 91: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main model: {"step":6,"now":"faux-other","window":200000,"result":"null"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 264 messages in all, the largest 83; 501483 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M4-retry: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 301 (error): ok · 41 messages: H u? 49-86 301 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 301 (say): ok · 41 messages: H u? 49-86 301 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 87 (say): ok · 35 messages: H u? 57-86 301-302 87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 8 prompt 89 (say): ok · 37 messages: H u? 57-86 301-302 87-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 10 prompt 91 (say): ok · 33 messages: H u? 63-86 301-302 87-91 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57,58-58,59-59,60-60,61-61,62-62
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 301: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57 14:58-58@m58 15:59-59@m59 16:60-60@m60 17:61-61@m61 18:62-62@m62; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57 14:58-58@m58 15:59-59@m59 16:60-60@m60 17:61-61@m61 18:62-62@m62; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 9 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57 14:58-58@m58 15:59-59@m59 16:60-60@m60 17:61-61@m61 18:62-62@m62; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 10 turn 91: rendered 18@m62; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57 14:58-58@m58 15:59-59@m59 16:60-60@m60 17:61-61@m61 18:62-62@m62; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 18>m62[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57,58-58,59-59,60-60,61-61,62-62]
+  - cost: 3 calls of the summarizer's model; 8 requests of 346 messages in all, the largest 83; 657144 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M4-second: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- second step 0 prompt 401 (say): ok · 41 messages: H u? 49-86 401 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 89 (say): ok · 43 messages: H u? 49-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 10 prompt 91 (say): ok · 37 messages: H u? 57-91 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of second step 0 turn 401: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 second: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 89: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 turn 91: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main second: {"step":6,"answer":{"exit":0}}
+  - cost: 2 calls of the summarizer's model; 7 requests of 321 messages in all, the largest 83; 609577 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## M4-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 201 (say): ok · 3 messages: H u? 201 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 8 prompt 203 (say): ok · 5 messages: H u? 201-203 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 10 prompt 205 (say): ok · 7 messages: H u? 201-205 | summaries 1-8,9-16,17-24,25-32,33-40
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 7 turn 201: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 8 turn 203: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 9 reopen: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 10 turn 205: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - main tree: {"step":6,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 174 messages in all, the largest 83; 322190 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
+## M4-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 201 (say): ok · 39 messages: H u? 49-84 201 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 8 prompt 203 (say): ok · 41 messages: H u? 49-84 201-203 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 10 prompt 205 (say): ok · 35 messages: H u? 57-84 201-205 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 tree 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 201: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 turn 203: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 turn 205: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main tree: {"step":6,"to":"81edbd85","n":85,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 274 messages in all, the largest 83; 520255 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## R1-tree-deep-then-return-to-answer-84: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 201 (say): ok · 3 messages: H u? 201 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 7 prompt 203 (say): ok · 5 messages: H u? 201-203 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 10 prompt 301 (say): ok · 47 messages: H u? 41-84 301 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 12 prompt 303 (say): ok · 49 messages: H u? 41-84 301-303 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 14 prompt 305 (say): ok · 51 messages: H u? 41-84 301-305 | summaries 1-8,9-16,17-24,25-32,33-40
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 201: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 6 settle: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 7 turn 203: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 8 settle: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 9 tree 84: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch none
+  - end of main step 10 turn 301: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 11 settle: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 12 turn 303: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 13 reopen: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 14 turn 305: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":9,"to":"b47613ec","n":84,"result":"{\"cancelled\":false}"}
+  - cost: 2 calls of the summarizer's model; 7 requests of 275 messages in all, the largest 83; 517861 bytes of text; 1 keys named to the daemon; 10 asks for the anchors
+## R2-tree-deep-then-return-to-row: NOT held in 3 of 7 requests
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 201 (say): ok · 3 messages: H u? 201 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 7 prompt 203 (say): ok · 5 messages: H u? 201-203 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 10 prompt 301 (say): NOT · 41 messages: H u? H 48-84 301 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+- main step 12 prompt 303 (say): NOT · 43 messages: H u? H 48-84 301-303 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+- main step 14 prompt 305 (say): NOT · 45 messages: H u? H 48-84 301-305 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 201: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 6 settle: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 7 turn 203: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 8 settle: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 9 tree: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 turn 301: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 11 settle: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 12 turn 303: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 13 reopen: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 14 turn 305: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":9,"to":"3486fdcb","result":"{\"cancelled\":false}"}
+  - cost: 2 calls of the summarizer's model; 7 requests of 257 messages in all, the largest 83; 477148 bytes of text; 1 keys named to the daemon; 10 asks for the anchors
+## R3-return-to-answer-84-while-summary-of-the-other-branch-under-way: held; broken: phase 1 exit 1; failed at step 7: Error: rpc blocked: Error: no call of the summarizer's model was held
+    at rpc (/data/tsw/checkout/packages/e2e-tests/outside-h720/lib.ts:158:33)
+    at processTicksAndRejections (native:7:39)
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 201 (say): ok · 3 messages: H u? 201 | summaries 1-8,9-16,17-24,25-32,33-40
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 block: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 6 turn 201: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 3 requests of 123 messages in all, the largest 83; 231874 bytes of text; 1 keys named to the daemon; 5 asks for the anchors
+## R4-return-to-row-while-summary-of-the-other-branch-under-way: held; broken: phase 1 exit 1; failed at step 7: Error: rpc blocked: Error: no call of the summarizer's model was held
+    at rpc (/data/tsw/checkout/packages/e2e-tests/outside-h720/lib.ts:158:33)
+    at processTicksAndRejections (native:7:39)
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 201 (say): ok · 3 messages: H u? 201 | summaries 1-8,9-16,17-24,25-32,33-40
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 block: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 6 turn 201: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 3 requests of 123 messages in all, the largest 83; 231874 bytes of text; 1 keys named to the daemon; 5 asks for the anchors
+## R5-long-stay-then-return-to-row-while-summary-under-way: NOT held in 2 of 17 requests
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 201 (say): ok · 3 messages: H u? 201 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 6 prompt 203 (say): ok · 5 messages: H u? 201-203 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 7 prompt 205 (say): ok · 7 messages: H u? 201-205 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 8 prompt 207 (say): ok · 9 messages: H u? 201-207 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 9 prompt 209 (say): ok · 11 messages: H u? 201-209 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 10 prompt 211 (say): ok · 13 messages: H u? 201-211 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 11 prompt 213 (say): ok · 15 messages: H u? 201-213 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 12 prompt 215 (say): ok · 17 messages: H u? 201-215 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 13 prompt 217 (say): ok · 19 messages: H u? 201-217 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 15 prompt 219 (say): ok · 21 messages: H u? 201-219 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 16 prompt 221 (say): ok · 23 messages: H u? 201-221 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 19 prompt 301 (say): NOT · 41 messages: H u? H 48-84 301 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+- main step 22 prompt 303 (say): NOT · 43 messages: H u? H 48-84 301-303 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+- main step 24 prompt 305 (say): ok · 32 messages: H u? 60-84 301-305 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 26 prompt 307 (say): ok · 34 messages: H u? 60-84 301-307 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 5 turn 201: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 6 turn 203: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 7 turn 205: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 8 turn 207: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 9 turn 209: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 10 turn 211: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 11 turn 213: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 12 turn 215: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 13 turn 217: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 14 block: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 15 turn 219: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 16 turn 221: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 17 blocked: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 18 tree: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 19 turn 301: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 20 release: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 21 settle: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 22 turn 303: rendered none; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 23 settle: rendered none; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 24 turn 305: rendered 6@m59; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 6>m59[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 25 reopen: rendered 6@m59; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 6>m59[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 26 turn 307: rendered 6@m59; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 6>m59[1-2,3-4,5-6,7-9,10-11,12-13]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":18,"to":"01866032","result":"{\"cancelled\":false}"}
+  - main released: {"answer":{"released":true}}
+  - cost: 4 calls of the summarizer's model; 17 requests of 413 messages in all, the largest 83; 752279 bytes of text; 1 keys named to the daemon; 10 asks for the anchors
+## S1-second-at-earlier-point-after-fold: NOT held in 3 of 7 requests
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- second step 1 prompt 401 (say): ok · 3 messages: H u? 401 | summaries 1-8,9-16,17-24,25-32,33-40
+- second step 3 prompt 403 (say): ok · 5 messages: H u? 401-403 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 5 prompt 85 (say): NOT · 41 messages: H u? H 48-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+- main step 7 prompt 87 (say): NOT · 43 messages: H u? H 48-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+- main step 9 prompt 89 (say): NOT · 45 messages: H u? H 48-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of second step 0 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of second step 1 turn 401: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of second step 2 settle: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of second step 3 turn 403: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 4 second: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 settle: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 87: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 reopen: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 89: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - second tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":4,"answer":{"exit":0}}
+  - cost: 2 calls of the summarizer's model; 7 requests of 257 messages in all, the largest 83; 477139 bytes of text; 1 keys named to the daemon; 9 asks for the anchors
+## S1-second-at-earlier-point-under-way: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- second step 1 prompt 401 (say): ok · 43 messages: H u? 1-40 401 | no summary
+- main step 4 prompt 83 (say): ok · 85 messages: H u? 1-83 | no summary
+- main step 7 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 9 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 11 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of second step 0 tree 41: rendered none; segments none; rows in her branch none
+  - end of second step 1 turn 401: rendered none; segments 1:1-2@m2 2:3-4@m4 3:5-6@m6 4:7-9@m9 5:10-11@m11 6:12-13@m13; rows in her branch none
+  - end of main step 3 second: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 7 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 11 turn 89: rendered 12@m58; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-51@m51 9:52-53@m53 10:54-54@m54 11:55-56@m56 12:57-58@m58; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m58[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-51,52-53,54-54,55-56,57-58]
+  - second tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":3,"answer":{"exit":0}}
+  - main released: {"answer":{"released":true}}
+  - cost: 3 calls of the summarizer's model; 6 requests of 324 messages in all, the largest 85; 617821 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+## S2-two-terminals-at-once-as-fold-applies: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- second step 0 prompt 401 (say): ok · 39 messages: H u? 49-84 401 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 6 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 9 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 second: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 3 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of second step 0 turn 401: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 join: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 9 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - main second: {"step":2,"answer":{"started":true}}
+  - cost: 2 calls of the summarizer's model; 6 requests of 274 messages in all, the largest 83; 520247 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## S2-two-terminals-at-once-as-fold-is-chosen: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- second step 0 prompt 401 (say): ok · 37 messages: H u? 49-82 401 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 6 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 7 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+- main step 9 prompt 89 (say): ok · 34 messages: H u? 58-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57
+  - end of main step 0 second: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of second step 0 turn 401: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 2 join: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of main step 4 turn 83: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 5 settle: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 6 turn 85: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 7 turn 87: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 8 reopen: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - end of main step 9 turn 89: rendered 13@m57; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56 13:57-57@m57; rows in her branch 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56] 13>m57[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56,57-57]
+  - main second: {"step":0,"answer":{"started":true}}
+  - cost: 3 calls of the summarizer's model; 6 requests of 247 messages in all, the largest 83; 468752 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## S3-two-terminals-take-turns: NOT held in 4 of 11 requests
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- second step 1 prompt 401 (say): ok · 3 messages: H u? 401 | summaries 1-8,9-16,17-24,25-32,33-40
+- second step 3 prompt 403 (say): ok · 5 messages: H u? 401-403 | summaries 1-8,9-16,17-24,25-32,33-40
+- main step 5 prompt 85 (say): NOT · 41 messages: H u? H 48-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+- main step 7 prompt 87 (say): NOT · 43 messages: H u? H 48-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48 · twice 48
+- second step 1 prompt 405 (say): NOT · 9 messages: H u? H 40 401-405 | summaries 1-8,9-16,17-24,25-32,33-40 · twice 40
+- second step 3 prompt 407 (say): NOT · 11 messages: H u? H 40 401-407 | summaries 1-8,9-16,17-24,25-32,33-40 · twice 40
+- main step 10 prompt 89 (say): ok · 32 messages: H u? 60-89 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 12 prompt 91 (say): ok · 34 messages: H u? 60-91 | summaries 1-2,3-4,5-6,7-9,10-11,12-13
+- main step 15 prompt 93 (say): ok · 30 messages: H u? 66-93 | summaries 1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of second step 0 tree 41: rendered 6@m48 (OFF her branch); segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch none
+  - end of second step 1 turn 401: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of second step 2 settle: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of second step 3 turn 403: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of second step 4 settle: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 4 second: rendered 5@m40; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 85: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 settle: rendered none; segments none; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 87: rendered none; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 8 settle: rendered none; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of second step 0 tree 404: rendered none; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of second step 1 turn 405: rendered none; segments none; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of second step 2 settle: rendered none; segments none; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of second step 3 turn 407: rendered none; segments none; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of second step 4 settle: rendered none; segments none; rows in her branch 5>m40[1-8,9-16,17-24,25-32,33-40]
+  - end of main step 9 second: rendered none; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 10 turn 89: rendered 6@m59; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 6>m59[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 11 settle: rendered 6@m59; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 6>m59[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 12 turn 91: rendered 6@m59; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59 7:14-14@m60 8:15-15@m61 9:16-16@m62 10:17-17@m63 11:18-18@m64 12:19-19@m65; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 6>m59[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 13 settle: rendered 6@m59; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59 7:14-14@m60 8:15-15@m61 9:16-16@m62 10:17-17@m63 11:18-18@m64 12:19-19@m65; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 6>m59[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 14 reopen: rendered 6@m59; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59 7:14-14@m60 8:15-15@m61 9:16-16@m62 10:17-17@m63 11:18-18@m64 12:19-19@m65; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 6>m59[1-2,3-4,5-6,7-9,10-11,12-13]
+  - end of main step 15 turn 93: rendered 12@m65; segments 1:1-2@m48 2:3-4@m50 3:5-6@m52 4:7-9@m55 5:10-11@m57 6:12-13@m59 7:14-14@m60 8:15-15@m61 9:16-16@m62 10:17-17@m63 11:18-18@m64 12:19-19@m65; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 6>m59[1-2,3-4,5-6,7-9,10-11,12-13] 12>m65[1-2,3-4,5-6,7-9,10-11,12-13,14-14,15-15,16-16,17-17,18-18,19-19]
+  - second tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":4,"answer":{"exit":0}}
+  - second tree: {"step":0,"to":"84c01bd4","n":404,"result":"{\"cancelled\":false}"}
+  - main second: {"step":9,"answer":{"exit":0}}
+  - cost: 4 calls of the summarizer's model; 11 requests of 328 messages in all, the largest 83; 602216 bytes of text; 2 keys named to the daemon; 12 asks for the anchors
+## base: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 37 messages: H u? 49-83 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 4 prompt 85 (say): ok · 39 messages: H u? 49-85 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 5 prompt 87 (say): ok · 41 messages: H u? 49-87 | summaries 1-8,9-16,17-24,25-32,33-40,41-48
+- main step 7 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56
+  - end of main step 0 turn 81: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48; rows in her branch none
+  - end of main step 2 turn 83: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 3 settle: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 4 turn 85: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 5 turn 87: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 6 reopen: rendered 6@m48; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48]
+  - end of main step 7 turn 89: rendered 12@m56; segments 1:1-8@m8 2:9-16@m16 3:17-24@m24 4:25-32@m32 5:33-40@m40 6:41-48@m48 7:49-49@m49 8:50-50@m50 9:51-52@m52 10:53-53@m53 11:54-55@m55 12:56-56@m56; rows in her branch 6>m48[1-8,9-16,17-24,25-32,33-40,41-48] 12>m56[1-8,9-16,17-24,25-32,33-40,41-48,49-49,50-50,51-52,53-53,54-55,56-56]
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 446692 bytes of text; 1 keys named to the daemon; 4 asks for the anchors

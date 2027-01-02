@@ -1,0 +1,1570 @@
+## D1-prompt-while-the-eviction-compacts: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-84 87 | summaries 1-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-84 87 86 89 | summaries 1-56
+- main step 8 prompt 91 (say): ok · 33 messages: H u? 59-84 87 86 89 88 91 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 during 85: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 pending: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 89: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 91: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main during: {"act":"prompt","step":3,"result":"{\"threw\":\"Error: Cannot submit a prompt while compaction is in progress. Wait for compaction to finish and retry.\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 209 messages in all, the largest 83; 393344 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## D2-tree-deep-while-the-eviction-compacts: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 201 (say): ok · 31 messages: H u? 57-84 201 | summaries 1-56
+- main step 6 prompt 203 (say): ok · 33 messages: H u? 57-84 201-203 | summaries 1-56
+- main step 8 prompt 205 (say): ok · 33 messages: H u? 59-84 201-205 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 during 41: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 pending: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 201: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 203: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 205: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main during: {"act":"tree","step":3,"result":"{\"threw\":\"Error: Wait for the current compaction or tree navigation to finish before navigating the session tree.\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 209 messages in all, the largest 83; 393353 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## D3-escape-while-the-eviction-compacts: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 during: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 4 pending: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main during: {"act":"escape","step":3,"result":"null"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 209 messages in all, the largest 83; 393344 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## D4-model-while-the-eviction-compacts: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 29 messages: H u? 59-85 | summaries 1-56,57-58
+- main step 6 prompt 87 (say): ok · 31 messages: H u? 59-87 | summaries 1-56,57-58
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 during: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 pending: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 6 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main during: {"act":"model","step":3,"result":"null"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 205 messages in all, the largest 83; 385573 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## D5-compact-while-the-eviction-compacts: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 during: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 4 pending: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main during: {"act":"compact","step":3,"result":"{\"threw\":\"TypeError: undefined is not an object (evaluating 'this._compactionAbortController.signal')\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 209 messages in all, the largest 83; 393344 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## D6-prompts-with-no-pause-behind-the-applying-turn: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 3 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 4 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 5 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-56
+- main step 7 prompt 91 (say): ok · 35 messages: H u? 59-91 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 89: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 91: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - cost: 2 calls of the summarizer's model; 6 requests of 246 messages in all, the largest 83; 462540 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## D7-prompt-20-ms-behind-the-applying-turn: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 3 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 4 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 5 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-56
+- main step 7 prompt 91 (say): ok · 35 messages: H u? 59-91 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 89: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 91: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - cost: 2 calls of the summarizer's model; 6 requests of 246 messages in all, the largest 83; 462540 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## E1-escape-while-applying-pass-is-sent: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 83 (say): ok · 31 messages: H u? 57-83 a? 85 | summaries 1-56
+- main step 6 prompt 85 (say): ok · 33 messages: H u? 57-83 a? 85 84 87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-83 a? 85 84 87 86 89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 abortAt: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 4 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main escape: {"where":"pass-sent","step":3}
+  - cost: 2 calls of the summarizer's model; 4 requests of 180 messages in all, the largest 83; 334008 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## E2-escape-as-applying-pass-is-answered: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 83 (say): ok · 29 messages: H u? 59-83 a? 85 | summaries 1-56,57-58
+- main step 6 prompt 85 (say): ok · 31 messages: H u? 59-83 a? 85 84 87 | summaries 1-56,57-58
+- main step 8 prompt 89 (say): ok · 21 messages: H u? 71-83 a? 85 84 87 86 89 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 abortAt: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 4 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 8 turn 89: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main escape: {"where":"pass-answered","step":3}
+  - cost: 3 calls of the summarizer's model; 4 requests of 164 messages in all, the largest 83; 302810 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## E3-escape-while-choosing-pass-is-sent: held
+- main step 3 prompt 81 (say): ok · 85 messages: H u? 1-81 a? 83 | no summary
+- main step 5 prompt 83 (say): ok · 31 messages: H u? 57-81 a? 83 82 85 | summaries 1-56
+- main step 6 prompt 85 (say): ok · 33 messages: H u? 57-81 a? 83 82 85 84 87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-81 a? 83 82 85 84 87 86 89 | summaries 1-56,57-58
+  - end of main step 0 abortAt: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 settle: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 83: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 4 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main escape: {"where":"pass-sent","step":1}
+  - cost: 2 calls of the summarizer's model; 4 requests of 182 messages in all, the largest 85; 335912 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## E4-escape-as-choosing-pass-is-answered: held
+- main step 3 prompt 81 (say): ok · 29 messages: H u? 57-81 a? 83 | summaries 1-56
+- main step 5 prompt 83 (say): ok · 19 messages: H u? 69-81 a? 83 82 85 | summaries 1-56,57-68
+- main step 6 prompt 85 (say): ok · 21 messages: H u? 69-81 a? 83 82 85 84 87 | summaries 1-56,57-68
+- main step 8 prompt 89 (say): ok · 21 messages: H u? 71-81 a? 83 82 85 84 87 86 89 | summaries 1-56,57-68,69-70
+  - end of main step 0 abortAt: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-68@m68; rows in her branch 1>m56[1-56]
+  - end of main step 4 settle: rendered 1@m56; segments 1:1-56@m56 2:57-68@m68; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 2@m68; segments 1:1-56@m56 2:57-68@m68 3:69-70@m70; rows in her branch 1>m56[1-56] 2>m68[1-56,57-68]
+  - end of main step 6 turn 87: rendered 2@m68; segments 1:1-56@m56 2:57-68@m68 3:69-70@m70; rows in her branch 1>m56[1-56] 2>m68[1-56,57-68]
+  - end of main step 7 reopen: rendered 2@m68; segments 1:1-56@m56 2:57-68@m68 3:69-70@m70; rows in her branch 1>m56[1-56] 2>m68[1-56,57-68]
+  - end of main step 8 turn 89: rendered 3@m70; segments 1:1-56@m56 2:57-68@m68 3:69-70@m70; rows in her branch 1>m56[1-56] 2>m68[1-56,57-68] 3>m70[1-56,57-68,69-70]
+  - main escape: {"where":"pass-answered","step":1}
+  - cost: 3 calls of the summarizer's model; 4 requests of 90 messages in all, the largest 29; 155009 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## K1-kill-pi-in-applying-turn-then-compact: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (kill): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 28 messages: H u? 59-83 85 | summaries 1-56,57-58
+- main step 5 prompt 87 (say): ok · 30 messages: H u? 59-83 85-87 | summaries 1-56,57-58
+- main step 7 prompt 89 (say): ok · 20 messages: H u? 71-83 85-89 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 compact: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 4 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 5 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 turn 89: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main killed: {"where":"model","step":2}
+  - main compact: {"step":3,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 190 messages in all, the largest 83; 356230 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## K1-kill-pi-in-applying-turn-then-go-on: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (kill): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 3 prompt 85 (say): ok · 28 messages: H u? 59-83 85 | summaries 1-56,57-58
+- main step 4 prompt 87 (say): ok · 30 messages: H u? 59-83 85-87 | summaries 1-56,57-58
+- main step 6 prompt 89 (say): ok · 20 messages: H u? 71-83 85-89 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 4 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 5 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 turn 89: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main killed: {"where":"model","step":2}
+  - cost: 3 calls of the summarizer's model; 5 requests of 190 messages in all, the largest 83; 356230 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## K1-kill-pi-in-applying-turn-then-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (kill): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 5 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
+- main step 7 prompt 205 (say): ok · 31 messages: H u? 17-40 201-205 | summaries 1-16
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 5 turn 203: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 6 reopen: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 7 turn 205: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - main killed: {"where":"model","step":2}
+  - main tree: {"step":3,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 215 messages in all, the largest 83; 404900 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## K1-kill-pi-in-applying-turn-then-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (kill): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 201 (say): ok · 27 messages: H u? 59-82 201 | summaries 1-56,57-58
+- main step 5 prompt 203 (say): ok · 29 messages: H u? 59-82 201-203 | summaries 1-56,57-58
+- main step 7 prompt 205 (say): ok · 19 messages: H u? 71-82 201-205 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 tree 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 4 turn 201: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 5 turn 203: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main killed: {"where":"model","step":2}
+  - main tree: {"step":3,"to":"3bae859b","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 187 messages in all, the largest 83; 350323 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## K2-kill-pi-at-eviction-then-go-on: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 29 messages: H u? 59-85 | summaries 1-56,57-58
+- main step 5 prompt 87 (say): ok · 31 messages: H u? 59-87 | summaries 1-56,57-58
+- main step 7 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 4 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 5 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 6 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 7 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main killed: {"where":"session_compact","step":3}
+  - cost: 2 calls of the summarizer's model; 5 requests of 205 messages in all, the largest 83; 385726 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## K2-kill-pi-at-eviction-then-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 6 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
+- main step 8 prompt 205 (say): ok · 31 messages: H u? 17-40 201-205 | summaries 1-16
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 4 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 6 turn 203: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 7 reopen: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 8 turn 205: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - main killed: {"where":"session_compact","step":3}
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 215 messages in all, the largest 83; 404900 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## K2-kill-pi-at-eviction-then-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 201 (say): ok · 27 messages: H u? 59-82 201 | summaries 1-56,57-58
+- main step 6 prompt 203 (say): ok · 29 messages: H u? 59-82 201-203 | summaries 1-56,57-58
+- main step 8 prompt 205 (say): ok · 19 messages: H u? 71-82 201-205 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 4 tree 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 turn 203: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 8 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main killed: {"where":"session_compact","step":3}
+  - main tree: {"step":4,"to":"404d455c","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 187 messages in all, the largest 83; 350323 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## K2-kill-pi-before-eviction-row-then-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 201 (say): ok · 27 messages: H u? 59-82 201 | summaries 1-56,57-58
+- main step 6 prompt 203 (say): ok · 29 messages: H u? 59-82 201-203 | summaries 1-56,57-58
+- main step 8 prompt 205 (say): ok · 19 messages: H u? 71-82 201-205 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 4 tree 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 turn 203: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 8 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main killed: {"where":"session_before_compact","step":3}
+  - main tree: {"step":4,"to":"38790f29","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 187 messages in all, the largest 83; 350323 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## K3-kill-pi-under-way-then-tree-deep: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 8 prompt 203 (say): ok · 45 messages: H u? 1-40 201-203 | no summary
+- main step 10 prompt 205 (say): ok · 29 messages: H u? 19-40 201-205 | summaries 1-18
+- main step 12 prompt 207 (say): ok · 31 messages: H u? 19-40 201-207 | summaries 1-18
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 4 tree 41: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 6 release: rendered none; segments none; rows in her branch none
+  - end of main step 7 settle: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 203: rendered none; segments 1:1-18@m18; rows in her branch none
+  - end of main step 9 settle: rendered none; segments 1:1-18@m18; rows in her branch none
+  - end of main step 10 turn 205: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - end of main step 11 reopen: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - end of main step 12 turn 207: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - main killed: {"where":"between","step":3}
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 5 requests of 231 messages in all, the largest 83; 436343 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## K4-restart-daemon-then-compact: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 6 prompt 85 (say): ok · 29 messages: H u? 59-85 | summaries 1-56,57-58
+- main step 7 prompt 87 (say): ok · 31 messages: H u? 59-87 | summaries 1-56,57-58
+- main step 9 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 daemon: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 compact: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 7 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 8 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 9 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main compact: {"step":5,"result":"{\"threw\":\"Error: Already compacted\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 205 messages in all, the largest 83; 385726 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## K4-restart-daemon-then-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 6 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 7 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
+- main step 9 prompt 205 (say): ok · 31 messages: H u? 17-40 201-205 | summaries 1-16
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 daemon: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 6 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 7 turn 203: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 8 reopen: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 9 turn 205: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - main tree: {"step":5,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 215 messages in all, the largest 83; 404900 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## K4-restart-daemon-then-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 6 prompt 201 (say): ok · 27 messages: H u? 59-82 201 | summaries 1-56,57-58
+- main step 7 prompt 203 (say): ok · 29 messages: H u? 59-82 201-203 | summaries 1-56,57-58
+- main step 9 prompt 205 (say): ok · 19 messages: H u? 71-82 201-205 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 daemon: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 tree 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 6 turn 201: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 turn 203: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 8 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 9 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main tree: {"step":5,"to":"675795fe","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 187 messages in all, the largest 83; 350323 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## K5-restart-daemon-under-way-then-tree-deep: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 7 prompt 203 (say): ok · 45 messages: H u? 1-40 201-203 | no summary
+- main step 9 prompt 205 (say): ok · 47 messages: H u? 1-40 201-205 | no summary
+- main step 11 prompt 207 (say): ok · 49 messages: H u? 1-40 201-207 | no summary
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 daemon: rendered none; segments none; rows in her branch none
+  - end of main step 4 tree 41: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 6 settle: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 8 settle: rendered none; segments none; rows in her branch none
+  - end of main step 9 turn 205: rendered none; segments none; rows in her branch none
+  - end of main step 10 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 11 turn 207: rendered none; segments none; rows in her branch none
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 1 calls of the summarizer's model; 5 requests of 267 messages in all, the largest 83; 507137 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## K6-kill-pi-in-her-compact-after-fold: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 6 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 7 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 9 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 killAt: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 compact: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main compact: {"step":5,"result":"{\"threw\":\"Error: Already compacted\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 209 messages in all, the largest 83; 393344 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## K7-second-terminal-killed-mid-turn-after-fold: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- second step 0 prompt 401 (kill): ok · 31 messages: H u? 57-84 401 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 second: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - second killed: {"where":"model","step":0}
+  - main second: {"step":4,"answer":{"exit":137}}
+  - cost: 2 calls of the summarizer's model; 6 requests of 240 messages in all, the largest 83; 450709 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## K8-kill-pi-at-applying-pass-then-compact: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 85 (say): ok · 28 messages: H u? 59-83 85 | summaries 1-56,57-58
+- main step 6 prompt 87 (say): ok · 30 messages: H u? 59-83 85-87 | summaries 1-56,57-58
+- main step 8 prompt 89 (say): ok · 20 messages: H u? 71-83 85-89 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 4 compact: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 5 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 8 turn 89: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main killed: {"where":"pass","step":3}
+  - main compact: {"step":4,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 3 calls of the summarizer's model; 4 requests of 161 messages in all, the largest 83; 302810 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## K8-kill-pi-at-applying-pass-then-go-on: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 85 (say): ok · 28 messages: H u? 59-83 85 | summaries 1-56,57-58
+- main step 5 prompt 87 (say): ok · 30 messages: H u? 59-83 85-87 | summaries 1-56,57-58
+- main step 7 prompt 89 (say): ok · 20 messages: H u? 71-83 85-89 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 4 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 5 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 turn 89: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main killed: {"where":"pass","step":3}
+  - cost: 3 calls of the summarizer's model; 4 requests of 161 messages in all, the largest 83; 302810 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## K8-kill-pi-at-applying-pass-then-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 6 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
+- main step 8 prompt 205 (say): ok · 31 messages: H u? 17-40 201-205 | summaries 1-16
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 4 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 6 turn 203: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 7 reopen: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 8 turn 205: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - main killed: {"where":"pass","step":3}
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 4 requests of 186 messages in all, the largest 83; 351480 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## K8-kill-pi-at-applying-pass-then-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 5 prompt 201 (say): ok · 27 messages: H u? 59-82 201 | summaries 1-56,57-58
+- main step 6 prompt 203 (say): ok · 29 messages: H u? 59-82 201-203 | summaries 1-56,57-58
+- main step 8 prompt 205 (say): ok · 19 messages: H u? 71-82 201-205 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 killAt: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 4 tree 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 turn 203: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 8 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main killed: {"where":"pass","step":3}
+  - main tree: {"step":4,"to":"07251394","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 4 requests of 158 messages in all, the largest 83; 296903 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## M1-abort: held
+- main step 0 prompt 301 (abort): ok · 83 messages: H u? 1-80 301 | no summary
+- main step 1 prompt 303 (say): ok · 85 messages: H u? 1-80 301 a? 303 | no summary
+- main step 2 prompt 81 (say): ok · 87 messages: H u? 1-80 301 a? 303-304 81 | no summary
+- main step 4 prompt 83 (say): ok · 31 messages: H u? 59-80 301 a? 303-304 81-83 | summaries 1-58
+- main step 6 prompt 85 (say): ok · 33 messages: H u? 59-80 301 a? 303-304 81-85 | summaries 1-58
+- main step 7 prompt 87 (say): ok · 35 messages: H u? 59-80 301 a? 303-304 81-87 | summaries 1-58
+- main step 9 prompt 89 (say): ok · 35 messages: H u? 61-80 301 a? 303-304 81-89 | summaries 1-58,59-60
+  - end of main step 0 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 303: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 81: rendered none; segments 1:1-58@m58; rows in her branch none
+  - end of main step 3 settle: rendered none; segments 1:1-58@m58; rows in her branch none
+  - end of main step 4 turn 83: rendered 1@m58; segments 1:1-58@m58 2:59-60@m60; rows in her branch 1>m58[1-58]
+  - end of main step 5 settle: rendered 1@m58; segments 1:1-58@m58 2:59-60@m60; rows in her branch 1>m58[1-58]
+  - end of main step 6 turn 85: rendered 1@m58; segments 1:1-58@m58 2:59-60@m60; rows in her branch 1>m58[1-58]
+  - end of main step 7 turn 87: rendered 1@m58; segments 1:1-58@m58 2:59-60@m60; rows in her branch 1>m58[1-58]
+  - end of main step 8 reopen: rendered 1@m58; segments 1:1-58@m58 2:59-60@m60; rows in her branch 1>m58[1-58]
+  - end of main step 9 turn 89: rendered 2@m60; segments 1:1-58@m58 2:59-60@m60; rows in her branch 1>m58[1-58] 2>m60[1-58,59-60]
+  - cost: 2 calls of the summarizer's model; 7 requests of 389 messages in all, the largest 87; 728756 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M1-compact: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 compact: rendered none; segments none; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 1 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main compact: {"step":0,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 209 messages in all, the largest 83; 393344 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M1-compact-words: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 compact: rendered none; segments none; rows in her branch none; notices ["warning: Eidnara manages this session's context, so the instructions you gave /compact were not used."]
+  - end of main step 1 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main compact: {"step":0,"words":"Keep the file names.","result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 209 messages in all, the largest 83; 393344 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M1-fork: held
+- main step 1 prompt 201 (say): ok · 81 messages: H u? 1-78 201 | no summary
+- main step 3 prompt 203 (say): ok · 29 messages: H u? 55-78 201-203 | summaries 1-54
+- main step 5 prompt 205 (say): ok · 31 messages: H u? 55-78 201-205 | summaries 1-54
+- main step 6 prompt 207 (say): ok · 33 messages: H u? 55-78 201-207 | summaries 1-54
+- main step 8 prompt 209 (say): ok · 33 messages: H u? 57-78 201-209 | summaries 1-54,55-56
+  - end of main step 0 fork 79: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 201: rendered none; segments 1:1-54@m54; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-54@m54; rows in her branch none
+  - end of main step 3 turn 203: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
+  - end of main step 4 settle: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
+  - end of main step 5 turn 205: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
+  - end of main step 6 turn 207: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
+  - end of main step 7 reopen: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
+  - end of main step 8 turn 209: rendered 2@m56; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54] 2>m56[1-54,55-56]
+  - main forked: {"step":0,"from":"/data/tsw/tmp/h720-r1FbuK/c-YTUes5/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-YTUes5/2027-01-02T14-17-14-171Z_01a2d6c3-02bb-70de-b227-dbf6617792b8.jsonl","session":"01a2d6c3-02bb-70de-b227-dbf6617792b8","leaf":"m78"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 207 messages in all, the largest 81; 389425 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M1-model: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 model: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main model: {"step":0,"now":"faux-other","window":200000,"result":"null"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 209 messages in all, the largest 83; 393293 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M1-retry: held
+- main step 0 prompt 301 (error): ok · 83 messages: H u? 1-80 301 | no summary
+- main step 0 prompt 301 (say): ok · 83 messages: H u? 1-80 301 | no summary
+- main step 1 prompt 303 (say): ok · 85 messages: H u? 1-80 301-303 | no summary
+- main step 2 prompt 81 (say): ok · 87 messages: H u? 1-80 301-304 81 | no summary
+- main step 4 prompt 83 (say): ok · 29 messages: H u? 61-80 301-304 81-83 | summaries 1-60
+- main step 6 prompt 85 (say): ok · 31 messages: H u? 61-80 301-304 81-85 | summaries 1-60
+- main step 7 prompt 87 (say): ok · 33 messages: H u? 61-80 301-304 81-87 | summaries 1-60
+- main step 9 prompt 89 (say): ok · 33 messages: H u? 63-80 301-304 81-89 | summaries 1-60,61-62
+  - end of main step 0 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 303: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 81: rendered none; segments 1:1-60@m60; rows in her branch none
+  - end of main step 3 settle: rendered none; segments 1:1-60@m60; rows in her branch none
+  - end of main step 4 turn 83: rendered 1@m60; segments 1:1-60@m60 2:61-62@m62; rows in her branch 1>m60[1-60]
+  - end of main step 5 settle: rendered 1@m60; segments 1:1-60@m60 2:61-62@m62; rows in her branch 1>m60[1-60]
+  - end of main step 6 turn 85: rendered 1@m60; segments 1:1-60@m60 2:61-62@m62; rows in her branch 1>m60[1-60]
+  - end of main step 7 turn 87: rendered 1@m60; segments 1:1-60@m60 2:61-62@m62; rows in her branch 1>m60[1-60]
+  - end of main step 8 reopen: rendered 1@m60; segments 1:1-60@m60 2:61-62@m62; rows in her branch 1>m60[1-60]
+  - end of main step 9 turn 89: rendered 2@m62; segments 1:1-60@m60 2:61-62@m62; rows in her branch 1>m60[1-60] 2>m62[1-60,61-62]
+  - cost: 2 calls of the summarizer's model; 8 requests of 464 messages in all, the largest 87; 884628 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M1-second: held
+- second step 0 prompt 401 (say): ok · 83 messages: H u? 1-80 401 | no summary
+- main step 1 prompt 81 (say): ok · 27 messages: H u? 57-81 | summaries 1-56
+- main step 3 prompt 83 (say): ok · 17 messages: H u? 69-83 | summaries 1-56,57-68
+- main step 5 prompt 85 (say): ok · 19 messages: H u? 69-85 | summaries 1-56,57-68
+- main step 6 prompt 87 (say): ok · 21 messages: H u? 69-87 | summaries 1-56,57-68
+- main step 8 prompt 89 (say): ok · 21 messages: H u? 71-89 | summaries 1-56,57-68,69-70
+  - end of second step 0 turn 401: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 0 second: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 turn 81: rendered 1@m56; segments 1:1-56@m56 2:57-68@m68; rows in her branch 1>m56[1-56]
+  - end of main step 2 settle: rendered 1@m56; segments 1:1-56@m56 2:57-68@m68; rows in her branch 1>m56[1-56]
+  - end of main step 3 turn 83: rendered 2@m68; segments 1:1-56@m56 2:57-68@m68 3:69-70@m70; rows in her branch 1>m56[1-56] 2>m68[1-56,57-68]
+  - end of main step 4 settle: rendered 2@m68; segments 1:1-56@m56 2:57-68@m68 3:69-70@m70; rows in her branch 1>m56[1-56] 2>m68[1-56,57-68]
+  - end of main step 5 turn 85: rendered 2@m68; segments 1:1-56@m56 2:57-68@m68 3:69-70@m70; rows in her branch 1>m56[1-56] 2>m68[1-56,57-68]
+  - end of main step 6 turn 87: rendered 2@m68; segments 1:1-56@m56 2:57-68@m68 3:69-70@m70; rows in her branch 1>m56[1-56] 2>m68[1-56,57-68]
+  - end of main step 7 reopen: rendered 2@m68; segments 1:1-56@m56 2:57-68@m68 3:69-70@m70; rows in her branch 1>m56[1-56] 2>m68[1-56,57-68]
+  - end of main step 8 turn 89: rendered 3@m70; segments 1:1-56@m56 2:57-68@m68 3:69-70@m70; rows in her branch 1>m56[1-56] 2>m68[1-56,57-68] 3>m70[1-56,57-68,69-70]
+  - main second: {"step":0,"answer":{"exit":0}}
+  - cost: 3 calls of the summarizer's model; 6 requests of 188 messages in all, the largest 83; 348569 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## M1-tree-deep: held
+- main step 1 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 3 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
+- main step 5 prompt 205 (say): ok · 31 messages: H u? 17-40 201-205 | summaries 1-16
+- main step 6 prompt 207 (say): ok · 33 messages: H u? 17-40 201-207 | summaries 1-16
+- main step 8 prompt 209 (say): ok · 33 messages: H u? 19-40 201-209 | summaries 1-16,17-18
+  - end of main step 0 tree 41: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 3 turn 203: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 4 settle: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 5 turn 205: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 6 turn 207: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 7 reopen: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 8 turn 209: rendered 2@m18; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18]
+  - main tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 169 messages in all, the largest 43; 314489 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M1-tree-last: held
+- main step 1 prompt 201 (say): ok · 81 messages: H u? 1-78 201 | no summary
+- main step 3 prompt 203 (say): ok · 29 messages: H u? 55-78 201-203 | summaries 1-54
+- main step 5 prompt 205 (say): ok · 31 messages: H u? 55-78 201-205 | summaries 1-54
+- main step 6 prompt 207 (say): ok · 33 messages: H u? 55-78 201-207 | summaries 1-54
+- main step 8 prompt 209 (say): ok · 33 messages: H u? 57-78 201-209 | summaries 1-54,55-56
+  - end of main step 0 tree 79: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 201: rendered none; segments 1:1-54@m54; rows in her branch none
+  - end of main step 2 settle: rendered none; segments 1:1-54@m54; rows in her branch none
+  - end of main step 3 turn 203: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
+  - end of main step 4 settle: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
+  - end of main step 5 turn 205: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
+  - end of main step 6 turn 207: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
+  - end of main step 7 reopen: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
+  - end of main step 8 turn 209: rendered 2@m56; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54] 2>m56[1-54,55-56]
+  - main tree: {"step":0,"to":"m79","n":79,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 207 messages in all, the largest 81; 389425 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M2-abort: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 301 (abort): ok · 85 messages: H u? 1-82 301 | no summary
+- main step 4 prompt 83 (say): ok · 87 messages: H u? 1-82 301 a? 83 | no summary
+- main step 7 prompt 85 (say): ok · 33 messages: H u? 57-82 301 a? 83-85 | summaries 1-56
+- main step 9 prompt 87 (say): ok · 35 messages: H u? 57-82 301 a? 83-87 | summaries 1-56
+- main step 11 prompt 89 (say): ok · 33 messages: H u? 61-82 301 a? 83-89 | summaries 1-56,57-60
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 7 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 8 settle: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 10 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 11 turn 89: rendered 2@m60; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56] 2>m60[1-56,57-60]
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 6 requests of 356 messages in all, the largest 87; 671379 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M2-compact: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 83 (say): ok · 85 messages: H u? 1-83 | no summary
+- main step 7 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 9 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 11 prompt 89 (say): ok · 31 messages: H u? 61-89 | summaries 1-56,57-60
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 compact: rendered none; segments none; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 7 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 8 settle: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 10 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 11 turn 89: rendered 2@m60; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56] 2>m60[1-56,57-60]
+  - main compact: {"step":3,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 5 requests of 263 messages in all, the largest 85; 499733 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M2-compact-words: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 83 (say): ok · 85 messages: H u? 1-83 | no summary
+- main step 7 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 9 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 11 prompt 89 (say): ok · 31 messages: H u? 61-89 | summaries 1-56,57-60
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 compact: rendered none; segments none; rows in her branch none; notices ["warning: Eidnara manages this session's context, so the instructions you gave /compact were not used."]
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 7 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 8 settle: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 10 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 11 turn 89: rendered 2@m60; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56] 2>m60[1-56,57-60]
+  - main compact: {"step":3,"words":"Keep the file names.","result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 5 requests of 263 messages in all, the largest 85; 499733 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M2-fork: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 201 (say): ok · 83 messages: H u? 1-80 201 | no summary
+- main step 7 prompt 203 (say): ok · 29 messages: H u? 57-80 201-203 | summaries 1-56
+- main step 9 prompt 205 (say): ok · 31 messages: H u? 57-80 201-205 | summaries 1-56
+- main step 11 prompt 207 (say): ok · 31 messages: H u? 59-80 201-207 | summaries 1-56,57-58
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 fork 81: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 7 turn 203: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 205: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 10 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 11 turn 207: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main forked: {"step":3,"from":"/data/tsw/tmp/h720-r1FbuK/c-407Vuq/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-407Vuq/2027-01-02T14-17-14-853Z_01a2d6c3-0565-7321-8fb2-f032cde944ff.jsonl","session":"01a2d6c3-0565-7321-8fb2-f032cde944ff","leaf":"ea0f43ab"}
+  - main released: {"answer":{"released":true}}
+  - cost: 3 calls of the summarizer's model; 5 requests of 257 messages in all, the largest 83; 487917 bytes of text; 2 keys named to the daemon; 3 asks for the anchors
+## M2-model: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 83 (say): ok · 85 messages: H u? 1-83 | no summary
+- main step 7 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 9 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 11 prompt 89 (say): ok · 31 messages: H u? 61-89 | summaries 1-56,57-60
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 model: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 7 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 8 settle: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 10 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 11 turn 89: rendered 2@m60; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56] 2>m60[1-56,57-60]
+  - main model: {"step":3,"now":"faux-other","window":200000,"result":"null"}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 5 requests of 263 messages in all, the largest 85; 499682 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M2-retry: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 301 (error): ok · 85 messages: H u? 1-82 301 | no summary
+- main step 3 prompt 301 (say): ok · 85 messages: H u? 1-82 301 | no summary
+- main step 4 prompt 83 (say): ok · 87 messages: H u? 1-82 301-302 83 | no summary
+- main step 7 prompt 85 (say): ok · 33 messages: H u? 57-82 301-302 83-85 | summaries 1-56
+- main step 9 prompt 87 (say): ok · 35 messages: H u? 57-82 301-302 83-87 | summaries 1-56
+- main step 11 prompt 89 (say): ok · 31 messages: H u? 63-82 301-302 83-89 | summaries 1-56,57-62
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 7 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-62@m62; rows in her branch 1>m56[1-56]
+  - end of main step 8 settle: rendered 1@m56; segments 1:1-56@m56 2:57-62@m62; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-62@m62; rows in her branch 1>m56[1-56]
+  - end of main step 10 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-62@m62; rows in her branch 1>m56[1-56]
+  - end of main step 11 turn 89: rendered 2@m62; segments 1:1-56@m56 2:57-62@m62; rows in her branch 1>m56[1-56] 2>m62[1-56,57-62]
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 7 requests of 439 messages in all, the largest 87; 839081 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M2-second: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- second step 0 prompt 401 (say): ok · 85 messages: H u? 1-82 401 | no summary
+- main step 4 prompt 83 (say): ok · 85 messages: H u? 1-83 | no summary
+- main step 7 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 9 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 11 prompt 89 (say): ok · 31 messages: H u? 61-89 | summaries 1-56,57-60
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of second step 0 turn 401: rendered none; segments none; rows in her branch none
+  - end of main step 3 second: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 7 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 8 settle: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 10 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
+  - end of main step 11 turn 89: rendered 2@m60; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56] 2>m60[1-56,57-60]
+  - main second: {"step":3,"answer":{"exit":0}}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 6 requests of 348 messages in all, the largest 85; 663487 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## M2-tree-deep: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 7 prompt 203 (say): ok · 45 messages: H u? 1-40 201-203 | no summary
+- main step 9 prompt 205 (say): ok · 29 messages: H u? 19-40 201-205 | summaries 1-18
+- main step 11 prompt 207 (say): ok · 31 messages: H u? 19-40 201-207 | summaries 1-18
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 41: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments none; rows in her branch none
+  - end of main step 6 settle: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 203: rendered none; segments 1:1-18@m18; rows in her branch none
+  - end of main step 8 settle: rendered none; segments 1:1-18@m18; rows in her branch none
+  - end of main step 9 turn 205: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - end of main step 10 reopen: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - end of main step 11 turn 207: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - main tree: {"step":3,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 5 requests of 231 messages in all, the largest 83; 436343 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M2-tree-deep-long: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 5 prompt 203 (say): ok · 45 messages: H u? 1-40 201-203 | no summary
+- main step 6 prompt 205 (say): ok · 47 messages: H u? 1-40 201-205 | no summary
+- main step 7 prompt 207 (say): ok · 49 messages: H u? 1-40 201-207 | no summary
+- main step 8 prompt 209 (say): ok · 51 messages: H u? 1-40 201-209 | no summary
+- main step 9 prompt 211 (say): ok · 53 messages: H u? 1-40 201-211 | no summary
+- main step 10 prompt 213 (say): ok · 55 messages: H u? 1-40 201-213 | no summary
+- main step 11 prompt 215 (say): ok · 57 messages: H u? 1-40 201-215 | no summary
+- main step 12 prompt 217 (say): ok · 59 messages: H u? 1-40 201-217 | no summary
+- main step 15 prompt 219 (say): ok · 61 messages: H u? 1-40 201-219 | no summary
+- main step 17 prompt 221 (say): ok · 29 messages: H u? 35-40 201-221 | summaries 1-34
+- main step 19 prompt 223 (say): ok · 31 messages: H u? 35-40 201-223 | summaries 1-34
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 41: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 205: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 207: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 209: rendered none; segments none; rows in her branch none
+  - end of main step 9 turn 211: rendered none; segments none; rows in her branch none
+  - end of main step 10 turn 213: rendered none; segments none; rows in her branch none
+  - end of main step 11 turn 215: rendered none; segments none; rows in her branch none
+  - end of main step 12 turn 217: rendered none; segments none; rows in her branch none
+  - end of main step 13 release: rendered none; segments none; rows in her branch none
+  - end of main step 14 settle: rendered none; segments none; rows in her branch none
+  - end of main step 15 turn 219: rendered none; segments 1:1-34@m34; rows in her branch none
+  - end of main step 16 settle: rendered none; segments 1:1-34@m34; rows in her branch none
+  - end of main step 17 turn 221: rendered 1@m34; segments 1:1-34@m34; rows in her branch 1>m34[1-34]
+  - end of main step 18 reopen: rendered 1@m34; segments 1:1-34@m34; rows in her branch 1>m34[1-34]
+  - end of main step 19 turn 223: rendered 1@m34; segments 1:1-34@m34; rows in her branch 1>m34[1-34]
+  - main tree: {"step":3,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 13 requests of 663 messages in all, the largest 83; 1257312 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M2-tree-last: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 201 (say): ok · 83 messages: H u? 1-80 201 | no summary
+- main step 7 prompt 203 (say): ok · 29 messages: H u? 57-80 201-203 | summaries 1-56
+- main step 9 prompt 205 (say): ok · 31 messages: H u? 57-80 201-205 | summaries 1-56
+- main step 11 prompt 207 (say): ok · 31 messages: H u? 59-80 201-207 | summaries 1-56,57-58
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 81: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 7 turn 203: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 205: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 10 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 11 turn 207: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main tree: {"step":3,"to":"0a26da4d","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 5 requests of 257 messages in all, the largest 83; 487849 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M3-abort: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 301 (abort): ok · 31 messages: H u? 57-84 301 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 33 messages: H u? 57-84 301 a? 85 | summaries 1-56
+- main step 6 prompt 87 (say): ok · 35 messages: H u? 57-84 301 a? 85-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 59-84 301 a? 85-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 301: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - cost: 2 calls of the summarizer's model; 6 requests of 246 messages in all, the largest 83; 456628 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M3-compact: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 compact: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main compact: {"step":4,"result":"{\"threw\":\"Error: Already compacted\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 209 messages in all, the largest 83; 393344 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M3-compact-words: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 compact: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main compact: {"step":4,"words":"Keep the file names.","result":"{\"threw\":\"Error: Already compacted\"}"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 209 messages in all, the largest 83; 393344 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M3-fork: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 201 (say): ok · 85 messages: H u? 1-82 201 | no summary
+- main step 6 prompt 203 (say): ok · 29 messages: H u? 59-82 201-203 | summaries 1-58
+- main step 8 prompt 205 (say): ok · 31 messages: H u? 59-82 201-205 | summaries 1-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 fork 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments 1:1-58@m58; rows in her branch none
+  - end of main step 6 turn 203: rendered 1@m58; segments 1:1-58@m58; rows in her branch 1>m58[1-58]
+  - end of main step 7 reopen: rendered 1@m58; segments 1:1-58@m58; rows in her branch 1>m58[1-58]
+  - end of main step 8 turn 205: rendered 1@m58; segments 1:1-58@m58; rows in her branch 1>m58[1-58]
+  - main forked: {"step":4,"from":"/data/tsw/tmp/h720-r1FbuK/c-7g2luO/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-7g2luO/2027-01-02T14-17-15-806Z_01a2d6c3-091e-70e6-8960-0a018fa3a0ca.jsonl","session":"01a2d6c3-091e-70e6-8960-0a018fa3a0ca","leaf":"5d14e041"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 257 messages in all, the largest 85; 487724 bytes of text; 2 keys named to the daemon; 3 asks for the anchors
+## M3-model: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 29 messages: H u? 59-85 | summaries 1-56,57-58
+- main step 6 prompt 87 (say): ok · 31 messages: H u? 59-87 | summaries 1-56,57-58
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 model: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 6 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main model: {"step":4,"now":"faux-other","window":200000,"result":"null"}
+  - cost: 2 calls of the summarizer's model; 5 requests of 205 messages in all, the largest 83; 385573 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M3-retry: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 301 (error): ok · 31 messages: H u? 57-84 301 | summaries 1-56
+- main step 4 prompt 301 (say): ok · 31 messages: H u? 57-84 301 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 59-84 301-302 85 | summaries 1-56,57-58
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 59-84 301-302 85-87 | summaries 1-56,57-58
+- main step 8 prompt 89 (say): ok · 31 messages: H u? 63-84 301-302 85-89 | summaries 1-56,57-58,59-62
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 301: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-62@m62; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 6 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-62@m62; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-62@m62; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 8 turn 89: rendered 3@m62; segments 1:1-56@m56 2:57-58@m58 3:59-62@m62; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58] 3>m62[1-56,57-58,59-62]
+  - cost: 3 calls of the summarizer's model; 7 requests of 269 messages in all, the largest 83; 504490 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M3-second: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- second step 0 prompt 401 (say): ok · 31 messages: H u? 57-84 401 | summaries 1-56
+- main step 5 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 6 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of second step 0 turn 401: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 second: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main second: {"step":4,"answer":{"exit":0}}
+  - cost: 2 calls of the summarizer's model; 6 requests of 240 messages in all, the largest 83; 450709 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## M3-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 6 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
+- main step 8 prompt 205 (say): ok · 31 messages: H u? 17-40 201-205 | summaries 1-16
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 6 turn 203: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 7 reopen: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 8 turn 205: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 215 messages in all, the largest 83; 404900 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M3-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 201 (say): ok · 27 messages: H u? 59-82 201 | summaries 1-56,57-58
+- main step 6 prompt 203 (say): ok · 29 messages: H u? 59-82 201-203 | summaries 1-56,57-58
+- main step 8 prompt 205 (say): ok · 19 messages: H u? 71-82 201-205 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 tree 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 turn 203: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 8 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main tree: {"step":4,"to":"b9bce5f7","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 187 messages in all, the largest 83; 350323 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M3a-abort-in-applying-turn: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (abort): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 29 messages: H u? 59-83 a? 85 | summaries 1-56,57-58
+- main step 5 prompt 87 (say): ok · 31 messages: H u? 59-83 a? 85-87 | summaries 1-56,57-58
+- main step 7 prompt 89 (say): ok · 21 messages: H u? 71-83 a? 85-89 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 4 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 5 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 turn 89: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - cost: 3 calls of the summarizer's model; 5 requests of 193 messages in all, the largest 83; 356230 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M3a-retry-in-applying-turn: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (error): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 2 prompt 83 (say): ok · 27 messages: H u? 59-83 | summaries 1-56,57-58
+- main step 4 prompt 85 (say): ok · 29 messages: H u? 59-85 | summaries 1-56,57-58
+- main step 5 prompt 87 (say): ok · 31 messages: H u? 59-87 | summaries 1-56,57-58
+- main step 7 prompt 89 (say): ok · 21 messages: H u? 71-89 | summaries 1-56,57-58,59-70
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 3 settle: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 4 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 5 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 turn 89: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - cost: 3 calls of the summarizer's model; 6 requests of 220 messages in all, the largest 83; 411757 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M4-abort: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 6 prompt 301 (abort): ok · 33 messages: H u? 57-86 301 | summaries 1-56
+- main step 7 prompt 87 (say): ok · 35 messages: H u? 57-86 301 a? 87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 37 messages: H u? 57-86 301 a? 87-89 | summaries 1-56
+- main step 10 prompt 91 (say): ok · 37 messages: H u? 59-86 301 a? 87-91 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 301: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 9 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 10 turn 91: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - cost: 2 calls of the summarizer's model; 7 requests of 285 messages in all, the largest 83; 529768 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M4-compact: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 7 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-56
+- main step 10 prompt 91 (say): ok · 35 messages: H u? 59-91 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 compact: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 7 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 9 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 10 turn 91: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main compact: {"step":6,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 246 messages in all, the largest 83; 462540 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M4-compact-words: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 7 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-56
+- main step 10 prompt 91 (say): ok · 35 messages: H u? 59-91 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 compact: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]; notices ["warning: Eidnara manages this session's context, so the instructions you gave /compact were not used."]
+  - end of main step 7 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 9 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 10 turn 91: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main compact: {"step":6,"words":"Keep the file names.","result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 246 messages in all, the largest 83; 462540 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M4-fork: NOT held in 3 of 6 requests
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 7 prompt 201 (say): NOT · 33 messages: H u? H 56-84 201 | summaries 1-56 · twice 56
+- main step 8 prompt 203 (say): NOT · 35 messages: H u? H 56-84 201-203 | summaries 1-56 · twice 56
+- main step 10 prompt 205 (say): NOT · 37 messages: H u? H 56-84 201-205 | summaries 1-56 · twice 56
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 fork 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 201: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 203: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 9 reopen: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 10 turn 205: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - main forked: {"step":6,"from":"/data/tsw/tmp/h720-r1FbuK/c-uUUdBM/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-uUUdBM/2027-01-02T14-17-16-802Z_01a2d6c3-0d02-74a0-8a61-faf379c0b795.jsonl","session":"01a2d6c3-0d02-74a0-8a61-faf379c0b795","leaf":"b4a208a5"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 248 messages in all, the largest 83; 460811 bytes of text; 2 keys named to the daemon; 3 asks for the anchors
+## M4-model: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 7 prompt 87 (say): ok · 31 messages: H u? 59-87 | summaries 1-56,57-58
+- main step 8 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+- main step 10 prompt 91 (say): ok · 35 messages: H u? 59-91 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 model: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 9 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 10 turn 91: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main model: {"step":6,"now":"faux-other","window":200000,"result":"null"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 242 messages in all, the largest 83; 454769 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M4-retry: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 6 prompt 301 (error): ok · 33 messages: H u? 57-86 301 | summaries 1-56
+- main step 6 prompt 301 (say): ok · 33 messages: H u? 57-86 301 | summaries 1-56
+- main step 7 prompt 87 (say): ok · 33 messages: H u? 59-86 301-302 87 | summaries 1-56,57-58
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 59-86 301-302 87-89 | summaries 1-56,57-58
+- main step 10 prompt 91 (say): ok · 31 messages: H u? 65-86 301-302 87-91 | summaries 1-56,57-58,59-64
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 301: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-64@m64; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 8 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-64@m64; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 9 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-64@m64; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - end of main step 10 turn 91: rendered 3@m64; segments 1:1-56@m56 2:57-58@m58 3:59-64@m64; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58] 3>m64[1-56,57-58,59-64]
+  - cost: 3 calls of the summarizer's model; 8 requests of 308 messages in all, the largest 83; 577630 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## M4-second: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- second step 0 prompt 401 (say): ok · 33 messages: H u? 57-86 401 | summaries 1-56
+- main step 7 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 8 prompt 89 (say): ok · 35 messages: H u? 57-89 | summaries 1-56
+- main step 10 prompt 91 (say): ok · 35 messages: H u? 59-91 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of second step 0 turn 401: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 second: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 89: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 9 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 10 turn 91: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main second: {"step":6,"answer":{"exit":0}}
+  - cost: 2 calls of the summarizer's model; 7 requests of 279 messages in all, the largest 83; 523849 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## M4-tree-deep: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 7 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 8 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
+- main step 10 prompt 205 (say): ok · 31 messages: H u? 17-40 201-205 | summaries 1-16
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 7 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 8 turn 203: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 9 reopen: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 10 turn 205: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - main tree: {"step":6,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 6 requests of 246 messages in all, the largest 83; 462264 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## M4-tree-last: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 7 prompt 201 (say): ok · 31 messages: H u? 57-84 201 | summaries 1-56
+- main step 8 prompt 203 (say): ok · 33 messages: H u? 57-84 201-203 | summaries 1-56
+- main step 10 prompt 205 (say): ok · 33 messages: H u? 59-84 201-205 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 tree 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 201: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 203: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 9 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 10 turn 205: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main tree: {"step":6,"to":"11ae56fb","n":85,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 240 messages in all, the largest 83; 450717 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## R1-tree-deep-then-return-to-answer-84: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 7 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
+- main step 10 prompt 301 (say): ok · 71 messages: H u? 17-84 301 | summaries 1-16
+- main step 12 prompt 303 (say): ok · 73 messages: H u? 17-84 301-303 | summaries 1-16
+- main step 14 prompt 305 (say): ok · 73 messages: H u? 19-84 301-305 | summaries 1-16,17-18
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 7 turn 203: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 8 settle: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 9 tree 84: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch none
+  - end of main step 10 turn 301: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 11 settle: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 12 turn 303: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 13 reopen: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 14 turn 305: rendered 2@m18; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":9,"to":"4ccad426","n":84,"result":"{\"cancelled\":false}"}
+  - cost: 4 calls of the summarizer's model; 7 requests of 401 messages in all, the largest 83; 764312 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## R2-tree-deep-then-return-to-row: NOT held in 3 of 7 requests
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 7 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
+- main step 10 prompt 301 (say): NOT · 33 messages: H u? H 56-84 301 | summaries 1-56 · twice 56
+- main step 12 prompt 303 (say): NOT · 35 messages: H u? H 56-84 301-303 | summaries 1-56 · twice 56
+- main step 14 prompt 305 (say): NOT · 37 messages: H u? H 56-84 301-305 | summaries 1-56 · twice 56
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 6 settle: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 7 turn 203: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 8 settle: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 9 tree: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m56[1-56]
+  - end of main step 10 turn 301: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 11 settle: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 12 turn 303: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 13 reopen: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 14 turn 305: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":9,"to":"98d9a8a9","result":"{\"cancelled\":false}"}
+  - cost: 4 calls of the summarizer's model; 7 requests of 289 messages in all, the largest 83; 537844 bytes of text; 1 keys named to the daemon; 6 asks for the anchors
+## R3-return-to-answer-84-while-summary-of-the-other-branch-under-way: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 6 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 9 prompt 301 (say): ok · 87 messages: H u? 1-84 301 | no summary
+- main step 12 prompt 303 (say): ok · 73 messages: H u? 17-84 301-303 | summaries 1-16
+- main step 14 prompt 305 (say): ok · 75 messages: H u? 17-84 301-305 | summaries 1-16
+- main step 16 prompt 307 (say): ok · 31 messages: H u? 63-84 301-307 | summaries 1-16,17-62
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 block: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 6 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 7 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 8 tree 84: rendered none; segments none; rows in her branch none
+  - end of main step 9 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 10 release: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 11 settle: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 12 turn 303: rendered 1@m16; segments 1:1-16@m16 2:17-62@m62; rows in her branch 1>m16[1-16]
+  - end of main step 13 settle: rendered 1@m16; segments 1:1-16@m16 2:17-62@m62; rows in her branch 1>m16[1-16]
+  - end of main step 14 turn 305: rendered 1@m16; segments 1:1-16@m16 2:17-62@m62; rows in her branch 1>m16[1-16]
+  - end of main step 15 reopen: rendered 1@m16; segments 1:1-16@m16 2:17-62@m62; rows in her branch 1>m16[1-16]
+  - end of main step 16 turn 307: rendered 2@m62; segments 1:1-16@m16 2:17-62@m62; rows in her branch 1>m16[1-16] 2>m62[1-16,17-62]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":8,"to":"300f441d","n":84,"result":"{\"cancelled\":false}"}
+  - main released: {"answer":{"released":true}}
+  - cost: 4 calls of the summarizer's model; 7 requests of 421 messages in all, the largest 87; 803674 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## R4-return-to-row-while-summary-of-the-other-branch-under-way: NOT held in 2 of 7 requests
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 6 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 9 prompt 301 (say): NOT · 33 messages: H u? H 56-84 301 | summaries 1-56 · twice 56
+- main step 12 prompt 303 (say): NOT · 35 messages: H u? H 56-84 301-303 | summaries 1-56 · twice 56
+- main step 14 prompt 305 (say): ok · 29 messages: H u? 63-84 301-305 | summaries 1-8
+- main step 16 prompt 307 (say): ok · 31 messages: H u? 63-84 301-307 | summaries 1-8
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 block: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 6 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 7 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 8 tree: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 301: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 10 release: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 11 settle: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 12 turn 303: rendered none; segments 1:1-8@m62; rows in her branch 1>m56[1-56]
+  - end of main step 13 settle: rendered none; segments 1:1-8@m62; rows in her branch 1>m56[1-56]
+  - end of main step 14 turn 305: rendered 1@m62; segments 1:1-8@m62; rows in her branch 1>m56[1-56] 1>m62[1-8]
+  - end of main step 15 reopen: rendered 1@m62; segments 1:1-8@m62; rows in her branch 1>m56[1-56] 1>m62[1-8]
+  - end of main step 16 turn 307: rendered 1@m62; segments 1:1-8@m62; rows in her branch 1>m56[1-56] 1>m62[1-8]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":8,"to":"65e822e9","result":"{\"cancelled\":false}"}
+  - main released: {"answer":{"released":true}}
+  - cost: 4 calls of the summarizer's model; 7 requests of 283 messages in all, the largest 83; 527850 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## R5-long-stay-then-return-to-row-while-summary-under-way: NOT held in 2 of 17 requests
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
+- main step 6 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
+- main step 7 prompt 205 (say): ok · 31 messages: H u? 17-40 201-205 | summaries 1-16
+- main step 8 prompt 207 (say): ok · 33 messages: H u? 17-40 201-207 | summaries 1-16
+- main step 9 prompt 209 (say): ok · 35 messages: H u? 17-40 201-209 | summaries 1-16
+- main step 10 prompt 211 (say): ok · 37 messages: H u? 17-40 201-211 | summaries 1-16
+- main step 11 prompt 213 (say): ok · 39 messages: H u? 17-40 201-213 | summaries 1-16
+- main step 12 prompt 215 (say): ok · 41 messages: H u? 17-40 201-215 | summaries 1-16
+- main step 13 prompt 217 (say): ok · 43 messages: H u? 17-40 201-217 | summaries 1-16
+- main step 15 prompt 219 (say): ok · 45 messages: H u? 17-40 201-219 | summaries 1-16
+- main step 16 prompt 221 (say): ok · 47 messages: H u? 17-40 201-221 | summaries 1-16
+- main step 19 prompt 301 (say): NOT · 33 messages: H u? H 56-84 301 | summaries 1-56 · twice 56
+- main step 22 prompt 303 (say): NOT · 35 messages: H u? H 56-84 301-303 | summaries 1-56 · twice 56
+- main step 24 prompt 305 (say): ok · 29 messages: H u? 63-84 301-305 | summaries 1-8
+- main step 26 prompt 307 (say): ok · 31 messages: H u? 63-84 301-307 | summaries 1-8
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 6 turn 203: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 7 turn 205: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 8 turn 207: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 9 turn 209: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 10 turn 211: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 11 turn 213: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 12 turn 215: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 13 turn 217: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 14 block: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 15 turn 219: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 16 turn 221: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 17 blocked: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 18 tree: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m56[1-56]
+  - end of main step 19 turn 301: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 20 release: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 21 settle: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 22 turn 303: rendered none; segments 1:1-8@m62; rows in her branch 1>m56[1-56]
+  - end of main step 23 settle: rendered none; segments 1:1-8@m62; rows in her branch 1>m56[1-56]
+  - end of main step 24 turn 305: rendered 1@m62; segments 1:1-8@m62; rows in her branch 1>m56[1-56] 1>m62[1-8]
+  - end of main step 25 reopen: rendered 1@m62; segments 1:1-8@m62; rows in her branch 1>m56[1-56] 1>m62[1-8]
+  - end of main step 26 turn 307: rendered 1@m62; segments 1:1-8@m62; rows in her branch 1>m56[1-56] 1>m62[1-8]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":18,"to":"c119f0bf","result":"{\"cancelled\":false}"}
+  - main released: {"answer":{"released":true}}
+  - cost: 5 calls of the summarizer's model; 17 requests of 663 messages in all, the largest 83; 1239511 bytes of text; 1 keys named to the daemon; 6 asks for the anchors
+## S1-second-at-earlier-point-after-fold: NOT held in 3 of 7 requests
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- second step 1 prompt 401 (say): ok · 43 messages: H u? 1-40 401 | no summary
+- second step 3 prompt 403 (say): ok · 29 messages: H u? 17-40 401-403 | summaries 1-16
+- main step 5 prompt 85 (say): NOT · 33 messages: H u? H 56-85 | summaries 1-56 · twice 56
+- main step 7 prompt 87 (say): NOT · 35 messages: H u? H 56-87 | summaries 1-56 · twice 56
+- main step 9 prompt 89 (say): NOT · 37 messages: H u? H 56-89 | summaries 1-56 · twice 56
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of second step 0 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of second step 1 turn 401: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of second step 2 settle: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of second step 3 turn 403: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 4 second: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 6 settle: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 87: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 8 reopen: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 89: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - second tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":4,"answer":{"exit":0}}
+  - cost: 4 calls of the summarizer's model; 7 requests of 289 messages in all, the largest 83; 537835 bytes of text; 1 keys named to the daemon; 6 asks for the anchors
+## S1-second-at-earlier-point-under-way: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- second step 1 prompt 401 (say): ok · 43 messages: H u? 1-40 401 | no summary
+- main step 4 prompt 83 (say): ok · 85 messages: H u? 1-83 | no summary
+- main step 7 prompt 85 (say): ok · 87 messages: H u? 1-85 | no summary
+- main step 9 prompt 87 (say): ok · 29 messages: H u? 61-87 | summaries 1-60
+- main step 11 prompt 89 (say): ok · 31 messages: H u? 61-89 | summaries 1-60
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of second step 0 tree 41: rendered none; segments none; rows in her branch none
+  - end of second step 1 turn 401: rendered none; segments none; rows in her branch none
+  - end of main step 3 second: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments none; rows in her branch none
+  - end of main step 6 settle: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 85: rendered none; segments 1:1-60@m60; rows in her branch none
+  - end of main step 8 settle: rendered none; segments 1:1-60@m60; rows in her branch none
+  - end of main step 9 turn 87: rendered 1@m60; segments 1:1-60@m60; rows in her branch 1>m60[1-60]
+  - end of main step 10 reopen: rendered 1@m60; segments 1:1-60@m60; rows in her branch 1>m60[1-60]
+  - end of main step 11 turn 89: rendered 1@m60; segments 1:1-60@m60; rows in her branch 1>m60[1-60]
+  - second tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":3,"answer":{"exit":0}}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 6 requests of 358 messages in all, the largest 87; 682956 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## S2-two-terminals-at-once-as-fold-applies: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- second step 0 prompt 401 (say): ok · 31 messages: H u? 57-84 401 | summaries 1-56
+- main step 6 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 7 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 9 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 second: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 3 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of second step 0 turn 401: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 join: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 9 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main second: {"step":2,"answer":{"started":true}}
+  - cost: 2 calls of the summarizer's model; 6 requests of 240 messages in all, the largest 83; 450709 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## S2-two-terminals-at-once-as-fold-is-chosen: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- second step 0 prompt 401 (say): ok · 29 messages: H u? 57-82 401 | summaries 1-56
+- main step 4 prompt 83 (say): ok · 27 messages: H u? 59-83 | summaries 1-56,57-58
+- main step 6 prompt 85 (say): ok · 29 messages: H u? 59-85 | summaries 1-56,57-58
+- main step 7 prompt 87 (say): ok · 31 messages: H u? 59-87 | summaries 1-56,57-58
+- main step 9 prompt 89 (say): ok · 21 messages: H u? 71-89 | summaries 1-56,57-58,59-70
+  - end of main step 0 second: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of second step 0 turn 401: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 2 join: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 4 turn 83: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 5 settle: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 6 turn 85: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 7 turn 87: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 8 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
+  - end of main step 9 turn 89: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
+  - main second: {"step":0,"answer":{"started":true}}
+  - cost: 3 calls of the summarizer's model; 6 requests of 220 messages in all, the largest 83; 411758 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## S3-two-terminals-take-turns: NOT held in 4 of 11 requests
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- second step 1 prompt 401 (say): ok · 43 messages: H u? 1-40 401 | no summary
+- second step 3 prompt 403 (say): ok · 29 messages: H u? 17-40 401-403 | summaries 1-16
+- main step 5 prompt 85 (say): NOT · 33 messages: H u? H 56-85 | summaries 1-56 · twice 56
+- main step 7 prompt 87 (say): NOT · 35 messages: H u? H 56-87 | summaries 1-56 · twice 56
+- second step 1 prompt 405 (say): ok · 47 messages: H u? 1-40 401-405 | no summary
+- second step 3 prompt 407 (say): ok · 49 messages: H u? 1-40 401-407 | no summary
+- main step 10 prompt 89 (say): NOT · 37 messages: H u? H 56-89 | summaries 1-56 · twice 56
+- main step 12 prompt 91 (say): NOT · 39 messages: H u? H 56-91 | summaries 1-56 · twice 56
+- main step 15 prompt 93 (say): ok · 29 messages: H u? 67-93 | summaries 1-12
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of second step 0 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of second step 1 turn 401: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of second step 2 settle: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of second step 3 turn 403: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of second step 4 settle: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
+  - end of main step 4 second: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 85: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 6 settle: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 87: rendered none; segments 1:1-8@m62; rows in her branch 1>m56[1-56]
+  - end of main step 8 settle: rendered none; segments 1:1-8@m62; rows in her branch 1>m56[1-56]
+  - end of second step 0 tree 404: rendered none; segments 1:1-8@m62; rows in her branch none
+  - end of second step 1 turn 405: rendered none; segments none; rows in her branch none
+  - end of second step 2 settle: rendered none; segments none; rows in her branch none
+  - end of second step 3 turn 407: rendered none; segments 1:1-22@m22; rows in her branch none
+  - end of second step 4 settle: rendered none; segments 1:1-22@m22; rows in her branch none
+  - end of main step 9 second: rendered none; segments 1:1-22@m22; rows in her branch 1>m56[1-56]
+  - end of main step 10 turn 89: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 11 settle: rendered none; segments none; rows in her branch 1>m56[1-56]
+  - end of main step 12 turn 91: rendered none; segments 1:1-12@m66; rows in her branch 1>m56[1-56]
+  - end of main step 13 settle: rendered none; segments 1:1-12@m66; rows in her branch 1>m56[1-56]
+  - end of main step 14 reopen: rendered none; segments 1:1-12@m66; rows in her branch 1>m56[1-56]
+  - end of main step 15 turn 93: rendered 1@m66; segments 1:1-12@m66; rows in her branch 1>m56[1-56] 1>m66[1-12]
+  - second tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":4,"answer":{"exit":0}}
+  - second tree: {"step":0,"to":"3bb50f3f","n":404,"result":"{\"cancelled\":false}"}
+  - main second: {"step":9,"answer":{"exit":0}}
+  - cost: 7 calls of the summarizer's model; 11 requests of 453 messages in all, the largest 83; 844130 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## base: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 5 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
+- main step 7 prompt 89 (say): ok · 33 messages: H u? 59-89 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 89: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - cost: 2 calls of the summarizer's model; 5 requests of 209 messages in all, the largest 83; 393344 bytes of text; 1 keys named to the daemon; 2 asks for the anchors

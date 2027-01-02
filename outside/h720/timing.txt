@@ -1,0 +1,8 @@
+tipA Z-timing-plain                      n 100  median 60.13 ms  mean 60.27 ms  p10 56.53  p90 64.54
+tipA Z-timing-back-and-return            n 100  median 72.56 ms  mean 74.21 ms  p10 65.90  p90 83.60
+share Z-timing-plain                     n 100  median 60.34 ms  mean 60.37 ms  p10 56.48  p90 64.61
+share Z-timing-back-and-return           n 100  median 60.10 ms  mean 62.95 ms  p10 55.58  p90 71.90
+eager Z-timing-plain                     n 100  median 60.39 ms  mean 60.44 ms  p10 56.83  p90 64.64
+eager Z-timing-back-and-return           n 100  median 60.10 ms  mean 63.12 ms  p10 55.73  p90 73.01
+tipB Z-timing-plain                      n 100  median 60.06 ms  mean 60.37 ms  p10 56.68  p90 64.05
+tipB Z-timing-back-and-return            n 100  median 72.96 ms  mean 74.48 ms  p10 66.09  p90 83.19
