@@ -1,7 +1,7 @@
 import { execSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import {
     type loadPluginConfigDetailed,
     loadSessionConfigDetailed,
@@ -46,13 +46,12 @@ import { parse } from "comment-json";
 import {
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
-    matchesPluginEntry,
-    otherPluginInstalls,
+    otherPluginInstall,
     type PluginKind,
+    pluginSpec,
 } from "../adapters/opencode";
 import {
     collectDiagnostics,
-    pluginRegisteredInLoadedLayers,
     readProjectOpenCodeConfigs,
     registeredPluginRoot,
     resolveUserLevelPaths,
@@ -68,6 +67,7 @@ import {
     describeOpenCodeInstallations,
     type OpenCodeInstallationReport,
 } from "../lib/opencode-helpers";
+import { openCodePluginLists, takenEntries } from "../lib/opencode-plugin-lists";
 import { describePastedText, describeSwitchesOff } from "../lib/pasted-text";
 import { getEidnaraLogPath, userConfigFiles, userConfigPaths } from "../lib/paths";
 import {
@@ -81,7 +81,7 @@ import {
     text,
 } from "../lib/prompts";
 import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
-import { printableLine } from "../lib/terminal-text";
+import { escapeControls, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
     keylessModelNotice,
@@ -355,16 +355,10 @@ function logOpenCodeInstallationTable(installations: OpenCodeInstallationReport[
     }
 }
 
-function pluginEntryName(entry: unknown): string {
-    if (typeof entry === "string") return entry;
-    if (Array.isArray(entry) && typeof entry[0] === "string") return entry[0];
-    return "";
-}
-
 function isUnverifiableLocalPluginEntry(entry: unknown, baseDir: string, kind: PluginKind) {
     return (
         isLocalPathPluginEntry(entry) &&
-        pluginEntryName(entry).includes("context") &&
+        pluginSpec(entry)?.includes("context") === true &&
         !isDevPathPluginEntry(entry, baseDir, kind)
     );
 }
@@ -432,6 +426,11 @@ export async function runDoctor(
             unsupportedReason = `${configName} could not be parsed`;
             return false;
         }
+        const list = lists.find(({ source }) => source === resolve(configPath));
+        if (list === undefined) return undefined;
+        if (list.fault === "text")
+            fail(`Could not parse ${configName} to verify the ${what} entry`);
+        if (list.fault !== undefined) return false;
         const rawPlugins: unknown[] = Array.isArray(config?.plugin) ? config.plugin : [];
         const baseDir = dirname(configPath);
         const kind: PluginKind = what === "Plugin" ? "server" : "tui";
@@ -440,37 +439,37 @@ export async function runDoctor(
                 `An unverifiable local ${what} path in ${configName} was ignored because its package name is not Eidnara`,
             );
         }
-        const packageNameEntry = rawPlugins.find((candidate) =>
-            matchesPluginEntry(candidate, PLUGIN_NAME),
-        );
-        const localEntry = rawPlugins.find((candidate) =>
-            isDevPathPluginEntry(candidate, baseDir, kind),
-        );
-        if (packageNameEntry === undefined && localEntry === undefined) return undefined;
-        if (packageNameEntry !== undefined) {
+        const local = list.entries.filter((entry) => entry.root !== undefined);
+        const byName = list.entries.find((entry) => entry.root === undefined);
+        if (byName !== undefined) {
             fail(
-                localEntry === undefined
-                    ? `${what} is registered in ${configName} by the package name ${pluginEntryName(packageNameEntry)}, which OpenCode installs from the npm registry; ${PLUGIN_NAME} is not published there, so OpenCode does not load it`
-                    : `${configName} lists ${what} by the package name ${pluginEntryName(packageNameEntry)} beside ${pluginEntryName(localEntry)}; OpenCode tries to install the package name from the npm registry, where ${PLUGIN_NAME} is not published`,
+                local.length === 0
+                    ? `${what} is registered in ${configName} by the package name ${byName.spec}, which OpenCode installs from the npm registry; ${PLUGIN_NAME} is not published there, so OpenCode does not load it`
+                    : `${configName} lists ${what} by the package name ${byName.spec} beside ${local[0].spec}; OpenCode tries to install the package name from the npm registry, where ${PLUGIN_NAME} is not published`,
             );
             log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
             // Setup replaces the entry in the files that it writes, and in no other.
             if (configPath !== paths.opencodeConfig && configPath !== paths.tuiConfig)
                 log.info(`  Take the package name out of ${configName} by hand`);
-            return localEntry !== undefined || registeredInAnotherLayer;
+            return local.length > 0 || registeredInAnotherLayer;
         }
-        // Such an entry loads, so it counts as registered; what it loads is not this CLI's install.
-        const others = otherPluginInstalls(rawPlugins, baseDir, kind);
+        if (local.length === 0) return undefined;
+        // An entry counts as registered also where nothing is built, and where it is of another install than this CLI.
+        const others = local.map((entry) =>
+            entry.state === "unbuilt" ? undefined : otherPluginInstall(entry),
+        );
+        const plain = local.filter((_, at) => others[at] === undefined);
+        const mine = plain.find(({ state }) => state === "loads") ?? plain[0];
+        if (mine !== undefined)
+            pass(`${what} registered in ${configName} (${escapeControls(mine.spec)})`);
         const effect =
             what === "Plugin"
                 ? "its sessions run without memory and folds"
                 : "its sidebar is of the other build";
-        for (const other of others)
+        for (const other of others.flatMap((other) => other || []))
             warn(
                 `${what} registered in ${configName} names ${other.registered}, and this CLI is of the install that has ${PLUGIN_NAME} at ${other.own}. OpenCode loads the entry; where the two are of two builds, ${effect}. Take the entry out of ${configName} and run \`eidnara setup --harness opencode\``,
             );
-        if (others.length > 0) return true;
-        pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
         return true;
     };
     const reportPluginEntries = (
@@ -570,6 +569,7 @@ export async function runDoctor(
     const users = userConfigPaths(paths);
     const opencodeFiles = userConfigFiles("opencode", users);
     const tuiFiles = userConfigFiles("tui", users);
+    const lists = openCodePluginLists(cwd);
     const pathsOf = (files: typeof tuiFiles) => files.map((file) => file.path).join(" or ");
 
     if (!userPathsAvailable) {
@@ -677,7 +677,9 @@ export async function runDoctor(
     }
     // The host merges the files of `openCodeConfigLayerPaths` and `OPENCODE_CONFIG_CONTENT`, so a
     // registration in any of them counts even when the user files lack the entry.
-    const registeredInLoadedLayers = pluginRegisteredInLoadedLayers(cwd);
+    const ofServers = takenEntries(lists, "server");
+    const registeredInLoadedLayers = ofServers.some(({ root }) => root !== undefined);
+    const isLoaded = ofServers.some(({ state }) => state === "loads");
     let serverPluginRegistered = false;
     if (opencodeFiles.some((file) => file.present)) {
         serverPluginRegistered = reportPluginEntries(
@@ -686,12 +688,50 @@ export async function runDoctor(
             registeredInLoadedLayers,
         );
     } else if (registeredInLoadedLayers) {
-        pass(
-            projectOpencode.hasPlugin
-                ? `Plugin registered in a project opencode config (${projectOpencode.paths.join(", ")})`
-                : "Plugin registered in a loaded OpenCode config layer (OPENCODE_CONFIG or OPENCODE_CONFIG_CONTENT)",
+        const [list] = lists.filter(
+            (it) => it.kind === "server" && !it.fault && it.entries.some((e) => e.root),
         );
+        pass(`Plugin registered in a loaded OpenCode config layer (${shownFilePath(list.source)})`);
         serverPluginRegistered = true;
+    }
+
+    const told = [...opencodeFiles, ...tuiFiles].map(({ path }) => resolve(path));
+    let isRefused = false;
+    for (const { source, kind, fault } of lists.filter((list) => list.fault !== undefined)) {
+        const what = kind === "server" ? "Plugin" : "TUI sidebar plugin";
+        const name = shownFilePath(source);
+        if (fault !== "text") {
+            const form = fault === "entry" ? "has an entry of a form" : "is a value";
+            fail(
+                `${what} list in ${name} ${form} that OpenCode refuses, so OpenCode loads nothing of the ${kind === "server" ? "file" : "list"}. An entry is a text, or an array of a text and an object of options.`,
+            );
+            [isRefused, unsupportedReason] = [true, `OpenCode refuses ${name}`];
+        } else if (!told.concat(projectOpencode.paths).includes(source))
+            fail(`Could not parse ${name} to verify the ${what} entry`);
+        if (fault === "text" && kind === "server" && !isRefused)
+            unsupportedReason = `${name} could not be parsed`;
+        if (fault !== "text" || kind === "server") openCodeSupported = false;
+    }
+    const unbuilt = lists.flatMap(({ entries }) =>
+        entries.flatMap(({ root, state }) => (root && state === "unbuilt" ? [root] : [])),
+    );
+    for (const root of new Set(unbuilt))
+        warn(
+            `${escapeControls(root)} names \`${PLUGIN_NAME}\`, and no built plugin stands there: OpenCode loads nothing of it. Build it, or take the entry out.`,
+        );
+    // Nobody would fold behind a repair that turns OpenCode's compaction off beside no entry that loads, and where that
+    // entry stands above this directory, the repair can write to the person's file, which holds for every project.
+    const isLoadedHere = takenEntries(
+        lists.filter(({ isAbove }) => !isAbove),
+        "server",
+    ).some(({ state }) => state === "loads");
+    if (serverPluginRegistered && !isLoadedHere && openCodeSupported) {
+        openCodeSupported = false;
+        unsupportedReason = isLoaded
+            ? "the entry that loads the plugin stands above this directory alone"
+            : unbuilt.length > 0
+              ? "no built plugin stands at an entry of OpenCode's configuration"
+              : "doctor cannot tell whether OpenCode loads the plugin by its entry";
     }
 
     const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
@@ -757,14 +797,18 @@ export async function runDoctor(
         // on under native folds needs neither, so that repair still runs.
         const blocked =
             disabling && options.force && (!serverPluginRegistered || !openCodeSupported);
-        if (blocked) {
+        if (options.force && isRefused) {
+            fail(
+                `Leaving conflicts in place: ${unsupportedReason}, and doctor writes nothing beside it.`,
+            );
+        } else if (blocked) {
             fail(
                 !serverPluginRegistered
                     ? `Leaving conflicts in place: doctor found no local ${PLUGIN_NAME} entry in the loaded OpenCode config, so nothing would replace native compaction. Run 'setup' first.`
                     : `Leaving conflicts in place: ${unsupportedReason}, so Eidnara may not run to replace native compaction.`,
             );
         }
-        if (options.force) {
+        if (options.force && !isRefused) {
             const repair = blocked ? nativeEnablementOnly(conflictResult) : conflictResult;
             try {
                 const actions = fixConflicts(cwd, repair);
@@ -792,7 +836,7 @@ export async function runDoctor(
             for (const reason of [...remaining.reasons, ...remaining.unresolved]) {
                 warn(`Still unresolved after repair: ${reason}`);
             }
-        } else {
+        } else if (!options.force) {
             log.info("  Run 'doctor --force' to repair these conflicts");
         }
     } else if (!compactionEnabled) {
@@ -802,7 +846,7 @@ export async function runDoctor(
     } else {
         pass("No conflicts detected (compaction, DCP, OMO hooks)");
     }
-    const inOpenCode = !serverPluginRegistered
+    const inOpenCode = !isLoaded
         ? "doctor found no entry in OpenCode's configuration that loads Eidnara"
         : projectConfigDisabled()
           ? "OPENCODE_DISABLE_PROJECT_CONFIG is set, and OpenCode's sessions save nothing under it"
@@ -819,13 +863,14 @@ export async function runDoctor(
     const uncallable = uncallableModelWarning(loaded?.config ?? {}, "OpenCode");
     if (uncallable !== undefined) warn(uncallable);
 
-    if (userPathsAvailable && !tuiFiles.some((file) => file.present)) {
+    const isSidebarElsewhere = takenEntries(lists, "tui").some(({ root }) => root !== undefined);
+    if (userPathsAvailable && !isSidebarElsewhere && !tuiFiles.some((file) => file.present)) {
         fail(
             `TUI sidebar plugin ${PLUGIN_NAME} is not registered (no tui.json at ${pathsOf(tuiFiles)})`,
         );
         log.info("  Run 'setup' to register the TUI sidebar plugin");
     } else if (userPathsAvailable) {
-        reportPluginEntries(tuiFiles, "TUI sidebar plugin");
+        reportPluginEntries(tuiFiles, "TUI sidebar plugin", isSidebarElsewhere);
     }
 
     const logPath = getEidnaraLogPath("opencode");

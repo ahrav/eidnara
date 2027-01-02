@@ -20,7 +20,6 @@ import {
     type ConflictDisposition,
     type ConflictResult,
     detectConflicts,
-    pluginEntriesOutside,
     projectConfigDisabled,
     projectOpenCodeConfigPaths,
 } from "@eidnara/opencode/shared/conflict-detector";
@@ -37,12 +36,13 @@ import {
 } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse as parseJsonc } from "comment-json";
-import { devPathPluginRoot, isDevPathPluginEntry, pluginSpec } from "../adapters/opencode";
+import { isDevPathPluginEntry } from "../adapters/opencode";
 import { NO_SETTINGS, readConfigurationTier, type TierRefusal } from "./configuration-tier";
 import { type HistorySummarizerDumpSummary, listDumpsInDir } from "./history_summarizer-dumps";
 import { codeFenceFor } from "./issue-body";
 import { detectOpenCodeInstallations } from "./opencode-detect";
 import { describeOpenCodeInstallations, type OpenCodeInstallationReport } from "./opencode-helpers";
+import { isPluginEntry, openCodePluginLists, takenEntries } from "./opencode-plugin-lists";
 import {
     type ConfigPaths,
     detectConfigPaths,
@@ -246,18 +246,10 @@ export function describeProbeText(text: string): string {
  * directory (no home), only the layers that can be located count.
  */
 function registeredPlugins(cwd: string): { root: string; relative: boolean }[] {
-    let entries: { entry: unknown; baseDir: string }[];
-    try {
-        entries = pluginEntriesOutside(cwd, undefined, (entry, baseDir) => ({ entry, baseDir }));
-    } catch {
-        return [];
-    }
     // OpenCode resolves a package-name entry from the npm registry, where the plugin is not published.
-    return entries.flatMap(({ entry, baseDir }) => {
-        const root = devPathPluginRoot(entry, baseDir);
-        const relative = pluginSpec(entry)?.startsWith(".") === true;
-        return root === undefined ? [] : [{ root: realpathSync(root), relative }];
-    });
+    return takenEntries(openCodePluginLists(cwd), "server").flatMap(({ root, spec }) =>
+        root === undefined ? [] : [{ root: realpathSync(root), relative: spec.startsWith(".") }],
+    );
 }
 
 /**
@@ -327,7 +319,10 @@ function configHasPluginEntry(
 ): boolean {
     const plugins = Array.isArray(config?.plugin) ? config.plugin : [];
     // Setup registers a local entry for this package; a package-name entry loads nothing.
-    return plugins.some((entry) => isDevPathPluginEntry(entry, baseDir, kind));
+    return (
+        plugins.every(isPluginEntry) &&
+        plugins.some((entry) => isDevPathPluginEntry(entry, baseDir, kind))
+    );
 }
 
 /**

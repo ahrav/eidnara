@@ -188,7 +188,7 @@ describe.if(isPosix)("opencode helpers with a resolved binary path", () => {
     it("bounds a hanging models probe", () => {
         const bin = fakeOpencode("sleep 5");
         const started = performance.now();
-        expect(getAvailableModels(bin, 200)).toEqual([]);
+        expect(getAvailableModels(bin, 200)).toBeUndefined();
         expect(performance.now() - started).toBeLessThan(3_000);
     });
 

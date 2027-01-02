@@ -2675,13 +2675,15 @@ describe("Pi doctor", () => {
 
         // A filter on the extensions can leave the entry's extension off, and nobody says then that Pi loads it.
         expect((await run(older, () => own, { extensions: [] })).warnings).toEqual([]);
+        expect((await run(older, () => own, { extensions: ["!a.ts"] })).warnings).toEqual([]);
         expect((await run(older, () => own, { skills: [] })).warnings).toEqual([told(older)]);
-        for (const [second, isOff] of [
-            [{ source: toOwn, extensions: [] }, true],
-            [own, false],
-            [{ source: toOlder, extensions: [] }, false],
+        for (const [packages, isOff] of [
+            [[older, { source: toOwn, extensions: [] }], true],
+            [[{ source: toOwn, extensions: [] }, older], true],
+            [[older, own], false],
+            [[older, { source: toOlder, extensions: [] }], false],
         ] as const) {
-            const settings = JSON.stringify({ packages: [older, second] });
+            const settings = JSON.stringify({ packages });
             writeFileSync(join(agentDir, "settings.json"), settings);
             const prompts = new MockPrompts();
             await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });

@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { detectConfigFile, parseConfigJsonc, readJsoncFile } from "./jsonc-parser";
 import { log } from "./logger";
 import { getOpenCodeConfigPaths, openCodeConfigDirs } from "./opencode-config-dir";
@@ -295,7 +295,7 @@ function hostFlagEnabled(
 
 /**
  * OpenCode config files in host merge order, lowest precedence first: `opencode.json` and `opencode.jsonc` of the person's own directory, the `OPENCODE_CONFIG` file, project root, `.opencode/`, then the two files of the directory that `OPENCODE_CONFIG_DIR` names. `openCodeConfigDirs` says where the person's own directory stands when the variable names it.
- * Later entries override earlier ones key by key, but the `plugin` lists of all layers are united. Of OpenCode's layers it omits `~/.opencode/`, the project files and `.opencode/` of the directories above `directory`, `config.json` of the person's own directory, and managed, organization and remote configurations, and it holds no `OPENCODE_CONFIG_CONTENT`, which is no file. The list contains candidate paths; callers decide whether a missing file matters.
+ * Later entries override earlier ones key by key, but the `plugin` lists of all layers are united, save in the person's own directory, where the last file with a list counts alone. Of OpenCode's layers it omits `~/.opencode/`, the project files and `.opencode/` of the directories above `directory`, `config.json` of the person's own directory, and managed, organization and remote configurations, and it holds no `OPENCODE_CONFIG_CONTENT`, which is no file. The list contains candidate paths; callers decide whether a missing file matters.
  * `OPENCODE_DISABLE_PROJECT_CONFIG` omits the project-root and `.opencode/` layers.
  */
 export function openCodeConfigLayerPaths(directory: string): string[] {
@@ -453,7 +453,7 @@ export function projectPluginEntries(directory: string): unknown[] {
     for (const configPath of projectOpenCodeConfigPaths(directory)) {
         const config = readJsoncFile<unknown>(configPath);
         if (!isRecord(config) || !Array.isArray(config.plugin)) continue;
-        entries.push(...config.plugin);
+        for (const entry of config.plugin) entries.push(entry);
     }
     return entries;
 }
@@ -461,33 +461,20 @@ export function projectPluginEntries(directory: string): unknown[] {
 /**
  * Raw `plugin` entries from every layer the host loads: the files of
  * `openCodeConfigLayerPaths` and inline `OPENCODE_CONFIG_CONTENT`. A writer passes the
- * file it is about to write as `excludePath` to see what is already registered elsewhere. `as` makes
- * of an entry what the caller needs, with the directory in which the host resolves a relative one: that of
- * the file, and for an inline entry the one that the host runs in, which is `directory` only where it was
- * started there.
+ * file it is about to write as `excludePath` to see what is already registered elsewhere.
  */
-export function pluginEntriesOutside(directory: string, excludePath?: string): unknown[];
-export function pluginEntriesOutside<T>(
-    directory: string,
-    excludePath: string | undefined,
-    as: (entry: unknown, baseDir: string) => T,
-): T[];
-export function pluginEntriesOutside(
-    directory: string,
-    excludePath?: string,
-    as: (entry: unknown, baseDir: string) => unknown = (entry) => entry,
-): unknown[] {
+export function pluginEntriesOutside(directory: string, excludePath?: string): unknown[] {
     const excluded = excludePath === undefined ? null : resolve(excludePath);
     const entries: unknown[] = [];
-    const add = (plugins: unknown, baseDir: string) => {
-        for (const entry of Array.isArray(plugins) ? plugins : []) entries.push(as(entry, baseDir));
+    const add = (plugins: unknown) => {
+        for (const entry of Array.isArray(plugins) ? plugins : []) entries.push(entry);
     };
     for (const configPath of openCodeConfigLayerPaths(directory)) {
         if (excluded !== null && resolve(configPath) === excluded) continue;
         const config = readJsoncFile<unknown>(configPath);
-        if (isRecord(config)) add(config.plugin, dirname(configPath));
+        if (isRecord(config)) add(config.plugin);
     }
-    add(readInlineConfig()?.plugin, directory);
+    add(readInlineConfig()?.plugin);
     return entries;
 }
 

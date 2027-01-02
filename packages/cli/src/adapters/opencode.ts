@@ -1,5 +1,5 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -12,7 +12,7 @@ import { detectOpenCode } from "../lib/opencode-detect";
 import { detectConfigPaths, envFirstHomeDir, getEidnaraLogPath } from "../lib/paths";
 import type { HarnessAdapter, HarnessConfigPaths, PluginEntryResult } from "./types";
 
-const PLUGIN_NAME = "@eidnara/opencode";
+export const PLUGIN_NAME = "@eidnara/opencode";
 
 /**
  * The plugin entry setup writes: the `file://` URL of the `@eidnara/opencode` package directory
@@ -202,6 +202,12 @@ function packageAbove(file: string): string | undefined {
     return undefined;
 }
 
+/** OpenCode resolves a relative entry beside the file that holds it, and one of `OPENCODE_CONFIG_CONTENT` where it runs. */
+function entryPath(spec: string, baseDir: string): string {
+    if (isFileUrl(spec)) return fileURLToPath(spec);
+    return resolve(baseDir, expandHomePrefix(spec));
+}
+
 /**
  * The package directory of a local entry of OpenCode's plugins of this kind, only where the package.json of what
  * OpenCode loads names the Eidnara package. A basename is not sufficient: a path such as `eidnara-theme` must not
@@ -210,19 +216,9 @@ function packageAbove(file: string): string | undefined {
  * file is of the package that holds the real file, and where there is none, of the one that holds the written path.
  */
 export function devPathPluginRoot(entry: unknown, baseDir: string, kind: PluginKind = "server") {
-    const candidate = pluginSpec(entry);
-    if (!candidate || !isLocalPathPluginEntry(entry)) return undefined;
-
-    let localPath: string;
+    if (!isLocalPathPluginEntry(entry)) return undefined;
     try {
-        if (isFileUrl(candidate)) {
-            localPath = fileURLToPath(candidate);
-        } else {
-            // A `~` entry is home-relative; OpenCode resolves any other relative entry beside the file
-            // that holds it, and one of `OPENCODE_CONFIG_CONTENT` in the directory it runs in.
-            localPath = resolve(baseDir, expandHomePrefix(candidate));
-        }
-
+        let localPath = entryPath(pluginSpec(entry) ?? "", baseDir);
         if (statSync(localPath, { throwIfNoEntry: false })?.isDirectory()) {
             if (existsSync(join(localPath, "package.json")))
                 return packageName(localPath) === PLUGIN_NAME ? localPath : undefined;
@@ -246,18 +242,40 @@ export function isDevPathPluginEntry(entry: unknown, baseDir: string, kind?: Plu
 }
 
 /**
- * `otherInstall` of each entry for this package in `plugins`, the list of a file in `baseDir`. OpenCode refuses a file
- * whose list holds an entry of another shape and loads nothing of it, so there is none then.
+ * What the files show of an entry: that OpenCode loads the plugin by it, that the module to load is not there, or
+ * neither.
  */
-export function otherPluginInstalls(plugins: unknown, baseDir: string, kind?: PluginKind) {
-    const isText = (it: unknown) => typeof it === "string";
-    const isEntry = (it: unknown) =>
-        Array.isArray(it) ? it.length === 2 && isRecord(it[1]) && isText(it[0]) : isText(it);
-    if (!Array.isArray(plugins) || !plugins.every(isEntry)) return [];
-    return plugins.flatMap((entry) => {
-        const root = devPathPluginRoot(entry, baseDir, kind);
-        return (root && otherInstall(root, () => fileURLToPath(installedPluginEntry()))) || [];
-    });
+export type PluginState = "loads" | "unbuilt" | "unknown";
+
+/**
+ * The package of an entry with its state. It loads where the module that the manifest names for the kind is a file
+ * inside the package, and the entry is the package or that very file. Any other file of the package can be a plugin of
+ * the other kind or none, and OpenCode also loads some names without an extension, so those stay unknown.
+ */
+export function openCodePlugin(entry: unknown, baseDir: string, kind: PluginKind) {
+    const root = devPathPluginRoot(entry, baseDir, kind);
+    if (root === undefined) return undefined;
+    const path = entryPath(pluginSpec(entry) ?? "", baseDir);
+    const manifest = readManifest(root);
+    if (manifest.name !== PLUGIN_NAME) return { root, state: "unknown" } as const;
+    const named = manifestModule(manifest, kind);
+    const index = INDEX_FILES.find((name) => existsSync(join(root, name)));
+    const module = resolve(root, named || index || "index.js");
+    const isFile = path !== root && !(named && dirname(path) === root);
+    let state: PluginState = "unknown";
+    try {
+        const [file, home] = [realpathSync(module), realpathSync(root)];
+        const isHere = file.startsWith(home + sep) && statSync(file).isFile();
+        if (isHere && (!isFile || file === realpathSync(path))) state = "loads";
+    } catch (error) {
+        const isGone = (error as NodeJS.ErrnoException).code === "ENOENT";
+        if (isGone && !isFile && extname(module) !== "") state = "unbuilt";
+    }
+    return { root, state };
+}
+
+export function otherPluginInstall({ root }: { root?: string }) {
+    return root && otherInstall(root, () => fileURLToPath(installedPluginEntry()));
 }
 
 /**

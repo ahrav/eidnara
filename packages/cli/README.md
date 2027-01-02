@@ -152,8 +152,10 @@ daemon do not read such a file.
 Setup reads local files and makes no network request itself. It asks the harness
 for its models, in a dry run too. Pi is started offline for that, so it installs
 no package that its settings name. OpenCode is started without its plugins where
-its configuration names `@eidnara/opencode` by package name, since it would fetch
-that package first; models that another plugin adds are then not in the list.
+its configuration names `@eidnara/opencode`, by package name or by path, since it
+would fetch that package or what its plugins need first; models that another
+plugin adds are then not in the list. Where OpenCode gives no list within 20
+seconds, setup says so and goes on, and you name the models by hand or run it again.
 What else OpenCode fetches when it starts is its own.
 
 ## Doctor
@@ -204,7 +206,11 @@ No project is named where a session has none.
   entry, and, with `OPENCODE_CONFIG_DIR` set, a user OpenCode file that cannot
   be parsed each make `--force` withhold the repairs that turn off native
   compaction, remove DCP, or disable OMO hooks; turning `compaction.auto` back on under native
-  folds still runs. With `enabled: false`, doctor runs no conflict detection
+  folds still runs. The same repairs wait where another configuration that
+  OpenCode reads cannot be parsed, and where doctor cannot show that OpenCode
+  loads the plugin by an entry, such as one without a built plugin. Beside a
+  `plugin` list that OpenCode refuses, in any file that it reads, `--force`
+  writes nothing at all. With `enabled: false`, doctor runs no conflict detection
   and `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing

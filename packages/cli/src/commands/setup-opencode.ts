@@ -38,7 +38,9 @@ import {
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
     matchesPluginEntry,
-    otherPluginInstalls,
+    openCodePlugin,
+    otherPluginInstall,
+    type PluginKind,
 } from "../adapters/opencode";
 import {
     type AgentBlockKind,
@@ -61,7 +63,12 @@ import {
 } from "../lib/jsonc-config";
 import { pickSummarizer, removeSummarizerChain, type SummarizerChoice } from "../lib/model-picker";
 import { detectOpenCode } from "../lib/opencode-detect";
-import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers";
+import {
+    getAvailableModels,
+    getOpenCodeVersion,
+    OPENCODE_MODELS_PROBE_TIMEOUT_MS,
+} from "../lib/opencode-helpers";
+import { openCodePluginLists, takenEntries } from "../lib/opencode-plugin-lists";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
@@ -213,9 +220,11 @@ export function addPluginToTuiConfig(
     _format: "json" | "jsonc" | "none",
     /** The entry to register; see `installedPluginEntry`. */
     pluginEntry: () => string = installedPluginEntry,
+    isElsewhere = false,
 ): FileWrite | undefined {
     const { text, value: existing } = readJsoncTextForUpdate(configPath);
     assertPluginListValue(configPath, existing.plugin);
+    if (isElsewhere && !Array.isArray(existing.plugin)) return undefined;
     if (text === null) {
         const created = `${stringifyJsonc({ plugin: [pluginEntry()] }, null, 2)}\n`;
         return writeOverRead(configPath, text, created);
@@ -237,7 +246,7 @@ export function addPluginToTuiConfig(
 
     const isHere = rawPlugins.some((it) => isDevPathPluginEntry(it, dirname(configPath), "tui"));
     const next = Array.isArray(existing.plugin)
-        ? replacePackageNameEntries(text, isHere, pluginEntry)
+        ? replacePackageNameEntries(text, isElsewhere || isHere, pluginEntry)
         : setJsoncValue(text, ["plugin"], [pluginEntry()]);
     return next !== text ? writeOverRead(configPath, text, next) : undefined;
 }
@@ -540,6 +549,42 @@ function assertPluginListValue(configPath: string, plugin: unknown): void {
     }
 }
 
+/** OpenCode loads nothing of a configuration that it refuses, so setup edits no file beside one. */
+function assertListsTaken(): void {
+    const why = {
+        text: "it does not parse",
+        value: 'its "plugin" value is no list, which OpenCode refuses',
+        entry: 'its "plugin" list has an entry of a form that OpenCode refuses. An entry is a text, or an array of a text and an object of options',
+    };
+    for (const { source, kind, fault } of openCodePluginLists(process.cwd()))
+        if (fault !== undefined && !(fault === "text" && kind === "tui"))
+            throw new Error(`Refusing to edit ${escapeControls(source)}: ${why[fault]}.`);
+}
+
+/** The entries for Eidnara that hold in every project or in this directory. */
+function standingEntries(kind: PluginKind, except?: string) {
+    const lists = openCodePluginLists(process.cwd()).filter(
+        ({ source, isAbove }) => !isAbove && source !== except,
+    );
+    return takenEntries(lists, kind).filter(({ root }) => root !== undefined);
+}
+
+function isRegisteredElsewhere(kind: PluginKind, target: string): boolean {
+    return standingEntries(kind, resolve(target)).length > 0;
+}
+
+/** Whether the files show that OpenCode loads the plugin by an entry that stands, or else by the one that setup adds. */
+function isLoadedBehindSetup(): boolean {
+    const standing = standingEntries("server");
+    if (standing.length > 0) return standing.some(({ state }) => state === "loads");
+    try {
+        return openCodePlugin(installedPluginEntry(), "/", "server")?.state === "loads";
+    } catch {
+        // The writer says what is wrong with this install.
+        return true;
+    }
+}
+
 export interface SetupDependencies {
     io: PromptIO;
     /** `betweenWrites` runs between the OpenCode and Eidnara config writes, regardless of write order. */
@@ -638,24 +683,28 @@ export async function runSetup(
 
     s.start("Fetching available models");
 
-    // OpenCode fetches a plugin that it is given by package name ahead of its answer, so while an entry
-    // names ours so, it is asked without its plugins. An entry in the file that setup writes is replaced further down.
-    const namesPackage = pluginEntriesOutside(process.cwd()).some((plugin) =>
-        matchesPluginEntry(plugin, PLUGIN_NAME),
+    // Ahead of its answer OpenCode fetches a plugin that it is given by package name, and at its first start behind a
+    // new entry what its plugins need, so while an entry names ours it is asked without its plugins. An entry by
+    // package name in the file that setup writes is replaced further down.
+    const isNamed = openCodePluginLists(process.cwd()).some(
+        ({ kind, entries }) => kind === "server" && entries.length > 0,
     );
-    const allModels =
-        detection.kind === "cli"
-            ? getAvailableModels(detection.binary, undefined, namesPackage)
-            : [];
+    const answer =
+        detection.kind === "cli" ? getAvailableModels(detection.binary, undefined, isNamed) : [];
+    const allModels = answer ?? [];
     if (allModels.length > 0) {
         s.stop(`Found ${allModels.length} models`);
-        if (namesPackage) {
+        if (isNamed) {
             log.info(
-                `OpenCode was asked without its plugins, since its configuration names ${PLUGIN_NAME} by package name. Models that another plugin adds are not in the list.`,
+                `OpenCode was asked without its plugins, since its configuration names ${PLUGIN_NAME}. Models that another plugin adds are not in the list.`,
             );
         }
     } else {
-        s.stop("No models found");
+        s.stop(answer === undefined ? "OpenCode did not answer in time" : "No models found");
+        if (answer === undefined)
+            log.info(
+                `OpenCode gave no list of its models within ${OPENCODE_MODELS_PROBE_TIMEOUT_MS / 1000} seconds. At its first start behind a new plugin entry it fetches what its plugins need ahead of an answer, which can take minutes. Start OpenCode once, and run setup again.`,
+            );
         log.warn("You can configure models manually in eidnara.jsonc later");
     }
 
@@ -676,6 +725,7 @@ export async function runSetup(
             }),
         );
         assertPluginListShape([paths.opencodeConfig, paths.tuiConfig]);
+        assertListsTaken();
         // The writers read the two so and refuse what they could not write back.
         for (const path of [paths.opencodeConfig, paths.tuiConfig]) readJsoncConfigForUpdate(path);
     } catch (error) {
@@ -791,8 +841,13 @@ export async function runSetup(
 
     let conflictFix: ConflictResult | null = null;
     // When the user declines conflict fixes, setup preserves OpenCode's compaction flags if `compactionAuto`, `compactionPrune`, or `noFoldAuthority` is true.
-    let keepNativeCompaction = false;
-    if (hadExistingSetup && enabled) {
+    // It does so as well where nobody would fold in OpenCode's place.
+    let keepNativeCompaction = enabled && eidnaraFolds && !isLoadedBehindSetup();
+    if (keepNativeCompaction) {
+        log.warn(
+            "Nothing shows that OpenCode will load Eidnara, since no built plugin stands at its entry. Setup leaves OpenCode's compaction settings as they are. Build the plugin, or take the entry out, and run setup again.",
+        );
+    } else if (hadExistingSetup && enabled) {
         const detected = detectConflicts(process.cwd(), { compactionEnabled: eidnaraFolds });
         const conflicts = dcpDecision === "keep" ? withoutDcpConflict(detected) : detected;
         if (conflicts.disposition !== "none") {
@@ -863,6 +918,7 @@ export async function runSetup(
     if (!dryRun) {
         try {
             assertUserConfigUnchanged(user, getSharedUserConfigPath());
+            assertListsTaken();
         } catch (error) {
             log.error(error instanceof Error ? error.message : String(error));
             io.outro("Setup stopped: rerun setup to build a proposal from the current file.");
@@ -900,11 +956,7 @@ export async function runSetup(
                         paths.opencodeConfigFormat,
                         removeDcp,
                         hostCompaction,
-                        pluginEntriesOutside(
-                            process.cwd(),
-                            paths.opencodeConfig,
-                            isDevPathPluginEntry,
-                        ).some(Boolean),
+                        isRegisteredElsewhere("server", paths.opencodeConfig),
                     ),
                 );
                 log.success(`OpenCode config is in place: ${paths.opencodeConfig}`);
@@ -943,12 +995,18 @@ export async function runSetup(
                 betweenWrites?.();
                 writeEidnara();
             }
-            const sidebar = addPluginToTuiConfig(paths.tuiConfig, paths.tuiConfigFormat);
+            const isAnothers = isRegisteredElsewhere("tui", paths.tuiConfig);
+            const sidebar = addPluginToTuiConfig(
+                paths.tuiConfig,
+                paths.tuiConfigFormat,
+                installedPluginEntry,
+                isAnothers,
+            );
             files.record(sidebar);
             const tuiName = basename(paths.tuiConfig);
             log.success(
                 sidebar === undefined
-                    ? `TUI sidebar plugin is registered in ${tuiName} already`
+                    ? `TUI sidebar plugin is registered in ${isAnothers ? "another OpenCode config file" : tuiName} already`
                     : `TUI sidebar plugin added to ${tuiName}`,
             );
 
@@ -990,15 +1048,12 @@ export async function runSetup(
             );
             return 1;
         }
-        const layers = [...openCodeConfigLayerPaths(process.cwd()), paths.tuiConfig];
-        for (const file of new Set(layers.map((path) => resolve(path)))) {
-            const { plugin } = readJsoncLenient(file).value;
-            const kind = file === resolve(paths.tuiConfig) ? "tui" : "server";
-            for (const other of otherPluginInstalls(plugin, dirname(file), kind))
-                log.warn(
-                    `OpenCode keeps the plugin entry that names ${other.registered}, which is another install than this one (${other.own}). To use this one, take the entry out of ${escapeControls(file)} and run setup again.`,
-                );
-        }
+        for (const { source, entries } of openCodePluginLists(process.cwd()))
+            for (const other of entries.map(otherPluginInstall))
+                if (other)
+                    log.warn(
+                        `OpenCode keeps the plugin entry that names ${other.registered}, which is another install than this one (${other.own}). To use this one, take the entry out of ${escapeControls(source)} and run setup again.`,
+                    );
         // The editor refuses some parseable files (duplicate keys, for one), so an accepted repair
         // can write nothing; re-detection reports what the files still hold.
         if (
@@ -1035,7 +1090,7 @@ export async function runSetup(
 
     io.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
     // A list without the models of other plugins says nothing of a model that is not on it.
-    const listed = { harness: "OpenCode", models: namesPackage ? [] : allModels } as const;
+    const listed = { harness: "OpenCode", models: isNamed ? [] : allModels } as const;
     const end = (line: string) => endSetup(io, user.document, line, listed, proposed);
 
     if (dryRun) {

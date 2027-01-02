@@ -17,7 +17,7 @@ function runOpenCode(
     args: string[],
     binary: string | null | undefined,
     timeoutMs: number,
-): string | null {
+): string | null | undefined {
     try {
         const options = { stdio: "pipe" as const, timeout: timeoutMs };
         if (binary) {
@@ -32,8 +32,8 @@ function runOpenCode(
         return execSync(`opencode ${args.join(" ")}`, options)
             .toString()
             .trim();
-    } catch {
-        return null;
+    } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "ETIMEDOUT" ? undefined : null;
     }
 }
 
@@ -79,9 +79,10 @@ export function getAvailableModels(
     timeoutMs = OPENCODE_MODELS_PROBE_TIMEOUT_MS,
     /** Without its plugins OpenCode fetches none, and leaves out the models that a plugin adds. */
     withoutPlugins = false,
-): string[] {
+): string[] | undefined {
     const args = withoutPlugins ? ["models", "--pure"] : ["models"];
     const output = runOpenCode(args, binary, timeoutMs);
+    if (output === undefined) return undefined;
     if (output === null) return [];
     return output
         .split("\n")

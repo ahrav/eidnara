@@ -720,6 +720,20 @@ describe("collectDiagnostics relative plugin entries", () => {
         ] as const)
             writeFileSync(join(userDir, file), JSON.stringify({ plugin: [`./linked/${name}.js`] }));
         expect(await found()).toEqual([false, true, false]);
+
+        lay(join(ofProject, "project"));
+        const own = `./install`;
+        for (const [plugin, isTaken] of [
+            [[own], true],
+            [[own, 7], false],
+        ] as const) {
+            for (const file of ["opencode.json", "tui.json"])
+                writeFileSync(join(userDir, file), JSON.stringify({ plugin }));
+            const project = isTaken ? ["./project"] : ["./project", 7];
+            writeFileSync(join(ofProject, "opencode.json"), JSON.stringify({ plugin: project }));
+            expect(await found()).toEqual([isTaken, isTaken, isTaken]);
+            expect(pluginRegisteredInLoadedLayers(cwd)).toBe(isTaken);
+        }
     });
 
     it("counts a relative entry as registered and does not say which copy it loads", () => {
@@ -749,7 +763,7 @@ describe("collectDiagnostics relative plugin entries", () => {
             expect(registeredPluginRoot(cwd)).toBe(root);
             expect(pluginRegisteredInLoadedLayers(cwd)).toBe(true);
         }
-        const refused = [{ toString: 1 }, [{ toString: 1 }, {}]];
+        const refused = [{ toString: 1 }, [{ toString: 1 }, {}], checkout];
         writeFileSync(join(cwd, "opencode.json"), JSON.stringify({ plugin: refused }));
         expect(registeredPluginRoot(cwd)).toBeUndefined();
         expect(pluginRegisteredInLoadedLayers(cwd)).toBe(false);

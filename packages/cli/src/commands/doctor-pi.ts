@@ -26,6 +26,7 @@ import { anyRelease } from "@eidnara/opencode/shared/harness-closure-fit";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
+import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
@@ -411,11 +412,13 @@ async function runHealthChecks(options: {
             add(results, "pass", `Pi settings found at ${settingsPath}`);
             const entries = packages.flatMap((entry) => {
                 const ours = asEidnaraEntry(entry);
-                return ours
-                    ? [{ ...ours, filtered: Object.hasOwn(Object(entry), "extensions") }]
-                    : [];
+                const filter = isRecord(entry) ? entry.extensions : undefined;
+                const isEmpty = Array.isArray(filter) && filter.length === 0;
+                return ours ? [{ ...ours, filtered: filter !== undefined, isEmpty }] : [];
             });
-            const loaded = entries.find((entry) => entry.state === "loads");
+            const live = entries.filter((entry) => entry.state === "loads");
+            // An entry whose filter leaves nothing loads nothing, so the advice goes by the next one.
+            const loaded = live.find((entry) => !entry.isEmpty) ?? live[0];
             const dead = entries.flatMap((entry) => deadPackageEntryReason(entry) ?? []);
             const closed = entries.flatMap((entry) =>
                 entry.state === "inaccessible" ? [entry] : [],
