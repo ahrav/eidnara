@@ -1143,9 +1143,10 @@ What a fresh install does:
   room, run `eidnara daemon restart`. From a shell without the API keys or the AWS profile of the daemon it answers
   `harness_unavailable` and changes nothing: close every harness then, run `eidnara daemon stop`, and open the harness
   again. AWS keys that the daemon had from its environment (`AWS_ACCESS_KEY_ID` and the variables beside it) are not
-  compared, since they are renewed: a restart from a shell without them is made where nothing else differs, and the
-  command says so where the daemon's status told it of these keys. Stop that daemon with `eidnara daemon stop` then, and
-  start it from a terminal or a harness that has the keys.
+  compared, since they are renewed: a restart from a shell without them, or with no `AWS_REGION` beside them, is made
+  where nothing else differs, unless the daemon has an address for Bedrock that it does not show, and the command says so
+  where the daemon's status told it of these keys. Close every harness then, stop that daemon with `eidnara daemon stop`,
+  and start it from a terminal or a harness that has the keys.
   Section 5 of [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) resets a Memory Store
   from an earlier baseline: all projects' stored messages, summaries, prompts, notes and queued capture move aside;
   Kernel statements stay.
@@ -1839,8 +1840,8 @@ this: its session file holds the newest summaries and keeps every message.
 harness's file, `eidnara setup` and `eidnara doctor --force` leave OpenCode's compaction as they find it. Where you
 restored OpenCode's own compaction in step 3 and Eidnara is to make the summaries again, run
 `eidnara setup --harness opencode` or `eidnara doctor --harness opencode --force` next: until it is turned off again,
-Eidnara stays off in OpenCode and `eidnara doctor --harness opencode` reports the conflict. Then start the harness
-processes again.
+Eidnara stays off in OpenCode, and `eidnara doctor --harness opencode` reports the conflict where the files that it reads
+show it. Then start the harness processes again.
 
 In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and
 `eidnara_reduce` back at its next opening with Eidnara on, `eidnara_memory` once memory is on as well, unless a tool of
@@ -1878,8 +1879,8 @@ Disabling or removing Eidnara restores no native setting it changed, so the host
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
 conflict dialog made these changes:
 
-- OpenCode: `compaction.auto` set to `false` while Eidnara compaction was on, and `compaction.prune` with it: by setup
-  always, by `eidnara doctor --force` and the conflict dialog only where it was `true`;
+- OpenCode: `compaction.auto` set to `false` while Eidnara compaction was on, and `compaction.prune` with it: by setup,
+  unless you declined its repair, and by `eidnara doctor --force` and the conflict dialog only where it was `true`;
   `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a
   `@tarquinen/opencode-dcp` plugin entry removed and `context-window-monitor`, `preemptive-compaction`, and
   `anthropic-context-window-limit-recovery` added to oh-my-opencode's `disabled_hooks`.
@@ -2697,9 +2698,8 @@ that project. The file is looked at ahead of each memory, so here a project's no
 capture; a review that is under way runs to its end. The memories stay, and their reviews go on once memory is on again.
 
 `"enabled": false` in your own file reaches an open session too: nothing that you say from then on is taken into memory,
-and no new summary is made, as with `compaction.enabled`. The session keeps the summaries that it has. The status
-says that automatic capture is off, and in OpenCode, where a summary was due, it names `enabled` as the cause.
-The rest of Eidnara goes on in that session until you start the harness anew.
+and no new summary is made, as with `compaction.enabled`. The session keeps the summaries that it has, and the status
+names `enabled` as the cause. The rest of Eidnara goes on in that session until you start the harness anew.
 
 `/eidnara-aug` is under none of these switches: it is your own act each time, and what you type behind it goes to the
 models that `context_researcher` names. In OpenCode, where your settings have that block without a `model`, it goes
@@ -2947,6 +2947,7 @@ were not checked.
 
 ```bash
 bun run check:repo                                   # typecheck, lint, tests, and build of every package
+cargo test --locked -p daemon                        # the daemon's suite
 cargo +1.98 nextest run --profile ci -p daemon --all-features --locked   # the daemon's suite, under CI's nextest profile and features (needs cargo-nextest)
 cargo +1.98 test --locked -p daemon --doc --all-features   # its doctests, which nextest does not run
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
