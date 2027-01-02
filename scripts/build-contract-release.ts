@@ -90,7 +90,7 @@ export function proveAgainstGates(rootDir: string, file: string): void {
 }
 
 export function buildContract(rootDir: string, ambient: Env = process.env): ContractBuild {
-    const context = loadReleaseContext(rootDir);
+    const context = loadReleaseContext(rootDir, PLATFORM);
     const floor = platformFloorFor(context.contract, PLATFORM.target).glibc_min;
     const products = [
         { cargo: ["-p", "daemon", "--bin", "eidnara-host"], path: "eidnara-host" },

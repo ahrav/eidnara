@@ -684,7 +684,7 @@ describe("build-host-payload", () => {
 
     test("the CLI takes no launcher of the caller's for a payload on the oldest glibc", () => {
         const script = join(rootDir, "scripts", "build-host-payload.ts");
-        const given = ["bun", script, "--floor", "--out", "out-floor", "--launcher", releaseLauncherPath];
+        const given = [process.execPath, script, "--floor", "--out", "out-floor", "--launcher", releaseLauncherPath];
         const run = Bun.spawnSync(given, { cwd: tmp, stdout: "pipe", stderr: "pipe" });
         expect(run.exitCode).toBe(2);
         expect(run.stderr.toString()).toContain("--floor builds the launcher and the addon itself");

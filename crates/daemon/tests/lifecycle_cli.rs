@@ -517,10 +517,7 @@ fn probe_on_empty_root_reports_stopped_without_mutation() {
     );
 }
 
-#[cfg(all(
-    target_os = "linux",
-    not(all(target_arch = "x86_64", target_env = "gnu"))
-))]
+#[cfg(all(target_os = "linux", not(supported_platform)))]
 #[test]
 fn start_on_an_unsupported_target_reports_unsupported_platform_without_effects() {
     let root = tempfile::tempdir().expect("root");
