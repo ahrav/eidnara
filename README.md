@@ -671,9 +671,7 @@ the native payload from the tarballs, so both have to stay. On x64 this is the f
 }
 ```
 
-On ARM64 it is this one. Eidnara's packages also name the native payload for x64, which this machine does not need and
-npm's registry does not have. The last entry lays the small addon package in its place, so that npm asks the registry
-for no such name. It has to stay too:
+On ARM64 it is this one:
 
 ```json
 {
@@ -691,6 +689,10 @@ for no such name. It has to stay too:
   }
 }
 ```
+
+Its last line keeps npm from asking the registry for the package of the other machine, and has to stay as well. What lies
+under that name is a copy of the addon, which nothing uses. The daemon's package is `host-linux-arm64-gnu`:
+`ls node_modules/@eidnara` shows it behind the install.
 
 The `export` below holds for this terminal alone. Put it into your shell's profile with the directory's full path in
 place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`. The directory holds the commands of
