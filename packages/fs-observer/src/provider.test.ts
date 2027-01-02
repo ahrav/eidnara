@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFile, execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -323,6 +323,36 @@ describe("git predicates", () => {
         expect(recreated.events.map((event) => event.observed)).toEqual([{ tag: "v2.0.0" }]);
         expect(recreated.events[0]?.id).not.toBe(next.events[0]?.id);
     });
+
+    test("git_tag_matching refuses a listing that Git says skipped a tag", async () => {
+        const { repo } = await createRepository();
+        await git(repo, "tag", "v1");
+        await git(repo, "tag", "v2");
+        const config = { kind: "git_tag_matching", repo_path: repo, pattern: "v*" } as const;
+        const before = await poll(config);
+        await writeFile(join(repo, ".git", "refs", "tags", "v2"), "");
+        await expect(poll(config, before.scalar)).rejects.toMatchObject({ code: "git_error" });
+    });
+
+    test.skipIf(process.platform !== "linux" || process.getuid?.() === 0)(
+        "git_tag_matching does not forget a tag behind an unreadable directory",
+        async () => {
+            const { repo } = await createRepository();
+            await git(repo, "tag", "v1");
+            const config = { kind: "git_tag_matching", repo_path: repo, pattern: "v*" } as const;
+            const before = await poll(config);
+            expect(before.events.map((event) => event.observed.tag)).toEqual(["v1"]);
+            const directory = join(repo, ".git", "refs", "tags");
+            await chmod(directory, 0o000);
+            try {
+                await expect(poll(config, before.scalar)).rejects.toMatchObject({
+                    code: "git_error",
+                });
+            } finally {
+                await chmod(directory, 0o700);
+            }
+        },
+    );
 
     test("git_tag_matching rejects an option-like pattern instead of passing it to git", async () => {
         const { repo } = await createRepository();
