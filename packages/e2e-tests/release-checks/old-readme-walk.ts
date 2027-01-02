@@ -1300,8 +1300,50 @@ async function main(): Promise<void> {
             "both on: eidnara doctor --harness opencode",
             cli(["doctor", "--harness", "opencode"], doctorEnv()),
         );
-        note("both on: eidnara daemon status", cli(["daemon", "status"]));
+        // The same state through `opencode run`, which has no terminal of its own.
+        // Not `spawnSync`: the scripted model answers from this process, which must go on while OpenCode runs.
+        const run = async (args: string[]) => {
+            const ran = spawn("opencode", ["run", ...args], {
+                cwd: home.workdir,
+                env: home.fullEnv(),
+                stdio: ["ignore", "pipe", "pipe"],
+            });
+            let stdout = "";
+            let stderr = "";
+            ran.stdout.on("data", (chunk) => (stdout += String(chunk)));
+            ran.stderr.on("data", (chunk) => (stderr += String(chunk)));
+            const timer = setTimeout(() => ran.kill("SIGKILL"), 90_000);
+            await new Promise<void>((resolve) => ran.once("close", () => resolve()));
+            clearTimeout(timer);
+            return {
+                exit: ran.exitCode,
+                stdout: Bun.stripANSI(stdout).slice(0, 1_500),
+                stderr: Bun.stripANSI(stderr).slice(-1_500),
+            };
+        };
         await both.close();
+        const reached = peer.requests.length;
+        const ranPrompt = await run(["--model", MODEL_REF, "(r001) Good morning."]);
+        const asked = requestsFor(peer, "(r001)").at(-1);
+        note("both on: opencode run with a typed message", {
+            "requests at the model since": peer.requests
+                .slice(reached)
+                .map(({ caller, status, modelId }) => `${caller} ${status} ${modelId}`),
+            ...ranPrompt,
+            "the request": asked
+                ? {
+                      "tools of Eidnara offered": asked.toolNames.filter((tool) =>
+                          /eidnara/.test(tool),
+                      ),
+                      "bytes of the block": memoryBlock(asked).length,
+                  }
+                : "none reached the model",
+        });
+        note(
+            "both on: opencode run --command eidnara-status",
+            await run(["--command", "eidnara-status"]),
+        );
+        note("both on: eidnara daemon status", cli(["daemon", "status"]));
         // The way back that the later README names: setup again, yes to the conflict fix.
         await attempt("both on: setup again", async () => {
             const said = await answerAtTerminal(
