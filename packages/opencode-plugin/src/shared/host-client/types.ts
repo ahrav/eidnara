@@ -95,6 +95,8 @@ export interface StoredProject {
     /** What is stored: neither what a session's list shows nor what a block can read. */
     memories: number;
     waiting: Readonly<Record<string, number>>;
+    /** Who archived the project, as the command gave it, and when; absent where no archive stands. */
+    archive?: { operator_id: string; at_ms: number };
 }
 
 export type HostProjectsSnapshot =

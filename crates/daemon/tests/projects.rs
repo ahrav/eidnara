@@ -238,6 +238,46 @@ async fn each_project_of_the_data_root_is_one_object_whoever_has_a_session_open(
     daemon.shutdown().await;
 }
 
+/// Of three projects one is archived, one was and is open again, and one never was. The object of the first alone holds who
+/// archived it and when, as its own operation answered them, with a path and without one. An archived project that the
+/// stores hold nothing of is no project of the list.
+///
+/// Rejects a list that leaves the operator to ask for each folder by heart, one that tells an archive that a restore ended,
+/// and one that gives a project the archive of another.
+#[tokio::test]
+async fn an_archived_project_is_told_by_its_object() {
+    let daemon = KernelDaemon::start().await;
+    let base = home(&daemon);
+    let roots = ["archived", "restored", "open", "empty"].map(|name| base.join(name));
+    let mut expected = Vec::new();
+    for (at, root) in roots.iter().enumerate() {
+        std::fs::create_dir(root).unwrap();
+        let name = format!("made-up-session-{at}");
+        open(&daemon, root, &name, "cli", None).await;
+        if at < 3 {
+            commit(&daemon, root, &name, &name, memories(&name, at + 1)).await;
+            expected.push(json!({"digest": digest(root), "memories": at + 1, "waiting": {}}));
+        }
+        let states = [&[true][..], &[true, false], &[], &[true]][at];
+        for archived in states {
+            let operator = format!("operator \"{at}\"");
+            let act =
+                json!({"op": "archive_project", "operator_id": operator, "archived": archived});
+            let key = format!("{name}-{archived}");
+            let mut request = commit_request(root, &key, &key, vec![act]);
+            request["session_id"] = json!(name);
+            let answer = daemon.call_on(ROUTE, request).await;
+            if at == 0 {
+                let at_ms = &answer["archive"]["at_ms"];
+                assert!(at_ms.is_i64(), "{answer}");
+                expected[0]["archive"] = json!({"operator_id": operator, "at_ms": at_ms});
+            }
+        }
+    }
+    assert_eq!(listed(&daemon).await, Some((in_digest_order(expected), 0)));
+    daemon.shutdown().await;
+}
+
 /// The store of another machine: none of its five directories ever stood on this one.
 #[tokio::test]
 async fn a_store_from_another_machine_lists_its_projects_with_every_directory_gone() {

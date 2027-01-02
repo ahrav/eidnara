@@ -34167,6 +34167,7 @@ mod tests {
             compaction_enabled: true,
             compaction_edits: false,
             memory_enabled: true,
+            memory_off_by: None,
             opt_out_missing: false,
             memory_auto_inject: true,
             memory_numbered_block: false,

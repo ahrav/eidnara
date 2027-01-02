@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Instant;
 
+use host_runtime::StandingArchive;
 use kernel::source_identity::identity_digest;
 use kernel::{CommitIntent, Envelope, KernelError, KernelStore, LoggedCommit};
 use memory_store::memory_capture::OperatorAct;
@@ -100,6 +101,19 @@ fn read(commits: Vec<LoggedCommit>) -> Archives {
         *act = Some(commit);
     }
     archives
+}
+
+/// The archive that stands for each archived project in the snapshot of `envelope`, by the project's digest.
+pub(crate) fn standing_archives(
+    envelope: &Envelope<'_>,
+) -> Result<HashMap<String, StandingArchive>, KernelError> {
+    let archives = read(envelope.commits_of(PRODUCER, "")?);
+    let standing = archives.into_iter().filter_map(|(digest, archive)| {
+        let act = archive.standing()?;
+        let (operator_id, at_ms) = (act.actor.clone(), act.recorded_at);
+        Some((digest, StandingArchive { operator_id, at_ms }))
+    });
+    Ok(standing.collect())
 }
 
 /// The member `archive` of the project `digest` in the snapshot of `envelope`.

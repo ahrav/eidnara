@@ -32,6 +32,7 @@ import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/su
 import { loadPiConfig, loadPiConfigDetailed, unreadProjectFileNotice } from "@eidnara/pi/config";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
+import { archivedProjectLine } from "../lib/archived-project";
 import { collectDiagnostics } from "../lib/diagnostics-pi";
 import { endWithoutFailure } from "../lib/doctor-end";
 import { changedMeanwhile } from "../lib/file-snapshot";
@@ -138,6 +139,7 @@ export interface RunDoctorOptions {
     prompts?: PromptIO;
     deps?: Partial<DoctorDeps>;
     daemonStorage?: DaemonStorageObservation;
+    archivedProject?: typeof archivedProjectLine;
 }
 
 const DEFAULT_DEPS: DoctorDeps = {
@@ -332,6 +334,7 @@ async function runHealthChecks(options: {
     deps: DoctorDeps;
     quiet?: boolean;
     storage?: DaemonStorageCheck;
+    archivedProject: typeof archivedProjectLine;
 }): Promise<HealthReport> {
     const results: CheckResult[] = [];
     const repairPlan: RepairPlan = {
@@ -539,7 +542,12 @@ async function runHealthChecks(options: {
 
     // `options.cwd` is the root of the checkout, which every memory surface of Pi goes by.
     const allowsHome = loadedConfig?.config.allow_home_project;
-    for (const line of doctorProjectLines(options.cwd, allowsHome)) add(results, "info", line);
+    const projectLines = doctorProjectLines(options.cwd, allowsHome);
+    for (const line of projectLines) add(results, "info", line);
+    const daemon = loadedConfig?.config.host?.connection_file;
+    const archived =
+        projectLines.length > 0 && (await options.archivedProject(options.cwd, daemon));
+    if (archived) add(results, "info", archived);
     const noProject = noProjectWarning(options.cwd, loadedConfig);
     if (noProject !== undefined) add(results, "warn", noProject);
 
@@ -888,6 +896,7 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
 
     // Pi's extension reads a project's configuration from the root of its checkout, wherever Pi was started.
     const projectRoot = resolveProjectRootDirectory(cwd);
+    const { archivedProject = archivedProjectLine } = options;
     const observe = options.daemonStorage ?? observeDaemonStorage();
     // A repair can register the package beside this command, so the second pass asks for the plugin anew. The daemon is
     // looked at once.
@@ -905,6 +914,7 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
         prompts,
         deps,
         storage: await storage(projectRoot),
+        archivedProject,
     });
     console.log("");
     prompts.log.message(`Summary: PASS ${first.pass} / WARN ${first.warn} / FAIL ${first.fail}`);
@@ -923,6 +933,7 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
             prompts,
             deps,
             storage: await storage(projectRoot),
+            archivedProject,
         });
         console.log("");
         prompts.log.message(

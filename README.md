@@ -995,7 +995,7 @@ What a fresh install does:
   you delete the session and run `/eidnara-forget`, or the store is removed.
 
   From a shell, `eidnara projects` shows up to 256 projects of your data root, with their memory counts and what
-  waits in each, says how many more were not shown, and opens no session. The store names a project by a digest of its
+  waits in each, says which are archived, by whom and since when, and how many more were not shown, and opens no session. The store names a project by a digest of its
   root's path, and the command prints the path where the store keeps one. The store keeps a path with a session of Pi or
   OpenCode: a project whose sessions you deleted in OpenCode, and one that only a host with tool access wrote to, is
   named by its digest alone. That printed name, `project:` and the digest, is a project's name and not its id: give it to
@@ -1875,6 +1875,9 @@ workspace of the data root. An id under which nothing is stored is archived as w
 `--directory` with the project's root to `show`, `archive` and `restore` and give any id for `--workspace`: the directory alone then says whose memory is
 meant. A name that `eidnara projects` printed is held to the folder where you give it as `--project`: `archive` and `restore` refuse another project's.
 An id without `--directory` names a host's workspace and never a project that a harness works in.
+`show` prints who archived a workspace and when, `eidnara projects` prints it in the project's row, and `eidnara doctor`, run in
+the project's folder, says it in one line. Where a configuration file turns memory off for a workspace, `show` prints that
+file as `memory_off`, as the daemon reads it: the doctor names the files that say so in its own environment.
 Behind the state the line of `archive` and `restore` holds `memories`, how many stood there as the command began, and where:
 `root` and `project` as `show` prints them for a folder, or else the id that you gave as `workspace`. Standard error says
 first where none stood, and `restore` says where the workspace was not archived.
@@ -2296,13 +2299,19 @@ Where the delete has begun, the command prints one JSON line on standard output 
 says what a delete leaves; that line is no error. The JSON line says whose memory it was, by `root` and `project` for a
 folder and else by the id that you gave as `workspace`, and `taken` is how many memories that stood there this run took; one that
 was retired before goes too and is not counted. A run that goes on with an earlier one counts its own alone, and a line
-with no `taken` is of a delete that left memories which nobody could count. Standard error says first where none stood. Where it prints nothing on standard output, standard error says why,
+with no `taken` is of a delete that left memories which nobody could count. Standard error says first where none stood.
+Where it prints nothing on standard output, standard error says why,
 as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that
 it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
 command again; every other cause is one of an erase, and that section says what to do. The same command with the same
 `--operator` goes on to take what is left. It also deletes what was stored since the last run, so run it again by hand
 until it prints `done`, and do not leave it in a script that runs on a timer. What that section says of a memory that
 an earlier release erased holds for a delete too.
+
+Afterwards `eidnara-host workspace show` with the same arguments prints the last delete that took a memory there as
+`deleted`, with the `operator` who ordered it and the time in UTC. A workspace that never held a memory has no such
+member, a later delete that finds nothing leaves it as it was, and the erase of one memory is not told there. Nor is a
+delete that took only memories kept for one person.
 
 To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
 A memory that is put back so is found by a search as it was before. It stands in no session's block, also where it
@@ -2333,7 +2342,14 @@ each memory that it carries under its key with every revision, the retired ones 
 holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
 their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is
 kept for one person, or that was written under a person's name, carries a digest of that name, by which someone who
-guesses the name can confirm it. The command leaves out, and counts in its line, each memory that a read hides, that is
+guesses the name can confirm it. For a name of under 256 bytes this prints the digest that stands behind `principal:`
+there, as the import's refusal of a name left out gives it:
+
+```sh
+name=ana; { printf 'eidnara.principal.v1\0\0\0\0\0\0\0'; printf "\\$(printf %o "$(printf %s "$name" | wc -c)")"; printf %s "$name"; } | sha256sum
+```
+
+The command leaves out, and counts in its line, each memory that a read hides, that is
 marked as stale or disputed, by you, by an agent or by Eidnara, or that an earlier version's rules admitted, whose text
 was erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records
 a command that failed. A sentence of yours that the review recorded is your memory and stands in the file. The file is

@@ -909,6 +909,41 @@ impl Envelope<'_> {
             .map_err(map_sqlite)
     }
 
+    /// Who last overwrote the text of a decision of the domain `domain_id` under the scope `scope_id` in a commit of
+    /// `producer` whose operation key begins with `prefix`, and when, as [`Self::remediate_project`] was told both.
+    ///
+    /// # Errors
+    ///
+    /// Those of a read of the store. A change event that lacks either tells of nobody.
+    pub fn last_remediation(
+        &self,
+        (producer, prefix): (&str, &str),
+        scope_id: &str,
+        domain_id: &str,
+    ) -> Result<Option<(String, i64)>, KernelError> {
+        let told = self.tx.query_row_cached(
+            "SELECT json_extract(CAST(e.payload AS TEXT),'$.audit.operator_id'),
+                    json_extract(CAST(e.payload AS TEXT),'$.audit.remediated_at')
+             FROM change_event e WHERE e.change_kind=?4 AND e.commit_seq=(
+                 SELECT MAX(c.commit_seq) FROM commit_log c
+                 WHERE c.producer=?1 AND c.operation_key>=?2 AND c.operation_key<?3 AND EXISTS(
+                     SELECT 1 FROM change_event t JOIN decisions d ON d.object_id=t.object_id
+                     JOIN object_registry o ON o.object_id=d.object_id
+                     WHERE t.commit_seq=c.commit_seq AND t.change_kind=?4 AND d.scope_id=?5 AND o.domain_id=?6))
+             ORDER BY e.ordinal LIMIT 1",
+            params![
+                producer,
+                prefix,
+                prefix_upper_bound(prefix),
+                super::OPERATOR_REMEDIATION_KIND,
+                scope_id,
+                domain_id
+            ],
+            |row| Ok(Option::zip(row.get(0)?, row.get(1)?)),
+        );
+        Ok(told.optional().map_err(map_sqlite)?.flatten())
+    }
+
     /// The commits of `producer` whose operation key begins with `prefix`, oldest first. Inside a commit's operation the
     /// log holds that commit too.
     pub fn commits_of(

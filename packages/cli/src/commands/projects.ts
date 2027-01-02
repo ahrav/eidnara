@@ -5,6 +5,7 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle";
 import { evaluateWire } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
 import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import { archivedText } from "../lib/archived-project";
 import { escapeControls } from "../lib/terminal-text";
 import {
     defaultDependencies,
@@ -39,7 +40,7 @@ const DROP =
     " `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops the messages that wait to become memories in every project of that harness under the same `principal`, or none.";
 
 function projectLines(project: StoredProject): string[] {
-    const { digest, path, directory, memories, waiting } = project;
+    const { digest, path, directory, memories, waiting, archive } = project;
     const waits = [...new Set([...HARNESSES.keys(), ...Object.keys(waiting)])]
         .filter((name) => Object.hasOwn(waiting, name))
         .map((name) => `${waiting[name]} (${HARNESSES.get(name) ?? name})`);
@@ -48,7 +49,8 @@ function projectLines(project: StoredProject): string[] {
             ? `project:${digest}  (no path is kept for it)`
             : `${path}  directory: ${directory === "present" ? "here" : "gone"}`;
     const counts = `memories stored: ${memories}  waiting: ${waits.join(", ") || "none"}`;
-    const lines = [escapeControls(`${named}  ${counts}`)];
+    const put = archive === undefined ? "" : `  ${archivedText(archive)}`;
+    const lines = [escapeControls(`${named}  ${counts}${put}`)];
     if (directory === "absent" && memories + waits.length > 0) lines.push(GONE);
     const drop = waiting.pi || waiting.opencode ? DROP : "";
     if (directory === "absent" && waits.length > 0) lines.push(GONE_WAITING + drop);

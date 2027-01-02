@@ -2488,6 +2488,7 @@ impl HandlerCore {
             harness: _,
             scope_lists: _,
             archived: _,
+            memory_off_by: _,
             context_capabilities: _,
         } = scope;
         let query = parsed.query;

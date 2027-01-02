@@ -22,6 +22,16 @@ pub struct StoredProject {
     pub memories: i64,
     /// The pending capture sources by their harness.
     pub waiting: BTreeMap<String, i64>,
+    /// The archive that stands for the project.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archive: Option<StandingArchive>,
+}
+
+/// Who archived a project, as the command gave it, and when, in milliseconds since the Unix epoch.
+#[derive(Clone, serde::Serialize)]
+pub struct StandingArchive {
+    pub operator_id: String,
+    pub at_ms: i64,
 }
 
 /// The projects of the data root in the order of their digests, and how many are left out behind them.

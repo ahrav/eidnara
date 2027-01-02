@@ -15,6 +15,7 @@ use memory_store::MemoryStore;
 
 use crate::HandlerCore;
 use crate::canonical_memory::MEMORY_DOMAIN_ID;
+use crate::kernel_routes::archive::standing_archives;
 use crate::kernel_routes::{blocking, root_digest};
 
 const MAX_LISTED: usize = 256;
@@ -86,11 +87,13 @@ fn read_stores(
             found.entry(digest).or_default();
         }
         let more = found.len().saturating_sub(MAX_LISTED);
+        let mut archives = standing_archives(preview)?;
         let mut projects = Vec::new();
         for (digest, mut project) in found.into_iter().take(MAX_LISTED) {
             let scope = ProjectScope::new(&digest)?;
             let count = preview.count_project_decisions(&scope, MEMORY_DOMAIN_ID)?;
             project.memories = count.live;
+            project.archive = archives.remove(&digest);
             project.digest = digest;
             projects.push(project);
         }

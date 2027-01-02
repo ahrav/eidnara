@@ -700,6 +700,8 @@ pub(crate) struct RouteScope {
     pub(crate) scope_lists: Arc<ScopeListSlot>,
     pub(crate) harness: String,
     pub(crate) archived: bool,
+    /// [`crate::config::DaemonConfig::memory_off_by`] of the configuration that the route was opened with.
+    pub(crate) memory_off_by: Option<std::path::PathBuf>,
     pub(crate) context_capabilities: crate::context_capabilities::LatchedCapabilities,
 }
 
@@ -756,6 +758,7 @@ impl HandlerCore {
             project_root: binding.project_root,
             harness: binding.harness,
             archived,
+            memory_off_by: binding.config.memory_off_by,
             context_capabilities: binding.context_capabilities,
         })
     }

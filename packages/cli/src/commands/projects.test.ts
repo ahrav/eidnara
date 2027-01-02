@@ -89,6 +89,7 @@ const ANSWER = {
             directory: "absent",
             memories: 12,
             waiting: {},
+            archive: { operator_id: "friday", at_ms: Date.UTC(2027, 0, 2, 5, 41, 19, 250) },
         },
         {
             digest: digest("7"),
@@ -110,7 +111,7 @@ describe("eidnara projects", () => {
         const { status, out, err } = await run([], lists(ANSWER));
         expect(out).toEqual([
             [
-                "/work/moved-from  directory: gone  memories stored: 12  waiting: none",
+                "/work/moved-from  directory: gone  memories stored: 12  waiting: none  archived since 2027-01-02T05:41:19Z by friday",
                 "An empty directory at that path, with no link on the way to it, reaches these memories again; where a folder above that path holds a `.git`, it needs an empty `.git` of its own for Pi and for a host with tool access. Making it can need rights that you do not have, as under another person's home.",
                 "/work/moved-from/queue  directory: gone  memories stored: 1  waiting: 3 (Pi)",
                 "An empty directory at that path, with no link on the way to it, reaches these memories again; where a folder above that path holds a `.git`, it needs an empty `.git` of its own for Pi and for a host with tool access. Making it can need rights that you do not have, as under another person's home.",

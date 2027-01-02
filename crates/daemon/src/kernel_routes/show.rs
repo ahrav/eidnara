@@ -1,5 +1,5 @@
 //! `kernel.project.show`: how many memories the store holds for the bound project, those of every principal among them,
-//! and whether the project is archived.
+//! whether the project is archived, who deleted its memory last, and the file that turns memory off for it.
 //!
 //! `docs/host-wire-protocol.md` states the method and its answer in Section 7.19.
 
@@ -17,7 +17,7 @@ use crate::transform_unit::PassEntry;
 struct ShowRequest {}
 
 impl HandlerCore {
-    /// It asks nothing of the memory switch, since a project whose memory is off keeps what it holds.
+    /// It counts whatever the memory switch says, since a project whose memory is off keeps what it holds.
     pub(crate) async fn handle_kernel_project_show(
         &self,
         entry: &PassEntry<'_>,
@@ -34,22 +34,30 @@ impl HandlerCore {
         if scope.project.root().to_str() != named.as_str() {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
+        let memory_off_by = scope.memory_off_by.clone();
         read_unit(entry.runner, move |budget| {
             let counted = scope.store.preview_within_budget(budget, |preview| {
                 let project = scope.project.scope();
                 let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
                 let archive = super::archive::state_in(preview, scope.project.digest())?;
-                Ok((count, archive))
+                let deleted = super::erase::last_delete(preview, &scope.project)?;
+                Ok((count, archive, deleted))
             });
             match counted {
-                Ok((_, (count, archive))) => kernel_response(
-                    &KernelOutcome::Available,
-                    json!({
+                Ok((_, (count, archive, deleted))) => {
+                    let mut answer = json!({
                         "memories": count.live,
                         "kept_for_one_principal": count.kept_for_one_principal,
                         "archive": archive,
-                    }),
-                ),
+                    });
+                    if let Some(deleted) = deleted {
+                        answer["deleted"] = deleted;
+                    }
+                    if let Some(file) = memory_off_by {
+                        answer["memory_off_by"] = json!(file.to_string_lossy());
+                    }
+                    kernel_response(&KernelOutcome::Available, answer)
+                }
                 Err(error) => state_only(KernelOutcome::from(error)),
             }
         })

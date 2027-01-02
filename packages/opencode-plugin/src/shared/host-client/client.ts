@@ -1864,22 +1864,35 @@ const isCount = (value: unknown): value is number =>
 
 function isStoredProject(value: unknown): value is StoredProject {
     if (typeof value !== "object" || value === null) return false;
-    const { digest, path, directory, memories, waiting } = value as Record<string, unknown>;
+    const { digest, path, directory, memories, waiting, archive } = value as Record<
+        string,
+        unknown
+    >;
     if (typeof digest !== "string" || !/^[0-9a-f]{64}$/.test(digest)) return false;
     const isPlaced =
         path === undefined
             ? directory === undefined
             : typeof path === "string" && (directory === "present" || directory === "absent");
-    if (!isPlaced || !isCount(memories)) return false;
+    if (!isPlaced || !isCount(memories) || !(archive === undefined || isArchive(archive)))
+        return false;
     if (typeof waiting !== "object" || waiting === null || Array.isArray(waiting)) return false;
     return Object.values(waiting).every((count) => isCount(count) && count > 0);
 }
 
+function isArchive(value: unknown): value is NonNullable<StoredProject["archive"]> {
+    if (typeof value !== "object" || value === null) return false;
+    const { operator_id, at_ms } = value as Record<string, unknown>;
+    return typeof operator_id === "string" && isCount(at_ms);
+}
+
 /** The declared members alone: a further one is not for this client's callers to show. */
 function declaredMembers(project: StoredProject): StoredProject {
-    const { digest, path, directory, memories, waiting } = project;
+    const { digest, path, directory, memories, waiting, archive } = project;
     const placed = path === undefined ? {} : { path, directory };
-    return { digest, ...placed, memories, waiting };
+    const put = archive && {
+        archive: { operator_id: archive.operator_id, at_ms: archive.at_ms },
+    };
+    return { digest, ...placed, memories, waiting, ...put };
 }
 
 function parseHostProjectsResponse(parsed: Record<string, unknown>): HostProjectsSnapshot {

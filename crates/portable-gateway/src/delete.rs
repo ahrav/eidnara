@@ -155,20 +155,23 @@ pub enum Settled {
     Open { state: &'static str },
 }
 
-/// Who archived a workspace, and when, in UTC to the second.
+/// Who archived a workspace or deleted its memory, and when, in UTC to the second.
 pub(crate) type Archived = (String, String);
 
 /// What the member `archive` of an answer says: `None` where it says nothing whole, and nobody where the workspace is open.
 pub(crate) fn archived(archive: &Value) -> Option<Option<Archived>> {
     match archive["state"].as_str()? {
         "open" => Some(None),
-        "archived" => {
-            let at = Duration::from_millis(archive["at_ms"].as_u64()?);
-            let operator = archive["operator_id"].as_str()?.to_owned();
-            Some(Some((operator, host_runtime::utc_time(UNIX_EPOCH + at))))
-        }
+        "archived" => ordered(archive).map(Some),
         _ => None,
     }
+}
+
+/// Who ordered the act that a member of an answer tells of, and when.
+pub(crate) fn ordered(act: &Value) -> Option<Archived> {
+    let at = Duration::from_millis(act["at_ms"].as_u64()?);
+    let operator = act["operator_id"].as_str()?.to_owned();
+    Some((operator, host_runtime::utc_time(UNIX_EPOCH + at)))
 }
 
 /// One act on a whole memory, as an operator orders it. It has no `Debug`, since no log line may hold its values.

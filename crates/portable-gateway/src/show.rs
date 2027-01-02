@@ -5,7 +5,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::delete::{Archived, archived, names_another, not_opened, operator_bind};
+use crate::delete::{Archived, archived, names_another, not_opened, operator_bind, ordered};
 use crate::identity::{Identity, shared_scope};
 use crate::route::{self, Failure, Wire};
 use crate::seed::worded;
@@ -45,6 +45,19 @@ pub struct Shown {
     /// The name under which `eidnara projects` lists that root's project while the store keeps no path for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     project: Option<String>,
+    /// The last delete that took a memory of the workspace's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deleted: Option<Deleted>,
+    /// The file that the daemon reads for the workspace and that turns its memory off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory_off: Option<String>,
+}
+
+/// The operator who deleted a workspace's memory, as given, and the time in UTC.
+#[derive(Serialize)]
+struct Deleted {
+    operator: String,
+    at: String,
 }
 
 impl WorkspaceShow {
@@ -68,6 +81,11 @@ impl WorkspaceShow {
         }
         let answer = route.request(&route.body("kernel.project.show")).await;
         route.close().await;
+        let told = answer.as_ref().ok();
+        let deleted = told.and_then(|answer| ordered(&answer["deleted"]));
+        let deleted = deleted.map(|(operator, at)| Deleted { operator, at });
+        let memory_off =
+            told.and_then(|answer| answer["memory_off_by"].as_str().map(str::to_owned));
         let (memories, kept_for_one_person, archived) =
             held(answer).map_err(|reason| worded(&reason))?;
         let (operator, at) = archived.unzip();
@@ -79,6 +97,8 @@ impl WorkspaceShow {
             at,
             root: (self.directory.is_some()).then(|| root.to_string_lossy().into_owned()),
             project: (self.directory.is_some()).then(|| shared_scope(&root)),
+            deleted,
+            memory_off,
         })
     }
 }

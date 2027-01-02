@@ -841,10 +841,17 @@ describe("HostClient", () => {
             waiting: { pi: 1 },
         };
         const { path: _path, directory: _directory, ...unplaced } = project;
-        const list = { state: "available" as const, projects: [project, unplaced], more: 3 };
+        const archive = { operator_id: "friday", at_ms: 1_798_868_479_250 };
+        const projects = [project, unplaced, { ...unplaced, archive }];
+        const list = { state: "available" as const, projects, more: 3 };
         // Strict, so that a project without a path owns no member of that name either.
         expect(await answered(list)).toStrictEqual(list as never);
-        const further = [{ ...project, principal: "made up" }, unplaced];
+        const more = { ...archive, cause: "made up" };
+        const further = [
+            { ...project, principal: "made up" },
+            unplaced,
+            { ...unplaced, archive: more },
+        ];
         expect(await answered({ ...list, projects: further })).toStrictEqual(list as never);
         expect(await answered({ state: "unavailable" })).toEqual({ state: "unavailable" });
 
@@ -865,6 +872,9 @@ describe("HostClient", () => {
                 { ...project, waiting: null },
                 { ...project, waiting: { pi: "1" } },
                 { ...project, waiting: { pi: 0 } },
+                { ...project, archive: null },
+                { ...project, archive: { at_ms: 1 } },
+                { ...project, archive: { ...archive, at_ms: -1 } },
             ].map((one) => ({ ...list, projects: [project, one] })),
         ];
         for (const body of broken)

@@ -1254,7 +1254,9 @@ async fn an_import_keeps_what_the_store_takes_of_each_line() {
     let import = |persons: &[&str]| import_in(&roots.to, &roots.file, persons);
     assert_eq!(import(&["alice=ada"]), unnamed(1, &[BOB]));
     let dropped = done_less([7, 11, 1], 1, 2);
-    assert_eq!(import(&["alice=ada", DROP]), dropped);
+    // Four of the seven end retired, and one of the eleven lines stood here.
+    let run = counted_import(&roots.to, &NAMED, &roots.file, &["alice=ada", DROP]);
+    assert_eq!(run, (dropped.clone(), [4, 10]));
     let before = stored(&roots.to);
     assert_eq!(import(&["alice=ada", DROP]), dropped);
     assert_eq!(stored(&roots.to), before);

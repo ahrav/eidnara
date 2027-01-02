@@ -940,6 +940,44 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
+    // Rejects a doctor that says it of no project, and one that drops the line.
+    it("says behind the project's line that an operator archived it, and asks for no project that there is none of", async () => {
+        installIsolatedHome();
+        const tree = checkoutTree();
+        tempDirs.push(tree.base);
+        const infos: string[] = [];
+        const { restore } = captureDoctorLog();
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        const asked: unknown[] = [];
+        const said = async (cwd: string, line?: string) => {
+            infos.length = 0;
+            const archivedProject = async (...of: unknown[]) => {
+                asked.push(of);
+                return line;
+            };
+            await runDoctor({ cwd, archivedProject });
+            const at = infos.findIndex((message) => message.startsWith("Project: "));
+            return infos.slice(at + 1).filter((message) => message.startsWith("Memory: "));
+        };
+        try {
+            expect(await said(tree.first, "Memory: archived")).toEqual(["Memory: archived"]);
+            expect(await said(tree.first)).toEqual([]);
+            const home = String(process.env.HOME);
+            __setProjectIdentityTestHooks({ homeDirectory: () => home });
+            expect(await said(home, "Memory: archived")).toEqual([]);
+            expect(asked).toEqual([
+                [tree.first, undefined],
+                [tree.first, undefined],
+            ]);
+        } finally {
+            __resetProjectIdentityForTests();
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("names the project of a session in its working directory, and below a checkout's root the other root too", async () => {
         installIsolatedHome();
         const tree = checkoutTree();

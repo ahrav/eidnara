@@ -10,7 +10,7 @@ use portable_gateway::unmapped_root;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
-use super::command::Scripted;
+use super::command::{Scripted, printed};
 use super::delete::{MEMORY_STORE, bind_as, capture, put};
 use super::files::{commit, send_as, start};
 use super::route::write;
@@ -243,9 +243,12 @@ async fn show_with_a_directory_prints_the_resolved_root() {
     daemon.shutdown();
 }
 
-/// A project whose own file turns memory off reads its count, where a read behind the memory switch answers no row.
+/// A project whose own file turns memory off reads its count, where a read behind the memory switch answers no row, and the
+/// line names that file. Where the user's own file says no as well, that one is named, for a host's workspace too, which no
+/// project's file reaches. Both say yes, and the line names none.
 ///
-/// Rejects a read bound behind that switch, which would answer as for a project with no memory.
+/// Rejects a read bound behind that switch, which would answer as for a project with no memory; a line that leaves the
+/// operator to guess why nobody is served what it counts; and one that names a file that says yes.
 #[tokio::test]
 async fn show_counts_where_memory_is_off() {
     let state = tempfile::tempdir().expect("a state root");
@@ -261,13 +264,87 @@ async fn show_counts_where_memory_is_off() {
     assert_eq!((&read["rows"], &read["tip"]), (&json!([]), &json!(0)));
     let directory = checkout.to_str().unwrap();
     let args = ["--workspace", "any id", "--directory", directory];
-    let line = format!(
-        "{{\"memories\":1,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{},\"project\":{}}}\n",
-        json!(checkout),
-        json!(listed_name(&checkout))
-    );
-    assert_eq!(show_in(&root, &args), shown(&line));
+    let line = |off: &str| {
+        format!(
+            "{{\"memories\":1,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{},\"project\":{}{off}}}\n",
+            json!(checkout),
+            json!(listed_name(&checkout))
+        )
+    };
+    let by = |file: &Path| format!(",\"memory_off\":{}", json!(file));
+    let own = checkout.join(".eidnara/eidnara.jsonc");
+    assert_eq!(show_in(&root, &args), shown(&line(&by(&own))));
+    // The fixture's daemon reads the user's file here.
+    let users = root.join("no-user-tier/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(users.parent().unwrap()).unwrap();
+    let says = |enabled: bool| json!({"memory": {"enabled": enabled}}).to_string();
+    std::fs::write(&users, says(false)).unwrap();
+    assert_eq!(show_in(&root, &args), shown(&line(&by(&users))));
+    let of_host = show_in(&root, &["--workspace", "any id"]);
+    let nothing = NOTHING.replace("}\n", &format!("{}}}\n", by(&users)));
+    assert_eq!(of_host, shown(&nothing));
+    for file in [&users, &own] {
+        std::fs::write(file, says(true)).unwrap();
+    }
+    assert_eq!(show_in(&root, &args), shown(&line("")));
     daemon.shutdown();
+}
+
+/// Behind a delete `show` prints who ordered it and when, as the store's change events hold both, which a folder that never
+/// held a memory does not. A delete of the emptied project that finds nothing leaves the line as it was, and one that takes
+/// a memory stored since takes its place. The project beside it, an erase of one memory and a delete that took only what
+/// is kept for one person are told by no such member.
+///
+/// Rejects the build in which a deleted project and one that never was read the same; a line that goes by the last order
+/// and not by the last that took something, by any erase, or by another project's; and one that tells a reader of the
+/// workspace of a memory that is kept for somebody.
+#[tokio::test]
+async fn show_prints_who_deleted_the_memory_last_and_when() {
+    let listed = Listed::start().await;
+    let [atlas, nova] = [0, 1].map(|at: usize| listed.folders[at].to_str().unwrap());
+    let show = |directory: &str| {
+        let read = listed.run("show", &["--workspace", "any", "--directory", directory]);
+        assert_eq!((read.0, read.2.as_str()), (0, READ));
+        printed(&read.1)["deleted"].clone()
+    };
+    let delete = |directory: &str, operator: &str| {
+        let args = ["--workspace", "any", "--directory", directory];
+        let args = [&args[..], &["--operator", operator]].concat();
+        let ended = ended(workspace_command(&listed.root, "delete-memory", &args));
+        assert_eq!(ended.0, 0, "{}", ended.2);
+    };
+    let told = |operator: &str| {
+        let sql = "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', MAX(json_extract(CAST(payload AS TEXT),
+                       '$.audit.remediated_at')) / 1000, 'unixepoch')
+                   FROM change_event WHERE json_extract(CAST(payload AS TEXT),'$.audit.operator_id')=?1";
+        let at: String =
+            (kernel(&listed.root).query_row(sql, [operator], |row| row.get(0))).unwrap();
+        json!({"operator": operator, "at": at})
+    };
+    let erase = ["--workspace", "any", "--directory", atlas, "--key", "rule0"];
+    assert_eq!(listed.run("erase-record", &erase).0, 0);
+    assert_eq!([show(atlas), show(nova)], [Value::Null, Value::Null]);
+    delete(atlas, "fri\"day");
+    let friday = told("fri\"day");
+    assert_eq!([show(atlas), show(nova)], [friday.clone(), Value::Null]);
+    let whole = listed
+        .run("show", &["--workspace", "any", "--directory", atlas])
+        .1;
+    let tail = format!(",\"project\":{},\"deleted\":", json!(listed.names[0]));
+    assert!(whole.contains(&tail), "{whole}");
+    delete(atlas, "monday");
+    assert_eq!(show(atlas), friday);
+    put(&listed.daemon, &listed.folders[0], "late", rules("late", 1)).await;
+    delete(atlas, "june");
+    assert_eq!(show(atlas), told("june"));
+
+    let kept = tempfile::tempdir().unwrap();
+    let kept = std::fs::canonicalize(kept.path()).unwrap();
+    put_for(&listed.daemon, &kept, "alice", &["hers".to_owned()]).await;
+    delete(kept.to_str().unwrap(), "friday");
+    assert_eq!(show(kept.to_str().unwrap()), Value::Null);
+    assert_eq!(told("friday")["operator"], "friday");
+    listed.daemon.shutdown();
 }
 
 /// The routed method's answer is the two numbers and the state, alike on a route that names no principal, on one that
@@ -433,9 +510,10 @@ async fn a_count_holds_the_root_that_its_bind_resolved() {
     assert_eq!(daemon.call_on(second, ask(&other)).await, numbers(2, 0));
 }
 
-/// Of two live memories one counts behind the erase of the other, and none behind the delete of the project.
+/// Of two live memories one counts behind the erase of the other, and none behind the delete of the project, of which the
+/// answer then says who ordered it and when. It says nothing of the erase.
 ///
-/// Rejects a count of rows whose text an operator replaced, which stay in the store.
+/// Rejects a count of rows whose text an operator replaced, which stay in the store, and an erase told as a delete.
 #[tokio::test]
 async fn an_erased_and_a_deleted_memory_do_not_count() {
     let daemon = KernelDaemon::start().await;
@@ -445,9 +523,17 @@ async fn an_erased_and_a_deleted_memory_do_not_count() {
     assert_eq!(daemon.call(ask.clone()).await, numbers(2, 0));
     write(&daemon, "erase", vec![erase("one")]).await;
     assert_eq!(daemon.call(ask.clone()).await, numbers(1, 0));
-    let delete = json!({"op": "erase_project", "operator_id": OPERATOR});
+    let delete = json!({"op": "erase_project", "operator_id": "friday"});
+    let clock = || std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() as u64;
+    let begun = clock();
     write(&daemon, "delete", vec![delete]).await;
-    assert_eq!(daemon.call(ask).await, numbers(0, 0));
+    let ended = clock();
+    let mut answer = daemon.call(ask).await;
+    let deleted = answer.as_object_mut().unwrap().remove("deleted").unwrap();
+    assert_eq!(answer, numbers(0, 0));
+    let at_ms = deleted["at_ms"].as_u64().unwrap();
+    assert!((begun..=ended).contains(&at_ms), "{at_ms}");
+    assert_eq!(deleted, json!({"operator_id": "friday", "at_ms": at_ms}));
 }
 
 /// A message that waits to become a record stands behind the read as it stood, with its text; the capture ahead of the
@@ -668,12 +754,21 @@ impl Listed {
         ended_under(&self.root, workspace_command(&self.root, act, &args))
     }
 
+    /// What `show` prints, less the last delete, which is the last member where no file turns memory off.
+    fn show(&self, args: &[&str]) -> (i32, String, String) {
+        let (status, mut line, said) = self.run("show", args);
+        if let Some(at) = line.find(",\"deleted\":") {
+            line.replace_range(at.., "}\n");
+        }
+        (status, line, said)
+    }
+
     /// Each project's count by its folder alone.
     fn counted(&self, memories: [u64; 2]) {
         for at in [0, 1] {
             let line = self.line(memories[at], at, "open");
             let folder = self.folders[at].to_str().unwrap();
-            let read = self.run("show", &["--workspace", "any id", "--directory", folder]);
+            let read = self.show(&["--workspace", "any id", "--directory", folder]);
             assert_eq!(read, shown(&line));
         }
     }
@@ -996,7 +1091,7 @@ async fn nothing_is_said_of_a_folder_whose_path_is_the_id_of_a_workspace_that_ho
     let count = |memories: u64| {
         let line =
             format!("{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"open\"}}\n");
-        assert_eq!(listed.run("show", &alone), shown(&line));
+        assert_eq!(listed.show(&alone), shown(&line));
         listed.counted([6, 2]);
     };
     count(2);

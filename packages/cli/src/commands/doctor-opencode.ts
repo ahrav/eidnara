@@ -49,6 +49,7 @@ import {
     matchesPluginEntry,
     otherPluginInstalls,
 } from "../adapters/opencode";
+import { archivedProjectLine } from "../lib/archived-project";
 import {
     collectDiagnostics,
     pluginRegisteredInLoadedLayers,
@@ -374,6 +375,7 @@ export async function runDoctor(
         issue?: boolean;
         cwd?: string;
         daemonStorage?: DaemonStorageObservation;
+        archivedProject?: typeof archivedProjectLine;
     } = {},
 ): Promise<number> {
     const cwd = options.cwd ?? process.cwd();
@@ -690,7 +692,13 @@ export async function runDoctor(
     }
 
     const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
-    for (const line of doctorProjectLines(cwd, loaded?.config.allow_home_project)) log.info(line);
+    const projectLines = doctorProjectLines(cwd, loaded?.config.allow_home_project);
+    for (const line of projectLines) log.info(line);
+    const daemon = loaded?.config.host?.connection_file;
+    const archived =
+        projectLines.length > 0 &&
+        (await (options.archivedProject ?? archivedProjectLine)(cwd, daemon));
+    if (archived) log.info(archived);
     const noProject = noProjectWarning(cwd, loaded);
     if (noProject !== undefined) warn(noProject);
     const compactionEnabled = authority.kind === "eidnara";

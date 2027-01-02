@@ -266,6 +266,9 @@ pub struct DaemonConfig {
     /// Whether a session that Eidnara does not summarize keeps `eidnara_reduce` and is served with its drops.
     pub compaction_edits: bool,
     pub memory_enabled: bool,
+    /// The file for which [`Self::memory_enabled`] reads `false`, the user's ahead of the project's. `None` also where that
+    /// file was gone as a load looked for it, as one is for an instant while it is saved.
+    pub memory_off_by: Option<PathBuf>,
     /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory or the review off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on, or gave up a project's no to the review and found no file. A look that knows too little of the root sets it as well ([`ConfigCache::look`]). An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` block.
@@ -361,6 +364,7 @@ impl Default for DaemonConfig {
             compaction_enabled: true,
             compaction_edits: false,
             memory_enabled: true,
+            memory_off_by: None,
             opt_out_missing: false,
             memory_auto_inject: true,
             memory_numbered_block: NUMBERED_BLOCK,
@@ -741,11 +745,18 @@ impl TierConfig {
         self.gives_no_object() && !stands_in
     }
 
+    /// Whether memory is off for this tier, whose admitted document behind a refused file is `held`, and `None` for a file that
+    /// is accepted.
+    fn keeps_memory_off(&self, held: Option<&Self>) -> bool {
+        let stands_in = held.is_some_and(Self::turns_memory_off);
+        self.may_hold_an_opt_out(held) || self.turns_memory_off() || stands_in
+    }
+
     /// The log's line on this tier as the user's file: its state, and what follows for memory. `held` is the admitted document behind a refused file, and `None` for a file that is accepted.
     fn user_line(&self, held: Option<&Self>) -> String {
         let own_off = self.may_hold_an_opt_out(held) || self.turns_memory_off();
         let document = held.filter(|held| !own_off && held.value.is_some());
-        let off = own_off || document.is_some_and(Self::turns_memory_off);
+        let off = self.keeps_memory_off(held);
         let path = match &*self.shown {
             "" => "(no absolute XDG_CONFIG_HOME or HOME)",
             shown => shown,
@@ -1086,6 +1097,7 @@ impl MergedConfig {
             compaction_enabled: _,
             compaction_edits: _,
             memory_enabled: _,
+            memory_off_by,
             opt_out_missing: _,
             memory_auto_inject: _,
             memory_numbered_block: _,
@@ -1157,7 +1169,8 @@ impl MergedConfig {
                 ConfigAdmission::Admitted => 0,
                 ConfigAdmission::Unresolved { reason } => allocation(reason.capacity()),
             }
-            + user_config_path.as_deref().map_or(0, path);
+            + user_config_path.as_deref().map_or(0, path)
+            + memory_off_by.as_deref().map_or(0, path);
         u64::try_from(bytes).unwrap_or(u64::MAX)
     }
 }
@@ -1694,8 +1707,13 @@ impl ConfigCache {
             .unwrap_or(false);
         let mut clauses = Vec::new();
         for (name, tier, rejections, held) in [
-            ("user", &self.user, &user_rejections, user_held),
-            ("project", &self.project, &project_rejections, project_held),
+            ("user", &self.user, &user_rejections, user_held.clone()),
+            (
+                "project",
+                &self.project,
+                &project_rejections,
+                project_held.clone(),
+            ),
         ] {
             let unread = !rejections.is_empty() && tier.may_hold_an_opt_out(held.as_deref());
             // A project turns the user's search hint on again, whatever the user's file says or hides.
@@ -1807,6 +1825,20 @@ impl ConfigCache {
                     ".eidnara/{file} at the root of the checkout that holds the bound project {what}"
                 ));
             }
+        }
+        if !effective.memory_enabled {
+            let refused = |rejections: &[String], held: Option<Arc<TierConfig>>| {
+                held.filter(|_| !rejections.is_empty())
+            };
+            let tiers = [
+                (&self.user, refused(&user_rejections, user_held)),
+                (&self.project, refused(&project_rejections, project_held)),
+                (&self.checkout, None),
+            ];
+            let by = tiers
+                .iter()
+                .find(|(tier, held)| tier.keeps_memory_off(held.as_deref()));
+            effective.memory_off_by = by.map(|(tier, _)| tier.path.clone());
         }
         effective.user_config_path = user_path.map(Path::to_path_buf);
         for tier in [&self.user, &self.project] {
@@ -7048,6 +7080,7 @@ mod fold_authority_parity {
                 DaemonConfig {
                     admission: ConfigAdmission::Admitted,
                     user_config_path: None,
+                    memory_off_by: None,
                     ..never_admitted
                 },
                 DaemonConfig {
@@ -7793,6 +7826,7 @@ mod memory_switch {
                 let expected = DaemonConfig {
                     memory_enabled: *on,
                     auto_promote: *promotes,
+                    memory_off_by: config.memory_off_by.clone(),
                     user_config_path: config.user_config_path.clone(),
                     ..without.clone()
                 };
@@ -7820,6 +7854,7 @@ mod memory_switch {
             assert!(without.memory_enabled && told.is_empty(), "{told:?}");
             let same = |config: DaemonConfig| DaemonConfig {
                 user_config_path: without.user_config_path.clone(),
+                memory_off_by: None,
                 ..config
             };
             for text in [
@@ -7900,6 +7935,7 @@ mod memory_switch {
         write_tier(project.path().join(".eidnara"), Some(PRODUCT_OFF), 1_000);
         let off = DaemonConfig {
             memory_enabled: false,
+            memory_off_by: Some(project.path().join(".eidnara/eidnara.jsonc")),
             ..(*without).clone()
         };
         assert_eq!(*load().0, off);
@@ -7926,6 +7962,50 @@ mod memory_switch {
             file.display()
         );
         assert_eq!(warnings[..2], [named.as_str(), USER_HOLDS]);
+    }
+
+    /// The file for which memory is off is the first that says no or may say it, of the user's, the project's and the one at
+    /// the checkout's root: also a file that reads as no object, and one that is refused while the document that stands in
+    /// for it says no. Where memory is on no file is named. Rejects a name by the merged value alone, a name for a file
+    /// beside the one that says no, and the no of a document that an accepted file replaced.
+    #[test]
+    fn the_file_for_which_memory_is_off_is_named() {
+        const NO: &str = r#"{ "memory": { "enabled": false } }"#;
+        const REFUSED: &str = r#"{ "compaction": { "modle": 1 } }"#;
+        let home = tempfile::tempdir().unwrap();
+        let checkout = tempfile::tempdir().unwrap();
+        let project = checkout.path().join("folder");
+        for made in [&project, &checkout.path().join(".git")] {
+            std::fs::create_dir(made).unwrap();
+        }
+        let dirs = [
+            tier_dir(true, home.path(), &project),
+            tier_dir(false, home.path(), &project),
+            tier_dir(false, home.path(), checkout.path()),
+        ];
+        let mut cache = ConfigCache::default();
+        for (at, (texts, by)) in [
+            ([ON, ON, ON], None),
+            ([ON, ON, NO], Some(2)),
+            ([ON, NO, NO], Some(1)),
+            ([ON, REFUSED, ON], Some(1)),
+            ([NO, NO, ON], Some(0)),
+            ([REFUSED, ON, ON], Some(0)),
+            ([ON, ON, ON], None),
+            ([ON, "{", ON], None),
+            ([ON, ON, "{"], Some(2)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (dir, text) in dirs.iter().zip(texts) {
+                write_tier(dir.clone(), Some(text), 1_000 + at as i64);
+            }
+            let (config, _) = cache.effective_for_env(home.path().to_str(), None, &project);
+            let file = by.map(|at: usize| dirs[at].join("eidnara.jsonc"));
+            assert_eq!(config.memory_enabled, file.is_none(), "{at}");
+            assert_eq!(config.memory_off_by, file, "{at}");
+        }
     }
 
     /// A file that the daemon refuses for another of its settings keeps its own no to promotion, to capture and to the search hint, over the document that stands in for it. With the file right again the switch is on.
@@ -9384,6 +9464,7 @@ mod memory_switch {
 
             let expected = DaemonConfig {
                 memory_enabled: own && !matches!(told, Some(ROOT_TURNS_OFF | ROOT_UNREAD)),
+                memory_off_by: config.memory_off_by.clone(),
                 memory_auto_capture: own
                     && ![
                         NO_CAPTURE,

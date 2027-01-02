@@ -23,6 +23,7 @@ use super::commit::{DEFAULT_DEADLINE, caller_target, names_bound_project, scoped
 use super::project::{ProjectBinding, ScopeFilter};
 use super::wait_write_gate;
 use crate::attestation_verifier::attest::Identity;
+use crate::canonical_memory::MEMORY_DOMAIN_ID;
 use crate::claim_sources::{CLAIM_CONSUMER, PUBLISHED_OBJECTS, published_ids};
 use crate::harness_sources::{retire_descriptors, retire_uncited_evidence};
 use crate::memory_capture::{
@@ -435,6 +436,17 @@ impl WaitingMessages {
 /// such a key of a caller's: `erase_batch` stands where the family of its request does.
 fn batch_key(project: &ProjectBinding, batch: &str) -> String {
     format!("{}:erase_batch:{batch}", project.digest())
+}
+
+/// The last delete of the project that took a memory of its own, by the newest batch that holds one: the member `deleted`
+/// of an answer. A batch that took only what is kept for one principal is told to nobody.
+pub(super) fn last_delete(
+    envelope: &Envelope<'_>,
+    project: &ProjectBinding,
+) -> Result<Option<Value>, KernelError> {
+    let batches = (PRODUCER, &*batch_key(project, ""));
+    let told = envelope.last_remediation(batches, &project.scope_id(), MEMORY_DOMAIN_ID)?;
+    Ok(told.map(|(operator_id, at_ms)| json!({"operator_id": operator_id, "at_ms": at_ms})))
 }
 
 /// Takes one batch of the project's decisions in a commit of its own. Answers `false` where none was left to take; that

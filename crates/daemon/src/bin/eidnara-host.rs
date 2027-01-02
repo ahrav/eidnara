@@ -1541,7 +1541,8 @@ usage: eidnara-host <command>
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
       (--project is a name that `eidnara projects` prints, and refuses a directory of another project)
   workspace show --workspace <id> [--directory <dir> [--project <name>]]
-      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (prints how many memories one workspace holds and how many of them are kept for one person, who
+       archived it and who deleted its memory last, and the file that turns its memory off)
       (writes nothing)
       (--project is a name that `eidnara projects` prints, and refuses a directory of another project)
   workspace archive --workspace <id> [--directory <dir> [--project <name>]] --operator <id>

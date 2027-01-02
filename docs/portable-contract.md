@@ -2398,8 +2398,10 @@ says so.
   The workspace's id stays in use. On builds that support it, `eidnara-host workspace show` tells the holder of the
   daemon's key how many live memories a workspace holds and how many are kept for one principal, both zero if the store
   that it reads holds none; it is not an operation of this contract, prints no text or key of a memory and names no
-  principal, but with `--directory` it counts the resolved project and prints its `root`. On builds that support it,
-  each `eidnara-host workspace` command takes an id that no `--directory` stands beside as the id of an unmapped
+  principal, but with `--directory` it counts the resolved project and prints its `root`. In a build made from a revision
+  that holds this sentence, it also prints the operator's id and the time of the last delete that took a record that
+  every principal of the workspace reads, and the path of the configuration file that turns the workspace's memory off. On
+  builds that support it, each `eidnara-host workspace` command takes an id that no `--directory` stands beside as the id of an unmapped
   workspace, as a Bind does, also one that is spelled `project:` and 64 lower-case hexadecimal digits. Under that
   spelling `eidnara projects` lists a project whose path the store does not keep, and `show` prints it as `project`
   beside the `root`; so where such an id stands alone, the command says on standard error that it reaches no listed

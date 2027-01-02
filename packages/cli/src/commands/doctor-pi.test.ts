@@ -648,6 +648,42 @@ describe("Pi doctor", () => {
         );
     });
 
+    // Rejects a doctor that asks for the directory below the root, or for no directory's project, and one that drops the line.
+    it("says behind the project's line that an operator archived it, and asks for no project that there is none of", async () => {
+        const root = makeTempRoot();
+        const tree = checkoutTree();
+        tempRoots.push(tree.base);
+        setEnv(root, tree.first);
+        const asked: unknown[] = [];
+        const said = async (cwd: string, line?: string) => {
+            const prompts = new MockPrompts();
+            const archivedProject = async (...of: unknown[]) => {
+                asked.push(of);
+                return line;
+            };
+            await runDoctor({ ...baseOptions(root, cwd, prompts), archivedProject });
+            const at = prompts.messages.findIndex((line) => line.includes("INFO Project: "));
+            return prompts.messages.slice(at + 1).filter((line) => line.includes("Memory: "));
+        };
+        expect(await said(tree.below, "Memory: archived")).toEqual(["info:INFO Memory: archived"]);
+        expect(await said(tree.first)).toEqual([]);
+        const file = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(join(file, ".."), { recursive: true });
+        writeFileSync(file, JSON.stringify({ host: { connection_file: "/made/up.json" } }));
+        await said(tree.first);
+        __setProjectIdentityTestHooks({ homeDirectory: () => root });
+        try {
+            expect(await said(root, "Memory: archived")).toEqual([]);
+        } finally {
+            __resetProjectIdentityForTests();
+        }
+        expect(asked).toEqual([
+            [tree.first, undefined],
+            [tree.first, undefined],
+            [tree.first, "/made/up.json"],
+        ]);
+    });
+
     it("names the project of a session at the root of the checkout, and none for one that has none", async () => {
         const root = makeTempRoot();
         const tree = checkoutTree();

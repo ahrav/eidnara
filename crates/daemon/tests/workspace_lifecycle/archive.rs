@@ -462,10 +462,14 @@ async fn an_archived_workspace_is_shown_and_deleted() {
     assert_eq!((deleted.0, printed(&deleted.1)), (0, done()), "{deleted:?}");
     assert_gone(&root, &texts);
     assert_eq!(deleted, delete("workspace-b"));
-    assert_eq!(show(), shown(0, &stands));
+    // The delete stands beside the archive, which it did not end.
+    let deleted = printed(&show().1)["deleted"].clone();
+    let at = deleted["at"].as_str().unwrap();
+    let deleted = format!("\"deleted\":{{\"operator\":\"{OPERATOR}\",\"at\":\"{at}\"}}");
+    assert_eq!(show(), shown(0, &format!("{stands},{deleted}")));
     assert_eq!(acts(&root).len(), 1);
     restore(&root, SUBJECT);
-    assert_eq!(show(), shown(0, "\"state\":\"open\""));
+    assert_eq!(show(), shown(0, &format!("\"state\":\"open\",{deleted}")));
     daemon.shutdown();
 }
 
