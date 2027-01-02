@@ -89,6 +89,9 @@ type MarkedRow = ReadRow & { marked?: MemoryMark | undefined };
 const MARKED_NOTE =
     "`marked` stale says that the memory is marked stale: it no longer holds, and it stands here as history; disputed says that the daemon holds it as disputed: check it before you rely on it.";
 const MARKS_UNREAD_NOTE = "Which of these memories are marked stale or disputed could not be read.";
+/** What a `get` of one memory says where that fits the answer but for `MARKS_UNREAD_NOTE`. */
+const NO_NOTE_ROOM =
+    "whether this memory is marked stale or disputed could not be read, and the answer has no room to say so beside its text; ask for it again once the daemon answers";
 
 /** The mark of each of `rows` that the daemon holds as marked stale or disputed, by its id. A row says that it is labeled and not why, so the daemon is asked about the labeled ones, and where none is labeled nothing is asked. `undefined` where it did not say it of all of them. */
 async function readMarks(
@@ -623,29 +626,30 @@ export interface ExecuteEidnaraMemoryArgs {
 }
 
 const ROUTE_CHANGED =
-    "The project of this session's directory, the name that it reads as, or its connection to the daemon changed while the call ran, so no memory is given. Send the call again.";
+    "The project of this session's directory or the name that it reads as changed while the call ran, so no memory is given. Send the call again.";
 
 /**
- * A `get` whose every answer comes over the one route that the session had when the call began: for its person, in the
- * project that its directory leads to, over one connection. The route is asked for once more at the end, from the
- * directory. Where an answer or the end is of another, no memory is given, since it can be one that is kept for another
- * person or project. Where the connection alone changed, the whole call is made once more.
+ * A `get` whose every answer is for the person, and of the project, that the session had when the call began: the client
+ * throws at any other. At the end both are asked for once more, the project from the session's directory. Where one
+ * differs no memory is given, since it can be one that is kept for another person or project. Where the connection alone
+ * changed, the first look lacks what was not asked yet, so a second one is made over the new connection. Where that one
+ * gives only an error, as while the store opens, the first stands, with its word on the marks that were not read.
  */
 async function heldGet(input: ExecuteEidnaraMemoryArgs): Promise<string> {
     const { client, rootNow = () => client.projectRoot } = input;
     const changed = new MemoryInputError(ROUTE_CHANGED);
-    const readerOf = (route = "") => route.slice(route.indexOf(" "));
-    for (let isAgain = false; ; isAgain = true) {
-        const route = client.routeNow(rootNow());
-        const held = { ...input, client: client.heldTo(route, changed), isHeld: true } as const;
-        const answer = await executeEidnaraMemory(held).catch((error) => {
-            if (error !== changed) throw error;
-        });
+    const start = client.routeNow(rootNow());
+    const look = async (route: typeof start) => {
+        const held = client.heldTo(route, changed);
+        const answer = await executeEidnaraMemory({ ...input, client: held, isHeld: true });
         const current = client.routeNow(rootNow());
-        // Without a route no answer passes, but for that of a plugin that reads memory as off, which sends nothing.
-        if (answer !== undefined && (!route || route === current)) return answer;
-        if (isAgain || route === current || readerOf(route) !== readerOf(current)) throw changed;
-    }
+        if (current?.reader !== start?.reader) throw changed;
+        return { answer, current, isError: answer.startsWith("Error:") };
+    };
+    const first = await look(start);
+    if (first.current?.connection === start?.connection) return first.answer;
+    const second = await look(first.current);
+    return second.isError && !first.isError ? first.answer : second.answer;
 }
 
 /** The memories of a reply to a read of `objectIds`, each once. A row that the read did not ask for answers no id. Without ids every row was asked for. */
@@ -1191,6 +1195,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             packed.elidedRows.push(...found.slice(ahead));
         }
         const { notes, budgetBytes } = packed;
+        // The one memory that was asked for finds room but for the note that its mark could not be read.
+        const lacksNoteRoom =
+            !marks &&
+            found.length === 1 &&
+            packed.views.length === 0 &&
+            pack(found, headNotes).views[0];
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
         const notServed = wanted.filter((id) => !answered.has(id));
@@ -1213,7 +1223,9 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             ...(elidedObjectIds.length > 0
                 ? {
                       elidedObjectIds,
-                      elisionNote: `response byte budget reached; re-request ${elidedObjectIds.length} elided id${elidedObjectIds.length === 1 ? "" : "s"} in smaller batches`,
+                      elisionNote: lacksNoteRoom
+                          ? NO_NOTE_ROOM
+                          : `response byte budget reached; re-request ${elidedObjectIds.length} elided id${elidedObjectIds.length === 1 ? "" : "s"} in smaller batches`,
                   }
                 : {}),
             missingObjectIds: missing.ids,

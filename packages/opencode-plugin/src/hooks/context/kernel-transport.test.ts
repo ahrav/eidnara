@@ -1209,7 +1209,7 @@ describe("shared-path connection identity", () => {
         } as unknown as KernelTransport;
         const identity = { sessionId: SESSION, projectRoot: PROJECT, transport };
         const client = createKernelClient({ ...identity, config: {} });
-        expect(client.routeNow(PROJECT)).toBe("1 2");
+        expect(client.routeNow(PROJECT)).toEqual({ connection: "1", reader: "2" });
         expect(asked).toEqual(["connection", "route"]);
         const off = createKernelClient({ ...identity, config: { memory: { enabled: false } } });
         expect(off.routeNow(PROJECT)).toBeUndefined();

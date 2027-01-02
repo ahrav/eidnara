@@ -24,25 +24,33 @@ const ANSWERS = [
     "the question for the marks",
 ];
 const CHANGED =
-    "Error: The project of this session's directory, the name that it reads as, or its connection to the daemon changed while the call ran, so no memory is given. Send the call again.";
+    "Error: The project of this session's directory or the name that it reads as changed while the call ran, so no memory is given. Send the call again.";
 
 const id = (letter: string) => `mem_${letter.repeat(32)}`;
 const TEXT = "Kept for alice.";
 
-/** What the tool gives, and how many requests it sent, where answer `at` comes over the route of `other`, which the session has from then on where `lasts` says so. */
-async function got({ transport, get }: Tool, at: number, other: object, lasts: boolean) {
+/** What the tool gives, and how many requests it sent, where answer `at` comes over the route of `other`, which the session has from then on where `lasts` says so. Behind answer `movesAt` the connection alone changes. */
+async function got(
+    { transport, get }: Tool,
+    at: number,
+    other: object,
+    lasts: boolean,
+    movesAt?: number,
+) {
     const row = { decision_kind: "ARCHITECTURE", summary: TEXT };
     transport.kernel.seedDecision({ ...row, object_id: id("a") });
     transport.kernel.seedCorrection(id("a"), { ...row, object_id: id("b") });
     transport.kernel.seedDecision({ ...row, object_id: id("c") });
-    const own = { person: ALICE, resolvedRoot: undefined, connectionIdentity: () => "first" };
+    let own = { person: ALICE, resolvedRoot: undefined, connectionIdentity: () => "first" };
     Object.assign(transport, own);
     const send = transport.call.bind(transport);
     transport.call = async (args) => {
         const isOther = transport.calls.length + 1 === at;
         if (isOther) Object.assign(transport, other);
         const answer = await send(args);
-        if (isOther && !lasts) Object.assign(transport, own);
+        const moves = transport.calls.length === movesAt;
+        if (moves) own = { ...own, ...SECOND };
+        if (moves || (isOther && !lasts)) Object.assign(transport, own);
         return answer;
     };
     const text = await get([id("c"), id("a")]);
@@ -83,8 +91,17 @@ export const OTHER_ROUTES: Case[] = [
             `makes the call once more where the connection alone changed behind ${answer}`,
             async (tool) => [
                 given(await got(tool, at + 1, SECOND, true)),
-                // The next request goes out over the new connection, and its answer is not taken.
-                { memories: 2, sent: Math.min(at + 2, ANSWERS.length) + ANSWERS.length },
+                // Nothing goes out over the new connection ahead of the second look.
+                { memories: 2, sent: at + 1 + ANSWERS.length },
+            ],
+        ],
+    ),
+    ...ANSWERS.map(
+        (answer, at): Case => [
+            `gives no memory where the connection changed, and ${answer} of the second look was answered for another person`,
+            async (tool) => [
+                await got(tool, at + 2, BOB, false, 1),
+                { text: CHANGED, sent: at + 2 },
             ],
         ],
     ),
@@ -96,12 +113,26 @@ export const OTHER_ROUTES: Case[] = [
         ],
     ],
     [
+        "gives no memory where the name changed behind the last answer",
+        async (tool) => {
+            const { transport } = tool;
+            const send = transport.call.bind(transport);
+            transport.call = async (args) => {
+                const answer = await send(args);
+                if (transport.calls.length === ANSWERS.length) Object.assign(transport, BOB);
+                return answer;
+            };
+            return [await got(tool, 0, {}, false), { text: CHANGED, sent: ANSWERS.length }];
+        },
+    ],
+    [
         "gives no memory where the session's directory leads to another project at the end",
         async ({ transport, get }) => {
             const base = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-moves-")));
             const directory = join(base, "link");
             const lead = (to: string) => {
-                mkdirSync(join(base, to));
+                // A checkout of its own, also where the temporary directory lies in one.
+                mkdirSync(join(base, to, ".git"), { recursive: true });
                 rmSync(directory, { force: true });
                 symlinkSync(join(base, to), directory);
             };

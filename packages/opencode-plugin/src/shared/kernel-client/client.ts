@@ -281,6 +281,12 @@ export function kernelMemorySnapshotFrom(result: ReadResult): KernelMemorySnapsh
 export type CommitResult = KernelResult<CommitPayload>;
 export type PreviewResult = KernelResult<PreviewPayload>;
 
+/** The daemon connection, and the `KernelTransport.routeOf` of a session's route over it. */
+export interface HeldRoute {
+    connection: string | undefined;
+    reader: string;
+}
+
 export interface KernelClientOptions {
     transport: KernelTransport;
     enabled: boolean;
@@ -297,7 +303,7 @@ export interface KernelClientOptions {
     /** See `KernelClient.forUserList`, which alone sets it. */
     userList?: true;
     /** See `KernelClient.heldTo`, which alone sets it. */
-    held?: { route: string | undefined; changed: Error };
+    held?: { route: HeldRoute | undefined; changed: Error };
 }
 
 const DEFAULT_PRODUCER = "plugin";
@@ -555,6 +561,9 @@ export class KernelClient {
             ...(options.signal ? { signal: options.signal } : {}),
             timeoutMs: Math.max(1, options.deadline.remainingMs()),
         });
+        // As where the transport refuses a moved identity. It sends over no other connection than `connectionIdentity`, so nothing of a held client goes out over another one.
+        if (held?.route && connectionIdentity !== held.route.connection)
+            return failed(unavailable("snapshot_diverged"));
         for (;;) {
             if (options.deadline.isExpired()) return interrupted();
             try {
@@ -571,8 +580,7 @@ export class KernelClient {
                         served = route;
                     },
                 });
-                // The transport sends over no other connection than `connectionIdentity`.
-                if (held && `${connectionIdentity} ${served}` !== held.route) throw held.changed;
+                if (held && (!served || served !== held.route?.reader)) throw held.changed;
                 return {
                     ok: true,
                     raw,
@@ -767,16 +775,16 @@ export class KernelClient {
         return this.transport.personOf?.(this.sessionId, this.projectRoot);
     }
 
-    /** What the session's requests to `root` are answered over now: the connection, a blank, and the project and person of the route. The connection is asked first, which lets go of one that has ended and of its routes. `undefined` where the plugin reads memory as off, and where the transport tells no route. */
-    routeNow(root: string): string | undefined {
+    /** What the session's requests to `root` are answered over now. The connection is asked first, which lets go of one that has ended and of its routes. `undefined` where the plugin reads memory as off, and where the transport tells no route. */
+    routeNow(root: string): HeldRoute | undefined {
         if (!this.enabled) return undefined;
         const connection = this.transport.connectionIdentity?.();
         const reader = this.transport.routeOf?.(this.sessionId, root);
-        return reader && `${connection} ${reader}`;
+        return reader === undefined ? undefined : { connection, reader };
     }
 
-    /** This client, which throws `changed` in the place of an answer that did not come over `route`, and of one whose route the transport does not tell. */
-    heldTo(route: string | undefined, changed: Error): KernelClient {
+    /** This client, which sends nothing over another connection than that of `route` and answers `snapshot_diverged` there, and which throws `changed` in the place of an answer for another reader and of one whose route the transport does not tell. */
+    heldTo(route: HeldRoute | undefined, changed: Error): KernelClient {
         return new KernelClient({ ...this.options, held: { route, changed } });
     }
 

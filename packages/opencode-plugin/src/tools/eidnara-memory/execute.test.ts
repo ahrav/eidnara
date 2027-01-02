@@ -2665,6 +2665,25 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         }
     });
 
+    // Rejects a memory that is lost because the store behind the new connection is not open yet.
+    test.each([
+        ["behind its read", 1],
+        ["behind the question for its mark", 2],
+    ])("a memory that was served stands where the connection changed %s and the second look gives an error", async (_when, changesAt) => {
+        const { kernel, transport, client } = seeded(["c", true, "stale"]);
+        const connection = () => (transport.calls.length < changesAt ? "first" : "second");
+        Object.assign(transport, { connectionIdentity: connection });
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) =>
+            transport.calls.length <= changesAt
+                ? reply(call)
+                : { state: { kind: "unavailable", reason: "store_starting" } };
+        const answer = JSON.parse(await run(client, "get", { objectIds: [id("c")] }, "call-gone"));
+        expect(answer.memories).toStrictEqual([view("c", true)]);
+        expect(answer.notes).toEqual([UNREAD]);
+        expect(transport.methods().slice(changesAt)).toEqual(["kernel.read"]);
+    });
+
     test("where both reads fail, the answer tells the failure of the daemon that is there now", async () => {
         const { kernel, transport, client } = seeded(["c", true, "stale"]);
         Object.assign(transport, { connectionIdentity: () => String(transport.calls.length > 0) });
@@ -2817,7 +2836,13 @@ describe("executeEidnaraMemory get of a marked memory", () => {
                 ? { state: { kind: "unavailable", reason: "store_unavailable" } }
                 : reply(call);
         const unread = JSON.parse(await run(client, "get", args, "call-get-fills"));
-        expect(unread).toMatchObject({ memories: [], elidedObjectIds: [id("c")] });
+        expect(unread).toMatchObject({
+            memories: [],
+            elidedObjectIds: [id("c")],
+            // A smaller batch than one cannot be asked for.
+            elisionNote:
+                "whether this memory is marked stale or disputed could not be read, and the answer has no room to say so beside its text; ask for it again once the daemon answers",
+        });
     });
 
     test("the word stands on a memory whose text is cut, and its note counts toward the response budget", async () => {
