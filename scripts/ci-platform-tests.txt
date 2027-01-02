@@ -53,8 +53,8 @@ only linux-x64-gnu a_data_root_whose_daemon_did_not_stop_stays_and_is_named no b
 crate shm-transport
 crate host-runtime
 # It reads each byte of each frame. With the order of the publication weakened it
-# failed in 17 to 35 of 200 runs on ARM64. The order of a block's return and of a
-# wake shows in no run of it: the Miri job holds the first two of the three.
+# failed in 17 to 35 of 200 runs on ARM64. A weakened return of a block and a
+# weakened wake failed in none. The Miri job holds the publication and the return.
 repeated two_process_stream_delivers_every_frame_whole_and_in_order
 
 # A fold, a rule of an earlier session and a search, in each harness.
