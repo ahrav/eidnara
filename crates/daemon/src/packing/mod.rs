@@ -901,7 +901,7 @@ mod tests {
             mark: String::new(),
             content: content.to_owned(),
         });
-        let count = |text: &str| usize::from(text.ends_with("kept\n"));
+        let count = |text: &str| usize::from(text.ends_with("kept"));
         let trimmed = |budget| trim_memories_to_budget(&rows, budget, count).0;
         assert_eq!(trimmed(100.0), rows);
         assert_eq!(trimmed(1.0), rows[..1]);
