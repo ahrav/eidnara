@@ -233,13 +233,17 @@ describe("registerCtxAugCommand", () => {
         }
     });
 
-    it("sends the original prompt when the context_researcher fails for another reason", async () => {
-        const runner = installRunner({
-            ok: false,
-            reason: "timeout",
-            error: "pi subagent timed out",
-            durationMs: 5,
-        });
+    it.each([
+        [
+            "timeout",
+            "/eidnara-aug: context_researcher failed (timeout). Sending prompt without augmentation.",
+        ],
+        [
+            "unsearched",
+            "/eidnara-aug: Nothing was found in the project's memory, since context_researcher ended without a search of it. Your prompt went out without anything from it.",
+        ],
+    ])("sends the original prompt when the context_researcher fails: %s", async (reason, told) => {
+        const runner = installRunner({ ok: false, reason, error: "no answer", durationMs: 5 });
         try {
             const fake = createFakePi();
             registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
@@ -247,9 +251,12 @@ describe("registerCtxAugCommand", () => {
                 handler: (args: string, ctx: never) => Promise<void>;
             };
 
-            await command.handler("implement feature", fakeContext("ses-aug") as never);
+            const notify = mock((_text: string, _level: string) => {});
+            const ctx = { ...fakeContext("ses-aug"), ui: { notify } };
+            await command.handler("implement feature", ctx as never);
 
             expect(fake.sentMessages).toEqual(["implement feature"]);
+            expect(notify).toHaveBeenLastCalledWith(told, "warning");
         } finally {
             runner.constructor.mockRestore();
         }

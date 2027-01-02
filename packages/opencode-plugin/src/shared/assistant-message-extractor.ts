@@ -4,7 +4,8 @@ type MessageInfo = {
     role?: string;
     time?: MessageTime;
     error?: unknown;
-    finish?: string;
+    finish?: unknown;
+    agent?: unknown;
 };
 
 type MessagePart = {
@@ -41,7 +42,8 @@ function readSessionMessage(value: unknown): SessionMessage | null {
         info: {
             role: typeof info.role === "string" ? info.role : undefined,
             error: readField(info, "error"),
-            finish: typeof info.finish === "string" ? info.finish : undefined,
+            finish: readField(info, "finish"),
+            agent: readField(info, "agent"),
             time: isRecord(time)
                 ? {
                       created:

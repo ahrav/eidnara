@@ -24,6 +24,7 @@ import {
 import { EidnaraRpcServer } from "../shared/rpc-server";
 import { answerOf, expectSentinel } from "../testing/command-answer";
 import { everyLogCall } from "../testing/every-log-call";
+import { researched } from "../testing/researched";
 import { _resetNotificationSocketStateForTesting } from "./data/notification-socket";
 import * as sessionRpc from "./data/session-rpc";
 import plugin from "./index.tsx";
@@ -218,9 +219,6 @@ function typeAug(
     const model = Promise.withResolvers<void>();
     const removal = Promise.withResolvers<void>();
     const calls: AbortSignal[] = [];
-    const parts = [{ type: "text", text: "The teapot is in src/teapot.ts." }];
-    const info = { role: "assistant", time: { created: Date.now() }, finish: "stop" };
-    const answered = { info, parts };
     const session = {
         create: async () => ({ data: { id: "child" } }),
         prompt: async ({ signal }: { signal: AbortSignal }) => {
@@ -228,7 +226,9 @@ function typeAug(
             if (fails && calls.length === 1) throw new Error(`refused: ${TYPED}`);
             await model.promise;
         },
-        messages: async (_input: { signal: AbortSignal }) => ({ data: [answered] }),
+        messages: async (_input: { signal: AbortSignal }) => ({
+            data: researched("The teapot is in src/teapot.ts."),
+        }),
         abort: mock(async (_input: unknown) => ({ data: true })),
         delete: mock(() => removal.promise),
         promptAsync: mock(async (_input: unknown) => onSend()),

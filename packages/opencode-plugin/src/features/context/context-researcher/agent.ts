@@ -17,11 +17,12 @@ import {
 import { caughtField } from "../../../shared/guarded-read";
 import { shouldKeepSubagents } from "../../../shared/keep-subagents";
 import { log, sessionLog } from "../../../shared/logger";
-import { resolveFallbackChain } from "../../../shared/resolve-fallbacks";
+import { parseProviderModel, resolveFallbackChain } from "../../../shared/resolve-fallbacks";
 import {
     CONTEXT_RESEARCHER_SYSTEM_PROMPT,
     isEmptyContextResearcherResult,
     stripThinkingBlocks,
+    UNSEARCHED_NOTICE,
 } from "./core";
 
 export { CONTEXT_RESEARCHER_SYSTEM_PROMPT };
@@ -32,7 +33,34 @@ export { CONTEXT_RESEARCHER_SYSTEM_PROMPT };
  */
 export type ResearcherAnswer =
     | { readonly kind: "found"; readonly text: string }
-    | { readonly kind: "nothing" | "failed" };
+    | { readonly kind: "nothing" | "failed"; readonly notice?: string };
+
+const UNSEARCHED = "did not search the memory";
+type ToolPart = { type?: string; tool?: string; state?: { output?: string } };
+const toolParts = (message: unknown): ToolPart[] => {
+    const parts = caughtField(message, "parts");
+    return Array.isArray(parts) ? parts.filter((part) => caughtField(part, "type") === "tool") : [];
+};
+/** One that failed has no output, or an error as its output. */
+const isAnsweredSearch = ({ tool, state }: ToolPart) =>
+    tool === "eidnara_search" && state?.output?.startsWith("Error:") === false;
+
+/**
+ * The one place that says whether the last message of a model's own session is the researcher's answer: whole, and behind a
+ * search that gave one, since the block names the memory as its source. A pause of the provider has the finish `stop` too.
+ */
+export function readAnswer(messages: unknown) {
+    const last = latestAssistant(messages);
+    const { agent, error, finish } = last?.info ?? {};
+    const text = stripThinkingBlocks(extractLatestAssistantText([last]) ?? "");
+    const isOwn = agent === CONTEXT_RESEARCHER_AGENT && toolParts(last).length === 0;
+    const hasSearched = [messages].flat().flatMap(toolParts).some(isAnsweredSearch);
+    let refused = hasSearched ? undefined : UNSEARCHED;
+    if (error || finish !== "stop" || !isOwn)
+        refused = `gave no whole answer (${caughtField(error, "name") ?? finish})`;
+    if (!text) refused = "returned no assistant output";
+    return { text, refused, isAborted: isRecordedAbort(error) };
+}
 
 export async function runContextResearcher(deps: {
     client: PluginContext["client"];
@@ -46,16 +74,20 @@ export async function runContextResearcher(deps: {
     signal?: AbortSignal;
 }): Promise<ResearcherAnswer> {
     const fallbackModels = resolveFallbackChain(deps.config.fallback_models);
-    let agentSessionId: string | null = null;
+    const directory = deps.sessionDirectory ?? deps.projectPath;
+    const children: string[] = [];
+    let isUnsearched = false;
     let failure: unknown;
-    // Aborted where OpenCode recorded an abort: the list of models then ends as by a cancel of our own.
+    // Aborted where OpenCode recorded an abort, which is no model's fault: the list then ends as by a cancel of our own.
     const ended = new AbortController();
     const logFailure = (message: string, error: unknown): void => {
         if (deps.sessionId) sessionLog(deps.sessionId, message, error);
         else log(`[eidnara] ${message}`, error);
     };
     if (deps.signal?.aborted || deps.sessionDirectory === null) return { kind: "failed" };
-    try {
+    // One for each model of the list, so that none reads what was refused of another.
+    const openSession = async (systemText: string) => {
+        isUnsearched = false;
         const createResponse = await createChildSession({
             client: deps.client,
             parentSessionId: deps.sessionId,
@@ -67,28 +99,34 @@ export async function runContextResearcher(deps: {
             null as { id?: string } | null,
             { preferResponseOnMissingData: true },
         );
-        agentSessionId = typeof createdSession?.id === "string" ? createdSession.id : null;
+        const agentSessionId = typeof createdSession?.id === "string" ? createdSession.id : null;
         if (!agentSessionId) {
             throw new Error("ContextResearcher could not create its child session.");
         }
-        const childSessionId = agentSessionId;
-
+        children.push(agentSessionId);
+        childSystemTexts.set(agentSessionId, systemText);
+        return agentSessionId;
+    };
+    try {
         const agentPrompt = deps.config.prompt?.trim() || CONTEXT_RESEARCHER_SYSTEM_PROMPT;
         const systemPrompt = withContentLanguageDirective(
             deps.config.system_prompt?.trim() || agentPrompt,
             deps.language,
         );
-        // As OpenCode joins them: the prompt that the agent is registered with, and the `system` of the request.
-        childSystemTexts.set(childSessionId, `${agentPrompt}\n${systemPrompt}`);
+        // As OpenCode joins the prompt that the agent is registered with and the `system` of the request.
+        const systemText = `${agentPrompt}\n${systemPrompt}`;
+        // Another plugin can register the agent with a model of its own.
+        const model = parseProviderModel(deps.config.model ?? "");
 
         const context_researcherRun = await shared.promptSyncWithValidatedOutputRetry(
             deps.client,
             {
-                path: { id: childSessionId },
+                path: { id: await openSession(systemText) },
                 query: { directory: deps.sessionDirectory ?? deps.projectPath },
                 signal: ended.signal,
                 body: {
                     agent: CONTEXT_RESEARCHER_AGENT,
+                    ...(model ? { model } : {}),
                     system: systemPrompt,
                     // synthetic: true hides the context_researcher prompt from the TUI subagent
                     // pane while still delivering it to the model.
@@ -100,27 +138,15 @@ export async function runContextResearcher(deps: {
                 signal: deps.signal,
                 fallbackModels,
                 callContext: "context-researcher",
-                fetchOutput: childSessionMessagesFetcher(
-                    deps.client,
-                    childSessionId,
-                    deps.sessionDirectory ?? deps.projectPath,
-                    50,
-                    deps.signal,
-                ),
+                openFallbackSession: () => openSession(systemText),
+                fetchOutput: ({ path }) =>
+                    childSessionMessagesFetcher(deps.client, path.id, directory, 50, deps.signal)(),
                 validateOutput: (messages) => {
-                    const last = latestAssistant(messages)?.info;
-                    // An abort is no model's fault, so it ends the list.
-                    if (isRecordedAbort(last?.error)) ended.abort();
-                    const taskResult = extractLatestAssistantText(messages);
-                    const finalText = taskResult ? stripThinkingBlocks(taskResult) : "";
-                    if (finalText.length === 0)
-                        throw new Error("ContextResearcher returned no assistant output.");
-                    // OpenCode says `stop` of an answer that its model ended. Any other one can be a part: it failed, was
-                    // cut off at a limit, or stands ahead of a tool call.
-                    const end = last?.error ? caughtField(last.error, "name") : last?.finish;
-                    if (end !== "stop")
-                        throw new Error(`ContextResearcher's answer was cut off (${String(end)}).`);
-                    return finalText;
+                    const { text, refused, isAborted } = readAnswer(messages);
+                    if (isAborted) ended.abort();
+                    isUnsearched = refused === UNSEARCHED;
+                    if (refused) throw new Error(`ContextResearcher ${refused}.`);
+                    return text;
                 },
             },
         );
@@ -133,14 +159,14 @@ export async function runContextResearcher(deps: {
         return { kind: "found", text: context_researcherRun.validated };
     } catch (error) {
         failure = ended.signal.aborted ? new Error("OpenCode aborted its session.") : error;
-        return { kind: "failed" };
+        return { kind: "failed", ...(isUnsearched ? { notice: UNSEARCHED_NOTICE } : {}) };
     } finally {
-        if (agentSessionId) childSystemTexts.delete(agentSessionId);
-        if (agentSessionId && !shouldKeepSubagents()) {
-            await deleteChildSession(deps.client, agentSessionId).catch((error: unknown) => {
+        for (const id of shouldKeepSubagents() ? [] : children) {
+            await deleteChildSession(deps.client, id).catch((error: unknown) => {
                 logFailure("failed to delete context_researcher child session:", error);
             });
         }
+        for (const id of children) childSystemTexts.delete(id);
         // Last of all, since the error can quote a prompt that the user takes back while the child is deleted.
         if (failure && !deps.signal?.aborted) logFailure("context_researcher failed:", failure);
     }

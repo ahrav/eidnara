@@ -470,7 +470,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             text.includes("<context_researcher-augmentation>"),
         );
         expect(augmented).toContain(RESEARCHER_ANSWER);
-        expect(served(peers.live, "context_researcher")).toBeGreaterThanOrEqual(1);
+        const research = peers.live.requests.filter(
+            ({ caller }) => caller === "context_researcher",
+        );
+        expect(research.length).toBeGreaterThanOrEqual(1);
+        // The conversation has them, as the case of the extraction shows.
+        for (const instruction of STANDING_INSTRUCTIONS)
+            expect(research.map(({ system }) => system).join("\n")).not.toContain(instruction);
     }, 180_000);
 
     it("stores the /eidnara-aug block as a synthetic part, sends it to the model, and captures the prompt alone", async () => {

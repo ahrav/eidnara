@@ -236,8 +236,7 @@ type ProviderModelAttempt = {
  * The runner extracts text only from the last assistant message in `agent_end`.
  *
  * Outcome mapping:
- * - The last assistant message has `stopReason` `length` → `truncated`.
- * - It has any other one than `stop`, or none, or calls a tool → `model_failed`, with its `errorMessage` if it has one.
+ * - `readAnswer` refuses the last assistant message → its reason, with the `errorMessage` of a failed model.
  * - Process exits non-zero before `agent_end` is observed → `non_zero_exit`.
  * - Process exits zero with no assistant result → `no_assistant`.
  * - Malformed JSON output before completion → `parse_failed`.
@@ -570,10 +569,6 @@ export class PiSubagentRunner implements SubagentRunner {
             child.stderr?.on("error", () => {});
 
             // The runner waits for child exit after `agent_end` so the OS reaps the process before resolution.
-            let finalAssistantText: string | null = null;
-            let finalErrorMessage: string | null = null;
-            let finalStopReason: string | null = null;
-            let finalEnded = false;
             let sawAgentEnd = false;
             let parseError: { error: string; rawError: string } | null = null;
             // `agent_end` provides the authoritative full message array; otherwise use accumulated `message_end` messages because stdout has no reliable tool-completion event.
@@ -668,11 +663,8 @@ export class PiSubagentRunner implements SubagentRunner {
                 if (e.type === "agent_end" && Array.isArray(e.messages)) {
                     sawAgentEnd = true;
                     agentEndMessages = e.messages;
+                    accumulatedMessages.push(...e.messages);
                     const result = extractFinalAssistant(e.messages);
-                    finalAssistantText = result.text;
-                    finalStopReason = result.stopReason;
-                    finalEnded = result.ended;
-                    finalErrorMessage = result.errorMessage;
                     emitProgress({
                         type: "terminal",
                         stopReason: result.stopReason ?? undefined,
@@ -711,10 +703,6 @@ export class PiSubagentRunner implements SubagentRunner {
                         if (isTerminalStopReason && !hasToolCall) {
                             sawAgentEnd = true;
                             const result = extractFinalAssistant(accumulatedMessages);
-                            finalAssistantText = result.text;
-                            finalStopReason = result.stopReason;
-                            finalEnded = result.ended;
-                            finalErrorMessage = result.errorMessage;
                             emitProgress({
                                 type: "terminal",
                                 stopReason: m.stopReason,
@@ -804,17 +792,12 @@ export class PiSubagentRunner implements SubagentRunner {
                 // Captured stopReason and text remain authoritative after the final turn.
                 // A signaled close must not convert a valid answer into a subprocess failure.
                 if (sawAgentEnd) {
-                    // Handle terminal failures before empty text so `errorMessage` is preserved.
-                    if (finalAssistantText !== null && !finalEnded) {
-                        const said =
-                            finalErrorMessage ??
-                            (finalStopReason === "stop"
-                                ? "pi assistant ended at a tool call"
-                                : `pi assistant stopped with reason "${finalStopReason ?? "none"}"`);
+                    const { refused, said } = readAnswer(accumulatedMessages);
+                    if (refused) {
                         settle(
                             {
                                 ok: false,
-                                reason: finalStopReason === "length" ? "truncated" : "model_failed",
+                                reason: refused,
                                 error: clip(said, 2_000),
                                 durationMs: Date.now() - startTime,
                                 meta: { stderr: stderr.length > 0 ? stderr : undefined },
@@ -823,28 +806,9 @@ export class PiSubagentRunner implements SubagentRunner {
                         );
                         return;
                     }
-                    const trimmedAssistantText = finalAssistantText?.trim() ?? null;
-                    if (trimmedAssistantText === null || trimmedAssistantText.length === 0) {
-                        settle({
-                            ok: false,
-                            reason: "no_assistant",
-                            error:
-                                trimmedAssistantText === null
-                                    ? "pi agent_end did not include an assistant message"
-                                    : "pi assistant produced empty text",
-                            durationMs: Date.now() - startTime,
-                            // agent_end or terminal message_end proves protocol output.
-                            // sawProtocolOutput prevents the isolated retry after an empty completed turn.
-                            meta: {
-                                stderr: stderr.length > 0 ? stderr : undefined,
-                                sawProtocolOutput: true,
-                            },
-                        });
-                        return;
-                    }
                     settle({
                         ok: true,
-                        assistantText: trimmedAssistantText,
+                        assistantText: said,
                         // `agent_end` with `messages` takes precedence over accumulated `message_end` messages.
                         // countToolCalls counts toolCall content parts independently of event names.
                         toolCallCount: countToolCalls(agentEndMessages ?? accumulatedMessages),
@@ -933,7 +897,7 @@ function isPiExtensionCollisionFailure(result: SubagentRunResult): result is Fai
 }
 
 /**
- * `agent_end` and terminal `message_end` set `sawProtocolOutput`, so `no_assistant` failures after protocol output bypass the isolated retry.
+ * Only the end of a child without a last message sets `sawProtocolOutput`, so a turn that ended with no text bypasses the isolated retry.
  */
 function isSilentNoAssistantFailure(result: SubagentRunResult): result is FailedRunResult {
     return (
@@ -981,6 +945,7 @@ function isFallbackEligible(reason: string): boolean {
         reason === "model_failed" ||
         reason === "truncated" ||
         reason === "non_zero_exit" ||
+        reason === "unsearched" ||
         reason === "no_assistant"
     );
 }
@@ -1149,12 +1114,11 @@ export function buildArgs(
  *
  * The scan runs from the end of the array so the last assistant turn wins.
  */
-export function extractFinalAssistant(messages: unknown[]): {
+export function extractFinalAssistant(messages: readonly unknown[]): {
     text: string | null;
     stopReason: string | null;
-    /** Whether its model ended it. Any other one can be a part, such as words ahead of a tool call. */
-    ended: boolean;
     errorMessage: string | null;
+    callsTool?: boolean;
 } {
     for (let i = messages.length - 1; i >= 0; i--) {
         const msg = messages[i];
@@ -1181,11 +1145,34 @@ export function extractFinalAssistant(messages: unknown[]): {
         return {
             text,
             stopReason: typeof m.stopReason === "string" ? m.stopReason : null,
-            ended: m.stopReason === "stop" && countToolCalls([m]) === 0,
             errorMessage: typeof m.errorMessage === "string" ? m.errorMessage : null,
+            callsTool: countToolCalls([m]) > 0,
         };
     }
-    return { text: null, stopReason: null, ended: false, errorMessage: null };
+    return { text: null, stopReason: null, errorMessage: null };
+}
+
+const isAnsweredSearch = (message: unknown): boolean => {
+    const result = message as { role?: string; toolName?: string; isError?: boolean } | null;
+    return result?.toolName === "eidnara_search" && result.role === "toolResult" && !result.isError;
+};
+type Answer = { said: string; refused?: FailedRunResult["reason"] };
+/**
+ * The one place that says whether the last message of a run is the researcher's answer, which `said` then holds: whole, and
+ * behind a search that gave one, since the block of `/eidnara-aug` names the memory as its source.
+ */
+export function readAnswer(messages: readonly unknown[]): Answer {
+    const { text, stopReason, errorMessage, callsTool } = extractFinalAssistant(messages);
+    if (text === null) return { refused: "no_assistant", said: "pi sent no assistant message" };
+    if (stopReason !== "stop" || callsTool) {
+        const said = `pi assistant stopped with reason "${callsTool ? "toolUse" : stopReason}"`;
+        const refused = stopReason === "length" ? "truncated" : "model_failed";
+        return { refused, said: errorMessage ?? said };
+    }
+    if (!text.trim()) return { refused: "no_assistant", said: "pi assistant produced empty text" };
+    if (!messages.some(isAnsweredSearch))
+        return { refused: "unsearched", said: "the researcher did not search the memory" };
+    return { said: text.trim() };
 }
 
 /**

@@ -292,9 +292,13 @@ export class BedrockPeer {
             capture.system = request.system;
             capture.lastUser = request.lastUser.slice(0, 4_000);
             capture.request = request;
-            const text =
-                this.says?.(capture.caller, request) ??
-                answer(capture.caller, request, this.captures);
+            // The plugins take no answer of a researcher that has not searched the memory.
+            const searches =
+                capture.caller === "context_researcher" && capture.toolResults.length === 0;
+            const text = searches
+                ? { id: "search-1", tool: "eidnara_search", input: { query: "build port" } }
+                : (this.says?.(capture.caller, request) ??
+                  answer(capture.caller, request, this.captures));
             const inputTokens =
                 capture.caller === "conversation" ? this.conversationInputTokens : 10;
             return streamReply(text, {

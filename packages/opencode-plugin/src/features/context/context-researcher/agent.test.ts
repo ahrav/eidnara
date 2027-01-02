@@ -4,7 +4,9 @@ import { afterAll, afterEach, describe, expect, it, mock, spyOn } from "bun:test
 import type { ContextResearcherConfig } from "../../../config/schema/eidnara";
 import type { PluginContext } from "../../../plugin/types";
 import * as logger from "../../../shared/logger";
-import { runContextResearcher } from "./agent";
+import { researched } from "../../../testing/researched";
+import { readAnswer, runContextResearcher } from "./agent";
+import { UNSEARCHED_NOTICE } from "./core";
 
 const baseConfig: ContextResearcherConfig = {
     enabled: true,
@@ -23,12 +25,7 @@ function createContextResearcherClient(
             ),
             prompt: mock(async () => undefined),
             messages: mock(async () => ({
-                data: args.messages ?? [
-                    {
-                        info: { role: "assistant", time: { created: Date.now() }, finish: "stop" },
-                        parts: [{ type: "text", text: "Relevant memory briefing" }],
-                    },
-                ],
+                data: args.messages ?? researched("Relevant memory briefing"),
             })),
             delete: mock(async () => ({ data: undefined })),
         },
@@ -94,12 +91,7 @@ describe("runContextResearcher", () => {
             ["<think>reasoning cut off mid-", null],
         ] as const) {
             const client = createContextResearcherClient({
-                messages: [
-                    {
-                        info: { role: "assistant", time: { created: Date.now() }, finish: "stop" },
-                        parts: [{ type: "text", text }],
-                    },
-                ],
+                messages: researched(text),
             });
 
             const result = await runContextResearcher({
@@ -117,17 +109,7 @@ describe("runContextResearcher", () => {
 
     it("says for the no-result sentinel that it found nothing, and not that it failed", async () => {
         const client = createContextResearcherClient({
-            messages: [
-                {
-                    info: { role: "assistant", time: { created: Date.now() }, finish: "stop" },
-                    parts: [
-                        {
-                            type: "text",
-                            text: "<think>searched</think>No relevant memories found.",
-                        },
-                    ],
-                },
-            ],
+            messages: researched("<think>searched</think>No relevant memories found."),
         });
 
         const result = await runContextResearcher({
@@ -159,18 +141,30 @@ describe("runContextResearcher", () => {
     // OpenCode 1.19.6 leaves this error in a session that a client of its server aborted.
     const ABORTED = { name: "MessageAbortedError", data: { message: "Aborted" } };
     const boom = { name: "UnknownError", data: { message: "Aborted" } };
-    /** The answer behind a list of three models, each of which leaves the next of `answers`, or the last one again. */
+    /** What a list of three models gives, each of which leaves the next of `answers` in its session, or the last one again. */
     type Answer = { role?: string; error?: unknown; finish?: string; parts: unknown[] };
-    const behind = async (...answers: Answer[]) => {
-        const messages: unknown[] = [];
+    const behind = async (...answers: (Answer | unknown[] | "down")[]) => {
+        const sessions: unknown[][] = [];
         const asked: unknown[] = [];
-        const client = createContextResearcherClient({ messages });
-        (client.session.prompt as ReturnType<typeof mock>).mockImplementation(async ({ body }) => {
-            const { role, error, finish, parts } =
-                answers[asked.length] ?? answers[answers.length - 1];
-            const time = { created: asked.length };
+        const client = createContextResearcherClient();
+        const { create, prompt, messages } = client.session as unknown as Record<
+            "create" | "prompt" | "messages",
+            ReturnType<typeof mock>
+        >;
+        create.mockImplementation(async () => ({ data: { id: `${sessions.push([]) - 1}` } }));
+        messages.mockImplementation(async ({ path }) => ({ data: sessions[Number(path.id)] }));
+        prompt.mockImplementation(async ({ path, body }) => {
+            const answer = answers[asked.length] ?? answers[answers.length - 1];
             asked.push(body.model?.modelID ?? "primary");
-            messages.push({ info: { role: role ?? "assistant", time, error, finish }, parts });
+            if (answer === "down") throw new Error("down");
+            const transcript = sessions[Number(path.id)];
+            if (Array.isArray(answer)) transcript?.push(...answer);
+            else {
+                const { role = "assistant", error, finish, parts } = answer as Answer;
+                const time = { created: Date.now() };
+                const info = { role, agent: "context-researcher", time, error, finish };
+                transcript?.push(...researched("").slice(0, 1), { info, parts });
+            }
         });
         const answer = await runContextResearcher({
             client,
@@ -180,6 +174,9 @@ describe("runContextResearcher", () => {
             // The command hands its own signal on, which nobody aborts here.
             signal: new AbortController().signal,
         });
+        const removed = (client.session.delete as ReturnType<typeof mock>).mock.calls;
+        expect(removed.map(([{ path }]) => path.id)).toEqual(sessions.map((_, id) => `${id}`));
+        expect(sessions).toHaveLength(asked.length);
         return { answer, asked };
     };
 
@@ -231,32 +228,136 @@ describe("runContextResearcher", () => {
             });
     });
 
-    // Rejects each reading that takes an answer for whole by its text, by the lack of an error, by its `finish` alone, or by
-    // a list of bad ones. A provider that sends no reason has `unknown` or `other`, and a stream that broke off has too.
-    it("takes no answer that was cut off for a finding, and asks the next model of the list", async () => {
+    describe("readAnswer", () => {
+        const agent = "context-researcher";
+        const [answeredSearch] = researched("");
+        const message = (info: object, ...parts: object[]) => ({
+            info: {
+                role: "assistant",
+                agent,
+                time: { created: Date.now() },
+                finish: "stop",
+                ...info,
+            },
+            parts: [{ type: "text", text: "Temporary files take the pre" }, ...parts],
+        });
+        const searched = (state: object, tool = "eidnara_search") =>
+            message({ finish: "tool-calls", time: { created: 1 } }, { type: "tool", tool, state });
+        const completed = { status: "completed", output: "No results found." };
+
+        it("takes the researcher's own whole last message behind a search that gave an answer", () => {
+            for (const search of [answeredSearch, searched(completed)])
+                expect(readAnswer([search, message({})])).toEqual({
+                    text: "Temporary files take the pre",
+                    refused: undefined,
+                    isAborted: false,
+                });
+        });
+
+        // Each row rejects a reading that leaves one condition out, or that knows bad finishes by a list. A provider that
+        // sends no reason has `unknown` or `other`, and a stream that broke off has too.
+        it.each([
+            ...["length", "tool-calls", "content-filter", "unknown", "other", undefined].map(
+                (finish) => [`the finish ${finish}`, message({ finish })] as const,
+            ),
+            ["an error", message({ error: boom })],
+            ["an error named stop", message({ error: { name: "stop" }, finish: "length" })],
+            ["a tool call beside stop", message({}, { type: "tool", tool: "eidnara_search" })],
+            ["a summary of OpenCode's own", message({ agent: "compaction", summary: true })],
+        ])("refuses a last message with %s", (_what, last) => {
+            const { refused } = readAnswer([
+                answeredSearch,
+                message({ time: { created: 2 } }),
+                last,
+            ]);
+            expect(refused).toStartWith("gave no whole answer (");
+        });
+
+        it.each([
+            ["none", undefined],
+            ["one that failed", searched({ status: "error", error: "down" })],
+            ["one that never ended", searched({ status: "running" })],
+            [
+                "one that gave an error as its text",
+                searched({ ...completed, output: "Error: off." }),
+            ],
+            ["one of another tool", searched(completed, "task")],
+        ])("refuses a whole answer behind no search of the memory: %s", (_what, search) => {
+            expect(readAnswer([search, message({})]).refused).toBe("did not search the memory");
+        });
+
+        it("reads the text and the end of one message, and an abort beside an end that cannot be read", () => {
+            const times = [1, Number.MAX_SAFE_INTEGER];
+            const flips = {
+                get created() {
+                    return times.shift() ?? times[0];
+                },
+            };
+            const cut = {
+                ...message({ finish: "length", time: flips }),
+                parts: [{ type: "text", text: "Cut" }],
+            };
+            expect(readAnswer([answeredSearch, message({}), cut])).toMatchObject({
+                text: "Temporary files take the pre",
+                refused: undefined,
+            });
+            const info = {
+                role: "assistant",
+                agent,
+                time: {},
+                error: ABORTED,
+                get finish(): never {
+                    throw new Error("trap");
+                },
+            };
+            expect(readAnswer([{ info, parts: [] }]).isAborted).toBe(true);
+        });
+    });
+
+    it("gives no text that was cut off, asks the next model, and ends the list behind an abort", async () => {
         const logged = spyOn(logger, "log").mockImplementation(() => {});
         const parts = [{ type: "text", text: "Temporary files take the pre" }];
-        const whole = [{ type: "text", text: "Temporary files take the prefix tmp_." }];
-        const unended = ["length", "tool-calls", "content-filter", "unknown", "other", undefined];
-        for (const cut of [
-            ...unended.map((finish) => ({ finish })),
-            { error: boom },
-            { error: boom, finish: "stop" },
-        ]) {
-            expect(await behind({ ...cut, parts }, { finish: "stop", parts: whole })).toEqual({
-                answer: { kind: "found", text: "Temporary files take the prefix tmp_." },
-                asked: ["primary", "second"],
-            });
-        }
+        const cut = { finish: "length", parts };
+        expect(await behind(cut, researched("They take tmp_."))).toEqual({
+            answer: { kind: "found", text: "They take tmp_." },
+            asked: ["primary", "second"],
+        });
         expect(await behind({ error: ABORTED, parts })).toEqual({
             answer: { kind: "failed" },
             asked: ["primary"],
         });
-        await behind({ finish: "length", parts });
+        expect(await behind(cut)).toEqual({
+            answer: { kind: "failed" },
+            asked: ["primary", "second", "third"],
+        });
         expect(logged).toHaveBeenLastCalledWith(
             "[eidnara] context_researcher failed:",
-            new Error("ContextResearcher's answer was cut off (length)."),
+            new Error("ContextResearcher gave no whole answer (length)."),
         );
+    });
+
+    // The notice is for a last model that did not search. Rejects one that an earlier model of the list leaves standing.
+    it("says that nothing was found where the last model of the list did not search the memory", async () => {
+        const unsearched = researched("They take tmp_.").slice(1);
+        const all = ["primary", "second", "third"];
+        const notice = UNSEARCHED_NOTICE;
+        expect(await behind(unsearched)).toEqual({
+            answer: { kind: "failed", notice },
+            asked: all,
+        });
+        expect(await behind(unsearched, unsearched, "down")).toEqual({
+            answer: { kind: "failed" },
+            asked: all,
+        });
+        expect((await behind(unsearched, researched("They take tmp_."))).answer.kind).toBe("found");
+    });
+
+    it("names the configured model in the first request too, since another plugin can register the agent anew", async () => {
+        const client = createContextResearcherClient();
+        const config = { ...baseConfig, model: "custom/first" };
+        await runContextResearcher({ client, projectPath: "/p", userMessage: "x", config });
+        const [[{ body }]] = (client.session.prompt as ReturnType<typeof mock>).mock.calls;
+        expect(body.model).toEqual({ providerID: "custom", modelID: "first" });
     });
 
     // Rejects a retry of the prompt with the model that an error names, in each form in which a host can name one.

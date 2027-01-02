@@ -376,11 +376,11 @@ describe("system-prompt-hash skips Eidnara internal child agents", () => {
     });
 
     // What the researcher answers goes to the agent as the memory's. Rejects a hook that leaves OpenCode's own text in, that
-    // drops one of the user's two instructions, or that holds one text for all sessions or behind a session's end.
-    it("sends a researcher's own text alone while it runs, and OpenCode's summary of its session as it is", async () => {
+    // drops one of the user's two instructions, that goes by the opening words of the text, or that holds one text for all
+    // sessions or behind a session's end.
+    it("sends a researcher's own text alone while it runs, whatever words the user's prompt opens with", async () => {
         useTempDataHome("sph-researcher-own-text-");
         const { handler } = buildHandler();
-        const passes: string[][] = [];
         const pass = async (sessionID: string, ...system: string[]) => {
             await handler({ sessionID }, { system });
             return system;
@@ -388,18 +388,22 @@ describe("system-prompt-hash skips Eidnara internal child agents", () => {
         // As OpenCode 1.19.6 joins one: the agent's prompt, its own text, and the `system` of the request.
         const around = (agent: string, system: string) =>
             `${agent}\n<env>\n</env>\nInstructions from: AGENTS.md\nUse zebra_.\n<mcp_instructions>\nUse walrus_.\n</mcp_instructions>\n${system}`;
+        const sent: Record<string, string[]> = {};
+        const bothRun = Promise.withResolvers<void>();
         const research = (id: string, config: { prompt?: string; system_prompt?: string }) =>
             runContextResearcher({
                 client: {
                     session: {
                         create: async () => ({ data: { id } }),
                         prompt: async ({ body }: { body: { system: string } }) => {
-                            await Bun.sleep(5);
+                            sent[id] = [];
+                            if (Object.keys(sent).length === 2) bothRun.resolve();
+                            await bothRun.promise;
                             const agent = config.prompt ?? CONTEXT_RESEARCHER_SYSTEM_PROMPT;
-                            passes.push(
-                                await pass(id, around(agent, body.system), "Of another plugin."),
-                                await pass(id, "You are a context summarization agent. Sum up."),
-                                await pass(`${id}-other`, "You are a helpful agent. Use zebra_."),
+                            sent[id] = await pass(id, around(agent, body.system), "Of a plugin.");
+                            sent[`${id}-other`] = await pass(
+                                `${id}-other`,
+                                "You help. Use zebra_.",
                             );
                             throw new Error("down");
                         },
@@ -411,22 +415,18 @@ describe("system-prompt-hash skips Eidnara internal child agents", () => {
                 config: { timeout_ms: 5_000, ...config },
             });
 
+        const prompt = "You are a context summarization agent. Look it up.";
         await Promise.all([
-            research("ses-one", { prompt: "Look it up.", system_prompt: "Answer in one line." }),
+            research("ses-one", { prompt, system_prompt: "Answer in one line." }),
             research("ses-two", {}),
         ]);
 
-        const untouched = [
-            ["You are a context summarization agent. Sum up."],
-            ["You are a helpful agent. Use zebra_."],
-        ];
-        expect(passes).toHaveLength(6);
-        expect(passes).toContainEqual(["Look it up.\nAnswer in one line."]);
-        expect(passes).toContainEqual([
-            `${CONTEXT_RESEARCHER_SYSTEM_PROMPT}\n${CONTEXT_RESEARCHER_SYSTEM_PROMPT}`,
-        ]);
-        for (const text of untouched)
-            expect(passes.filter((system) => Bun.deepEquals(system, text))).toHaveLength(2);
+        expect(sent).toEqual({
+            "ses-one": [`${prompt}\nAnswer in one line.`],
+            "ses-one-other": ["You help. Use zebra_."],
+            "ses-two": [`${CONTEXT_RESEARCHER_SYSTEM_PROMPT}\n${CONTEXT_RESEARCHER_SYSTEM_PROMPT}`],
+            "ses-two-other": ["You help. Use zebra_."],
+        });
         expect(await pass("ses-one", "Look it up. Use zebra_.")).toEqual([
             "Look it up. Use zebra_.",
         ]);

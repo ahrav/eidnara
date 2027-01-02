@@ -508,7 +508,8 @@ async function executeAugmentation(
             deps,
             sessionId,
             "/eidnara-aug",
-            "context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.",
+            context_researcherResult.notice ??
+                "context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.",
             "warning",
         );
     // An earlier reply that still waits would tell the user to send again what has gone out now.

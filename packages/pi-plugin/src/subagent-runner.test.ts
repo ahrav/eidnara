@@ -11,7 +11,7 @@ import type { SubagentRunOptions } from "@eidnara/opencode/shared/subagent-runne
 import { plain } from "@eidnara/opencode/testing/plain";
 
 import { STARTED_SETTINGS_ENV, settingsForSubagent } from "./network-environment";
-import { __test, PiSubagentRunner } from "./subagent-runner";
+import { __test, PiSubagentRunner, readAnswer } from "./subagent-runner";
 
 const baseOptions: SubagentRunOptions = {
     agent: "context-researcher",
@@ -154,8 +154,24 @@ function requirePromptPath(promptPath: string | undefined): string {
     return promptPath;
 }
 
+/** What Pi reports of a search of the memory that gave an answer. */
+const SEARCHED = {
+    role: "toolResult",
+    toolCallId: "c0",
+    toolName: "eidnara_search",
+    content: [{ type: "text", text: "[1] [memory] id=mem_1 Use Bun." }],
+    isError: false,
+};
+const answered = (text: string, more: object = {}) => ({
+    role: "assistant",
+    content: [{ type: "text", text }],
+    stopReason: "stop",
+    ...more,
+});
+
+/** The end of a run that searched the memory first. */
 function agentEnd(messages: unknown[]) {
-    return { type: "agent_end", messages };
+    return { type: "agent_end", messages: [SEARCHED, ...messages] };
 }
 
 function nextTick() {
@@ -182,7 +198,7 @@ describe("subagent-runner pure helpers", () => {
         expect(result).toEqual({
             text: "hello world",
             stopReason: "stop",
-            ended: false,
+            callsTool: true,
             errorMessage: "ignored on success but preserved",
         });
     });
@@ -191,7 +207,6 @@ describe("subagent-runner pure helpers", () => {
         expect(__test.extractFinalAssistant([{ role: "user", content: [] }, null])).toEqual({
             text: null,
             stopReason: null,
-            ended: false,
             errorMessage: null,
         });
     });
@@ -376,6 +391,7 @@ describe("subagent-runner pure helpers", () => {
 
         const resultPromise = runner.run(baseOptions);
         child.writeRawStdoutLine("[Worker] Ready");
+        child.writeStdoutLine({ type: "message_end", message: SEARCHED });
         child.writeStdoutLine({
             type: "message_end",
             message: {
@@ -401,6 +417,7 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         const { runner } = runnerWith(child);
 
         const resultPromise = runner.run(baseOptions);
+        child.writeStdoutLine({ type: "message_end", message: SEARCHED });
         child.writeStdoutLine({
             type: "message_end",
             message: {
@@ -456,6 +473,7 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         const { runner } = runnerWith(child);
 
         const resultPromise = runner.run(baseOptions);
+        child.writeStdoutLine({ type: "message_end", message: SEARCHED });
         child.writeStdoutLine({
             type: "message_end",
             message: {
@@ -714,25 +732,58 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         });
     });
 
-    // Rejects a reading that takes a last message for an answer unless its reason is one of three bad ones. The second row
-    // is what Pi 1.10.0 writes where an extension blocks each tool call and ends the run.
-    it("takes no last message for an answer that its model did not end", async () => {
-        const text = { type: "text", text: "I will look for the prefix in the memory first." };
-        const call = { type: "toolCall", id: "c1", name: "eidnara_search", arguments: {} };
-        const stopped = (reason: string) => `pi assistant stopped with reason "${reason}"`;
-        for (const [last, error] of [
-            [{ content: [text] }, stopped("none")],
-            [{ content: [text, call], stopReason: "toolUse" }, stopped("toolUse")],
-            [{ content: [text], stopReason: "pending" }, stopped("pending")],
-            [{ content: [text, call], stopReason: "stop" }, "pi assistant ended at a tool call"],
-        ] as const) {
-            const child = createMockChild();
-            const { runner } = runnerWith(child);
-            const result = runner.run(baseOptions);
-            child.writeStdoutLine(agentEnd([{ role: "assistant", ...last }]));
-            child.emitClose(0);
-            expect(await result).toMatchObject({ ok: false, reason: "model_failed", error });
-        }
+    const PREAMBLE = "I will look for the prefix in the memory first.";
+    const call = { type: "toolCall", id: "c1", name: "eidnara_search", arguments: {} };
+    const calling = { content: [{ type: "text", text: PREAMBLE }, call] };
+
+    describe("readAnswer", () => {
+        it("takes the whole last message of a run that searched the memory", () => {
+            expect(readAnswer([answered("old"), SEARCHED, answered(" new ")])).toEqual({
+                said: "new",
+            });
+        });
+
+        // Rejects a reading that knows bad reasons by a list. The second row is what Pi 1.10.0 writes where an extension
+        // blocks each tool call and ends the run.
+        it.each([
+            ["no reason", { stopReason: undefined }, "model_failed", "undefined"],
+            ["a call", { ...calling, stopReason: "toolUse" }, "model_failed", "toolUse"],
+            ["a call beside stop", calling, "model_failed", "toolUse"],
+            ["a reason that is none yet", { stopReason: "pending" }, "model_failed", "pending"],
+            ["its limit", { stopReason: "length" }, "truncated", "length"],
+        ])("refuses a last message with %s", (_what, more, refused, reason) => {
+            const said = `pi assistant stopped with reason "${reason === "undefined" ? null : reason}"`;
+            const last = answered(PREAMBLE, more);
+            expect(readAnswer([SEARCHED, answered("old"), last])).toEqual({ refused, said });
+        });
+
+        it.each([
+            ["none", undefined],
+            ["one that failed", { ...SEARCHED, isError: true }],
+            ["one of another tool", { ...SEARCHED, toolName: "todowrite" }],
+        ])("refuses a whole answer behind no search of the memory: %s", (_what, search) => {
+            expect(readAnswer([search, answered("new")]).refused).toBe("unsearched");
+        });
+    });
+
+    it("takes back an answer behind which a message came that is none, and asks each further model", async () => {
+        const children = [createMockChild(), createMockChild(), createMockChild()] as const;
+        const [first, second, third] = children;
+        const { runner, spawnImpl } = runnerWith([...children]);
+        const fallbackModels = ["a/two", "a/three"];
+        const result = runner.run({ ...baseOptions, model: "a/one", fallbackModels });
+        for (const message of [SEARCHED, answered("early"), answered(PREAMBLE, calling)])
+            first.writeStdoutLine({ type: "message_end", message });
+        first.emitClose(0);
+        await nextTick();
+        // Without a search of its own, whatever the first child searched.
+        second.writeStdoutLine({ type: "message_end", message: answered("unfounded") });
+        second.emitClose(0);
+        await nextTick();
+        third.writeStdoutLine(agentEnd([answered("late")]));
+        third.emitClose(0);
+        expect(await result).toMatchObject({ ok: true, assistantText: "late" });
+        expect(spawnImpl).toHaveBeenCalledTimes(3);
     });
 
     it("returns truncated when the final assistant stopReason is length", async () => {
@@ -1001,9 +1052,9 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         expect(await resultPromise).toEqual({
             ok: false,
             reason: "no_assistant",
-            error: "pi agent_end did not include an assistant message",
+            error: "pi sent no assistant message",
             durationMs: expect.any(Number),
-            meta: { stderr: undefined, sawProtocolOutput: true },
+            meta: { stderr: undefined },
         });
     });
 
@@ -2008,10 +2059,7 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             if (!result.ok) {
                 expect(result.reason).toBe("no_assistant");
                 expect(result.error).toBe("pi assistant produced empty text");
-                expect(result.meta).toEqual({
-                    stderr: undefined,
-                    sawProtocolOutput: true,
-                });
+                expect(result.meta).toEqual({ stderr: undefined });
             }
             expect(spawnImpl).toHaveBeenCalledTimes(1);
             expect(spawnImpl.mock.calls[0]?.[1]).not.toContain("--no-extensions");
@@ -2072,11 +2120,10 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             cwd: "/workspace/project",
             timeoutMs: 500,
         });
-        child.writeStdoutLine(
-            agentEnd([{ role: "assistant", content: [{ type: "text", text: "done" }] }]),
-        );
+        child.writeStdoutLine(agentEnd([answered("done")]));
         child.emitClose(0);
-        await resultPromise;
+        expect(await resultPromise).toMatchObject({ ok: true, assistantText: "done" });
+        expect(spawnImpl).toHaveBeenCalledTimes(1);
 
         expect(spawnImpl).toHaveBeenCalledWith(
             "pi-test",

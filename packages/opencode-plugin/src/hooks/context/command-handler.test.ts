@@ -38,6 +38,7 @@ import {
     evenBlanks,
     memoryReadsAs,
 } from "../../testing/named-person";
+import { researched } from "../../testing/researched";
 import { BLOCK_STAYS, createEidnaraCommandHandler } from "./command-handler";
 import {
     configurePrincipal,
@@ -2669,15 +2670,13 @@ describe("createEidnaraCommandHandler", () => {
             found?: string,
             namedProjectRoot: () => Promise<string | undefined> = async () => "/repo/project",
         ) {
-            const answer = {
-                info: { role: "assistant", time: { created: Date.now() }, finish: "stop" },
-                parts: [{ type: "text", text: found }],
-            };
             const session = {
                 create: mock(async () => ({ data: { id: "context_researcher-child" } })),
                 prompt: mock(async (_input: unknown) => undefined),
                 promptAsync: mock(promptAsync),
-                messages: mock(async () => ({ data: found === undefined ? [] : [answer] })),
+                messages: mock(async () => ({
+                    data: found === undefined ? [] : researched(found),
+                })),
                 delete: mock(async () => ({ data: undefined })),
             };
             const set = setup(undefined, {
@@ -2813,19 +2812,29 @@ describe("createEidnaraCommandHandler", () => {
                     "context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.",
                 variant: "warning",
             };
+            const UNSEARCHED = {
+                ...FAILED,
+                message:
+                    "Nothing was found in the project's memory, since context_researcher ended without a search of it. Your prompt went out without anything from it.",
+            };
             const NOTHING = "No relevant memories found.";
-            for (const [found, toasts, namedProjectRoot] of [
+            for (const [found, toasts, namedProjectRoot, isUnsearched] of [
                 [undefined, [PREPARING, FAILED], undefined],
                 [NOTHING, [PREPARING], undefined],
                 // No researcher was asked, since OpenCode named no directory for the session.
                 ["Use Bun for commands", [PREPARING, FAILED], async () => undefined],
+                ["Use Bun for commands", [PREPARING, UNSEARCHED], undefined, "unsearched"],
             ] as const) {
                 const told: unknown[] = [];
-                const { run, showToast } = researcher(
+                const { run, session, showToast } = researcher(
                     async () => told.push("sent"),
                     found,
                     namedProjectRoot,
                 );
+                if (isUnsearched)
+                    session.messages.mockImplementation(async () => ({
+                        data: researched(found).slice(1),
+                    }));
                 showToast.mockImplementation((toast: unknown) => {
                     told.push(toast);
                 });

@@ -139,6 +139,12 @@ export function createSystemPromptHashHandler(deps: {
         const sessionId = input.sessionID;
         if (!sessionId) return;
 
+        // Ahead of any reading of the text, since a prompt of the user's own can open with any words.
+        const own = childSystemTexts.get(sessionId);
+        if (own !== undefined) {
+            output.system.splice(0, Number.POSITIVE_INFINITY, own);
+            return;
+        }
         // Parentage is immutable, so a recorded subagent stays one even when the lookup later fails or no longer knows the session.
         const isKnownSubagent = (): boolean => {
             if (trackingBySession.peek(sessionId)?.prompt?.isSubagent) return true;
@@ -151,11 +157,9 @@ export function createSystemPromptHashHandler(deps: {
         };
 
         const fullPromptForDetection = output.system.join("\n");
-        const own = childSystemTexts.get(sessionId);
         if (
             isInternalOpenCodeAgent(output.system) ||
-            (segmentOpensWith(output.system, [SUBAGENT_SUMMARY_SIGNATURE]) &&
-                (own !== undefined || isKnownSubagent()))
+            (segmentOpensWith(output.system, [SUBAGENT_SUMMARY_SIGNATURE]) && isKnownSubagent())
         ) {
             sessionLog(
                 sessionId,
@@ -164,11 +168,6 @@ export function createSystemPromptHashHandler(deps: {
             return;
         }
 
-        if (own !== undefined) {
-            output.system.splice(0, Number.POSITIVE_INFINITY, own);
-            sessionLog(sessionId, "system prompt: sent an Eidnara child's own text alone");
-            return;
-        }
         if (deps.internalChildSessions?.has(sessionId) || isEidnaraInternalAgent(output.system)) {
             sessionLog(sessionId, "system-prompt-hash skipped (Eidnara internal child)");
             return;

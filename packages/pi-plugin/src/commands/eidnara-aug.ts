@@ -12,6 +12,7 @@ import {
     CONTEXT_RESEARCHER_SYSTEM_PROMPT,
     isEmptyContextResearcherResult,
     stripThinkingBlocks,
+    UNSEARCHED_NOTICE,
 } from "@eidnara/opencode/features/context/context-researcher/core";
 import { resolveProjectIdentityForSession } from "@eidnara/opencode/features/context/project-identity";
 import { log, sessionLog } from "@eidnara/opencode/shared/logger";
@@ -187,7 +188,7 @@ export function registerCtxAugCommand(
                     `[eidnara][pi] /eidnara-aug: context_researcher failed (${result.reason}): ${result.error}`,
                 );
                 ctx.ui.notify(
-                    `/eidnara-aug: context_researcher failed (${result.reason}). Sending prompt without augmentation.`,
+                    `/eidnara-aug: ${result.reason === "unsearched" ? UNSEARCHED_NOTICE : `context_researcher failed (${result.reason}). Sending prompt without augmentation.`}`,
                     "warning",
                 );
                 send(prompt);

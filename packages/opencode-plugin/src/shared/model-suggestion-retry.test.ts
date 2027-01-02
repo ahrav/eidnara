@@ -284,7 +284,7 @@ describe("promptSyncWithModelSuggestionRetry", () => {
     test("a resolved { error } result is treated as a failed attempt", async () => {
         const sdkError = {
             name: "ProviderModelNotFoundError",
-            data: { providerID: "anthropic", modelID: "nope", suggestions: [] },
+            data: { providerID: "anthropic", modelID: "nope", suggestions: ["unlisted"] },
         };
         const prompt = mock(async () => {
             if (prompt.mock.calls.length === 1) return { error: sdkError, response: {} };
@@ -424,6 +424,13 @@ describe("promptSyncWithValidatedOutputRetry", () => {
         expect((prompt.mock.calls[1]?.[0] as PromptCall).body.model).toEqual({
             providerID: "anthropic",
             modelID: "claude-sonnet-4-6",
+        });
+        expect(result.attempt).toEqual({
+            label: "anthropic/claude-sonnet-4-6",
+            attemptIndex: 1,
+            isFallback: true,
+            totalAttempts: 2,
+            model: { providerID: "anthropic", modelID: "claude-sonnet-4-6" },
         });
     });
 

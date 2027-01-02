@@ -96,6 +96,8 @@ export interface ValidatedPromptRetryOptions<TOutput, TValidated> extends Prompt
      * `args.signal` aborts when the attempt's deadline passes or the external signal fires.
      */
     fetchOutput: (args: PromptArgs, attempt: PromptAttemptInfo) => Promise<TOutput>;
+    /** Gives the id of the session that one fallback prompts in place of `args.path.id`, which every attempt prompts without it. */
+    openFallbackSession?: () => Promise<string>;
     /**
      * A thrown validation error rejects the model output and advances to the next fallback.
      * Validation errors are never classified as transport failures, whatever their message says.
@@ -404,7 +406,6 @@ export function promptSyncWithModelSuggestionRetry(
 
 /**
  * When every model fails, the primary attempt's error is thrown.
- * Every attempt prompts `args.path.id`; the caller owns session creation and decides whether fallbacks share a session.
  */
 export function promptSyncWithValidatedOutputRetry<TOutput, TValidated = TOutput>(
     client: Client,
@@ -417,6 +418,8 @@ export function promptSyncWithValidatedOutputRetry<TOutput, TValidated = TOutput
         args,
         options: { ...options, signal },
         attempt: async (attemptArgs, info) => {
+            if (info.isFallback && options.openFallbackSession)
+                attemptArgs.path = { id: await options.openFallbackSession() };
             await promptWithTimeout(client, attemptArgs, timeoutMs, signal);
             return runWithDeadline(
                 async (phaseSignal) => {
