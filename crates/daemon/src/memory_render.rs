@@ -135,6 +135,40 @@ pub(crate) const CHANGED_SINCE_STATED_SECTION: &str = "CHANGED_SINCE_STATED";
 const CHANGED_SINCE_STATED_NOTE: &str =
     "Rules stated in this session that changed since; a summary above may still state them.";
 
+/// The element that speaks the count at a session's start (a prototype of the outside seat h670): one line for each
+/// harness in which messages that the user typed in another session of the project still wait to be read for memory,
+/// outside the block's budget. A line names a count and a minute and no stored object.
+pub(crate) const TYPED_AND_UNREAD_SECTION: &str = "TYPED_AND_UNREAD";
+
+const TYPED_AND_UNREAD_NOTE: &str = "Messages that the user typed in other sessions of this project and that have not been read for memory yet. No line above holds what they state, and one of them may correct a line above. They are read when a session of the harness that they were typed in opens or goes on. Before an act rests on a line above, tell the user that these messages wait.";
+
+/// The rows of the [`TYPED_AND_UNREAD_SECTION`] element for `waiting`: by harness, how many messages of the user wait
+/// and when the oldest of them was queued, in milliseconds.
+pub(crate) fn typed_and_unread_rows(waiting: &[(String, i64, i64)]) -> Vec<CanonicalMemory> {
+    waiting
+        .iter()
+        .filter(|(_, count, _)| *count > 0)
+        .map(|(harness, count, oldest_ms)| {
+            let name = match harness.as_str() {
+                "pi" => "Pi",
+                "opencode" => "OpenCode",
+                other => other,
+            };
+            let since = chrono::DateTime::from_timestamp_millis(*oldest_ms).map_or_else(
+                || "an unknown time".to_owned(),
+                |at| at.format("%Y-%m-%dT%H:%MZ").to_string(),
+            );
+            let noun = if *count == 1 { "message" } else { "messages" };
+            CanonicalMemory {
+                object_id: format!("unread:{harness}"),
+                category: TYPED_AND_UNREAD_SECTION.to_owned(),
+                mark: String::new(),
+                content: format!("{count} {noun} typed in {name}, the oldest queued at {since}"),
+            }
+        })
+        .collect()
+}
+
 pub(crate) fn renders_in_block(category: &str) -> bool {
     memory_category_rank(category).is_some()
 }
@@ -149,6 +183,7 @@ pub(crate) fn delivers_an_object(category: &str) -> bool {
     renders_in_block(category)
         && category != ALSO_IN_MEMORY_SECTION
         && category != CHANGED_SINCE_STATED_SECTION
+        && category != TYPED_AND_UNREAD_SECTION
         && category != UNREAD_DOCS_SECTION
 }
 
@@ -164,6 +199,7 @@ pub(crate) fn push_category_open(out: &mut String, category: &str) {
         UNREAD_DOCS_SECTION => Some(UNREAD_DOCS_NOTE),
         ALSO_IN_MEMORY_SECTION => Some(ALSO_IN_MEMORY_NOTE),
         CHANGED_SINCE_STATED_SECTION => Some(CHANGED_SINCE_STATED_NOTE),
+        TYPED_AND_UNREAD_SECTION => Some(TYPED_AND_UNREAD_NOTE),
         _ => None,
     };
     if let Some(note) = note {
@@ -183,6 +219,7 @@ pub(crate) const SECTIONS_AFTER_FACTS: &[&str] = &[
     CURRENT_WORK_SECTION,
     ALSO_IN_MEMORY_SECTION,
     CHANGED_SINCE_STATED_SECTION,
+    TYPED_AND_UNREAD_SECTION,
 ];
 
 pub(crate) fn keeps_supplied_order(category: &str) -> bool {
@@ -268,6 +305,7 @@ pub(crate) fn line_carries_handle(category: &str) -> bool {
     category != NAMED_FILES_SECTION
         && category != ALSO_IN_MEMORY_SECTION
         && category != CHANGED_SINCE_STATED_SECTION
+        && category != TYPED_AND_UNREAD_SECTION
         && category != UNREAD_DOCS_SECTION
 }
 

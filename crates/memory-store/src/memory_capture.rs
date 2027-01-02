@@ -2471,6 +2471,24 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
+    /// What waits in the queue of `project` of the messages that the user typed in another session than `session_id`:
+    /// by harness, how many, and when the oldest of them was queued. No text is read. (Prototype of outside seat h670.)
+    pub fn typed_and_unread_elsewhere(
+        &self,
+        project: &str,
+        session_id: &str,
+    ) -> Result<Vec<(String, i64, i64)>, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| {
+                conn.prepare_cached("SELECT harness,COUNT(*),MIN(created_at_ms) FROM memory_capture_jobs WHERE project=?1 AND role='user' AND session_id<>?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL GROUP BY harness ORDER BY harness")?
+                    .query_map([project, session_id], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                    })?
+                    .collect::<Result<_, _>>()
+            })
+            .map_err(Into::into)
+    }
+
     pub fn memory_capture_status(
         &self,
         project: &str,

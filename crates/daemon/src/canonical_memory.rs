@@ -476,7 +476,13 @@ impl CanonicalMemorySnapshot {
         block.shown.extend(self.shown.iter().chain(&own.shown));
         block.lacks_memories = self.lacks_memories;
         block.candidates = self.candidates.with_own(&own.candidates);
-        block
+        // The count that was spoken at the read stays behind the rows, outside the budget, as the lines of changed rules do.
+        let unread = of(crate::memory_render::TYPED_AND_UNREAD_SECTION);
+        if unread.is_empty() {
+            block
+        } else {
+            block.telling(unread)
+        }
     }
 
     /// The snapshot with `changes` behind its rows, outside every budget: the lines that tell what became of the rules

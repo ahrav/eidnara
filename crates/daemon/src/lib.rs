@@ -7024,14 +7024,43 @@ impl HandlerCore {
         session_id: &str,
     ) -> Option<canonical_memory::CanonicalMemoryRead> {
         cfg.memory_enabled.then(|| {
-            canonical_memory::read_project_memory_with(
+            let read = canonical_memory::read_project_memory_with(
                 &self.kernel,
                 &binding.reader(),
                 session_id,
                 cfg.memory_budget_tokens,
                 canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
-            )
+            );
+            self.speaking_the_count(binding, session_id, read)
         })
+    }
+
+    /// A prototype of the outside seat h670, on where `EIDNARA_PROTOTYPE_SPOKEN_COUNT` is set: `read` with one line for each
+    /// harness in which messages that the user typed in another session of the project still wait to be read for memory.
+    /// The count is the queue's own, read once for the pass; a failed read of it leaves the block as it was.
+    fn speaking_the_count(
+        &self,
+        binding: &SessionBinding,
+        session_id: &str,
+        read: canonical_memory::CanonicalMemoryRead,
+    ) -> canonical_memory::CanonicalMemoryRead {
+        use canonical_memory::CanonicalMemoryRead::Available;
+        if std::env::var_os("EIDNARA_PROTOTYPE_SPOKEN_COUNT").is_none() {
+            return read;
+        }
+        let (Available(snapshot), Some(store)) = (read.clone(), self.store()) else {
+            return read;
+        };
+        let queue = binding.reader().reader_key();
+        let waiting = store
+            .typed_and_unread_elsewhere(&queue, session_id)
+            .unwrap_or_default();
+        let rows = crate::memory_render::typed_and_unread_rows(&waiting);
+        if rows.is_empty() {
+            read
+        } else {
+            Available(snapshot.telling(rows))
+        }
     }
 
     /// The project's facts for a summarizer prompt that no pass read serves: the read of
