@@ -193,7 +193,8 @@ export function createEventHandler(deps: EventHandlerDeps) {
     if (modelLimits)
         modelLimits.onApplied = () => {
             countAnew(contextUsageMap, modelLimits);
-            for (const [sessionId] of contextUsageMap.entries()) deps.onUsage?.(sessionId);
+            // A read can move an entry to the end, so the list is taken first.
+            for (const [sessionId] of [...contextUsageMap.entries()]) deps.onUsage?.(sessionId);
         };
     return async (input: { event: { type: string; properties?: unknown } }): Promise<void> => {
         const properties = getSessionProperties(input.event.properties);

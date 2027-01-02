@@ -1993,7 +1993,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Whether nothing compacts the session, and its conversation has come to Eidnara's threshold. Behind a refusal `/compact` is
      * refused as well. Where another plugin is in the way of the folds, it may compact, and the notice of it has its own way. */
     const isUncompacted = (sessionId: string): boolean => {
-        const used = contextUsageMap.get(sessionId);
+        const used = contextUsageMap.peek(sessionId);
         if (!used || subagentSessions.has(sessionId) || refusals.isRefused(sessionId)) return false;
         const { nativeAuto, conflict } = deps.foldAuthority;
         if (nativeAuto !== false || conflict !== undefined) return false;

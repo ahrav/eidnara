@@ -10780,6 +10780,7 @@ describe("eidnara hook", () => {
                 expect(told()).toHaveLength(1);
                 __blankScreenForTest();
                 modelLimits.table = new Map();
+                await use("ses-quiet", "m-1", 1_000);
                 await use("ses-late-window", "m-1", 14_000);
                 expect(told()).toHaveLength(1);
                 modelLimits.table = new Map([["local/m", { contextLimit: 20_000 }]]);
