@@ -44,6 +44,9 @@ const ID_BYTES: usize = 512;
 const LINEAGE_BYTES: usize = 8_192;
 const RATIONALE_BYTES: usize = 512 << 10;
 
+/// The most routes of persons that an import holds at a time, beside the one that names nobody.
+const ROUTES_AT_A_TIME: usize = 64;
+
 const ANOTHER_TEXT: &str = "the workspace holds a memory of the file with another text";
 const ANOTHER_PERSON: &str = "the workspace keeps a memory of the file for another person";
 const ANOTHER_HISTORY: &str = "the workspace holds a memory of the file with another history";
@@ -214,7 +217,8 @@ impl WorkspaceImport {
             Some((identity, route.project_root().to_owned()))
         });
         let entries: Option<Vec<_>> = entries.collect();
-        let entries = entries.ok_or_else(|| refused(&word(&Refusal::MalformedRequest)))?;
+        entries.ok_or_else(|| refused(&word(&Refusal::MalformedRequest)))?;
+        let places: HashMap<&str, usize> = names.iter().copied().zip(0..).collect();
         // A workspace that shows records and none of the file's is another workspace's memory, or the file come back under
         // an old id: an import that has begun here, or an earlier file of the same workspace, left one of the file's. It is
         // the last refusal ahead of the first write, so what the file or the names lack is told first, and an import that
@@ -230,38 +234,72 @@ impl WorkspaceImport {
         }
         let (daemon, met) = (Wire::new(config.connection_file()), Met::default());
         let mut routes = Vec::new();
-        open_all_beside(&daemon, config, &met, route, &entries, &mut routes)
-            .await
-            .map_err(|failed| refused(&not_opened(&failed)))?;
-        // The daemon resolves the root again at each open, and a commit does not compare it with the one of the read above.
-        // The open's own read of it lets a store pass that does not answer; here it does not.
-        for named in &routes {
-            let shown = named.request(&named.body("kernel.project.show")).await;
-            show::held(shown).map_err(|reason| refused(&worded(&reason)))?;
-        }
-        let persons: HashMap<&str, &Route> = names.into_iter().zip(&routes).collect();
-        for line in missing {
-            let by = line.writer.map_or(route, |name| persons[name]);
-            let mut sent = commit(by, &line).await;
-            // The daemon keeps the receipts of each route's person apart, and an earlier run that did not name this author
-            // stored the line in nobody's name. Of a file that an export wrote nothing new is stored there: the line's id is
-            // taken on that route too, or the revision that it changes is no longer live.
-            let is_shared = line.writer.is_some() && line.row.own.is_none();
-            if is_shared
-                && sent
-                    .as_ref()
-                    .is_err_and(|Unstored(_, is_elsewhere)| *is_elsewhere)
-            {
-                sent = commit(route, &line).await;
-                dropped += usize::from(sent.is_ok() && !line.retires);
+        // The lines go one behind the other, so the routes of the persons of one run of lines are all that is held: a daemon's
+        // routes are those of all its clients together, and an import that held one for each person of a large file took them
+        // from every other workspace.
+        let mut rest = &missing[..];
+        let mut wrote = false;
+        while !rest.is_empty() {
+            let mut run_names: Vec<&str> = Vec::new();
+            let mut length = 0;
+            for line in rest {
+                let new = line.writer.filter(|name| !run_names.contains(name));
+                if new.is_some() && run_names.len() == ROUTES_AT_A_TIME {
+                    break;
+                }
+                run_names.extend(new);
+                length += 1;
             }
-            let number = line.number;
-            sent.map_err(|Unstored(said, _)| {
-                format!(
-                    "import stopped at line {number}: {said}; {stored} lines are known to be stored"
-                )
-            })?;
-            stored += usize::from(!line.retires);
+            let (run, behind) = rest.split_at(length);
+            rest = behind;
+            let number = run[0].number;
+            // Behind the first write an end is no refusal of the whole: it names the line that waits and what is stored.
+            let unopened = |word: String| match wrote {
+                false => refused(&word),
+                true => format!(
+                    "import stopped at line {number}: no route opened for its run of persons ({word}), so run the same command again; {stored} lines are known to be stored"
+                ),
+            };
+            // Each of these names made an identity above.
+            let entries = run_names.iter().filter_map(|name| {
+                let identity = Identity::named(&binds[places[name]]).ok()?;
+                Some((identity, route.project_root().to_owned()))
+            });
+            let entries: Vec<_> = entries.collect();
+            open_all_beside(&daemon, config, &met, route, &entries, &mut routes)
+                .await
+                .map_err(|failed| unopened(not_opened(&failed)))?;
+            // The daemon resolves the root again at each open, and a commit does not compare it with the one of the read
+            // above. The open's own read of it lets a store pass that does not answer; here it does not.
+            for named in &routes {
+                let shown = named.request(&named.body("kernel.project.show")).await;
+                show::held(shown).map_err(|reason| unopened(worded(&reason)))?;
+            }
+            let persons: HashMap<&str, &Route> = run_names.iter().copied().zip(&routes).collect();
+            for line in run {
+                let by = line.writer.map_or(route, |name| persons[name]);
+                let mut sent = commit(by, line).await;
+                // The daemon keeps the receipts of each route's person apart, and an earlier run that did not name this
+                // author stored the line in nobody's name. Of a file that an export wrote nothing new is stored there: the
+                // line's id is taken on that route too, or the revision that it changes is no longer live.
+                let is_shared = line.writer.is_some() && line.row.own.is_none();
+                if is_shared
+                    && sent
+                        .as_ref()
+                        .is_err_and(|Unstored(_, is_elsewhere)| *is_elsewhere)
+                {
+                    sent = commit(route, line).await;
+                    dropped += usize::from(sent.is_ok() && !line.retires);
+                }
+                let number = line.number;
+                sent.map_err(|Unstored(said, _)| {
+                    format!(
+                        "import stopped at line {number}: {said}; {stored} lines are known to be stored"
+                    )
+                })?;
+                stored += usize::from(!line.retires);
+                wrote = true;
+            }
         }
         Ok(dropped)
     }

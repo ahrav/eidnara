@@ -1161,6 +1161,46 @@ fn authored(row: &str, author: &str) -> String {
     format!("{row},\"author\":\"{author}\"}}")
 }
 
+/// The term of the person `name`, by the rule that [`ADA`] states: the tag, and the name behind its length as eight
+/// big-endian bytes.
+fn term_of_person(name: &str) -> String {
+    let mut hashed = b"eidnara.principal.v1".to_vec();
+    hashed.extend((name.len() as u64).to_be_bytes());
+    hashed.extend(name.as_bytes());
+    format!("principal:{}", sha256_hex(&hashed))
+}
+
+/// A file whose memories of the workspace have 70 authors is read in with each of them named. The import holds the routes
+/// of 64 persons at a time, so the 65th person's line begins a second run; the last two lines, of the first person and of
+/// one of the second run, stand in that run too, which opens the first person's route once more. Each line is stored
+/// with its author, and the export of the workspace is the file again, line for line.
+///
+/// Rejects an import that loses a line or an author where one run of persons ends and the next begins, one that stores a
+/// later run's lines ahead of an earlier one's, and one that cannot come back to a person whose route it closed.
+#[tokio::test]
+async fn an_import_of_more_persons_than_it_holds_routes_for_keeps_each_author_and_the_order() {
+    assert_eq!(term_of_person("ada"), ADA);
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let names: Vec<String> = (0..70).map(|at| format!("person{at}")).collect();
+    let by = |id: String, at: usize| {
+        authored(&line(&id, 1, "", "live", ""), &term_of_person(&names[at]))
+    };
+    let mut lines: Vec<String> = (0..70).map(|at| by(format!("of{at}"), at)).collect();
+    lines.extend([by("again0".to_owned(), 0), by("again66".to_owned(), 66)]);
+    let file = whole(&lines);
+    std::fs::write(&roots.file, &file).unwrap();
+    let pairs: Vec<String> = names.iter().map(|name| format!("{name}={name}")).collect();
+    let pairs: Vec<&str> = pairs.iter().map(String::as_str).collect();
+    assert_eq!(
+        import_in(&roots.to, &roots.file, &pairs),
+        done([72, 72, 0], 0)
+    );
+    let again = roots.state.path().join("again");
+    assert_eq!(exported(&roots.to, &NAMED, &again), file);
+    daemon.shutdown();
+}
+
 /// Memories of the workspace that a person wrote keep that person as their author where the operator names the person,
 /// and so do the corrections of a memory of the memory tool's. For bob's memory, whom the operator does not name, the
 /// import is refused until `--drop-unnamed-authors` stands, and then stores it with no author. A correction of another

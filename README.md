@@ -2383,8 +2383,12 @@ stored yet or one that a mark hides since, has an author whom no `--principal` n
 import is refused and nothing is written: its line says how many lines of the file and how many persons that is. A
 memory with a correction is more than one line, and each line can have an author of its own. Name each person, by the
 new name of an earlier import where one named that person: each line that this run stores then keeps its author, and
-one that an earlier import stored with no author stays so. An import that names more persons than the daemon has
-routes free is refused with nothing written. `--drop-unnamed-authors` stores each of those lines that is not stored
+one that an earlier import stored with no author stays so. An import holds the routes of at most 64 persons at a time,
+whatever the number of persons that it names, so a file of many persons takes no more of the daemon's routes than
+that. Where the daemon
+has no route free for the persons of its first lines, it
+is refused with nothing written; behind its first write it stops and names the line that waits, and the same command
+goes on from there. `--drop-unnamed-authors` stores each of those lines that is not stored
 yet with no author, for good, those of a person whose name you mistyped among them; at a line that an earlier import
 stored under a name it stops, with the lines ahead of it stored. A correction of such a memory whose `lineage` is not
 `eidnara_memory` is stored with no author whoever is named,
