@@ -1779,6 +1779,8 @@ export async function flushMemoryCapture(
     const call = async (
         method: "memory.capture.next" | "memory.capture.submit",
         extra: Record<string, unknown> = {},
+        // Members that are read where the body is sent, which is behind the opening of the route.
+        atTheSend: PropertyDescriptorMap = {},
     ): Promise<Answered> => {
         // Behind a close the screen is gone, or goes before the answer comes.
         const isUnattended = input.isUnattended?.() === true || signal?.aborted === true;
@@ -1787,13 +1789,16 @@ export async function flushMemoryCapture(
             projectRoot: input.projectRoot,
             method,
             timeoutMs: 30_000,
-            body: {
-                method,
-                session_id: input.sessionId,
-                project_root: input.projectRoot,
-                ...(isUnattended ? { unattended: true } : {}),
-                ...extra,
-            },
+            body: Object.defineProperties(
+                {
+                    method,
+                    session_id: input.sessionId,
+                    project_root: input.projectRoot,
+                    ...(isUnattended ? { unattended: true } : {}),
+                    ...extra,
+                },
+                atTheSend,
+            ),
         });
         const loss = givenUpIn(answer);
         if (loss !== undefined && (isUnattended || !isLossTold(loss))) {
@@ -1819,7 +1824,13 @@ export async function flushMemoryCapture(
         ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
-        const answered = await call("memory.capture.next", { model: input.model });
+        // OpenCode can say its providers while the route opens, so the limits are those that stand at the send.
+        const limits = { enumerable: true, get: () => input.requestTimeouts?.() };
+        const answered = await call(
+            "memory.capture.next",
+            { model: input.model },
+            { provider_timeouts_ms: limits },
+        );
         const response = answered.answer;
         tellUnread(answered);
         const state = stateOf(response);
@@ -1912,6 +1923,9 @@ export interface MemoryCaptureScope {
     isOpening?: boolean;
     /** Whether the drain has lost its ground while it waited behind another, as where the session was deleted. */
     isOver?: () => boolean;
+    /** What the harness gives a whole request to each provider, asked as each call for work is sent: a sorting of
+     * memories that such a call starts goes by it. */
+    requestTimeouts?: () => Record<string, number> | undefined;
 }
 
 /** The daemon's answer to one call of a drain. */
