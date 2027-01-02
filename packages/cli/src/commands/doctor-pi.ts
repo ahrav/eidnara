@@ -27,6 +27,7 @@ import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { loadPiConfig, loadPiConfigDetailed, unreadProjectFileNotice } from "@eidnara/pi/config";
 
@@ -416,14 +417,18 @@ async function runHealthChecks(options: {
             );
             if (loaded) {
                 add(results, "pass", `${PI_PACKAGE_NAME} is registered at ${loaded.where}`);
-                const where = registeredPiPackage();
-                const other = where && otherInstall(where, options.deps.installedPiPackage);
-                if (other) {
+                const entry = packages.find((entry) => asEidnaraEntry(entry)?.state === "loads");
+                const other = otherInstall(loaded.where, options.deps.installedPiPackage);
+                if (other && !Object.hasOwn(Object(entry), "extensions")) {
+                    const shown = escapeControls(loaded.where);
+                    const plain = /^[\w@./-]+$/.test(shown);
+                    const remove = `with \`pi remove ${plain ? shown : shellQuote(shown)}\``;
+                    const out = shown === loaded.where ? remove : "of packages[]";
                     // `pi remove` matches the entry's path as text, so the line names that one and not the real path.
                     add(
                         results,
                         "warn",
-                        `${PI_PACKAGE_NAME} at ${escapeControls(loaded.where)} is another install than this CLI's, which has it at ${other.own}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out with \`pi remove ${escapeControls(loaded.where)}\` and run \`eidnara setup --harness pi\``,
+                        `${PI_PACKAGE_NAME} at ${shown} is another install than this CLI's, which has it at ${other.own}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out ${out} and run \`eidnara setup --harness pi\``,
                     );
                 }
             } else if (dead.length === 0 && closed.length === 0) {

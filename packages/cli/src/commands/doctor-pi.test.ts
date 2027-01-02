@@ -914,8 +914,10 @@ describe("Pi doctor", () => {
         const run = async (cwd: string, force: boolean) => {
             let reads = 0;
             const prompts = new MockPrompts();
+            const options = baseOptions(root, cwd, prompts);
             const ran = await runCapturing({
-                ...baseOptions(root, cwd, prompts),
+                ...options,
+                deps: { ...options.deps, ...(force ? { installedPiPackage } : {}) },
                 prompts,
                 force,
                 daemonStorage: observeDaemonStorage(async () => {
@@ -941,10 +943,9 @@ describe("Pi doctor", () => {
 
         // What --force repairs does not hang on the project's file.
         rmSync(join(root, ".config", "eidnara", "eidnara.jsonc"));
-        rmSync(join(root, "eidnara-install"), { recursive: true });
         writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
         const repaired = await run(below, true);
-        expect(repaired.output).not.toContain("another install");
+        expect(repaired.output).not.toContain(" is another install than ");
         expect(repaired.output).toContain("Repair attempted; 2 item(s) changed");
         expect(repaired.output).toContain(
             `PASS @eidnara/pi is registered at ${installedPiPackage()}`,
@@ -2658,11 +2659,13 @@ describe("Pi doctor", () => {
             expect(at).toBeGreaterThan(-1);
             expect(code).toBe(0);
             expect(readFileSync(join(agentDir, "settings.json"), "utf-8")).toBe(settings);
-            const warnings = prompts.messages.filter((line) => line.includes("another install"));
+            const warnings = prompts.messages.filter((line) =>
+                line.includes(" is another install than "),
+            );
             return { behind: prompts.messages[at + 1], warnings };
         };
-        const told = (path: string, here = own) =>
-            `warn:WARN @eidnara/pi at ${path} is another install than this CLI's, which has it at ${here}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out with \`pi remove ${path}\` and run \`eidnara setup --harness pi\``;
+        const told = (path: string, here = own, out = `with \`pi remove ${path}\``) =>
+            `warn:WARN @eidnara/pi at ${path} is another install than this CLI's, which has it at ${here}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out ${out} and run \`eidnara setup --harness pi\``;
 
         for (const entry of [older, toOlder]) {
             const another = await run(entry, () => own);
@@ -2673,10 +2676,21 @@ describe("Pi doctor", () => {
         // A filter on the extensions can leave the entry's extension off, and nobody says then that Pi loads it.
         expect((await run(older, () => own, { extensions: [] })).warnings).toEqual([]);
         expect((await run(older, () => own, { skills: [] })).warnings).toEqual([told(older)]);
+        const entries = [older, { source: own, extensions: [] }];
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: entries }));
+        const prompts = new MockPrompts();
+        await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
+        expect(prompts.messages).toContain(told(older));
         const named = join(root, "old\nest");
         symlinkSync(older, named);
-        const shown = told(named.replace("\n", String.raw`\u000a`));
+        const shown = told(named.replace("\n", String.raw`\u000a`), own, "of packages[]");
         expect((await run(named, () => own)).warnings).toEqual([shown]);
+        const spaced = join(root, "old one's");
+        symlinkSync(older, spaced);
+        const [line = ""] = (await run(spaced, () => own)).warnings;
+        const [, command = ""] = line.match(/Take it out with `(.+?)` and run/) ?? [];
+        const sh = ["-c", `pi() { printf '%s\n' "$@"; }; ${command}`];
+        expect(execFileSync("/bin/sh", sh, { encoding: "utf-8" })).toBe(`remove\n${spaced}\n`);
 
         // Where a test sets no directory, the doctor goes by the package beside this CLI.
         const real = await run(older, undefined);

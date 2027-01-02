@@ -2562,13 +2562,16 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         expect(sidebar).toMatchObject({ code: 0, isFound: true, last: warned("1 warning stands") });
         expect(sidebar.told).toEqual([`Plugin registered in opencode.jsonc (${linked})`]);
         const own = realpathSync(link);
-        const sentence = (what: string, file: string, path: string) =>
-            `${what} registered in ${file} names ${path}, and this CLI is of the install that has @eidnara/opencode at ${own}. OpenCode loads the entry; where the two are of two builds, its sessions run without memory and folds. Take the entry out of ${file} and run \`eidnara setup --harness opencode\``;
-        expect(sidebar.warned).toEqual([sentence("TUI sidebar plugin", "tui.jsonc", older)]);
+        const sentence = (what: string, file: string, path: string, effect: string) =>
+            `${what} registered in ${file} names ${path}, and this CLI is of the install that has @eidnara/opencode at ${own}. OpenCode loads the entry; where the two are of two builds, ${effect}. Take the entry out of ${file} and run \`eidnara setup --harness opencode\``;
+        expect(sidebar.warned).toEqual([
+            sentence("TUI sidebar plugin", "tui.jsonc", older, "its sidebar is of the other build"),
+        ]);
         // OpenCode loads each entry of the list, so an older one behind this install's is told too.
         const both = await run([linked, olderEntry], olderEntry);
         expect(both).toMatchObject({ code: 0, isFound: true, last: warned("2 warnings stand") });
-        const server = (path: string) => sentence("Plugin", "opencode.jsonc", path);
+        const server = (path: string) =>
+            sentence("Plugin", "opencode.jsonc", path, "its sessions run without memory and folds");
         expect(both.warned[0]).toBe(server(older));
         // Two other installs are two entries to take out. A name prints no control that it holds.
         const oldest = join(realpathSync(elsewhere), "old\nest");
@@ -2589,6 +2592,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
             [[[olderEntry, { on: true }]], [server(older)]],
             [[[olderEntry]], []],
             [[olderEntry, 7], []],
+            [[olderEntry, [7, {}]], []],
         ] as const)
             expect((await run([...list], linked)).warned).toEqual([...lines]);
 

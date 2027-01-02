@@ -216,8 +216,9 @@ export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.c
  * whose list holds an entry of another shape and loads nothing of it, so there is none then.
  */
 export function otherPluginInstalls(plugins: unknown, baseDir: string) {
+    const isText = (it: unknown) => typeof it === "string";
     const isEntry = (it: unknown) =>
-        typeof it === "string" || (Array.isArray(it) && it.length === 2 && isRecord(it[1]));
+        Array.isArray(it) ? it.length === 2 && isRecord(it[1]) && isText(it[0]) : isText(it);
     if (!Array.isArray(plugins) || !plugins.every(isEntry)) return [];
     // A manifest that may not be looked up throws here, so no package above it is named in its place.
     const isThere = (path: PathLike) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
