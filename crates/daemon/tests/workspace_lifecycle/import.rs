@@ -326,8 +326,7 @@ async fn assert_unshown(daemon: &FixtureProcess, stale: u64, ids: &[&str]) {
 
 /// A second run with the same words changes no row of either store and prints the same. Where an agent corrected a memory
 /// since, and the reader of others marked them as stale, so that the read ahead does not show them, it prints the same and
-/// changes no row but the Kernel's own position, which a receipt's replay can move. A run without one
-/// of the persons counts that person's memories as left behind, though they stand.
+/// changes no row. A run without one of the persons counts that person's memories as left behind, though they stand.
 ///
 /// A `put` of the seeding mode that the first root took is no write of the second: sent again there it is refused, and it
 /// changes no row.
@@ -381,19 +380,13 @@ async fn an_import_sent_again_stores_nothing_twice() {
     let marks = ["shared2", "corrected"].map(|id| mark(id, "mark_stale"));
     put(&daemons[1], &project, "stale", marks.to_vec()).await;
     assert_unshown(&daemons[1], 2, &["shared2", "shared0", "corrected"]).await;
-    let memories = || {
-        let ([mut kernel, memory], names) = stored(&roots.to);
-        let position = kernel.remove("alignment_projection_state");
-        assert!(position.is_some());
-        (kernel, memory, names)
-    };
-    let behind = memories();
+    let behind = stored(&roots.to);
     assert_eq!(import_in(&roots.to, &roots.file, &BOTH), once);
     assert_eq!(
         import_in(&roots.to, &roots.file, &BOTH[..1]),
         done([12, 14, 4], 4)
     );
-    assert_eq!(memories(), behind);
+    assert_eq!(stored(&roots.to), behind);
     for daemon in daemons {
         daemon.shutdown();
     }

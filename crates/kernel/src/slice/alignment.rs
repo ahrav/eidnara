@@ -111,18 +111,22 @@ impl KernelStore {
         rebuild_alignment_with_writer(&mut writer, self.lease_epoch())
     }
 
-    /// Rebuilds the projection once where a decision was corrected or retired since the last build. The commit of such a
-    /// change only owes the rebuild: it reads the dependencies of every project in the store, so its time would tell the
-    /// commit's caller of records that the caller may not see. One that fails stays owed and fails no call.
-    pub(crate) fn pay_owed_alignment(&self, writer: &mut Connection) {
-        let is_owed = self.alignment_owed.swap(false, Ordering::AcqRel);
-        if is_owed && rebuild_behind_decisions(writer, self.lease_epoch()).is_err() {
+    /// Rebuilds the projection once where a decision ended since the last build. The commit of such a change only owes the
+    /// rebuild: it reads the dependencies of every project in the store, so its time would tell the commit's caller of
+    /// records that the caller may not see. One that fails stays owed.
+    pub(crate) fn pay_owed_alignment(&self, writer: &mut Connection) -> Result<(), KernelError> {
+        if !self.alignment_owed.swap(false, Ordering::AcqRel) {
+            return Ok(());
+        }
+        let paid = rebuild_behind_decisions(writer, self.lease_epoch());
+        if paid.is_err() {
             self.alignment_owed.store(true, Ordering::Release);
         }
+        paid
     }
 }
 
-/// Rebuilds where a decision was corrected or retired behind the projection's generation. An index holds both columns that
+/// Rebuilds where a decision ended behind the projection's generation. An index holds both columns that
 /// the look reads, so it reads no text.
 fn rebuild_behind_decisions(writer: &mut Connection, lease_epoch: u64) -> Result<(), KernelError> {
     let is_behind = writer.query_row_cached(
@@ -505,7 +509,7 @@ mod tests {
     /// The steps that the engine takes for an insert, a correction and a retirement are the same beside 400 other
     /// decisions of the text and 800 observations, one of which names the corrected decision by an alignment dependency,
     /// as in a store that holds none of them. So what a caller reads from the time of such a commit says nothing of them.
-    /// The control: the steps of a rebuild, which the maintenance takes, do differ.
+    /// The control: the steps of a rebuild do differ.
     ///
     /// Rejects a commit that rebuilds the projection, or that looks for what would change in it through every dependency.
     #[test]
@@ -550,7 +554,7 @@ mod tests {
                 of("retire", &|it| it.retire_decision("own-2").map(|_| ())),
             ];
             steps.store(0, Ordering::Relaxed);
-            store.pay_owed_alignment(&mut store.lock_writer().unwrap());
+            store.rebuild_alignment().unwrap();
             (written, steps.load(Ordering::Relaxed))
         });
         assert_eq!(taken[0].0, taken[1].0);

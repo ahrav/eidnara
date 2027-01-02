@@ -990,7 +990,7 @@ async fn unseen(daemon: &Daemon) -> (Vec<(&'static str, Pair)>, [Pair; 2]) {
 
 /// A Read, a `correct` and a `retire` of a key that the binding may not see answer as those of a key never written, in
 /// every byte that the transport writes and behind as many calls of the daemon, one for a Read, and they append no
-/// commit. No `missing` of the two writes comes sooner than 10 ms, which is past the look-up of any of these. The two
+/// commit. No `missing` of the two writes comes ahead of the end of its first step, of 10 ms. The two
 /// records that the binding reads answer their content beside them. A Read whose one lookup fails is `unavailable`.
 #[tokio::test]
 async fn a_key_that_the_binding_may_not_see_is_asked_and_answered_as_one_never_written() {

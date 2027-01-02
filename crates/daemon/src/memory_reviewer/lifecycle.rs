@@ -455,7 +455,15 @@ fn kernel_slice(
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
     advanced |= kernel.expire_use_outcomes(now_ms)?.retired > 0;
     let mut failed = 0;
-    let maintain = || kernel.run_staging_maintenance(now_ms);
+    let maintain = || {
+        let maintained = kernel.run_staging_maintenance(now_ms)?;
+        if let Some(error) = maintained.alignment_failure {
+            reportln!(
+                "daemon: the rebuild of the Kernel store's alignment projection failed and is tried again at the next maintenance, and an owed truncation of the store's log waits for it: {error}"
+            );
+        }
+        Ok(maintained)
+    };
     let done = maintenance_slice(cancelled, &mut failed, maintain);
     // The Kernel holds its owed truncation behind a step that failed or a candidate that it counted as failed, and the
     // pass would else go on as if nothing were owed: once a pass the log says that the earlier text can still stand.
@@ -1189,6 +1197,7 @@ mod tests {
                 reclaimed_objects,
                 ..kernel::ArtifactGcResult::default()
             },
+            alignment_failure: None,
         }
     }
 

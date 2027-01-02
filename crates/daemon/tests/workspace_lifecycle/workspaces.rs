@@ -11,22 +11,25 @@ use super::files::{commit, send, start};
 use super::scene::*;
 use super::support::gateway_process::{GatewayProcess, bind, find, handle_of, read};
 
-/// The tables that hold the store's own position, which each commit moves, and no workspace's row.
-pub const OF_THE_STORE: [&str; 2] = ["alignment_projection_state", "sqlite_sequence"];
+/// The table that holds the store's own position, which each commit moves, and no workspace's row.
+pub const OF_THE_STORE: [&str; 1] = ["sqlite_sequence"];
 
 /// [`rows_of`] the Kernel store.
 pub fn rows(root: &Path) -> BTreeMap<String, Vec<String>> {
     rows_of(&kernel(root))
 }
 
-/// The rows of every table of `store`, each as one line, by table.
+/// The rows of every table of `store`, each as one line, by table, but for the position of the alignment projection: the
+/// daemon's maintenance moves it at a time of its own behind a corrected or retired memory.
 pub fn rows_of(store: &rusqlite::Connection) -> BTreeMap<String, Vec<String>> {
     let list = |sql: &str| -> Vec<String> {
         let mut statement = store.prepare(sql).expect("a query of the schema");
         let names = statement.query_map([], |row| row.get(0));
         names.expect("names").map(|name| name.unwrap()).collect()
     };
-    let tables = list("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");
+    let tables = list(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name<>'alignment_projection_state' ORDER BY name",
+    );
     (tables.into_iter())
         .map(|table| {
             let mut statement = store

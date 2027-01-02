@@ -1,13 +1,17 @@
 #![cfg(feature = "test-support")]
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
 use kernel::{
     AlignmentProjectionSpec, ArtifactDeletionFault, ArtifactDeletionIdentity, ArtifactDeletionKind,
-    ArtifactDeletionRequest, ArtifactErrorKind, ArtifactIngestRequest, CommitIntent,
+    ArtifactDeletionRequest, ArtifactErrorKind, ArtifactIngestRequest, BackupRequest, CommitIntent,
     DecisionEventPayload, DecisionEventSpec, DecisionPayload, DecisionSpec, DomainSpec,
     KernelError, KernelStore, ObservationDependencySpec, ObservationPayload, ObservationSpec,
     ProviderEgress, RepositoryProvenance, Sensitivity,
 };
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
 use sha2::{Digest, Sha256};
 
 fn intent(key: &str) -> CommitIntent {
@@ -211,83 +215,160 @@ fn rebuild_is_deterministic_and_historical_derivation_is_stable() {
     assert_eq!(current_slice.decisions[0].decision_id, "decision-2");
 }
 
+/// The decision of the projection's one row, and the row's kind.
+fn stands(root: &std::path::Path) -> Option<(String, String)> {
+    let sql = "SELECT decision_id,alignment_kind FROM alignment_projection";
+    let raw =
+        Connection::open_with_flags(root.join("kernel.sqlite"), OpenFlags::SQLITE_OPEN_READ_ONLY);
+    let row = raw
+        .unwrap()
+        .query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)));
+    row.optional().unwrap()
+}
+
+/// Corrects the decision `index` into the next one.
+fn correct(store: &KernelStore, index: i64) {
+    let receipt = store.commit(intent(&format!("correct {index}")), |envelope| {
+        let object = format!("decision-object-{index}");
+        envelope.correct_decision(&object, decision(index + 1, None))?;
+        Ok(String::new())
+    });
+    receipt.unwrap();
+}
+
 /// The commit of a corrected or retired decision leaves the projection as it stands, and the store's next maintenance
-/// brings it up: also where the one before it could not read an observation, and where the store was closed in between. One
-/// that finds no such change leaves the projection alone.
+/// brings it up, also where the store was closed in between. A maintenance that cannot read an observation says so,
+/// answers all the same and leaves an owed truncation of the log alone, and the next one that reads it pays both. One that
+/// finds no ended decision leaves the projection alone.
 ///
-/// Rejects a commit that rebuilds the projection, and one that owes no rebuild; a maintenance that forgets what it could
-/// not pay, or whose call fails by it; an open that owes nothing; and a maintenance that rebuilds each time.
+/// Rejects a commit that rebuilds the projection, and one of either kind that owes no rebuild; a maintenance that forgets
+/// what it could not pay, that says nothing of it, whose call fails by it, or that truncates the log behind it; an open
+/// that owes nothing; and a maintenance that rebuilds each time.
 #[test]
 fn corrected_dependency_chains_follow_successors_and_retirement_clears_projection() {
     let (root, store) = open_store();
     seed_domain(&store);
     seed_pair(&store, None);
-    let stands = |decision: &str| {
-        let rows = projection_rows(root.path());
-        assert_eq!(rows.len(), 1, "{rows:?}");
-        assert_eq!(rows[0].0, decision);
-    };
-    let correct = |store: &KernelStore, from: i64| {
-        let receipt = store.commit(intent(&format!("correct {from}")), |envelope| {
-            let object = format!("decision-object-{from}");
-            envelope.correct_decision(&object, decision(from + 1, None))?;
-            Ok(String::new())
-        });
-        receipt.unwrap();
-    };
+    let of = |index: i64, kind: &str| Some((format!("decision-{index}"), kind.to_owned()));
+    let current = |index: i64| of(index, "implemented");
+    let maintain = |store: &KernelStore| store.run_staging_maintenance(0).unwrap();
     // What the open owes is paid here.
-    store.run_staging_maintenance(0).unwrap();
+    maintain(&store);
 
     correct(&store, 1);
-    stands("decision-1");
-    store.run_staging_maintenance(0).unwrap();
-    stands("decision-2");
+    assert_eq!(stands(root.path()), current(1));
+    assert_eq!(maintain(&store).alignment_failure, None);
+    assert_eq!(stands(root.path()), current(2));
 
-    let raw = Connection::open(root.path().join("kernel.sqlite")).unwrap();
-    let payload: Vec<u8> = raw
-        .query_row("SELECT observation_payload FROM observations", [], |row| {
-            row.get(0)
-        })
-        .unwrap();
     let store_payload = |payload: &[u8]| {
-        raw.execute("UPDATE observations SET observation_payload=?1", [payload])
-            .unwrap();
+        let raw = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        let sql = "UPDATE observations SET observation_payload=?1";
+        assert_eq!(raw.execute(sql, [payload]).unwrap(), 1);
     };
+    let tries = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&tries);
+    store.on_storage_step_for_test(kernel::ArtifactStorageStep::LogTruncate, move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+        None
+    });
     store_payload(b"{");
     correct(&store, 2);
-    store.run_staging_maintenance(0).unwrap();
-    stands("decision-2");
-    store_payload(&payload);
-    store.run_staging_maintenance(0).unwrap();
-    stands("decision-3");
+    store.owe_log_truncation();
+    for _ in 0..2 {
+        let pass = maintain(&store);
+        assert_eq!(
+            pass.alignment_failure,
+            Some(KernelError::CorruptCanonicalRow)
+        );
+        assert_eq!(pass.artifact_gc.failed_candidates, 0);
+        assert_eq!(tries.load(Ordering::SeqCst), 0);
+        assert_eq!(stands(root.path()), current(2));
+    }
+    store_payload(&serde_json::to_vec(&observation(1, "").payload).unwrap());
+    assert_eq!(maintain(&store).alignment_failure, None);
+    assert_eq!(tries.load(Ordering::SeqCst), 1);
+    assert_eq!(stands(root.path()), current(3));
 
     store
         .replace_alignment_projection(&[AlignmentProjectionSpec {
             decision_id: "decision-3".to_string(),
             observation_id: "observation-1".to_string(),
             alignment_kind: "stale".to_string(),
-            alignment_payload: Some("{}".to_string()),
+            alignment_payload: None,
             built_through_commit_seq: 4,
         }])
         .unwrap();
-    store.run_staging_maintenance(0).unwrap();
+    maintain(&store);
     drop(store);
     let store = KernelStore::open(root.path()).unwrap();
-    store.run_staging_maintenance(0).unwrap();
-    assert_eq!(projection_rows(root.path())[0].2, "stale");
+    maintain(&store);
+    assert_eq!(stands(root.path()), of(3, "stale"));
+
+    correct(&store, 3);
+    drop(store);
+    let store = KernelStore::open(root.path()).unwrap();
+    assert_eq!(stands(root.path()), of(3, "stale"));
+    maintain(&store);
+    assert_eq!(stands(root.path()), current(4));
 
     store
         .commit(intent("retire"), |envelope| {
-            envelope.retire_decision("decision-object-3")?;
+            envelope.retire_decision("decision-object-4")?;
             Ok(String::new())
         })
         .unwrap();
-    stands("decision-3");
-    drop(store);
-    let store = KernelStore::open(root.path()).unwrap();
+    assert_eq!(stands(root.path()), current(4));
+    maintain(&store);
+    assert_eq!(stands(root.path()), None);
+    assert!(store.alignment_as_of(6).unwrap().rows.is_empty());
+}
+
+/// A revoked approval is a decision that ended, and a restore puts back a store that can owe a rebuild: the next
+/// maintenance of the same open store follows both.
+///
+/// Rejects a revocation that owes nothing or rebuilds in its commit, and a restore that leaves the store's word of the
+/// file that it took away.
+#[test]
+fn a_revoked_approval_and_a_restore_owe_the_rebuild_as_a_correction_does() {
+    let (root, store) = open_store();
+    seed_domain(&store);
+    seed_pair(&store, None);
+    let owner =
+        |index: i64| stands(root.path()).map(|row| row.0) == Some(format!("decision-{index}"));
     store.run_staging_maintenance(0).unwrap();
-    assert!(projection_rows(root.path()).is_empty());
-    assert!(store.alignment_as_of(5).unwrap().rows.is_empty());
+
+    let receipt = store.commit(intent("approve"), |envelope| {
+        let mut approval = decision(2, None);
+        approval.decision_kind = "adr_accepted".to_string();
+        envelope.correct_decision("decision-object-1", approval)?;
+        Ok(String::new())
+    });
+    receipt.unwrap();
+    let destination = tempfile::tempdir().unwrap();
+    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    std::fs::set_permissions(destination.path(), mode).unwrap();
+    let backup = store
+        .backup(BackupRequest {
+            destination_directory: destination.path().to_path_buf(),
+            deadline: Instant::now() + Duration::from_secs(30),
+            capture_pin_expires_at: None,
+        })
+        .unwrap();
+    store.run_staging_maintenance(0).unwrap();
+    assert!(owner(2));
+    store.restore(&backup.destination_path).unwrap();
+    assert!(owner(1));
+    store.run_staging_maintenance(0).unwrap();
+    assert!(owner(2));
+
+    let receipt = store.commit(intent("revoke"), |envelope| {
+        envelope.revoke_approval("decision-object-2", "withdrawn")?;
+        Ok(String::new())
+    });
+    receipt.unwrap();
+    assert!(owner(2));
+    store.run_staging_maintenance(0).unwrap();
+    assert_eq!(stands(root.path()), None);
 }
 
 #[test]

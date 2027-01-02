@@ -18,7 +18,7 @@ use std::time::Instant;
 use super::admission::{AdmissionKey, DecisionContent, StoredAdmission};
 use super::open::AcquireLimit;
 use super::redaction::{RedactedField, clear_owner, clear_owner_kind, identity, record, redact};
-use super::{DECISION_CORRECT_KIND, DECISION_RETIRE_KIND};
+use super::{APPROVAL_REVOKE_KIND, DECISION_CORRECT_KIND, DECISION_RETIRE_KIND};
 use super::{KernelError, KernelStore, map_sqlite, map_sqlite_to_io};
 use crate::CachedSql;
 use crate::ProjectScope;
@@ -2348,8 +2348,8 @@ fn commit_prepared_with_writer(
         .changes
         .iter()
         .any(|change| ALIGNMENT_CHANGE_KINDS.contains(&change.kind));
-    let decision_changed = (envelope.changes.iter())
-        .any(|change| [DECISION_CORRECT_KIND, DECISION_RETIRE_KIND].contains(&change.kind));
+    let ends_decision =
+        (envelope.changes.iter()).any(|change| DECISION_END_KINDS.contains(&change.kind));
     let observation_inserted = envelope
         .changes
         .iter()
@@ -2466,7 +2466,7 @@ fn commit_prepared_with_writer(
         super::slice::rebuild_alignment_tx(&tx)?;
     }
     tx.commit().map_err(settle_refusal(writer, lease_epoch))?;
-    if decision_changed {
+    if ends_decision && !rebuild_alignment {
         store.alignment_owed.store(true, Ordering::Release);
     }
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
@@ -2479,15 +2479,23 @@ fn commit_prepared_with_writer(
 }
 
 /// Single source for the pending-change and replay checks below, so a kind added
-/// here cannot reach only one of them. No kind of a decision is among them: a
-/// rebuild reads what other projects stored, and its time would tell the caller
-/// of it. A corrected or retired decision owes one to the store's maintenance
-/// ([`KernelStore::pay_owed_alignment`]). An inserted one owes none, since no
-/// dependency can name it ahead of its commit.
+/// here cannot reach only one of them. No kind of a decision is among them
+/// ([`DECISION_END_KINDS`]).
 const ALIGNMENT_CHANGE_KINDS: &[&str] = &[
     "observation_correct",
     "observation_retire",
     "artifact_deletion",
+];
+
+/// The changes that end a decision. A rebuild reads what other projects stored,
+/// and its time would tell the caller of it, so such a change owes one to the
+/// store's maintenance ([`KernelStore::pay_owed_alignment`]) and runs none, at a
+/// replay neither. An inserted decision owes none, since no dependency can name
+/// it ahead of its commit.
+const DECISION_END_KINDS: [&str; 3] = [
+    DECISION_CORRECT_KIND,
+    DECISION_RETIRE_KIND,
+    APPROVAL_REVOKE_KIND,
 ];
 
 /// `derive_alignment` reads exactly one dependency kind, so an observation

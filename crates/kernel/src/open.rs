@@ -237,9 +237,9 @@ pub struct KernelStore {
     /// Whether a truncation of the log is owed: from the open on, since the build before this one can have ended with
     /// one unpaid, and from each [`Self::owe_log_truncation`], until a truncating checkpoint leaves the log empty.
     truncation_owed: AtomicBool,
-    /// Whether a decision can have been corrected or retired since the alignment projection was built: from the open on,
-    /// since the run before can have ended with a rebuild unpaid, and from each such commit, until
-    /// [`Self::pay_owed_alignment`].
+    /// Whether a decision can have ended since the alignment projection was built: from the open and from a restore on,
+    /// since the store's file can hold a rebuild unpaid, and from each commit that ends one and rebuilds nothing itself,
+    /// until [`Self::pay_owed_alignment`].
     pub(super) alignment_owed: AtomicBool,
     /// The writer's `data_version` at the look that found the decision rows in the order of their commits
     /// ([`Self::look_at_row_order`]), or -1, which is none.
@@ -721,9 +721,11 @@ impl KernelStore {
     /// For a restore that installed new connections under all their locks: clears every slot's mark, which was
     /// the displaced connection's, and records the installed store file. The slots keep their last replacement's
     /// time. A file that cannot be read records no file, and every later replacement is refused. The order of the
-    /// installed rows is looked up on `writer`; where that fails, each page looks for itself.
+    /// installed rows is looked up on `writer`; where that fails, each page looks for itself. The installed file can owe
+    /// a rebuild of the alignment projection, as one that is opened can.
     pub(super) fn connections_installed(&self, writer: &Connection) {
         let _ = self.look_at_row_order(writer);
+        self.alignment_owed.store(true, Ordering::Release);
         for slot in std::iter::once(&self.writer_slot).chain(&self.reader_slots) {
             slot.lock()
                 .unwrap_or_else(PoisonError::into_inner)

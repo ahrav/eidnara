@@ -993,6 +993,8 @@ async fn an_acceptance_sent_again_behind_the_erase_of_its_memory_answers_one_wor
     let stood = written();
     let memory = &settled["settlement"]["effect"]["object_id"];
     scene.erase(memory).await;
+    // The erase owes the store's maintenance a write, which would else come at a time of its own.
+    scene.kernel.run_staging_maintenance(0).unwrap();
     let behind = written();
     assert!(behind.0 > stood.0 && behind.1 != stood.1, "both show it");
 

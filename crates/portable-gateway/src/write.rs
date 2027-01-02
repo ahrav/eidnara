@@ -41,8 +41,11 @@ const CAUSE: &str = "portable_write";
 /// corrected under its own.
 const COMMITTED_KINDS: [&str; 4] = [SOURCE_KIND, "model", "memory_classifier", "user"];
 
-/// How long behind its arrival a `missing` is answered at the earliest ([`held_for`]).
-const MISSING_NO_SOONER: Duration = Duration::from_millis(10);
+/// The step from a write's arrival on, at whose end a `missing` is answered ([`held_for`]).
+const MISSING_STEP: Duration = Duration::from_millis(10);
+
+/// More than what Tokio's timer can end late: it takes its end up to a whole millisecond, and so its wait.
+const TIMER_SLACK: Duration = Duration::from_millis(3);
 
 /// What a `write` asks of the binding that allows it.
 pub(crate) struct Writer<'a, R> {
@@ -83,28 +86,33 @@ pub(crate) async fn write<D: Daemon>(
         digest,
     };
     let body = sending.answer(&request.form).await.unwrap_or(unavailable);
-    let held = held_for(
-        &body,
-        request.deadline_ms,
-        clock().saturating_duration_since(received),
-    );
-    if !held.is_zero() {
-        // Tokio's timer ends whole milliseconds behind the instant at which it begins to wait, so the time of the look-up
-        // would show in what is left of one. A thread's sleep ends at the instant itself. It fails where the runtime is
-        // shut down, which takes no answer.
-        let _ = tokio::task::spawn_blocking(move || std::thread::sleep(held)).await;
+    if body == WriteBody::Answered(WriteOutcome::Missing) {
+        let took = clock().saturating_duration_since(received);
+        wait(held_for(took, request.deadline_ms)).await;
     }
     body
 }
 
-/// How long `body`, made `took` behind the arrival of its write, waits before it is answered. A `missing` waits until
-/// [`MISSING_NO_SOONER`] or half the deadline, the earlier of the two: the look-up of a record that the binding may not
-/// see walks that record's rows, and so takes longer than that of a key never written, which the time would tell.
-fn held_for(body: &WriteBody, deadline_ms: u32, took: Duration) -> Duration {
-    let until = MISSING_NO_SOONER.min(Duration::from_millis(deadline_ms.into()) / 2);
-    match body {
-        WriteBody::Answered(WriteOutcome::Missing) => until.saturating_sub(took),
-        _ => Duration::ZERO,
+/// How long a `missing`, made `took` behind the arrival of its write, waits: until the end of the [`MISSING_STEP`] in
+/// which it was made, or the deadline where that comes first. The look-up of a record that the binding may not see walks
+/// that record's rows, and so takes longer than that of a key never written, which the time of the answer would tell. Of a
+/// look-up that outlasts a step it tells the step.
+fn held_for(took: Duration, deadline_ms: u32) -> Duration {
+    let step = took.as_nanos() / MISSING_STEP.as_nanos() + 1;
+    let end = u32::try_from(step).map_or(Duration::MAX, |step| MISSING_STEP.saturating_mul(step));
+    let deadline = Duration::from_millis(deadline_ms.into());
+    end.min(deadline).saturating_sub(took)
+}
+
+/// Waits for `held`. Tokio's timer ends whole milliseconds behind the instant at which it begins to wait, so its end would
+/// tell what the look-up left of one. It wakes ahead of the end, and the rest passes in turns of the runtime.
+async fn wait(held: Duration) {
+    let end = Instant::now() + held;
+    if let Some(far) = held.checked_sub(TIMER_SLACK) {
+        tokio::time::sleep(far).await;
+    }
+    while Instant::now() < end {
+        tokio::task::yield_now().await;
     }
 }
 
@@ -436,43 +444,101 @@ impl<D: Daemon> Sending<'_, D> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::path::Path;
+    use std::sync::Arc;
 
-    use portable_contract::{
-        CorrectForm, MemoryContent, PutForm, Refusal, RetireForm, WriteBody, WriteForm,
-        WriteOutcome,
-    };
+    use portable_contract::RetireForm;
 
-    use super::{CAUSE, PRODUCER, held_for, operation_key, refused, request_digest, written};
+    use super::*;
+    use crate::MEMORY_SOURCE;
+    use crate::route::{CallFailed, Unreachable};
 
     /// `unmapped_root("ws-alpha")`, a reference vector of the workspace's identity.
     const ROOT: &str = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
 
-    /// A `missing` waits for what is left of 10 ms, or of half its deadline where that is shorter, and no other answer waits.
-    ///
-    /// Rejects an answer at once, a wait on top of the time that the look-up took, and a wait past a short deadline.
-    #[test]
-    fn a_missing_alone_waits_until_a_fixed_time_behind_its_arrival() {
-        let missing = WriteBody::Answered(WriteOutcome::Missing);
-        for (deadline_ms, took, waits) in [
-            (5_000, 0, 10_000),
-            (5_000, 650, 9_350),
-            (5_000, 10_000, 0),
-            (5_000, 12_000, 0),
-            (20, 650, 9_350),
-            (9, 650, 3_850),
-            (1, 650, 0),
-        ] {
-            let held = held_for(&missing, deadline_ms, Duration::from_micros(took));
-            assert_eq!(held, Duration::from_micros(waits), "{deadline_ms}, {took}");
+    /// A daemon that holds no receipt and no record, and whose memory is on or off.
+    struct Empty {
+        is_on: bool,
+    }
+
+    impl Daemon for Empty {
+        type Route = ();
+
+        async fn open(&self, _: &Path, _: &str, _: Option<&str>) -> Result<(), Unreachable> {
+            unreachable!("the write has its route")
         }
-        for other in [
-            WriteBody::Answered(WriteOutcome::Denied),
-            WriteBody::Answered(WriteOutcome::Unavailable),
-            written("k-1", 2),
-            refused(Refusal::RecordProtected),
+
+        async fn read(&self, _: &(), _: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+            let page = json!({"state": {"kind": "available"}, "known_as_of": u8::from(self.is_on),
+                "rows": [], "truncated": false});
+            Ok(page.to_string().into_bytes())
+        }
+
+        async fn chain(&self, _: &(), _: &[&str], _: Duration) -> Result<Vec<u8>, CallFailed> {
+            let chains = json!({"state": {"kind": "available"}, "chains": [{"state": "absent"}]});
+            Ok(chains.to_string().into_bytes())
+        }
+
+        async fn commit(&self, _: &(), _: Commit<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+            let refused = json!({"state": {"kind": "invalid", "reason": "not_found"}});
+            Ok(refused.to_string().into_bytes())
+        }
+    }
+
+    /// A `missing` is answered at the end of the step of 10 ms in which it was made, counted from the write's arrival, or
+    /// at its deadline where that comes first. A `denied` of the same write, as where memory is off, waits for nothing.
+    /// Tokio's time is paused, so what it passed is what the wait asked of the timer, [`TIMER_SLACK`] short of the whole.
+    ///
+    /// Rejects an answer at once, a wait on top of the time that the look-up took, one that ends with the first step alone,
+    /// one that ignores a short deadline or takes a part of it, and a wait of each answer.
+    #[tokio::test(start_paused = true)]
+    async fn a_missing_alone_is_answered_at_the_end_of_a_step() {
+        let form = WriteForm::Retire(RetireForm {
+            key: "k-1".to_owned(),
+            revision: 1,
+            order: None,
+        });
+        let writer = Writer {
+            source: Source {
+                name: MEMORY_SOURCE,
+                route: &(),
+                is_own: true,
+                shared_scope: None,
+            },
+            root: ROOT,
+            principal: "p-1",
+        };
+        for (is_on, deadline_ms, took, waited) in [
+            (true, 5_000, 0, 7),
+            (true, 5_000, 4, 3),
+            (true, 5_000, 12, 5),
+            (true, 5_000, 30, 7),
+            (true, 8, 1, 4),
+            (true, 16, 11, 2),
+            (false, 5_000, 0, 0),
         ] {
-            assert_eq!(held_for(&other, 5_000, Duration::ZERO), Duration::ZERO);
+            let request = WriteRequest {
+                request_id: "w-1".to_owned(),
+                handle: "h-1".to_owned(),
+                source: MEMORY_SOURCE.to_owned(),
+                write_id: "lamp".to_owned(),
+                deadline_ms,
+                form: form.clone(),
+            };
+            let received = Instant::now();
+            let clock: Clock = Arc::new(move || received + Duration::from_millis(took));
+            let (daemon, met) = (Empty { is_on }, Met::default());
+            let began = (tokio::time::Instant::now(), Instant::now());
+            let body = write(&daemon, &writer, &clock, &met, &request, received).await;
+            let said = match is_on {
+                true => WriteOutcome::Missing,
+                false => WriteOutcome::Denied,
+            };
+            assert_eq!(body, WriteBody::Answered(said));
+            let asked = began.0.elapsed().as_millis();
+            assert_eq!(asked, waited, "{deadline_ms}, {took}");
+            let slack = if is_on { TIMER_SLACK } else { Duration::ZERO };
+            assert!(began.1.elapsed() >= slack, "{deadline_ms}, {took}");
         }
     }
 

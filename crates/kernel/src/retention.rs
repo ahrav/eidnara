@@ -45,6 +45,8 @@ pub struct StagingMaintenanceResult {
     pub abandoned_runs: usize,
     pub deleted_runs: usize,
     pub artifact_gc: ArtifactGcResult,
+    /// Why the owed rebuild of the alignment projection failed in this call, which then ran no owed truncation.
+    pub alignment_failure: Option<KernelError>,
 }
 
 impl KernelStore {
@@ -193,8 +195,8 @@ impl KernelStore {
         Ok(deleted)
     }
 
-    /// Runs capture-pin maintenance, staging abandonment and deletion, the rebuild of the alignment projection that a
-    /// corrected or retired decision owes, then artifact GC. Behind them it tries once the truncation of the log that the
+    /// Runs capture-pin maintenance, staging abandonment and deletion, the rebuild of the alignment projection that the
+    /// end of a decision owes, then artifact GC. Behind them it tries once the truncation of the log that the
     /// store owes, waiting no longer than 25 ms for the writer and then for a reader.
     /// The store owes one from its open on, since the build before it can have ended with one unpaid, and from each
     /// [`Self::owe_log_truncation`], until a truncating checkpoint leaves the log empty
@@ -212,8 +214,8 @@ impl KernelStore {
     ///
     /// Returns [`KernelError::InvalidInput`] when `now` is negative. Any maintenance, writer,
     /// lease-fence, SQLite, or artifact-GC failure propagates, but for the failure of one artifact candidate, which
-    /// `failed_candidates` counts, and for a failure of the owed truncation's try; a lost fence at a candidate
-    /// propagates.
+    /// `failed_candidates` counts, for one of the owed rebuild, which `alignment_failure` holds, and for a failure of the
+    /// owed truncation's try; a lost fence at a candidate or at the rebuild propagates.
     pub fn run_staging_maintenance(
         &self,
         now: i64,
@@ -224,11 +226,11 @@ impl KernelStore {
     /// The rule of the owed truncation. An overwrite is not done while its earlier bytes can still stand in the log:
     /// the truncation stays owed until a truncating checkpoint was held back by no one and the file under the log's
     /// name in the held root was synced and found empty ([`Self::checkpoint_truncate`]). And no read, no sync and no
-    /// digest that fails passes in silence: the try runs only behind a call in which every step answered and the
-    /// walk counted no failed candidate, since a checkpoint copies the log into the store's file without reading it,
-    /// whatever a step that failed had met there. The failure is the call's answer or its count, the truncation
-    /// stays owed, and the next call tries. So a step that fails at every call keeps the try away for as long as it
-    /// fails.
+    /// digest that fails passes in silence: the try runs only behind a call in which every step answered, the rebuild of
+    /// the alignment projection among them, and the walk counted no failed candidate, since a checkpoint copies the log
+    /// into the store's file without reading it, whatever a step that failed had met there. The failure is the call's
+    /// answer, its count or its `alignment_failure`, the truncation stays owed, and the next call tries. So a step that
+    /// fails at every call keeps the try away for as long as it fails.
     ///
     /// The rule sees what this call's own steps answered or counted. It does not see a page that no step read, a read
     /// of another call or thread, or an entry of the log's name that alone was replaced inside the held root. Nor does
@@ -250,17 +252,23 @@ impl KernelStore {
         let abandoned_runs = abandon_expired(&tx, now)?;
         let deleted_runs = delete_aged(self, &tx, now)?;
         tx.commit().map_err(map_sqlite)?;
-        self.pay_owed_alignment(&mut writer);
+        let alignment_failure = self.pay_owed_alignment(&mut writer).err();
+        if alignment_failure == Some(KernelError::FenceLost) {
+            return Err(KernelError::FenceLost);
+        }
         // Artifact reclamation acquires the writer itself, so the staging transaction
         // commits and releases the writer before the sweep begins.
         drop(writer);
         let artifact_gc = self.run_artifact_gc(now, hook, faults)?;
         self.reconcile_artifact_usage();
-        self.pay_owed_truncation(artifact_gc.failed_candidates);
+        if alignment_failure.is_none() {
+            self.pay_owed_truncation(artifact_gc.failed_candidates);
+        }
         Ok(StagingMaintenanceResult {
             abandoned_runs,
             deleted_runs,
             artifact_gc,
+            alignment_failure,
         })
     }
 

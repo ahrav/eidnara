@@ -2110,8 +2110,8 @@ says so.
   a record that the product's explicit memory tools write, and the label `inferred` from its write on, or `outdated`
   where its `rationale` has the form of a record of ended work, or of a statement that a later one replaced or made moot,
   that this section's item on that label names.
-  A `missing` is answered no sooner than 10 ms after the line was read, or half the `deadline_ms` where that is
-  shorter, so that its time does not tell a record that the binding may not see from a key never written.
+  A `missing` is answered at the end of a step of 10 ms, counted from the arrival of its line, or at its deadline where
+  that comes first, so that the time of the look-up behind it shows in whole steps alone.
   The product's integrations do not place a record that a `put` wrote as a line of its own in the memory that a session is given
   without asking. A session finds it by a search of the explicit memory tools, with its label. Where the product finds
   that such a record contradicts a statement of the user, the line of that statement in the memory that a session is
