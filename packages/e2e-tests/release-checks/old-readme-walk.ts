@@ -1213,6 +1213,17 @@ async function main(): Promise<void> {
                     lines: screen.lines(),
                     drawn: screen.since().slice(-1_500),
                 });
+                if (HARNESS === "OpenCode") {
+                    // The command as a person types it at OpenCode's terminal: the name, a moment for the list, Enter.
+                    screen.press("/eidnara-status");
+                    await sleep(1_500);
+                    screen.press("\r");
+                    await sleep(10_000);
+                    note("terminal 1i: /eidnara-status typed at OpenCode's terminal", {
+                        lines: screen.lines(),
+                        drawn: screen.since().slice(0, 2_500),
+                    });
+                }
             }
             if (HARNESS === "Pi") {
                 await screen.say("/eidnara-status");
