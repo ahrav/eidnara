@@ -143,7 +143,7 @@ Check: `always` - Compare new served bytes to an independent sorted baseline JSO
 Fault/timing angle: A default skip predicate removes true values, changes null/empty handling, or hides unrelated output drift during golden regeneration.
 Required faults and enabling state: Plugin absent/true flags; typed false call/result pair; false/true metadata mixtures; persisted frozen pair reload; explicit-false ingress and unknown envelopes labeled as separate R3/KTD2 normalization cases.
 Confidence: high - [evidence](evidence/served-default-omissions-are-bounded.md). HEAD defaults and producer omissions are verified; the promised new bytes remain prospective.
-Existing check: `crates/daemon/src/transform.rs#served_canonical_shell_bytes_and_segments_are_frozen` and `crates/daemon/src/transform.rs#served_canonical_frozen_corpus_matches_value_reference` pin served forms; `crates/daemon/src/injection.rs:818-855` checks same-input determinism and changed-input inequality, not literal or baseline-pinned todo bytes; all unaudited.
+Existing check: `crates/daemon/src/transform.rs#served_canonical_shell_bytes_and_segments_are_frozen` and `crates/daemon/src/transform.rs#served_canonical_frozen_corpus_matches_value_reference` pin served forms; `crates/daemon/src/injection.rs:794-831` checks same-input determinism and changed-input inequality, not literal or baseline-pinned todo bytes; all unaudited.
 Impact: A legitimate omission masks a signature, payload, failure-kind, or provider-field change.
 Open questions:
 

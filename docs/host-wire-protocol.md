@@ -3421,8 +3421,7 @@ withheld something in the session, or the session has lineage on another root or
 fragment sent to `memory.capture` can enter the queue only after a committed pass on a route that names the same
 principal, or none where this one names none, classifies its message as durable. Until then the
 daemon holds it in memory alone, under a bound in count and in bytes. The hold ends when its route ends or is bound
-again, when the memory store's delete of its session commits for its project (Section 7.9), or at a daemon restart.
-Where a committed pass shows that an assistant's message which was queued before answers a transient result, the daemon takes the message out of the queue with its text, and erases each memory that was made of it and that no other message said too. What was queued of a fork in which no pass follows is kept. When
+again, when the memory store's delete of its session commits for its project (Section 7.9), or at a daemon restart. When
 it abandons the waiting messages of a project (Section 7.17), `erase_project` drops the project's held fragments on
 every route. A repeat offer can replace a fragment; to stay
 within its count and byte bounds the hold can shed old unclassified fragments or refuse the arrival. A pass drops a
@@ -5197,7 +5196,7 @@ would be refused without it. On a route without a transient tool it is held to i
 
 On a route with a transient tool, or in a session in
 which a pass of this build has withheld something, `todo_state.set` stores nothing and answers `ok` where it would have
-stored the list, since the list can be an argument of a transient answer that no pass has shown. A pass that shows the call of a stored list in a transient answer takes the list back. When the route's tool
+stored the list, since the list can be an argument of a transient answer that no pass has shown. When the route's tool
 list is nonempty, invalid or unreadable, or a pass of this build has withheld something in the session, `state_sync` uses
 the stored `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears
 the anchor from its `todo_synthetic_anchor`. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`

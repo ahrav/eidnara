@@ -26,8 +26,7 @@ use crate::attestation_verifier::attest::Identity;
 use crate::claim_sources::{CLAIM_CONSUMER, PUBLISHED_OBJECTS, published_ids};
 use crate::harness_sources::{retire_descriptors, retire_uncited_evidence};
 use crate::memory_capture::{
-    CommitGate, DeletedSessions, MAX_CAPTURE_MEMORIES, STATEMENT_DOMAIN_ID, SUPPORT_EVENT_KIND,
-    approving_statement, captured_memory_id,
+    CommitGate, DeletedSessions, STATEMENT_DOMAIN_ID, approving_statement,
 };
 use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
@@ -223,57 +222,6 @@ pub(super) fn erase(
 
 fn is_live(row: &ObjectRow) -> bool {
     row.invalidated_commit_seq.is_none()
-}
-
-/// Overwrites and retires what capture made of the messages of `jobs`, which a later pass has shown to answer withheld
-/// results, and clears what was published from it. Each row goes alone and not its record: what came in its place is a
-/// statement of the user's own. One that a message of another job says too stays. Answers the jobs of which none stayed. A
-/// repeat for the same rows is answered from their receipt, and clears again.
-pub(crate) fn take_back(
-    store: &KernelStore,
-    jobs: &BTreeSet<String>,
-) -> Result<BTreeSet<String>, KernelError> {
-    let until: Until = (Instant::now() + READ_WAIT, &|| false);
-    let (mut rows, mut ended) = (Vec::new(), jobs.clone());
-    store.preview(until.0, |preview| {
-        for job in jobs {
-            for id in (0..MAX_CAPTURE_MEMORIES).map(|at| captured_memory_id(job, at)) {
-                let supports = preview.decision_event_summaries(&id, SUPPORT_EVENT_KIND)?;
-                if supports.iter().all(|other| jobs.contains(other)) {
-                    rows.extend(preview.object_state(&id)?.map(|state| state.object));
-                } else {
-                    ended.remove(job);
-                }
-            }
-        }
-        Ok(())
-    })?;
-    if rows.is_empty() {
-        return Ok(ended);
-    }
-    let ids: Vec<&str> = rows.iter().map(|row| &*row.object_id).collect();
-    let digest = identity_digest(ids.join("\u{1f}").as_bytes());
-    let intent = CommitIntent {
-        producer: PRODUCER.to_owned(),
-        operation_key: format!("taken-back:{digest}"),
-        request_digest: digest,
-        actor: "daemon".to_owned(),
-        cause: "answer to a withheld result".to_owned(),
-    };
-    let receipt = store.commit_before(until.0, intent, |envelope| {
-        for row in &rows {
-            let object_id = row.object_id.clone();
-            let target = RemediationTarget::DecisionPayload { object_id };
-            envelope.remediate_text(target, "daemon", crate::now_ms())?;
-            if is_live(row) {
-                envelope.retire_decision(&row.object_id)?;
-            }
-        }
-        Ok(String::new())
-    })?;
-    clear_claims(store, &rows, false, receipt.commit_seq, until)?;
-    store.checkpoint_truncate(until.0)?;
-    Ok(ended)
 }
 
 /// Clears what an applied erase left outside the record's rows and answers the reply's `erase` member. It runs on

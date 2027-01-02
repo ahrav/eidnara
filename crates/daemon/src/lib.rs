@@ -11789,8 +11789,7 @@ impl HandlerCore {
         }
         // A pass that wrote nothing shows nothing new. What an earlier one has shown can still wait for room in the queue.
         let left = env.after_commit.lock().expect("after-commit mutex").take();
-        if let Some(left) = left.filter(|_| !is_passed_through(&pass.result.response)) {
-            self.take_back_answers(&env.binding, Arc::new(left.shown));
+        if left.is_some() && !is_passed_through(&pass.result.response) {
             self.queue_shown_fragments(&env.binding, None);
         }
         if !env.parsed.is_subagent {

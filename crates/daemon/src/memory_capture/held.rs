@@ -300,43 +300,9 @@ impl HandlerCore {
             .any(|hold| !lock_hold(hold).fragments.is_empty())
     }
 
-    /// Takes back what `memory.capture` queued of the answers that a pass has `shown`, ahead of that pass, as of those that a
-    /// fork came with: the sources that wait, and what was made of those that were read by then. Each pass that shows an
-    /// answer asks, also one that had nothing to commit, so what failed here, or what the daemon's end cut short, is made
-    /// good by the next.
-    pub(crate) fn take_back_answers(&self, binding: &SessionBinding, shown: Arc<Shown>) {
-        let has_one = (shown.is_transient.values()).any(|is_an_answer| *is_an_answer);
-        let Some(store) = self.store().filter(|_| has_one) else {
-            return;
-        };
-        let (kernel, gate) = (self.kernel.clone(), self.capture_commit_gate.clone());
-        let (session, queues) = (binding.session.clone(), capture_queues(binding));
-        self.spawn_tracked_task(kernel_routes::blocking(move || {
-            let _gate = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            let is_one = |id: &str| shown.is_transient(id) == Some(true);
-            let take_back = || -> Result<(), Box<dyn std::error::Error>> {
-                let mut published = store.take_back_captures(&session, &queues, is_one, now_ms())?;
-                if !published.is_empty() {
-                    let kernel = kernel.kernel_store().map_err(|_| "no Kernel is open")?;
-                    let jobs = published.iter().map(|(_, job)| job.clone()).collect();
-                    let ended = kernel_routes::erase::take_back(&kernel, &jobs)?;
-                    published.retain(|(_, job)| ended.contains(job));
-                    store.forget_published_captures(published)?;
-                }
-                Ok(())
-            };
-            if let Err(error) = take_back() {
-                reportln!("daemon: an answer to a withheld result stays captured until the next pass: {error}");
-            }
-        }));
-    }
-
     /// Queues what is held for the session of a pass and what the pass has `shown`, or an earlier one where it did not commit, to be no transient answer, on each route of the same list and person. A fragment that the queue has no room for, or that comes while the user's file says nothing, waits for the next pass.
     pub(crate) fn queue_shown_fragments(&self, binding: &SessionBinding, shown: Option<Shown>) {
         let shown = shown.map(Arc::new);
-        if let Some(shown) = &shown {
-            self.take_back_answers(binding, Arc::clone(shown));
-        }
         let session = binding.session.clone();
         let is_on = capture_enabled(binding);
         let mut ready = Vec::new();
