@@ -641,6 +641,9 @@ pub struct ProducerContext<'a> {
     pub sibling_fence: &'a dyn fold_authority::SiblingFence,
     /// What the pass's descent carries as [`LineageDescentRequest::first_marks`].
     pub first_marks: Option<u64>,
+    /// Called once a descent of the pass has written. It compared `first_marks` in that write and left the route's lineage
+    /// there, so no lineage question is asked behind it.
+    pub has_descended: &'a dyn Fn(),
     /// The canonical digest of the project the pass composes for. An m0 inventory frozen for
     /// another project takes the HARD.
     pub memory_project: &'a str,
@@ -4623,6 +4626,7 @@ fn apply_once(
             .collect::<Vec<_>>();
         let outcome = store.descend_lineage(LineageDescentRequest {
             project_root: Some(ctx.project_directory),
+            person: ctx.memory_reader.as_deref(),
             target_key: &ingress_req.session_id,
             expected_target_row_version: coverage_row_version,
             edge_id: ingress_req.descent_edge_id,
@@ -4636,6 +4640,9 @@ fn apply_once(
             knows_shape: &|outline| outlined_shape(outline) != PersistedShape::Unknown,
             first_marks: ctx.first_marks,
         })?;
+        if outcome.disposition != LineageDescentDisposition::Replay {
+            (ctx.has_descended)();
+        }
         if outcome.disposition == LineageDescentDisposition::PendingBuildSkew {
             reportln! {
                 "daemon: lineage descent pending build-skew for target {} edge {}",
@@ -17038,6 +17045,7 @@ pub(crate) mod tests {
             fold_authority: FoldAuthorityIntent::default(),
             sibling_fence: &fold_authority::NoSiblings,
             first_marks: None,
+            has_descended: &|| (),
             memory_project: PROJECT_DIGEST,
             memory_reader: None,
             smart_drops: false,
@@ -38966,6 +38974,7 @@ pub(crate) mod tests {
         store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 101,

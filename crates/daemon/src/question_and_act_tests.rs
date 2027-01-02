@@ -991,20 +991,19 @@ async fn an_overtaken_state_sync_discards_no_pending_seed() {
     }
 }
 
-/// The rule asked again behind an overtaken copy stands behind the pass's checkpoints. With capture on, the refused
-/// descent has handed the new assistant message of its own window to capture, and its route stays registered as a live
-/// transform route of its session until it closes: until then a route of that session at another root is refused, and
-/// behind it served. Nothing of the prior is written, and the target gains no lineage row. It rejects a refusal that copies,
-/// and holds what the wire document says of the last check. On a route with a transient tool nothing is handed to capture
-/// until a pass has committed, so there the refused descent has handed none.
+/// The rule asked again behind an overtaken copy refuses a descent with capture on. The new assistant message of its own
+/// window is not captured, and its route is no live transform route of its session: a route of that session at another root
+/// is served. Nothing of the prior is written, and the target gains no lineage row. It rejects a refusal that copies, a
+/// capture that does not wait for the last question, and a route that stays registered. It is so too on a route with a
+/// transient tool, where nothing is handed to capture until a pass has committed.
 #[tokio::test(flavor = "current_thread")]
-async fn a_descent_refused_at_its_copy_has_handed_its_window_to_capture() {
-    for (transient_tools, pending) in [(&[][..], 1), (&["vault_read"][..], 0)] {
-        refuse_a_descent_that_captures(transient_tests::listed(transient_tools), pending).await;
+async fn a_descent_refused_at_its_copy_leaves_nothing_of_its_window() {
+    for transient_tools in [&[][..], &["vault_read"][..]] {
+        refuse_a_descent_that_captures(transient_tests::listed(transient_tools)).await;
     }
 }
 
-async fn refuse_a_descent_that_captures(transient_tools: transient::TransientTools, pending: i64) {
+async fn refuse_a_descent_that_captures(transient_tools: transient::TransientTools) {
     let captures = DaemonConfig {
         memory_auto_capture: true,
         transient_tools,
@@ -1055,16 +1054,10 @@ async fn refuse_a_descent_that_captures(transient_tools: transient::TransientToo
     assert_eq!(rows_of(&store, "ses"), rows);
     assert_eq!(store.load("ses").unwrap().meta, meta);
     assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
-    assert_eq!(
-        store.memory_capture_status(&queue).unwrap().pending,
-        pending
-    );
+    assert_eq!(store.memory_capture_status(&queue).unwrap().pending, 0);
 
     let mut status = status_with_segments();
     status["session_id"] = json!("fork");
-    let refused = answer_on(&handler, 21, status.clone()).await;
-    assert_eq!(refused, ANOTHER_ROOTS_SESSION);
-    handler.unbind_route(test_route(20));
     let served = answer_on(&handler, 21, status).await;
     assert!(served.contains("\"ok\":true"), "{served}");
 }
@@ -1084,45 +1077,104 @@ fn leave_behind_the_last_question(handler: &Arc<Handler>, hook: impl FnOnce() + 
     leave_at(handler, ASKED, move || leave_at(&core, ASKED, hook));
 }
 
-/// A primary pass on a Pi route with capture on names a descent with no edge, so it commits nothing, and another project's
-/// first row stands behind its last question. It is refused behind its checkpoints: the assistant message of its own window
-/// waits in the route's queue, and the route stays registered as a live transform route until it closes. It holds what the
-/// wire document says of a refusal at that check.
+/// A primary pass on a Pi route with capture and failed commands on names a descent with no edge, so it commits nothing, and
+/// another project's first row stands behind its last question. It is refused and leaves nothing: the assistant message of
+/// its window is not captured, its failed command is no fact, and the route is a live transform route only where it was one
+/// ahead of the pass. The controls: behind the first row of another session the pass is accepted, and where it fails at its
+/// commit it is not refused, and each hands off both and keeps its route. It rejects a pass whose checkpoints run ahead of
+/// its last question or do not run where it fails, one that gives up its capture alone, and a refusal that takes out the
+/// entry of an earlier pass.
 #[tokio::test(flavor = "current_thread")]
-async fn a_refused_pass_that_commits_nothing_has_handed_its_window_to_capture() {
-    let (handler, store, _dir, root) = two_projects_of_one_id();
-    let mut binding = handler.facade_binding(test_route(OTHER)).unwrap();
-    binding.harness = PI_HARNESS.into();
-    binding.config = DaemonConfig {
-        memory_auto_capture: true,
-        ..default_test_config()
-    };
-    let queue = binding.reader().reader_key();
-    handler.bind_route(test_route(OTHER), binding);
-    let said = |id: &str, role: &str, text: &str| {
-        let content = json!([{ "type": "text", "text": text }]);
-        json!({ "id": id, "message": { "role": role, "content": content } })
-    };
-    let window = [
-        said("u1", "user", "go on"),
-        said("a1", "assistant", "Use port 4321 for staging."),
-    ];
-    let mut window = source_capture_tests::pi_request(&window, "test-base");
-    window["session_id"] = json!("ses");
-    window["lineage_switched"] = json!(true);
-    let stored = Arc::clone(&store);
-    leave_behind_the_last_question(&handler, move || first_row(&stored, "ses", &root));
-    let answer = answer_on(&handler, OTHER, window).await;
-    passes_settled(&handler).await;
-    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
-    assert_eq!(store.memory_capture_status(&queue).unwrap().pending, 1);
-    let is_registered = || {
+async fn a_pass_refused_by_its_last_question_leaves_nothing_of_its_window() {
+    for (made, is_live_ahead, fails, left) in [
+        ("ses", false, false, (0, 0, false)),
+        ("ses", true, false, (0, 0, true)),
+        ("another", false, false, (1, 1, true)),
+        ("another", false, true, (1, 1, true)),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let opened = handler_with_store_and_kernel(producer, default_test_config());
+        let (handler, store, dir, root) = opened.await;
+        let handler = Arc::new(handler);
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        let mut binding = binding_with_harness(other.to_str().unwrap(), PI_HARNESS, "ses");
+        binding.config = DaemonConfig {
+            memory_auto_capture: true,
+            ..memory_auto_delivery_tests::failure_config()
+        };
+        let reader = binding.reader();
+        handler.bind_route(test_route(OTHER), binding);
+        let entry = ("ses".to_owned(), reader.root().to_path_buf());
+        if is_live_ahead {
+            let mut routes = handler.transform_route_channels.lock().unwrap();
+            routes.insert(test_route(OTHER), entry.clone());
+        }
+        let mut window = memory_auto_delivery_tests::failed_command_request();
+        window["session_id"] = json!("ses");
+        let said = json!({"id": "4d5e6f70", "type": "message", "parentId": "3c4d5e6f", "message": {
+            "role": "assistant", "content": [{"type": "text", "text": "Use port 4321 for staging."}],
+            "usage": {}, "stopReason": "stop", "timestamp": 1_100}});
+        window["native_messages"].as_array_mut().unwrap().push(said);
+        // A descent with no edge goes through as it came, and a pass that names none commits.
+        window["lineage_switched"] = json!(!fails);
+        if fails {
+            let refuses =
+                "CREATE TRIGGER refuses BEFORE INSERT ON cache_state WHEN NEW.session_id='ses'
+                           BEGIN SELECT RAISE(ABORT,'refused'); END";
+            store.execute_tag_sql_for_test(refuses).unwrap();
+        }
+        let stored = Arc::clone(&store);
+        leave_behind_the_last_question(&handler, move || first_row(&stored, made, &root));
+        let answer = answer_on(&handler, OTHER, window).await;
+        passes_settled(&handler).await;
+        let case = format!("{made}, live ahead: {is_live_ahead}, fails: {fails}: {answer}");
+        assert_eq!(answer == ANOTHER_ROOTS_SESSION, made == "ses", "{case}");
+        assert_eq!(
+            answer.contains("\"committed\":false"),
+            made != "ses" && !fails,
+            "{case}"
+        );
+        assert!(rows_of(&store, made).0.is_some(), "{case}: the hook ran");
+        let captured = store.memory_capture_status(&reader.reader_key());
+        let facts =
+            memory_auto_delivery_tests::served_memory_rows(&handler, (OTHER, "ses"), &other);
+        let facts = facts.await.len();
         let routes = handler.transform_route_channels.lock().unwrap();
-        routes.contains_key(&test_route(OTHER))
-    };
-    assert!(is_registered());
-    handler.unbind_route(test_route(OTHER));
-    assert!(!is_registered());
+        let is_registered = routes.get(&test_route(OTHER)) == Some(&entry);
+        let is_left = (captured.unwrap().pending, facts, is_registered);
+        assert_eq!(is_left, left, "{case}: captured, facts, the live route");
+    }
+}
+
+/// A descent that copies nothing says so in its target's state, in a write that compares the count, and leaves the route's
+/// root and person there. So nothing is asked behind it, also where another person's first mark on the prior conversation
+/// comes then: the pass, which commits nothing more, is answered as accepted. It rejects a descent whose state stands with
+/// no lineage until its pass ends, one that leaves the root alone, and a last question behind a descent that has written,
+/// which refuses the pass and leaves that state behind.
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_without_a_copy_leaves_its_routes_lineage_and_is_refused_no_more() {
+    let (handler, store, _dir, _made) = two_projects_of_one_id();
+    let mut binding = handler.facade_binding(test_route(OTHERS_FORK)).unwrap();
+    binding.principal = Some("alice".to_owned());
+    let root = binding.project_root.clone();
+    handler.bind_route(test_route(OTHERS_FORK), binding);
+    // A conversation with no newest ordinal is one that no descent copies.
+    first_row(&store, "ses", &root);
+    let seen = Arc::new(Mutex::new(None));
+    let (stored, at, saw) = (Arc::clone(&store), canonical_root(&root), Arc::clone(&seen));
+    *handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
+        *saw.lock().unwrap() = Some(rows_of(&stored, "fork"));
+        let at = at.to_str().unwrap();
+        let marked = stored.mark_transform_session_root("ses", at, BOBS_TERM, now_ms());
+        assert!(marked.unwrap());
+    }));
+    let answer = answer_on(&handler, OTHERS_FORK, descent_from_ses()).await;
+    assert!(answer.contains("\"committed\":false"), "{answer}");
+    let hers = root_values(&root, &[ALICES_TERM]);
+    let left = seen.lock().unwrap().take().expect("the hook ran");
+    assert_eq!((left.0.is_some(), &left.2), (true, &hers));
+    assert_eq!(rows_of(&store, "fork").2, hers);
 }
 
 /// The stored state is out of reach where a pass that commits nothing asks once more: it ends in `store_unavailable`, with

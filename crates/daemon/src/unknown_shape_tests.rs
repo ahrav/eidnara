@@ -426,9 +426,12 @@ async fn a_descent_from_a_conversation_of_an_unknown_shape_is_left_for_a_build_t
         }
         let others = || {
             let mut rows = stored_rows(&store);
-            for (_, rows) in &mut rows {
+            for (table, rows) in &mut rows {
+                let is_lineage = table == "transform_session_roots";
                 rows.retain(|row| {
-                    !row.starts_with(r#"[Text("ses"), Integer("#) || row.contains("history of")
+                    !(row.starts_with(r#"[Text("ses"), Integer("#)
+                        || is_lineage && row.starts_with(r#"[Text("ses"), "#))
+                        || row.contains("history of")
                 });
             }
             rows

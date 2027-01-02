@@ -3987,9 +3987,30 @@ struct AfterCommit {
     shown: memory_capture::Shown,
 }
 
+/// What a pass holds for as long as a lineage question can refuse it. Dropped, which each end of the pass but a refusal
+/// comes to, it lets go of what the pass handed off of its own window.
+struct Unrefused {
+    /// The route, where this pass made it a live transform route.
+    entered: Option<RouteHandle>,
+    /// Tells what the pass handed off that the pass was refused.
+    refusal: tokio::sync::watch::Sender<bool>,
+}
+
+/// Runs `work`, which a pass handed off of its window, once nothing can refuse the pass any more, and not at all where it
+/// was refused.
+async fn unless_refused(
+    mut refused: tokio::sync::watch::Receiver<bool>,
+    work: impl Future<Output = usize>,
+) {
+    if refused.wait_for(|refused| *refused).await.is_err() {
+        work.await;
+    }
+}
+
 /// What a pass hands from the pre-transform checks to its store work: everything the checks
 /// produced, owned.
 struct PassIntake {
+    unrefused: Unrefused,
     after_commit: Option<AfterCommit>,
     store: Arc<MemoryStore>,
     parsed: TransformRequest,
@@ -4029,6 +4050,8 @@ struct PassEnv {
     /// What the pass's descent compares, and a pass that commits nothing: the store's count ahead of the last questions, of
     /// the prior conversations alone behind an overtaken copy.
     first_marks: Mutex<Option<u64>>,
+    /// See [`PassEnv::is_let_in`].
+    unrefused: Mutex<Option<Unrefused>>,
     /// Taken by the first run of the pass that commits.
     after_commit: Mutex<Option<AfterCommit>>,
     /// Set when this pass handed its serve to a tracked job: that job advances `last_transform_at` after its serve commits, so the pass thread makes no touch of its own.
@@ -4041,6 +4064,14 @@ struct PassEnv {
     timings: PassTimings,
     // Fields drop in declaration order, so request-owned bytes go before their charges.
     _held: PassHold,
+}
+
+impl PassEnv {
+    /// No lineage question is asked of the pass any more: a run of it has committed, a descent of it has written, or the last
+    /// question is answered. What the pass handed off goes on.
+    fn is_let_in(&self) {
+        drop(self.unrefused.lock().expect("unrefused mutex").take());
+    }
 }
 
 struct PassStart {
@@ -11491,10 +11522,17 @@ impl HandlerCore {
         parsed.prompt_surface_tool_descriptions = frozen_prompt_surface.tool_descriptions;
 
         let lineage_root = binding.kernel_project.root().to_path_buf();
-        self.transform_route_channels
+        // Ahead of the pass, so that no other root's call takes the session meanwhile. A pass that is refused later takes out what it entered here.
+        let earlier = self
+            .transform_route_channels
             .lock()
             .expect("transform route channels mutex")
             .insert(channel, (binding.session.clone(), lineage_root.clone()));
+        let (refusal, refused) = tokio::sync::watch::channel(false);
+        let unrefused = Unrefused {
+            entered: earlier.is_none().then_some(channel),
+            refusal,
+        };
         // One `cache_state` load serves every pre-transform consumer of this pass. The
         // transform takes its own snapshot as its linearization point, and consumers that
         // run after a commit read the store again.
@@ -11531,7 +11569,7 @@ impl HandlerCore {
         // The reply does not wait on the checkpoint's store writes; the memo
         // learns a fragment only once the store accepted it, so a checkpoint
         // that never runs replays on the next sync. A drain answers `pending`
-        // for this project until the checkpoint has run.
+        // for this project until the checkpoint has run or is given up.
         let checkpoint = self.capture_checkpoint(
             Arc::clone(&store),
             &binding,
@@ -11543,7 +11581,7 @@ impl HandlerCore {
         // What an offer left here, or on another route of this list, while the root held no lineage of the session waits for one too.
         let after_commit = if !withholds && !self.holds_a_fragment(&binding) {
             if let Some(checkpoint) = checkpoint {
-                self.spawn_tracked_task(checkpoint.run());
+                self.spawn_tracked_task(unless_refused(refused.clone(), checkpoint.run()));
             }
             None
         } else {
@@ -11557,7 +11595,7 @@ impl HandlerCore {
         // A command result the window holds is recorded when it reports a
         // failure, off the reply's path as the capture checkpoint is.
         if !is_unknown && let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
-            self.spawn_tracked_task(checkpoint.run());
+            self.spawn_tracked_task(unless_refused(refused, checkpoint.run()));
         }
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.
         // A source stands under the project, where a review model reads it on another person's route and can make it a statement of the project, so a route that names its person offers none.
@@ -11595,6 +11633,7 @@ impl HandlerCore {
             .unwrap_or_else(|| BindingAuthority::detached(&binding));
         let (charges, page_apply) = held;
         let intake = PassIntake {
+            unrefused,
             after_commit,
             store,
             parsed,
@@ -12009,6 +12048,7 @@ impl HandlerCore {
         intake: PassIntake,
     ) -> Result<(PassEnv, PassStart), PreparedOutcome> {
         let PassIntake {
+            unrefused,
             after_commit,
             held,
             store,
@@ -12085,6 +12125,7 @@ impl HandlerCore {
             named_files,
             composed: Mutex::default(),
             first_marks: Mutex::new(first_marks),
+            unrefused: Mutex::new(Some(unrefused)),
             after_commit: Mutex::new(after_commit),
             touch_delegated: std::sync::atomic::AtomicBool::new(false),
             snapshot_generation,
@@ -12188,6 +12229,7 @@ impl HandlerCore {
                 bind_seq: fold_authority.bind_seq,
             },
             first_marks: *env.first_marks.lock().expect("first marks mutex"),
+            has_descended: &|| env.is_let_in(),
             memory_project: binding.kernel_project.digest(),
             memory_reader: reader.principal_term().map(str::to_owned),
             smart_drops: binding.config.smart_drops,
@@ -12223,6 +12265,9 @@ impl HandlerCore {
         self.at_step(&format!("transform_run:{}", parsed.session_id));
         let mut pass = transform_with_projection_cached(store, parsed, &producer_ctx)?;
         self.promote_derived_state(store, env, &mut pass);
+        if pass.response.committed {
+            env.is_let_in();
+        }
         // Here, since the pass can fail behind its commit, and what an earlier one has shown no longer holds then.
         if pass.response.committed
             && !is_passed_through(&pass.response)
@@ -12480,6 +12525,27 @@ impl HandlerCore {
             .unwrap_or(None)
     }
 
+    /// Ends a pass that the lineage rule refuses behind its checkpoints, or does not answer. It leaves no receipt of a pass,
+    /// what it handed off of its window writes nothing, and its route is a live transform route of the session only where it
+    /// was ahead of the pass. The pass has its turn in the session's lane, so no other pass of the session has entered the
+    /// route since. A route that is bound anew meanwhile can hold the entry of another session, which stays.
+    fn leave_nothing_of_a_refused_pass(&self, env: &PassEnv) {
+        env.receipt.take();
+        let Some(unrefused) = env.unrefused.lock().expect("unrefused mutex").take() else {
+            return;
+        };
+        if let Some(route) = unrefused.entered {
+            let mut routes = self
+                .transform_route_channels
+                .lock()
+                .expect("transform route channels mutex");
+            if (routes.get(&route)).is_some_and(|(session, _)| *session == env.binding.session) {
+                routes.remove(&route);
+            }
+        }
+        unrefused.refusal.send_replace(true);
+    }
+
     /// The first transform of the pass consumes the pass load and records the lineage.
     fn first_transform(
         &self,
@@ -12507,7 +12573,7 @@ impl HandlerCore {
                     .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
             };
             // Nothing was copied. This thread is of the blocking pool, so it can wait for the questions, which are asked as often
-            // as `durable_lineage` asks. A pass that ends here was refused by the lineage rule, so it leaves no receipt of a pass.
+            // as `durable_lineage` asks. A pass that ends here was refused by the lineage rule, or got no answer of it.
             attempts += 1;
             let asked = if attempts >= LINEAGE_QUESTIONS && began >= until {
                 Err(store_unavailable_error())
@@ -12515,9 +12581,7 @@ impl HandlerCore {
                 let asked = self.ask_priors(&env.binding, &env.parsed);
                 tokio::runtime::Handle::current().block_on(asked)
             };
-            let asked = asked.inspect_err(|_| {
-                env.receipt.take();
-            })?;
+            let asked = asked.inspect_err(|_| self.leave_nothing_of_a_refused_pass(env))?;
             *env.first_marks.lock().expect("first marks mutex") = asked;
         };
         drop(derived);
@@ -12536,17 +12600,17 @@ impl HandlerCore {
         }
         // A pass that commits nothing meets no other version of the session's row, so a first row that another project's call
         // made behind the pass's question is asked about here, ahead of the mark and the proof that the pass would leave on
-        // it. A pass that is refused leaves no receipt.
+        // it. Where a descent of the pass has written, its write asked and left the route's lineage.
+        let can_be_refused = env.unrefused.lock().expect("unrefused mutex").is_some();
         let asked = *env.first_marks.lock().expect("first marks mutex");
-        if !result.response.committed && asked != self.first_marks() {
+        if can_be_refused && asked != self.first_marks() {
             let held = &env._held;
             let held = (Arc::clone(&held._charges), held._page_apply.clone());
             let asked = self.ask_lineage_of_pass(&env.store, &env.binding, &env.parsed, &held);
             let asked = tokio::runtime::Handle::current().block_on(asked);
-            asked.inspect_err(|_| {
-                env.receipt.take();
-            })?;
+            asked.inspect_err(|_| self.leave_nothing_of_a_refused_pass(env))?;
         }
+        env.is_let_in();
         // The commit of an accepted transform marks the session for the route's person on the root that the route's path
         // names by then. One that had nothing to commit marks it here, or a daemon that starts anew would serve the session
         // to a person whom this process refuses, and so does one whose path has come to name another root than the bind
@@ -62508,6 +62572,7 @@ mod tests {
                 fold_authority: FoldAuthorityIntent::default(),
                 sibling_fence: &fold_authority::NoSiblings,
                 first_marks: None,
+                has_descended: &|| (),
                 memory_project: transform::tests::PROJECT_DIGEST,
                 memory_reader: None,
                 smart_drops: false,
