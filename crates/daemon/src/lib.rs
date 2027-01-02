@@ -5175,7 +5175,12 @@ impl HandlerCore {
         descriptor: &StorageDescriptor,
     ) -> Result<MemoryStore, MemoryStoreError> {
         let descriptor = descriptor.clone();
-        match tokio::task::spawn_blocking(move || MemoryStore::open(&descriptor)).await {
+        let open = move || {
+            let store = MemoryStore::open(&descriptor)?;
+            store.begin_traces(now_ms())?;
+            Ok(store)
+        };
+        match tokio::task::spawn_blocking(open).await {
             Ok(result) => result,
             Err(error) => panic!("store open worker failed: {error}"),
         }

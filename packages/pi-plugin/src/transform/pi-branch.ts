@@ -62,7 +62,7 @@ export class PiBranchIndex {
     /** Per user entry id, what the product's records naming it say was typed. */
     private readonly typed = new EntryRecords<PiTyped>();
     /** The times that the words ahead of a message name, also those of a branch that was left: no other message has one. */
-    private readonly words = new Set<unknown>();
+    private readonly words = new Map<unknown, boolean>();
 
     private promptRevision = Symbol();
 

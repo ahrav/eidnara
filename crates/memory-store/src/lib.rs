@@ -2913,6 +2913,8 @@ pub struct CaptureMark {
 /// The row of [`CaptureMark`]. The baseline has no table for it, and a build that knows nothing of it reads each
 /// session's row as before. No session has this key: the host refuses an identity that holds a NUL.
 const CAPTURE_MARK_ROW: &str = "eidnara\0capture-mark";
+/// The row of [`MemoryStore::traced_since`], which is no session's either.
+const TRACED_SINCE_ROW: &str = "eidnara\0traced-since";
 const CAPTURE_MARK_SELECT: &str =
     "SELECT json_extract(meta, '$.capture_mark') FROM cache_state WHERE session_id = ?1";
 
@@ -12445,6 +12447,28 @@ impl MemoryStore {
                 params![CAPTURE_MARK_ROW, core, meta],
             )
         })?;
+        Ok(())
+    }
+
+    /// Since when the plugins leave a trace on each message that they see, in milliseconds of the clock: 0 where the store began
+    /// with a build that does. Of a message that was said since and has none, nobody knows who typed it. `None` where no build
+    /// has said so yet.
+    pub fn traced_since(&self) -> Result<Option<i64>, MemoryStoreError> {
+        let select =
+            "SELECT json_extract(meta, '$.traced_since_ms') FROM cache_state WHERE session_id = ?1";
+        let read = |row: &rusqlite::Row<'_>| row.get(0);
+        Ok((self.inner)
+            .with_conn(|conn| conn.query_row(select, [TRACED_SINCE_ROW], read).optional())?)
+    }
+
+    /// Says once that the traces begin at `now_ms`, or with the store where it holds no session and no message yet. The row names
+    /// no activity, as that of the capture mark.
+    pub fn begin_traces(&self, now_ms: i64) -> Result<(), MemoryStoreError> {
+        let insert = "INSERT OR IGNORE INTO cache_state (session_id, row_version, core_state, meta)
+             SELECT ?1, 1, '{}', json_object('traced_since_ms', iif(EXISTS(SELECT 1 FROM cache_state)
+                 OR EXISTS(SELECT 1 FROM memory_capture_jobs), ?2, 0))";
+        (self.inner)
+            .with_conn_fenced(|tx| tx.execute(insert, params![TRACED_SINCE_ROW, now_ms]))?;
         Ok(())
     }
 

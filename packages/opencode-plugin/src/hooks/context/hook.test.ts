@@ -580,7 +580,8 @@ describe("eidnara hook", () => {
             event: { type: "session.idle", properties: { sessionID: "capture-plain" } },
         });
         await hook.memoryCaptureDrain.settle();
-        expect(parts).toEqual([{ type: "text", text: typed }]);
+        const metadata = { "eidnara-seen": true };
+        expect(parts).toEqual([{ type: "text", text: typed, metadata }]);
         expect(
             fake.calls
                 .filter((call) => call.method === "memory.capture")
@@ -638,6 +639,7 @@ describe("eidnara hook", () => {
                     role: "user",
                     text: `Fix the bug of ${id}.`,
                     created_at_ms: expect.any(Number),
+                    ...(id === "native-missed" && { untraced: true }),
                 })),
             );
             // The model still gets the selection and the marked part.
@@ -776,7 +778,12 @@ describe("eidnara hook", () => {
             await post(hook, parts);
             expect(parts).toEqual([
                 { type: "text", text: PROMPT, metadata: { "eidnara-typed": false } },
-                { type: "text", text: "A reminder.", synthetic: true },
+                {
+                    type: "text",
+                    text: "A reminder.",
+                    synthetic: true,
+                    metadata: { "eidnara-seen": true },
+                },
             ]);
             // Neither the message's own event nor the transcript read at idle offers the prompt.
             expect(offered()).toEqual([
@@ -872,7 +879,8 @@ describe("eidnara hook", () => {
             const parts: unknown[] = [{ type: "text", text: PROMPT }];
             const { hook, offered } = runHook(processArgv);
             await post(hook, parts);
-            expect(parts).toEqual([{ type: "text", text: PROMPT }]);
+            const metadata = { "eidnara-seen": true };
+            expect(parts).toEqual([{ type: "text", text: PROMPT, metadata }]);
             expect(offered()).toEqual([{ id: "native-run", role: "user", text: PROMPT }]);
         });
     });

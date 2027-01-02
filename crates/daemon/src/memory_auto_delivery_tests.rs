@@ -439,6 +439,107 @@ async fn a_user_statement_reaches_the_next_session_and_a_correction_replaces_it(
     );
 }
 
+/// A correction that a plugin finds no trace of its own on. Where it was said since the plugins leave one, nobody knows who typed
+/// it: it is found by a search under no speaker, and the rule that it names stands in the block, as one that is not contested
+/// either, until a person says it again. Said before that, it corrects as it did, since an update changes no stored message's
+/// standing. Rejects a daemon that reads no member, one that reads no time, one that keeps the links of such words, and one that
+/// labels them as the user's.
+#[tokio::test]
+async fn words_whose_typist_nobody_knows_are_found_and_bind_nothing_until_she_says_them_again() {
+    const MONDAY: &str = "Release branches are cut from main every Monday.";
+    let correct = |text: &str, existing: &[Value]| {
+        let named = ids_containing(existing, "Thursday");
+        let (quote, [replaces, contests]) = match text {
+            MONDAY => (MONDAY, [vec![], named]),
+            _ => (TUESDAY, [named, vec![]]),
+        };
+        vec![Extracted {
+            quote: quote.to_string(),
+            replaces,
+            contests,
+            ..Extracted::default()
+        }]
+    };
+    for (said, is_known) in [(99, true), (100, false)] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        store.keep_capture_mark(Default::default()).unwrap();
+        store.begin_traces(100).unwrap();
+        store.begin_traces(7).unwrap();
+        let rule = [("m1", "user", THURSDAY)];
+        capture(&handler, FIRST, "s1", &rule, |_, _| vec![fact(THURSDAY)]).await;
+        let offer = json!({"method": "memory.capture", "session_id": "s2", "model": "test/model", "messages": [
+            {"id": "m".repeat(256), "role": "user", "text": TUESDAY, "created_at_ms": said, "untraced": true},
+        ]});
+        let accepted = handler.handle_memory_capture(test_route(SECOND), &offer);
+        assert_eq!(body(accepted.await)["state"], "accepted");
+        let sent = [("m2", "user", TUESDAY)];
+        drain(&handler, SECOND, "s2", &sent, correct).await;
+
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        let holds = [stated(THURSDAY), stated(TUESDAY)].map(|rule| block.contains(&rule));
+        assert_eq!(holds, [!is_known, is_known], "{said}: {block}");
+        assert!(!block.contains("contested"), "{said}: {block}");
+        let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        found.sort();
+        let visible = |rule| (stated(rule), "visible".to_string());
+        if is_known {
+            assert_eq!(found, [visible(TUESDAY)]);
+            continue;
+        }
+        let unknown = |text| (relayed_text(text), "labeled".to_string());
+        assert_eq!(found, [unknown(TUESDAY), visible(THURSDAY)]);
+
+        // What she says herself corrects the rule, also where one answer of the extractor reads such words ahead of it.
+        let note = format!("Note. {TUESDAY}");
+        for (own, sent) in [
+            (false, vec![("m3", "user", MONDAY)]),
+            (true, vec![("m4", "user", &*note), ("m5", "user", TUESDAY)]),
+        ] {
+            let messages: Vec<Value> = (sent.iter())
+                .map(|(id, role, text)| {
+                    json!({"id": id, "role": role, "text": text, "created_at_ms": said, "untraced": *text != TUESDAY})
+                })
+                .collect();
+            let offer = json!({"method": "memory.capture", "session_id": "s2", "model": "test/model", "messages": messages});
+            let accepted = handler.handle_memory_capture(test_route(SECOND), &offer);
+            assert_eq!(body(accepted.await)["state"], "accepted");
+            drain(&handler, SECOND, "s2", &sent, correct).await;
+            let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+            let holds = [stated(THURSDAY), stated(TUESDAY)].map(|rule| block.contains(&rule));
+            assert_eq!(holds, [!own, own], "{block}");
+            assert!(!block.contains("contested"), "{block}");
+        }
+        let found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        assert!(found.contains(&unknown(MONDAY)), "{found:?}");
+    }
+}
+
+/// The first open of a build that leaves traces says since when: from the store's beginning where it makes the store, and from
+/// that moment where one stood. Rejects an open that says it again, and one that takes every store for a new one.
+#[tokio::test]
+async fn a_store_says_since_when_the_plugins_leave_a_trace() {
+    let dir = tempfile::tempdir().unwrap();
+    let [new, old] = ["new", "old"].map(|name| dir.path().join(name));
+    for path in [&new, &old] {
+        std::fs::create_dir(path).unwrap();
+    }
+    let open = |path: &Path| {
+        let descriptor = MemoryStore::test_descriptor(path, "context");
+        async move { HandlerCore::open_store_once(&descriptor).await.unwrap() }
+    };
+    let stood = MemoryStore::open(&MemoryStore::test_descriptor(&old, "context")).unwrap();
+    stood.keep_capture_mark(Default::default()).unwrap();
+    drop(stood);
+    let before = now_ms();
+    for _ in 0..2 {
+        assert_eq!(open(&new).await.traced_since().unwrap(), Some(0));
+    }
+    let since = open(&old).await.traced_since().unwrap();
+    assert!((before..=now_ms()).contains(&since.unwrap()), "{since:?}");
+    tokio::time::sleep(Duration::from_millis(2)).await;
+    assert_eq!(open(&old).await.traced_since().unwrap(), since);
+}
+
 /// The user's stale mark on a correction ends the correction alone: the rule that it replaced is in no block of a
 /// session that starts behind the mark until the user states it again. Rejects a mark that brings the replaced rule back.
 #[tokio::test]

@@ -67,6 +67,7 @@ import {
     rejectedRepeatNotice,
     sessionMemoryOff,
     tellingOfTheSwitch,
+    traceOpenCodeParts,
     unlistedCommandNotice,
 } from "../../shared/memory-capture";
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
@@ -2345,6 +2346,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (Array.isArray(parts)) {
                 if (untypedRun) markOpenCodeUntypedParts(parts);
                 if (servesEditor()) markEditorAttachments(parts);
+                traceOpenCodeParts(parts);
             }
             if (input.sessionID) await meetSession(input.sessionID, true);
             return chatMessage(input, output);

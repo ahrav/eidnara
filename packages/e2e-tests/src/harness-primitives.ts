@@ -47,6 +47,7 @@ export interface SdkClientCore {
             };
         }) => Promise<{ data?: unknown; error?: unknown; response?: { status?: number } }>;
         messages: (opts: { path: { id: string } }) => Promise<{ data?: unknown }>;
+        list: () => Promise<{ data?: unknown }>;
     };
 }
 

@@ -45,12 +45,17 @@ impl Offered {
         &self,
         store: &MemoryStore,
     ) -> Result<CaptureEnqueue, memory_store::MemoryStoreError> {
+        // What was said before the plugins left a trace reads as it did, and what names no time can be from behind that.
+        let is_since = |since| self.beside.said_at_ms.is_none_or(|said| said >= since);
+        let is_unknown = self.beside.untraced && store.traced_since()?.is_some_and(is_since);
+        let id = &self.message.id;
+        let unknown = is_unknown.then(|| cite::unknown_speaker_id(id));
         store.enqueue_memory_capture_fragment(
             CaptureSource {
                 project: &self.queue.project,
                 harness: &self.queue.harness,
                 session_id: &self.queue.session,
-                message_id: &self.message.id,
+                message_id: unknown.as_ref().unwrap_or(id),
                 role: match self.message.role {
                     CaptureRole::User => "user",
                     CaptureRole::Assistant => "assistant",

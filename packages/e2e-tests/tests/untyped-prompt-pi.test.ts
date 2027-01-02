@@ -49,9 +49,15 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
      * One print-mode run of the real Pi with the built plugin, as a subagent runner or a script
      * starts one. The run is ended once its answer is out and its end had time to checkpoint,
      * as a runner ends a child that stays up after its answer. `ahead` holds options that stand
-     * ahead of the plugin's; the answer is the signal that ended the process, if one did.
+     * ahead of the plugin's, and `plugin` the plugin's own; the answer is the signal that ended the
+     * process, if one did.
      */
-    async function printMode(prompt: string, input: string, ahead: string[] = []) {
+    async function printMode(
+        prompt: string,
+        input: string,
+        ahead: string[] = [],
+        plugin = ["--extension", env.pluginDir],
+    ) {
         if (PI_CLI === null) throw new Error("Pi is not installed");
         const child = spawn(
             "node",
@@ -59,8 +65,7 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
                 PI_CLI,
                 "--no-extensions",
                 ...ahead,
-                "--extension",
-                env.pluginDir,
+                ...plugin,
                 "--no-skills",
                 "--no-prompt-templates",
                 "--no-themes",
@@ -184,6 +189,21 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
         expect(jobs.filter((job) => job.role === "assistant")).toHaveLength(1);
         const users = jobs.filter((job) => job.role === "user");
         expect(users.map((job) => job.text)).toEqual([]);
+    }, 300_000);
+
+    it("offers the prompt of a run without the plugin under no known speaker, once its session goes on with it", async () => {
+        const before = captureJobs(dataDir).length;
+        await printMode(QUESTION, PIPED, [], []);
+        expect(captureJobs(dataDir).slice(before)).toEqual([]);
+        await printMode("Then name the row.", "", ["--continue"]);
+        const jobs = captureJobs(dataDir).slice(before);
+        const users = jobs.filter((job) => job.role === "user");
+        expect(users).toEqual([
+            expect.objectContaining({
+                message_id: expect.stringMatching(/^unknown-speaker#[0-9a-f]{64}$/),
+                text: expect.stringContaining(UNTYPED.slice(3)),
+            }),
+        ]);
     }, 300_000);
 });
 

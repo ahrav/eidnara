@@ -184,6 +184,9 @@ struct OfferedMessage {
     tail: String,
     #[serde(default, deserialize_with = "offered_time")]
     created_at_ms: Option<i64>,
+    /// The plugin finds no trace of its own on the user's message.
+    #[serde(default)]
+    untraced: bool,
 }
 
 /// What an [`OfferedMessage`] has beside its [`CaptureMessage`].
@@ -191,6 +194,7 @@ struct OfferedBeside {
     lead: String,
     tail: String,
     said_at_ms: Option<i64>,
+    untraced: bool,
 }
 
 impl OfferedMessage {
@@ -217,6 +221,7 @@ impl OfferedMessage {
             lead: self.lead,
             tail: self.tail,
             said_at_ms: self.created_at_ms,
+            untraced: self.untraced,
         };
         (message, beside)
     }
@@ -4513,7 +4518,7 @@ pub(super) fn quotes_user_written_text(prose: &Prose<'_>, quote: &str) -> bool {
 
 /// Whether the job holds a whole message the user typed.
 pub(super) fn states_whole_message(job: &CaptureJob) -> bool {
-    is_user_source(job) && !cite::is_hashed_source_id(&job.message_id)
+    is_user_source(job) && cite::is_whole_and_known(&job.message_id)
 }
 
 #[cfg(test)]

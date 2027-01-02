@@ -2853,6 +2853,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                             role: "user",
                             text: "Production uses port 4567.",
                             created_at_ms: now,
+                            untraced: true,
                         },
                     ],
                 }),
@@ -3379,7 +3380,8 @@ describe("Pi daemon transport across runtime teardown", () => {
                 }
             };
             const left: unknown[] = [];
-            const records = () => textRecords([...left, ...branch]);
+            const records = () =>
+                textRecords([...left, ...branch]).filter(({ data }) => data.entry);
             const checkpoints: Array<{ offered: Record<string, string>; records: unknown[] }> = [];
             const users: string[] = [];
             for (const step of steps) {
@@ -3398,12 +3400,21 @@ describe("Pi daemon transport across runtime teardown", () => {
                     queued = step.queued;
                 } else if ("entry" in step) {
                     users.push(step.entry);
+                    const timestamp = Number.isNaN(step.at)
+                        ? "not a time"
+                        : new Date(at(step.at)).toISOString();
+                    // The word that the plugin writes ahead of each message of a terminal's session.
+                    branch.push({
+                        type: "custom",
+                        id: `seen-${step.entry}`,
+                        timestamp,
+                        customType: "eidnara-typed",
+                        data: { seen: at(step.stamp) },
+                    });
                     branch.push({
                         type: "message",
                         id: step.entry,
-                        timestamp: Number.isNaN(step.at)
-                            ? "not a time"
-                            : new Date(at(step.at)).toISOString(),
+                        timestamp,
                         message: {
                             role: "user",
                             content: [{ type: "text", text: step.text }],
@@ -7608,10 +7619,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             for (const message of [prompt.message, answer])
                 for (const handler of registrations.allHandlers.get("message_end") ?? [])
                     await handler({ type: "message_end", message }, ctx);
-            const word = { stamp: prompt.message.timestamp };
-            expect(textRecords(branch).map(({ data }) => data as unknown)).toEqual(
-                hasUI ? [] : [word],
-            );
+            const stamp = prompt.message.timestamp;
+            expect(textRecords(branch).map(({ data }) => data as unknown)).toEqual([
+                hasUI ? { seen: stamp } : { stamp },
+            ]);
             if (isStored) branch.push(prompt);
             // Another process opens what was stored, and a person types there.
             const stored = JSON.parse(JSON.stringify(branch)) as unknown[];

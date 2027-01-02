@@ -43,6 +43,8 @@ export interface CaptureMessage {
      * said ahead of the delete.
      */
     created_at_ms?: number;
+    /** The plugin left no trace on the user's message, so it was out as the message was said, or older than its traces. */
+    untraced?: true;
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
@@ -137,6 +139,9 @@ export const TYPED_RECORD = "eidnara-typed";
  */
 export const TYPED_AT = "eidnara-typed-at";
 
+/** The trace there that the plugin was in the process as the message came, on a part that has no mark of who typed it. */
+const SEEN = "eidnara-seen";
+
 /** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
 function earliest(times: Iterable<number | undefined>): number | undefined {
     let first: number | undefined;
@@ -161,6 +166,10 @@ export interface PiTyped {
     at?: number;
     /** From the word that stands ahead of the message, and from no record that names the entry. */
     isWord?: true;
+    /** That word says of a session with an interface that the plugin was there, and nothing of what was typed. */
+    isSeen?: true;
+    /** No pairing, no record and no word is of the entry, so the plugin was not there. */
+    untraced?: true;
 }
 
 /** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
@@ -175,25 +184,29 @@ export function piTypedRecordData(
 }
 
 /**
- * The data of the word that nobody typed a message, which stands ahead of it: Pi has given the entry no id yet, so the word
- * names the message by its own time. A word whose message never came names none.
+ * The data of the word that stands ahead of a user message: that nobody typed it or, as `seen`, that the plugin was there as
+ * it came. Pi has given the entry no id yet, so the word names the message by its own time. A word whose message never came
+ * names none. A plugin that does not know `seen` reads no word there, and takes the message as it did.
  */
-export type PiUntypedWordData = { stamp: number };
+export type PiWordData = { stamp: number } | { seen: number };
 
 /**
  * A Pi record's user entry and what was typed for it, `undefined` for an entry that is no record. `words` holds the times that
- * the words of the branch name, each of which is put in as it is read; a user entry with one of them has nothing that was typed.
+ * the words of the branch name, each of which is put in as it is read, and whether it is one with `seen`; a user entry with a
+ * time of another has nothing that was typed.
  */
 export function piTypedRecord(
     value: unknown,
-    words?: Set<unknown>,
+    words?: Map<unknown, boolean>,
 ): (PiTyped & { entry: string }) | undefined {
     const custom = record(value);
-    if (typeof custom?.id === "string" && words?.has(record(custom.message)?.timestamp))
-        return { entry: custom.id, text: null, isWord: true };
+    const isSeen = words?.get(record(custom?.message)?.timestamp);
+    if (typeof custom?.id === "string" && isSeen !== undefined)
+        return { entry: custom.id, text: null, isWord: true, ...(isSeen && { isSeen }) };
     if (custom?.type !== "custom" || custom.customType !== TYPED_RECORD) return undefined;
     const data = record(custom.data);
-    if (typeof data?.stamp === "number") words?.add(data.stamp);
+    if (typeof data?.stamp === "number") words?.set(data.stamp, false);
+    if (typeof data?.seen === "number") words?.set(data.seen, true);
     return typeof data?.entry === "string"
         ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at) }
         : undefined;
@@ -202,7 +215,7 @@ export function piTypedRecord(
 /** What the Pi records say was typed, in entry order, by the id of the user entry they belong to. */
 function piTypedRecords(entries: Iterable<unknown>): Map<string, PiTyped[]> {
     const records = new Map<string, PiTyped[]>();
-    const words = new Set<unknown>();
+    const words = new Map<unknown, boolean>();
     for (const value of entries) {
         const typed = piTypedRecord(value, words);
         if (!typed) continue;
@@ -228,9 +241,10 @@ export function piUserOffer(
     paired: PiTyped | undefined,
     recorded: readonly PiTyped[],
 ): PiTyped {
-    const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
+    const latest = [...recorded].reverse().find(({ text, isSeen }) => !isSeen && text !== stored);
     const { text } = paired ?? latest ?? { text: stored };
-    return { text, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
+    const at = earliest([paired?.at, ...recorded.map((typed) => typed.at)]);
+    return { text, at, ...(!paired && recorded.length === 0 && { untraced: true }) };
 }
 
 /**
@@ -894,13 +908,14 @@ export function* piCaptureMessages(
         )
             continue;
         const stored = piMessageText(message);
-        const { text, at }: PiTyped =
+        const { text, at, untraced }: PiTyped =
             message.role === "user"
                 ? piUserOffer(stored, options.typed?.(entry.id), records.get(entry.id) ?? [])
                 : { text: stored };
         // The message's own time ahead of its entry's: the entry of an answer is written at its end.
         const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
-        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said };
+        const trace = untraced && { untraced };
+        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said, ...trace };
     }
 }
 
@@ -977,7 +992,8 @@ function* openCodeOwnMessages(
         role === "user"
             ? earliest(parts.map((part) => wireTime(record(part.metadata)?.[TYPED_AT])))
             : undefined;
-    const said = saidAt(createdAt, typedAt);
+    const untraced = role === "user" && !stored.some(isTraced);
+    const said = { ...saidAt(createdAt, typedAt), ...(untraced && { untraced }) };
     const marks =
         role === "user"
             ? parts.map((part) =>
@@ -1247,6 +1263,31 @@ export function editorPromptMark(prompt: string): Record<string, unknown> | unde
  */
 export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
     markOpenCodeParts(false, parts);
+}
+
+/** Whether an OpenCode part has a trace that the plugin was in the process as its message came. */
+function isTraced(part: unknown): boolean {
+    const metadata = record(record(part)?.metadata);
+    return [SEEN, TYPED_RECORD, TYPED_AT].some((key) => metadata?.[key] !== undefined);
+}
+
+/** Leaves the trace on each text part of a message that has no mark of who typed it. */
+export function traceOpenCodeParts(parts: readonly unknown[]): void {
+    for (const value of parts) {
+        const part = record(value);
+        if (part?.type !== "text" || isTraced(part)) continue;
+        part.metadata = { ...record(part.metadata), [SEEN]: true };
+    }
+}
+
+/** Marks the user's messages since `since` that have no trace as not typed, in a request's own copy of them. */
+export function markOpenCodeUntraced(messages: readonly unknown[], since: number): void {
+    for (const value of messages) {
+        const info = record(record(value)?.info);
+        const parts = record(value)?.parts;
+        if (info?.role !== "user" || !Array.isArray(parts) || parts.some(isTraced)) continue;
+        if ((openCodeCreatedAtMs(info) ?? since) >= since) markOpenCodeUntypedParts(parts);
+    }
 }
 
 /** Whether a part took the mark. */

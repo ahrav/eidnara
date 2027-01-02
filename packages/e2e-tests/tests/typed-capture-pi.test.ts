@@ -169,12 +169,17 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
                 entry.type === "message" &&
                 JSON.stringify(entry.message).includes(TEMPLATE_SENTENCE),
         );
+        // Ahead of the entry stands the trace that the plugin was there, by the message's own time.
+        const { timestamp } = expanded?.message as { timestamp: number };
         expect(expanded?.id).toBe(early[0]?.message_id);
         expect(
             entries
                 .filter((entry) => entry.type === "custom" && entry.customType === "eidnara-typed")
                 .map((entry) => entry.data),
-        ).toEqual([{ entry: expanded?.id, text: WORDS, at: expect.any(Number) }]);
+        ).toEqual([
+            { seen: timestamp },
+            { entry: expanded?.id, text: WORDS, at: expect.any(Number) },
+        ]);
         // The transform's row of the expanded entry carried the plugin's record, so source
         // capture admits the stored body as text nobody vouches for, not as the user's words.
         const admitted = (entryId: string) => {

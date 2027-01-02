@@ -123,7 +123,7 @@ import {
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
-    type PiUntypedWordData,
+    type PiWordData,
     piCaptureMessages,
     piMessageText,
     piTypedRecord,
@@ -2145,7 +2145,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // A read whose cursor the branch no longer holds meets entries that an earlier read
             // paired: one with no candidate that the branch holds a record for is left unpaired
             // whatever shadows it, also under a loss mark, and that record stands.
-            const recorded = rescan && branch.recorded(entry.id).length > 0;
+            const recorded = rescan && branch.recorded(entry.id).some(({ isSeen }) => !isSeen);
             if (found.length === 0 && (recorded || (lost === undefined && !shadowed))) continue;
             const only = lost === undefined && found.length === 1 ? found[0] : undefined;
             if (only && !only.marked && takes.length === 0) {
@@ -3061,13 +3061,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Unstripped prefixes appear in assistant responses in Pi's UI.
     pi.on("message_end", async (event, ctx) => {
         // Nobody types into a session without an interface. Pi stores the message behind this handler, and the process can end
-        // ahead of the pairing that writes its record, so a word that says so stands ahead of the message.
+        // ahead of the pairing that writes its record, so a word that says so stands ahead of the message. In one with an
+        // interface the word says that the plugin was there: without it nobody knows who typed the message.
         try {
             const { role, timestamp: stamp } = event.message;
-            if (role === "user" && ctx.hasUI !== true)
-                pi.appendEntry(TYPED_RECORD, { stamp } satisfies PiUntypedWordData);
+            const word: PiWordData = ctx.hasUI === true ? { seen: stamp } : { stamp };
+            if (role === "user") pi.appendEntry(TYPED_RECORD, word);
         } catch (err) {
-            warnFailed(readableSessionId(ctx), "message_end: untyped word not written:", err);
+            warnFailed(readableSessionId(ctx), "message_end: word of a message not written:", err);
         }
         try {
             const msg = event.message as unknown;

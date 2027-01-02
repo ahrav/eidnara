@@ -572,7 +572,7 @@ fn messages_for(jobs: &[CaptureJob]) -> Vec<CaptureMessage> {
                 CaptureRole::Assistant
             },
             text: job.text.clone(),
-            own_id: !super::cite::is_hashed_source_id(&job.message_id),
+            own_id: super::cite::is_whole_and_known(&job.message_id),
         })
         .collect()
 }
@@ -2681,13 +2681,15 @@ impl CaptureWork {
             // proposals.
             let evidence = decision.evidence;
             let mut repeated_parts = decision.repeated_parts;
-            // Words of a fence, a tag block or a wrapped file alone have no
-            // settled speaker, whatever the model named, and are stored as text
-            // the user relays.
+            // Words of a fence, a tag block or a wrapped file alone, and those
+            // of a message that nobody knows who typed, have no settled
+            // speaker, whatever the model named, and are stored as text the
+            // user relays.
             let mut memories = decision.memories;
+            let is_unknown = job.message_id.starts_with(super::cite::UNKNOWN_SPEAKER);
             if user_source {
                 for memory in &mut memories {
-                    if !prose.holds_in_user_prose(&memory.quote) {
+                    if is_unknown || !prose.holds_in_user_prose(&memory.quote) {
                         memory.speaker = None;
                     }
                 }
@@ -2702,7 +2704,7 @@ impl CaptureWork {
                 .into_iter()
                 .partition(|memory| memory.stands_alone && !super::keeps_quotation(memory));
             keep_late_words(&mut proposed);
-            if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
+            if states_whole {
                 widen_cut_quotations(prose, &mut proposed, &evidence, &mut repeated_parts);
                 unify_paragraphs(prose, &mut proposed);
                 keep_late_words(&mut proposed);

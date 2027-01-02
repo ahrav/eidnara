@@ -3499,3 +3499,16 @@ serve versions 1 and 2 already.
     time, and no other, in the row and for the checkpoint" in `packages/pi-plugin/src/transform/pi-transform.test.ts`, and
     "offers no `user` source for a file of a run that was killed as soon as its prompt was stored, once its session goes
     on" in `packages/e2e-tests/tests/untyped-prompt-pi.test.ts`.
+  - **What was said while the plugin was out has an unknown speaker: a search finds it, and it binds nothing until the user
+    says it again (#1324).** A harness stores the prompt of a script as it stores a typed one, and a plugin that was not
+    there cannot tell the two apart, so a file that was piped into `pi -p --no-extensions` or `opencode run --pure` became
+    the user's rule once the session went on. Each message that a plugin sees now has its trace, and the lack of one says
+    that nobody knows. The price is hers: a rule that she typed at a terminal while the plugin was out bound behind her
+    next prompt there, and waits now until she says it again. Older messages have no trace either, so the daemon keeps the
+    time at which the first such build opened the store, and what was said before that reads as it did. A store that was
+    new then has the time 0. The mark of such a message stands in its source id, as that of a comment on a line does, so
+    the store's tables are as they were. In Pi the trace is one entry of about 155 bytes for each typed prompt. It is no
+    word of `stamp` with a member more, since a plugin that does not know the member would read that nobody typed the
+    prompt. Evidence: `crates/daemon/src/memory_auto_delivery_tests.rs#words_whose_typist_nobody_knows_are_found_and_bind_nothing_until_she_says_them_again`,
+    and "offers the prompt of a run without the plugin under no known speaker, once its session goes on with it" in
+    `packages/e2e-tests/tests/untyped-prompt-pi.test.ts`.

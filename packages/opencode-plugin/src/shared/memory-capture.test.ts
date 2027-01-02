@@ -1373,7 +1373,7 @@ describe("capture native source adapters", () => {
                 { type: "compaction", id: "c", summary: "synthetic" },
             ]),
         ]).toEqual([
-            { id: "u", role: "user", text: "Project fact" },
+            { id: "u", role: "user", text: "Project fact", untraced: true },
             { id: "a", role: "assistant", text: "A decision" },
         ]);
     });
@@ -1405,7 +1405,7 @@ describe("capture native source adapters", () => {
         ];
         const before = structuredClone(messages);
         expect([...openCodeCaptureMessages(messages)]).toEqual([
-            { id: "u", role: "user", text: "Project fact" },
+            { id: "u", role: "user", text: "Project fact", untraced: true },
             { id: "a", role: "assistant", text: "A decision" },
         ]);
         expect(messages).toEqual(before);
@@ -1664,7 +1664,12 @@ describe("capture native source adapters", () => {
         expect([...piCaptureMessages(entries, { typed })]).toEqual([
             { id: "paired-text", role: "user", text: "/release v3" },
             { id: "recorded", role: "user", text: "/release v2" },
-            { id: "stored", role: "user", text: "Cut release branches from main every Tuesday." },
+            {
+                id: "stored",
+                role: "user",
+                text: "Cut release branches from main every Tuesday.",
+                untraced: true,
+            },
             { id: "answer", role: "assistant", text: "Done." },
         ]);
     });
@@ -1766,9 +1771,33 @@ describe("capture native source adapters", () => {
             { id: "posted-sentence", role: "user", text: "The visible text." },
             // `unknown-command`, `mixed-marks`: a line that names no known command offers nothing.
             { id: "synthetic-mark", role: "user", text: "Typed words." },
-            { id: "string-flag", role: "user", text: "Typed again." },
+            { id: "string-flag", role: "user", text: "Typed again.", untraced: true },
             { id: "ignored-mark", role: "user", text: "More typed words." },
             { id: "answer", role: "assistant", text: "Done." },
+        ]);
+    });
+
+    it("says of a message that it has no trace of the plugin", () => {
+        const user = (id: string, created: number, metadata?: unknown) => ({
+            info: { id, role: "user", time: { created } },
+            parts: [{ type: "text", text: "Ship from main.", ...(metadata ? { metadata } : {}) }],
+        });
+        const answer = {
+            info: { id: "answer", role: "assistant", time: { created: 12, completed: 13 } },
+            parts: [{ type: "text", text: "Done." }],
+        };
+        const messages = [
+            user("before", 9),
+            user("without", 10),
+            user("seen", 11, { "eidnara-seen": true }),
+            user("command", 11, { "eidnara-typed": "/ship" }),
+            user("prompted", 11, { "eidnara-typed-at": 10 }),
+            answer,
+        ];
+        const offers = [...openCodeCaptureMessages(messages, { commands: new Set(["ship"]) })];
+        expect(offers.filter(({ untraced }) => untraced).map(({ id }) => id)).toEqual([
+            "before",
+            "without",
         ]);
     });
 
@@ -2070,7 +2099,7 @@ describe("capture native source adapters", () => {
             };
             const commands = new Set(["release"]);
             expect([...openCodeCaptureMessages([message], { commands })]).toEqual([
-                { id: "plain", role: "user", text: line },
+                { id: "plain", role: "user", text: line, untraced: true },
             ]);
         });
 

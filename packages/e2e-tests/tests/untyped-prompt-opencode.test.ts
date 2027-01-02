@@ -27,8 +27,9 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
     let h: RustTestHarness<HermeticHostStack>;
 
     /** One `opencode run` of the installed OpenCode with the built plugin, as a script starts one. */
-    async function run(prompt: string, input: string): Promise<void> {
-        const child = spawn("opencode", ["run", "-m", `mock-anthropic/${MOCK_MODEL_ID}`, prompt], {
+    async function run(prompt: string, input: string, options: string[] = []): Promise<void> {
+        const words = ["run", ...options, "-m", `mock-anthropic/${MOCK_MODEL_ID}`, prompt];
+        const child = spawn("opencode", words, {
             cwd: h.env.workdir,
             env: openCodeChildEnv(h.env, {
                 fixtureKey: true,
@@ -178,5 +179,36 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         expect(later.filter((job) => job.role === "user").map((job) => job.text)).toEqual([
             TYPED_LATER,
         ]);
+    }, 300_000);
+
+    it("offers the prompt of a run without plugins under no known speaker, once its session goes on with the plugin", async () => {
+        const before = captureJobs(h.env.dataDir).length;
+        await run(QUESTION, PIPED, ["--pure"]);
+        expect(captureJobs(h.env.dataDir).slice(before)).toEqual([]);
+        const sessions = (await h.client.session.list()).data as Array<{ id: string }>;
+        const known = new Set(captureJobs(h.env.dataDir).map((job) => job.session_id));
+        const [session, ...others] = sessions.filter(({ id }) => !known.has(id));
+        expect(others).toEqual([]);
+        // The server has the plugin, and a person types there.
+        await h.sendPrompt(session?.id ?? "", TYPED_LATER);
+        const users = await waitFor(
+            "the listening server's read of the session",
+            () => {
+                const jobs = captureJobs(h.env.dataDir).slice(before);
+                const typed = jobs.filter((job) => job.role === "user");
+                return typed.length >= 2 ? typed : undefined;
+            },
+            30_000,
+            () => JSON.stringify(captureJobs(h.env.dataDir)),
+        );
+        expect(
+            users.map(({ message_id, text }) => [text, /^unknown-speaker#/.test(message_id)]),
+        ).toEqual(
+            expect.arrayContaining([
+                [TYPED_LATER, false],
+                [expect.stringContaining(UNTYPED), true],
+            ]),
+        );
+        expect(users).toHaveLength(2);
     }, 300_000);
 });

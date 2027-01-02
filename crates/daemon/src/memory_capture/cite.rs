@@ -146,6 +146,20 @@ pub(crate) fn is_hashed_source_id(id: &str) -> bool {
         && (offset == "0" || !offset.starts_with('0'))
 }
 
+/// Opens the source id of a user's message on which the plugin left no trace, so that nobody knows who typed it: the plugin
+/// was out as it was said.
+pub(crate) const UNKNOWN_SPEAKER: &str = "unknown-speaker#";
+
+/// That id of the message `id`. It holds a digest, since an id of the full length has no room ahead of it.
+pub(super) fn unknown_speaker_id(id: &str) -> String {
+    format!("{UNKNOWN_SPEAKER}{}", crate::sha256_hex(id.as_bytes()))
+}
+
+/// Whether a source id is that of a whole message whose speaker the harness's role tells.
+pub(crate) fn is_whole_and_known(id: &str) -> bool {
+    !is_hashed_source_id(id) && !id.starts_with(UNKNOWN_SPEAKER)
+}
+
 /// The lineages of the job's message blocks `blocks`, ending before the first
 /// block whose identity the encoder refuses, which no descriptor can hold. A
 /// lineage omits the revision, so any revision encodes it.
@@ -425,12 +439,12 @@ pub(super) fn anchor_spec(job: &CaptureJob, head: &FrozenHead) -> Option<AnchorS
 const COMMAND_LINE_ID_PREFIX: &str = "opencode-command-";
 
 /// Whether the job's source id names no message its harness stores, so that no
-/// publish and no descriptor can hold it: a fragment's hashed id, or the id
-/// made for a command's typed line. Only citations ask this. To the statement
-/// rules such a line is a whole message, which a fragment
-/// ([`is_hashed_source_id`]) is not.
+/// publish and no descriptor can hold it: a fragment's hashed id, one behind
+/// [`UNKNOWN_SPEAKER`], or the id made for a command's typed line. Only
+/// citations ask this. To the statement rules such a line is a whole message,
+/// which the others ([`is_whole_and_known`]) are not.
 fn names_no_stored_message(job: &CaptureJob) -> bool {
-    is_hashed_source_id(&job.message_id)
+    !is_whole_and_known(&job.message_id)
         || (job.message_id.starts_with(COMMAND_LINE_ID_PREFIX)
             && Harness::parse(&job.harness) == Some(Harness::OpenCode))
 }
@@ -589,10 +603,9 @@ mod tests {
             Some(Harness::OpenCode)
         );
         assert_eq!(settlement_key(&job("codex", "msg_1")), None);
-        assert_eq!(
-            settlement_key(&job("pi", &format!("{}:0", "a".repeat(64)))),
-            None
-        );
+        for id in [format!("{}:0", "a".repeat(64)), unknown_speaker_id("pi-1")] {
+            assert_eq!(settlement_key(&job("pi", &id)), None, "{id}");
+        }
         let line = "opencode-command-5a0c7b1e-7d8f-4a51-9c3e-0b1d2e3f4a5b";
         assert_eq!(settlement_key(&job("opencode", line)), None);
         assert!(settlement_key(&job("pi", line)).is_some());
