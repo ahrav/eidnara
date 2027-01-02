@@ -1554,7 +1554,8 @@ repository.
   template sent at a terminal, or in Pi the prompt of a run without a terminal, is longer than the part that the
   summarizer keeps, or holds a tool's result, or is followed by a message of the user's that holds a file or a picture
   and no text. It has the words that it has now, also where the window begins behind it, since the plugin sends it
-  along; where it does not, as for a message over 1 MiB with its pictures, the stored words of its tags stand for it. So the
+  along; where it does not, as for a message over 1 MiB with its pictures, one that an edit left all synthetic in
+  OpenCode or one with a plugin's text behind it as a user message, the stored words of its tags stand for it. So the
   window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin
   picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each
   fold moves the next window on, until one reaches the newest message. The message that a summary ends on does not count

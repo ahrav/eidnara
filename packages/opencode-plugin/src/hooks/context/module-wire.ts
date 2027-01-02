@@ -522,6 +522,10 @@ export function buildPagedModuleTransformPayloads(
         );
     };
 
+    // The daemon does without the message ahead of the window, so a last page that cannot hold it leaves it out.
+    const last = { index: items.length, total: items.length + 1, complete: true };
+    if (pageByteLengthBound({ ...last, arrayByteBounds: {} }) > MODULE_PAGE_MAX_BYTES)
+        delete scalarFields.message_ahead;
     let assumedTotal = 1;
     for (let attempt = 0; attempt < 10; attempt += 1) {
         const pages: Record<string, unknown[]>[] = [];

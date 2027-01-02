@@ -883,6 +883,24 @@ describe("buildPagedModuleTransformPayloads byte reuse", () => {
         expect(pages.at(-1)?.page.transform_page_complete).toBe(true);
     });
 
+    it("brings the message ahead of the window in the last page, and goes without one that this page cannot hold", () => {
+        const limit = 2 * MODULE_PAGE_MAX_BYTES;
+        for (const [bytes, isBrought] of [
+            [MODULE_PAGE_MAX_BYTES - 2_000, true],
+            [MODULE_PAGE_MAX_BYTES, false],
+        ] as const) {
+            const ahead = { id: "m0", text: "x".repeat(bytes) };
+            const body = { ...transformBody(limit), message_ahead: ahead };
+            const pages = buildPagedModuleTransformPayloads(body, limit);
+            const sent = pages.map(({ page }) => page.message_ahead);
+            expect(sent.slice(0, -1).every((value) => value === undefined)).toBe(true);
+            expect(sent.at(-1)).toEqual(isBrought ? ahead : undefined);
+            expect(pages.at(-1)?.page.boundary).toBe(null);
+            for (const page of pages) expect(page.bytes).toBeLessThanOrEqual(MODULE_PAGE_MAX_BYTES);
+            expect(pages.flatMap(({ page }) => page.messages)).toEqual(body.messages as unknown[]);
+        }
+    });
+
     it("pins the unpaged limit to the daemon's transform body limit", () => {
         const rustSource = readFileSync(
             join(import.meta.dir, "../../../../../crates/daemon/src/lib.rs"),
