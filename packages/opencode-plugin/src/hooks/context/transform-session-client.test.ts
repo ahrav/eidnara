@@ -1075,7 +1075,7 @@ describe("transform session client over plain data", () => {
         [
             "silence",
             new HostCallError("outcome_unknown", "no answer", "request_deadline"),
-            { noAnswer: "silent" },
+            { noAnswer: true },
         ],
         ["start", new WaiterDetachedError("deadline"), { isNotUp: true }],
         // The daemon had the call and said so, which is no silence and no start.
@@ -2255,7 +2255,7 @@ describe("a request that would pass the model's limit", () => {
             expect(await send()).toEqual({
                 kind: "declined",
                 servedLastApplied: false,
-                noAnswer: "silent",
+                noAnswer: true,
             });
             expect(told).toEqual(["begins", "without"]);
         });
@@ -4293,7 +4293,7 @@ describe("a request that the daemon does not answer", () => {
             looks.push(() => {
                 throw new HostCallError("outcome_unknown", "lost", "connection_dropped");
             });
-            expect(await send()).toEqual({ ...bare, noAnswer: "lost" });
+            expect(await send()).toEqual({ ...bare, noAnswer: true });
             expect(told).toHaveLength(2);
             // A last try that is under way when the wait ends says what the try ahead of it said.
             const cut = lone(longHost(11), { forMs: 40, everyMs: 0, lastMs: 0 }, isServed);
@@ -4309,30 +4309,21 @@ describe("a request that the daemon does not answer", () => {
         expect(await warm.send()).toEqual({ ...bare, servedLastApplied: true, isNotUp: true });
     });
 
-    // Rejects a wait that goes by the failed look at what was served last, and lets a request that is too long go out whole.
-    it("waits for a daemon on its way up also where what was served last cannot go out", async () => {
+    // Rejects a wait that goes by the daemon's failure where the look at what was served last failed behind it.
+    it("lets a request go out whole where what was served last cannot be looked at, also while the daemon starts", async () => {
         const host = longHost(11);
         const { send, told, looks, passes, asked } = lone(host, NOW, false);
         looks.push(page);
         passes.push(foldReply({ mid: "m0", sequence: 1 }));
         expect((await send()).kind).toBe("applied");
         const before = asked().length;
+        // Two messages of one id.
         host.values[1] = { id: "m1", text: HUNDRED };
-        const starts = () => {
+        looks.push(() => {
             throw new WaiterDetachedError("deadline");
-        };
-        looks.push(starts, () => {
-            host.values[1] = { id: "m2", text: HUNDRED };
-            return { anchors: [] };
         });
-        passes.push(foldReply({ mid: "m8", sequence: 2 }));
-        expect((await send()).kind).toBe("applied");
-        expect(asked().slice(before)).toEqual([
-            "transform.boundary",
-            "transform.boundary",
-            "transform",
-        ]);
-        expect(told).toEqual(["starting"]);
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false, isNotUp: true });
+        expect([asked().slice(before), told]).toEqual([["transform.boundary"], []]);
     });
 
     const unanswered: Reply = () => {
@@ -4344,7 +4335,7 @@ describe("a request that the daemon does not answer", () => {
 
     // Rejects a mark that a run leaves for the ones behind it, and one that the last form takes away.
     it("says that the daemon gave no answer by the last run of the pass alone, whatever went out", async () => {
-        const said = { kind: "declined", servedLastApplied: false, noAnswer: "silent" } as const;
+        const said = { kind: "declined", servedLastApplied: false, noAnswer: true } as const;
         const bare = { kind: "declined", servedLastApplied: false } as const;
         for (const [last, outcome] of [
             [foldReply({ mid: "m8", sequence: 1 }), undefined],
@@ -4375,17 +4366,13 @@ describe("a request that the daemon does not answer", () => {
 
     // Rejects a mark for every wait that ends, and none for a call that the daemon has.
     it.each([
-        ["that the daemon has", "outcome_unknown", "aborted", "silent"],
-        ["whose time ran out with it", "outcome_unknown", "request_deadline", "silent"],
-        [
-            "whose time the client's own timer ended",
-            "outcome_unknown",
-            "deadline_expired",
-            "silent",
-        ],
-        ["whose connection was lost", "outcome_unknown", "generation_retired", "lost"],
-        ["whose connection was lost as it was written", "outcome_unknown", "write_failed", "lost"],
+        ["that the daemon has", "outcome_unknown", "aborted", true],
+        ["whose time ran out with it", "outcome_unknown", "request_deadline", true],
+        ["whose time the client's own timer ended", "outcome_unknown", "deadline_expired", true],
+        ["whose connection was lost", "outcome_unknown", "generation_retired", true],
+        ["whose connection was lost as it was written", "outcome_unknown", "write_failed", true],
         ["whose route the daemon closed", "outcome_unknown", "route_gone", undefined],
+        ["whose start was refused for good", "refused", "native_payload_missing", undefined],
         ["that the daemon refused", "terminal", "internal_error", undefined],
         ["that a busy daemon refused", "terminal", "server_busy", undefined],
         ["that was not sent yet", "not_sent", "aborted", undefined],
@@ -4400,6 +4387,7 @@ describe("a request that the daemon does not answer", () => {
         await onStoppedClock({ jest, spyOn }, async (advance) => {
             const cutOff: Reply = () => {
                 advance(40);
+                if (kind === "refused") throw Object.assign(new Error("start"), { code });
                 throw new HostCallError(kind, "cut off", code);
             };
             const queued = () => {
@@ -4943,7 +4931,8 @@ describe("an answer with a placeholder in the place of the history", () => {
         say(7);
         expect((await send()).kind).toBe("applied");
         say(12);
-        expect(await send()).toEqual({ kind: "declined", servedLastApplied: true });
+        const again = { kind: "declined", servedLastApplied: true, hasMemoryBlock: true } as const;
+        expect(await send()).toEqual(again);
         expect(sent().slice(0, 3)).toEqual(["eidnara:synthetic:m0", "m2", "m3"]);
         say(13);
         // The request that the model refused is the one with the older summaries.

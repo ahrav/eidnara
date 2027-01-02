@@ -569,6 +569,7 @@ it("tells once of a session that goes on behind a switch that was called off, an
 it("says nothing of a request that has the memory in the fold of an earlier version", async () => {
     for (const [memory, times] of [
         ["\n\n<project-memory>\nmem-1: Deliver it.\n</project-memory>", 0],
+        ["\n\n<project-memory>\nmem-1: Deliver it.\n</project-memory>\n", 0],
         ["", 1],
         ["\n\nThe block ended in\n</project-memory>\nand mem-1 was its row.", 1],
     ] as const) {

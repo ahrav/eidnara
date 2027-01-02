@@ -333,11 +333,13 @@ export interface CompatibilityProbeResult {
 function restartSettings({
     metrics,
     wireDigest,
-}: HostStatusSnapshot): Pick<CompatibilitySnapshot, "network" | "bedrock_endpoint"> {
+}: HostStatusSnapshot): Partial<CompatibilitySnapshot> {
     const network = parseNetworkReport(componentMetrics(metrics, "model_execution")?.network);
     const endpoint = bedrockEndpointObservation(metrics);
     const isRead = evaluateWire(wireDigest).ok ? endpoint !== undefined : Boolean(endpoint);
+    const aws_credentials = awsCredentialsObservation(metrics);
     return {
+        ...(aws_credentials === undefined ? {} : { aws_credentials }),
         ...(network === null ? {} : { network }),
         ...(isRead ? { bedrock_endpoint: endpoint } : {}),
     };
@@ -478,13 +480,11 @@ async function probeManagedReadiness(root: string, budgetMs: number): Promise<Ob
     const storage = storageState(status.metrics);
     const kernel = kernelReadiness(status.metrics);
     const local_embeddings = local_embeddingsReadiness(status.metrics);
-    const aws_credentials = awsCredentialsObservation(status.metrics);
     const summarizer_failures = summarizerFailuresObservation(status.metrics);
     const open_files = openFilesObservation(status.sharedMemory);
     const memory_capture = memoryCaptureObservation(status.metrics);
     return {
         ...compatibility,
-        ...(aws_credentials === undefined ? {} : { aws_credentials }),
         ...(summarizer_failures === undefined ? {} : { summarizer_failures }),
         ...(open_files === undefined ? {} : { open_files }),
         ...(memory_capture === undefined ? {} : { memory_capture }),

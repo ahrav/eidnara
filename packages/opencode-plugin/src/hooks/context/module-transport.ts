@@ -202,6 +202,8 @@ export interface LazyManagedDemandStartOptions {
     onAbsentConnectionFile?: (file: string) => void;
     /** Receives the {@link networkNotice} of a daemon that reaches the providers by another way than this process. */
     onNetworkNotice?: (notice: string) => void;
+    /** Receives the directory of the store where a start found none and begins one, also of a start whose caller has left. */
+    onNewStore?: (directory: string) => void;
     /** The environment that decides how the daemon's model calls reach a provider; by default the one this process was started with. */
     startedEnvironment?: () => Readonly<Record<string, string | undefined>>;
 }
@@ -461,7 +463,7 @@ export function createLazyManagedDemandStart(
             );
         const { onLateRefusal, ...asked } = request;
         const outcome = await attempt
-            .demandStart({ ...asked, cameAt, startupEnvelope })
+            .demandStart({ ...asked, cameAt, startupEnvelope, onNewStore: options.onNewStore })
             .catch((error: unknown) => {
                 if (onLateRefusal && error instanceof WaiterDetachedError)
                     // The pause comes ahead of the notice, which can fail. No caller is left to hear of either.
@@ -644,26 +646,28 @@ function errorCodeOf(error: unknown): string | undefined {
     return undefined;
 }
 
-/** Why a call got no answer: `silent` of a daemon that is there, `lost` where the connection went behind the sending. */
-export type NoAnswer = "silent" | "lost";
-/** The codes of a sent call whose connection was lost. */
-const CONNECTION_LOST: ReadonlySet<string> = new Set([
+/** What calls failed with ahead of their request, as where a route did not open: the daemon had the opening, and not the call. */
+const routeFailures = new WeakSet<object>();
+/** The codes of a sent call whose time ran out, the client's own timer among them, that a wait's end cut off, or whose
+ * connection was lost. */
+const UNANSWERED: ReadonlySet<string> = new Set([
+    "request_deadline",
+    "deadline_expired",
     "connection_dropped",
     "generation_retired",
     "write_failed",
+    "aborted",
 ]);
 /**
  * Whether the call that failed with `error` got no answer: nothing came back in the time of a call that was sent, its
  * connection was lost, or a start check met a running daemon that did not answer. It holds in the pause behind that too.
  */
-export function noAnswerOf(error: unknown): NoAnswer | undefined {
-    if (!isRecord(error)) return undefined;
-    if (error.code === CONNECTION_BACKOFF_CODE) return noAnswerOf(error.behind);
-    if (error.isUnanswered === true) return "silent";
-    if (!wasSent(error)) return undefined;
-    // The client's own timer gives a sent call the second code, as behind a process that stood still.
-    if (error.code === "request_deadline" || error.code === "deadline_expired") return "silent";
-    return CONNECTION_LOST.has(String(error.code)) ? "lost" : undefined;
+export function gotNoAnswer(error: unknown): boolean {
+    if (!isRecord(error)) return false;
+    if (error.code === CONNECTION_BACKOFF_CODE) return gotNoAnswer(error.behind);
+    if (error.isUnanswered === true) return true;
+    if (routeFailures.has(error)) return false;
+    return wasSent(error) && UNANSWERED.has(String(error.code));
 }
 
 /**
@@ -1344,6 +1348,7 @@ export class HostModuleTransport {
                     }
                     return response;
                 } catch (error) {
+                    if (!requestInvoked && isRecord(error)) routeFailures.add(error);
                     const callerAborted = args.signal?.aborted === true;
                     // The caller's own reason comes ahead of the write. Whatever it looks like, it says nothing of the route or the connection.
                     if (callerAborted && error === args.signal?.reason) {
@@ -2007,9 +2012,7 @@ export class HostModuleTransport {
             const isUnanswered =
                 code === "startup_timeout" &&
                 state === "running" &&
-                checks?.some(
-                    ({ id, status }) => id === "lifecycle.publication" && status === "fail",
-                );
+                checks?.some((c) => c.id === "lifecycle.publication" && c.status === "fail");
             return Object.assign(new Error(said), { code, state, isUnanswered });
         };
         const onLateRefusal = (refused: RefusedDemand): void => {

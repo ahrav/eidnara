@@ -20,6 +20,7 @@ pub use storage_types::{
     sqlite_store_path,
 };
 
+pub use lease::FileIdentity;
 use lease::LeaseError;
 #[cfg(feature = "sqlite")]
 use lease::LeaseKey;
@@ -2809,7 +2810,7 @@ mod sqlite_backend {
     }
 
     /// Refuses final symlinks and opens without waiting on FIFOs.
-    fn open_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
+    pub fn open_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
         let mut options = std::fs::OpenOptions::new();
         options.read(true);
         #[cfg(unix)]
@@ -3801,8 +3802,8 @@ pub use sqlite_backend::{
     APPLICATION_ID, CachedStatement, GuardedConn, HandoffOutcome, INFRASTRUCTURE_TABLES,
     MaintenanceConn, SCHEMA_SNAPSHOT_RETAINED_BYTES_BOUND, STORE_BASELINE, SchemaObject,
     SqliteStore, USER_VERSION, baseline_digest, delete_sqlite_family, immutable_uri,
-    inspection_scratch_tag, is_interrupted, open_sqlite, open_sqlite_by_header, schema_inventory,
-    verify_baseline, verify_sqlite_family_removed,
+    inspection_scratch_tag, is_interrupted, open_no_follow, open_sqlite, open_sqlite_by_header,
+    schema_inventory, verify_baseline, verify_sqlite_family_removed,
 };
 pub mod log_sync_fault; // Test-only: its inner `cfg` requires `sqlite`, `test-support` and unix.
 #[cfg(all(test, feature = "sqlite"))]
