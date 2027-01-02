@@ -8931,7 +8931,8 @@ fn message_to_carry(
 }
 
 /// The texts of `message` as they are now. A given file stands as its size where the tools withhold it, and where its row
-/// in `stored` shows that they did. Without a row it does in a session that `has_withheld` something.
+/// in `stored` has one in the file's place, since words beside it can quote one. Without a row it does in a session that
+/// `has_withheld` something. A text that is as its row has it goes out so, since listing a tool takes out nothing stored.
 fn texts_now<'a>(
     message: &'a IngressMessage,
     stored: &BTreeMap<usize, &str>,
@@ -8941,11 +8942,18 @@ fn texts_now<'a>(
     let content = message.ck.content().iter().enumerate();
     let texts = content.filter_map(|(index, block)| match block.kind() {
         wire::BlockKind::Text { text } => {
-            let is_withheld = stored
-                .get(&index)
-                .map_or(has_withheld, |row| row.contains(wire::SIZE_OF_WITHHELD))
-                || tools.marks(block) && stored.get(&index) != Some(&&**text);
-            let cut = (block.given_file.as_ref().filter(|_| is_withheld))
+            let has_size = |row: &str, ahead: &str| match row.strip_prefix(ahead) {
+                Some(file) => file.starts_with(wire::SIZE_OF_WITHHELD),
+                // The edit gave the file another name, so its place in the row is not known.
+                None => row.contains(wire::SIZE_OF_WITHHELD),
+            };
+            let row = stored.get(&index).copied();
+            let is_withheld = |place: &&std::ops::Range<usize>| {
+                let [ahead, _] = wire::around(text, place);
+                let had_size = || row.map_or(has_withheld, |row| has_size(row, ahead));
+                row != Some(text.as_str()) && (tools.marks(block) || had_size())
+            };
+            let cut = (block.given_file.as_deref().filter(is_withheld))
                 .and_then(|place| wire::with_its_size(text, place));
             let text = cut.map_or(Cow::Borrowed(text.as_str()), Cow::Owned);
             (!text.trim().is_empty()).then_some(text)

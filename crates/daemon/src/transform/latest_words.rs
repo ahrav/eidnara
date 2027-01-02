@@ -1285,6 +1285,61 @@ fn a_withheld_file_of_a_message_ahead_stands_as_its_size() {
     }
 }
 
+/// What stands in the text of a given file, or beside it, can quote the size that stands for a withheld one. Rejects a build
+/// that takes the quote for the file's own size, and so serves a file that was stored whole and that no list names as its
+/// size. One that asks only whether the text is as it was stored does so behind an edit. A withheld file stays so.
+#[test]
+fn a_quoted_size_beside_a_given_file_withholds_nothing() {
+    const QUOTE: &str = "See [output withheld; bytes=9] in the log.";
+    let given = |profile: SerializerProfile, words: &str| {
+        let row = if profile == SerializerProfile::Pi {
+            let given = format!("<file name=\"/w/a.md\">\nten pears\n</file>\n{words} {QUOTE}");
+            pi_text("u3", "user", &given)
+        } else {
+            let file = format!("[/w/a.md]\nten pears. {QUOTE} {}", words.len());
+            let attached =
+                json!({ "type": "text", "text": file, "metadata": { "eidnara-attachment": true } });
+            opencode_row(
+                "u3",
+                "user",
+                json!([{ "type": "text", "text": words }, attached]),
+            )
+        };
+        let mut message = window(WORDS).swap_remove(2);
+        message.ck = decoded(profile, vec![row]).remove(0).ck;
+        message
+    };
+    for profile in NATIVE {
+        for (list, is_whole) in [("bash", true), ("read", false)] {
+            for words in [WORDS, EDITED] {
+                let session = Session::new(profile);
+                let mut messages = window(WORDS);
+                messages[2] = given(profile, WORDS);
+                let serve = |messages: &[IngressMessage], ahead: Option<IngressMessage>| {
+                    let (mut request, tools) = (session.request(messages), listed(list));
+                    request.transient_tools = tools.clone();
+                    request.native_messages = Some(Vec::new());
+                    request.ahead = ahead.map(Arc::new);
+                    let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+                    ctx.transient_tools = &tools;
+                    transform(&session.store, &request, &ctx).unwrap()
+                };
+                serve(&messages, None);
+                session.summarize(&messages[4]);
+                serve(&messages, None);
+                let answer = serve(&messages[4..], Some(given(profile, words)));
+                assert_eq!(place_of(&answer, words), Some(2));
+                let answer = json_of(answer.messages());
+                assert_eq!(
+                    answer.contains("ten pears"),
+                    is_whole,
+                    "{profile:?} {list}: {answer}"
+                );
+            }
+        }
+    }
+}
+
 /// A store of an earlier release names no carried message, though its summary covers one. Such a session is served as
 /// before until its next summary, and one that carries nothing is stored as before.
 #[test]
