@@ -26,7 +26,7 @@ use serde_json::{Map, Value, json};
 
 use crate::seed::present;
 use crate::serve::{Answered, Arrival, Note, Served, answer, note, note_another_build, refused};
-use crate::{Daemon, Gateway, MEMORY_SOURCE, word};
+use crate::{Binding, Daemon, Gateway, MEMORY_SOURCE, word};
 
 /// The one revision of the protocol the mode serves, whatever revision a client offers.
 const REVISION: &str = "2025-11-25";
@@ -67,8 +67,9 @@ impl ToolLaunch {
 ///   `request_id`, since that is the launch's own, and `versions` where the refusal gives them; either holds `mapped`,
 ///   whether the Bind states that its workspace is an existing project, where the launch's text decodes as a Bind, and
 ///   `data_root` as a line of a bound Bind does there, since a refused launch is where an operator looks for the root;
-/// - a call's `request_id` is the mode's, `call-<n>` (`tool-<n>` where the launch's id begins with `call-`), and never
-///   the message's id, and a call that gives one of its own has none;
+/// - a call's `request_id` is the mode's, `call-<n>` (`tool-<n>` where the launch's id begins with `call-`) with the
+///   [`grant_mark`](crate::grant_mark) of the binding behind it, and never the message's id, and a call that gives one of its
+///   own has none;
 /// - the fault of a Find with one member `candidates` that is not `null`, and of a `write` with one member `refer` that
 ///   is not, is `not_served`, whatever else is wrong with it;
 /// - an `initialize` line names the revision `offered`, `null` where the client gives nothing in a revision's form, and
@@ -89,8 +90,9 @@ pub async fn serve_tools<D: Daemon>(
         return Ok(None);
     };
     // The binding's fields decide this, and nothing changes them for the server's life.
-    let binding = gateway.binding(&handle);
-    let writes = binding.is_ok_and(|it| it.allows(MEMORY_SOURCE, Operation::Write));
+    let binding = gateway.binding(&handle).ok();
+    let writes = binding.is_some_and(|it| it.allows(MEMORY_SOURCE, Operation::Write));
+    let mark = binding.map(Binding::grant_mark).unwrap_or_default();
     // No call's id is the launch's.
     let numbered = if launched.starts_with("call-") {
         "tool"
@@ -125,7 +127,7 @@ pub async fn serve_tools<D: Daemon>(
                     "tools/call" => match Call::of(params, writes) {
                         Ok(call) => {
                             calls += 1;
-                            let request_id = format!("{numbered}-{calls}");
+                            let request_id = format!("{numbered}-{calls}-{mark}");
                             let line = call.line(&request_id, &handle, launch.deadline_ms);
                             let answered = if let Some(fault) = call.unserved() {
                                 refused(id_of(&line), fault)?

@@ -29,7 +29,7 @@
 pub struct M0ContentEpoch {
     /// A session upgrade rewrites the memory pool under the current taxonomy, changing `upgrade_state`.
     pub upgrade_state: String,
-    /// `memory_content_epoch` changes only for out-of-process edits or session-upgrade migrations; in-session mutations use the m1 delta.
+    /// `memory_content_epoch` changes only for out-of-process edits or session-upgrade migrations, and with the message from which on a grant that stands no more is carried ([`crate::carried_grants`]); in-session mutations use the m1 delta.
     /// An out-of-process edit changes `memory_content_epoch` because it creates no mutation-log row.
     /// `memory_content_epoch` changes force HARD invalidation.
     /// `memory_content_epoch` must not derive from the mutation log; otherwise in-session edits would force HARD invalidation.

@@ -3438,7 +3438,11 @@ fn publish_output_from_awaiting(
         )
     };
     let validated = match validation_result {
-        Ok(validated) => validated,
+        Ok(mut validated) => {
+            let grants = store.carried_grants(session_id)?;
+            crate::carried_grants::keep_typed(&grants, validation_chunk, &mut validated);
+            validated
+        }
         Err(err) => {
             let failure_backoff_at_ms = completion_failure_backoff_at_ms(
                 failure_started_at_ms,

@@ -45,6 +45,25 @@ pub fn internal_session(workspace: &str, principal: &str, host_session: &str) ->
     )
 }
 
+/// The word ahead of the digits of a [`grant_mark`].
+pub const GRANT_MARK: &str = "eidnara-grant-";
+
+/// What each answer of the tool mode carries in its `request_id`, so that the daemon knows in a harness's session by whose
+/// grant the agent was told something: [`GRANT_MARK`], 16 lower-case hexadecimal digits over the root of the binding's route,
+/// and 16 over the root and the principal, or the session where the route names no principal. It tells none of them, and two
+/// marks of one workspace begin alike.
+pub fn grant_mark(root: &Path, session: &str, principal: Option<&str>) -> String {
+    let (kind, whose) = principal.map_or(("session", session), |name| ("principal", name));
+    let root = root.to_string_lossy();
+    let digits =
+        |parts: &[&str]| tagged_digest(b"eidnara.portable.grant.v1", parts)[..16].to_owned();
+    format!(
+        "{GRANT_MARK}{}{}",
+        digits(&[&root]),
+        digits(&[kind, &root, whose])
+    )
+}
+
 /// The lower-case SHA-256 of `tag` followed by each part, preceded by its length as eight big-endian bytes.
 pub(crate) fn tagged_digest(tag: &[u8], parts: &[&str]) -> String {
     let mut digest = Sha256::new();

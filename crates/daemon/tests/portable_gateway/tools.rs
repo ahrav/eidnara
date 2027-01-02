@@ -12,7 +12,9 @@ use portable_contract::{
     KEY_BYTES, LIMIT, MAX_CHANGED_FOLLOWS, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
     MAX_REVISION, MAX_WRITE_CONTENT_BYTES, WORD_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
 };
-use portable_gateway::{Arrival, Gateway, Served, ToolLaunch, serve_tools};
+use portable_gateway::{
+    Arrival, Gateway, Served, ToolLaunch, internal_session, serve_tools, unmapped_root,
+};
 use serde_json::{Map, Value, json};
 
 use super::memory_off::{ON, checkout, project_tier, switch_memory};
@@ -77,10 +79,18 @@ fn called(id: u64, asked: &Value) -> String {
     call(id, &format!("memory_{operation}"), &arguments.to_string())
 }
 
+/// `text` without the mark of the server's access in each id of a call, which
+/// [`each_answer_carries_the_mark_of_the_servers_access`] holds.
+pub(super) fn unmarked(text: &str) -> String {
+    let mut pieces = text.split("-eidnara-grant-");
+    let ahead = pieces.next().unwrap_or_default().to_owned();
+    pieces.fold(ahead, |ahead, piece| ahead + &piece[32..])
+}
+
 /// Sends `line` and returns the reply's result.
 pub(super) fn result(server: &mut Process, line: &str) -> Value {
     server.send(line.as_bytes());
-    let mut reply = server.answer();
+    let mut reply: Value = serde_json::from_str(&unmarked(&server.answer_line())).expect("JSON");
     assert!(reply["error"].is_null(), "{reply}");
     reply["result"].take()
 }
@@ -108,7 +118,7 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
     }
     let (status, replies, log) = server.finish();
     assert_eq!(status, 0, "{log}");
-    (replies, log)
+    (replies.iter().map(|reply| unmarked(reply)).collect(), log)
 }
 
 /// `tools/list` is the listing that `README.md` holds, member for member, under a launch whose binding takes a `write`, and
@@ -1141,6 +1151,64 @@ async fn a_statement_of_one_principal_answers_the_launch_that_names_it_under_ver
             }
         } else {
             assert_eq!(read["outcome"], "missing", "{bind}: {read}");
+        }
+        assert_eq!(server.finish().0, 0);
+    }
+}
+
+/// Each answer of a server, one that finds nothing and a refused one too, has the mark of the server's access at the end of
+/// its id, in both copies: the digits that the wire document gives, made here by themselves. Under version 2 they are of the
+/// workspace's root and the person, so a server of another host session has the same, and under version 1, where the
+/// daemon is not told the person, of the root and the session. A mark by the workspace alone is one for two persons.
+#[tokio::test]
+async fn each_answer_carries_the_mark_of_the_servers_access() {
+    use sha2::{Digest as _, Sha256};
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let digits = |parts: &[&str]| {
+        let mut digest = Sha256::new();
+        digest.update(b"eidnara.portable.grant.v1");
+        for part in parts {
+            digest.update((part.len() as u64).to_be_bytes());
+            digest.update(part);
+        }
+        format!("{:x}", digest.finalize())[..16].to_owned()
+    };
+    let mark = |parts: [&str; 3]| {
+        let (workspace, whose) = (digits(&parts[1..2]), digits(&parts));
+        format!("eidnara-grant-{workspace}{whose}")
+    };
+    let root = unmapped_root("ws-marked");
+    let root = root.to_str().expect("a root of ASCII");
+    let of = |person: &str, session: &str| internal_session("ws-marked", person, session);
+    for (version, person, session, expected) in [
+        (2, "p-1", "s-1", mark(["principal", root, "p-1"])),
+        (2, "p-1", "s-2", mark(["principal", root, "p-1"])),
+        (2, "p-2", "s-1", mark(["principal", root, "p-2"])),
+        (1, "p-1", "s-1", mark(["session", root, &of("p-1", "s-1")])),
+        (1, "p-1", "s-2", mark(["session", root, &of("p-1", "s-2")])),
+    ] {
+        let mut bind = bind("launch", "ws-marked")["bind"].take();
+        bind["versions"] = json!([version]);
+        bind["principal"] = json!(person);
+        bind["host_session"] = json!(session);
+        let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
+        let calls = [
+            find_call(1, "lantern"),
+            read_call(2, &json!("m-1"), 1),
+            call(3, "memory_find", "{}"),
+        ];
+        for (number, asked) in calls.iter().enumerate() {
+            server.send(asked.as_bytes());
+            let reply = server.answer();
+            let id = format!("call-{}-{expected}", number + 1);
+            let result = &reply["result"];
+            assert_eq!(result["structuredContent"]["request_id"], id, "{bind}");
+            let first = result["content"][0]["text"].as_str().expect("a text");
+            assert!(
+                first.starts_with(&format!(r#"{{"request_id":"{id}""#)),
+                "{first}"
+            );
         }
         assert_eq!(server.finish().0, 0);
     }

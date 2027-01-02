@@ -775,6 +775,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         newest_live_block_id => block_id;
         transient_behind => ascii(18);
         transient_span_ms => 2 * int + 3;
+        grants => 2 + crate::carried_grants::MAX_GRANTS * (crate::carried_grants::MARK_BYTES + int + 22);
         has_withheld => boolean;
         first_message_digest => ascii(16);
         last_usage => 256;
@@ -850,7 +851,7 @@ fn every_metadata_field_has_a_recorded_bound_within_the_headroom() {
     );
     let with_selection = total + SELECTED_IDENTITY_BUDGET_BYTES;
     assert!(
-        with_selection <= 385 * 1024,
+        with_selection <= 387 * 1024,
         "the recorded bounds and the selected identities sum to {with_selection} bytes"
     );
     eprintln!(
@@ -1034,6 +1035,13 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         newest_live_block_id: Some(escaped(block_id)),
         transient_behind: Some("01234567@89abcdef+".to_owned()),
         transient_span_ms: Some([i64::MIN; 2]),
+        grants: vec![
+            memory_store::carried_grants::CarriedGrant {
+                mark: "f".repeat(crate::carried_grants::MARK_BYTES),
+                since: u64::MAX,
+            };
+            crate::carried_grants::MAX_GRANTS
+        ],
         has_withheld: true,
         first_message_digest: Some(crate::injection::id_digest("the first message")),
         last_usage: Some(memory_store::ModuleUsage {

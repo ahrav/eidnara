@@ -1043,8 +1043,45 @@ pub enum AssembleHistorySummarizerFiringOutcome {
     NoFire(HistorySummarizerNoFireReason),
 }
 
-/// Assembles one fenced history_summarizer firing or returns the first no-fire reason.
+/// Assembles one fenced history_summarizer firing or returns the first no-fire reason. A summary carries a grant as a whole
+/// or not at all ([`crate::carried_grants`]), so one ends ahead of the message that calls for the first such answer, however
+/// short it is. The summarizer is given nothing of the agent's that a grant carries which stands no more.
 pub fn assemble_history_summarizer_firing(
+    store: &MemoryStore,
+    messages: &[Arc<IngressMessage>],
+    live: &[FlatBlock],
+    block_identities_by_mid: &BTreeMap<String, Vec<BlockIdentity>>,
+    config: HistorySummarizerAssemblerConfig,
+    now_ms: i64,
+) -> Result<AssembleHistorySummarizerFiringOutcome, memory_store::MemoryStoreError> {
+    let grants = store.carried_grants(&config.session_id)?;
+    if grants.is_empty() {
+        let ids = block_identities_by_mid;
+        return assemble_firing(store, messages, live, ids, config, now_ms);
+    }
+    let live = crate::carried_grants::withheld(live, store.ended_since(&grants));
+    let assemble = |config| {
+        let ids = block_identities_by_mid;
+        assemble_firing(store, messages, &live, ids, config, now_ms)
+    };
+    let covered = store.max_history_segment_end_ordinal(&config.session_id)?;
+    let start = next_chunk_start(messages, (covered > 0).then_some(covered as u64));
+    let cut = start.and_then(|start| crate::carried_grants::next_cut(&grants, &live, start));
+    if let Some(cut) = cut.filter(|cut| *cut < config.boundary.eligible_head.end) {
+        let mut ahead = config.clone();
+        ahead.boundary.eligible_head.end = cut;
+        ahead.boundary.protected_start_ordinal = ahead.boundary.protected_start_ordinal.min(cut);
+        ahead.min_chunk_tokens = 0;
+        let fired = assemble(ahead)?;
+        // Ahead of the cut can stand nothing that a summary could end on.
+        if matches!(fired, AssembleHistorySummarizerFiringOutcome::Fire(_)) {
+            return Ok(fired);
+        }
+    }
+    assemble(config)
+}
+
+fn assemble_firing(
     store: &MemoryStore,
     messages: &[Arc<IngressMessage>],
     live: &[FlatBlock],

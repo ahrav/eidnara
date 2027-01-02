@@ -13,6 +13,7 @@
 
 #![forbid(unsafe_code, clippy::print_stderr, clippy::print_stdout)]
 
+pub mod carried_grants;
 pub mod contradiction_candidates;
 pub mod memory_capture;
 pub mod memory_classifier_ledger;
@@ -2708,6 +2709,9 @@ pub struct ModuleMeta {
     /// own end. What changed in the project's files between them can say what the result held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_span_ms: Option<[i64; 2]>,
+    /// The grants by which a memory server of this machine showed the session another workspace ([`carried_grants`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grants: Vec<carried_grants::CarriedGrant>,
     /// Whether a pass of the session has withheld anything as transient. What it withheld stays withheld once the user's list
     /// names no tool any more, so where the daemon asks whether a route lists a tool, it asks this too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -3439,12 +3443,13 @@ impl StoredHistorySegmentSearchRow {
     fn columns() -> String {
         format!(
             "sequence, start_message, end_message, title, content, p1, p2, p3, p4, created_at,
-             NOT ({NOT_ARCHIVE_SQL})"
+             NOT ({NOT_ARCHIVE_SQL}), claims"
         )
     }
 
-    fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self {
+    /// The row as a search is given it where the agent's part is withheld from the message `ended_since` on.
+    fn from_row(row: &rusqlite::Row<'_>, ended_since: Option<u64>) -> rusqlite::Result<Self> {
+        let found = Self {
             sequence: row.get(0)?,
             start_message: row.get(1)?,
             end_message: row.get(2)?,
@@ -3456,6 +3461,20 @@ impl StoredHistorySegmentSearchRow {
             p4: row.get(8)?,
             created_at: row.get(9)?,
             is_archive: row.get(10)?,
+        };
+        if found.is_archive || ended_since.is_none_or(|since| found.end_message < since as i64) {
+            return Ok(found);
+        }
+        let claims = claims_from_cell(row.get_ref(11)?.as_str().ok());
+        let [title, content, _] = carried_grants::withheld_texts(claims);
+        Ok(Self {
+            title,
+            content,
+            p1: None,
+            p2: None,
+            p3: None,
+            p4: None,
+            ..found
         })
     }
 }
@@ -8654,6 +8673,8 @@ pub struct MemoryStore {
     transform_root_prune: TransformRootPrune,
     /// See [`MemoryStore::first_marks`].
     first_marks: AtomicU64,
+    /// The grants that stand, which the routes of the store's owner say.
+    pub standing_grants: carried_grants::StandingGrants,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
     #[cfg(any(test, feature = "test-support"))]
@@ -9130,6 +9151,7 @@ impl MemoryStore {
             memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(inherits_a_log),
             transform_root_prune: TransformRootPrune::Pruned(0),
             first_marks: AtomicU64::new(0),
+            standing_grants: Default::default(),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
             #[cfg(any(test, feature = "test-support"))]
@@ -10890,16 +10912,21 @@ impl MemoryStore {
                           WHERE session_id = ?1 AND sequence > ?2
                           ORDER BY sequence ASC LIMIT ?3"
                     ))?;
-                    let history_segments = statement
-                        .query_map(
-                            params![
-                                session_id,
-                                after_sequence,
-                                i64::try_from(limit).unwrap_or(i64::MAX)
-                            ],
-                            Self::stored_history_segment_from_row,
-                        )?
-                        .collect::<Result<Vec<_>, _>>()?;
+                    let ended_since = self.ended_since_tx(transaction, session_id)?;
+                    let history_segments =
+                        statement
+                            .query_map(
+                                params![
+                                    session_id,
+                                    after_sequence,
+                                    i64::try_from(limit).unwrap_or(i64::MAX)
+                                ],
+                                |row| {
+                                    Ok(Self::stored_history_segment_from_row(row)?
+                                        .shown(ended_since))
+                                },
+                            )?
+                            .collect::<Result<Vec<_>, _>>()?;
                     Ok::<HistorySegmentPage, rusqlite::Error>(HistorySegmentPage {
                         history_segments,
                         max_sequence,
@@ -14008,17 +14035,11 @@ impl MemoryStore {
         &self,
         session_id: &str,
     ) -> Result<Vec<StoredHistorySegment>, MemoryStoreError> {
-        let rows = self.inner.with_conn(|conn| {
-            let mut stmt = conn.prepare_cached(&format!(
-                "SELECT {HISTORY_SEGMENT_SELECT_COLUMNS}
-                       FROM history_segments WHERE session_id = ?1 ORDER BY sequence ASC"
-            ))?;
-            let mapped = stmt
-                .query_map(params![session_id], Self::stored_history_segment_from_row)?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(mapped)
-        })?;
-        Ok(rows)
+        let of_session = "WHERE session_id = ?1 ORDER BY sequence ASC";
+        Ok(self.inner.with_conn(|conn| {
+            let ended_since = self.ended_since_tx(conn, session_id)?;
+            query_history_segments_tx(conn, ended_since, of_session, params![session_id])
+        })?)
     }
 
     /// The newest history_segment by sequence, by primary-key seek.
@@ -14408,6 +14429,7 @@ impl MemoryStore {
                 },
             };
             let through = through.unwrap_or(i64::MAX);
+            let ended_since = self.ended_since_tx(conn, session_id)?;
             let end = (through.checked_add(1)).map_or(EdgeAt::Newest, EdgeAt::Before);
             let newest = history_segment_edge_tx(conn, session_id, end)?;
             let oldest = history_segment_edge_tx(conn, session_id, EdgeAt::Oldest)?;
@@ -14420,7 +14442,7 @@ impl MemoryStore {
                 ))?
                 .query_map(
                     params![session_id, sql_limit(pressure_window), through],
-                    Self::rendered_history_segment_from_row,
+                    |row| Ok(Self::rendered_history_segment_from_row(row)?.shown(ended_since)),
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let (wanted, keeps_text) = plan(&rows);
@@ -14441,11 +14463,12 @@ impl MemoryStore {
                         |r| {
                             index += 1;
                             let importance = r.get::<_, Option<i64>>(13)?.unwrap_or(50) as i32;
-                            if keeps_text(index, importance) {
+                            let row = if keeps_text(index, importance) {
                                 Self::rendered_history_segment_from_row(r)
                             } else {
                                 Self::textless_history_segment_from_row(r)
-                            }
+                            };
+                            Ok(row?.shown(ended_since))
                         },
                     )?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -14453,6 +14476,7 @@ impl MemoryStore {
             }
             let legacy = query_history_segments_tx(
                 conn,
+                ended_since,
                 "WHERE session_id = ?1 AND legacy = 1
                    AND sequence IN (SELECT value FROM json_each(?2))
                    AND sequence <= ?3
@@ -14495,6 +14519,7 @@ impl MemoryStore {
             let newest = history_segment_edge_tx(conn, session_id, EdgeAt::Newest)?;
             let mut rows = query_history_segments_tx(
                 conn,
+                self.ended_since_tx(conn, session_id)?,
                 "WHERE session_id = ?1 AND sequence > ?2 ORDER BY sequence DESC LIMIT ?3",
                 params![session_id, after_sequence, sql_limit(cap.saturating_add(1))],
             )?;
@@ -14577,6 +14602,7 @@ impl MemoryStore {
                     .optional()?;
                 let newest = query_history_segments_tx(
                     conn,
+                    self.ended_since_tx(conn, session_id)?,
                     "WHERE session_id = ?1 ORDER BY sequence DESC LIMIT ?2",
                     params![session_id, sql_limit(reference_rows)],
                 )?;
@@ -15676,6 +15702,7 @@ impl MemoryStore {
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
                 has_withheld: prior_meta.has_withheld,
                 transient_span_ms: prior_meta.transient_span_ms,
+                grants: prior_meta.grants,
                 // Whose answer is withheld is no matter of the folds.
                 transient_behind: prior_meta.transient_behind.map(|behind| {
                     let first = prior_meta.first_message_digest.as_deref();
@@ -17266,6 +17293,7 @@ impl MemoryStore {
         }
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let rows = self.inner.with_conn(|conn| {
+            let ended_since = self.ended_since_tx(conn, session_id)?;
             let mut statement = conn.prepare_cached(&format!(
                 "SELECT {} FROM history_segments
                   WHERE session_id = ?1
@@ -17274,10 +17302,9 @@ impl MemoryStore {
                 StoredHistorySegmentSearchRow::columns()
             ))?;
             let rows = statement
-                .query_map(
-                    params![session_id, limit],
-                    StoredHistorySegmentSearchRow::from_row,
-                )?
+                .query_map(params![session_id, limit], |row| {
+                    StoredHistorySegmentSearchRow::from_row(row, ended_since)
+                })?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(rows)
         })?;
@@ -17298,6 +17325,7 @@ impl MemoryStore {
         };
         let most = SEARCH_PAGE_ROWS as i64;
         let rows = self.inner.with_conn(|conn| {
+            let ended_since = self.ended_since_tx(conn, session_id)?;
             let mut stmt = conn.prepare_cached(&format!(
                 "SELECT {} FROM history_segments
                   WHERE session_id = ?1 AND sequence <= ?2
@@ -17306,10 +17334,9 @@ impl MemoryStore {
                 StoredHistorySegmentSearchRow::columns()
             ))?;
             let mapped = stmt
-                .query_map(
-                    params![session_id, last, most],
-                    StoredHistorySegmentSearchRow::from_row,
-                )?
+                .query_map(params![session_id, last, most], |row| {
+                    StoredHistorySegmentSearchRow::from_row(row, ended_since)
+                })?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(mapped)
         })?;
@@ -17323,14 +17350,14 @@ impl MemoryStore {
         sequence: i64,
     ) -> Result<Option<StoredHistorySegmentSearchRow>, MemoryStoreError> {
         Ok(self.inner.with_conn(|conn| {
+            let ended_since = self.ended_since_tx(conn, session_id)?;
             conn.prepare_cached(&format!(
                 "SELECT {} FROM history_segments WHERE session_id = ?1 AND sequence = ?2",
                 StoredHistorySegmentSearchRow::columns()
             ))?
-            .query_row(
-                params![session_id, sequence],
-                StoredHistorySegmentSearchRow::from_row,
-            )
+            .query_row(params![session_id, sequence], |row| {
+                StoredHistorySegmentSearchRow::from_row(row, ended_since)
+            })
             .optional()
         })?)
     }
@@ -20545,16 +20572,20 @@ fn sql_limit(limit: usize) -> i64 {
     i64::try_from(limit).unwrap_or(i64::MAX)
 }
 
-/// Wide history_segment rows matching `filter`, the clause after `FROM history_segments`.
+/// Wide history_segment rows matching `filter`, the clause after `FROM history_segments`, as [`StoredHistorySegment::shown`]
+/// gives each.
 fn query_history_segments_tx(
     conn: &GuardedConn<'_>,
+    ended_since: Option<u64>,
     filter: &str,
     params: impl rusqlite::Params,
 ) -> rusqlite::Result<Vec<StoredHistorySegment>> {
     conn.prepare_cached(&format!(
         "SELECT {HISTORY_SEGMENT_SELECT_COLUMNS} FROM history_segments {filter}"
     ))?
-    .query_map(params, MemoryStore::stored_history_segment_from_row)?
+    .query_map(params, |row| {
+        Ok(MemoryStore::stored_history_segment_from_row(row)?.shown(ended_since))
+    })?
     .collect()
 }
 

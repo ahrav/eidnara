@@ -1604,6 +1604,14 @@ pub(crate) fn reporting_session<'m>(message: &'m Value, call: (&str, usize)) -> 
     part.pointer("/state/metadata/sessionId")?.as_str()
 }
 
+/// The sessions of the subagents that the agent started in the row `message`.
+pub(crate) fn started_sessions(message: &Value) -> impl Iterator<Item = &str> {
+    let parts = message.get("parts").and_then(Value::as_array);
+    let tasks = (parts.into_iter().flatten())
+        .filter(|part| part["type"] == "tool" && tool_name(part) == TASK_TOOL);
+    tasks.filter_map(|part| part.pointer("/state/metadata/sessionId")?.as_str())
+}
+
 pub(crate) fn tool_name(part: &Value) -> String {
     string_field(part, "tool")
         .or_else(|| string_field(part, "toolName"))

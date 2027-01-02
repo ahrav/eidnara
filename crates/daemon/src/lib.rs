@@ -7,6 +7,7 @@ pub mod attestation_verifier;
 mod block_order;
 pub mod boundary;
 pub mod canonical_memory;
+pub(crate) mod carried_grants;
 pub(crate) mod chunk_text;
 pub mod claim_sources;
 pub mod classify;
@@ -341,6 +342,8 @@ pub(crate) struct RouteBindings {
     reviewed: HashMap<PathBuf, (u64, SessionBinding)>,
     /// What the Kernel store says of each project that an operator archived or restored, held here so that no `kernel.read` or other read of memories asks the store for it.
     archives: kernel_routes::archive::Archives,
+    /// The marks of the gateways' routes among `by_route`, which the store goes by.
+    standing_grants: memory_store::carried_grants::StandingGrants,
 }
 
 struct BoundRoute {
@@ -510,13 +513,21 @@ impl RouteBindings {
                 held: held.unwrap_or_default(),
             },
         );
+        self.note_grants();
         replaced
+    }
+
+    fn note_grants(&self) {
+        let marks = self.values().filter_map(carried_grants::mark_of).collect();
+        let standing = self.standing_grants.write();
+        *standing.unwrap_or_else(std::sync::PoisonError::into_inner) = marks;
     }
 
     /// A task that queues what the route held finds nothing of it left.
     fn remove(&mut self, channel: &RouteHandle) -> Option<SessionBinding> {
         let route = self.by_route.remove(channel)?;
         *memory_capture::lock_hold(&route.held) = memory_capture::Hold::default();
+        self.note_grants();
         Some(route.binding)
     }
 
@@ -4831,8 +4842,14 @@ impl HandlerCore {
                 // so health never reads a kernel this deployment lacks as
                 // still opening.
                 kernel.set_expected(matches!(descriptor.backend, StorageBackend::Sqlite { .. }));
+                let standing =
+                    Arc::clone(&bindings.lock().expect("bindings mutex").standing_grants);
+                let install = |opened: MemoryStore| {
+                    let opened = Arc::new(opened.going_by(Arc::clone(&standing)));
+                    *store.lock().expect("store slot mutex") = Some(opened);
+                };
                 let opened =
-                    Self::run_store_open(store, task_coordinator, &descriptor, cancel.clone())
+                    Self::run_store_open(install, task_coordinator, &descriptor, cancel.clone())
                         .await;
                 // The samplers of the capture queue and of the MemoryReviewer, and its cleanup, start as soon as the store is installed; the Kernel joins the MemoryReviewer's passes only while it is ready. A test alone turns the first one off, with the Kernel's own.
                 if opened && let Some(store) = store_slot.lock().expect("store slot mutex").clone()
@@ -4992,7 +5009,7 @@ impl HandlerCore {
     /// returns whether it was installed. The words `store open failed` stand only on the line of an open that ended
     /// without a store.
     async fn run_store_open(
-        store_slot: Arc<Mutex<Option<Arc<MemoryStore>>>>,
+        install: impl Fn(MemoryStore),
         coordinator: Arc<StoreOpenCoordinator>,
         descriptor: &StorageDescriptor,
         cancel: CancellationToken,
@@ -5005,7 +5022,7 @@ impl HandlerCore {
                     coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
                     return false;
                 }
-                *store_slot.lock().expect("store slot mutex") = Some(Arc::new(opened));
+                install(opened);
                 coordinator.phase.store(STORE_OPENED, Ordering::Release);
                 return true;
             }
@@ -5078,7 +5095,7 @@ impl HandlerCore {
                 // The head of the loop tells of the cancellation, as it does behind a pause.
                 Ok(_) if cancel.is_cancelled() => {}
                 Ok(opened) => {
-                    *store_slot.lock().expect("store slot mutex") = Some(Arc::new(opened));
+                    install(opened);
                     coordinator.phase.store(STORE_OPENED, Ordering::Release);
                     let released = if lease_held {
                         "storage lease released; "
@@ -6826,6 +6843,8 @@ impl HandlerCore {
                     .filter(|b| !b.synthetic)
                     .cloned()
                     .collect();
+                let ended_since = store.ended_since(&loaded.meta.grants);
+                let live = carried_grants::withheld(&live, ended_since);
                 let Some(range) = loaded.meta.history_summarizer.chunk_range.clone() else {
                     drop(guard);
                     return Some("recovering");
@@ -17523,6 +17542,9 @@ impl HandlerCore {
 
     #[cfg(test)]
     fn install_store_for_test(&self, store: Arc<MemoryStore>) {
+        let mut bindings = self.bindings.lock().expect("bindings mutex");
+        bindings.standing_grants = Arc::clone(&store.standing_grants);
+        bindings.note_grants();
         *self.store.lock().expect("store slot mutex") = Some(store);
     }
 
@@ -22480,6 +22502,8 @@ mod tests {
     mod capture_consent_tests;
     #[path = "capture_while_the_store_opens_tests.rs"]
     mod capture_while_the_store_opens_tests;
+    #[path = "carried_grants_tests.rs"]
+    mod carried_grants_tests;
     #[path = "compression_fidelity_corpus.rs"]
     mod compression_fidelity_corpus;
     #[path = "compression_fidelity_observation.rs"]

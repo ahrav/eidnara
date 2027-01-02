@@ -4246,8 +4246,7 @@ fn arrival(request: Request, at: Instant) -> std::io::Result<Arrival> {
 
 /// The lines of `bytes` as JSON values.
 pub(super) fn json_lines(bytes: Vec<u8>) -> Vec<Value> {
-    String::from_utf8(bytes)
-        .unwrap()
+    super::tools::unmarked(&String::from_utf8(bytes).unwrap())
         .split_terminator('\n')
         .map(|line| serde_json::from_str(line).unwrap())
         .collect()

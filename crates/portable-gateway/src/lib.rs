@@ -260,7 +260,7 @@ pub use delete::{MemoryAct, MemoryOrder, Settled};
 pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
-pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
+pub use identity::{GRANT_MARK, RESERVED_PATH, grant_mark, internal_session, unmapped_root};
 pub use import::{Imported, WorkspaceImport};
 pub use memory_file::{Revision, RevisionState};
 #[cfg(feature = "test-support")]
@@ -495,6 +495,21 @@ impl<D: Daemon> Binding<D> {
     /// window names where the two can differ.
     pub fn project_root(&self) -> &Path {
         &self.project_root
+    }
+
+    /// The [`grant_mark`] of the binding's own route.
+    fn grant_mark(&self) -> String {
+        let BindingScope {
+            workspace,
+            principal,
+        } = &self.scope;
+        let session = internal_session(workspace, principal, &self.host_session);
+        let names_principal = self.memory.shared_scope.is_some();
+        grant_mark(
+            &self.project_root,
+            &session,
+            names_principal.then_some(principal),
+        )
     }
 
     /// Whether the binding serves `operation` on `source`: the binding reaches the source, the host allowed the

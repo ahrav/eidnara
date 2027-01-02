@@ -3480,6 +3480,23 @@ not end only because the list cannot be read, at a result of a tool that the lis
 on while the list cannot be read, also behind a fold. Behind the repair it is none: the first pass under a readable list
 awaits what its window shows.
 
+A tool's result can also hold the mark of a gateway's route: `eidnara-grant-` and 32 lower-case hexadecimal digits. The first
+16 are the beginning of the SHA-256 of `eidnara.portable.grant.v1`, followed by the route's `project_root`, so two marks of one
+workspace begin alike. The other 16 are that of the same word, followed by `principal`, the `project_root` and the route's
+principal, or, where the route names no principal, by `session`, the `project_root` and the route's session. Each text behind
+the word is preceded by its length as eight big-endian bytes. The gateway's tool mode puts it into the `request_id` of each answer. The
+daemon notes with the session's state each mark that a `transform` shows and the first message that holds it. A subagent's
+session gets the marks of the session that `parent_session_id` names, from its first message on, and a session gets those of a
+subagent's session from the message on whose `task` result names that one. A mark stands while a route of the harness `cli`
+whose session begins with `gw-` and which has that mark is open. While each mark of a session stands, nothing changes. Where one
+stands no more, each reader of the session's history segments is given every segment that ends at the first message of such a
+mark or behind it with a title that says so and, in the place of its texts and claims, what the user typed in its range. This
+holds for the prompt that the next `transform` renders, which then keeps no hint and no to-do list from behind that message
+either, for `eidnara_search`, and for the references in a request to the summarizer. What the model and its tools said from
+that message on is withheld from a new segment's request as a transient result is. The stored segments stay, so a route that has
+the mark again gives them back with the next `transform`. A segment carries a mark as a whole or not at all: one ends ahead of
+the call whose result shows a new mark, however short it is. Beyond 16 marks the last stands for all others and never stands.
+
 A file of the project that changes while a session waits to its end can hold what the result told its agent. The time of
 the wait goes from the first pass that showed the result to one hour behind the session's newest pass, and the daemon
 keeps both moments with the session's state. On a route that lists a tool, a configured project document whose inode or

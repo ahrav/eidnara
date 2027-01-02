@@ -4020,8 +4020,13 @@ fn apply_additive_only(
     let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
     let tagging_surface_requested =
         crate::tagging_surface_active(serializer_profile, req.tool_present);
-    let content_epoch =
-        m0_content_epoch_for_pass(req, serializer_profile, tagging_surface_requested);
+    let ended_since = store.ended_since(&loaded.meta.grants);
+    let content_epoch = m0_content_epoch_for_pass(
+        req,
+        serializer_profile,
+        tagging_surface_requested,
+        ended_since,
+    );
     let additive_render_identity = format!(
         "additive-only-v2|{}",
         memory_render_identity(
@@ -4256,6 +4261,7 @@ fn apply_additive_only(
         meta.last_render_config = effective_render_config.clone();
     }
     apply_ingress_scalars(&mut meta, req, &projection);
+    meta.grants = crate::carried_grants::of_pass(store, req, &meta.grants, &projection.blocks)?;
     let cc_u1_active = crate::cc_u1_active(serializer_profile, req.tool_present);
     meta.cc_u1_active = cc_u1_active;
     meta.tagging_surface_active = tagging_surface_requested;
@@ -4841,8 +4847,13 @@ fn apply_once(
         SurfaceState::Inactive
     };
 
-    let mut content_epoch =
-        m0_content_epoch_for_pass(req, serializer_profile, tagging_surface_requested);
+    let ended_since = store.ended_since(&loaded.meta.grants);
+    let mut content_epoch = m0_content_epoch_for_pass(
+        req,
+        serializer_profile,
+        tagging_surface_requested,
+        ended_since,
+    );
     let render_identity = memory_render_identity(
         render_identity_base(req, &content_epoch.prompt_surface_epoch),
         ctx,
@@ -4880,6 +4891,15 @@ fn apply_once(
     } else {
         Vec::new()
     };
+    // A hint quotes the history, as far as it went when the hint was made.
+    if let Some(since) = ended_since {
+        let carries = |id: &str| {
+            let block = projection.blocks.iter().find(|block| block.id == id);
+            block.is_none_or(|block| block.ordinal >= since)
+        };
+        let hints = user_hints.iter_mut();
+        (hints.filter(|hint| carries(&hint.block_id))).for_each(|hint| hint.hint_text.clear());
+    }
     let temporal_active = tagging_active && ctx.temporal_awareness;
     let mut temporal_marks = if temporal_active {
         transform_snapshot.temporal_marks
@@ -5499,9 +5519,15 @@ fn apply_once(
     {
         report_unsettled_notes(&req.session_id, &error);
     }
+    let hides_the_list = ended_since.is_some_and(|since| {
+        let place = loaded.meta.last_todo_state_place.as_ref();
+        place.is_none_or(|place| place.ordinal >= since)
+    });
     // A list that is known to be superseded waits for nothing.
     let shows_a_list = |coverage| {
-        todo_synthesis_verdict(req) == Some(false) || !newest_todo_call_is_withheld(&live, coverage)
+        !hides_the_list
+            && (todo_synthesis_verdict(req) == Some(false)
+                || !newest_todo_call_is_withheld(&live, coverage))
     };
     let todo_injection_pending = todo_active
         && !req.is_subagent
@@ -5824,6 +5850,7 @@ fn apply_once(
         }
     }
     apply_ingress_scalars(&mut meta, req, &projection);
+    meta.grants = crate::carried_grants::of_pass(store, req, &meta.grants, &projection.blocks)?;
     timings.ingress_meta = elapsed_ms(ingress_meta_started_at);
     meta.cc_u1_active = cc_u1_active;
     meta.tagging_surface_active = tagging_surface_requested;
@@ -6769,7 +6796,7 @@ fn apply_once(
         let pair = meta.synthetic_todo.as_ref();
         let anchor = pair.and_then(|pair| pair.anchor_mid.as_deref());
         let is_folded = |mid| !tail_contains_mid(req, meta.coverage_ordinal, mid);
-        if is_bust_pass && anchor.is_some_and(is_folded) {
+        if hides_the_list || is_bust_pass && anchor.is_some_and(is_folded) {
             meta.synthetic_todo = None;
         }
     } else if todo_active {
@@ -8003,6 +8030,7 @@ fn m0_content_epoch_for_pass(
     req: &TransformRequest,
     serializer_profile: Option<SerializerProfile>,
     tagging_surface_requested: bool,
+    ended_since: Option<u64>,
 ) -> M0ContentEpoch {
     let memory_render_epoch = if crate::MEMORY_RENDER_FORMAT_EPOCH != 0 {
         format!("mre{}", crate::MEMORY_RENDER_FORMAT_EPOCH)
@@ -8029,7 +8057,7 @@ fn m0_content_epoch_for_pass(
     );
     M0ContentEpoch {
         upgrade_state: req.upgrade_state.clone(),
-        memory_content_epoch: String::new(),
+        memory_content_epoch: ended_since.map_or_else(String::new, |at| format!("ended:{at}")),
         memory_render_epoch,
         history_segment_render_epoch,
         profile_render_epoch,
@@ -31149,6 +31177,52 @@ pub(crate) mod tests {
             assert_eq!(work.inputs[0].source_bytes, b"");
             let shown = projection.blocks[0].shown_text(&projection.blocks);
             assert_eq!(shown, "[answer withheld; bytes=24]");
+        }
+    }
+
+    /// A stored hint quotes the history as it was when the hint was made. One beside a message that carries a grant is served
+    /// while the grant stands, not once it stands no more, and again once it stands again. One from ahead of the grant stays.
+    #[test]
+    fn a_hint_goes_and_comes_with_the_grant_that_its_message_carries() {
+        let mark = format!("{}{}", portable_gateway::GRANT_MARK, "5e".repeat(16));
+        for is_carried in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let folds = [
+                comp(1, 1, 1, "a", "granite whistle umbrella"),
+                comp(2, 2, 2, "b", "copper kettle"),
+                comp(3, 3, 3, "c", "velvet orchard"),
+            ];
+            s.replace_history_segments("ses", &folds).unwrap();
+            let called = |at| {
+                let result = tool_result("told", at + 1, "c1", &mark);
+                [assistant_tool_call("call", at, "c1"), result]
+            };
+            let mut messages = vec![
+                item("a", 1, "one"),
+                item("b", 2, "two"),
+                item("c", 3, "three"),
+            ];
+            if is_carried {
+                messages.extend(called(4));
+            }
+            let at = messages.len() as u64 + 1;
+            messages.push(item("ask", at, "granite whistle umbrella"));
+            let has_hint = |messages: &[IngressMessage], is_standing: bool| {
+                let marks = is_standing.then(|| mark.clone()).into_iter().collect();
+                *s.standing_grants.write().unwrap() = marks;
+                let request = active_opencode_req("ses", "cfg0", messages.to_vec());
+                let ctx = pctx("git:made", "/nonexistent-docs", 0);
+                let served = transform(&s, &request, &ctx).unwrap();
+                tail_bytes(&served, "ask").contains("- C1 granite whistle umbrella")
+            };
+            has_hint(&messages, true);
+            has_hint(&messages, true);
+            if !is_carried {
+                messages.extend(called(5));
+            }
+            let served = [true, false, false, true].map(|stands| has_hint(&messages, stands));
+            assert_eq!(served, [true, !is_carried, !is_carried, true]);
         }
     }
 
