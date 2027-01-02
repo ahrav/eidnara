@@ -185,8 +185,16 @@ export async function executeEidnaraSearch(
         return { status: "invalid", text: sourcesError };
     }
 
+    let said = "";
     const directory = deps.resolveSessionDirectory
-        ? await deps.resolveSessionDirectory(toolContext.sessionID, toolContext.directory, true)
+        ? await deps.resolveSessionDirectory(
+              toolContext.sessionID,
+              toolContext.directory,
+              true,
+              (sentence) => {
+                  said = `${sentence}\n\n`;
+              },
+          )
         : toolContext.directory;
     const projectPath = deps.resolveProjectPath(directory);
     if (!projectPath) {
@@ -194,7 +202,7 @@ export async function executeEidnaraSearch(
     }
     const projectRoot = resolveProjectRootDirectory(directory);
     // A non-refused response can exceed `MAX_RENDERED_RESULT_TOKENS` when `lead` adds tokens.
-    const lead = toolContext.hasOneRoot ? "" : searchProjectLead(directory, projectRoot);
+    const lead = toolContext.hasOneRoot ? "" : said + searchProjectLead(directory, projectRoot);
 
     const requestedSources = normalizeSources(args.sources);
     const asks = (source: EidnaraSearchSource) =>

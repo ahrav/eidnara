@@ -48,6 +48,10 @@ export const ROUND_MS = 2_000;
 export const HELD_NOTICE =
     "Eidnara holds nothing of this session yet: an earlier deletion of it has not been confirmed by the daemon. Memory and context management start for it once the daemon has confirmed that deletion; a new session works at once.";
 
+/** What goes with the answer to a read of such a session where OpenCode's record does not say in which project it is. */
+export const RECORD_UNREAD =
+    "OpenCode's record of this session could not be read. This answer is from the project that an earlier deletion of the session names, which the daemon has not confirmed.";
+
 interface Deletion {
     sessionId: string;
     projectRoot: string;

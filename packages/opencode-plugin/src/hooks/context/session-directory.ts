@@ -75,11 +75,13 @@ export interface SessionDirectoryDeps {
     deletedSessions?: LiveSessionState["deletedSessions"];
 }
 
-/** `isRead` says that the caller stores nothing under the session, so that a session which is held gets its answer. */
+/** `isRead` says that the caller stores nothing under the session, so that a session which is held gets its answer. `says`
+ * takes a sentence that goes with that answer. */
 export type SessionDirectoryResolver = (
     sessionId: string,
     fallbackDirectory?: string,
     isRead?: boolean,
+    says?: (sentence: string) => void,
 ) => Promise<string> | string;
 
 export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: string): string {

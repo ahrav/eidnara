@@ -91,6 +91,7 @@ import {
     openDeletionOf,
     otherStoreNotice,
     physical,
+    RECORD_UNREAD,
     ROUND_MS,
     resendDeletionOf,
     resendDeletions,
@@ -150,6 +151,7 @@ import {
     knownSessionDirectory,
     knownSessionRoot,
     resolveSessionDirectory,
+    rootOf,
     type SessionDirectoryResolver,
 } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
@@ -428,10 +430,30 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
         return subagentSessions.has(sessionId);
     };
+    /** The root of the project that a held session's note names, and none where the session came back in another project, so
+     * that no read crosses from one to the other. OpenCode's record says where it is. Where that is not read, the answer
+     * `says` so, and the folder that came with the tool's `call` alone can show that the session moved. Nothing of the
+     * record is kept while the session is held. */
+    const heldProjectRoot = async (
+        sessionId: string,
+        noted: string,
+        call?: string,
+        says?: (sentence: string) => void,
+    ) => {
+        const named = new Map<string, string>();
+        const asks = { client: deps.client, namedDirectoryBySession: named };
+        await resolveSessionDirectory(asks, sessionId);
+        const recorded = named.get(sessionId);
+        const root = rootOf(sessionDirectoryDeps, noted);
+        if (rootOf(sessionDirectoryDeps, recorded ?? call ?? noted) !== root) return undefined;
+        if (recorded === undefined) says?.(RECORD_UNREAD);
+        return root;
+    };
     const projectRootForLiveSession: SessionDirectoryResolver = async (
         sessionId,
         fallbackDirectory,
         isRead = false,
+        says?: (sentence: string) => void,
     ): Promise<string> => {
         await meetSession(sessionId);
         // A deleted session stops here, and a held one too unless its caller only reads. No such caller asks the daemon for
@@ -439,14 +461,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const isStopped = () =>
             deletedSessions.has(sessionId) && !(isRead && heldSessions.has(sessionId));
         if (isStopped()) throw new RustToolSessionDeletedError(heldSessions.has(sessionId));
-        // A held session's read goes by the project that its note names, unless a root is pinned for it: the caller's
-        // directory can lie in another project.
-        const noted = heldSessions.get(sessionId)?.deletion.projectRoot;
-        const projectRoot = await sessionRootFor(sessionId, noted ?? fallbackDirectory);
+        const held = heldSessions.get(sessionId)?.deletion;
+        const projectRoot = held
+            ? await heldProjectRoot(sessionId, held.projectRoot, fallbackDirectory, says)
+            : await sessionRootFor(sessionId, fallbackDirectory);
         if (isStopped()) {
             clearDeletedSessionRoutingState(sessionId);
             throw new RustToolSessionDeletedError();
         }
+        if (projectRoot === undefined) throw new RustToolSessionDeletedError(true);
         return projectRoot;
     };
     const projectRootForCommand = async (sessionId: string): Promise<string> => {
@@ -456,8 +479,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         return projectRoot;
     };
     /** The search and the memory tool go by the checkout around the root, whatever the answer of its question is. */
-    const projectRootForMemoryTool: SessionDirectoryResolver = (sessionId, fallback, isRead) =>
-        Promise.resolve(projectRootForLiveSession(sessionId, fallback, isRead)).catch((error) => {
+    const projectRootForMemoryTool: SessionDirectoryResolver = (sessionId, ...asked) =>
+        Promise.resolve(projectRootForLiveSession(sessionId, ...asked)).catch((error) => {
             if (error instanceof RustToolSessionDeletedError) throw error;
             return projectRootForCommand(sessionId);
         });

@@ -169,11 +169,15 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 const action = rawAction as EidnaraMemoryAction;
                 args.action = action;
                 assertEidnaraMemoryWriteShape(args);
+                let said = "";
                 const directory = deps.resolveSessionDirectory
                     ? await deps.resolveSessionDirectory(
                           toolContext.sessionID,
                           toolContext.directory,
                           !isEidnaraMemoryMutation(action),
+                          (sentence) => {
+                              said = `\n${sentence}`;
+                          },
                       )
                     : toolContext.directory;
                 const projectIdentity = deps.resolveProjectPath(directory);
@@ -214,7 +218,7 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                     sessionId: toolContext.sessionID,
                     projectRoot,
                 });
-                return await executeEidnaraMemory({
+                const answer = await executeEidnaraMemory({
                     client,
                     args,
                     action,
@@ -227,12 +231,13 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                     captureOff: () => deps.captureOff?.(toolContext.sessionID, directory),
                     ...(toolContext.abort ? { signal: toolContext.abort } : {}),
                 });
+                return answer + said;
             } catch (error) {
                 if (error instanceof MemoryInputError) {
                     return `Error: ${error.message}`;
                 }
                 if (error instanceof RustToolSessionDeletedError && error.isHeld)
-                    return "Error: Eidnara holds nothing of this session until an earlier deletion of it is confirmed; nothing was written.";
+                    return `Error: ${error.message}`;
                 throw error;
             }
         },
