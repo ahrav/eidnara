@@ -486,7 +486,10 @@ async fn contested_work_of_one_person_has_its_mark_ahead_of_whom_it_is_for() {
     const WORK: &str = "I am moving \"main\" to the new parser.";
     for (report, quote) in [
         ("The parser is in place.", ": \"The parser is in place.\""),
-        ("The parser reads API_KEY=", ""),
+        (
+            "The parser reads API_KEY=",
+            ": \"The parser reads API_KEY\u{2026}\"",
+        ),
     ] {
         for memory_numbered_block in [false, true] {
             let rig = Rig::new().await;

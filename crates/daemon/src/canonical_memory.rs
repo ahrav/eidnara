@@ -1769,9 +1769,10 @@ fn contest_id(id: &str) -> std::borrow::Cow<'_, str> {
 ///
 /// The block sets the mark ahead of `statement`, and the scan of the whole block for secrets can take the quotation mark
 /// that ends the excerpt for the one that opens a value: the excerpt then masks the statement up to the next quotation
-/// mark, in it or behind it. Where the scan finds more in the two together than in each alone, the excerpt is left out.
-/// The two quotation marks set behind the statement stand for the next one of the block: some rules run across lines. The
-/// scan reads the two with the entities that the block writes, since a template such as `<token>` is none with them.
+/// mark, in it or behind it. Where the scan finds more in the two together than in each alone, the excerpt loses the end
+/// that makes the difference, and with no excerpt that makes none the mark ends with the memory's id. The two quotation marks
+/// set behind the statement stand for the next one of the block: some rules run across lines. The scan reads the two with the
+/// entities that the block writes, since a template such as `<token>` is none with them.
 fn contest_mark(
     statement: &str,
     stated_ms: Option<i64>,
@@ -1785,14 +1786,34 @@ fn contest_mark(
         utc_day(contested_ms),
         contest_id(&served(memory)),
     );
-    let quoted = format!("{named}: {})", contest_excerpt(&served(text)));
     let behind = format!(": {statement}\"'");
     let scan = |text: &str| served(&crate::memory_render::escape_xml_content(text)).into_owned();
-    if scan(&format!("{quoted}{behind}")) == scan(&quoted) + &scan(&behind) {
-        quoted
-    } else {
-        named + ")"
+    let statement = scan(&behind);
+    let quoted = |excerpt: &str| format!("{named}: {excerpt})");
+    let stands_apart = |mark: &str| scan(&format!("{mark}{behind}")) == scan(mark) + &statement;
+    let whole = contest_excerpt(&served(text));
+    let mark = quoted(&whole);
+    if stands_apart(&mark) {
+        return mark;
     }
+    let cut = shortest_cut(&whole, |excerpt| {
+        let mark = quoted(excerpt);
+        stands_apart(&mark) && *mark == *served(&mark)
+    });
+    cut.map_or_else(|| format!("{named})"), |excerpt| quoted(&excerpt))
+}
+
+/// The quoted `excerpt` with an ellipsis in the place of the fewest characters of its end without which it `is_safe`. `None`
+/// where no character can stay.
+fn shortest_cut(excerpt: &str, is_safe: impl Fn(&str) -> bool) -> Option<String> {
+    let text: String = serde_json::from_str(excerpt).ok()?;
+    let text = text.trim_end_matches('\u{2026}');
+    let ends = text.char_indices().rev().map(|(end, _)| end);
+    let mut cuts = ends.filter(|end| *end > 0).map(|end| {
+        let shown = format!("{}\u{2026}", &text[..end]);
+        serde_json::Value::String(shown).to_string()
+    });
+    cuts.find(|cut| is_safe(cut))
 }
 
 /// The UTC day of `at_ms`, or `unknown date` for a time the commit log
@@ -1935,7 +1956,7 @@ fn line_mark(
 /// too.
 ///
 /// A contested statement that opens a quoted value and does not close it is masked as the line reads with the contest
-/// behind the statement: the contest's quotation marks close the value, also where the mark leaves the excerpt out.
+/// behind the statement: the contest's quotation marks close the value.
 ///
 /// The observations are read by id in one project-scoped read on explicit
 /// search at the response's snapshot, so a contest shows the text of a
@@ -5635,5 +5656,48 @@ mod tests {
             most_bytes <= BLOCK_REPORT_RETAINED_BYTES_BOUND,
             "{most_bytes}"
         );
+    }
+
+    /// The excerpt of a contest whose end opens a value for the scan of the block loses the fewest characters that end that,
+    /// with no placeholder in the mark. With an id that names a value itself no excerpt is safe, and the mark ends with the
+    /// id. One that needs no cut stands as it is. Each longer excerpt is held against the scan of the whole line here.
+    #[test]
+    fn an_excerpt_loses_no_more_than_makes_the_combined_scan_agree() {
+        let statement = "User stated: Write \"main\" in full.";
+        let quoted = |text: &str| serde_json::Value::String(text.to_owned()).to_string();
+        for (id, text, excerpt) in [
+            ("mem_b", "The limit is 500.", Some("The limit is 500.")),
+            (
+                "mem_b",
+                "It sets \"API_KEY\".",
+                Some("It sets \"API_KEY\"."),
+            ),
+            ("mem_b", "It sets API_KEY=", Some("It sets API_KEY\u{2026}")),
+            (
+                "mem_b",
+                "It sets API_KEY='",
+                Some("It sets API_KEY\u{2026}"),
+            ),
+            ("mem_b", "GPG_PASSPHRASE=", Some("GPG_PASSPHRASE\u{2026}")),
+            ("mem_passphrase", "The limit is 500.", None),
+        ] {
+            let named = format!(" (stated unknown date; contested unknown date by {id}");
+            let of = |excerpt: &str| format!("{named}: {})", quoted(excerpt));
+            let expected = excerpt.map_or_else(|| format!("{named})"), of);
+            let mark = contest_mark(statement, None, None, id, text);
+            assert_eq!(mark, expected, "{text}");
+            let line = |mark: &str| {
+                crate::memory_render::escape_xml_content(&format!("{mark}: {statement}\"'"))
+            };
+            assert_eq!(served(&line(&mark)), line(&mark), "{text}");
+            let kept = excerpt.unwrap_or_default().trim_end_matches('\u{2026}');
+            for (end, _) in text.char_indices().filter(|(end, _)| *end > kept.len()) {
+                let longer = line(&of(&format!("{}\u{2026}", &text[..end])));
+                assert_ne!(served(&longer), longer, "{text} up to {end}");
+            }
+            if kept != text {
+                assert_ne!(served(&line(&of(text))), line(&of(text)), "{text}");
+            }
+        }
     }
 }

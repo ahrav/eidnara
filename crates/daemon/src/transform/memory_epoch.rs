@@ -523,11 +523,11 @@ fn an_m0_from_before_the_mark_moved_is_held_natively_and_rebuilds_once_elsewhere
     }
 }
 
-/// A session whose m0 an earlier build composed with the excerpt of a contest that this build leaves out, beside a contest
-/// that keeps its quotation. The line without its excerpt is another line, so m0 is rebuilt once on every profile, and the
-/// pass behind it changes nothing.
+/// A session whose m0 an earlier build composed with the excerpt of a contest whose end this build cuts off, or with none of
+/// it, beside a contest that is shown as it was. The line of the first is another line, so m0 is rebuilt once on every
+/// profile, and the pass behind it changes nothing.
 #[test]
-fn an_m0_with_an_excerpt_that_is_now_left_out_rebuilds_once() {
+fn an_m0_with_an_excerpt_that_is_now_cut_rebuilds_once() {
     let of = |lines: [(&str, &str, String); 2]| {
         let rows = lines.map(|(id, mark, content)| CanonicalMemory {
             object_id: id.to_owned(),
@@ -540,33 +540,38 @@ fn an_m0_with_an_excerpt_that_is_now_left_out_rebuilds_once() {
     };
     let dates = " (stated 2026-03-01; contested 2026-04-09 by mem_b";
     let quoting = format!("{dates}: \"500.\")");
-    let named = format!("{dates})");
+    let cut = format!("{dates}: \"API_KEY\u{2026}\")");
     let others = ["claude-code-anthropic", "owned-llmrunner"];
-    for (profile, folds) in NATIVE
+    let profiles = NATIVE
         .into_iter()
         .flat_map(|profile| [(profile, false), (profile, true)])
-        .chain(others.map(|profile| (profile, false)))
-    {
-        let case = format!("{profile}, folds {folds}");
-        let earlier = of([
-            (FIRST.0, "", format!("{}{dates}: \"API_KEY=\")", FIRST.2)),
-            (SECOND.0, "", format!("{}{quoting}", SECOND.2)),
-        ]);
+        .chain(others.map(|profile| (profile, false)));
+    for ((profile, folds), is_released) in profiles.flat_map(|of| [(of, true), (of, false)]) {
+        let case = format!("{profile}, folds {folds}, released {is_released}");
+        // The release has the mark behind the text, and a later build had it ahead of the text without the excerpt.
+        let earlier = match is_released {
+            true => of([
+                (FIRST.0, "", format!("{}{dates}: \"API_KEY=\")", FIRST.2)),
+                (SECOND.0, "", format!("{}{quoting}", SECOND.2)),
+            ]),
+            false => of([
+                (FIRST.0, &format!("{dates})"), FIRST.2.to_owned()),
+                (SECOND.0, &quoting, SECOND.2.to_owned()),
+            ]),
+        };
         let mut s = Session::first_read(profile, folds, earlier);
-        assert!(served(&s.first).contains("API_KEY"), "{case}");
+        assert_eq!(served(&s.first).contains("API_KEY"), is_released, "{case}");
 
         s.ctx.project_memory = of([
-            (FIRST.0, &named, FIRST.2.to_owned()),
+            (FIRST.0, &cut, FIRST.2.to_owned()),
             (SECOND.0, &quoting, SECOND.2.to_owned()),
         ]);
         let rebuilt = s.pass(1_000);
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{case}");
         let bytes = served(&rebuilt).replace(['"', '\\'], "");
-        assert!(!bytes.contains("API_KEY"), "{case}");
-        assert!(
-            bytes.contains(&format!("mem_first{named}: {}", FIRST.2)),
-            "{case}"
-        );
+        assert!(!bytes.contains("API_KEY="), "{case}");
+        let shown = format!("mem_first{cut}: {}", FIRST.2).replace('"', "");
+        assert!(bytes.contains(&shown), "{case}");
         let kept = format!("mem_second{quoting}: {}", SECOND.2).replace('"', "");
         assert!(bytes.contains(&kept), "{case}");
         let steady = s.pass(1_000);

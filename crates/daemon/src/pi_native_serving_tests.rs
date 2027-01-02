@@ -1528,14 +1528,18 @@ fn summarizers(rows: &[canonical_memory::CanonicalMemory]) -> String {
 
 /// A value that a statement opens with a quotation mark and does not close is one that the scan finds where the contest
 /// stands behind it. The contest stands ahead of it in the block, and the value is masked there as well, also where the
-/// contest quotes nothing. The statement is the last line of its block, so no other quotation mark follows it.
+/// contest's excerpt loses its end. The statement is the last line of its block, so no other quotation mark follows it.
 #[tokio::test(flavor = "current_thread")]
 async fn a_contested_statement_that_opens_a_quoted_value_is_shown_without_it() {
     for (open, report, quote) in [
         ('"', "It is ready.", ": \"It is ready.\""),
-        ('"', "The script sets API_KEY=", ""),
+        (
+            '"',
+            "The script sets API_KEY=",
+            ": \"The script sets API_KEY\u{2026}\"",
+        ),
         ('\'', "It isn't ready.", ": \"It isn't ready.\""),
-        ('\'', "It isn't API_KEY=", ""),
+        ('\'', "It isn't API_KEY=", ": \"It isn't API_KEY\u{2026}\""),
     ] {
         let s = contested(report, &format!("token = {open}correct horse battery")).await;
         let (_, served) = s.m0().await;
@@ -1582,7 +1586,7 @@ async fn a_statement_is_scanned_with_the_quotation_marks_that_its_own_mark_bring
 }
 
 /// The block writes a template such as `<token>` with entities, in which the scan no longer reads it as a template: the mask
-/// would run through the quotation mark, the parenthesis and the colon that end the mark. Such a contest quotes nothing.
+/// would run through the quotation mark, the parenthesis and the colon that end the mark. The excerpt ends ahead of it.
 #[tokio::test(flavor = "current_thread")]
 async fn a_contest_that_ends_in_a_template_leaves_the_end_of_its_mark_in_place() {
     let s = contested("Run the deploy with --token <token>", "Write main.").await;
@@ -1591,19 +1595,26 @@ async fn a_contest_that_ends_in_a_template_leaves_the_end_of_its_mark_in_place()
         let line = block.lines().find(|line| line.starts_with("mem-stated"));
         let line = line.unwrap();
         assert!(
-            line.ends_with(" by mem-report): User stated: Write main."),
+            line.ends_with(": \"Run the deploy with --token \u{2026}\"): User stated: Write main."),
             "{line}"
         );
     }
 }
 
 /// The scan of a whole block for secrets can take the quotation mark that ends a contest's excerpt for the one that opens a
-/// value, and mask the statement behind it. Such a contest names its memory and quotes nothing, so the statement and the
-/// line behind it stand whole in the stored first message and in the summarizer's block. Behind `API_KEY=` a cut
-/// excerpt's ellipsis reads as the value, in the mark alone, so that quote stays with the ellipsis masked.
+/// value, and mask the statement behind it. Such an excerpt ends in its ellipsis ahead of the sign that opens the value, so
+/// the reader has the contest's words up to there, and the statement and the line behind it stand whole in the stored first
+/// message and in the summarizer's block. Behind `API_KEY=` a cut excerpt's ellipsis reads as the value, in the mark alone,
+/// so that quote stays with the ellipsis masked. Rejects a mark with no excerpt, a placeholder in the place of the sign, and
+/// an excerpt that loses a word more than it has to.
 #[tokio::test(flavor = "current_thread")]
-async fn a_contest_whose_quote_would_mask_its_statement_names_its_memory_alone() {
-    for name in ["API_KEY=", "API_KEY='", "passphrase="] {
+async fn a_contest_whose_quote_would_mask_its_statement_ends_ahead_of_the_value() {
+    for (name, kept) in [
+        ("API_KEY=", "API_KEY"),
+        ("API_KEY='", "API_KEY"),
+        ("passphrase=", "passphrase"),
+        ("API_KEY='plain words", "API_KEY"),
+    ] {
         let short = format!("The deploy script sets {name}");
         let long = format!("{:s<1$} {name}", "The script", 239 - name.len());
         let cut = format!("{long} and goes on.");
@@ -1619,22 +1630,18 @@ async fn a_contest_whose_quote_would_mask_its_statement_names_its_memory_alone()
             let stored = core.frozen_units.iter().find(|unit| unit.key == "m0");
             let mut rows = s.read();
             let shown_there = summarizers(&rows);
-            let mark = if report == &cut && name == "API_KEY=" {
-                format!(" by mem-report: \"{long}&lt;REDACTED:api_key&gt;\")")
+            let excerpt = if report == &cut && name == "API_KEY=" {
+                format!("{long}&lt;REDACTED:api_key&gt;")
             } else {
-                " by mem-report)".to_owned()
+                let ahead = report.split_once(name).unwrap().0;
+                format!("{ahead}{kept}\u{2026}")
             };
             let shown = format!(
-                "{mark}: User stated: {statement}\nmem-tag: Tag it \"v1\", don't wait.\n</PROJECT_RULES>"
+                " by mem-report: \"{excerpt}\"): User stated: {statement}\nmem-tag: Tag it \"v1\", don't wait.\n</PROJECT_RULES>"
             );
             for block in [&served, &stored.unwrap().frozen_payload, &shown_there] {
                 let (_, rows) = block.split_once("\nmem-stated (stated ").unwrap();
                 assert!(rows.contains(&shown), "{case}: {block}");
-                assert_eq!(
-                    rows.contains("script"),
-                    mark.contains("script"),
-                    "{case}: {block}"
-                );
             }
             // The same line with its quote is one that the scan masks.
             if report == &short && statement.contains('"') {
