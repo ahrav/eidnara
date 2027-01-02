@@ -691,8 +691,8 @@ A host sends as candidates of a reader's Find only records that this reader may 
 Find: the provider cannot tell a record that the reader may not read from any other, and a result that the host takes out
 behind the answer has held a place at `limit`. It shows a reader no result of `host_records` before its own fetch of the
 record has passed for that reader; a fetch that got no usable answer has not passed, and does not say that the record is
-gone. Where its fetch took a result out of an answer that held `limit` results, or read it at another revision, another
-match can have lost its place to that result, and so it can in a shorter answer beside a source that reports `partial` or
+gone. Where its fetch took a result out of an answer that held `limit` results, or read one of it at another revision,
+another match can have lost its place to it, and so it can in a shorter answer beside a source that reports `partial` or
 `unavailable`: the host sends a new Find with the candidates that its check then passes, a bounded number of times of its
 own choosing, until each result of `host_records` passes at the revision that was ranked, or it takes what passed for a
 list that may lack a match, tells its reader so, and passes on no `complete` for that list. A host that reads the memories

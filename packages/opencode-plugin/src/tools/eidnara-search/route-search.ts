@@ -157,7 +157,12 @@ export async function searchThroughRoute(args: {
             deadline,
             asOf: snapshot,
         });
-        if (!read.ok) return refusedState(read.state);
+        if (!read.ok) {
+            // A read for a place that came free takes nothing back of the results that stand.
+            if (results.length === 0 || args.signal?.aborted) return refusedState(read.state);
+            notes.push("Memory: a ranked memory could not be read, so this list can be short.");
+            break;
+        }
         if (
             args.client.connectionIdentity() !== connection ||
             (snapshot !== null && read.knownAsOf !== snapshot)

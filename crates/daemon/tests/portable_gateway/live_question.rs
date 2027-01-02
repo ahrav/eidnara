@@ -35,6 +35,7 @@ const TIDE: &str = "harbor-tide";
 const TURNED: &str = "harbor tide has turned";
 const BUOY: &str = "harbor-buoy";
 const CRANE: &str = "harbor-crane";
+const EBB: &str = "harbor-ebb";
 
 type Change = fn(&mut Held);
 
@@ -489,6 +490,7 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
     held.change = Some(("records", |held| held.records.clear()));
     let emptied = Service::start(held);
     let whole = host.ask(&emptied, "ada").await;
+    assert_eq!(whole["results"].as_array().map(Vec::len), Some(32));
     assert_eq!(memories(&whole), 32);
     assert_eq!(whole["sources"], complete());
     assert_eq!(emptied.held().log.matches(';').count(), 6);
@@ -568,12 +570,13 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     type End = Result<Value, &'static str>;
     type Row = (&'static str, Change, bool, Vec<Value>, End, usize);
     #[rustfmt::skip]
-    let rows: [Row; 8] = [
+    let rows: [Row; 9] = [
         ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, vec![found(&[], with("unavailable"))], Ok(found(&[], with("unavailable"))), 1),
         ("no candidates taken and none sent", denies, false, vec![found(&[], json!([memory]))], Ok(found(&[], with("denied"))), 1),
         ("no candidates taken and some to send", |_| {}, false, vec![], Err("the gateway takes no candidates"), 2),
         ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, vec![found(&[ranked("host_records", BUOY)], searched)], Err("the Find was not served; see the gateway's log"), 2),
         ("records that were not searched", |_| {}, true, vec![found(&[], with("unavailable"))], Ok(found(&[], with("unavailable"))), 2),
+        ("a memory gone beside records that were not searched", |held| held.closes_at = Some("records"), true, vec![[found(&[ranked("memory", "k")], with("unavailable")), json!({"outcome": "missing"})]; 3].concat(), Ok(found(&[], json!([{"source": "memory", "outcome": "partial", "gap": "second_reading", "freshness": "current"}, {"source": "host_records", "outcome": "unavailable"}]))), 2),
         ("a gap of a later build", denies, true, vec![found(&[], partial)], Ok(found(&[], json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
         ("a memory gone and one changed", denies, true, vec![found(&[ranked("memory", "k"), ranked("memory", "l")], json!([memory])), json!({"outcome": "missing"}), changed("n"), changed("l"), changed("m"), content.clone()], Ok(found(&[read], with("denied"))), 1),
         ("a memory changed at every Read", denies, true, vec![found(&[ranked("memory", "k")], json!([memory])), changed("l"), changed("k"), changed("l"), changed("k"), content], Err("the Read was not served; see the gateway's log"), 1),
@@ -609,8 +612,8 @@ enum Fate {
 /// where the Finds are counted, one for each list, and gives no answer to one Find too many. What stays is a warning that
 /// expires in the year 5138. Rejects an example that shows an expired memory, which a Read answers, or none that expires;
 /// one that says `complete` of either source behind a third list with a hole; one that takes the gateway's own gap back; and
-/// one that takes fewer than 32 results for each match where the gateway did not search the memory whole; and one that
-/// sends a record again that is hers no more, which stood in no list.
+/// one that takes fewer than 32 results for each match where the gateway did not search the memory whole; and one whose Find
+/// carries a record that the fetch ahead of it did not give, or that a second reading found gone.
 #[test]
 fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole() {
     use Fate::{Changed, Closed, Expired, Gone, Stays, Taken};
@@ -619,13 +622,14 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
     let hole = "partial second_reading";
     type List = (usize, &'static str, Fate);
     #[rustfmt::skip]
-    let rows: [(&str, &[List], usize, [&str; 2]); 12] = [
+    let rows: [(&str, &[List], usize, [&str; 2]); 13] = [
         ("gone once", &[(32, "complete", Gone), (32, "complete", Stays)], 32, whole),
         ("expired once", &[(32, "complete", Expired), (32, "complete", Stays)], 32, whole),
         ("changed once", &[(32, "complete", Changed), (32, "complete", Stays)], 32, whole),
         ("gone each time", &[(32, "complete", Gone), (32, "complete", Expired), (32, "complete", Gone)], 31, [hole; 2]),
         ("changed each time", &[(32, "complete", Changed); 3], 32, [hole; 2]),
         ("a record gone each time", &[(32, "complete", Taken); 3], 31, [hole; 2]),
+        ("no answer behind the last list", &[(32, "complete", Gone), (32, "complete", Gone), (32, "complete", Closed)], 31, [hole, "unavailable"]),
         ("no answer of a record", &[(32, "complete", Closed), (32, "complete", Gone), (32, "complete", Gone)], 31, [hole, "unavailable"]),
         ("a gap of the gateway's", &[(32, "partial", Gone); 3], 31, ["partial read_interrupted", hole]),
         ("one left out of 32", &[(31, "partial", Gone), (32, "complete", Stays)], 32, whole),
@@ -635,15 +639,23 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
     ];
     let program = example_of(&PACKAGE, "live_question");
     for (row, lists, shown, words) in rows {
-        let service = Service::start(Held::new());
-        service.held().closes_at = matches!(lists[0].2, Closed).then_some("record");
-        service.held().change = Some(("records", |held| drop(held.records.remove(CRANE))));
+        let mut held = Held::new();
+        held.put(EBB, 1, "harbor ebb");
+        held.readers.insert("ada", vec![TIDE, BUOY, CRANE, EBB]);
+        let closes = lists.iter().any(|list| matches!(list.2, Closed));
+        held.closes_at = closes.then_some("record");
+        // A record that a second reading finds gone still stands among hers. Of the others one ends behind each fetch.
+        held.raw = Some(("record", r#"{"given":null}"#));
+        held.change = Some(("records", |held| {
+            held.records.remove(CRANE);
+            held.change = Some(("records", |held| drop(held.records.remove(BUOY))));
+        }));
+        let service = Service::start(held);
         let mut answers = vec![];
-        for &(length, word, fate) in lists {
-            let of_records = matches!(fate, Taken | Closed);
-            let ranked = |at| {
-                let source = ["memory", "host_records"][usize::from(at == 0 && of_records)];
-                json!({"source": source, "key": format!("m{at}"), "revision": 1})
+        for (&(length, word, fate), sent) in lists.iter().zip([(TIDE, 3), (BUOY, 2), (EBB, 1)]) {
+            let ranked = |at| match at == 0 && matches!(fate, Taken | Closed) {
+                true => json!({"source": "host_records", "key": sent.0, "revision": sent.1}),
+                false => json!({"source": "memory", "key": format!("m{at}"), "revision": 1}),
             };
             // The client reads a gap beside `partial` alone, and a freshness beside `complete` too.
             answers.push(json!({"results": (0..length).map(ranked).collect::<Vec<_>>(), "sources": [
@@ -660,8 +672,7 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
             let stays = content(100_000_000_000_000);
             let changed = json!({"outcome": "changed", "key": "n", "revision": 1});
             match fate {
-                Closed => continue,
-                Taken => {}
+                Taken | Closed => {}
                 Stays => answers.push(stays.clone()),
                 Gone => answers.push(json!({"outcome": "missing"})),
                 Expired => answers.push(content(1)),
@@ -672,8 +683,14 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
         let (code, printed, said) = scripted(&program, &service, serve, true, answers);
         assert_eq!((code, printed.len()), (0, 1), "{row}");
         let finds = said.iter().filter(|line| line.starts_with("{\"find\":"));
-        let with_crane = finds.clone().filter(|line| line.contains(CRANE)).count();
-        assert_eq!([finds.count(), with_crane], [lists.len(), 1], "{row}");
+        let with = |key| finds.clone().filter(|line| line.contains(key)).count();
+        assert_eq!(
+            [finds.clone().count(), with(CRANE)],
+            [lists.len(), 1],
+            "{row}"
+        );
+        let is_taken = matches!(lists[0].2, Taken);
+        assert!(with(BUOY) <= 2 && (with(TIDE) == 1 || !is_taken), "{row}");
         let results = printed[0]["results"].as_array().expect("results");
         assert_eq!(results.len(), shown, "{row}");
         let told = [0, 1].map(|at| {

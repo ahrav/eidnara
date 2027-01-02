@@ -767,6 +767,19 @@ describe("eidnara_search through the fused route", () => {
         if (execution.status !== "complete") throw new Error(execution.text);
         expect(execution.prePack.map((result) => result.objectId)).toEqual([id(2)]);
         expect(execution.text).toStartWith('Found 1 result for "anything":');
+        // What was read ahead of the warning stands where the read for its place fails.
+        kernel.seedDecision({ object_id: id(3), decision_kind: "NAMING", summary: "First." });
+        kernel.routeReply = () => fused([3, 1, 2].map((n) => ({ object: id(n) })));
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) => {
+            const asked = (call.body as { object_ids?: string[] }).object_ids;
+            if (asked?.[0] === id(2)) throw new LaneFullError();
+            return reply(call);
+        };
+        const short = await run({ query: "anything", limit: 2 });
+        if (short.status !== "complete") throw new Error(short.text);
+        expect(short.prePack.map((result) => result.objectId)).toEqual([id(3)]);
+        expect(short.text).toContain("could not be read, so this list can be short.");
     });
 
     it("gives a ranked memory whose row is present a place, whatever became of it", async () => {
