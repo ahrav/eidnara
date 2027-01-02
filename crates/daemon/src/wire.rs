@@ -257,12 +257,15 @@ pub(crate) fn around<'t>(text: &'t str, place: &std::ops::Range<usize>) -> [&'t 
 }
 
 /// `text` with the size of what stands at `place` in its place, or whole where nothing does. `None` where the place does not
-/// fit.
+/// fit. An address that holds the content above what an editor attached goes with it and is not counted.
 pub(crate) fn with_its_size(text: &str, place: &std::ops::Range<usize>) -> Option<String> {
-    let bytes = text.get(place.clone())?.len();
+    let held = text.get(place.clone())?;
+    let is_ahead = place.start == 0 && held.starts_with("[data:");
+    let address = is_ahead.then(|| held.find('\n')).flatten();
+    let bytes = held.len() - address.map_or(0, |end| end + 1);
     let [ahead, behind] = around(text, place);
     Some(match bytes {
-        0 => text.to_owned(),
+        _ if held.is_empty() => text.to_owned(),
         bytes => format!("{ahead}[output withheld; bytes={bytes}]{behind}"),
     })
 }
