@@ -25526,13 +25526,15 @@ pub(crate) mod tests {
             unit.unwrap().frozen_payload = stored.clone();
             s.commit("ses", loaded.row_version, &core, &loaded.meta)
                 .unwrap();
+            publish(seq, "Ran the tests.");
             if scanned.is_some() {
-                // The build that froze it took no offence at such a value.
+                // The build that froze it took no offence at such a value, and no commit has masked it since.
                 let sql = "UPDATE cache_state SET core_state = replace(core_state, 'Never push', '";
                 s.execute_tag_sql_for_test(&format!("{sql}{unread}')"))
                     .unwrap();
+                let m0 = &s.load("ses").unwrap().core.frozen_units[0].frozen_payload;
+                assert!(m0.contains(&filler), "{seq}");
             }
-            publish(seq, "Ran the tests.");
             newer += &format!("\n\n## {seq}-{seq} \u{b7} C{seq}\nRan the tests.");
             let m0 = scanned.map_or(stored, str::to_string);
             let m1 = m1_of(&format!("{HISTORY_LINE}\n{newer}"));

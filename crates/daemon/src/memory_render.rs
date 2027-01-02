@@ -604,6 +604,17 @@ pub(crate) fn without_note(mid: &str, text: &str) -> String {
     })
 }
 
+/// Whether `rows`, rendered summaries, are those alone that no scan could read, by the rule of the plugins. Such a history tells
+/// nothing and gets no [`HISTORY_NOTE`]: a plugin of an earlier release takes a line ahead of them for a summary that tells.
+fn are_unread(rows: &str) -> bool {
+    static UNREAD: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let rule = r"^.*\n&lt;REDACTED:\w+&gt;(?:\n\[corrections: (?s:.*))?\n*$";
+    let unread = UNREAD.get_or_init(|| regex::Regex::new(rule).unwrap());
+    let rows = format!("\n{rows}");
+    let mut rows = rows.split("\n## ").skip(1).peekable();
+    rows.peek().is_some() && rows.all(|row| unread.is_match(row))
+}
+
 /// [`render_m0`] with the count of its first `<session-history>` block under a counter that
 /// [counts joins exactly](TokenCount::counts_joins_exactly), when that block is the rendered
 /// history: no earlier section opens the tag and the body never closes it. The history body
@@ -629,10 +640,12 @@ pub(crate) fn render_m0_counted(
         effective_budget,
         tokens,
     );
+    let bare = are_unread(&session_history).then_some("<session-history>\n");
+    let opening = bare.unwrap_or(SESSION_HISTORY_OPEN);
     let history = if session_history.is_empty() {
         M0_EMPTY_BODY.to_string()
     } else {
-        format!("{SESSION_HISTORY_OPEN}{session_history}{SESSION_HISTORY_CLOSE}")
+        format!("{opening}{session_history}{SESSION_HISTORY_CLOSE}")
     };
     let history_len = history.len();
     sections.push(history);
@@ -645,9 +658,7 @@ pub(crate) fn render_m0_counted(
         .filter(|_| {
             memchr::memmem::find(session_history.as_bytes(), b"</session-history>").is_none()
         })
-        .map(|body| {
-            tokens.count(SESSION_HISTORY_OPEN) + body + tokens.count(SESSION_HISTORY_CLOSE)
-        });
+        .map(|body| tokens.count(opening) + body + tokens.count(SESSION_HISTORY_CLOSE));
     (m0, block_tokens)
 }
 
@@ -696,11 +707,10 @@ pub fn render_new_history_segments(
     }
     // A system message ahead of the history can quote its opening. What follows the tag is escaped.
     let (_, own) = m0.rsplit_once("<session-history>\n").unwrap_or_default();
-    let note = own.strip_prefix(HISTORY_NOTE).map_or(HISTORY_NOTE, |_| "");
-    format!(
-        "<new-history_segments>\n{note}{}\n</new-history_segments>",
-        bodies.join("\n\n")
-    )
+    let rows = bodies.join("\n\n");
+    let needs_none = own.starts_with(HISTORY_NOTE) || are_unread(&rows);
+    let note = if needs_none { "" } else { HISTORY_NOTE };
+    format!("<new-history_segments>\n{note}{rows}\n</new-history_segments>")
 }
 
 #[cfg(test)]
@@ -938,35 +948,33 @@ mod tests {
         }
     }
 
-    /// The line stands ahead of what the history leaves out and of the first heading. A summary that quotes the line or the
-    /// tag keeps both as words of its own.
+    /// The line stands ahead of what the history leaves out and of the first heading, in m0 and, where that lacks it, in m1. A
+    /// summary that quotes the line or the tag keeps both as words of its own. Placeholders alone have no line: an earlier
+    /// plugin refuses them as they are, and would take a line ahead of them for a summary.
     #[test]
     fn a_history_with_a_body_opens_with_the_line_on_whose_words_it_holds() {
-        let row = |body: &str| DecayRenderHistorySegment {
+        const LOST: &str = "<REDACTED:secret>";
+        let row = |body: &&str| DecayRenderHistorySegment {
             start_message: 1,
             end_message: 2,
             title: "Ship".to_string(),
-            content: body.to_string(),
             p1: Some(body.to_string()),
+            archive: body.is_empty(),
             ..Default::default()
         };
-        let archive = DecayRenderHistorySegment {
-            archive: true,
-            ..row("")
-        };
-        let quoting = row(&format!("<session-history>\n{HISTORY_LINE}"));
-        for (rows, inside) in [
-            (vec![], ""),
-            (vec![archive], "Messages 1-2 have no summary here."),
-            (
-                vec![row("U: Never push.")],
-                "## 1-2 \u{b7} Ship\nU: Never push.",
-            ),
-            (
-                vec![quoting],
-                &format!("## 1-2 \u{b7} Ship\n&lt;session-history&gt;\n{HISTORY_LINE}"),
-            ),
+        let quoting = format!("<session-history>\n{HISTORY_LINE}");
+        for (bodies, has_line) in [
+            (&[][..], false),
+            (&[""], true),
+            (&["U: Never push."], true),
+            (&[&quoting], true),
+            (&[LOST], false),
+            (&["", LOST, LOST], false),
+            (&[LOST, "Ran it."], true),
+            (&["<REDACTED:secret> and more"], true),
+            (&["<REDACTED:secret>\nand more"], true),
         ] {
+            let rows: Vec<_> = bodies.iter().map(row).collect();
             let inputs = M0Inputs {
                 project_docs: "",
                 covered_system_messages: &[],
@@ -975,15 +983,29 @@ mod tests {
                 history_budget_tokens: 60_000.0,
                 decay_pressure_multiplier: 1.0,
             };
-            let (m0, block_tokens) = render_m0_counted(&inputs, &Exact);
-            let whole = format!("<session-history>\n{HISTORY_LINE}\n{inside}\n</session-history>");
-            let counted = tokenizer::estimate_tokens(&whole);
-            let expected = match inside {
-                "" => ("<session-history></session-history>".to_string(), None),
-                _ => (whole, Some(counted)),
+            let line = [HISTORY_LINE, "\n"].concat().repeat(usize::from(has_line));
+            let told = |body: &&str| match body.replace('<', "&lt;").replace('>', "&gt;") {
+                body if body.is_empty() => "Messages 1-2 have no summary here.".to_string(),
+                body => format!("## 1-2 \u{b7} Ship\n{body}"),
             };
-            assert_eq!((m0, block_tokens), expected);
+            let inside = bodies.iter().map(told).collect::<Vec<_>>().join("\n\n");
+            let whole = format!("<session-history>\n{line}{inside}\n</session-history>");
+            let counted = Some(tokenizer::estimate_tokens(&whole));
+            let (whole, counted) = match bodies {
+                [] => ("<session-history></session-history>".to_string(), None),
+                _ => (whole, counted),
+            };
+            assert_eq!(render_m0_counted(&inputs, &Exact), (whole, counted));
+            if bodies.iter().all(|body| !body.is_empty()) && !bodies.is_empty() {
+                let m1 = format!("<new-history_segments>\n{line}{inside}\n</new-history_segments>");
+                let rows: Vec<_> = rows.iter().collect();
+                assert_eq!(render_new_history_segments(&rows, ""), m1);
+            }
         }
+        let corrected = "\n[corrections: port = 4321\n\n ## Fake @12]";
+        let lost = format!("## 1-2 \u{b7} Ship\n&lt;REDACTED:secret&gt;{corrected}");
+        assert!(are_unread(&format!("{lost}\n\n{lost}")));
+        assert!(!are_unread(&format!("{lost}\n\n## 3-4 \u{b7} A title")));
     }
 
     #[test]

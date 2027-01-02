@@ -734,8 +734,6 @@ there are no new summaries and no new memories. A notice says so once, with Open
 client `/eidnara-status` names the key. To have both, take the key out.
 
 To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
-Where no summary of a session could be checked for secrets, a release before this one takes the newer one's history for
-one that it can read, and the agent gets placeholders in the place of those turns: begin a new session there.
 Before you open the harness, take out of your own file each key that the earlier release does not read. A build does not
 start over a key that it does not know: Eidnara is off in every session there, and a notice or Eidnara's log names the
 key and the file. Take that key out, and start the harness again.
