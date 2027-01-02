@@ -64769,7 +64769,9 @@ mod tests {
         };
         for tokens in [45_000; 8].into_iter().chain([48_000, 48_000]) {
             let served = ask(tokens).await;
-            let lost = (1..=80).find(|n| !served.contains(&format!("message {n} word word")));
+            let words = "word ".repeat(800);
+            let lost =
+                (1..=80).find(|n| !served.contains(&format!("message {n} {}", words.trim_end())));
             assert_eq!(lost, None, "{tokens}");
         }
         assert_eq!(store.load_history_segments("ses").unwrap(), []);

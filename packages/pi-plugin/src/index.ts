@@ -2308,8 +2308,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const told = foreignSessions.get(scope.sessionId)?.told ?? false;
         const refused = { projectRoot: scope.projectRoot, told };
         foreignSessions.set(scope.sessionId, refused);
-        if (!ctx.hasUI || told) return;
         try {
+            if (!ctx.hasUI || told) return;
             ctx.ui.notify(foreignSessionNotice(), "warning");
             refused.told = true;
         } catch {
@@ -2560,7 +2560,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * the daemon refused the checkpoint: draining is what frees a full queue. The one that `isLast`
      * asks for the daemon also right behind a start that failed: nobody hands in what it holds
      * later, unless the session is opened again. It calls `onUnread` where the daemon has not confirmed that, with the
-     * reason where the daemon takes the session for another one's and no screen has said so. */
+     * reason where the daemon takes the session for another one's and no screen has said so before. */
     async function checkpointMemory(
         ctx: ExtensionContext,
         turn?: Turn,
@@ -2628,8 +2628,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(sessionId, "memory capture checkpoint pending:", error);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (scope && refusesForeignSession(error)) {
+                // A quit comes behind the screen, which then shows nothing more.
+                const wasTold = foreignSessions.get(scope.sessionId)?.told;
                 tellForeignSession(ctx, scope);
-                if (!ctx.hasUI) onUnread?.(foreignSessionNotice());
+                if (!wasTold) onUnread?.(foreignSessionNotice());
                 setCaptureStatus(ctx, restingCaptureStatus(scope.sessionId, scope.projectRoot));
             } else {
                 if (scope) unconfirmedCheckpoints.add(scope.projectRoot);

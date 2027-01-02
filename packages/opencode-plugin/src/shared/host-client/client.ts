@@ -435,8 +435,8 @@ export function isConnectTransient(err: unknown): boolean {
 const unended = new Set<HostClient>();
 
 /**
- * Ends each connection of this process at once, one that is being dialed or closed included, and waits for no daemon. The
- * calls on them are rejected. For a process that is to end and that a daemon without an answer would hold.
+ * Ends each connection of this process at once, one that is being closed included, and waits for no daemon. The calls on
+ * them are rejected. A dial begins no further step; the one that is under way ends by the time of its handshake. For a process that is to end and that a daemon without an answer would hold.
  */
 export function cutHostClients(): void {
     for (const client of unended) client.cut();
@@ -880,6 +880,7 @@ export class HostClient {
     /** As {@link cutHostClients}. The client connects no more. */
     cut(): void {
         this.closeStarted = true;
+        unended.delete(this);
         for (const generation of this.generations) generation.retire("owner_close");
     }
 
@@ -971,6 +972,7 @@ export class HostClient {
             }
             throw error;
         }
+        if (this.closeStarted) throw new HostClientError("client closed", "client_closed");
         let conn: ActiveConnection | null = null;
         let retiredReason: RetirementReason | null = null;
         const generation = new ConnectionGeneration({

@@ -739,33 +739,40 @@ async fn a_refused_batch_is_asked_about_in_halves_behind_the_exit_of_the_last_se
     }
 }
 
-/// The project is archived behind the exit of its last session, while the provider has a call that it then refuses. No
-/// route is there to be closed by the archive, and no half of the batch goes out. The run has not failed, and the one of
-/// the next drain behind a restore asks about the rows that were left.
+/// The project is archived behind the exit of its last session, while the provider has a call that it then refuses or
+/// answers. The store alone knows of it yet, as between the archive's commit and the routes. No half of a refused batch
+/// goes out, and no mark of an answer stands. The run has not failed, and the one of the next drain behind a restore asks
+/// about every row.
 #[tokio::test]
 async fn an_archive_ends_a_run_that_goes_on_behind_everybodys_exit() {
-    use kernel_routes::archive::tests::act_at_the_routes;
-    let (handler, producer, _dir, project) = project().await;
-    seed(&handler, &project, 0..4);
-    refuse_run(&producer);
-    let store = handler.kernel.kernel_store().unwrap();
-    let (held, bindings) = (Arc::clone(&store), Arc::clone(&handler.bindings));
-    let digest = capture_key(&project);
-    let archives = move || act_at_the_routes(&held, &digest, false, &bindings);
-    leave_the_project_in_a_call(&handler, &producer, false, archives);
-    drained_next(&handler).await;
-    settle(&handler).await;
-    assert_eq!(attempts(&producer).len(), 1, "the project is archived");
-    assert!(handler.block_order.failed().is_empty());
-
-    act_at_the_routes(&store, &capture_key(&project), true, &handler.bindings);
-    bind(&handler, WRITER, &project, "writer", capture_config());
+    use kernel_routes::archive::tests::{act_at_the_routes, log_archive};
     let all = "1 standing\n2 standing\n3 standing\n4 standing\n";
-    script(&producer, all);
-    drained_next(&handler).await;
-    settle(&handler).await;
-    assert_eq!(attempts(&producer).len(), 2);
-    assert_eq!(stored_marks(&handler, &project).len(), 4);
+    for is_refused in [true, false] {
+        let (handler, producer, _dir, project) = project().await;
+        seed(&handler, &project, 0..4);
+        if is_refused {
+            refuse_run(&producer);
+        } else {
+            script(&producer, all);
+        }
+        let store = handler.kernel.kernel_store().unwrap();
+        let (held, digest) = (Arc::clone(&store), capture_key(&project));
+        let archives = move || log_archive(&held, &digest, "archived", 1);
+        leave_the_project_in_a_call(&handler, &producer, false, archives);
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(attempts(&producer).len(), 1, "{is_refused}: archived");
+        assert!(stored_marks(&handler, &project).is_empty(), "{is_refused}");
+        assert!(handler.block_order.failed().is_empty(), "{is_refused}");
+
+        act_at_the_routes(&store, &capture_key(&project), true, &handler.bindings);
+        bind(&handler, WRITER, &project, "writer", capture_config());
+        script(&producer, all);
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(attempts(&producer).len(), 2, "{is_refused}");
+        assert_eq!(stored_marks(&handler, &project).len(), 4, "{is_refused}");
+    }
 }
 
 #[tokio::test]
