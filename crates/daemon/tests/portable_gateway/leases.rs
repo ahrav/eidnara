@@ -46,16 +46,26 @@ async fn users_file_says(file: &Path, config: &str) {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     tokio::time::sleep(Duration::from_millis(20)).await;
     std::fs::write(file, config).unwrap();
-    let stamp = std::fs::metadata(file).unwrap();
+    let mut stamp = std::fs::metadata(file).unwrap();
     let margin_ms = if stamp.ctime_nsec() == 0 { 1_020 } else { 20 };
+    if margin_ms > 20 {
+        tokio::time::sleep(Duration::from_millis(1_020)).await;
+        std::fs::write(file, config).unwrap();
+        stamp = std::fs::metadata(file).unwrap();
+    }
     let over_by_ms = stamp.ctime() * 1_000 + stamp.ctime_nsec() / 1_000_000 + margin_ms;
     while now_ms() <= u64::try_from(over_by_ms).unwrap() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
 
-/// The present time, once the clock has moved on behind it: what was said then is handed in later.
+/// A time behind the call, once the clock has moved on behind it: what was said then came later than all that is over by
+/// the call, and is handed in later still.
 async fn said_just_now() -> u64 {
+    let called_at_ms = now_ms();
+    while now_ms() <= called_at_ms {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
     let said_at_ms = now_ms();
     while now_ms() <= said_at_ms {
         tokio::time::sleep(Duration::from_millis(1)).await;

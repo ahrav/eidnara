@@ -268,9 +268,9 @@ capability lists it.
   branch's build serves gives for that build.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
-  sessions. A host that lists `capture` keeps this name over its own restarts, or keeps each name under which an `offer`
-  was `accepted` and no `idle` has followed a `work`, and binds under each again: no binding of another name is handed
-  the parts, and no answer to one tells that they wait.
+  sessions. A host that lists `capture` keeps this name over its own restarts, or each name under which an `offer` was
+  `accepted`, and binds under each again: no binding of another name is handed the parts, and no answer to one tells that
+  they wait. An `idle` does not free a name: it can come while a piece of another host session is out.
 - `workspace`, `principal` and `host_session` are each compared byte for byte as decoded values, without normalization,
   trimming or folding letter case. A bound answer's `scope` returns the same decoded `workspace` and `principal` values.
 - `sources` and `operations` list what the host allows this binding; step 4 of the check order gives what a Find
@@ -1269,7 +1269,8 @@ user's settings, whatever changed, that at which capture came on again, that of 
 archive and that of the last deletion of the host session in the provider. Where a part was said at or before one of them,
 the `offer` answers `denied` and no part of it is taken in. Where nothing dates the change that turned capture on again,
 the time at which the provider first found it on stands for that change, by the same clock, and that can be while it
-serves the `offer`.
+serves the `offer`. All of them are times of one clock: where that was set back between the saying of a part and the
+change that turned capture on again, what was said while it was off can be dated behind that change and be read then.
 
 `work` holds no member. It answers `idle`, which says that the provider hands this binding no work now and nothing of
 whether every part was read, or `work`: `work_id`, a string of 1 to 128 bytes that names this lease and is new with
@@ -1319,8 +1320,8 @@ part comes from no other source, it names `memory`. An `offer` with a part whose
 a source that Bind's `sources` does not list, that an `end` has ended or that the build does not serve, answers
 `denied`. Else an `offer` with a part whose `source` has another class than `durable` in Bind's answer, or, under a
 binding of version 3 that has answered `reached`, with a part of `assistant` that states no `source`, is refused with
-`unsupported_use`. Each of these is decided from the binding, the part's `by` and the source's name alone. An `offer` with
-a part of `assistant` that holds more than white space is refused so too where the user has named a tool whose results the
+`unsupported_use`. Each of these is decided from the binding, the part's `by` and the source's name alone. Under version
+3 an `offer` with a part of `assistant` that holds more than white space is refused so too where the user has named a tool whose results the
 provider keeps nowhere, since nothing shows the provider whether that part gives what the tool answered. That is decided
 behind each `denied` of this section and within the request's budget, past which the answer is `unavailable`. No part of
 an `offer` that is refused is taken in. Else a part with no `source` is kept as content of `memory` is.
@@ -2195,12 +2196,12 @@ says so.
   the file system keeps whole seconds alone; the time capture came on again; the bound project's last restore from an
   archive; and the last deletion of the session that the gateway derives. Nothing dates the change that turned capture on
   again where the user's file was taken away, or where an `eidnara.jsonc` that said no gave its place to an
-  `eidnara.json`. Until the daemon has opened the store that keeps the restores, an `offer` is `denied` where the user's
-  file turns capture off and else `unavailable`, and a `work` is `idle`. Behind
+  `eidnara.json`. Until the daemon has opened the store that keeps the restores, an `offer` with a part to keep is
+  `denied` where the user's file turns capture off and else `unavailable`, and a `work` is `idle`. Behind
   a clock that was set back ahead of one of the four times an `offer` is `denied` until that clock has passed it. The
-  build keeps nothing of a part of `tool`. It compares the texts of two parts as it stores them, with each secret that its
-  scanner finds masked, so a part that differs from an earlier one in such a secret alone is the earlier one to it, whose
-  stored text is the same. A part of white space alone holds nothing to read, so its work is done with
+  build keeps nothing of a part of `tool`. It stores a text with each secret that its scanner finds masked, so two parts of one
+  `id` and `by` whose texts differ in such a secret alone have one stored text: both are taken in, and a `work` holds that
+  text once. A part of white space alone holds nothing to read, so its work is done with
   the `accepted`. Where the user's file lists a tool under `retention.transient_tools`, or holds a list there that the
   build cannot read, as Bind read it or as it stands at the `offer`, an `offer` with a part of `assistant` that holds more
   than white space is refused with `unsupported_use`. As a rule the build
@@ -2478,8 +2479,8 @@ says so.
   and otherwise it is answered from its stored receipt, as Sections 7.16 and 7.17 of `docs/host-wire-protocol.md` give.
   The workspace's id stays in use. On builds that support it, `eidnara-host workspace show` tells the holder of the
   daemon's key how many live memories a workspace holds and how many are kept for one principal, both zero if the store
-  that it reads holds none, and how many messages and parts of an `offer` wait there to be read for memory, under every
-  principal and host session; it is not an operation of this contract, prints no text or key of a memory and names no
+  that it reads holds none, and how many messages and parts of an `offer` wait there to become memories, under every
+  principal and host session, where the store that holds those answers; it is not an operation of this contract, prints no text or key of a memory and names no
   principal, but with `--directory` it counts the resolved project and prints its `root`. On builds that support it,
   each `eidnara-host workspace` command refuses, with nothing written, a workspace id spelled `project:` and 64
   lower-case hexadecimal digits where no `--directory` stands beside it: under that spelling `eidnara projects` lists
