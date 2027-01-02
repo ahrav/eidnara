@@ -1942,7 +1942,8 @@ describe("doctor OpenCode read-only checks", () => {
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
         const eidnaraDir = join(configDir, "..", "eidnara");
         mkdirSync(eidnaraDir, { recursive: true });
-        writeJsonc(join(eidnaraDir, "eidnara.jsonc"), { enabled: false });
+        const named = { history_summarizer: { model: "anthropic/claude-haiku-4-5" } };
+        writeJsonc(join(eidnaraDir, "eidnara.jsonc"), { ...named, enabled: false });
         const { errors, successes, restore } = captureDoctorLog();
         const infoSpy = spyOn(log, "info").mockImplementation((line) => void successes.push(line));
 
@@ -1953,9 +1954,12 @@ describe("doctor OpenCode read-only checks", () => {
             expect(errors.some((message) => message.startsWith("Conflict:"))).toBe(false);
             expect(successes.some((message) => message.startsWith("Fixed:"))).toBe(false);
             const disabled = successes.findIndex((line) => line.startsWith("Eidnara is disabled"));
-            expect(successes.slice(disabled, disabled + 2)).toEqual([
+            expect(successes.slice(disabled, disabled + 3)).toEqual([
                 "Eidnara is disabled (enabled: false); doctor leaves OpenCode's compaction settings, DCP, and OMO hooks as found",
                 DISABLED_LINE,
+                expect.stringMatching(
+                    /^Once Eidnara is on again: OpenCode auto.*So Eidnara makes no s/,
+                ),
             ]);
             const untouched = parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as {
                 plugin?: unknown[];

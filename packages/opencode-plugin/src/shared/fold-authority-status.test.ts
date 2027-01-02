@@ -536,23 +536,16 @@ describe("pluginFoldAuthority", () => {
         writeFileSync(file, JSON.stringify({ not_a_key: true }));
         const refused = authority.readDisk();
         expect(refused.kind).toBe("unresolved");
-    });
 
-    // Rejects a status that has Eidnara fold where OpenCode does, and one that hides the agent's own drops there.
-    it("gives the folds to OpenCode where its own compaction is on, and keeps the agent's drops", () => {
-        const project = mkdtempSync(join(tmpdir(), "eidnara-fold-project-"));
-        dirs.push(project);
+        // Rejects a status that has Eidnara fold where OpenCode does, and one that hides the agent's own drops there.
+        const edits = { history_summarizer: { model: "prov/model" }, compaction: { edits: true } };
+        writeFileSync(file, JSON.stringify(edits));
         writeFileSync(join(project, "opencode.json"), '{"compaction":{"auto":true}}');
-        process.env.XDG_CONFIG_HOME = join(project, "xdg");
-        mkdirSync(join(project, "xdg", "eidnara"), { recursive: true });
-        const user = { history_summarizer: { model: "prov/model" }, compaction: { edits: true } };
-        writeFileSync(join(project, "xdg/eidnara/eidnara.jsonc"), JSON.stringify(user));
-        const authority = pluginFoldAuthority(project, loadPluginConfigDetailed(project), () => {});
-        expect([authority.startup.kind, authority.editsAlone]).toEqual(["eidnara", false]);
-        authority.judge();
+        const beside = pluginFoldAuthority(project, loadPluginConfigDetailed(project), () => {});
+        expect([beside.startup.kind, beside.editsAlone]).toEqual(["eidnara", false]);
+        beside.judge();
         const reason = "OpenCode auto-compaction is enabled (compaction.auto=true)";
-        expect(authority.startup).toEqual({ kind: "native", reason, disabled: true });
-        expect(authority.editsAlone).toBe(true);
-        expect(authority.readDisk()).toEqual(authority.startup);
+        expect(beside.startup).toEqual({ kind: "native", reason, disabled: true });
+        expect([beside.readDisk(), beside.editsAlone]).toEqual([beside.startup, true]);
     });
 });

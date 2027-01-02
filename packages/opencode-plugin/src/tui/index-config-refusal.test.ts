@@ -818,6 +818,7 @@ describe("TUI entry's repair of a conflict", () => {
                 expect(fake.toast.mock.calls.map(([{ message }]) => message)).toEqual(
                     isYes ? [] : [`${NO_SUMMARY} Run: eidnara doctor`],
                 );
+                expect(fake.registerLayer).toHaveBeenCalledTimes(1);
                 // OpenCode leaves the dialog of a prompt open behind an answer.
                 expect(fake.dialogClear).toHaveBeenCalledTimes(answer === undefined ? 0 : 1);
             } finally {

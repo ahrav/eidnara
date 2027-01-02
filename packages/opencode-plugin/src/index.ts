@@ -56,7 +56,7 @@ import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
 import { namedForDaemon, namesInUserFile, userFileMark } from "./shared/asked-models";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
-import type { ConflictResult } from "./shared/conflict-detector";
+import type { ConflictResult, ResolvedCompaction } from "./shared/conflict-detector";
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
@@ -716,8 +716,7 @@ const server: Plugin = async (ctx) => {
                 }
                 addresses.configuredBy(config);
                 // It holds every layer that OpenCode reads, and no value where nobody wrote one.
-                const own = (config as { compaction?: { auto?: boolean; prune?: boolean } })
-                    .compaction;
+                const own = (config as { compaction?: ResolvedCompaction }).compaction;
                 foldAuthority.judge(own ?? {});
                 const { kind, reason } = foldAuthority.startup;
                 if (eidnara && kind === "eidnara" && own?.auto === undefined) {

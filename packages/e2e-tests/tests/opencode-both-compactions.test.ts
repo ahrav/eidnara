@@ -1,7 +1,6 @@
 /**
- * A summarizer that the person named in her file, in an OpenCode whose own compaction is on (#1324): who compacts a
- * session that fills its window, what stays of Eidnara, and what she is told. A real OpenCode serves each start, and one
- * runs by itself. The builds before gave such a session no memory, no tool, no command and no word.
+ * A summarizer that the person named in her file, in a real OpenCode whose own compaction is on (#1324): who compacts a
+ * session that fills its window, and what stays of Eidnara. The builds before gave such a session nothing of it.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
