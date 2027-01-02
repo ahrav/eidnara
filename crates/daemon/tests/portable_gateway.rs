@@ -2168,6 +2168,8 @@ struct Script {
     shown: Mutex<Option<String>>,
     /// While it is set, the host holds that read and answers it once it is unset.
     holds_shown: AtomicBool,
+    /// While it is set, the host holds the read that asks for a folder below the root, and that one alone.
+    holds_folder: AtomicBool,
     /// The requests the host answers with `invalid_params`.
     refuses: Mutex<Option<Refuses>>,
     /// Whether the host takes requests yet.
@@ -2229,11 +2231,14 @@ impl HostHandler for Scripted {
         let refuses = *self.0.refuses.lock().unwrap();
         let refused = refuses.is_some_and(|refuses| refuses(&request));
         let is_shown = request["method"] == "kernel.project.show";
+        let asks_folder = request["folder"].is_string();
         self.0.requests.lock().unwrap().push(request);
         if refused {
             return RequestOutcome::error("invalid_params", "invalid kernel.read");
         }
-        while is_shown && self.0.holds_shown.load(Ordering::SeqCst) {
+        while (is_shown && self.0.holds_shown.load(Ordering::SeqCst))
+            || (asks_folder && self.0.holds_folder.load(Ordering::SeqCst))
+        {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         let compared = || json!({"state": {"kind": "available"}}).to_string();

@@ -58,7 +58,7 @@ use host_runtime::{
     Client, ConnectionInfo, InstanceError, LifecycleProbe, LifecycleState,
     LifecycleTransactionLock, NamespaceAnchor, ProbeFreshness, SendOutcome,
 };
-use portable_gateway::MemoryAct;
+use portable_gateway::{MemoryAct, OwnRoot, ToolLaunch};
 
 // Lifecycle deadlines.
 
@@ -442,7 +442,7 @@ enum Command {
     /// Stores the memories of an exported file in a workspace or an existing project through the running daemon.
     ImportWorkspace(portable_gateway::WorkspaceImport),
     /// One of the five ahead of this, whose `--own-root` names its directory as a project's root by itself.
-    AtOwnRoot(Box<Command>, PathBuf),
+    AtOwnRoot(Box<Command>, OwnRoot),
 }
 
 /// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
@@ -455,7 +455,7 @@ enum GatewayMode {
     Serve {
         scan_bound: usize,
         /// The directory that the operator named as a project's root.
-        own_root: Option<PathBuf>,
+        own_root: Option<OwnRoot>,
         tools: Option<portable_gateway::ToolLaunch>,
     },
     /// Writes the one statement of the process arguments; never reads standard input.
@@ -575,13 +575,20 @@ const ERASE_NAMES: [&str; 5] = [
     "--principal",
 ];
 
-/// Parses the arguments of `workspace`. `--own-root` stands in the place of `--directory` and is held to the same form.
+/// Parses the arguments of `workspace`. `--own-root` stands once and in the place of `--directory`, and the act is given the
+/// folder's real path as its directory, so that it goes to no other one where a link of the given path has changed.
 fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     let Some(at) = args.iter().position(|arg| *arg == "--own-root") else {
         return parse_act(args);
     };
-    let act = parse_act(&[&args[..at], &["--directory"], &args[at + 1..]].concat())?;
-    Ok(Command::AtOwnRoot(Box::new(act), own_root(args[at + 1])?))
+    let names_root = |arg: &&&str| ["--own-root", "--directory"].contains(*arg);
+    if args.iter().filter(names_root).count() > 1 {
+        return Err("--own-root stands once, and in the place of --directory".to_owned());
+    }
+    let root = own_root(args.get(at + 1).copied().unwrap_or_default())?;
+    let directory = root.path().to_string_lossy();
+    let act = parse_act(&[&args[..at], &["--directory", &directory], &args[at + 2..]].concat())?;
+    Ok(Command::AtOwnRoot(Box::new(act), root))
 }
 
 /// Parses an act of `workspace`. A value is never repeated: the key and the ids are the operator's own words.
@@ -986,11 +993,7 @@ mod gateway_pages {
 /// connection file the default data root names, and never starts one; with no data root or a refused one, Bind answers
 /// `daemon_unreachable`, and the log says so as its first line. With `tools` it serves the tool mode, as
 /// `portable_gateway::serve_tools` states, and a launch that does not bind is status 3 too.
-fn gateway_serve(
-    scan_bound: usize,
-    own_root: Option<PathBuf>,
-    tools: Option<&portable_gateway::ToolLaunch>,
-) -> i32 {
+fn gateway_serve(scan_bound: usize, own_root: Option<OwnRoot>, tools: Option<&ToolLaunch>) -> i32 {
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
     let (runtime, mut log) = match up {
         Ok(up) => up,
@@ -1187,7 +1190,7 @@ fn workspace_line(said: &str) {
 /// Erases one memory and prints the daemon's answer to it as one JSON line, where the erase is applied; the status is 0
 /// for an answer that says `done` alone. One line on standard error says the next step of any other answer and what an
 /// applied erase leaves, or why there is no line on standard output. The command puts no value of the arguments into that line.
-fn erase_record(erase: &portable_gateway::RecordErase, at: Option<PathBuf>) -> i32 {
+fn erase_record(erase: &portable_gateway::RecordErase, at: Option<OwnRoot>) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
@@ -1234,7 +1237,7 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
 /// Sends `order`, with the lines and the status of [`erase_record`]: a line on standard output where a delete has begun,
 /// or where the workspace has the state that an archive or a restore names, whose status is then 0. The refusal of a
 /// directory below a checkout's root names the directory and the root.
-fn order_memory(order: &portable_gateway::MemoryOrder, at: Option<PathBuf>) -> i32 {
+fn order_memory(order: &portable_gateway::MemoryOrder, at: Option<OwnRoot>) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
@@ -1278,7 +1281,7 @@ const DELETE_PENDING: &str = "the memories that the delete took have their text 
 /// Prints what a workspace holds as one JSON line, with one line on standard error; the status is 0 where it is
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard
 /// error alone and the status 1.
-fn show_workspace(show: &portable_gateway::WorkspaceShow, at: Option<PathBuf>) -> i32 {
+fn show_workspace(show: &portable_gateway::WorkspaceShow, at: Option<OwnRoot>) -> i32 {
     let read = (|| {
         let (_, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
@@ -1302,7 +1305,7 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow, at: Option<PathBuf>) -
 /// has one line on standard error and the status 1, and nothing that standard output holds counts then: a print that
 /// failed can leave a part of the line there. Where the file cannot be taken back the line says so. A run that is killed
 /// can leave its temporary file, the whole file at its place, or both.
-fn export_workspace(export: &portable_gateway::WorkspaceExport, at: Option<PathBuf>) -> i32 {
+fn export_workspace(export: &portable_gateway::WorkspaceExport, at: Option<OwnRoot>) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
@@ -1326,7 +1329,7 @@ const EXPORTED: &str = "the file holds this workspace's memories and nothing of 
 /// Stores the memories of the file that `import` names and prints how many stand and how many were left behind as one JSON
 /// line, with one or two lines on standard error; the status is 0 where that line is printed. Every other end has one line
 /// on standard error, which says what is stored, and the status 1.
-fn import_workspace(import: &portable_gateway::WorkspaceImport, at: Option<PathBuf>) -> i32 {
+fn import_workspace(import: &portable_gateway::WorkspaceImport, at: Option<OwnRoot>) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| -> Result<_, String> {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
@@ -1541,20 +1544,24 @@ fn parse_scan_bound(args: &[&str]) -> Result<usize, String> {
     }
 }
 
-/// The directory that `--own-root` names ahead of the other arguments, where it stands there, and those arguments.
-fn parse_own_root<'a>(args: &'a [&'a str]) -> Result<(Option<PathBuf>, &'a [&'a str]), String> {
-    match args {
-        ["--own-root", directory, rest @ ..] => Ok((Some(own_root(directory)?), rest)),
-        _ => Ok((None, args)),
-    }
+/// A serving gateway with `tools`, from the arguments behind those of its mode: `--own-root`, and then the scan bound.
+fn parse_serving(args: &[&str], tools: Option<ToolLaunch>) -> Result<GatewayMode, String> {
+    let (own_root, rest) = match args {
+        ["--own-root", directory, rest @ ..] => (Some(own_root(directory)?), rest),
+        _ => (None, args),
+    };
+    Ok(GatewayMode::Serve {
+        scan_bound: parse_scan_bound(rest)?,
+        own_root,
+        tools,
+    })
 }
 
-/// The real path of the directory that `--own-root` names. One that does not stand is refused here: a Bind would pass it
-/// by and take the root above it, which is another project's.
-fn own_root(directory: &str) -> Result<PathBuf, String> {
-    let directory = Some(Path::new(directory)).filter(|it| it.is_absolute());
-    let real = directory.and_then(|it| std::fs::canonicalize(it.join(".")).ok());
-    real.ok_or_else(|| "--own-root requires the absolute path of a directory".to_owned())
+/// The folder that `--own-root` names. One that does not stand is refused here: a Bind would pass it by and take the root
+/// above it, which is another project's.
+fn own_root(directory: &str) -> Result<OwnRoot, String> {
+    let why = "--own-root requires the absolute path of a directory, without `..` in it";
+    OwnRoot::new(directory).ok_or_else(|| why.to_owned())
 }
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text and a
@@ -1569,13 +1576,7 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
             let launch = deadline_ms.and_then(|ms| portable_gateway::ToolLaunch::new(*bind, ms));
             let (least, most) = portable_contract::DEADLINE_MS;
             let refused = format!("--deadline-ms requires a number from {least} to {most}");
-            let tools = Some(launch.ok_or(refused)?);
-            let (own_root, rest) = parse_own_root(rest)?;
-            Ok(GatewayMode::Serve {
-                tools,
-                own_root,
-                scan_bound: parse_scan_bound(rest)?,
-            })
+            parse_serving(rest, Some(launch.ok_or(refused)?))
         }
         ["--seed", ..]
             if args.len().is_multiple_of(2) && args.chunks(2).all(|pair| pair[0] == "--seed") =>
@@ -1585,14 +1586,7 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
                 .map(GatewayMode::Seed)
                 .map_err(|reason| format!("--seed: {reason}"))
         }
-        _ => {
-            let (own_root, rest) = parse_own_root(args)?;
-            Ok(GatewayMode::Serve {
-                scan_bound: parse_scan_bound(rest)?,
-                own_root,
-                tools: None,
-            })
-        }
+        _ => parse_serving(args, None),
     }
 }
 
@@ -4068,7 +4062,7 @@ fn real_main() -> i32 {
 }
 
 /// Runs `command`, an act of `workspace` with `at` as its directory's own root where there is one: the program's status.
-fn run(command: Command, at: Option<PathBuf>) -> i32 {
+fn run(command: Command, at: Option<OwnRoot>) -> i32 {
     match command {
         Command::Version => {
             let (sum, status) = program_sum();
@@ -5123,8 +5117,6 @@ mod tests {
             &["gateway", "--scan-bound"],
             &["gateway", "--scan-bound", "0"],
             &["gateway", "--scan-bound", "7", "extra"],
-            &["gateway", "--own-root"],
-            &["gateway", "--own-root", "."],
             &["gateway", "--seed"],
             &["gateway", "extra"],
             &["gateway-"],
@@ -5231,13 +5223,14 @@ mod tests {
     #[test]
     fn a_tool_modes_launch_takes_its_deadline_and_scan_bound() {
         let default = portable_gateway::DEFAULT_SCAN_BOUND;
-        let root = || Some(PathBuf::from("/"));
+        let root = || OwnRoot::new("/");
         for (options, deadline_ms, folder, bound) in [
             (&[][..], 5000, None, default),
             (&["--deadline-ms", "1", "--scan-bound", "7"], 1, None, 7),
             (&["--deadline-ms", "5000"], 5000, None, default),
             (&["--scan-bound", "7"], 5000, None, 7),
             (&["--own-root", "/"], 5000, root(), default),
+            (&["--own-root", "/", "--scan-bound", "7"], 5000, root(), 7),
             (
                 &["--deadline-ms", "1", "--own-root", "/", "--scan-bound", "7"],
                 1,
@@ -5254,9 +5247,23 @@ mod tests {
             else {
                 panic!("no launch: {options:?}");
             };
-            assert_eq!((scan_bound, own_root), (bound, folder), "{options:?}");
+            assert_eq!((scan_bound, &own_root), (bound, &folder), "{options:?}");
             let expected = portable_gateway::ToolLaunch::new("b", deadline_ms);
             assert!(expected.is_some() && tools == expected, "{options:?}");
+            // A gateway without the tool mode takes the two behind the deadline as the tool mode does.
+            let Ok(plain) = parse_gateway(options) else {
+                assert_eq!(options[0], "--deadline-ms");
+                continue;
+            };
+            let GatewayMode::Serve {
+                scan_bound,
+                own_root,
+                tools: None,
+            } = plain
+            else {
+                panic!("no plain gateway: {options:?}");
+            };
+            assert_eq!((scan_bound, own_root), (bound, folder), "{options:?}");
         }
     }
 

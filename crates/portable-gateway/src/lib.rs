@@ -186,7 +186,9 @@
 //! difference between the daemon's view of the file system and the gateway's, are told by the daemon itself: behind
 //! each route's open the gateway sends one `kernel.project.show`, which the daemon answers with `project_mismatch`
 //! where the root it resolved is not, byte for byte, the root the gateway named, and the route is then closed and
-//! refused, with `directory_unresolved` for a mapped root and `reserved_path_present` for an unmapped one. The daemon
+//! refused, with `directory_unresolved` for a mapped root and `reserved_path_present` for an unmapped one. Where Bind's
+//! directory lies below its root, a second one on the same route asks for the number of memories under the directory's own
+//! path, for the log alone; no failure of it changes the answer. The daemon
 //! holds its resolution since the open and resolves again for no request, so a route that passed is the named
 //! project's for every Find, Read, `write` and `capture` on it.
 //!
@@ -261,7 +263,7 @@ pub use delete::{MemoryAct, MemoryOrder, Settled};
 pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
-pub use identity::{RESERVED_PATH, internal_session, is_listed_name, unmapped_root};
+pub use identity::{OwnRoot, RESERVED_PATH, internal_session, is_listed_name, unmapped_root};
 pub use import::{Imported, WorkspaceImport};
 pub use memory_file::{Revision, RevisionState};
 #[cfg(feature = "test-support")]
@@ -308,7 +310,7 @@ pub struct GatewayConfig {
     connection_file: PathBuf,
     reserved_probe: PathBuf,
     home: Option<PathBuf>,
-    own_root: Option<PathBuf>,
+    own_root: Option<OwnRoot>,
     data_root: Option<String>,
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
@@ -345,9 +347,9 @@ impl GatewayConfig {
         }
     }
 
-    /// The same configuration with the directory at `own_root`, a real path, as the root of a project, as if it held a
-    /// `.git` entry: a directory mapped at or below it is the project there and not that of a checkout above it.
-    pub fn with_own_root(self, own_root: Option<PathBuf>) -> Self {
+    /// The same configuration with the directory of `own_root` as the root of a project, as if it held a `.git` entry: a
+    /// directory mapped at or below it, with no nearer `.git`, is the project there and not that of a checkout above it.
+    pub fn with_own_root(self, own_root: Option<OwnRoot>) -> Self {
         Self { own_root, ..self }
     }
 
@@ -451,8 +453,9 @@ pub struct Binding<D: Daemon = Wire> {
     /// Whether Bind's `operations` listed `write`.
     lists_write: bool,
     project_root: PathBuf,
-    /// The real path of Bind's directory, where that lies below `project_root`.
-    folder: Option<PathBuf>,
+    /// How many memories stand under the path of Bind's directory itself, which the binding does not reach, until the log
+    /// has named them. `None` where there are none, where the directory is the root and where the daemon did not say.
+    folder_memories: Option<u64>,
     memory: Reached<D::Route>,
     /// Each alias that the binding's one `reach` mapped and no `end` named, with what it reaches; `None` until a `reach`
     /// answers `reached`.
@@ -840,6 +843,16 @@ impl<D: Daemon> Gateway<D> {
                 return refused(refusal, None);
             }
         };
+        // No tool sends a `reach`, so the folder that the launch names would stay out of reach behind another root.
+        let own_root = (self.config.own_root.as_ref()).filter(|_| binds_memory_alone);
+        if own_root.is_some_and(|own| own.0 != project_root) {
+            return refused(Refusal::DirectoryUnresolved, None);
+        }
+        let below = identity.below_root(&self.config);
+        let folder_memories = match below.filter(|(_, root)| *root == project_root) {
+            Some((folder, _)) => self.daemon.folder_memories(&route, &folder).await,
+            None => None,
+        };
         let lists = |word: &str| request.operations.iter().any(|listed| listed == word);
         let asks_capture = version == CONTRACT_VERSION_2 && request.allows(Operation::Capture);
         let served = (SERVED_OPERATIONS.into_iter())
@@ -874,7 +887,7 @@ impl<D: Daemon> Gateway<D> {
             lists_write: request.allows(Operation::Write),
             memory: Reached::of(route, &project_root, &identity),
             project_root,
-            folder: identity.below_root(&self.config).map(|(folder, _)| folder),
+            folder_memories: folder_memories.filter(|memories| *memories > 0),
             reached: None,
             opening: Vec::new(),
         });
@@ -1165,19 +1178,6 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// How many memories stand under the path of Bind's directory itself, where that lies below the root that the binding
-    /// took and has any. The count is the daemon's, over a route of its own that [`Gateway::close_ended`] closes, and no
-    /// record is read.
-    pub(crate) async fn folder_memories(&mut self) -> Option<u64> {
-        let binding = self.binding.as_ref()?;
-        let (first, folder) = (&binding.memory.route, binding.folder.as_deref()?);
-        let session = identity::internal_session(serve::FOLDER_MEMORIES, "", "");
-        let opened = self.daemon.open_beside(first, folder, &session, None);
-        self.ended.push(opened.await.ok()?);
-        let memories = self.daemon.memories(self.ended.last()?).await?;
-        (memories > 0).then_some(memories)
-    }
-
     /// Closes each route that an `end` ended, once its answer is sent. A close that finds or causes the end of the
     /// connection marks the gateway lost, as a Find that finds it does. Where the caller drops this, the routes whose
     /// close had not begun wait for the next call. The one whose close had begun is not awaited again: the client keeps its
@@ -1203,6 +1203,11 @@ impl<D: Daemon> Gateway<D> {
     /// Whether the log is to name the daemon's other build now: at the first call behind the mark, and never again.
     pub(crate) fn take_another_build(&mut self) -> bool {
         *self.met.another_build.get_mut() && !std::mem::replace(&mut self.named_another_build, true)
+    }
+
+    /// The memories of Bind's own directory that the log is to name now: at the first call behind the Bind, and never again.
+    pub(crate) fn take_folder_memories(&mut self) -> Option<u64> {
+        self.binding.as_mut()?.folder_memories.take()
     }
 
     /// The instant a request is taken up: on the gateway's clock, and as wall time.

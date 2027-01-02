@@ -10,6 +10,25 @@ use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
 
+/// A directory that the operator named as the root of a project, by its real path, which a Bind of the same words maps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnRoot(pub(crate) PathBuf);
+
+impl OwnRoot {
+    /// `None` where `named` is not the absolute path of a directory, where its real path is not UTF-8, and where it holds
+    /// a `..`, which a Bind takes off the spelling and the system follows behind a link.
+    pub fn new(named: &str) -> Option<Self> {
+        let is_plain = named.starts_with('/') && named.split('/').all(|part| part != "..");
+        let real = std::fs::canonicalize(named).ok()?;
+        (is_plain && real.is_dir() && real.to_str().is_some()).then_some(Self(real))
+    }
+
+    /// The directory's real path, which is UTF-8.
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
 /// The directory under which every unmapped workspace's root lies; its presence refuses an unmapped Bind, or a `reach`
 /// with an unmapped entry. It lies
 /// under the process file system, which holds only the names the kernel gives it, so on Linux no one can make it.
@@ -223,9 +242,12 @@ impl<'a> Identity<'a> {
 /// ahead of `realpathSync.native`, so `link/..` names the directory that holds the link. The search then starts at
 /// the real path and takes the first directory that holds an entry named `.git` that exists through links, as the
 /// plugins' `existsSync` tests it: a link named `.git` whose target is absent is no entry, and the search goes on
-/// above it. The directory that the operator named as a root of its own counts as one that holds such an entry.
+/// above it. The directory that the operator named as a root of its own counts as one that holds such an entry, and where
+/// its real path has become the way to another directory since, a Bind of that path is given no other project's root.
 fn mapped_root(directory: &Path, config: &GatewayConfig) -> Option<PathBuf> {
-    real_and_root(directory, config).map(|(_, root)| root)
+    let (_, root) = real_and_root(directory, config)?;
+    let is_own = (config.own_root.as_ref()).is_some_and(|own| own.0 == directory);
+    (!is_own || root == directory).then_some(root)
 }
 
 /// The real path of `directory` and the root of [`mapped_root`], or `None` where that gives none.
@@ -244,7 +266,7 @@ fn real_and_root(directory: &Path, config: &GatewayConfig) -> Option<(PathBuf, P
         return None;
     }
     real.to_str()?;
-    let own_root = config.own_root.as_deref();
+    let own_root = config.own_root.as_ref().map(|own| &*own.0);
     let root = real
         .ancestors()
         .find(|candidate| own_root == Some(*candidate) || candidate.join(".git").exists())

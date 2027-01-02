@@ -1278,8 +1278,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   record of their own, which a standard installation does not have, and no fault. The first says nothing of the
   review of your sessions, which `memory_reviewer.enabled` in your own file turns on.
 - **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets its scan
-  bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. Ahead of it
-  `--own-root <folder>` can stand, as [A folder as a root of its own](#a-folder-as-a-root-of-its-own) says. Its exit
+  bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. In a build
+  made from this checkout's source `--own-root <folder>` can stand ahead of it, as
+  [A folder as a root of its own](#a-folder-as-a-root-of-its-own) says. Its exit
   status is 0 at the end of its input, 1 after it answered a request during which the daemon was lost, 2 for arguments it does
   not take, and 3 where it cannot serve. A gateway that ends with 2 or 3 at its start has answered no line: its host sees
   the end of the output once for that process, and reads the status and standard error before it starts another. Status 3
@@ -1290,8 +1291,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it ends
   with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. A gateway built from this
   checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build, and one
-  `folder_memory_not_served` line behind a bound Bind, where the mapped folder has memories that the binding does not
-  reach, as [A folder as a root of its own](#a-folder-as-a-root-of-its-own) says. The
+  `folder_memory_not_served` line behind a bound Bind, where memories are stored for the mapped folder that the binding does
+  not reach, as [A folder as a root of its own](#a-folder-as-a-root-of-its-own) says. The
   line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
   `outcome`, `duration_us` and `wait_us`, and a gateway built from this checkout's source writes, on the line of a bound
   Bind, `data_root`, the directory whose memory the gateway serves.
@@ -1800,10 +1801,11 @@ These are the names that the model sees; a headless run denies a call that needs
 ### A folder as a root of its own
 
 A plain folder can have memories from the time before a `.git` came to stand above it, and a folder inside a checkout can
-have some that an earlier release of the OpenCode plugin left. A tool server or a gateway whose launch maps such a folder
-goes by the checkout, as Pi does there, and does not reach them. Its log on standard error then says so in one line
-behind the line of the Bind, with the event `folder_memory_not_served` and how many `memories` there are. The agent is not
-told.
+have some that OpenCode goes by there. A tool server or a gateway whose launch maps such a folder goes by the checkout, as
+Pi does there, and does not reach them. Its log on standard error then says so in one line behind the line of the Bind,
+with the event `folder_memory_not_served`. Its `memories` is the number of memories stored under the folder's own path,
+those of each person among them. The line is left out where the daemon did not give the number in time, so a log
+without it does not show that there are none, and it is never written for the folder of a `reach`. The agent is not told.
 
 To reach them, name the folder with `--own-root`, by its absolute path, and map it in `<bind>` as the `directory`:
 
@@ -1813,16 +1815,24 @@ eidnara-host gateway --tools '<bind>' --own-root /home/you/harbor/api
 
 This server takes the folder for a project's root, as an empty `.git` in it would, and puts nothing into it. It finds,
 reads and writes what is kept for the folder and nothing of the checkout's. For the checkout's memory register a second
-server without the option. A host that runs `eidnara-host gateway --own-root <folder>` can have both in one gateway: its
+server without the option. A server whose `<bind>` comes to another root than the folder is refused with
+`directory_unresolved` in its log and status 3. A host that runs `eidnara-host gateway --own-root <folder>` can have both in one gateway: its
 Bind maps the checkout, and a `reach` maps an alias to the folder.
 
 Each command of `eidnara-host workspace`, which are `show`, `archive`, `restore`, `export`, `import`, `erase-record` and
 `delete-memory`, takes `--own-root <folder>` in the place of `--directory <folder>`. It is then done to what is kept for
-that folder alone, and the checkout's memory stays as it is.
+that folder alone, and the checkout's memory stays as it is. What this page says of such a command with `--directory`
+holds for it, but for the refusal of a folder below the root.
 
-Pi and OpenCode do not read the option: in the folder they go on as [What it does](#what-it-does) says. A
-`false` for `memory.enabled` in the checkout's project file holds for the folder as well. A path that is not absolute or
-leads to no directory is refused with status 2. The contract release's pinned build does not have the option.
+Pi, OpenCode and `gateway --seed` do not read the option: in the folder they go on as [What it does](#what-it-does) and
+[the seeding statement](#the-contract-releases-pinned-build) say, and a statement seeded there is stored for the checkout
+unless the folder holds a `.git`. What a server, a gateway or an import stores for the folder can be its first memory. New
+OpenCode sessions in that folder then go by the folder and no longer by the checkout, as they do where it held one before.
+
+A `false` for `memory.enabled` in the checkout's project file holds for the folder as well, as that file reads when the
+server starts: one that gives no JSON object turns memory off, an absent one sets nothing, and no earlier version stands
+in for it. A path that is not absolute, holds a `..` or leads to no directory is refused with status 2. The contract
+release's pinned build does not have the option.
 
 ## Turning Eidnara off
 
@@ -2325,7 +2335,7 @@ command again; every other cause is one of an erase, and that section says what 
 until it prints `done`, and do not leave it in a script that runs on a timer. What that section says of a memory that
 an earlier release erased holds for a delete too.
 
-To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
+To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them. A statement goes by the nearest `.git`, and the seeding mode has no `--own-root`: for a folder whose memory you deleted with that option, put an empty `.git` into the folder first and remove it once the statements are stored, or they land in the checkout's memory.
 A memory that is put back so is found by a search as it was before. It stands in no session's block, also where it
 stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
 principal in a session that names that principal: in one that names none it is kept for the whole project.
