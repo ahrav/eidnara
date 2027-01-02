@@ -1103,7 +1103,7 @@ cases["vd6-deleted-assistant-part-31d-behind-hour-played"] = { build: "shim", be
     const held = await morning(at, marker);
     return `a part of assistant handed in (clock 31 days behind): ${word(offered)}; delete-memory while it waits: ${deleted}; clock right; an hour played; the same part again: ${word(again)}; work: ${next.work ? `work, holds the deleted words: ${holds(next.work, marker)}` : "idle"}; result: ${word(taken)}; records: ${held}`;
 }};
-cases["vd7-deleted-between-work-and-result-31d-behind-hour-played"] = { build: "shim", before: behind(31), run: async (at) => {
+cases["vd7-deleted-at-result-31d-behind"] = { build: "shim", before: behind(31), run: async (at) => {
     const marker = "vd7gonewort";
     const host = await evening(at);
     let offered = null;
@@ -1395,3 +1395,63 @@ function gateway_killed(prefix: string, rounds: number, where: "offer" | "result
 }
 cases["xg1-gateway-killed-inside-result"] = { build: "plain", run: gateway_killed("xg", 100, "result", 20) };
 cases["xg2-gateway-killed-inside-offer"] = { build: "plain", run: gateway_killed("xh", 100, "offer", 6) };
+
+// ---- the daemon runs out of file descriptors (its own soft limit lowered to what it holds), then gets them back ----
+import { spawnSync as run_sync } from "node:child_process";
+cases["qf-daemon-out-of-descriptors"] = { build: "plain", run: async (at) => {
+    const marker = "qfwort";
+    const said: string[] = [];
+    let host = await evening(at);
+    await ready(host, part(marker, "m-1"));
+    const w0 = await host.work();
+    if (w0?.outcome === "work") await host.result(w0.work_id, scripted(w0));
+    const pid = at.daemonPids()[0];
+    const held = fs.readdirSync(`/proc/${pid}/fd`).length;
+    const before = run_sync("prlimit", ["--pid", String(pid), "--nofile", "--noheadings", "--output", "SOFT,HARD"], { encoding: "utf8" }).stdout.trim().split(/\s+/);
+    const lower = run_sync("prlimit", ["--pid", String(pid), `--nofile=${held}:${before[1]}`], { encoding: "utf8" });
+    at.note(`the daemon (pid ${pid}) holds ${held} descriptors; its limit was ${before.join(" soft, ")} hard; the soft limit is now ${held} (prlimit exit ${lower.status} ${lower.stderr.trim()})`);
+    const found = await host.find(marker);
+    said.push(`Find on the bound gateway: ${found?.results ? `${found.results.length} result(s), ${found.sources?.[0]?.outcome}` : word(found)}`);
+    const offered = await host.offer([{ id: "m-2", by: "user", text: "Keep the qfsecond in the shed." }]);
+    said.push(`offer: ${word(offered)}`);
+    const work = await host.work();
+    said.push(`work: ${word(work)}`);
+    if (work?.outcome === "work") said.push(`result: ${word(await host.result(work.work_id, scripted(work)))}`);
+    const fresh = new Gateway(at, "bind-without-descriptors");
+    const bound = await fresh.bind("session-fresh");
+    said.push(`a new gateway's Bind: ${bound?.refusal ?? (bound?.handle ? "bound" : "no answer")}`);
+    if (bound?.handle) { const f = await fresh.find(marker); said.push(`its Find: ${f?.results ? `${f.results.length} result(s), ${f.sources?.[0]?.outcome}` : word(f)}`); }
+    await fresh.close();
+    said.push(`status ${status_of(at)}`);
+    const raise = run_sync("prlimit", ["--pid", String(pid), `--nofile=${before[0]}:${before[1]}`], { encoding: "utf8" });
+    at.note(`the soft limit is ${before[0]} again (prlimit exit ${raise.status})`);
+    host = await alive(at, host, "host2");
+    const again = await host.offer([{ id: "m-2", by: "user", text: "Keep the qfsecond in the shed." }]);
+    const next = await until_work(at, host, 30_000, 3_000);
+    if (next.work) await next.gateway.result(next.work.work_id, scripted(next.work));
+    await next.gateway.close();
+    said.push(`limit restored; the second rule again: ${word(again)}, work ${word(next.work)}`);
+    return `the daemon's soft limit on open files lowered to the ${held} it holds: ${said.join("; ")}; records of the first rule: ${await morning(at, marker)}; of the second: ${await morning(at, "qfsecond", "morning-second")}`;
+}};
+
+// V4: the daemon is stopped (SIGSTOP) while the operator deletes the workspace's memory; it goes on behind the command's end.
+cases["v4-daemon-stopped-at-delete"] = { build: "plain", run: async (at) => {
+    const marker = "v4wort";
+    const host = await evening(at);
+    await ready(host, part(marker, "m-1"));
+    const w0 = await host.work();
+    if (w0?.outcome === "work") await host.result(w0.work_id, scripted(w0));
+    at.signalDaemon("SIGSTOP");
+    const began = Date.now();
+    const ran = at.host(["workspace", "delete-memory", "--workspace", "ws-h696", "--operator", "h696"], 120_000);
+    const took = ((Date.now() - began) / 1000).toFixed(0);
+    at.note(`operator: workspace delete-memory under the stopped daemon (${took} s): exit ${ran.status}; stdout: ${ran.out.slice(0, 200)}; stderr: ${ran.err.slice(0, 400)}`);
+    at.signalDaemon("SIGCONT");
+    await sleep(2_000);
+    const late = await host.find(marker);
+    const again = at.host(["workspace", "delete-memory", "--workspace", "ws-h696", "--operator", "h696"], 120_000);
+    at.note(`operator: the same command again: exit ${again.status}; stdout: ${again.out.slice(0, 200)}`);
+    const after = await host.find(marker);
+    await host.close();
+    return `delete-memory under a stopped daemon: exit ${ran.status} in ${took} s${ran.out ? ` ${ran.out.slice(0, 80)}` : ` (stderr: ${ran.err.slice(0, 200)})`}; 2 s behind SIGCONT a Find holds ${late?.results?.length ?? word(late)} result(s); the same command again: exit ${again.status} ${again.out.slice(0, 60)}; Find: ${after?.results?.length ?? word(after)} result(s); records: ${await morning(at, marker)}`;
+}};
