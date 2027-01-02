@@ -41,14 +41,19 @@ function isolationStart(records: string): Start {
     };
 }
 
-/** A line for each record in `records` in which a probe did not run, with the probes and their reasons as it holds them. */
+/** A line for the cases that left no record in `records`, and one for each record in which a probe did not run, with the reasons. */
 function shortCases(records: string): string[] {
     const names = readdirSync(records).sort();
-    return names.flatMap((name) => {
+    const own = CASES.map((_, at) => `case-${at + 1}-build.json`);
+    const absent = own.filter((name) => !names.includes(name));
+    const lines =
+        absent.length > 0 ? [`the isolation set is not whole: no ${absent.join(", ")}`] : [];
+    const open = names.flatMap((name) => {
         const text = readFileSync(join(records, name), "utf8");
         const open = text.match(/"[^"]+":\{"not_run":"(\\.|[^"\\])*"\}/g);
         return open ? [`the isolation set is not whole, ${name}: ${open.join(", ")}`] : [];
     });
+    return [...lines, ...open];
 }
 
 /**

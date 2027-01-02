@@ -901,6 +901,44 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         expect(spent.reports.map(({ workTurns }) => workTurns.length)).toEqual([2, 2, 2, 2]);
     }, 240_000);
 
+    it("charges a task with no read of a message that the budget of the one ahead held back", async () => {
+        const sessions = [[...STATED, { task: ASKS_TOPIC.id }, { task: ASKS_PORT.id }]];
+        const projects = { fresh: { ...fresh, sessions }, aged: { ...aged, sessions } };
+        const workflow = { ...WORKFLOW, tasks: [ASKS_TOPIC, ASKS_PORT], projects };
+        // The first task spends both of its calls in the harness. Behind the pause the product asks again for what it held.
+        const late = await run(
+            "late",
+            {
+                ...{ workflow, means: ["eidnara"] },
+                inputs: {
+                    ...INPUTS,
+                    time: { ...INPUTS.time, pace_ms: 10_000 },
+                    budget: { ...INPUTS.budget, max_model_calls: 2 },
+                },
+                upstream: async (command, sent) => {
+                    const body = { ...command.input } as ConverseBody;
+                    const { lastUser } = converseRequest(body);
+                    const isFirst =
+                        classify(body) === "main" && lastUser.includes(ASKS_TOPIC.prompt);
+                    if (!isFirst || turnExchanges(body.messages ?? [], -1).length > 0)
+                        return scriptedModel(TRUTH)(command, sent);
+                    return { stream: searching() };
+                },
+            },
+            SHORT_LABELS,
+        );
+        for (const age of AGES) {
+            const [first, second] = late.record("eidnara", age).rows;
+            expect(first).toMatchObject({ censored: "max_model_calls", refused: "product" });
+            expect(second).toMatchObject({ censored: null, model_calls: { length: 2 } });
+            expect(second?.model_calls.map(({ owner }) => owner)).toEqual(["harness", "product"]);
+        }
+        // The product read the first task's message all the same, once in each age.
+        const read = late.asked.filter(({ caller }) => caller === "memory_capture");
+        for (const { prompt } of [ASKS_TOPIC, ASKS_PORT])
+            expect(read.filter(({ typed }) => typed.join().includes(prompt)).length).toBe(2);
+    }, 240_000);
+
     it("ends at the first task where an arm offers another tool than its inputs state", async () => {
         const dir = join(root, "refused");
         const { permissions, ...inputs } = INPUTS;
