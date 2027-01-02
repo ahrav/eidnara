@@ -257,15 +257,17 @@ test.each<[string, Handed, (config: Handed) => void, boolean, null?]>([
 // Rejects a second decision that takes back what a plugin behind Eidnara has made of its commands, or leaves their words.
 test("a command that a plugin behind Eidnara gives a model keeps it, and says all the same that Eidnara does not fold", async () => {
     type Commands = Record<string, { model?: string; description?: string; template: string }>;
-    let commands: Commands = {};
+    let handed: { command?: Commands } = {};
     const behind = (config: Handed & { command?: Commands }) => {
-        commands = config.command ?? {};
+        handed = config;
+        const commands = config.command ?? {};
         const { template } = commands["eidnara-aug"] ?? { template: "" };
         commands["eidnara-wrapup"] = { ...commands["eidnara-wrapup"], model: "a/b" } as never;
         commands["eidnara-flush"] = { description: "mine", template };
         Object.assign(config.compaction ?? {}, { prune: true });
     };
     await start(await plugin.freshPluginServer(), CHAIN, {}, {}, behind);
+    const commands = handed.command ?? {};
     expect(commands["eidnara-wrapup"]?.model).toBe("a/b");
     expect(commands["eidnara-wrapup"]?.description).toStartWith("Unavailable (");
     expect(commands["eidnara-recomp"]?.description).toStartWith("Unavailable (");
