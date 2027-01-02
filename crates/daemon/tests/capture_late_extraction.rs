@@ -2308,9 +2308,9 @@ fn none(_: &Value) -> Value {
 /// The repeat's answer names the rule as its copy; or holds no memory, where the daemon finds the rule's words in the
 /// message, here pasted under another paragraph, in one case typed without their closing mark, and in one typed so
 /// above a quoted line that holds the mark, where the words as they are stored are no statement of the message. In
-/// the last case a
+/// the fifth case a
 /// report contests the rule first, and the repeat
-/// settles that contest. A record that names the rule's first message alone lets the late statement replace the rule
+/// settles that contest. In the last the repeat is read behind two answers that could not be. A record that names the rule's first message alone lets the late statement replace the rule
 /// in each case, and so does a daemon that judges the repeat by the first message that waits, which was typed ahead
 /// of the rule. A daemon that records every repeat while a message waits writes the row a second time.
 #[tokio::test]
@@ -2318,24 +2318,33 @@ async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_agai
     if ran_in_a_child("a_statement_read_late_replaces_no_rule_that_a_later_message_states_again") {
         return;
     }
-    let answers: [(&str, Answer, &str, bool); 5] = [
-        ("names the rule as its copy", &copy, RULE, false),
-        ("holds no memory", &none, PASTED, false),
+    let answers: [(&str, Answer, &str, bool, usize); 6] = [
+        ("names the rule as its copy", &copy, RULE, false, 0),
+        ("holds no memory", &none, PASTED, false, 0),
         (
             "holds no memory, and the words stand without their closing mark",
             &none,
             "Use port 5000 for the staging server",
             false,
+            0,
         ),
         (
             "holds no memory, and the words stand as a paragraph above a quotation that holds their mark",
             &none,
             "Use port 5000 for the staging server\n\n> Use port 5000 for the staging server.",
             false,
+            0,
         ),
-        ("names the contested rule as its copy", &copy, RULE, true),
+        ("names the contested rule as its copy", &copy, RULE, true, 0),
+        (
+            "holds no memory behind two unread ones",
+            &none,
+            PASTED,
+            false,
+            2,
+        ),
     ];
-    for (case, answer, typed, contested) in answers {
+    for (case, answer, typed, contested, unread) in answers {
         let daemon = start().await;
         let opencode = (bind_opencode(&daemon).await, SECOND);
         offer_on(&daemon, opencode, ("typed-0", "user", OTHER)).await;
@@ -2355,6 +2364,7 @@ async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_agai
             assert_eq!(stored_of(&daemon, "contested_by").await, 1);
         }
         offer_on(&daemon, PI_SESSION, ("typed-3", "user", typed)).await;
+        leave_unread(&daemon, unread).await;
         extract_on(&daemon, PI_SESSION, answer).await;
         assert_eq!(
             (

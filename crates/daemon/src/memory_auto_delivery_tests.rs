@@ -8183,13 +8183,18 @@ async fn no_target_of_an_answer_behind_two_failures_is_kept() {
             }]
         })
         .await;
-        let memory = &frozen["memories"][0];
+        let memories = frozen["memories"].as_array().unwrap();
+        let [memory] = memories.as_slice() else {
+            panic!("{link}: the statement is frozen alone: {frozen}");
+        };
+        assert_eq!(memory["quote"], DONE, "{link}");
         for name in ["replaces", "also_replaces", "contests", "duplicate_of"] {
             let kept = memory.get(name).filter(|target| !target.is_null());
             assert_eq!(kept, None, "{link}: {frozen}");
         }
         let mut rows = memory_rows(&handler, &project);
-        rows.retain(|row| row.1 != stated(DONE));
+        let said = rows.extract_if(.., |row| row.1 == stated(DONE)).count();
+        assert_eq!(said, 1, "{link}: the statement is stored");
         assert_eq!(rows, stored, "{link}");
         let served = serve(&handler, THIRD, "s3").await;
         let block = project_memory_block(&served).expect("the plan is delivered");

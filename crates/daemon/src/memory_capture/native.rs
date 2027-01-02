@@ -438,10 +438,11 @@ struct NativePlan {
     jobs: Vec<CaptureJob>,
     messages: Vec<CaptureMessage>,
     existing: Vec<ExistingCaptureMemory>,
-    /// The stored rows a source's request left out of its prompt after two
-    /// recorded failures since its pause. Acceptance reads them as the
-    /// candidates of the word-for-word duplicate link a frozen memory names,
-    /// which publication judges like a link the extractor named.
+    /// The stored rows that were selected for a source's request at the failure stage of two, which its prompt leaves
+    /// out; on a route that names a principal those alone that the route's capture may change. Empty at the earlier
+    /// stages, and where none was selected. They reach no model. Acceptance looks among them for the row that a frozen
+    /// memory copies word for word and for the statements that the message says again, and publication judges the link
+    /// like one the extractor named.
     withheld: Vec<ExistingCaptureMemory>,
     /// The model that the work names; none on an observational route, whose host runs the work on one of its own.
     model: Option<String>,
@@ -1357,7 +1358,7 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
 }
 
 /// The repeats that the user message at `index` holds and that its answer, which brought no memory, passes over: a
-/// memory for each stored statement of the user among the rows offered to its request whose words are whole sentences
+/// memory for each stored statement of the user among the rows selected for its request whose words are whole sentences
 /// of the message that read as statements ([`super::states_whole_sentences`]): the stored quotation as it stands,
 /// and otherwise as [`super::statement_text`] compares a repeat, without its closing
 /// marks. The statement is served as
@@ -1397,7 +1398,8 @@ fn held_repeats(
             ..CapturedMemory::default()
         })
     };
-    plan.existing.iter().filter_map(repeat).collect()
+    let selected = plan.existing.iter().chain(&plan.withheld);
+    selected.filter_map(repeat).collect()
 }
 
 /// Settles the links of one source's memories after collapse and conversion
