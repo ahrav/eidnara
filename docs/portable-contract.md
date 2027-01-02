@@ -814,9 +814,12 @@ has read from the state searched, whether or not the provider reads in pages of 
 `freshness` is `current` when the state that the word compares is not behind the source's records that are visible to
 the binding. It compares the state searched, and for a source served from derived state the whole derived state, with
 the records of it that were hidden from the binding before the Find began. A search of the records themselves, at the
-one state of the rule of one state, and a search of the supplied candidates are `current` for the state they searched.
+one state of the rule of one state, and a search of the supplied candidates are `current` for the state they searched,
+except a `reference` source, which reports `stale` wherever a term was searched, also where nothing in the store is
+behind, because the provider is not told what the host's records are.
 Derived state that a Find searched is `current` when it is not behind the records visible to the binding at the instant
-the provider makes the answer, that is when it has caught up, and `stale` when it is behind them; a Find in whose query
+the provider makes the answer, that is when it has caught up, and `stale` when it is behind them; a `reference` source
+reports `stale` in either case; a Find in whose query
 the provider finds no term searches no state, and the `current` that the rule "No term" gives it says nothing of whether
 derived state has caught up. The word is defined against the records visible to the binding alone: a change confined to
 records that are hidden from the binding in both states changes no word, and a record that becomes visible to the
@@ -911,7 +914,10 @@ source.
   several sources; an answer shows no rank, and a client relies on no order beyond the two guarantees.
   `complete` beside `stale` means
   complete over the derived state the provider serves, which is behind its records, less the records of it that were
-  hidden from the binding before the Find began. A source whose first page fails, or whose deadline ends before it
+  hidden from the binding before the Find began. For a `reference` source, `complete` beside `stale` means complete
+  over the references that stand for the binding's principal, not that they are behind the store, and it still says
+  nothing of the host's records.
+  A source whose first page fails, or whose deadline ends before it
   read a page, answers `unavailable`; a page after the first that fails for another reason than the deadline, while
   the store still answers, answers `partial` with `read_interrupted`. A provider that sees its store lost at any point
   of a Find, before it makes the answer, answers no results, the candidates' among them, and `unavailable` for each
