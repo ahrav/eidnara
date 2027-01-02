@@ -1017,22 +1017,20 @@ export async function runSetup(
     io.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
     // A list without the models of other plugins says nothing of a model that is not on it.
     const listed = { harness: "OpenCode", models: namesPackage ? [] : allModels } as const;
+    const end = (line: string) => endSetup(io, user.document, line, listed, proposed);
 
     if (dryRun) {
-        endSetup(io, user.document, "Dry run complete — nothing was written.", listed);
+        end("Dry run complete — nothing was written.");
         return 0;
     }
 
     if (repairIncomplete) {
-        endSetup(
-            io,
-            user.document,
+        end(
             "Setup finished with warnings — resolve the remaining conflicts, then restart OpenCode.",
-            listed,
         );
         return 1;
     }
-    endSetup(io, user.document, "Written; restart OpenCode to apply the changes.", listed);
+    end("Written; restart OpenCode to apply the changes.");
 
     return 0;
 }

@@ -376,8 +376,8 @@ fn unchanged_run(bytes: &[u8]) -> usize {
     }
 }
 
-/// `rewrite_character` keeps output text in one quoted field on one transcript line.
-fn rewrite_character(character: char) -> char {
+/// `rewrite_character` keeps output text, and a text that nobody typed, in one quoted field on one transcript line.
+pub(crate) fn rewrite_character(character: char) -> char {
     use crate::history_summarizer_chunk::{ALIAS_CLOSE, ALIAS_OPEN};
     match character {
         '"' | ALIAS_OPEN | ALIAS_CLOSE => '\'',

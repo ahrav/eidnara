@@ -34,8 +34,10 @@ pub(crate) async fn read<D: Daemon>(
 }
 
 /// What a Read of a pair gives, and beside `content` the object id of the head it was read from, which a
-/// [`write`](crate::write) names to the daemon. Beside another outcome the id says nothing.
-pub(crate) type Judged = (ReadOutcome, String);
+/// [`write`](crate::write) names to the daemon, and the caution that the lookup read for that head, the store's own
+/// word, where the outcome's label can say more ([`Payload::label`](crate::find::Payload::label)). Beside another
+/// outcome the two say nothing.
+pub(crate) type Judged = (ReadOutcome, (String, Option<Label>));
 
 /// The outcome of a Read of `pair`, a key and a revision, or `None` where it is `unavailable`. A head whose read returns a complete page with no
 /// row is looked up once more: the same head answers `missing`, and a head that moved is read and answered from its
@@ -53,7 +55,7 @@ pub(crate) async fn judged<D: Daemon>(
     budget: &Budget<'_>,
     pair: (&str, u64),
 ) -> Option<Judged> {
-    const MISSING: Judged = (ReadOutcome::Missing, String::new());
+    const MISSING: Judged = (ReadOutcome::Missing, (String::new(), None));
     let Resolved::Head(head) = resolve(daemon, source, budget, pair.0).await? else {
         return Some(MISSING);
     };
@@ -119,8 +121,9 @@ fn at_revision<R>(
 ) -> Option<Judged> {
     let unworded = head.caution.is_none() && row.labeled && row.ranks();
     let head_id = head.id.clone();
+    let caution = head.caution;
     (row.object.source_revision == head.revision && !unworded)
-        .then(|| (compare(pair, source, head, row), head_id))
+        .then(|| (compare(pair, source, head, row), (head_id, caution)))
 }
 
 /// What one lookup of a key gives.
@@ -176,8 +179,9 @@ async fn resolve<D: Daemon>(
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
 /// serve by its portable fields ([`Row::ranks`]), or that stores a name out of its bounds ([`names_fit`]); `changed` naming the current key and the head's revision where
 /// `pair` names another key or another revision; else the content of that same row, its texts as
-/// [`Payload::answered`](crate::find::Payload::answered) gives them, labeled with `caution`, the word of the lookup
-/// that resolved the key to this head, with the scope, the author and the applicability that
+/// [`Payload::answered`](crate::find::Payload::answered) gives them, with the label that
+/// [`Payload::label`](crate::find::Payload::label) gives the row by `caution`, the word of the lookup that resolved the key to this head, and with the
+/// scope, the author and the applicability that
 /// [`Source::take_attribution`](crate::find::Source::take_attribution) reads from it. The head's own object id is no key
 /// and its length is not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
 fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -> ReadOutcome {
@@ -207,6 +211,7 @@ fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -
         author,
         applies_to,
     } = attribution;
+    let label = decision.payload.label(row.labeled, caution);
     let (summary, rationale) = decision.payload.answered();
     ReadOutcome::Content {
         revision,
@@ -218,7 +223,7 @@ fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -
         provenance: Provenance {
             source_kind: row.object.source_kind,
             lineage: row.object.source_id,
-            label: caution,
+            label,
             scope,
             author,
             applies_to,

@@ -239,7 +239,12 @@ pub(crate) fn is_claim_key(key: &str) -> bool {
 /// to be a whole `Lifted` line of that `p1`, with or without its bullet, on a
 /// claim whose value is the user's words in the span it cites
 /// ([`FrozenAlias::user_text`]). A claim failing a rule before the anchor is
-/// dropped. Each
+/// dropped, and so is the claim of a refused lift, which stores no value for
+/// its key: a claim whose anchor reads as a `Lifted` status line and is not
+/// kept, and a claim under the key of a `Lifted` line of its segment's `p1`
+/// that does not keep that key's `Lifted` line as its anchor. Of two lifts of
+/// one key in a segment, the one that cites the later message is kept, and of
+/// two that cite one message the one on the earlier `Lifted` line. Each
 /// segment then keeps the last claim per key and the first
 /// [`CLAIMS_PER_SEGMENT`] of those, in emitted order; a claim's position is
 /// its index. Returns the claims per segment, aligned with `segments`, and the
@@ -299,8 +304,37 @@ pub fn check_claim_set(
             !crate::history_open_items::is_lifted_line(anchor)
                 || (!value.is_empty()
                     && user_words()
-                    && crate::history_open_items::is_lifted_line_of(p1, anchor))
+                    && crate::history_open_items::lifted_line_of(p1, anchor).is_some())
         });
+        // The claim of a refused lift is dropped whole: one that offers a `Lifted` line and does
+        // not keep it, and one under the key of a `Lifted` line of `p1` that is not that lift's
+        // evidence. Stored, it would list the words it cites, a tool's output among them, as the
+        // current value of the constraint's key.
+        let lifts_key = |line: &str| {
+            let lifted = crate::history_open_items::Status::Lifted;
+            crate::history_open_items::status_line(line) == Some((lifted, candidate.key.as_str()))
+        };
+        let offered = candidate.anchor.as_deref();
+        if (anchor.is_none() && offered.is_some_and(crate::history_open_items::is_lifted_line))
+            || (p1.lines().any(lifts_key) && !anchor.as_deref().is_some_and(lifts_key))
+        {
+            continue;
+        }
+        // Of two lifts of one key in a segment, the one that cites the later message stays, and of
+        // two that cite one message the one on the earlier `Lifted` line of `p1`, whichever came
+        // first: the words of one lift do not prove a second line. A line's place is its own, also
+        // where its words begin another line.
+        let place = |anchor: &Option<String>| {
+            crate::history_open_items::lifted_line_of(p1, anchor.as_deref()?)
+        };
+        let outranks = |kept: &memory_store::Claim| {
+            let lifts = |anchor: &Option<String>| anchor.as_deref().is_some_and(lifts_key);
+            (kept.key == candidate.key && lifts(&kept.anchor) && lifts(&anchor))
+                && (kept.ordinal, place(&anchor)) > (frozen.ordinal as i64, place(&kept.anchor))
+        };
+        if per_segment[index].iter().any(outranks) {
+            continue;
+        }
         let claims = &mut per_segment[index];
         // The last claim for a key wins: an earlier one leaves the order.
         claims.retain(|claim| claim.key != candidate.key);

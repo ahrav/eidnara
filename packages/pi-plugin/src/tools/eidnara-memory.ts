@@ -169,6 +169,8 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
         label: "Eidnara: Memory",
         description: eidnaraMemoryDescription(actions, deps.namesPerson),
         parameters: paramsSchema(actions, deps.namesPerson),
+        // No script calls it: its write would follow a listed tool's text with no answer of the model between them.
+        exposure: "model-only",
         prepareArguments(raw) {
             if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
                 throw new MemoryInputError("eidnara_memory arguments must be an object");

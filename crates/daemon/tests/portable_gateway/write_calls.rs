@@ -619,10 +619,12 @@ async fn an_answer_that_no_commit_and_no_whole_page_gives_confirms_nothing() {
 }
 
 /// A caution is a word. In the daemon's place at the look-up of a marked head, an entry whose caution is an object,
-/// which the derived decoder of the label takes for `inferred`, or a `null`, leaves a `correct` of the record's content
-/// `unavailable` behind that call and stores nothing, since a label decides the refusal. The daemon's own entry is the
+/// which the derived decoder of the label takes for `inferred`, leaves a `correct` of the record's content
+/// `unavailable` behind that call and stores nothing, since the caution decides the refusal. A `null` reads as an absent
+/// member does, and the `correct` is `unavailable` one call later: the head's read serves a marked row, and the look-up
+/// gave no word for its mark. The daemon's own entry is the
 /// control: the refusal, behind the head's read and the second look-up. Rejects a build that takes such an object for
-/// the word, which writes the content again and takes the mark off.
+/// the word, which writes the content again and takes the mark off, and one to which a `null` is no entry.
 #[tokio::test]
 async fn a_caution_that_is_no_word_is_no_label() {
     let daemon = Daemon::start().await;
@@ -636,7 +638,7 @@ async fn a_caution_that_is_no_word_is_no_label() {
     for (caution, expected, calls) in [
         (json!("outdated"), refused("record_protected"), 5),
         (json!({"inferred": null}), said("unavailable"), 3),
-        (Value::Null, said("unavailable"), 3),
+        (Value::Null, said("unavailable"), 4),
     ] {
         let mut entry = entry.clone();
         entry["caution"] = caution;
