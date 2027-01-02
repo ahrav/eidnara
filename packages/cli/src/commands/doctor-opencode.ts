@@ -729,16 +729,15 @@ export async function runDoctor(
     // Nobody would fold behind a repair that turns OpenCode's compaction off beside no entry that loads. In a file that the
     // detector does not read, such as one above this directory, the entry can hold for this project alone, or stand beside
     // another word on compaction.
-    const readByDetector = openCodeConfigLayerPaths(cwd).map((path) => resolve(path));
-    const near = lists.filter(
-        ({ source }) => readByDetector.includes(source) || source === "OPENCODE_CONFIG_CONTENT",
-    );
+    const files = userPathsAvailable ? openCodeConfigLayerPaths(cwd) : [];
+    const readByDetector = [...files.map((path) => resolve(path)), "OPENCODE_CONFIG_CONTENT"];
+    const near = lists.filter(({ source }) => readByDetector.includes(source));
     const isLoadedHere = takenEntries(near, "server").some(({ state }) => state === "loads");
     if (serverPluginRegistered && !isLoadedHere && openCodeSupported) {
         openCodeSupported = false;
         unsupportedReason = isLoaded
             ? "the entry that loads the plugin stands in a file alone whose compaction settings doctor does not read"
-            : unbuilt.length > 0
+            : ofServers.some(({ state }) => state === "unbuilt")
               ? "no built plugin stands at an entry of OpenCode's configuration"
               : "doctor cannot tell whether OpenCode loads the plugin by its entry";
     }
@@ -808,7 +807,8 @@ export async function runDoctor(
             disabling && options.force && (!serverPluginRegistered || !openCodeSupported);
         // With a server's configuration that OpenCode refuses it does not start. Beside a sidebar's it does, so the repair that
         // gives a session its compaction back still runs there.
-        const isHeld = refused !== undefined && (disabling || refused.kind === "server");
+        const { noFoldAuthority } = conflictResult.conflicts;
+        const isHeld = refused !== undefined && (refused.kind === "server" || !noFoldAuthority);
         if (options.force && isHeld) {
             fail(
                 `Leaving conflicts in place: ${unsupportedReason}, and doctor writes nothing beside it.`,

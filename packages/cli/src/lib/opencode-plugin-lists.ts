@@ -124,9 +124,9 @@ export function openCodePluginLists(cwd: string): PluginList[] {
         own !== undefined && has("opencode.jsonc") && join(person, "opencode.json"),
     ];
     const reread = resolve(process.env.OPENCODE_CONFIG || "/");
-    return lists.map((list) =>
-        replaced.includes(list.source) && list.source !== reread ? { ...list, entries: [] } : list,
-    );
+    const isReplaced = ({ kind, source }: PluginList) =>
+        kind === "server" && source !== reread && replaced.includes(source);
+    return lists.map((list) => (isReplaced(list) ? { ...list, entries: [] } : list));
 }
 
 /** The entries of the lists of a kind that OpenCode does not refuse. */

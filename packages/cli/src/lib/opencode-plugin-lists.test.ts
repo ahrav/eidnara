@@ -173,6 +173,9 @@ describe("openCodePluginLists", () => {
         writeFileSync(join(own, "opencode.jsonc"), '{ "plugin": [] }');
         process.env.OPENCODE_CONFIG = join(own, "opencode.json");
         expect(loaded({ "opencode.json": ours })).toBe("opencode.json");
+        delete process.env.OPENCODE_CONFIG;
+        process.env.OPENCODE_TUI_CONFIG = join(own, "config.json");
+        expect(loaded({ "config.json": ours })).toBe("config.json");
     });
 
     it("says_loads_only_where_the_module_of_the_kind_is_shown_to_be_there", () => {

@@ -31,6 +31,7 @@ import {
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import * as configDirs from "@eidnara/opencode/shared/opencode-config-dir";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
@@ -2204,6 +2205,9 @@ describe("doctor OpenCode without any home directory", () => {
         delete process.env.HOME;
         delete process.env.XDG_CONFIG_HOME;
         delete process.env.XDG_DATA_HOME;
+        const dirsSpy = spyOn(configDirs, "openCodeConfigDirs").mockImplementation(() => {
+            throw new Error("uv_os_homedir returned ENOENT");
+        });
         const homedirSpy = spyOn(os, "homedir").mockImplementation(() => {
             throw Object.assign(new Error("uv_os_homedir returned ENOENT"), {
                 code: "ERR_SYSTEM_ERROR",
@@ -2243,6 +2247,7 @@ describe("doctor OpenCode without any home directory", () => {
             restore();
             __resetProjectIdentityForTests();
             homedirSpy.mockRestore();
+            dirsSpy.mockRestore();
         }
     });
 });
@@ -2486,9 +2491,9 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         writeFileSync(join(built, "dist", "other.js"), "");
         const native = { auto: true, prune: true };
         const missing = `${bare.replace("\n", String.raw`\u000a`)} names \`@eidnara/opencode\`, and no built plugin stands there: OpenCode loads nothing of it. Build it, or take the entry out.`;
-        const run = async () => {
+        const run = async (sidebar = built) => {
             writeJsonc(opencodeConfigPath, { compaction: native });
-            writeJsonc(join(configDir, "tui.jsonc"), { plugin: [built] });
+            writeJsonc(join(configDir, "tui.jsonc"), { plugin: [sidebar] });
             const warnings: string[] = [];
             const spy = spyOn(log, "warn").mockImplementation((line) => {
                 warnings.push(unjudged(line));
@@ -2570,6 +2575,8 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         const [first, second] = ["config.json", "OPENCODE_CONFIG"].map((end) =>
             layers.find(({ name }) => name.endsWith(end)),
         );
+        first?.put(JSON.stringify({ plugin: [join(built, "dist", "other.js")] }));
+        expect(await run(layPlugin(join(home, "half"), ["server"]))).toEqual(unknown);
         first?.put(JSON.stringify({ plugin: [bare] }));
         second?.put(JSON.stringify({ plugin: [built] }));
         expect(await run()).toEqual({ ...loads, unbuilt: [missing] });
@@ -2652,19 +2659,23 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         const eidnaraConfig = join(dirname(configDir), "eidnara", "eidnara.jsonc");
         const tuiConfig = join(configDir, "tui.jsonc");
         writeJsonc(tuiConfig, { plugin: [built] });
-        const run = async (auto: boolean) => {
+        const run = async (auto: boolean, plugin = [built]) => {
             writeJsonc(eidnaraConfig, auto ? { history_summarizer: { model: "a/b" } } : {});
-            writeJsonc(opencodeConfigPath, { compaction: { auto }, plugin: [built] });
+            writeJsonc(opencodeConfigPath, { compaction: { auto }, plugin });
             const state = () =>
-                [eidnaraConfig, opencodeConfigPath, tuiConfig]
-                    .map((file) => {
-                        const { ino, mtimeNs } = statSync(file, { bigint: true });
-                        return `${ino} ${mtimeNs}`;
-                    })
-                    .join();
+                [opencodeConfigPath, eidnaraConfig, tuiConfig].map((file) => {
+                    const { ino, mtimeNs } = statSync(file, { bigint: true });
+                    return `${ino} ${mtimeNs}`;
+                });
             const before = state();
             const { code, errors } = await toldBy(cwd, true);
-            const isWritten = before !== state();
+            const [server, ...others] = state();
+            const isWritten = before[0] !== server;
+            expect(others).toEqual(before.slice(1));
+            expect(JSON.parse(readFileSync(opencodeConfigPath, "utf-8"))).toEqual({
+                compaction: { auto: auto !== isWritten },
+                plugin,
+            });
             return { code, isWritten, errors };
         };
         for (const auto of [true, false])
@@ -2740,6 +2751,10 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
             );
             expect(held.errors.some((line) => line.startsWith("Could not parse "))).toBe(true);
         }
+        writeJsonc(join(configDir, "tui.json"), { plugin: [7] });
+        const withDcp = [built, "@tarquinen/opencode-dcp"];
+        expect(await run(false, withDcp)).toMatchObject({ code: 1, isWritten: true });
+        expect(await run(true, withDcp)).toMatchObject({ code: 1, isWritten: false });
     }, 60_000);
 
     // Rejects a look in the working directory, a path that is no entry for its first sign, and a package named for the

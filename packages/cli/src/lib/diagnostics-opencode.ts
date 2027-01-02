@@ -261,7 +261,8 @@ function registeredPlugins(cwd: string) {
  */
 export function registeredPluginRoot(cwd: string): string | undefined {
     const plugins = registeredPlugins(cwd).filter(({ state }) => state !== "unbuilt");
-    const root = plugins.find((plugin) => !plugin.relative)?.root;
+    const named = plugins.filter((plugin) => !plugin.relative);
+    const root = (named.find(({ state }) => state === "loads") ?? named[0])?.root;
     return plugins.some((plugin) => plugin.relative && plugin.root !== root) ? undefined : root;
 }
 
