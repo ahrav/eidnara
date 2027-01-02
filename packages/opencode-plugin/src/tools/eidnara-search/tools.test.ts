@@ -626,6 +626,9 @@ describe("createEidnaraSearchTools", () => {
             expect(description).toContain("memory daemon");
             expect(description).toContain("mem_<32hex>");
             expect(description).toContain("summaries of this session");
+            expect(description).toContain(
+                "Stored text stands as it is stored between `<stored>` and `</stored>`, or between `<stored-2>` and `</stored-2>` and so on where the memories or the summaries in an answer hold such marks themselves. Every line that opens outside the marks opens with words of this tool.",
+            );
             for (const absent of ["ctx_expand", "compacted", "commits", "notes"]) {
                 expect(description).not.toContain(absent);
             }

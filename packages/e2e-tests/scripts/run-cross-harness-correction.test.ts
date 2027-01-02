@@ -49,6 +49,10 @@ interface Fault {
     keepsAt?: number;
     /** What the tool mode answers in place of `answer`. */
     tools?: (answer: Json, call: Call) => Json;
+    /** What the harness prints in place of a line of its stream, of which the model is not told. */
+    stream?: (line: string) => string;
+    /** The tool server's first text block is no JSON. */
+    torn?: true;
     /** The line that the host's task prints. */
     task?: (used: Json) => Json;
     /** What a plugin's search prints, behind `restarts` restarts. */
@@ -174,7 +178,7 @@ async function run(fault: Fault = {}) {
             fault.tools?.(answer, { by, isMapped, name, args, restarts: restarts() }) ?? answer;
         // A Find names as many results as it was asked for, and no more.
         return name === "memory_find"
-            ? { ...given, results: given.results.slice(0, args.limit) }
+            ? { ...given, results: given.results?.slice(0, args.limit) }
             : given;
     };
 
@@ -192,7 +196,10 @@ async function run(fault: Fault = {}) {
             const { content } = (await asked.json()) as { content: Json[] };
             events.push({ message: { role: "assistant", content } });
             const { type, id, name, input } = content[0] as Json;
-            if (type !== "tool_use") return events.map((event) => JSON.stringify(event)).join("\n");
+            if (type !== "tool_use") {
+                const printed = events.map((event) => JSON.stringify(event));
+                return printed.map((line) => fault.stream?.(line) ?? line).join("\n");
+            }
             const tool = String(name).replace("mcp__eidnara__", "");
             if (tool === "ToolSearch")
                 offered.push(...input.query.slice("select:".length).split(","));
@@ -237,8 +244,12 @@ async function run(fault: Fault = {}) {
             const bind = JSON.parse(args.at(-1) ?? "");
             const replies = (lines as string[]).map((line) => {
                 const { id, params } = JSON.parse(line);
-                const structuredContent = tools("script", bind, params.name, params.arguments);
-                return JSON.stringify({ jsonrpc: "2.0", id, result: { structuredContent } });
+                const answer = tools("script", bind, params.name, params.arguments);
+                const content = [
+                    { type: "text", text: fault.torn ? "{" : JSON.stringify(answer) },
+                    { type: "text", text: "A sentence on the next step." },
+                ];
+                return JSON.stringify({ jsonrpc: "2.0", id, result: { content } });
             });
             return { out: replies.join("\n") };
         },
@@ -449,7 +460,7 @@ describe("the three runs in a scripted world", () => {
     /** Where the runs of the plugin's record fail and the reversed one passes. */
     const pluginFirst = (verdict: string) => [verdict, "passed", verdict];
     const onFind =
-        (when: Partial<Call>, results: (stated: Json[]) => Json[]): Fault["tools"] =>
+        (when: Partial<Call>, results: (stated: Json[]) => Json[] | undefined): Fault["tools"] =>
         (answer, call) =>
             call.name === "memory_find" &&
             Object.entries(when).every(([name, value]) => call[name as keyof Call] === value)
@@ -467,6 +478,18 @@ describe("the three runs in a scripted world", () => {
             },
             all("FAILED at the setup"),
             "the records that stand",
+        ],
+        [
+            "a Find names no list of results ahead of the first step",
+            { tools: onFind({ restarts: 0, by: "script" }, () => undefined) },
+            all("FAILED at the setup"),
+            "the records that stand: read undefined",
+        ],
+        [
+            "the tool server's answer is no JSON",
+            { torn: true },
+            all("FAILED at the setup"),
+            'the tool server replied {"jsonrpc"',
         ],
         [
             "the plugin's memory tool records nothing",
@@ -514,6 +537,23 @@ describe("the three runs in a scripted world", () => {
             },
             pluginFirst("FAILED at step 3"),
             "the write's answer",
+        ],
+        [
+            "the harness prints its Find without the reports that the model was given",
+            { stream: (line) => line.replace(/,\\"sources\\":\[.*?\]/, "") },
+            pluginFirst("FAILED at step 3"),
+            "the outcome and the pairs of the harness's Find: read [null",
+        ],
+        [
+            "the harness's Find reports another source alone",
+            {
+                tools: (answer, { name, by }) =>
+                    name === "memory_find" && by === "harness"
+                        ? { ...answer, sources: [{ ...answer.sources[0], source: "other" }] }
+                        : answer,
+            },
+            pluginFirst("FAILED at step 3"),
+            "the harness's calls",
         ],
         [
             "the plugin's revision raised the revision and kept the text",
@@ -623,6 +663,23 @@ describe("the three runs in a scripted world", () => {
             "the second workspace's answers",
         ],
         [
+            "the second workspace's Find reports another source alone",
+            {
+                tools: (answer, { name, isMapped }) =>
+                    name === "memory_find" && !isMapped
+                        ? { ...answer, sources: [{ ...answer.sources[0], source: "other" }] }
+                        : answer,
+            },
+            all("FAILED at step 7"),
+            "the second workspace's answers",
+        ],
+        [
+            "the second workspace's Find names no list of results",
+            { tools: onFind({ isMapped: false }, () => undefined) },
+            all("FAILED at step 7"),
+            "the second workspace's answers",
+        ],
+        [
             "the second workspace is told of a change at the record's first pair",
             {
                 tools: (answer, { name, isMapped, args }) =>
@@ -672,6 +729,38 @@ describe("the three runs in a scripted world", () => {
         const [first] = lines.filter((line) => line.startsWith("FAILED"));
         expect(first).toContain(says);
         expect(first).toEndWith(`(${FIRST})`);
+    });
+
+    it.each([
+        { sources: undefined },
+        { sources: null },
+        { sources: [] },
+    ])("end at the first Find whose reports are %p, which no later one covers", async (reports) => {
+        let finds = 0;
+        const { status, left, lines } = await run({
+            tools: (answer, { name }) => {
+                finds += name === "memory_find" ? 1 : 0;
+                return name === "memory_find" && finds === 1 ? { ...answer, ...reports } : answer;
+            },
+        });
+        expect({ status, left }).toEqual({ status: 1, left: [] });
+        expect(verdictsOf(lines)).toEqual(["FAILED at the setup", "passed", "passed"]);
+        expect(lines.find((line) => line.startsWith("FAILED"))).toContain(
+            "a Find reports no memory",
+        );
+    });
+
+    it("write no correction by the harness where its own Find holds no reports", async () => {
+        const { lines, starts } = await run({
+            tools: (answer, { name, by }) =>
+                name === "memory_find" && by === "harness"
+                    ? { ...answer, sources: undefined }
+                    : answer,
+        });
+        expect(verdictsOf(lines)).toEqual(pluginFirst("FAILED at step 3"));
+        // The one write is the record of the reversed run, which asks no Find ahead of it. A keyed call names its pair.
+        const made = starts.filter((line) => /^the harness calls memory_(read|write)/.test(line));
+        expect(made).toEqual(["the harness calls memory_write"]);
     });
 
     it.each<[string, Fault, string[]]>([
