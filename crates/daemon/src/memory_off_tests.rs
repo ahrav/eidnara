@@ -2213,7 +2213,8 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
         drop(held);
     };
     let (at_the_open, ()) = tokio::join!(next(), opens);
-    assert_ne!(at_the_open["state"], "work", "{at_the_open}");
+    let waits = at_the_open["state"].as_str().unwrap();
+    assert!(["disabled", "pending"].contains(&waits), "{at_the_open}");
     opened(|| handler.kernel.state() == kernel_routes::KernelState::Ready).await;
     let behind = said_early("u2").await;
     assert_eq!(behind, json!({"state": "accepted", "jobs": []}));
