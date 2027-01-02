@@ -1276,22 +1276,23 @@ async fn a_status_that_looks_waits_for_no_writer() {
     let gate = Arc::clone(&handler.capture_commit_gate);
     let (taken, is_taken) = std::sync::mpsc::channel();
     let (release, is_released) = std::sync::mpsc::channel::<()>();
+    // It gives the gate back at last, so that a status that waits for it, on whatever thread, ends this test as a failure.
     let writer = std::thread::spawn(move || {
         let _held = gate.lock().unwrap();
         taken.send(()).unwrap();
-        let _ = is_released.recv();
+        is_released.recv_timeout(Duration::from_secs(20))
     });
     is_taken.recv().unwrap();
     for (yeses, says) in [(usize::MAX, "on"), (0, "off")] {
         handler.capture_yeses.store(yeses, SeqCst);
         let request = json!({"method": "session.status", "session_id": "ses", "looks": true});
         let status = handler.dispatch_value_for_test(test_route(7), request);
-        let status = tokio::time::timeout(Duration::from_secs(20), status).await;
-        let status = tool_body(status.expect("no status while a writer holds the gate"));
-        assert_eq!(status["capture"], says, "{yeses}");
+        assert_eq!(tool_body(status.await)["capture"], says, "{yeses}");
     }
     drop(release);
-    writer.join().unwrap();
+    let gave_back = writer.join().unwrap();
+    let released = std::sync::mpsc::RecvTimeoutError::Disconnected;
+    assert_eq!(gave_back, Err(released), "a status waited for the gate");
 }
 
 /// A harness asks the status for its own purposes too, some of them each second. No look at the user's file comes with that,
@@ -1352,6 +1353,18 @@ async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() 
             let said = handler.capture_says(looked.clone(), &store, &binding);
             assert_eq!(said, says, "{looked:?}, held: {held}");
         }
+    }
+    // Of a session that was deleted it says neither, and a no all the same.
+    let binding = capture_binding(&project, "pi");
+    let of = [capture_key(&project)].into();
+    handler.model_usage.forget_session(&binding.session, &of);
+    for (looked, says) in [
+        (Some(handler.capture_consent.word()), None),
+        (Some(CaptureWord::Unanswered), None),
+        (Some(CaptureWord::No { unread: false }), Some("off")),
+    ] {
+        let said = handler.capture_says(looked.clone(), &store, &binding);
+        assert_eq!(said, says, "{looked:?}");
     }
 }
 

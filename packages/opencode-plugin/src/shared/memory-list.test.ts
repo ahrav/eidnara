@@ -1985,6 +1985,10 @@ describe("renderMemoryList", () => {
         expect(refused).not.toContain("still waits");
         const unset = MEMORY_EXTRACTION_WAITS_NOTICE;
         expect(await listed("refused", unset)).toContain(unset);
+        // Nor is one whose capture is off.
+        const off = await listed("off");
+        expect(off).toContain("no memory is taken from new messages");
+        expect(off).not.toContain("still waits");
     });
 
     test("tells a refused session with no memory that its messages are refused, and not to state a rule", async () => {

@@ -496,11 +496,13 @@ function waitingUnderNoNameText(status: unknown): string | undefined {
 
 /**
  * `notice`, the word on a model that does not read what waits, as it stands beside `status`. That of a summarizer that the
- * user turned off says that what is said still waits, which is untrue where the session is refused, and which nobody knows
- * where the store did not answer that. So its cause stands alone there, with when a message of another session can be dropped.
+ * user turned off says that what is said still waits, which is untrue where the session is refused or capture is off, and
+ * which nobody knows where the store did not answer that. So its cause stands alone there, with when a message of another
+ * session can be dropped.
  */
 export function noticeBeside(status: unknown, notice: string | undefined): string | undefined {
-    if (!mayBeRefused(status) || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
+    const isTrue = !mayBeRefused(status) && !saysCaptureOff(status);
+    if (isTrue || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
     return `${SUMMARIZER_DISABLED_NOTICE} ${WAITING_MESSAGES_EXPIRE}`;
 }
 
