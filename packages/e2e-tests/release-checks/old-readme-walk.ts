@@ -9,7 +9,7 @@
  * It asserts nothing: a sentence's verdict is read from the lines. A step that throws is written down and the walk goes on.
  *
  * Run it from `packages/e2e-tests` with the pinned Node.js, OpenCode and `openssl` on `PATH`, and `TMPDIR` at a directory of
- * the run's own: each harness gets a home under it, which the walk takes away at its end. Four variables choose the way:
+ * the run's own: each harness gets a home under it, which the walk takes away at its end. Five variables choose the way:
  * - `WALK_STOPS=1`: the update by the two stops of the README's steps 3 and 5; without it the old daemon is left running,
  *   a harness is opened too early, and `eidnara daemon restart` takes the place of the stops.
  * - `WALK_SETUP=1`: the harness's step of the README ahead of the first session and again as step 6 of the update:
@@ -18,6 +18,9 @@
  *   beside OpenCode's own compaction, what a session is given and told there, and the way back by setup.
  * - `WALK_OFF_ON=from|to`: a walk of its own with one build alone: the README's section "Turning Eidnara off" done whole,
  *   with the harness's own compaction set back in its step 3, and Eidnara then turned on again by changing the file.
+ * - `WALK_TERMINAL=from|to|to-bare`: a walk of its own with one build alone: the harness at a pseudo terminal where a
+ *   summarizer is named beside the harness's own compaction; what opens by itself, and Enter, Esc and the typed word yes
+ *   at it. `to-bare` runs no `eidnara setup`, so OpenCode has no terminal plugin of Eidnara's.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -691,9 +694,10 @@ async function main(): Promise<void> {
             { encoding: "utf8" },
         ).stdout.trim();
     note("0 the two builds", { from: manifest(FROM), to: manifest(TO) });
+    const piCommand = HARNESS === "Pi" ? piClosureEntrypoint(ensurePiInstall()) : "";
     const home =
         HARNESS === "Pi"
-            ? piHome(install, peer, piClosureEntrypoint(ensurePiInstall()))
+            ? piHome(install, peer, piCommand)
             : await openCodeHome(install, peer, ends);
     const store = new Store(home.dataDir);
     ends.add(() =>
@@ -1050,6 +1054,200 @@ async function main(): Promise<void> {
         await tight.close();
         setOwnFile(was);
     };
+
+    // ---- A walk of its own: what the harness's own terminal draws where a summarizer is named beside the harness's own compaction.
+    if (process.env.WALK_TERMINAL) {
+        const build = process.env.WALK_TERMINAL.startsWith("to") ? TO : FROM;
+        const withSetup = !process.env.WALK_TERMINAL.endsWith("-bare");
+        install.replaceWith(build);
+        note("terminal: the build", { sha256sum: manifest(build), "setup was run": withSetup });
+        const which = HARNESS === "Pi" ? "pi" : "opencode";
+        if (withSetup) {
+            const said = await answerAtTerminal(
+                [
+                    "node",
+                    join(install.package("cli"), "dist/index.js"),
+                    "setup",
+                    "--harness",
+                    which,
+                ],
+                { cwd: home.workdir, env: home.fullEnv(), answers: {} },
+            );
+            note(`terminal: eidnara setup --harness ${which}`, {
+                exit: said.exitCode,
+                asked: said.asked,
+                files: Object.keys(settings()).map((path) => path.split("/").slice(-2).join("/")),
+            });
+        }
+        const base = await home.open();
+        await untilOn(base);
+        await state(base, R1);
+        await settle(base);
+        await base.close();
+        const compaction = () => {
+            const name = HARNESS === "Pi" ? "settings.json" : "opencode.json";
+            const dir = home
+                .settingsDirs()
+                .find((candidate) => existsSync(join(candidate, name))) as string;
+            return JSON.parse(textOf(join(dir, name))).compaction;
+        };
+        /** The harness at a pseudo terminal of 160 columns and 50 rows, and what it drew since the last keys. */
+        const terminal = () => {
+            let drawn = "";
+            let from = 0;
+            const decoder = new TextDecoder();
+            const child = Bun.spawn(HARNESS === "Pi" ? ["node", piCommand] : ["opencode"], {
+                cwd: home.workdir,
+                env: { ...home.fullEnv(), TERM: "xterm-256color" },
+                terminal: {
+                    cols: 160,
+                    rows: 50,
+                    data: (_terminal, bytes) =>
+                        void (drawn += decoder.decode(bytes, { stream: true })),
+                },
+            });
+            const since = () =>
+                Bun.stripANSI(drawn.slice(from))
+                    .replace(/[ \t]{2,}/g, " ")
+                    .replace(/\s*\n\s*/g, "\n")
+                    .replace(/\n{2,}/g, "\n");
+            return {
+                since,
+                lines: () =>
+                    [
+                        ...new Set(
+                            since().match(
+                                /[^\n]*(?:Eidnara|eidnara|conflict|compaction|Memory)[^\n]*/g,
+                            ) ?? [],
+                        ),
+                    ]
+                        .map((line) => line.trim().slice(0, 700))
+                        .slice(0, 30),
+                press(keys: string) {
+                    from = drawn.length;
+                    child.terminal?.write(keys);
+                },
+                async say(text: string) {
+                    from = drawn.length;
+                    child.terminal?.write(text);
+                    await sleep(400);
+                    child.terminal?.write("\r");
+                },
+                until: (text: string, ms = 45_000) =>
+                    until(`"${text}" at the terminal`, () => since().includes(text), ms),
+                async end() {
+                    child.kill("SIGKILL");
+                    await child.exited;
+                    child.terminal?.close();
+                },
+            };
+        };
+        let marksTyped = 0;
+        /** One message typed at the terminal, and what the request for its answer offered. */
+        const typed = async (screen: ReturnType<typeof terminal>, ms = 20_000) => {
+            marksTyped += 1;
+            const mark = `(t${String(marksTyped).padStart(3, "0")})`;
+            await screen.say(`${mark} Good morning.`);
+            await until(`a request with ${mark}`, () => requestsFor(peer, mark).length > 0, ms);
+            await sleep(3_000);
+            const request = requestsFor(peer, mark).at(-1);
+            const seen = seenIn(request) as {
+                tools?: string[];
+                blockBytes?: number;
+                rules?: string[];
+            };
+            return {
+                "a request reached the model": request !== undefined,
+                "tools of Eidnara offered": seen.tools?.filter((tool) => /eidnara/.test(tool)),
+                "bytes of the block": seen.blockBytes,
+                "rules in the block": seen.rules,
+                "drawn since, the lines that name Eidnara, a conflict, compaction or memory":
+                    screen.lines(),
+            };
+        };
+        note("terminal: the harness's own compaction turned on", { set: home.ownCompaction(true) });
+        const sign = HARNESS === "Pi" ? "" : "Eidnara Disabled";
+
+        // 1. The start, and a message typed with no answer to anything that opened.
+        await attempt("terminal 1", async () => {
+            const screen = terminal();
+            const opened = sign ? await screen.until(sign) : false;
+            if (!sign) await sleep(20_000);
+            await sleep(2_000);
+            note("terminal 1: the start at a terminal", {
+                "a dialog opened by itself": opened,
+                drawn: screen.since().slice(0, 2_500),
+                lines: screen.lines(),
+            });
+            if (opened) {
+                screen.press("\r");
+                await sleep(3_000);
+                note("terminal 1b: Enter alone", {
+                    drawn: screen.since().slice(-1_200),
+                    lines: screen.lines(),
+                    compaction: compaction(),
+                });
+            }
+            note("terminal 1c: a message typed behind it", await typed(screen));
+            if (HARNESS === "Pi") {
+                await screen.say("/eidnara-status");
+                await sleep(6_000);
+                note("terminal 1d: /eidnara-status at Pi's terminal", {
+                    drawn: screen.since().slice(0, 3_000),
+                });
+            }
+            await screen.end();
+        });
+        if (sign) {
+            // 2. Esc.
+            await attempt("terminal 2", async () => {
+                const screen = terminal();
+                const opened = await screen.until(sign);
+                await sleep(1_500);
+                screen.press("\x1b");
+                await sleep(3_000);
+                note("terminal 2: Esc at the dialog", {
+                    "a dialog opened by itself": opened,
+                    drawn: screen.since().slice(-1_200),
+                    lines: screen.lines(),
+                    compaction: compaction(),
+                });
+                note("terminal 2b: a message typed behind it", await typed(screen));
+                await screen.end();
+            });
+            // 3. The typed word yes.
+            await attempt("terminal 3", async () => {
+                const screen = terminal();
+                const opened = await screen.until(sign);
+                await sleep(1_500);
+                await screen.say("yes");
+                await sleep(8_000);
+                note("terminal 3: yes at the dialog", {
+                    "a dialog opened by itself": opened,
+                    drawn: screen.since().slice(0, 2_500),
+                    lines: screen.lines(),
+                    compaction: compaction(),
+                });
+                note(
+                    "terminal 3b: a message typed behind it, in the same OpenCode",
+                    await typed(screen),
+                );
+                await screen.end();
+                const again = terminal();
+                const reopened = await again.until(sign, 20_000);
+                note("terminal 3c: OpenCode started anew", {
+                    "a dialog opened by itself": reopened,
+                    lines: again.lines(),
+                    compaction: compaction(),
+                });
+                note("terminal 3d: a message typed there", await typed(again));
+                await again.end();
+            });
+        }
+        await ends.run();
+        home.clear(join(OUT, "logs"));
+        return;
+    }
 
     // ---- A walk of its own: OpenCode with a summarizer named in the file and OpenCode's own compaction on.
     if (process.env.WALK_BOTH_ON) {
