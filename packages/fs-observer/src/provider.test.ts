@@ -1,6 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFile, execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import {
+    chmod,
+    mkdir,
+    mkdtemp,
+    realpath,
+    rename,
+    rm,
+    rmdir,
+    symlink,
+    utimes,
+    writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,10 +26,15 @@ import {
 const execFileAsync = promisify(execFile);
 const temporaryDirectories: string[] = [];
 // The fixtures read no configuration of the machine or of the user, as the provider reads none.
-Object.assign(process.env, { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
+// They keep the refs as files, which some tests change by hand.
+Object.assign(process.env, {
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_DEFAULT_REF_FORMAT: "files",
+});
 
 async function temporaryDirectory(prefix = "fs-observer-"): Promise<string> {
-    const directory = await mkdtemp(join(tmpdir(), prefix));
+    const directory = await realpath(await mkdtemp(join(tmpdir(), prefix)));
     temporaryDirectories.push(directory);
     return directory;
 }
@@ -376,7 +392,7 @@ describe("git predicates", () => {
         await writeFile(broken, "");
         await expect(poll(config, before.scalar)).rejects.toMatchObject({
             code: "git_error",
-            message: expect.stringMatching(/ ended with 0: Git ignores a broken tag$/),
+            message: `Could not inspect ${repo}: git tag --list --no-column --end-of-options v* ended with 0: Git ignores a broken tag`,
         });
         await rm(broken);
         await git(repo, "tag", "v2");
@@ -906,16 +922,29 @@ describe("CLI exit discipline", () => {
             const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" };
             const listed = join(repo, ".git", "refs", "tags", "link");
             const near = relative(dirname(listed), between);
-            for (const target of [byProcess, between, near, "/dev/fd/0"]) {
-                await symlink(target, listed);
-                if (target !== "/dev/fd/0") {
-                    expect(await git(repo, "tag", "--list")).toBe("link/told");
-                }
+            // A name on the way that is no text, and a way that ends at a file where a directory is needed.
+            const bytes = Buffer.concat([Buffer.from(`${dirname(between)}/`), Buffer.from([0xff])]);
+            const noText = join(dirname(between), "no-text");
+            await symlink(byProcess, bytes);
+            await symlink(bytes, noText);
+            const noWay = ["/proc/self/status/below", "/dev/fd/0"];
+            const isRefused = async () => {
                 const result = await invoke({ scalar: null, config }, home);
                 expect(result.stdout).toBe("");
                 expect(JSON.parse(result.stderr).code).toBe("fenced_path");
+            };
+            for (const target of [byProcess, between, near, noText, ...noWay]) {
+                await symlink(target, listed);
+                if (!noWay.includes(target)) {
+                    expect(await git(repo, "tag", "--list")).toBe("link/told");
+                }
+                await isRefused();
                 await rm(listed);
             }
+            await rmdir(dirname(listed));
+            await symlink(byProcess, dirname(listed));
+            expect(await git(repo, "tag", "--list")).toBe("told");
+            await isRefused();
         },
     );
 

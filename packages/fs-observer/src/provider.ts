@@ -5,7 +5,7 @@ import { access, type FileHandle, open, opendir, readlink, stat } from "node:fs/
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fsError, hasErrnoCode, isMissingError, ProviderError } from "./errors";
-import { leadsByProcess, resolveAndFenceProviderPath, revalidateProviderPath } from "./path-fence";
+import { refuseProcPath, resolveAndFenceProviderPath, revalidateProviderPath } from "./path-fence";
 
 export { ProviderError } from "./errors";
 
@@ -372,7 +372,7 @@ async function pathExists(path: string): Promise<boolean> {
 // What can be told in words of our own where a Git command fails, by its code and the start of its complaint.
 const GIT_CAUSES = [
     [/^ENOENT/, "there is no git on the PATH"],
-    [/^ERR_CHILD_PROCESS_STDIO_MAXBUFFER/, "its answer is above 16 MiB"],
+    [/^ERR_CHILD_PROCESS_STDIO_MAXBUFFER/, "its answer is above the limit"],
     [/^fatal: not a git repository/m, "the directory is no Git repository"],
     [/^fatal: detected dubious owner/m, "another user owns it, and no safe.directory is read here"],
     [/^fatal: (Needed a single|Not a valid)/m, "the repository has no such commit"],
@@ -410,6 +410,7 @@ async function git(pathAtUse: () => Promise<string>, args: string[]): Promise<st
 async function requireListableTags(pathAtUse: (below?: string) => Promise<string>): Promise<void> {
     const root = await git(pathAtUse, ["rev-parse", "--git-path", "refs/tags"]);
     const pending = [resolve(await pathAtUse(), root)];
+    await refuseProcPath(pending[0] as string);
     const read = new Set<string>();
     let entries = 0;
     for (let next = pending.pop(); next; next = pending.pop()) {
@@ -417,15 +418,15 @@ async function requireListableTags(pathAtUse: (below?: string) => Promise<string
             // The fence judges the resolved path. The directory is opened as it stands, so that the system follows a
             // link, also to a target whose bytes are no text.
             const resolved = await pathAtUse(next);
-            if (resolved !== next && (await leadsByProcess(next)))
-                throw new ProviderError("fenced_path", `Refusing a process's own path: ${next}`);
             if (read.has(resolved)) continue;
             read.add(resolved);
             for await (const entry of await opendir(next)) {
                 // Git passes over these names among its loose refs, so they count for nothing here.
                 if (entry.name.startsWith(".") || entry.name.endsWith(".lock")) continue;
                 if (++entries > LOOSE_TAG_ENTRIES_MAX) throw new Error("too many entries");
-                if (!entry.isFile()) pending.push(join(next, entry.name));
+                if (entry.isFile()) continue;
+                pending.push(join(next, entry.name));
+                if (!entry.isDirectory()) await refuseProcPath(join(next, entry.name));
             }
         } catch (error) {
             // What is no directory is a link that leads to a tag's file or nowhere.
@@ -442,15 +443,18 @@ async function gitIsAncestor(
     descendant: string,
 ): Promise<boolean> {
     const repoPath = await pathAtUse();
-    const args = ["merge-base", "--is-ancestor", ancestor, descendant];
     try {
-        await execFileAsync("git", ["-C", repoPath, ...args], { env: GIT_ENV });
+        await execFileAsync(
+            "git",
+            ["-C", repoPath, "merge-base", "--is-ancestor", ancestor, descendant],
+            { env: GIT_ENV },
+        );
         return true;
     } catch (error) {
         if (typeof error === "object" && error !== null && "code" in error && error.code === 1) {
             return false;
         }
-        throw gitError(repoPath, args, error);
+        throw gitError(repoPath, ["merge-base", "--is-ancestor"], error);
     }
 }
 

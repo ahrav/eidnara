@@ -11,9 +11,9 @@ response to stdout.
 A successful check exits `0` and returns `{"events": [...], "scalar": {...}}`. An empty
 `events` array means the filesystem or repository was checked and the condition did not fire.
 A check that could not be performed exits nonzero, writes no stdout, and writes one JSON line
-to stderr: `{"code":"...","message":"..."}`. The message of a `git_error` names the Git command
-and its exit status, and repeats none of Git's own words, which can quote a line of any file
-that a link in the repository leads to.
+to stderr: `{"code":"...","message":"..."}`. Where a Git command fails, the message names it and how
+it ended, and repeats none of Git's own words, which can quote a line of any file that a link
+in the repository leads to.
 
 ## Configuration
 
