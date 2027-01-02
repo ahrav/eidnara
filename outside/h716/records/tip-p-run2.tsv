@@ -1,0 +1,61 @@
+H716	tip	A	floor	pass	k-busy	1798897587752980	written(k-busy,1)
+H716	tip	A	floor	pass	k-fields	1798897587764186	written(k-fields,1)
+H716	tip	A	floor	pass	k-level	1798897587774962	written(k-level,1)
+H716	tip	A	floor	pass	k-new	1798897587785807	written(k-new,1)
+H716	tip	A	floor	pass	k-regranted	1798897587791720	written(k-regranted,1)
+H716	tip	A	floor	pass	k-rev	1798897587795592	written(k-rev,2)
+H716	tip	A	floor	behind-pass	writes=6	ms=57.9	store_bytes=+61440	differs=2	old_fields=	dead=k-closed,k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	floor	floor	1798897587752979	written(eidnara.floor,0)	sends=1
+H716	tip	A	floor	places-of-words	deadword=2,closedword=2,salaryband=0,oldquay=0,oldbusy=0,levelword=3
+H716	tip	A	floor	behind-floor	writes=7	ms=133.3	store_bytes=+230392	differs=2	old_fields=	dead=k-closed,k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	floor	late-refer	k-deleted	1010	written(k-deleted,1)
+H716	tip	A	floor	late-refer	k-never	1011	written(k-never,1)
+H716	tip	A	floor	late-refer	k-level	1012	changed(k-level,1)
+H716	tip	A	floor	floor-again	1798897587752979	written(eidnara.floor,0)
+H716	tip	A	floor	floor-below	1798897587752978	changed(eidnara.floor,0)
+H716	tip	A	floor	behind-late-sends	differs=3	old_fields=	dead=k-closed,k-deleted,k-never	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	floor	late-refer-behind-restart	k-deleted	1013	written(k-deleted,1)
+H716	tip	A	floor	behind-restart	differs=3	old_fields=	dead=k-closed,k-deleted,k-never	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	floor	second-pass	written=5/5	written(eidnara.floor,0)	sends=1
+H716	tip	A	floor	behind-second-pass	writes=6	ms=70.2	store_bytes=+61440	differs=4	old_fields=	dead=k-closed,k-deleted,k-never,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	floor	retire-by-list	k-closed	1005	written(k-closed,1)
+H716	tip	B	floor	pass	k-busy	1798897589364872	written(k-busy,1)
+H716	tip	B	floor	pass	k-fields	1798897589375879	written(k-fields,1)
+H716	tip	B	floor	pass	k-level	1798897589386619	written(k-level,1)
+H716	tip	B	floor	pass	k-new	1798897589397556	written(k-new,1)
+H716	tip	B	floor	pass	k-regranted	1798897589403903	written(k-regranted,1)
+H716	tip	B	floor	pass	k-rev	1798897589408169	written(k-rev,2)
+H716	tip	B	floor	behind-pass	writes=7	ms=68.5	store_bytes=+65536	differs=1	old_fields=	dead=k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	floor	floor	1798897589364871	written(eidnara.floor,0)	sends=1
+H716	tip	B	floor	places-of-words	deadword=2,closedword=0,salaryband=0,oldquay=0,oldbusy=0,levelword=2
+H716	tip	B	floor	behind-floor	writes=8	ms=127.2	store_bytes=+234488	differs=1	old_fields=	dead=k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	floor	late-refer	k-deleted	1010	written(k-deleted,1)
+H716	tip	B	floor	late-refer	k-never	1011	written(k-never,1)
+H716	tip	B	floor	late-refer	k-level	1012	changed(k-level,1)
+H716	tip	B	floor	floor-again	1798897589364871	written(eidnara.floor,0)
+H716	tip	B	floor	floor-below	1798897589364870	changed(eidnara.floor,0)
+H716	tip	B	floor	behind-late-sends	differs=2	old_fields=	dead=k-deleted,k-never	out=	own_word_finds_not=	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	floor	late-refer-behind-restart	k-deleted	1013	written(k-deleted,1)
+H716	tip	B	floor	behind-restart	differs=2	old_fields=	dead=k-deleted,k-never	out=	own_word_finds_not=	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	floor	second-pass	written=5/5	written(eidnara.floor,0)	sends=1
+H716	tip	B	floor	behind-second-pass	writes=6	ms=70.8	store_bytes=+57344	differs=3	old_fields=	dead=k-deleted,k-never,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	floor	pass	v2/k-busy	1798897590946940	written(v2/k-busy,1)
+H716	tip	C	floor	pass	v2/k-fields	1798897590953485	written(v2/k-fields,1)
+H716	tip	C	floor	pass	v2/k-level	1798897590957673	written(v2/k-level,1)
+H716	tip	C	floor	pass	v2/k-new	1798897590961629	written(v2/k-new,1)
+H716	tip	C	floor	pass	v2/k-regranted	1798897590965601	written(v2/k-regranted,1)
+H716	tip	C	floor	pass	v2/k-rev	1798897590970014	written(v2/k-rev,2)
+H716	tip	C	floor	behind-pass	writes=6	ms=33.8	store_bytes=+1087712	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	floor	floor	1798897590946939	written(eidnara.floor,0)	sends=1
+H716	tip	C	floor	places-of-words	deadword=3,closedword=3,salaryband=3,oldquay=3,oldbusy=3,levelword=3
+H716	tip	C	floor	behind-floor	writes=7	ms=102.9	store_bytes=+1268992	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	floor	late-refer	k-deleted	1010	written(k-deleted,1)
+H716	tip	C	floor	late-refer	k-never	1011	written(k-never,1)
+H716	tip	C	floor	late-refer	k-level	1012	written(k-level,1)
+H716	tip	C	floor	floor-again	1798897590946939	written(eidnara.floor,0)
+H716	tip	C	floor	floor-below	1798897590946938	changed(eidnara.floor,0)
+H716	tip	C	floor	behind-late-sends	differs=10	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-never,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	floor	late-refer-behind-restart	k-deleted	1013	written(k-deleted,1)
+H716	tip	C	floor	behind-restart	differs=10	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-never,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	floor	second-pass	written=5/5	written(eidnara.floor,0)	sends=1
+H716	tip	C	floor	behind-second-pass	writes=6	ms=70.7	store_bytes=+57344	differs=11	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-never,k-rev,v2/k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]

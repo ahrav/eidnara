@@ -1,0 +1,16 @@
+
+running 1 test
+test h716_fields::h716_m_pass_over_many_records ... H716	proto	M	n=2000	dead=200	keys=z	first-hand-in	writes=2200	ms=10013.3	store_bytes=+18878800
+H716	proto	M	n=2000	dead=200	keys=z	pass	written=2000/2000	writes=2000	ms=23848.5	store_bytes=+13651072
+H716	proto	M	n=2000	dead=200	keys=z	dead-behind-pass	200
+H716	proto	M	n=2000	dead=200	keys=z	floor	written(eidnara.floor,0)	sends=1	writes=1	ms=50.7	store_bytes=+0
+H716	proto	M	n=2000	dead=200	keys=z	dead-behind-floor	0
+H716	proto	M	n=2000	dead=200	keys=z	readers-find	round=1	named=32	dead_named=0
+H716	proto	M	n=2000	dead=200	keys=z	readers-find	round=2	named=32	dead_named=0
+H716	proto	M	n=2000	dead=200	keys=z	readers-find	round=3	named=32	dead_named=0
+H716	proto	M	n=2000	dead=200	keys=z	dead-behind-three-finds	0	writes=0	ms=1107.0	store_bytes=+2636832
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 93 filtered out; finished in 38.08s
+
+exit 0

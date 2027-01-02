@@ -1,0 +1,12 @@
+H716	tip	Q	lost-session-fills	accepted_parts=1024	then=unavailable
+H716	tip	Q	next-session-same-reader	offer=unavailable	work=idle
+H716	tip	Q	next-session-offers-again	offer=unavailable
+H716	tip	Q	another-reader-same-workspace	offer=accepted	pieces=1	messages=1	results=taken,expired	then=idle
+H716	tip	Q	another-lost-session	reader-3	accepted_parts=1024	then=unavailable	all=2048
+H716	tip	Q	another-lost-session	reader-4	accepted_parts=1024	then=unavailable	all=3072
+H716	tip	Q	another-lost-session	reader-5	accepted_parts=1024	then=unavailable	all=4096
+H716	tip	Q	another-lost-session	reader-6	accepted_parts=1024	then=unavailable	all=5120
+H716	tip	Q	another-lost-session	reader-7	accepted_parts=1024	then=unavailable	all=6144
+H716	tip	Q	another-lost-session	reader-8	accepted_parts=1024	then=unavailable	all=7168
+H716	tip	Q	another-lost-session	reader-9	accepted_parts=1024	then=unavailable	all=8192
+H716	tip	Q	a-reader-of-another-workspace	offer=unavailable	pieces=0	messages=0	results=	then=idle	kept=harbor=0[]

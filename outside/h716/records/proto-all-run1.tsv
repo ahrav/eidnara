@@ -1,0 +1,190 @@
+H716	proto	A	kept	before	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-closed,k-deleted	out=k-new,k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	kept	pass	k-busy	50001	written(k-busy,1)
+H716	proto	A	kept	pass	k-fields	50002	written(k-fields,1)
+H716	proto	A	kept	pass	k-level	50003	written(k-level,1)
+H716	proto	A	kept	pass	k-new	50004	written(k-new,1)
+H716	proto	A	kept	pass	k-regranted	50005	written(k-regranted,1)
+H716	proto	A	kept	pass	k-rev	50006	written(k-rev,2)
+H716	proto	A	kept	behind-pass	writes=6	ms=57.6	store_bytes=+61440	differs=2	old_fields=	dead=k-closed,k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	kept	retire-named	k-closed	50007	written(k-closed,1)
+H716	proto	A	kept	retire-named	k-deleted	50008	written(k-deleted,1)
+H716	proto	A	kept	behind-retire-named	writes=2	ms=23.2	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	anew	before	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-closed,k-deleted	out=k-new,k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	anew	pass	k-busy	1	changed(k-busy,1)
+H716	proto	A	anew	pass	k-fields	2	changed(k-fields,1)
+H716	proto	A	anew	pass	k-level	3	changed(k-level,1)
+H716	proto	A	anew	pass	k-new	4	written(k-new,1)
+H716	proto	A	anew	pass	k-regranted	5	missing
+H716	proto	A	anew	pass	k-rev	6	changed(k-rev,1)
+H716	proto	A	anew	behind-pass	writes=6	ms=25.6	store_bytes=+370832	differs=8	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-closed,k-deleted	out=k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	anew	retire-named	k-closed	7	changed(k-closed,1)
+H716	proto	A	anew	retire-named	k-deleted	8	changed(k-deleted,1)
+H716	proto	A	anew	behind-retire-named	writes=2	ms=11.3	store_bytes=+65920	differs=8	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-closed,k-deleted	out=k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	anew	climb-refer	k-busy	65536	sends=16	changed(k-busy,1)
+H716	proto	A	anew	climb-refer	k-fields	1024	sends=9	changed(k-fields,1)
+H716	proto	A	anew	climb-refer	k-level	1536	sends=9	changed(k-level,1)
+H716	proto	A	anew	climb-refer	k-regranted	1280	sends=8	missing
+H716	proto	A	anew	climb-refer	k-rev	1536	sends=8	changed(k-rev,1)
+H716	proto	A	anew	climb-retire	k-closed	1792	sends=8	changed(k-closed,1)
+H716	proto	A	anew	climb-retire	k-deleted	1024	sends=7	changed(k-deleted,1)
+H716	proto	A	anew	behind-climb	writes=65	ms=238.6	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	clock	before	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-closed,k-deleted	out=k-new,k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	clock	pass	k-busy	1798894702326128	written(k-busy,1)
+H716	proto	A	clock	pass	k-fields	1798894702337131	written(k-fields,1)
+H716	proto	A	clock	pass	k-level	1798894702347992	written(k-level,1)
+H716	proto	A	clock	pass	k-new	1798894702358916	written(k-new,1)
+H716	proto	A	clock	pass	k-regranted	1798894702365063	written(k-regranted,1)
+H716	proto	A	clock	pass	k-rev	1798894702369116	written(k-rev,2)
+H716	proto	A	clock	behind-pass	writes=6	ms=57.1	store_bytes=+61440	differs=2	old_fields=	dead=k-closed,k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	clock	retire-named	k-closed	1798894702384015	written(k-closed,1)
+H716	proto	A	clock	retire-named	k-deleted	1798894702392828	written(k-deleted,1)
+H716	proto	A	clock	behind-retire-named	writes=2	ms=23.4	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	B	kept	retire-by-list	k-closed	1005	written(k-closed,1)
+H716	proto	B	kept	pass	k-busy	50001	written(k-busy,1)
+H716	proto	B	kept	pass	k-fields	50002	written(k-fields,1)
+H716	proto	B	kept	pass	k-level	50003	written(k-level,1)
+H716	proto	B	kept	pass	k-new	50004	written(k-new,1)
+H716	proto	B	kept	pass	k-regranted	50005	written(k-regranted,1)
+H716	proto	B	kept	pass	k-rev	50006	written(k-rev,2)
+H716	proto	B	kept	behind-pass	writes=7	ms=68.5	store_bytes=+65536	differs=1	old_fields=	dead=k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	B	kept	retire-named	k-deleted	50007	written(k-deleted,1)
+H716	proto	B	kept	behind-retire-named	writes=1	ms=15.5	store_bytes=+4096	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	B	anew	retire-by-list	k-closed	1005	written(k-closed,1)
+H716	proto	B	anew	pass	k-busy	1	changed(k-busy,1)
+H716	proto	B	anew	pass	k-fields	2	changed(k-fields,1)
+H716	proto	B	anew	pass	k-level	3	changed(k-level,1)
+H716	proto	B	anew	pass	k-new	4	written(k-new,1)
+H716	proto	B	anew	pass	k-regranted	5	missing
+H716	proto	B	anew	pass	k-rev	6	changed(k-rev,1)
+H716	proto	B	anew	behind-pass	writes=7	ms=37.1	store_bytes=+362496	differs=7	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-deleted	out=k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	B	anew	retire-named	k-deleted	7	changed(k-deleted,1)
+H716	proto	B	anew	behind-retire-named	writes=1	ms=8.3	store_bytes=+32960	differs=7	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-deleted	out=k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	B	anew	climb-refer	k-busy	65536	sends=16	changed(k-busy,1)
+H716	proto	B	anew	climb-refer	k-fields	1024	sends=9	changed(k-fields,1)
+H716	proto	B	anew	climb-refer	k-level	1536	sends=9	changed(k-level,1)
+H716	proto	B	anew	climb-refer	k-regranted	1280	sends=8	missing
+H716	proto	B	anew	climb-refer	k-rev	1536	sends=8	changed(k-rev,1)
+H716	proto	B	anew	climb-retire	k-deleted	1792	sends=8	changed(k-deleted,1)
+H716	proto	B	anew	behind-climb	writes=58	ms=213.0	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	B	clock	retire-by-list	k-closed	1005	written(k-closed,1)
+H716	proto	B	clock	pass	k-busy	1798894704752999	written(k-busy,1)
+H716	proto	B	clock	pass	k-fields	1798894704763821	written(k-fields,1)
+H716	proto	B	clock	pass	k-level	1798894704774565	written(k-level,1)
+H716	proto	B	clock	pass	k-new	1798894704785399	written(k-new,1)
+H716	proto	B	clock	pass	k-regranted	1798894704791561	written(k-regranted,1)
+H716	proto	B	clock	pass	k-rev	1798894704795747	written(k-rev,2)
+H716	proto	B	clock	behind-pass	writes=7	ms=68.2	store_bytes=+65536	differs=1	old_fields=	dead=k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	B	clock	retire-named	k-deleted	1798894704811518	written(k-deleted,1)
+H716	proto	B	clock	behind-retire-named	writes=1	ms=15.5	store_bytes=+4096	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	kept	pass	v2/k-busy	50001	written(v2/k-busy,1)
+H716	proto	C	kept	pass	v2/k-fields	50002	written(v2/k-fields,1)
+H716	proto	C	kept	pass	v2/k-level	50003	written(v2/k-level,1)
+H716	proto	C	kept	pass	v2/k-new	50004	written(v2/k-new,1)
+H716	proto	C	kept	pass	v2/k-regranted	50005	written(v2/k-regranted,1)
+H716	proto	C	kept	pass	v2/k-rev	50006	written(v2/k-rev,2)
+H716	proto	C	kept	behind-pass	writes=6	ms=34.0	store_bytes=+1087712	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	kept	find-limit-4	k-busy,k-closed,k-deleted,k-fields	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	kept	retire-named	k-busy	50007	written(k-busy,1)
+H716	proto	C	kept	retire-named	k-closed	50008	written(k-closed,1)
+H716	proto	C	kept	retire-named	k-deleted	50009	written(k-deleted,1)
+H716	proto	C	kept	retire-named	k-fields	50010	written(k-fields,1)
+H716	proto	C	kept	retire-named	k-level	50011	written(k-level,1)
+H716	proto	C	kept	retire-named	k-rev	50012	written(k-rev,1)
+H716	proto	C	kept	behind-retire-named	writes=6	ms=62.3	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	anew	pass	v2/k-busy	1	written(v2/k-busy,1)
+H716	proto	C	anew	pass	v2/k-fields	2	written(v2/k-fields,1)
+H716	proto	C	anew	pass	v2/k-level	3	written(v2/k-level,1)
+H716	proto	C	anew	pass	v2/k-new	4	written(v2/k-new,1)
+H716	proto	C	anew	pass	v2/k-regranted	5	written(v2/k-regranted,1)
+H716	proto	C	anew	pass	v2/k-rev	6	written(v2/k-rev,2)
+H716	proto	C	anew	behind-pass	writes=6	ms=34.1	store_bytes=+1087712	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	anew	find-limit-4	k-busy,k-closed,k-deleted,k-fields	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	anew	retire-named	k-busy	7	changed(k-busy,1)
+H716	proto	C	anew	retire-named	k-closed	8	changed(k-closed,1)
+H716	proto	C	anew	retire-named	k-deleted	9	changed(k-deleted,1)
+H716	proto	C	anew	retire-named	k-fields	10	changed(k-fields,1)
+H716	proto	C	anew	retire-named	k-level	11	changed(k-level,1)
+H716	proto	C	anew	retire-named	k-rev	12	changed(k-rev,1)
+H716	proto	C	anew	behind-retire-named	writes=6	ms=24.3	store_bytes=+230720	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	anew	climb-retire	k-busy	57344	sends=13	changed(k-busy,1)
+H716	proto	C	anew	climb-retire	k-closed	1024	sends=7	changed(k-closed,1)
+H716	proto	C	anew	climb-retire	k-deleted	1152	sends=7	changed(k-deleted,1)
+H716	proto	C	anew	climb-retire	k-fields	1280	sends=7	changed(k-fields,1)
+H716	proto	C	anew	climb-retire	k-level	1408	sends=7	changed(k-level,1)
+H716	proto	C	anew	climb-retire	k-rev	1536	sends=7	changed(k-rev,1)
+H716	proto	C	anew	behind-climb	writes=48	ms=184.4	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	clock	pass	v2/k-busy	1798894707159719	written(v2/k-busy,1)
+H716	proto	C	clock	pass	v2/k-fields	1798894707166105	written(v2/k-fields,1)
+H716	proto	C	clock	pass	v2/k-level	1798894707170640	written(v2/k-level,1)
+H716	proto	C	clock	pass	v2/k-new	1798894707174817	written(v2/k-new,1)
+H716	proto	C	clock	pass	v2/k-regranted	1798894707178824	written(v2/k-regranted,1)
+H716	proto	C	clock	pass	v2/k-rev	1798894707182936	written(v2/k-rev,2)
+H716	proto	C	clock	behind-pass	writes=6	ms=34.9	store_bytes=+1087712	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	clock	find-limit-4	k-busy,k-closed,k-deleted,k-fields	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	clock	retire-named	k-busy	1798894707196246	written(k-busy,1)
+H716	proto	C	clock	retire-named	k-closed	1798894707205361	written(k-closed,1)
+H716	proto	C	clock	retire-named	k-deleted	1798894707214228	written(k-deleted,1)
+H716	proto	C	clock	retire-named	k-fields	1798894707224241	written(k-fields,1)
+H716	proto	C	clock	retire-named	k-level	1798894707234417	written(k-level,1)
+H716	proto	C	clock	retire-named	k-rev	1798894707242873	written(k-rev,1)
+H716	proto	C	clock	behind-retire-named	writes=6	ms=62.7	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	D	refer-unheard	k-new	50001	written(k-new,1)
+H716	proto	D	refer-again-equal	k-new	50001	written(k-new,1)
+H716	proto	D	refer-again-below	k-new	1	changed(k-new,1)
+H716	proto	D	refer-again-above	k-new	1798894707934171	written(k-new,1)
+H716	proto	D	retire-unheard	k-deleted	1004	written(k-deleted,1)
+H716	proto	D	retire-again-equal	k-deleted	1004	written(k-deleted,1)
+H716	proto	D	retire-again-below	k-deleted	1	written(k-deleted,1)
+H716	proto	D	retire-lost-again-below	k-closed	1	changed(k-closed,1)
+H716	proto	D	retire-lost-again-equal	k-closed	1005	written(k-closed,1)
+H716	proto	D	refer-daemon-away	k-fields	50002	unavailable
+H716	proto	D	refer-daemon-back-below	k-fields	2	changed(k-fields,1)
+H716	proto	D	refer-daemon-back-equal	k-fields	50002	written(k-fields,1)
+H716	proto	D	at-the-end	differs=3	old_fields=oldbusy:k-busy	dead=	out=k-regranted	own_word_finds_not=k-busy	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	M	n=2000	dead=200	keys=d	first-hand-in	writes=2200	ms=10071.2	store_bytes=+18973104
+H716	proto	M	n=2000	dead=200	keys=d	pass	written=2000/2000	writes=2000	ms=24093.0	store_bytes=+13376544
+H716	proto	M	n=2000	dead=200	keys=d	dead-behind-pass	200
+H716	proto	M	n=2000	dead=200	keys=d	floor	written(eidnara.floor,0)	sends=1	writes=1	ms=34.7	store_bytes=+0
+H716	proto	M	n=2000	dead=200	keys=d	dead-behind-floor	0
+H716	proto	M	n=2000	dead=200	keys=d	readers-find	round=1	named=32	dead_named=0
+H716	proto	M	n=2000	dead=200	keys=d	readers-find	round=2	named=32	dead_named=0
+H716	proto	M	n=2000	dead=200	keys=d	readers-find	round=3	named=32	dead_named=0
+H716	proto	M	n=2000	dead=200	keys=d	dead-behind-three-finds	0	writes=0	ms=1126.5	store_bytes=+0
+H716	proto	A	floor	pass	k-busy	1798894747318103	written(k-busy,1)
+H716	proto	A	floor	pass	k-fields	1798894747329368	written(k-fields,1)
+H716	proto	A	floor	pass	k-level	1798894747340419	written(k-level,1)
+H716	proto	A	floor	pass	k-new	1798894747351286	written(k-new,1)
+H716	proto	A	floor	pass	k-regranted	1798894747357412	written(k-regranted,1)
+H716	proto	A	floor	pass	k-rev	1798894747361335	written(k-rev,2)
+H716	proto	A	floor	behind-pass	writes=6	ms=58.5	store_bytes=+61440	differs=2	old_fields=	dead=k-closed,k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	floor	floor	1798894747318102	written(eidnara.floor,0)	sends=1
+H716	proto	A	floor	behind-floor	writes=7	ms=74.3	store_bytes=+65536	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	floor	late-refer	k-deleted	1010	missing
+H716	proto	A	floor	late-refer	k-never	1011	missing
+H716	proto	A	floor	late-refer	k-level	1012	missing
+H716	proto	A	floor	floor-again	1798894747318102	written(eidnara.floor,0)
+H716	proto	A	floor	floor-below	1798894747318101	changed(eidnara.floor,0)
+H716	proto	A	floor	behind-late-sends	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	floor	late-refer-behind-restart	k-deleted	1013	missing
+H716	proto	A	floor	behind-restart	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	A	floor	second-pass	written=5/5	written(eidnara.floor,0)	sends=1
+H716	proto	A	floor	behind-second-pass	writes=6	ms=68.3	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	floor	pass	v2/k-busy	1798894748682675	written(v2/k-busy,1)
+H716	proto	C	floor	pass	v2/k-fields	1798894748689085	written(v2/k-fields,1)
+H716	proto	C	floor	pass	v2/k-level	1798894748693734	written(v2/k-level,1)
+H716	proto	C	floor	pass	v2/k-new	1798894748697688	written(v2/k-new,1)
+H716	proto	C	floor	pass	v2/k-regranted	1798894748701621	written(v2/k-regranted,1)
+H716	proto	C	floor	pass	v2/k-rev	1798894748705554	written(v2/k-rev,2)
+H716	proto	C	floor	behind-pass	writes=6	ms=34.1	store_bytes=+1087712	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	floor	floor	1798894748682674	written(eidnara.floor,0)	sends=1
+H716	proto	C	floor	behind-floor	writes=7	ms=49.3	store_bytes=+69632	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	floor	late-refer	k-deleted	1010	missing
+H716	proto	C	floor	late-refer	k-never	1011	missing
+H716	proto	C	floor	late-refer	k-level	1012	missing
+H716	proto	C	floor	floor-again	1798894748682674	written(eidnara.floor,0)
+H716	proto	C	floor	floor-below	1798894748682673	changed(eidnara.floor,0)
+H716	proto	C	floor	behind-late-sends	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	floor	late-refer-behind-restart	k-deleted	1013	missing
+H716	proto	C	floor	behind-restart	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto	C	floor	second-pass	written=5/5	written(eidnara.floor,0)	sends=1
+H716	proto	C	floor	behind-second-pass	writes=6	ms=67.9	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]

@@ -1,0 +1,9 @@
+H716	proto2	M	n=2000	dead=200	keys=d	first-hand-in	writes=2200	ms=10209.8	store_bytes=+18956768
+H716	proto2	M	n=2000	dead=200	keys=d	pass	written=2000/2000	writes=2000	ms=24130.7	store_bytes=+13261808
+H716	proto2	M	n=2000	dead=200	keys=d	dead-behind-pass	200
+H716	proto2	M	n=2000	dead=200	keys=d	floor	written(eidnara.floor,0)	sends=1	writes=1	ms=51.8	store_bytes=+0
+H716	proto2	M	n=2000	dead=200	keys=d	dead-behind-floor	0
+H716	proto2	M	n=2000	dead=200	keys=d	readers-find	round=1	named=32	dead_named=0
+H716	proto2	M	n=2000	dead=200	keys=d	readers-find	round=2	named=32	dead_named=0
+H716	proto2	M	n=2000	dead=200	keys=d	readers-find	round=3	named=32	dead_named=0
+H716	proto2	M	n=2000	dead=200	keys=d	dead-behind-three-finds	0	writes=0	ms=1148.2	store_bytes=+0

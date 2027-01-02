@@ -1,0 +1,190 @@
+H716	tip	A	kept	before	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-closed,k-deleted	out=k-new,k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	kept	pass	k-busy	50001	written(k-busy,1)
+H716	tip	A	kept	pass	k-fields	50002	written(k-fields,1)
+H716	tip	A	kept	pass	k-level	50003	written(k-level,1)
+H716	tip	A	kept	pass	k-new	50004	written(k-new,1)
+H716	tip	A	kept	pass	k-regranted	50005	written(k-regranted,1)
+H716	tip	A	kept	pass	k-rev	50006	written(k-rev,2)
+H716	tip	A	kept	behind-pass	writes=6	ms=56.6	store_bytes=+61440	differs=2	old_fields=	dead=k-closed,k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	kept	retire-named	k-closed	50007	written(k-closed,1)
+H716	tip	A	kept	retire-named	k-deleted	50008	written(k-deleted,1)
+H716	tip	A	kept	behind-retire-named	writes=2	ms=23.5	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	anew	before	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-closed,k-deleted	out=k-new,k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	anew	pass	k-busy	1	changed(k-busy,1)
+H716	tip	A	anew	pass	k-fields	2	changed(k-fields,1)
+H716	tip	A	anew	pass	k-level	3	changed(k-level,1)
+H716	tip	A	anew	pass	k-new	4	written(k-new,1)
+H716	tip	A	anew	pass	k-regranted	5	missing
+H716	tip	A	anew	pass	k-rev	6	changed(k-rev,1)
+H716	tip	A	anew	behind-pass	writes=6	ms=26.1	store_bytes=+370832	differs=8	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-closed,k-deleted	out=k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	anew	retire-named	k-closed	7	changed(k-closed,1)
+H716	tip	A	anew	retire-named	k-deleted	8	changed(k-deleted,1)
+H716	tip	A	anew	behind-retire-named	writes=2	ms=11.5	store_bytes=+65920	differs=8	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-closed,k-deleted	out=k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	anew	climb-refer	k-busy	65536	sends=16	changed(k-busy,1)
+H716	tip	A	anew	climb-refer	k-fields	1024	sends=9	changed(k-fields,1)
+H716	tip	A	anew	climb-refer	k-level	1536	sends=9	changed(k-level,1)
+H716	tip	A	anew	climb-refer	k-regranted	1280	sends=8	missing
+H716	tip	A	anew	climb-refer	k-rev	1536	sends=8	changed(k-rev,1)
+H716	tip	A	anew	climb-retire	k-closed	1792	sends=8	changed(k-closed,1)
+H716	tip	A	anew	climb-retire	k-deleted	1024	sends=7	changed(k-deleted,1)
+H716	tip	A	anew	behind-climb	writes=65	ms=238.2	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	clock	before	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-closed,k-deleted	out=k-new,k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	clock	pass	k-busy	1798894606349651	written(k-busy,1)
+H716	tip	A	clock	pass	k-fields	1798894606361111	written(k-fields,1)
+H716	tip	A	clock	pass	k-level	1798894606371842	written(k-level,1)
+H716	tip	A	clock	pass	k-new	1798894606382730	written(k-new,1)
+H716	tip	A	clock	pass	k-regranted	1798894606388988	written(k-regranted,1)
+H716	tip	A	clock	pass	k-rev	1798894606393153	written(k-rev,2)
+H716	tip	A	clock	behind-pass	writes=6	ms=57.8	store_bytes=+61440	differs=2	old_fields=	dead=k-closed,k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	clock	retire-named	k-closed	1798894606408197	written(k-closed,1)
+H716	tip	A	clock	retire-named	k-deleted	1798894606416856	written(k-deleted,1)
+H716	tip	A	clock	behind-retire-named	writes=2	ms=23.2	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	kept	retire-by-list	k-closed	1005	written(k-closed,1)
+H716	tip	B	kept	pass	k-busy	50001	written(k-busy,1)
+H716	tip	B	kept	pass	k-fields	50002	written(k-fields,1)
+H716	tip	B	kept	pass	k-level	50003	written(k-level,1)
+H716	tip	B	kept	pass	k-new	50004	written(k-new,1)
+H716	tip	B	kept	pass	k-regranted	50005	written(k-regranted,1)
+H716	tip	B	kept	pass	k-rev	50006	written(k-rev,2)
+H716	tip	B	kept	behind-pass	writes=7	ms=67.8	store_bytes=+65536	differs=1	old_fields=	dead=k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	kept	retire-named	k-deleted	50007	written(k-deleted,1)
+H716	tip	B	kept	behind-retire-named	writes=1	ms=15.3	store_bytes=+4096	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	anew	retire-by-list	k-closed	1005	written(k-closed,1)
+H716	tip	B	anew	pass	k-busy	1	changed(k-busy,1)
+H716	tip	B	anew	pass	k-fields	2	changed(k-fields,1)
+H716	tip	B	anew	pass	k-level	3	changed(k-level,1)
+H716	tip	B	anew	pass	k-new	4	written(k-new,1)
+H716	tip	B	anew	pass	k-regranted	5	missing
+H716	tip	B	anew	pass	k-rev	6	changed(k-rev,1)
+H716	tip	B	anew	behind-pass	writes=7	ms=34.3	store_bytes=+362496	differs=7	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-deleted	out=k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	anew	retire-named	k-deleted	7	changed(k-deleted,1)
+H716	tip	B	anew	behind-retire-named	writes=1	ms=8.0	store_bytes=+32960	differs=7	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-deleted	out=k-regranted	own_word_finds_not=k-busy,k-fields	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	anew	climb-refer	k-busy	65536	sends=16	changed(k-busy,1)
+H716	tip	B	anew	climb-refer	k-fields	1024	sends=9	changed(k-fields,1)
+H716	tip	B	anew	climb-refer	k-level	1536	sends=9	changed(k-level,1)
+H716	tip	B	anew	climb-refer	k-regranted	1280	sends=8	missing
+H716	tip	B	anew	climb-refer	k-rev	1536	sends=8	changed(k-rev,1)
+H716	tip	B	anew	climb-retire	k-deleted	1792	sends=8	changed(k-deleted,1)
+H716	tip	B	anew	behind-climb	writes=58	ms=210.3	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	clock	retire-by-list	k-closed	1005	written(k-closed,1)
+H716	tip	B	clock	pass	k-busy	1798894609110182	written(k-busy,1)
+H716	tip	B	clock	pass	k-fields	1798894609120978	written(k-fields,1)
+H716	tip	B	clock	pass	k-level	1798894609131579	written(k-level,1)
+H716	tip	B	clock	pass	k-new	1798894609142245	written(k-new,1)
+H716	tip	B	clock	pass	k-regranted	1798894609148502	written(k-regranted,1)
+H716	tip	B	clock	pass	k-rev	1798894609152580	written(k-rev,2)
+H716	tip	B	clock	behind-pass	writes=7	ms=67.4	store_bytes=+65536	differs=1	old_fields=	dead=k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	B	clock	retire-named	k-deleted	1798894609168140	written(k-deleted,1)
+H716	tip	B	clock	behind-retire-named	writes=1	ms=15.2	store_bytes=+4096	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	kept	pass	v2/k-busy	50001	written(v2/k-busy,1)
+H716	tip	C	kept	pass	v2/k-fields	50002	written(v2/k-fields,1)
+H716	tip	C	kept	pass	v2/k-level	50003	written(v2/k-level,1)
+H716	tip	C	kept	pass	v2/k-new	50004	written(v2/k-new,1)
+H716	tip	C	kept	pass	v2/k-regranted	50005	written(v2/k-regranted,1)
+H716	tip	C	kept	pass	v2/k-rev	50006	written(v2/k-rev,2)
+H716	tip	C	kept	behind-pass	writes=6	ms=34.8	store_bytes=+1087712	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	kept	find-limit-4	k-busy,k-closed,k-deleted,k-fields	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	kept	retire-named	k-busy	50007	written(k-busy,1)
+H716	tip	C	kept	retire-named	k-closed	50008	written(k-closed,1)
+H716	tip	C	kept	retire-named	k-deleted	50009	written(k-deleted,1)
+H716	tip	C	kept	retire-named	k-fields	50010	written(k-fields,1)
+H716	tip	C	kept	retire-named	k-level	50011	written(k-level,1)
+H716	tip	C	kept	retire-named	k-rev	50012	written(k-rev,1)
+H716	tip	C	kept	behind-retire-named	writes=6	ms=62.5	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	anew	pass	v2/k-busy	1	written(v2/k-busy,1)
+H716	tip	C	anew	pass	v2/k-fields	2	written(v2/k-fields,1)
+H716	tip	C	anew	pass	v2/k-level	3	written(v2/k-level,1)
+H716	tip	C	anew	pass	v2/k-new	4	written(v2/k-new,1)
+H716	tip	C	anew	pass	v2/k-regranted	5	written(v2/k-regranted,1)
+H716	tip	C	anew	pass	v2/k-rev	6	written(v2/k-rev,2)
+H716	tip	C	anew	behind-pass	writes=6	ms=34.3	store_bytes=+1087712	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	anew	find-limit-4	k-busy,k-closed,k-deleted,k-fields	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	anew	retire-named	k-busy	7	changed(k-busy,1)
+H716	tip	C	anew	retire-named	k-closed	8	changed(k-closed,1)
+H716	tip	C	anew	retire-named	k-deleted	9	changed(k-deleted,1)
+H716	tip	C	anew	retire-named	k-fields	10	changed(k-fields,1)
+H716	tip	C	anew	retire-named	k-level	11	changed(k-level,1)
+H716	tip	C	anew	retire-named	k-rev	12	changed(k-rev,1)
+H716	tip	C	anew	behind-retire-named	writes=6	ms=24.1	store_bytes=+230720	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	anew	climb-retire	k-busy	57344	sends=13	changed(k-busy,1)
+H716	tip	C	anew	climb-retire	k-closed	1024	sends=7	changed(k-closed,1)
+H716	tip	C	anew	climb-retire	k-deleted	1152	sends=7	changed(k-deleted,1)
+H716	tip	C	anew	climb-retire	k-fields	1280	sends=7	changed(k-fields,1)
+H716	tip	C	anew	climb-retire	k-level	1408	sends=7	changed(k-level,1)
+H716	tip	C	anew	climb-retire	k-rev	1536	sends=7	changed(k-rev,1)
+H716	tip	C	anew	behind-climb	writes=48	ms=185.0	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	clock	pass	v2/k-busy	1798894611867856	written(v2/k-busy,1)
+H716	tip	C	clock	pass	v2/k-fields	1798894611874531	written(v2/k-fields,1)
+H716	tip	C	clock	pass	v2/k-level	1798894611878751	written(v2/k-level,1)
+H716	tip	C	clock	pass	v2/k-new	1798894611882630	written(v2/k-new,1)
+H716	tip	C	clock	pass	v2/k-regranted	1798894611886576	written(v2/k-regranted,1)
+H716	tip	C	clock	pass	v2/k-rev	1798894611890793	written(v2/k-rev,2)
+H716	tip	C	clock	behind-pass	writes=6	ms=34.6	store_bytes=+1087712	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	clock	find-limit-4	k-busy,k-closed,k-deleted,k-fields	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	clock	retire-named	k-busy	1798894611903975	written(k-busy,1)
+H716	tip	C	clock	retire-named	k-closed	1798894611913177	written(k-closed,1)
+H716	tip	C	clock	retire-named	k-deleted	1798894611922116	written(k-deleted,1)
+H716	tip	C	clock	retire-named	k-fields	1798894611931983	written(k-fields,1)
+H716	tip	C	clock	retire-named	k-level	1798894611942074	written(k-level,1)
+H716	tip	C	clock	retire-named	k-rev	1798894611950768	written(k-rev,1)
+H716	tip	C	clock	behind-retire-named	writes=6	ms=62.6	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	D	refer-unheard	k-new	50001	written(k-new,1)
+H716	tip	D	refer-again-equal	k-new	50001	written(k-new,1)
+H716	tip	D	refer-again-below	k-new	1	changed(k-new,1)
+H716	tip	D	refer-again-above	k-new	1798894612759460	written(k-new,1)
+H716	tip	D	retire-unheard	k-deleted	1004	written(k-deleted,1)
+H716	tip	D	retire-again-equal	k-deleted	1004	written(k-deleted,1)
+H716	tip	D	retire-again-below	k-deleted	1	written(k-deleted,1)
+H716	tip	D	retire-lost-again-below	k-closed	1	changed(k-closed,1)
+H716	tip	D	retire-lost-again-equal	k-closed	1005	written(k-closed,1)
+H716	tip	D	refer-daemon-away	k-fields	50002	unavailable
+H716	tip	D	refer-daemon-back-below	k-fields	2	changed(k-fields,1)
+H716	tip	D	refer-daemon-back-equal	k-fields	50002	written(k-fields,1)
+H716	tip	D	at-the-end	differs=3	old_fields=oldbusy:k-busy	dead=	out=k-regranted	own_word_finds_not=k-busy	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	M	n=2000	dead=200	first-hand-in	writes=2200	ms=10687.1	store_bytes=+18907832
+H716	tip	M	n=2000	dead=200	pass	written=2000/2000	writes=2000	ms=24023.4	store_bytes=+12819224
+H716	tip	M	n=2000	dead=200	dead-behind-pass	200
+H716	tip	M	n=2000	dead=200	floor	written(eidnara.floor,0)	sends=1	writes=1	ms=6.7	store_bytes=+210152
+H716	tip	M	n=2000	dead=200	dead-behind-floor	200
+H716	tip	M	n=2000	dead=200	readers-find	round=1	named=32	dead_named=32
+H716	tip	M	n=2000	dead=200	readers-find	round=2	named=32	dead_named=32
+H716	tip	M	n=2000	dead=200	readers-find	round=3	named=32	dead_named=32
+H716	tip	M	n=2000	dead=200	dead-behind-three-finds	104	writes=96	ms=2074.1	store_bytes=+0
+H716	tip	A	floor	pass	k-busy	1798894654012564	written(k-busy,1)
+H716	tip	A	floor	pass	k-fields	1798894654023403	written(k-fields,1)
+H716	tip	A	floor	pass	k-level	1798894654034371	written(k-level,1)
+H716	tip	A	floor	pass	k-new	1798894654045230	written(k-new,1)
+H716	tip	A	floor	pass	k-regranted	1798894654051166	written(k-regranted,1)
+H716	tip	A	floor	pass	k-rev	1798894654055424	written(k-rev,2)
+H716	tip	A	floor	behind-pass	writes=6	ms=57.8	store_bytes=+61440	differs=2	old_fields=	dead=k-closed,k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	floor	floor	1798894654012563	written(eidnara.floor,0)	sends=1
+H716	tip	A	floor	behind-floor	writes=7	ms=69.1	store_bytes=+230392	differs=2	old_fields=	dead=k-closed,k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	floor	late-refer	k-deleted	1010	written(k-deleted,1)
+H716	tip	A	floor	late-refer	k-never	1011	written(k-never,1)
+H716	tip	A	floor	late-refer	k-level	1012	changed(k-level,1)
+H716	tip	A	floor	floor-again	1798894654012563	written(eidnara.floor,0)
+H716	tip	A	floor	floor-below	1798894654012562	changed(eidnara.floor,0)
+H716	tip	A	floor	behind-late-sends	differs=3	old_fields=	dead=k-closed,k-deleted,k-never	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	floor	late-refer-behind-restart	k-deleted	1013	written(k-deleted,1)
+H716	tip	A	floor	behind-restart	differs=3	old_fields=	dead=k-closed,k-deleted,k-never	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	A	floor	second-pass	written=5/5	written(eidnara.floor,0)	sends=1
+H716	tip	A	floor	behind-second-pass	writes=6	ms=68.6	store_bytes=+61440	differs=4	old_fields=	dead=k-closed,k-deleted,k-never,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	floor	pass	v2/k-busy	1798894655549111	written(v2/k-busy,1)
+H716	tip	C	floor	pass	v2/k-fields	1798894655555710	written(v2/k-fields,1)
+H716	tip	C	floor	pass	v2/k-level	1798894655559973	written(v2/k-level,1)
+H716	tip	C	floor	pass	v2/k-new	1798894655563937	written(v2/k-new,1)
+H716	tip	C	floor	pass	v2/k-regranted	1798894655567881	written(v2/k-regranted,1)
+H716	tip	C	floor	pass	v2/k-rev	1798894655571914	written(v2/k-rev,2)
+H716	tip	C	floor	behind-pass	writes=6	ms=34.0	store_bytes=+1087712	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	floor	floor	1798894655549110	written(eidnara.floor,0)	sends=1
+H716	tip	C	floor	behind-floor	writes=7	ms=44.1	store_bytes=+1268992	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	floor	late-refer	k-deleted	1010	written(k-deleted,1)
+H716	tip	C	floor	late-refer	k-never	1011	written(k-never,1)
+H716	tip	C	floor	late-refer	k-level	1012	written(k-level,1)
+H716	tip	C	floor	floor-again	1798894655549110	written(eidnara.floor,0)
+H716	tip	C	floor	floor-below	1798894655549109	changed(eidnara.floor,0)
+H716	tip	C	floor	behind-late-sends	differs=10	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-never,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	floor	late-refer-behind-restart	k-deleted	1013	written(k-deleted,1)
+H716	tip	C	floor	behind-restart	differs=10	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-never,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	C	floor	second-pass	written=5/5	written(eidnara.floor,0)	sends=1
+H716	tip	C	floor	behind-second-pass	writes=6	ms=70.4	store_bytes=+57344	differs=11	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-never,k-rev,v2/k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-never@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]

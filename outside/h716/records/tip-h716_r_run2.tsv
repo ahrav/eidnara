@@ -1,0 +1,7 @@
+H716	tip	R	lost-session-fills	accepted_parts=1024	then=unavailable
+H716	tip	R	next-session-behind-a-restart	offer=unavailable
+H716	tip	R	explicit-write-meanwhile	written
+H716	tip	R	lost-name-cancels-a-piece	work	taken	offer-next=unavailable
+H716	tip	R	lost-name-refuses-a-piece	work	taken	offer-next=unavailable
+H716	tip	R	lost-name-reads-a-piece	work	messages=1	taken	offer-next=accepted
+H716	tip	R	next-session-works	pieces=1	messages=1	results=taken,expired	then=idle	kept=harbor=2[741cae@1 8db83e@1]

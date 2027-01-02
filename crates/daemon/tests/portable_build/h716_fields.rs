@@ -761,6 +761,14 @@ fn h716_p_pass_that_ends_with_a_floor() {
             &answer,
             &format!("sends={sends}"),
         ]);
+        // Where the words of the ended and of the overwritten hand-ins still stand under the data root, beside a word of a
+        // reference that stands, which the scan must find.
+        let places = |word: &str| super::data_files::scan(&root, word, &[]).len();
+        let gone = ["deadword", "closedword", "salaryband", "oldquay", "oldbusy"];
+        let found: Vec<String> = (gone.iter().chain(&["levelword"]))
+            .map(|word| format!("{word}={}", places(word)))
+            .collect();
+        row(&[host, "floor", "places-of-words", &found.join(",")]);
         let (_, text) = level(&mut gate, &records);
         row(&[
             host,
@@ -1515,4 +1523,102 @@ fn a_floor_ends_what_a_pass_did_not_hand_in_and_refuses_the_earlier_incarnation(
         "written(k-deleted,1)"
     );
     gate.end();
+}
+
+/// The store's own loss, which the README's paragraph on a host's references speaks of: the operator deletes the
+/// workspace's memory under a daemon that runs, and the host is not told. The host then hands in every record that the
+/// reader may read: at the orders of its list, at a count that begins anew, and at its clock's orders with the floor.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_s_store_that_lost_the_references() {
+    for numbering in ["listed", "anew", "clock"] {
+        let world = World::new();
+        let (records, _) = history(&world);
+        let root = world.root();
+        // The host brings its references level while it has its list and its count, which goes on at 50001.
+        let mut gate = Gate::of_references(&root);
+        let mut count = Count::Kept(LAST_OF_HISTORY);
+        let mut list = List::new();
+        let passed = pass(&mut gate, &records, &mut count, &mut list);
+        assert!(
+            passed.iter().all(|sent| sent.2.starts_with("written")),
+            "{passed:?}"
+        );
+        let retired = retire_what_a_find_names(&mut gate, &records, &mut count, &mut list);
+        assert!(
+            retired.iter().all(|sent| sent.2.starts_with("written")),
+            "{retired:?}"
+        );
+        row(&[
+            "S",
+            numbering,
+            "level-before",
+            &level(&mut gate, &records).1,
+        ]);
+        gate.end();
+        let mut delete = Command::new(host_bin());
+        delete
+            .args([
+                "workspace",
+                "delete-memory",
+                "--workspace",
+                WORKSPACE,
+                "--operator",
+                "o-1",
+            ])
+            .env_clear()
+            .env("XDG_DATA_HOME", &root);
+        let (status, line, said) = super::gateway_process::ended(delete);
+        row(&[
+            "S",
+            numbering,
+            "operator-deletes",
+            &status.to_string(),
+            line.trim(),
+            said.trim(),
+        ]);
+        let mut gate = Gate::of_references(&root);
+        row(&[
+            "S",
+            numbering,
+            "behind-the-delete",
+            &level(&mut gate, &records).1,
+        ]);
+        let from = mark(&world, &gate);
+        let mut count = match numbering {
+            "anew" => Count::Anew(0),
+            _ => Count::Clock(0),
+        };
+        let first = count.next();
+        let mut sent = Sent::new();
+        for (key, record) in records.iter().filter(|(_, record)| record.open) {
+            let order = match (numbering, list.get(key)) {
+                ("listed", Some((_, order))) => *order,
+                _ => count.next(),
+            };
+            let answer = told(&gate.refer(key, record.revision, order, &record.fields));
+            sent.push((key.clone(), order, answer));
+        }
+        rows("S", numbering, "every-record-again", &sent);
+        if numbering == "clock" {
+            let (answer, sends) = floor(&mut gate, first);
+            row(&[
+                "S",
+                numbering,
+                "floor",
+                &first.to_string(),
+                &answer,
+                &format!("sends={sends}"),
+            ]);
+        }
+        let (_, text) = level(&mut gate, &records);
+        row(&[
+            "S",
+            numbering,
+            "behind-every-record-again",
+            &cost(&world, &gate, from),
+            &text,
+        ]);
+        gate.end();
+    }
 }

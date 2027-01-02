@@ -1,0 +1,9 @@
+H716	tip	M	n=20000	dead=2000	keys=d	first-hand-in	writes=22000	ms=109988.3	store_bytes=+124260944
+H716	tip	M	n=20000	dead=2000	keys=d	pass	written=20000/20000	writes=20000	ms=242473.7	store_bytes=+119090048
+H716	tip	M	n=20000	dead=2000	keys=d	dead-behind-pass	200
+H716	tip	M	n=20000	dead=2000	keys=d	floor	written(eidnara.floor,0)	sends=1	writes=1	ms=128.8	store_bytes=+230720
+H716	tip	M	n=20000	dead=2000	keys=d	dead-behind-floor	200
+H716	tip	M	n=20000	dead=2000	keys=d	readers-find	round=1	named=32	dead_named=32
+H716	tip	M	n=20000	dead=2000	keys=d	readers-find	round=2	named=32	dead_named=32
+H716	tip	M	n=20000	dead=2000	keys=d	readers-find	round=3	named=32	dead_named=32
+H716	tip	M	n=20000	dead=2000	keys=d	dead-behind-three-finds	190	writes=96	ms=16115.6	store_bytes=+0

@@ -1,0 +1,7 @@
+H716	tip	K	first-offer	offer=accepted	pieces=1	messages=3	results=taken,expired	then=idle	kept=harbor=1[c17689@1],ledger=1[9358f6@1],lantern=0[]
+H716	tip	K	all-again-same-session	offer=accepted	pieces=0	messages=0	results=	then=idle	kept=harbor=1[c17689@1],ledger=1[9358f6@1],lantern=0[]
+H716	tip	K	half-again-same-session	offer=accepted	pieces=0	messages=0	results=	then=idle	kept=harbor=1[c17689@1],ledger=1[9358f6@1],lantern=0[]
+H716	tip	K	all-again-behind-a-restart	offer=accepted	pieces=0	messages=0	results=	then=idle	kept=harbor=1[c17689@1],ledger=1[9358f6@1],lantern=0[]
+H716	tip	K	same-text-new-ids	offer=accepted	pieces=1	messages=2	results=taken,expired	then=idle	kept=harbor=1[c17689@1],ledger=1[9358f6@1],lantern=0[]
+H716	tip	K	all-again-new-session	offer=accepted	pieces=1	messages=3	results=taken,expired	then=idle	kept=harbor=1[c17689@1],ledger=1[9358f6@1],lantern=0[]
+H716	tip	K	a-new-part	offer=accepted	pieces=1	messages=1	results=taken,expired	then=idle	kept=harbor=1[c17689@1],ledger=1[9358f6@1],lantern=1[ae6883@1]

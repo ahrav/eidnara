@@ -1,0 +1,12 @@
+
+running 1 test
+test h716_fields::h716_l_lease_lost_with_its_host ... H716	tip	L	first-host	offer=accepted	work	lease_ms=180000
+H716	tip	L	second-host	offer=accepted	kept=harbor=0[]
+H716	tip	L	second-host-asks	seconds=0	idle
+H716	tip	L	second-host-asks	seconds=10	work
+H716	tip	L	hands-back-cancelled	taken
+H716	tip	L	second-host-works	pieces=1	messages=1	results=taken,expired	then=idle	kept=harbor=1[c17689@1]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 97 filtered out; finished in 14.05s
+

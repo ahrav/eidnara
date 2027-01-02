@@ -1,0 +1,6 @@
+H716	tip	L	first-host	offer=accepted	work	lease_ms=180000
+H716	tip	L	second-host	offer=accepted	kept=harbor=0[]
+H716	tip	L	second-host-asks	seconds=0	idle
+H716	tip	L	second-host-asks	seconds=10	work
+H716	tip	L	hands-back-cancelled	taken
+H716	tip	L	second-host-works	pieces=1	messages=1	results=taken,expired	then=idle	kept=harbor=1[c17689@1]
