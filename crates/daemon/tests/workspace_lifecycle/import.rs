@@ -1562,7 +1562,7 @@ async fn an_import_writes_into_a_project_whose_memory_is_off() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
     let roots = roots();
-    let none = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0});
+    let none = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0, "of_another_workspace": 0});
     let nothing = json!({"state": {"kind": "available"}, "rows": [], "left_out": none, "archive": {"state": "open"}});
     let host = Scripted::answering(nothing);
     let shown = json!({"state": {"kind": "available"}, "memories": 0, "kept_for_one_principal": 0, "archive": {"state": "open"}});

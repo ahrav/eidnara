@@ -274,7 +274,7 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
 
     let (status, stdout, stderr) = export_in(&root, &to);
     assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
-    let told = r#"{"records":15,"revisions":17,"retired":1,"kept_for_one_person":8,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
+    let told = r#"{"records":15,"revisions":17,"retired":1,"kept_for_one_person":8,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0,"of_another_workspace":0},"state":"written"}"#;
     assert_eq!(stdout, format!("{told}\n"));
 
     let mut lines = Vec::new();
@@ -334,7 +334,7 @@ async fn an_export_of_an_open_workspace_is_refused() {
     set(&root, "archive", &nothing);
     let empty = scratch.path().join("empty");
     let (status, stdout, _) = export_of(&root, &nothing, &empty);
-    let told = r#"{"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
+    let told = r#"{"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0,"of_another_workspace":0},"state":"written"}"#;
     assert_eq!((status, stdout), (0, format!("{told}\n")));
     let whole = headed(&head(&term_of(&unmapped_root(nothing[1]))), &[]);
     assert_eq!(std::fs::read_to_string(&empty).unwrap(), whole);
@@ -852,7 +852,7 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
     let (status, stdout, stderr) = export_of(&root, &named, &to);
     assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
     // No two counts are equal, so no two reasons can stand in each other's place.
-    let told = r#"{"records":5,"revisions":5,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":16,"disputed":5,"stale":1,"erased":2,"joined":4,"daemon_written":3},"state":"written"}"#;
+    let told = r#"{"records":5,"revisions":5,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":16,"disputed":5,"stale":1,"erased":2,"joined":4,"daemon_written":3,"of_another_workspace":0},"state":"written"}"#;
     assert_eq!(stdout, format!("{told}\n"));
     let file = std::fs::read_to_string(&to).unwrap();
     let carried = revisions(&file);
@@ -1200,7 +1200,7 @@ async fn an_export_is_read_through_a_route_whose_memory_is_off() {
     let settled = ["as settled".to_owned(), String::new()];
     let mut settled = row("settled", 2, settled, "live");
     settled["replaces"] = json!("doubted");
-    let one = json!({"hidden": 0, "disputed": 0, "stale": 1, "erased": 0, "joined": 0, "daemon_written": 0});
+    let one = json!({"hidden": 0, "disputed": 0, "stale": 1, "erased": 0, "joined": 0, "daemon_written": 0, "of_another_workspace": 0});
     let whole = json!({
         "state": {"kind": "available"}, "rows": [first, second, third, hers, his, last, doubted, settled], "left_out": one,
         "archive": {"state": "open"},
@@ -1288,7 +1288,7 @@ async fn a_row_is_handed_over_at_the_present_class_of_its_evidence() {
             row("ended", "sensitive", "retired"),
         ])
     );
-    let none = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0});
+    let none = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0, "of_another_workspace": 0});
     assert_eq!(answer["left_out"], none);
     let ended = count(
         daemon.data_home(),
