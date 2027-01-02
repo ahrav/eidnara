@@ -159,7 +159,7 @@ pub(crate) fn read(file: &[u8]) -> Result<(&str, Vec<Revision>), &'static str> {
 /// Whether each of `revisions` holds the words that [`Revision`] gives its members, a category, a lineage and ids that are
 /// not blank, and ids that no other holds, and each corrected one alone is replaced, once, by a later line of the same
 /// record.
-fn are_records(revisions: &[Revision]) -> bool {
+pub(crate) fn are_records(revisions: &[Revision]) -> bool {
     let (mut keys, mut second_ids) = (HashSet::new(), HashSet::new());
     let mut corrected: HashMap<&str, &Revision> = HashMap::new();
     let fits = revisions.iter().all(|row| {

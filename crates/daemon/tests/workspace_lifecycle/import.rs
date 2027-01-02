@@ -30,7 +30,7 @@ pub const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 /// The word that lets a line go in with no author where no `--principal` names the author: among the persons of
 /// [`import_of`] it stands alone, behind the file, where the usage has it.
 const DROP: &str = "--drop-unnamed-authors";
-const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
+pub const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
 const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot\n";
 const LEFT_BEHIND: &str =
@@ -96,13 +96,19 @@ pub fn import_in(root: &Path, from: &Path, persons: &[&str]) -> Ended {
 /// The end of an import that carried `[records, revisions, kept for one person]`, and left `left_behind` behind, with the
 /// author of each line that the file gives one.
 pub fn done(carried: [usize; 3], left_behind: usize) -> Ended {
-    done_less(carried, left_behind, 0)
+    done_less(carried, left_behind, 0, 0)
 }
 
-/// [`done`] where `dropped` carried lines that the file gives an author stand with none.
-fn done_less([records, revisions, kept]: [usize; 3], left_behind: usize, dropped: usize) -> Ended {
+/// [`done`] where `dropped` carried lines that the file gives an author stand with none, and `stricter` at a stricter class
+/// than the file's.
+pub fn done_less(
+    [records, revisions, kept]: [usize; 3],
+    left_behind: usize,
+    dropped: usize,
+    stricter: usize,
+) -> Ended {
     let line = format!(
-        "{{\"records\":{records},\"revisions\":{revisions},\"carried_for_one_person\":{kept},\"left_behind\":{left_behind},\"authors_dropped\":{dropped},\"state\":\"done\"}}\n"
+        "{{\"records\":{records},\"revisions\":{revisions},\"carried_for_one_person\":{kept},\"left_behind\":{left_behind},\"authors_dropped\":{dropped},\"stored_stricter\":{stricter},\"state\":\"done\"}}\n"
     );
     let said = if left_behind > 0 { LEFT_BEHIND } else { "" };
     (0, line, format!("{STANDS}{said}"))
@@ -135,7 +141,7 @@ pub fn whole(lines: &[String]) -> String {
 }
 
 /// [`whole`] with the first line of the workspace `id`.
-fn whole_of(id: &str, lines: &[String]) -> String {
+pub fn whole_of(id: &str, lines: &[String]) -> String {
     headed(&head(&term_of(&unmapped_root(id))), lines)
 }
 
@@ -148,7 +154,7 @@ pub fn headed(head: &str, lines: &[String]) -> String {
 
 /// The answer lines to a Read of each of `keys` by a version 2 binding of `person` in the workspace of `named`, which can
 /// name a directory.
-fn read_as(root: &Path, named: &Value, person: &str, keys: &[(String, u64)]) -> Vec<String> {
+pub fn read_as(root: &Path, named: &Value, person: &str, keys: &[(String, u64)]) -> Vec<String> {
     let reads = |handle: &str| {
         let keys = keys.iter().enumerate();
         keys.map(|(at, (key, revision))| read(&format!("r-{at}"), handle, key, *revision))
@@ -196,7 +202,7 @@ fn keys() -> Vec<(String, u64)> {
 }
 
 /// The places in `answers` of those that hold a memory. Each other one is `missing` and tells no more.
-fn served(answers: &[String]) -> Vec<usize> {
+pub fn served(answers: &[String]) -> Vec<usize> {
     let answers = parsed(answers);
     let held = answers.iter().enumerate();
     held.filter(|(_, answer)| {
@@ -786,7 +792,7 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
 }
 
 /// The end of an import that stopped at a line whose id the data root holds where the import cannot see it.
-fn held(number: usize, stored: usize) -> Ended {
+pub fn held(number: usize, stored: usize) -> Ended {
     let line = format!(
         "eidnara-host workspace: import stopped at line {number}: this data root already holds that memory's id, in another workspace or in a record that is hidden here; {stored} lines are known to be stored\n"
     );
@@ -1214,7 +1220,7 @@ async fn an_import_keeps_what_the_store_takes_of_each_line() {
     .await;
     let import = |persons: &[&str]| import_in(&roots.to, &roots.file, persons);
     assert_eq!(import(&["alice=ada"]), unnamed(1, 1));
-    let dropped = done_less([7, 11, 1], 1, 2);
+    let dropped = done_less([7, 11, 1], 1, 2, 1);
     assert_eq!(import(&["alice=ada", DROP]), dropped);
     let before = stored(&roots.to);
     assert_eq!(import(&["alice=ada", DROP]), dropped);
@@ -1296,7 +1302,7 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
     let import = |persons: &[&str]| import_in(&roots.to, &roots.file, persons);
     file_with("live");
     assert_eq!(import(&[]), unnamed(3, 1));
-    assert_eq!(import(&[DROP]), done_less([2, 3, 0], 1, 3));
+    assert_eq!(import(&[DROP]), done_less([2, 3, 0], 1, 3, 0));
     let marks = ["said", "newer"].map(|id| mark(id, "mark_stale"));
     put(&daemon, &project, "stale", marks.to_vec()).await;
     assert_unshown(&daemon, 2, &["said", "older", "newer"]).await;
@@ -1308,11 +1314,11 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
     };
     let before = shared();
     assert_eq!(import(&[]), unnamed(3, 1));
-    let named = done_less([3, 4, 1], 0, 3);
+    let named = done_less([3, 4, 1], 0, 3, 0);
     assert_eq!(import(&["alice=ada"]), named);
     assert_eq!(shared(), before);
     file_with("retired");
-    assert_eq!(import(&[DROP]), done_less([2, 3, 0], 1, 3));
+    assert_eq!(import(&[DROP]), done_less([2, 3, 0], 1, 3, 0));
     let ended = |id: &str| {
         let ended = format!(
             "SELECT count(invalidated_commit_seq) FROM object_registry WHERE object_id='{id}'"
@@ -1372,7 +1378,7 @@ async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     assert_eq!(held_here, [1, 1, 1, 0]);
     let less = [&lines[..3], &lines[4..]].concat();
     write(&less);
-    let dropped = done_less([3, 4, 0], 0, 4);
+    let dropped = done_less([3, 4, 0], 0, 4, 0);
     assert_eq!(import(&NAMED, &[DROP]), dropped);
     let behind = stored(&roots.to);
     for persons in [&[][..], &["alice=ada", "bob=bob"]] {
@@ -1381,7 +1387,7 @@ async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     assert_eq!(stored(&roots.to), behind);
 
     write(&lines[..3]);
-    assert_eq!(import(&INTO, &["alice=ada"]), done_less([2, 3, 0], 0, 1));
+    assert_eq!(import(&INTO, &["alice=ada"]), done_less([2, 3, 0], 0, 1, 0));
     write(&less);
     let behind = stored(&roots.to);
     let unlike = because(
@@ -1389,7 +1395,7 @@ async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     );
     assert_eq!(import(&INTO, &["alice=eve", "bob=bob"]), unlike);
     assert_eq!(stored(&roots.to), behind);
-    assert_eq!(import(&INTO, &["bob=bob"]), done_less([3, 4, 0], 0, 1));
+    assert_eq!(import(&INTO, &["bob=bob"]), done_less([3, 4, 0], 0, 1, 0));
     let authors = |named: &[&str]| {
         let file = exported(&roots.to, named, &roots.state.path().join(named[1]));
         let author = |row: &Value| row["author"].as_str().unwrap_or("-").to_owned();

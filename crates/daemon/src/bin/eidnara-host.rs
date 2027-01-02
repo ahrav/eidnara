@@ -1462,7 +1462,7 @@ usage: eidnara-host <command>
        whom no --principal names; --drop-unnamed-authors stores such a line with no author, and stops at one
        that an earlier import stored under a name; a correction of such a memory whose lineage is not
        eidnara_memory gets no author either way; authors_dropped counts each line that stands with no
-       author though the file gives it one)
+       author though the file gives it one, and stored_stricter each that stands as more sensitive than there)
       (a line that the workspace shows live with an author is corrected or retired only where --principal
        names its author)
       (given the list of an export of several files, stores the memories of all of them)

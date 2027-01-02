@@ -407,7 +407,7 @@ fn sorted(value: &Value) -> Value {
 /// The digest the daemon matches a repeated commit by: the SHA-256 of the writer, the source kind and the operations
 /// as JSON text with the members of every object in the order of their names, so the text does not depend on how the
 /// JSON library orders a map in a build.
-fn request_digest(writer: &str, source_kind: &str, operations: &Value) -> String {
+pub(crate) fn request_digest(writer: &str, source_kind: &str, operations: &Value) -> String {
     let fingerprint = sorted(&json!({
         "actor": writer,
         "operations": operations,

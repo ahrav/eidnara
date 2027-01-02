@@ -2342,7 +2342,7 @@ marked as stale or disputed, by you, by an agent or by Eidnara, or that an earli
 was erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records
 a command that failed. A sentence of yours that the review recorded is your memory and stands in the file. Where the
 store contradicts itself on whom a memory is kept for, which only damage does, the export ends with `store_unsupported`
-and makes no file. The file is
+and makes no file; it makes none either where the store gives a memory in a form that no import takes. The file is
 JSON lines: one line for each revision, between a first line that names the form, its version and the workspace that the
 file was written from, and a last line with the number of revisions and a digest. The first line names the workspace by a
 digest of its id, or of the project's path, by which someone who guesses either can confirm it. The last line's
@@ -2376,7 +2376,10 @@ yet with no author, for good, those of a person whose name you mistyped among th
 stored under a name it stops, with the lines ahead of it stored. A correction of such a memory whose `lineage` is not
 `eidnara_memory` is stored with no author whoever is named,
 so the import asks for no name for it. The command's line counts as `authors_dropped` each line that stands with no
-author though the file gives it one, and no later import gives an author back, whatever it names. The import reads
+author though the file gives it one, and no later import gives an author back, whatever it names. It counts as
+`stored_stricter` each line that stands here as more sensitive than the file has it: a correction is never stored below
+the revision that it corrects, so one that the file has as `normal` behind a `sensitive` one is `sensitive` here. The
+import reads
 what its target holds as one state, and stores line by line behind it. Given the list of a set as `--from`, it stores
 the lines of all its files in the list's order, or names the file that is missing or changed and writes nothing; a
 refusal's line number counts on through the files. Between two memories of different files a search can then give
@@ -2389,7 +2392,8 @@ command sent again stores nothing twice, and where a memory that stood here ahea
 mark, it stops at that memory. A later import names each person that an earlier one named, by the same new
 name: one that gives the author of a memory that stands another name is refused, and so is one that names no author
 for a line whose memory stands live with one, where the file has it corrected or retired. Where the line says that the daemon
-refused a memory, restore the workspace in the old place, mark that memory as
+refused a memory, or that a line is longer than one commit takes, restore the workspace in the old place, mark that
+memory, whose key stands in that line, as
 stale or erase it there, and archive the workspace and export it again to a new file, which leaves the memory out. A
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in
 the new place until you erase it there. Under the data root where a memory was deleted or erased, the file is no way back

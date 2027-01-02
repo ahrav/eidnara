@@ -16,7 +16,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::delete::{Words, archived, open_for, refused_with};
 use crate::identity::{new_handle, shared_scope};
-use crate::memory_file::{Revision, RevisionState, listed, written};
+use crate::memory_file::{Revision, RevisionState, are_records, listed, written};
 use crate::route::{Failure, Route};
 use crate::seed::worded;
 use crate::{AVAILABLE, GatewayConfig};
@@ -129,7 +129,7 @@ impl WorkspaceExport {
         if !pages.is_archived {
             return Err("archive the workspace first; nothing was written".to_owned());
         }
-        let mut line = told(&pages.rows, pages.left_out);
+        let mut line = told(&pages.rows, pages.left_out)?;
         let parts = parted(pages.rows)?;
         if let [only] = &parts[..] {
             // What one file holds behind all, as where the memory shrank since the first answer, goes as one file.
@@ -347,16 +347,24 @@ fn held(workspace: &str, page: Page) -> Result<(String, Exported), String> {
             "the workspace holds more than one export can carry ({most} at most); nothing was written"
         )
     })?;
-    Ok((written(workspace, &rows), told(&rows, left_out)))
+    let line = told(&rows, left_out)?;
+    Ok((written(workspace, &rows), line))
 }
 
-/// The operator's line for the revisions `rows` and the count of the records left out.
-fn told(rows: &[Revision], left_out: LeftOut) -> Exported {
+/// The operator's line for the revisions `rows` and the count of the records left out. A damaged store can give a row for
+/// which the import would refuse the whole file.
+fn told(rows: &[Revision], left_out: LeftOut) -> Result<Exported, String> {
+    if !are_records(rows) {
+        return Err(
+            "the store gives a memory in a form that no import takes; nothing was written"
+                .to_owned(),
+        );
+    }
     let firsts = || rows.iter().filter(|row| row.replaces.is_none());
     let retired = rows
         .iter()
         .filter(|row| row.state == RevisionState::Retired);
-    Exported {
+    Ok(Exported {
         records: firsts().count(),
         revisions: rows.len(),
         retired: retired.count(),
@@ -364,7 +372,7 @@ fn told(rows: &[Revision], left_out: LeftOut) -> Exported {
         left_out,
         files: None,
         state: "written",
-    }
+    })
 }
 
 /// Puts `file` at `to` once it is whole on the disk, under a name of its own beside it until then, and gives the file
