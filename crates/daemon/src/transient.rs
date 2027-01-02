@@ -453,9 +453,13 @@ impl TransientAnswers {
                     let is_new = (stored.get(index)).is_none_or(|at| at.kind_tag != "tool_result");
                     // The codec makes no call of a part of OpenCode whose id an earlier message has, so the part itself is asked.
                     let names_one = match row.and_then(|row| codec::opencode::input(row, part)) {
-                        Some(input) => copies.iter().any(|copy| holds(input, copy)),
+                        Some(input) => names_a_copy(input, &copies, tools),
                         None => naming.get(call).is_some_and(|(_, names_one)| *names_one),
                     };
+                    // A script of Pi's can have the name from elsewhere than its own text, and then a call that it made has it.
+                    let made = row.and_then(|row| row.pointer("/message/nestedCalls"));
+                    let names_one =
+                        names_one || made.is_some_and(|made| names_a_copy(made, &copies, tools));
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
                     let is_known = !tools.marks(block) && !is_of_an_answer;
                     let brings_one = names_one
@@ -516,7 +520,7 @@ impl TransientAnswers {
                 }
                 if let BlockKind::ToolCall { id, input, .. } = kind {
                     // A later turn can use an id again. Two calls of one message of Pi under one id cannot be told apart by their results.
-                    let names_one = copies.iter().any(|copy| holds(input, copy));
+                    let names_one = names_a_copy(input, &copies, tools);
                     let answered_by = (step + 1) * usize::from(ends(index));
                     open.push((Some(execution_id(block, id)), answered_by));
                     let named = naming.entry(execution_id(block, id)).or_insert((at, false));
@@ -961,12 +965,17 @@ fn reporting_session<'r>(row: Option<&'r Value>, call: (&str, usize)) -> Option<
     codec::opencode::reporting_session(row?, call)
 }
 
-/// Whether a text of a call's `arguments` holds `path`.
-fn holds(arguments: &Value, path: &str) -> bool {
+/// Whether a text of a call's `arguments` holds the path of one of `copies`, or the name of a file in which Pi saves the
+/// output of one of `tools`. That name tells the tool, so it counts also where a script ran the tool and no record names the
+/// file, and where the result has left the window.
+fn names_a_copy(arguments: &Value, copies: &BTreeSet<&str>, tools: &TransientTools) -> bool {
     match arguments {
-        Value::String(text) => text.contains(path),
-        Value::Array(items) => items.iter().any(|item| holds(item, path)),
-        Value::Object(fields) => fields.values().any(|value| holds(value, path)),
+        Value::String(text) => {
+            copies.iter().any(|copy| text.contains(copy))
+                || codec::pi::saved_tools(text).any(|tool| tools.matches(tool))
+        }
+        Value::Array(items) => (items.iter()).any(|item| names_a_copy(item, copies, tools)),
+        Value::Object(fields) => (fields.values()).any(|value| names_a_copy(value, copies, tools)),
         _ => false,
     }
 }

@@ -4997,6 +4997,98 @@ async fn a_read_of_the_saved_copy_of_a_listed_result_is_stored_in_no_row() {
     }
 }
 
+/// Files in which Pi saved what the shell printed, and what a script did.
+const OF_BASH: &str = "/made/tmp/pi-bash-00112233445566ff.log";
+const OF_A_SCRIPT: &str = "/made/tmp/pi-codemode-ffeeddccbbaa0011.txt";
+
+/// A script of Pi 1.10.0 gets 1 MiB of a command's output at most, with the name of the file that holds the whole, and prints
+/// 40,000 characters at most, which are saved to a file of their own. Its result names that one as its own, and the shell's in
+/// the text that the script printed alone. What the agent reads from the shell's file, and its answer to that, are found
+/// nowhere below the data home where the list names the shell. A daemon that knows a file by the result's own record keeps
+/// the read. With another tool listed it stands where any read does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_read_of_the_file_that_the_shell_gave_a_script_is_stored_in_no_row() {
+    let mut turn = copy_turn("a command that ended");
+    let call = &mut turn.rows[1]["message"]["content"][0];
+    call["name"] = json!("codemode");
+    call["arguments"] = json!({ "code": "return await tools.bash({ command: 'cat made.txt' })" });
+    let short = turn.results[0];
+    let printed =
+        json!({ "output": short, "truncated": true, "full_output_path": OF_BASH, "exit_code": 0 });
+    let result = &mut turn.rows[2]["message"];
+    result["toolName"] = json!("codemode");
+    result["nestedCalls"] = json!({ "calls": [{ "name": "bash" }], "complete": true });
+    result["details"] = json!({ "calls": [], "fullOutputPath": OF_A_SCRIPT });
+    result["content"][0]["text"] = json!(format!(
+        "{printed}\n\n[Full output: {OF_A_SCRIPT} (read with offset/limit)]"
+    ));
+    turn.rows[5]["message"]["content"][0]["arguments"]["path"] = json!(OF_BASH);
+    let kept = keep(&turn, listed(&["bash"])).await;
+    assert_eq!(kept.found, BTreeSet::new());
+    for text in turn.results.iter().chain(&turn.beside) {
+        assert!(!kept.prompts.contains(text), "{}", kept.prompts);
+        assert!(kept.served.contains(text), "{}", kept.served);
+    }
+    let plain = keep(&turn, listed(&["other"])).await;
+    let read = format!("{:?}", turn.results[1]);
+    assert!(
+        plain.found.iter().any(|found| found.ends_with(&read)),
+        "{:#?}",
+        plain.found
+    );
+}
+
+/// The name of such a file tells the tool, so a read of it is withheld where the list takes that tool, also where the result
+/// has left the window, as behind a fold, and where a script got the name from elsewhere than its own text. A walk that looks
+/// for the name in the results of the window keeps each of these. Such a file of a tool that is not listed is read as any
+/// other, and so is a person's own file with a like name, or a listed shell would take it along. Pi 1.8.0, 1.10.0, 1.11.0 and
+/// 1.12.0 give the name this form (`output-files.js`).
+#[test]
+fn a_file_to_which_pi_1_8_to_1_12_saved_an_output_is_known_by_its_name() {
+    let is_withheld =
+        |turn: &Turn, tools: &[&str]| match &*answers_under(turn, tools).mids().collect::<Vec<_>>()
+        {
+            [] => false,
+            ["a4", "r2"] => true,
+            others => panic!("{others:?}"),
+        };
+    let mut turn = copy_turn("a command that ended");
+    turn.rows.drain(1..4);
+    for (path, tools, expected) in [
+        (OF_BASH, &["bash"][..], true),
+        (OF_BASH, &["vault", "ba*"], true),
+        (&format!("sed -n 9p {OF_BASH} | head"), &["bash"], true),
+        ("pi-bash-00112233445566ff.log", &["bash"], true),
+        (
+            "/made/tmp/pi-powershell-00112233445566ff.log",
+            &["powershell"],
+            true,
+        ),
+        (OF_A_SCRIPT, &["codemode"], true),
+        (OF_BASH, &["vault", "powershell"], false),
+        (OF_BASH, &[], false),
+        (OF_A_SCRIPT, &["bash"], false),
+        ("/made/tmp/pi-bash-00112233445566.log", &["bash"], false),
+        ("/made/tmp/pi-bash-00112233445566ffa.log", &["bash"], false),
+        ("/made/tmp/pi-bash-notes-of-my-week.log", &["bash"], false),
+        ("/made/tmp/pi-bash-", &["bash"], false),
+    ] {
+        turn.rows[2]["message"]["content"][0]["arguments"]["path"] = json!(path);
+        assert_eq!(is_withheld(&turn, tools), expected, "{path}, {tools:?}");
+    }
+    // The script has the name from its store, so the record of its calls alone shows it.
+    let call = &mut turn.rows[2]["message"]["content"][0];
+    (call["name"], call["arguments"]) = (
+        json!("codemode"),
+        json!({ "code": "return await tools.read({ path: load('made') })" }),
+    );
+    turn.rows[3]["message"]["toolName"] = json!("codemode");
+    for (path, expected) in [(OF_BASH, true), ("/made/notes.md", false)] {
+        turn.rows[3]["message"]["nestedCalls"] = json!({ "calls": [{ "name": "read", "arguments": { "path": path } }], "complete": true });
+        assert_eq!(is_withheld(&turn, &["bash"]), expected, "{path}");
+    }
+}
+
 /// The turn of [`copy_turn`] in which `tool` is the one that names the file, with `arguments`, and in Pi fails where `is_error`.
 fn copy_turn_by(form: &str, tool: &str, arguments: Value, is_error: bool) -> Turn {
     let mut turn = copy_turn(form);

@@ -203,6 +203,17 @@ fn noticed_copy(line: &str) -> Option<&str> {
     Some(path.rsplit_once(" (read").map_or(path, |(path, _)| path))
 }
 
+/// The tools whose output Pi saved to the files that `text` names, by the names of their results. Pi 1.8.0 to 1.12.0 call each
+/// such file `pi-<tool>-<16 hex digits>.<extension>`, and that of a shell line of the user's as the shell tool's.
+pub(crate) fn saved_tools(text: &str) -> impl Iterator<Item = &str> {
+    text.match_indices("pi-").filter_map(|(at, opening)| {
+        let (tool, rest) = text[at + opening.len()..].split_once('-')?;
+        let (number, rest) = rest.split_at_checked(16)?;
+        let is_one = rest.starts_with('.') && number.bytes().all(|byte| byte.is_ascii_hexdigit());
+        is_one.then_some(tool)
+    })
+}
+
 /// Decodes a window of Pi rows, or declines it.
 ///
 /// A message's ordinal is its window position, `index + 1`. Each decoded message's mid is its
