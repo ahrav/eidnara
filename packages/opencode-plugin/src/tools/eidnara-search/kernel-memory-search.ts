@@ -1,22 +1,20 @@
 /**
- * Memory search ranks kernel memory rows from the project's visible rows,
- * which the daemon serves in bounded pages.
+ * Memory search ranks the project's visible memories, which the daemon serves in bounded pages.
  */
 
-import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 
-import { Deadline } from "../../shared/host-client";
+import type { Deadline } from "../../shared/host-client";
 import {
     isAvailable,
     isMemoryDecisionRow,
     type KernelClient,
     MAX_READ_OBJECT_IDS,
     type MemoryState,
-    type ReadCursor,
     type ReadDecision,
     type ReadRow,
     type RouteCausality,
+    readMemoryPages,
     type Surface,
     unavailable,
 } from "../../shared/kernel-client";
@@ -659,35 +657,6 @@ function rankLexicalRows(
         .slice(0, limit);
 }
 
-/** A later page's position: the first page's snapshot and the last row served so far, whose id is encoded once per page. */
-interface ScanPosition {
-    asOf: number;
-    before: ReadCursor;
-    beforeId: Buffer;
-}
-
-/** The daemon breaks commit ties by UTF-8 byte order, so ids compare as bytes here too. */
-function followsCursor(position: ScanPosition, row: ReadRow): boolean {
-    const seq = row.object.created_commit_seq;
-    return (
-        seq < position.before.createdCommitSeq ||
-        (seq === position.before.createdCommitSeq &&
-            Buffer.compare(Buffer.from(row.object.object_id, "utf8"), position.beforeId) > 0)
-    );
-}
-
-/**
- * The default scan reads up to sixteen pages at the first page's snapshot. A page holds at most
- * 8,192 rows and 8 MiB of row bytes, or one heavier row alone (under 31 MiB for texts without
- * redaction placeholders), so sixteen full pages cover 131,072 memories (a project that keeps 100
- * memories a day for more than three years) and charge at most 128 MiB of rows, each page with a
- * small envelope beside them; sixteen pages of one heavier row each charge under 496 MiB.
- */
-const MAX_SNAPSHOT_SCAN_PAGES = 16;
-
-/** One scan spends at most the deadline one memory read had before the scan paged, so the fallback answers no later than it did; pages the deadline leaves unread are reported as truncation. */
-const SNAPSHOT_SCAN_DEADLINE_MS = 10_000;
-
 /** The rows a lexical search ranks: memory decisions, minus anti-memories past their expiry. */
 function isSearchableMemoryRow(row: ReadRow, nowMs: number): boolean {
     return isMemoryDecisionRow(row) && !isExpiredAntiMemoryRow(row, nowMs);
@@ -761,57 +730,22 @@ export async function scanSnapshotForLexicalSearch(args: {
 }): Promise<SnapshotScan> {
     const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
     const nowMs = args.nowMs ?? Date.now();
-    const deadline = args.deadline ?? Deadline.start(SNAPSHOT_SCAN_DEADLINE_MS);
-    const maxPages = args.maxPages ?? MAX_SNAPSHOT_SCAN_PAGES;
-    const connection = args.client.connectionIdentity();
     let kept: ReadRow[] = [];
-    let position: ScanPosition | null = null;
-    let knownAsOf: number | null = null;
-    for (let page = 0; page < maxPages; page += 1) {
-        // `prior` is null on the first page alone.
-        const prior = position;
-        if (prior !== null && deadline.isExpired()) {
-            return { ok: true, rows: kept, truncated: true, knownAsOf };
-        }
-        const read = await args.client.read({
+    const { read, truncated } = await readMemoryPages(
+        args.client,
+        {
             surface: args.surface,
-            gated: prior === null && args.gated,
-            // The first page caches tokens as the single read did; later pages' rows mostly fall out of the ranking.
-            cacheTokens: prior === null,
-            ...(prior === null ? {} : { asOf: prior.asOf, before: prior.before }),
+            gated: args.gated,
             ...(args.signal ? { signal: args.signal } : {}),
-            deadlineMs: deadline.remainingMs(),
-        });
-        if (!isAvailable(read)) {
-            // An expired deadline ends a page too, so only the caller's own signal marks a cancelled search.
-            const cancelled = args.signal?.aborted === true;
-            return prior === null || cancelled
-                ? { ok: false, state: read.state }
-                : { ok: true, rows: kept, truncated: true, knownAsOf };
-        }
-        // A reply from another daemon connection can reuse the same `known_as_of` for a different store state.
-        const continuesSnapshot =
-            prior === null ||
-            (read.known_as_of === prior.asOf &&
-                args.client.connectionIdentity() === connection &&
-                read.rows.every((row) => followsCursor(prior, row)));
-        if (!continuesSnapshot) return { ok: true, rows: kept, truncated: true, knownAsOf };
-        knownAsOf = read.known_as_of;
-        const candidates = read.rows.filter((row) => isSearchableMemoryRow(row, nowMs));
-        kept = retainRankedRows([...kept, ...candidates], words, args.limit);
-        const last = read.rows.at(-1);
-        if (!read.truncated || last === undefined || words.terms.length === 0) {
-            return { ok: true, rows: kept, truncated: read.truncated, knownAsOf };
-        }
-        const before = {
-            createdCommitSeq: last.object.created_commit_seq,
-            objectId: last.object.object_id,
-        };
-        position = {
-            asOf: read.known_as_of,
-            before,
-            beforeId: Buffer.from(before.objectId, "utf8"),
-        };
-    }
-    return { ok: true, rows: kept, truncated: true, knownAsOf };
+        },
+        ({ rows }) => {
+            const candidates = rows.filter((row) => isSearchableMemoryRow(row, nowMs));
+            kept = retainRankedRows([...kept, ...candidates], words, args.limit);
+            return words.terms.length > 0;
+        },
+        args,
+    );
+    return isAvailable(read)
+        ? { ok: true, rows: kept, truncated, knownAsOf: read.known_as_of }
+        : { ok: false, state: read.state };
 }

@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use daemon::kernel_route_fixtures::{
-    DOMAIN, admission, commit_request, egress_request, eligibility_request, ingest_begin_request,
-    ingest_finish_request, ingest_page_request, ingest_request, intent, place_decision_under,
-    project_scope_spec, read_request, route_identity, route_request, seed_domain, sha256_hex,
-    wire_intent,
+    DOMAIN, admission, commit_request, egress_request, eligibility_request, ensure_domain,
+    ensure_route_scope, ingest_begin_request, ingest_finish_request, ingest_page_request,
+    ingest_request, intent, memory_decision_spec, place_decision_under, project_scope_spec,
+    read_request, route_identity, route_request, seed_domain, sha256_hex, wire_intent,
 };
 use daemon::kernel_routes::KernelState;
 use daemon::{Handler, dev_descriptor_at};
@@ -7385,6 +7385,74 @@ async fn commit_decisions(daemon: &Daemon, total: usize) {
         assert_state(&response, "available", None);
         batch += 1;
     }
+}
+
+/// A page of one domain's decisions holds each of them behind more newer rows of another domain than a read takes, says
+/// that none is left, and reads on behind a position. `kernel.user.list` serves it too. The page without the member holds
+/// none of them. Rejects a daemon that takes the rows of the other domain out behind the cap.
+#[tokio::test]
+async fn a_page_of_one_domain_holds_its_decisions_behind_more_rows_of_another_than_a_read_takes() {
+    use daemon::kernel_routes::read::MAX_READ_ROWS;
+
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    commit_decisions(&daemon, 3).await;
+    let beside = |envelope: &mut kernel::Envelope<'_>| {
+        ensure_domain(envelope, "beside")?;
+        let (_, scope_id) = ensure_route_scope(envelope, &daemon.project)?;
+        for index in 0..=MAX_READ_ROWS {
+            let id = format!("beside-{index:05}");
+            let mut spec = memory_decision_spec(&id, &scope_id, "reference", "A ticket.");
+            spec.domain_id = "beside".to_owned();
+            envelope.insert_decision(spec)?;
+            envelope.record_admission(admission(
+                &id,
+                kernel::EventKind::Other,
+                None,
+                (
+                    kernel::SourceClass::ExplicitUser,
+                    kernel::TaintClass::UserExplicit,
+                ),
+            ))?;
+        }
+        Ok(String::new())
+    };
+    daemon.store().commit(intent("beside"), beside).unwrap();
+
+    let whole = daemon.read("explicit_search", None).await;
+    assert_eq!(whole["truncated"], true);
+    assert_eq!(whole["rows"].as_array().unwrap().len(), MAX_READ_ROWS);
+    assert!(
+        object_ids(&whole)
+            .iter()
+            .all(|id| id.starts_with("beside-"))
+    );
+
+    let ids = [
+        "decision-object-0",
+        "decision-object-1",
+        "decision-object-2",
+    ];
+    for method in ["kernel.read", "kernel.user.list"] {
+        let mut asked = read_request(&daemon.project, SESSION, "explicit_search", None);
+        asked["method"] = json!(method);
+        asked["decisions_of"] = json!(DOMAIN);
+        let page = daemon.call(daemon.route, asked.clone()).await;
+        assert_eq!(page["truncated"], false, "{method}");
+        let mut held = object_ids(&page);
+        assert_eq!(page["known_as_of"], whole["known_as_of"], "{method}");
+        let first = page["rows"][0]["object"].clone();
+        asked["as_of"] = page["known_as_of"].clone();
+        asked["before"] = json!({
+            "created_commit_seq": first["created_commit_seq"],
+            "object_id": first["object_id"],
+        });
+        let rest = daemon.call(daemon.route, asked).await;
+        assert_eq!(object_ids(&rest), held[1..], "{method}");
+        held.sort();
+        assert_eq!(held, ids, "{method}");
+    }
+    daemon.handler.shutdown().await.unwrap();
 }
 
 #[tokio::test]

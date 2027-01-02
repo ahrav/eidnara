@@ -16,7 +16,7 @@ import {
     contestMemoryId,
 } from "../tools/eidnara-search/kernel-memory-search";
 import { Deadline } from "./host-client";
-import { KernelClient } from "./kernel-client";
+import { KernelClient, readSearchMemorySnapshot } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import {
     FakeKernel,
@@ -58,6 +58,11 @@ const WHOLE_CHANGE = { effect: "replaced", session: "s2", message: "m2" };
 const WAYS_OUT =
     '"contested": another stored statement says otherwise; the row names it. To settle it, reject that statement, or mark this one stale and state again what is right. Where that statement is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: if the file is wrong, change it and reject the report.';
 
+/** Leaves every memory behind the first `rows` of the list unread. */
+const cutTo = (kernel: FakeKernel, rows: number) => {
+    kernel.readRowCap = rows;
+    kernel.laterPageState = { kind: "unavailable", reason: "store_busy" };
+};
 const CANNOT_TELL = "Whether each of these finds room in the block cannot be told now.";
 const BUDGET =
     "The block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule";
@@ -182,7 +187,7 @@ describe("projectMemoryReach", () => {
         });
         h.kernel.scopeIds.set(id(2), aliceScopeId(PROJECT));
         h.kernel.scopeIds.set(id(3), null);
-        h.kernel.readRowCap = 1;
+        cutTo(h.kernel, 1);
         expect(await h.list()).not.toContain(id(1));
 
         expect(await projectMemoryReach(h.client, id(1))).toBe(ALICE_REACH);
@@ -1487,12 +1492,17 @@ describe("renderMemoryList", () => {
             h.capture(2, "User stated: The limit is 300.", false, {
                 contested_by: { memory: id(1), stated_seq: 1 },
             });
-            h.kernel.readRowCap = 1;
+            cutTo(h.kernel, 1);
             const asked: Array<[ids: unknown, asOf: unknown]> = [];
             const call = h.transport.call.bind(h.transport);
             h.transport.call = async (request) => {
                 if (request.method !== "kernel.user.list") return call(request);
-                const body = request.body as { object_ids?: string[]; as_of?: number | null };
+                const body = request.body as {
+                    object_ids?: string[];
+                    as_of?: number | null;
+                    before?: object;
+                };
+                if (body.before) return call(request);
                 asked.push([body.object_ids, body.as_of ?? null]);
                 if (unread && body.object_ids)
                     return { state: { kind: "unavailable", reason: "store_unavailable" } };
@@ -1672,7 +1682,8 @@ describe("renderMemoryList", () => {
         h.capture(3, "User stated: The limit is 300.", false, contest(1));
         h.capture(4, "User stated: The port is 90.", false, contest(2));
         h.byTool(5, "Use tabs.");
-        h.kernel.readRowCap = 3;
+        // The list reads one page more, which the daemon refuses.
+        cutTo(h.kernel, 3);
         // Two contesting memories do not fit in one reply, so each is asked for by itself.
         h.kernel.filteredReadRowCap = 1;
         const reply = h.transport.call.bind(h.transport);
@@ -1691,17 +1702,17 @@ describe("renderMemoryList", () => {
             expect(sentAfterAbort).toBe(false);
             return [page.split("\n")[0], h.transport.calls.length - before];
         };
-        for (const call of [1, 2, 3, 4, 5, 6]) {
+        for (const call of [1, 2, 3, 4, 5, 6, 7]) {
             expect(await reads(call)).toStrictEqual(["cancelled", call]);
-            if (call !== 2) continue;
-            // The second call asks whether the memory tool's row is marked stale.
+            if (call !== 3) continue;
+            // The third call asks whether the memory tool's row is marked stale.
             expect(h.transport.methods().at(-1)).toBe("kernel.chain");
             expect(h.transport.calls.at(-1)?.signal?.aborted).toBe(true);
         }
-        expect(await reads(0)).toEqual([expect.stringContaining("3+ memories of "), 6]);
-        const complete = h.transport.calls.slice(-6);
+        expect(await reads(0)).toEqual([expect.stringContaining("3+ memories of "), 7]);
+        // Behind the two reads of the list.
+        const complete = h.transport.calls.slice(-5);
         expect(complete.map((call) => call.method)).toStrictEqual([
-            "kernel.user.list",
             "kernel.chain",
             "kernel.user.list",
             "kernel.user.list",
@@ -1709,15 +1720,15 @@ describe("renderMemoryList", () => {
             "kernel.chain",
         ]);
         // The first chain asks whether the memory tool's row is marked stale; the second checks the contests.
-        expect(complete[1]?.body).toMatchObject({ ids: [id(5)] });
-        expect(complete[5]?.body).toMatchObject({ ids: [id(2), id(1)] });
-        // The rows that were read hold neither version. The second request asks for the newest one, the third reads it, and the fourth asks whether it is marked stale.
-        expect(await reads(2, `list ${id(7)}`)).toEqual(["cancelled", 2]);
-        expect(await reads(0, `list ${id(7)}`)).toEqual([expect.stringContaining(id(8)), 4]);
+        expect(complete[0]?.body).toMatchObject({ ids: [id(5)] });
+        expect(complete[4]?.body).toMatchObject({ ids: [id(2), id(1)] });
+        // The rows that were read hold neither version. The third request asks for the newest one, the fourth reads it, and the fifth asks whether it is marked stale.
+        expect(await reads(3, `list ${id(7)}`)).toEqual(["cancelled", 3]);
+        expect(await reads(0, `list ${id(7)}`)).toEqual([expect.stringContaining(id(8)), 5]);
         // An id beside a word is a search for both.
         expect(await reads(0, `list ${id(7)} tabs`)).toEqual([
             expect.stringContaining("The newest rows of "),
-            1,
+            2,
         ]);
 
         // Nor does a mark's confirmation ask it behind the read in which its signal ended.
@@ -1882,19 +1893,16 @@ describe("renderMemoryList", () => {
             [empty, DAEMON_MAY_READ_OFF, MEMORY_EXTRACTION_WAITS_NOTICE, next].join("\n"),
         );
         expect(await h.list()).toBe([empty, DAEMON_MAY_READ_OFF, next].join("\n"));
-        // The list's read returns the daemon's record of a named file beside the memories: a row, so no clause.
+        // The daemon's record of a named file is no memory, and the list's read does not give it.
         h.kernel.seedDecision({
             object_id: "nfu_58543811d6f363858f368626007af796",
             decision_kind: "named_file_use",
             summary: "docs/plan.md",
             domain_id: "named-files",
         });
-        expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(
-            [empty, MEMORY_EXTRACTION_WAITS_NOTICE, next].join("\n"),
-        );
-        expect(await h.list()).toBe([empty, next].join("\n"));
+        expect(await h.list()).toBe([empty, DAEMON_MAY_READ_OFF, next].join("\n"));
         // One read for each list: the clause on the daemon asks it nothing more.
-        expect(h.transport.methods()).toEqual(Array(4).fill("kernel.user.list"));
+        expect(h.transport.methods()).toEqual(Array(3).fill("kernel.user.list"));
     });
 
     test("an_empty_list_says_first_what_waits", async () => {
@@ -2059,19 +2067,6 @@ describe("renderMemoryList", () => {
         expect(await harness().answer("", undefined, more)).toBeUndefined();
     });
 
-    test("does not say that the daemon may read memory as off where its read gave a row", async () => {
-        const h = harness();
-        h.kernel.seedDecision({
-            object_id: "adr_1",
-            decision_kind: "adr_accepted",
-            summary: "Approved by the user.",
-            domain_id: "decisions",
-        });
-        const text = await h.list();
-        expect(text).toStartWith("/repo/project has no memory to list.");
-        expect(text).not.toContain("The daemon may read memory");
-    });
-
     test("says under whose name it looked where a page has no row to count, and nothing under no name", async () => {
         const reads = '\nThis session reads as "alice".';
         const h = harness();
@@ -2089,22 +2084,70 @@ describe("renderMemoryList", () => {
         expect(await said("list tabs")).toStartWith("The newest rows of /repo/project hold no");
     });
 
-    test("does not call a project empty when a cut read holds rows of other kinds alone", async () => {
+    // A reference that a host handed in, and the message that a rule was captured from, are rows that the list never shows.
+    // Rejects a list that lets such rows take the places of its read.
+    test("lists every memory behind more newer rows of other kinds than one read holds", async () => {
         const h = harness();
-        h.capture(1, "User stated: Always run clippy.", false);
-        h.kernel.seedDecision({
-            object_id: "adr_1",
-            decision_kind: "adr_accepted",
-            summary: "Approved by the user.",
-            domain_id: "decisions",
+        for (const n of [1, 2, 3]) h.capture(n, `User stated: Rule ${n}.`, false);
+        for (let n = 1; n <= 12; n += 1)
+            h.kernel.seedDecision({
+                object_id: `hostref_${n}`,
+                decision_kind: "host_reference",
+                summary: `Ticket ${n}.`,
+                domain_id: "host-references",
+            });
+        h.kernel.readRowCap = 10;
+        h.kernel.blockLeftOut = [id(1)];
+        const page = await h.list();
+        expect(page).toStartWith(
+            "3 memories of /repo/project, page 1 of 1. 1 of the 3 finds no room in the block.\n",
+        );
+        expect(h.transport.methods()).toEqual(["kernel.user.list"]);
+        expect(await h.list("list 1.")).toContain("1 of 3 memories of /repo/project");
+        // The count of a status goes by the same rows.
+        const status = async () =>
+            countMemories(await readSearchMemorySnapshot(h.client), Date.now(), true);
+        expect(await status()).toEqual({ memoryCount: 3 });
+        h.kernel.readRowCap = 2;
+        expect(await status()).toEqual({ memoryCount: 3 });
+    });
+
+    // Rejects a list that stops at its first page, one whose count, room or order goes by a page of several, and one that
+    // reads on with rows of another snapshot.
+    test("reads on where the project has more memories than one read holds, at the snapshot of the first", async () => {
+        const h = harness();
+        for (const n of [1, 2, 3, 4, 5, 6, 7]) h.capture(n, `User stated: Rule ${n}.`, false);
+        h.kernel.blockLeftOut = [id(1), id(2)];
+        h.kernel.readRowCap = 3;
+        const snapshot = h.kernel.tip;
+        const call = h.transport.call.bind(h.transport);
+        h.transport.call = async (request) => {
+            const reply = await call(request);
+            h.capture(20 + h.transport.calls.length, "User stated: Later.", false);
+            return reply;
+        };
+        const all = await h.list("list --all");
+        expect(all).toStartWith(
+            "7 memories of /repo/project. 2 of the 7 find no room in the block.\n\n- ",
+        );
+        expect(ids(all)).toEqual([7, 6, 5, 4, 3, 2, 1].map(id));
+        const sent = h.transport.calls.map(({ body }) => {
+            const { as_of, before, block_room, decisions_of } = body as Record<string, unknown>;
+            return { as_of, before, block_room, decisions_of };
         });
-        h.kernel.readRowCap = 1;
-        expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(
-            "The newest rows of /repo/project hold no memory. Older rows were not read, so there may be one.",
-        );
-        expect(await h.list("list clippy")).toBe(
-            'The newest rows of /repo/project hold no memory with "clippy". Older rows were not read, so there may be one.',
-        );
+        const behind = (n: number) => {
+            const object_id = id(n);
+            const before = {
+                created_commit_seq: h.kernel.objects.get(object_id)?.created_commit_seq,
+                object_id,
+            };
+            return { as_of: snapshot, before, block_room: undefined, decisions_of: "memory" };
+        };
+        expect(sent).toEqual([
+            { as_of: null, before: undefined, block_room: true, decisions_of: "memory" },
+            behind(5),
+            behind(2),
+        ]);
     });
 
     test("says that older memories were not read when the daemon cut the read", async () => {
@@ -2231,13 +2274,13 @@ describe("renderMemoryList", () => {
             off.capture(2, "User stated: The limit is 300.", false, {
                 contested_by: { memory: id(1), stated_seq: 1 },
             });
-            off.kernel.readRowCap = 1;
+            cutTo(off.kernel, 1);
             const line = "  block, may be contested: User stated: The limit is 300.";
             expect((await off.list()).split("\n")).toContain(line);
             const contesting = { ...LIST_READ, object_ids: [id(1)] };
-            expect(reads(off)).toEqual([LIST_READ, contesting]);
+            expect(reads(off)).toEqual([LIST_READ, LIST_READ, contesting]);
             expect(await listedMemory(off.client, id(2))).toBe(`- ${id(2)}\n${line}`);
-            expect(reads(off).slice(2)).toEqual([
+            expect(reads(off).slice(3)).toEqual([
                 { ...LIST_READ, object_ids: [id(2)] },
                 contesting,
             ]);
@@ -2250,6 +2293,7 @@ describe("renderMemoryList", () => {
 
             off.kernel.readRowCap = 1;
             off.transport.calls.length = 0;
+            const listed = [LIST_READ, LIST_READ, contesting];
             let daemon = 0;
             Object.assign(off.transport, { connectionIdentity: () => String(daemon) });
             const call = off.transport.call.bind(off.transport);
@@ -2259,7 +2303,7 @@ describe("renderMemoryList", () => {
                 return reply;
             };
             expect(await off.list()).toContain("(unavailable:snapshot_diverged)");
-            expect(reads(off)).toEqual([LIST_READ, contesting, LIST_READ, contesting]);
+            expect(reads(off)).toEqual([...listed, ...listed]);
         });
 
         // Rejects a list that drops the gate of the legend for "no room in block": its mark is applied there and the
@@ -2498,9 +2542,10 @@ describe("list --all", () => {
         for (let n = 1; n <= 7; n += 1) h.capture(n, `Rule ${n}.`, n === 7);
         h.kernel.readTruncated = true;
         const all = await h.list("list --all");
+        // The second page holds no row, and a page behind it has no place to begin at.
         expect(
             h.transport.calls.filter(({ method }) => method === "kernel.user.list"),
-        ).toHaveLength(1);
+        ).toHaveLength(2);
         expect(all).toStartWith("7+ memories of /repo/project. Older ones were not read.\n\n- ");
         expect(ids(all)).toEqual([6, 5, 4, 3, 2, 1, 7].map(id));
         expect(await h.list("list rule")).toContain(
@@ -2636,7 +2681,7 @@ describe("list --all", () => {
         const h = harness();
         contested(h);
         // The list's own read gives the 70 rules alone, so what contests them is read behind it.
-        h.kernel.readRowCap = 71;
+        cutTo(h.kernel, 71);
         h.capture(200, "Assistant reported: a labeled row.", true);
         let now = 0;
         const client = new KernelClient({
@@ -2649,13 +2694,14 @@ describe("list --all", () => {
         const call = h.transport.call.bind(h.transport);
         h.transport.call = async (request) => {
             const answer = await call(request);
-            if (h.transport.calls.length > 1) now += 1_500;
+            if (h.transport.calls.length > 2) now += 1_500;
             return answer;
         };
         const listed = await h.list("list --all", undefined, { client });
         // The second call for marks is answered behind their deadline, so its six rows stand in doubt.
         expect(contests(listed)).toEqual([rules(170, 107), rules(106, 101)]);
         expect(h.transport.calls.map(({ method, timeoutMs }) => [method, timeoutMs])).toEqual([
+            ["kernel.user.list", 10_000],
             ["kernel.user.list", 10_000],
             ["kernel.chain", 2_000],
             ["kernel.user.list", 8_500],
@@ -2673,7 +2719,7 @@ describe("list --all", () => {
         h.capture(4, "User stated: The limit is 300.", false, {
             contested_by: { memory: id(1), stated_seq: 1 },
         });
-        h.kernel.readRowCap = 2;
+        cutTo(h.kernel, 2);
         let now = 0;
         const client = new KernelClient({
             transport: h.transport,
@@ -2685,7 +2731,7 @@ describe("list --all", () => {
         const call = h.transport.call.bind(h.transport);
         h.transport.call = async (request) => {
             const answer = await call(request);
-            if (h.transport.calls.length === 3) now += 9_000;
+            if (h.transport.calls.length === 4) now += 9_000;
             return answer;
         };
         const listed = await h.list("list --all", undefined, { client });
@@ -2693,6 +2739,7 @@ describe("list --all", () => {
             `\n  kept for search: typed before the rule ${id(2)} that stands\n`,
         );
         expect(h.transport.calls.map(({ method, timeoutMs }) => [method, timeoutMs])).toEqual([
+            ["kernel.user.list", 10_000],
             ["kernel.user.list", 10_000],
             ["kernel.chain", 2_000],
             ["kernel.user.list", 10_000],

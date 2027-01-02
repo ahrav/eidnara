@@ -80,10 +80,11 @@ sessions, and a long session keeps working inside its context window where the h
   finds no room there where that can be told, and how its text starts. A rule that a session review
   (the review of whole sessions) replaced, and that you did not mark stale, is listed with the id of the memory that
   replaced it.
-  A page number or words to look for may follow `list`. `list --all` prints every memory of the one read
-  in one answer, and with words every one that holds them. Each covers one read of the newest rows, which the
-  daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
-  One request of the list reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
+  A page number or words to look for may follow `list`. `list --all` prints every memory of the project
+  in one answer, and with words every one that holds them. Each goes through the project's memories, newest first, and
+  nothing else that is stored takes a place among them. The list says when it did not read the older ones: behind
+  sixteen reads of up to 8,192 memories or 8 MiB, or behind ten seconds.
+  One request of the list reaches past those: the whole id of an earlier version of a memory shows its newest version. Rejected,
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
   later sessions can be given its path while the file exists, and again when it is back. With
   `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the

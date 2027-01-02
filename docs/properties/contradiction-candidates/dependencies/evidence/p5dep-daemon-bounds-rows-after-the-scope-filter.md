@@ -9,7 +9,7 @@ ranks a matching page's rows. Surface S2.
 
 ## Discovery trigger
 
-Plan U1 "Patterns to follow: `crates/daemon/src/kernel_routes/read.rs:1204-1205`
+Plan U1 "Patterns to follow: `crates/daemon/src/kernel_routes/read.rs#read_visible_page`
 for the scope-filtered decision read." (the plan cited line 185).
 In the daemon read, `read_visible_page` is the only consumer
 of the unbounded Kernel API that bounds its rows; `newest_page` reads
@@ -84,7 +84,9 @@ arguments. Lens: resource boundaries; C6.
   - `:1319-1340` `decisions_for_objects_as_of` for the retained ids; a missing
     row is `CorruptCanonicalRow`.
 - `read.rs:432-566` `newest_page`, the path of a `kernel.read` request with
-  neither `object_ids` nor `matching` (`:1706-1707`):
+  neither `object_ids` nor `matching` (`:1706-1707`). Where the request names a domain in `decisions_of`, each row that is
+  no decision of it is dropped ahead of the scope filter and of both caps
+  (`crates/daemon/tests/kernel_routes.rs#a_page_of_one_domain_holds_its_decisions_behind_more_rows_of_another_than_a_read_takes`):
   - `:456-474` each chunk is one `visible_chunk_as_of_in_scope` call with
     `project.scope_term()` and the cursor position, asking for at least
     `MIN_CHUNK_ROWS` (1,024, `:419`) rows and `MIN_CHUNK_TEXT_BYTES`
@@ -129,8 +131,7 @@ arguments. Lens: resource boundaries; C6.
   The route tests' over-cap and over-budget reads carry no `object_ids` and
   no `matching`, and so run `newest_page`;
   `:2297` checks the `NewestRows` heap that `read_visible_page` uses, and
-  `crates/daemon/src/kernel_routes/read.rs:2479`
-  `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts one row
+  `crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts one row
   more than the cap through `read_visible`.
 
 ## Failure scenario
@@ -164,14 +165,14 @@ read at `requested`.
   the kept set equals sort-then-truncate (existing for `newest_page` through
   the route tests, for `NewestRows` alone, and for `read_visible_page`
   through `read_visible` at
-  `crates/daemon/src/kernel_routes/read.rs:2479`).
+  `crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows`).
 - Decisions whose sizes sum past `MAX_READ_ROW_BYTES`; assert the cut index
   and that `decisions_for_objects_as_of` was called with exactly the retained
   ids on `read_visible_page`, and with only the retained decisions the page
   cannot serve as stored on `newest_page` (an instrumented store or a count
   of ids in the call).
 - A decision row deleted via raw SQL; assert `CorruptCanonicalRow` (existing
-  for `newest_page`: `crates/daemon/tests/kernel_routes.rs:8265` ends the
+  for `newest_page`: `crates/daemon/tests/kernel_routes.rs#a_read_fails_closed_for_a_decision_object_without_a_live_decision_row` ends the
   decision row at the tip).
 
 ## Investigation log

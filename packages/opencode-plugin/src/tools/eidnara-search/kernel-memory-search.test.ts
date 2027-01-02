@@ -1630,6 +1630,7 @@ describe("scanSnapshotForLexicalSearch", () => {
         const reads: unknown[] = [];
         const client = {
             connectionIdentity: () => connection.current,
+            startDeadline: () => Deadline.start(10_000),
             read: async (args: unknown) => {
                 reads.push(args);
                 if (reads.length === 1) {
@@ -1701,6 +1702,7 @@ describe("scanSnapshotForLexicalSearch", () => {
         let reads = 0;
         const client = {
             connectionIdentity: () => "connection",
+            startDeadline: () => Deadline.start(10_000),
             // The second read answers as the client does: `cancelled` for the aborted signal it receives.
             read: async (read: { signal?: AbortSignal }) => {
                 reads += 1;
@@ -1898,6 +1900,7 @@ describe("scanSnapshotForLexicalSearch", () => {
         const reads: unknown[] = [];
         const client = {
             connectionIdentity: () => "connection",
+            startDeadline: () => Deadline.start(10_000),
             read: async (args: unknown) => {
                 reads.push(args);
                 return reads.length === 1
@@ -1949,6 +1952,7 @@ describe("scanSnapshotForLexicalSearch", () => {
         let reads = 0;
         const client = {
             connectionIdentity: () => "connection",
+            startDeadline: () => Deadline.start(10_000),
             read: async () => {
                 reads += 1;
                 return reads === 1 ? page([high], true) : page([low], false);

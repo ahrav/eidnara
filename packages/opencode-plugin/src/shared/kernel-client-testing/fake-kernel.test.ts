@@ -199,11 +199,10 @@ describe("FakeKernel read filtering and row cap", () => {
         for (const members of [
             { matching: "oldest" },
             { matching: "" },
-            { decisions_of: "memory" },
+            { decisions_of: "memory", object_ids: ["mem_a"] },
             { max_rows: 2 },
             { max_rows: 0 },
             { max_rows: "2" },
-            { decisions_of: false },
             { matching: "oldest", decisions_of: "memory", max_rows: 2 },
             { top: 10 },
             { top: 0 },
@@ -218,6 +217,18 @@ describe("FakeKernel read filtering and row cap", () => {
         const nulls = { matching: null, decisions_of: null, max_rows: null, top: null, room: null };
         expect(kernel.reply(readCall(nulls))).toEqual(plain);
         expect(kernel.reply(readCall({ matching: undefined }))).toEqual(plain);
+        // By itself `decisions_of` takes the rows of every other kind out of the page, ahead of its cap.
+        kernel.seedDecision({
+            object_id: "ref_d",
+            decision_kind: "r",
+            summary: "d",
+            domain_id: "host-references",
+        });
+        kernel.readRowCap = 3;
+        expect(kernel.reply(readCall({ decisions_of: "memory", as_of: 3 }))).toEqual({
+            ...plain,
+            tip: kernel.tip,
+        });
     });
 
     it("scopes rows to the object_ids filter", () => {

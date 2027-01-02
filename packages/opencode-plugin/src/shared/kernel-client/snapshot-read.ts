@@ -4,6 +4,7 @@ import {
     type KernelMemorySnapshot,
     kernelMemorySnapshotFrom,
 } from "./client";
+import { readMemories } from "./memory-pages";
 import { isServedMemoryDecisionRow } from "./render";
 import { leavesCanonicalRows, unavailable } from "./state";
 import type { ReadRow } from "./wire";
@@ -15,10 +16,14 @@ async function readSearchRows(
 ): Promise<KernelMemorySnapshot> {
     const options = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
     const connection = client.connectionIdentity();
-    const gated = await client.read({ surface: "explicit_search", gated: true, ...options });
+    const gated = await readMemories(client, {
+        surface: "explicit_search",
+        gated: true,
+        ...options,
+    });
     if (!leavesCanonicalRows(gated.state)) return kernelMemorySnapshotFrom(gated);
     const canonical = kernelMemorySnapshotFrom(
-        await client.read({ surface: "explicit_search", gated: false, ...options }),
+        await readMemories(client, { surface: "explicit_search", gated: false, ...options }),
     );
     if (canonical.state.kind !== "available") return canonical;
     if (client.connectionIdentity() !== connection) {

@@ -4812,7 +4812,7 @@ On every `kernel.read` page, a decision's `payload` carries `summary` and
 `rationale`, masked as below, and each stored `author` or `applies_to` unchanged
 and unmasked. A row with neither identifier keeps its encoding.
 
-The request members stand together:
+The request members stand together, but for `decisions_of`, which a plain page takes as well (below):
 
 | Member | Value |
 | --- | --- |
@@ -4824,10 +4824,16 @@ The request members stand together:
 
 Behind the route's state, which is answered first as Section 7.12 gives, a
 body is refused with `invalid_params`, before any row is read, where it holds
-`matching` without `decisions_of`; `decisions_of`, `max_rows`, `top` or `room`
-without `matching`; `room` without `top`; any of the five beside `object_ids` or
-`gated: true`; a member out of its bound or of another type; or a query with no
+`matching` without `decisions_of`; `max_rows`, `top` or `room`
+without `matching`; `room` without `top`; any of the five beside `object_ids`;
+`matching` beside `gated: true`; a member out of its bound or of another type; or a query with no
 term. One of the five that is `null` reads as absent, as `as_of`, `object_ids` and `before` do.
+Without `matching`, `decisions_of` asks for a plain page that serves, of the rows
+that the page without the member reads, the decision objects of that domain alone.
+They are chosen ahead of the page's bounds, so a row of another kind or domain
+takes no place of it and makes no page `truncated`. Every other rule of a plain page
+holds for it, `gated`, `before`, `as_of` and `block_room` among them. Both plugins ask
+for the domain `memory` so where they list, count, compare or scan a project's memories.
 A body without the five members gets an answer of the shape, and by
 the page rules, that stood before them, but for the payload members `author` and
 `applies_to`. The bytes of

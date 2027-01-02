@@ -43,6 +43,7 @@ export {
     type Surface,
     sha256Hex,
 } from "./client";
+export { readMemories, readMemoryPages } from "./memory-pages";
 export { isServedMemoryDecisionRow, renderToolStateText } from "./render";
 export { readSearchMemorySnapshot, readStaleMarks } from "./snapshot-read";
 export {

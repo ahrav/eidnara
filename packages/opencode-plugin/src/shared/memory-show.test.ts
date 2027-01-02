@@ -765,6 +765,7 @@ test("a memory older than the rows that the list reads is shown by its id", asyn
     h.capture(1);
     h.capture(2);
     h.kernel.readRowCap = 1;
+    h.kernel.laterPageState = { kind: "unavailable", reason: "store_busy" };
     expect(await h.list(id(1))).toEndWith("Older rows were not read, so there may be one.");
     expect(await h.show(id(1))).toStartWith(`- ${id(1)}\n  block: User stated: `);
 });

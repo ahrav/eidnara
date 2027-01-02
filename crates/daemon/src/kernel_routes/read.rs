@@ -82,7 +82,8 @@ pub(crate) struct ReadRequest {
     /// ([`Matching::count`]). It stands with `decisions_of` and beside no `object_ids` and no `gated: true`.
     #[serde(default)]
     matching: Option<String>,
-    /// The domain whose decisions a page read with `matching` serves.
+    /// The domain whose decisions the page serves: of those that `matching` finds, and without it of the whole surface. No
+    /// other row takes a place of the page.
     #[serde(default)]
     decisions_of: Option<String>,
     /// The most rows a page read with `matching` serves, from 1 to [`MAX_READ_ROWS`], which it is without the
@@ -115,15 +116,18 @@ pub(crate) struct ReadRequest {
 }
 
 impl ReadRequest {
-    /// The matching page the read asks for, or why its members are refused: `matching` and `decisions_of` stand
-    /// together, `max_rows` and `top` with them and `room` with `top`, beside no `object_ids` and no `gated: true`,
-    /// each within its bound, and the query holds a term. The refusals name the bounds the wire document states.
+    /// The matching page the read asks for, or why its members are refused: `matching` stands with `decisions_of`,
+    /// `max_rows` and `top` with it and `room` with `top`, beside no `gated: true` and like `decisions_of` beside no
+    /// `object_ids`, each within its bound, and the query holds a term. The refusals name the bounds the wire document states.
     fn matching(&self) -> Result<Option<Matching>, &'static str> {
         const _: () = assert!(MAX_MATCHING_BYTES == 4_096 && MAX_READ_ROWS == 8_192);
         let Some(query) = &self.matching else {
             let beside = [self.max_rows, self.top, self.room];
-            if self.decisions_of.is_some() || beside.iter().any(Option::is_some) {
-                return Err("decisions_of, max_rows, top and room stand with matching");
+            if beside.iter().any(Option::is_some) {
+                return Err("max_rows, top and room stand with matching");
+            }
+            if self.decisions_of.is_some() && self.object_ids.is_some() {
+                return Err("decisions_of stands beside no object_ids");
             }
             return Ok(None);
         };
@@ -575,6 +579,7 @@ fn newest_page(
     surface: Surface,
     as_of: Option<i64>,
     before: Option<ReadCursor>,
+    decisions_of: Option<&str>,
     budget: &EvalBudget,
 ) -> Result<Page, KernelError> {
     let requested = match as_of {
@@ -637,7 +642,10 @@ fn newest_page(
             text_bytes: row_text_bytes,
         } in chunk.rows
         {
-            if !filter.matches(row.scope_id.as_deref(), &mut terms)? {
+            let is_of = |domain_id| RowSelection::DomainDecisions(domain_id).keeps(&row);
+            if !decisions_of.is_none_or(is_of)
+                || !filter.matches(row.scope_id.as_deref(), &mut terms)?
+            {
                 continue;
             }
             if rows.len() == MAX_READ_ROWS {
@@ -2054,6 +2062,7 @@ impl HandlerCore {
         });
         let object_ids = parsed.object_ids;
         let before = parsed.before;
+        let decisions_of = parsed.decisions_of;
         let gated = parsed.gated;
         // The gate's reads and the page are one unit of the request, so the host joins the whole read at a cancel.
         read_unit(entry.runner, move |budget| {
@@ -2105,7 +2114,8 @@ impl HandlerCore {
                     encode(&page, Pager::Matching { next, count }, &stopped)
                 }),
                 (None, None) => {
-                    let page = newest_page(&store, &project, surface, as_of, before, budget);
+                    let of = decisions_of.as_deref();
+                    let page = newest_page(&store, &project, surface, as_of, before, of, budget);
                     page.map(|page| {
                         // A pass's own read, of functions that take no budget. Its own end is not the page's.
                         let time = budget.linked().bounded_by(Instant::now() + FIT_TIME);
@@ -3539,6 +3549,7 @@ mod tests {
             Surface::ExplicitSearch,
             None,
             None,
+            None,
             &EvalBudget::unbounded(),
         )
         .unwrap();
@@ -4353,6 +4364,7 @@ mod tests {
                 surface,
                 None,
                 before,
+                None,
                 &EvalBudget::unbounded(),
             )
             .map(|page| (page.rows.len(), page.truncated))
@@ -4361,6 +4373,7 @@ mod tests {
             &store,
             &project,
             surface,
+            None,
             None,
             None,
             &EvalBudget::unbounded(),
@@ -4453,7 +4466,7 @@ mod tests {
             let budget = EvalBudget::unbounded();
             // The rows of each page, and whether it says that rows follow: for the matching page, the position it answers.
             let plain = |before| {
-                newest_page(&store, &project, surface, None, before, &budget)
+                newest_page(&store, &project, surface, None, before, None, &budget)
                     .map(|page| (page.rows.len(), page.truncated))
             };
             let found = |before| {
@@ -4508,6 +4521,7 @@ mod tests {
             &store,
             &project,
             Surface::ExplicitSearch,
+            None,
             None,
             None,
             &EvalBudget::unbounded(),
@@ -4569,6 +4583,7 @@ mod tests {
             Surface::ExplicitSearch,
             None,
             None,
+            None,
             &EvalBudget::unbounded(),
         );
         assert_eq!(page.err(), Some(KernelError::CorruptCanonicalRow));
@@ -4595,6 +4610,7 @@ mod tests {
             &store,
             &project,
             Surface::ExplicitSearch,
+            None,
             None,
             None,
             &EvalBudget::unbounded(),
@@ -4727,6 +4743,7 @@ mod tests {
                 Surface::ExplicitSearch,
                 None,
                 before,
+                None,
                 &EvalBudget::unbounded(),
             )
             .unwrap();

@@ -29,6 +29,7 @@ import {
     type ReadPayload,
     type ReadResult,
     type ReadRow,
+    readMemories,
     readStaleMarks,
     renderToolStateText,
     stateKey,
@@ -623,7 +624,7 @@ export async function renderMemoryList(
     const readStatus = cause === undefined ? asked.readStatus : undefined;
     const input = { ...asked, readStatus, client: client.forUser() };
     const connection = input.client.connectionIdentity();
-    const read = await input.client.read({
+    const read = await readMemories(input.client, {
         surface: "explicit_search",
         gated: false,
         cacheTokens: false,
@@ -730,7 +731,7 @@ async function renderPage(
         return [
             `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.`,
             // Not in the list of a plugin that reads memory as off too, whose first line names the file.
-            ...(!isOff && mayBeOff && read.rows.length === 0 ? [DAEMON_MAY_READ_OFF] : []),
+            ...(!isOff && mayBeOff ? [DAEMON_MAY_READ_OFF] : []),
             ...(notice === undefined ? [] : [notice]),
             // A rule that is stated in a refused session is not queued, so it is told that in the place of how to store one.
             captureRefusalText(status, input.offersCapture === true) ??

@@ -493,6 +493,27 @@ describe("a create asked again under another call id", () => {
         expect(kernel.liveRows()).toHaveLength(2);
     });
 
+    // Rejects a look at the newest rows of every kind, which holds no memory behind a host's references, and one that ends
+    // at the first page.
+    test.each([
+        ["more newer rows of another kind than one read holds", "host-references"],
+        ["more newer memories than one read holds", "memory"],
+    ])("finds the equal memory behind %s", async (_, domain_id) => {
+        const { kernel, client } = harness();
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a" });
+        for (let at = 0; at < 9; at += 1)
+            kernel.seedDecision({
+                ...EQUAL,
+                object_id: `row_${at}`,
+                summary: `Row ${at}.`,
+                domain_id,
+            });
+        kernel.readRowCap = 4;
+        const answer = await create(client, ARGS, "call-1");
+        expect(answer).toMatchObject({ outcome: "already stored", objectId: "mem_a" });
+        expect(kernel.liveRows()).toHaveLength(10);
+    });
+
     // Rejects a store that is silent about the look, a refusal, and an answer from a part of the project.
     test.each([
         ["a cut read", (kernel: FakeKernel) => void (kernel.readTruncated = true)],
@@ -3246,7 +3267,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         [
             "create",
             NOTE,
-            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false}],["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"835994487ca6065199755155adf41e14e28039c724045fe3dbda5c4f5ea06063","actor":"agent:opencode","cause":"call-1"},"tokens":[],"operations":[{"op":"insert_decision","spec":{"decision_id":"dec_44507cdcf2f108c3981bcd0e4249ea14","object_id":"mem_e609cdb2b2ea179231f1b66430647244","domain_id":"memory","decision_kind":"PROJECT_RULES","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":1}}],"source_kind":"assistant"}]]',
+            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"decisions_of":"memory"}],["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"835994487ca6065199755155adf41e14e28039c724045fe3dbda5c4f5ea06063","actor":"agent:opencode","cause":"call-1"},"tokens":[],"operations":[{"op":"insert_decision","spec":{"decision_id":"dec_44507cdcf2f108c3981bcd0e4249ea14","object_id":"mem_e609cdb2b2ea179231f1b66430647244","domain_id":"memory","decision_kind":"PROJECT_RULES","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":1}}],"source_kind":"assistant"}]]',
             '{"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_e609cdb2b2ea179231f1b66430647244","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user\'s own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e609cdb2b2ea179231f1b66430647244"]}',
         ],
         [

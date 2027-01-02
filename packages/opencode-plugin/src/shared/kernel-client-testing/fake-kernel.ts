@@ -263,12 +263,12 @@ function checkQueryRequest(body: Record<string, unknown>): void {
 
 const GIT_OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
-/** The members of a matching `kernel.read` page (`docs/host-wire-protocol.md`, Section 7.13). */
-const MATCHING_READ_FIELDS = ["matching", "decisions_of", "max_rows", "top", "room"] as const;
+/** The members that only a matching `kernel.read` page has (`docs/host-wire-protocol.md`, Section 7.13). */
+const MATCHING_READ_FIELDS = ["matching", "max_rows", "top", "room"] as const;
 /** What a plain page's body holds; the daemon refuses any other member, whatever it is set to. */
 const READ_FIELDS: ReadonlySet<string> = new Set([
     ...["method", "session_id", "project_root"],
-    ...["surface", "as_of", "object_ids", "before", "gated", "block_room"],
+    ...["surface", "as_of", "object_ids", "before", "gated", "block_room", "decisions_of"],
     ...MATCHING_READ_FIELDS,
 ]);
 const PERCENT_ESCAPE = /%[0-9A-Fa-f]{2}/;
@@ -447,6 +447,8 @@ export class FakeKernel {
     blockLeftOut: string[] | undefined = [];
     /** Rows served per unfiltered read when set, standing in for the daemon's newest-rows cap; a read with an `object_ids` filter ignores it, as the daemon's cap never binds a filter-sized read. */
     readRowCap: number | null = null;
+    /** What each later page of a read answers in place of its rows when set, so that the rows behind the first page stay unread. */
+    laterPageState: MemoryState | null = null;
     /** Rows served per filtered read when set, standing in for the daemon's serialization byte budget: the `object_ids` filter bypasses the row cap but not the budget, and the budget keeps a newest-first prefix of the filtered rows. */
     filteredReadRowCap: number | null = null;
     /** Runs after the client's read and before the commit's token check, standing in for a concurrent writer. */
@@ -656,6 +658,16 @@ export class FakeKernel {
         if (objectIds !== null) {
             visible = visible.filter((object) => objectIds.has(object.object_id));
         }
+        const domain = body.decisions_of ?? null;
+        if (domain !== null) {
+            if (objectIds !== null) {
+                throw invalidParams(`${method} decisions_of stands beside no object_ids`);
+            }
+            visible = visible.filter(
+                (object) => object.object_kind === "decision" && object.domain_id === domain,
+            );
+        }
+        if (body.before && this.laterPageState) return { state: this.laterPageState };
         const before = body.before as { created_commit_seq: number; object_id: string } | undefined;
         if (before !== undefined) {
             visible = visible.filter((object) => FakeKernel.servingOrder(object, before) > 0);

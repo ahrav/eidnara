@@ -1826,15 +1826,17 @@ describe("readSearchMemorySnapshot", () => {
             const transport = new FakeTransport().queue(
                 { state },
                 { ...readReply(9, "o1", "o2"), truncated: true },
+                { state: unjudged },
                 MARKS,
             );
             const signal = new AbortController().signal;
             const snapshot = await readSearchMemorySnapshot(client(transport), signal);
             expect(snapshot).toMatchObject({ state, knownAsOf: 9, truncated: true });
             expect(snapshot.rows.map((row) => row.object.object_id)).toEqual(["o1", "o2"]);
-            expect(gatedFlags(transport)).toEqual([true, false]);
-            // The third call asks which of the labeled rows are marked stale.
-            expect(transport.calls.map((call) => call.signal)).toEqual(Array(3).fill(signal));
+            // The third call asks for the page behind the second, which the daemon refuses.
+            expect(gatedFlags(transport)).toEqual([true, false, false]);
+            // The fourth asks which of the labeled rows are marked stale.
+            expect(transport.calls.map((call) => call.signal)).toEqual(Array(4).fill(signal));
             expect(transport.bodies("kernel.chain")).toMatchObject([{ ids: ["o1", "o2"] }]);
             expect(snapshot.markedStale).toEqual({ ids: new Set(["o1"]), atLeast: false });
         }

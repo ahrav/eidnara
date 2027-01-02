@@ -20,6 +20,7 @@ import {
     OPERATION_KEY_SEPARATOR,
     type ReadDecision,
     type ReadRow,
+    readMemories,
     renderToolStateText,
     SENSITIVITIES,
     type Sensitivity,
@@ -856,7 +857,7 @@ async function findEqualMemory(
     signal?: AbortSignal,
 ): Promise<ReadRow | "not_compared" | undefined> {
     // The rows are compared and dropped, so their tokens stay out of the cache.
-    const read = await client.read({
+    const read = await readMemories(client, {
         surface: "explicit_search",
         gated: false,
         cacheTokens: false,

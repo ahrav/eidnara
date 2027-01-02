@@ -21,8 +21,8 @@ async fn refused(daemon: &Daemon, members: Value) -> Option<String> {
 }
 
 /// Each body that misuses the five members is refused with `invalid_params` before the route reads a row: a
-/// member without `matching`, `matching` without `decisions_of`, `room` without `top`, any of them beside
-/// `object_ids` or `gated: true`,
+/// member but `decisions_of` without `matching`, `matching` without `decisions_of`, `room` without `top`, any of them
+/// beside `object_ids`, `matching` beside `gated: true`,
 /// a member out of its bound or of another type, and a query with no term. The route's decoding of the body refuses
 /// a member of another type, and `ReadRequest::matching` refuses the rest.
 #[tokio::test]
@@ -32,7 +32,6 @@ async fn a_read_that_misuses_the_matching_members_is_refused_with_invalid_params
     let query = "needle";
     for (case, members) in [
         ("matching alone", json!({"matching": query})),
-        ("decisions_of alone", json!({"decisions_of": DOMAIN})),
         ("max_rows alone", json!({"max_rows": 10})),
         (
             "decisions_of and max_rows",
@@ -109,10 +108,6 @@ async fn a_read_that_misuses_the_matching_members_is_refused_with_invalid_params
         (
             "a null decisions_of beside matching",
             json!({"matching": query, "decisions_of": null}),
-        ),
-        (
-            "decisions_of beside a null matching",
-            json!({"matching": null, "decisions_of": DOMAIN}),
         ),
         ("top alone", json!({"top": 10})),
         ("room alone", json!({"room": 10})),

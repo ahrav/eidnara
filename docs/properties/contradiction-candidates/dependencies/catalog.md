@@ -322,14 +322,18 @@ request with `matching` through `matching_page` (`read.rs:1032`), which reads
 the candidates of the Kernel's walk by id through `read_visible_page` under
 the rows and payload bytes its page has left, or, for a page that ranks its rows ahead of
 its reads (`ranked_rows`), under a cap of the ids it names and the whole byte budget, and a request with neither
-through `newest_page` (`read.rs:489`); `read_visible`
+through `newest_page` (`read.rs:489`), which drops the rows outside of the domain that the request's
+`decisions_of` names, where it names one, ahead of both caps; `read_visible`
 (`read.rs:1172`) and `read_visible_within` (`read.rs:1224`) put the capture
 read of the `memory` domain and the classifier's named-id read
 (`crates/daemon/src/lib.rs#render_pool`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
-`crates/daemon/tests/kernel_routes.rs:2211`, `:8239`, and `:8431` construct
-over-cap row counts, and `:2365` and `:8188` over-budget payloads. On the
+`crates/daemon/tests/kernel_routes.rs#a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation`,
+`crates/daemon/tests/kernel_routes.rs#the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`, and
+`crates/daemon/tests/kernel_routes.rs#a_full_page_reads_later_chunks_to_decide_truncation` construct
+over-cap row counts, and `crates/daemon/tests/kernel_routes.rs#a_read_over_the_byte_budget_serves_the_newest_rows_that_fit` and
+`crates/daemon/tests/kernel_routes.rs#a_page_serves_the_decisions_its_chunk_carried_by_size_alone` over-budget payloads. On the
 `read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2333`
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts one row more than
@@ -382,7 +386,7 @@ Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_trunca
 cursor under the row cap,
 `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
 (`crates/daemon/tests/kernel_routes.rs:7264`); for `newest_page`,
-`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7400`),
+`crates/daemon/tests/kernel_routes.rs#a_read_continues_past_the_rows_its_scope_filter_drops`,
 `a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:8152`),
 `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`
 (`:8203`), and
