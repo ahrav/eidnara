@@ -34474,6 +34474,9 @@ pub(crate) mod tests {
                         "SOFT measures composed m1 through injection"
                     );
                     assert_eq!(result.action, if expected { "HARD" } else { "SOFT" });
+                    // What this fold brings into m0 says whose words it holds too.
+                    let opening = format!("<session-history>\n{HISTORY_LINE}\n## 1-1 ");
+                    assert_eq!(m0_bytes(&result).starts_with(&opening), expected);
                     assert_eq!(
                         result.materialize_reason.as_deref() == Some("pressure_refold"),
                         expected,

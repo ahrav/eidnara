@@ -35689,6 +35689,13 @@ mod tests {
                         .filter_map(|(range, _)| range.split_once('-'))
                         .filter_map(|(start, end)| Some((start.parse().ok()?, end.parse().ok()?)))
                         .collect();
+                    // With memory on and off, what tells a summary says once whose words it holds.
+                    let lines = inserted.matches(crate::test_support::HISTORY_LINE).count();
+                    assert_eq!(
+                        lines,
+                        usize::from(!told.is_empty()),
+                        "{profile}: {inserted}"
+                    );
                     (answer, inserted, told)
                 }
             };

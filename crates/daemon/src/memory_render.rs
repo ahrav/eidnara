@@ -1016,7 +1016,7 @@ mod tests {
             };
             // A system message that quotes the opening stands ahead of both.
             let rendered = render_m0(&inputs, tokenizer::estimate_tokens);
-            let ahead = |m0| format!("{quoting}\n\n{m0}");
+            let ahead = |m0| format!("{quoting}\n</covered-system-messages>\n\n{m0}");
             assert_eq!(
                 with_note(ahead(rendered), SESSION_HISTORY_OPEN),
                 ahead(whole)
