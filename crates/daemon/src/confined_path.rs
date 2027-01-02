@@ -58,6 +58,16 @@ pub(crate) fn open_beneath(
     fs::openat2(dir, relative, flags, Mode::empty(), RESOLVE)
 }
 
+/// Opens the absolute `path`, in which no name may be a link. A mount on the way is no hindrance.
+pub(crate) fn open_through_no_link(path: &std::path::Path, flags: OFlags) -> io::Result<OwnedFd> {
+    #[cfg(test)]
+    if let Some(open) = TEST_OPENAT2.get() {
+        return open();
+    }
+    let resolve = ResolveFlags::NO_SYMLINKS;
+    fs::openat2(fs::CWD, path, flags, Mode::empty(), resolve)
+}
+
 #[cfg(test)]
 type TestOpen = fn() -> io::Result<OwnedFd>;
 

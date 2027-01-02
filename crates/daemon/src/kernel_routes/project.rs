@@ -27,9 +27,12 @@ pub struct ProjectBinding {
     /// fold together stay distinct.
     root: PathBuf,
     /// The project of the directory that `root` named at the bind, where that directory was gone by then and `root` is
-    /// a spelling through a link or a `..` above it: a session's lineage and captured sources are under the directory's own name.
+    /// a spelling through a link above it: a session's lineage and captured sources are under the directory's own name.
     /// `None` where `root` is itself a link, which can stand in the place of a directory of its own.
     pub(crate) named: Option<Box<ProjectBinding>>,
+    /// Where the directory of `root` lies as the bind found it, for the open of it: [`memory_store::BoundRoot::place`].
+    /// `None` where the bind found no such place, and for a project that is no route's root.
+    pub(crate) place: Option<PathBuf>,
     /// `sha256(root)`: the scope term's exact value, and the handle the scope
     /// id and the per-project operation-key prefix are built from. A path can
     /// match a secret detector and be stored as a placeholder, which would
@@ -51,10 +54,11 @@ struct Principal {
 
 impl ProjectBinding {
     pub(crate) fn new(root: &Path) -> Self {
-        let (root, named) = memory_store::bound_root(root);
+        let bound = memory_store::bound_root(root);
         Self {
-            named: named.map(|named| Box::new(Self::at(named))),
-            ..Self::at(root)
+            named: bound.named.map(|named| Box::new(Self::at(named))),
+            place: bound.place,
+            ..Self::at(bound.root)
         }
     }
 
@@ -65,6 +69,7 @@ impl ProjectBinding {
         let scope = ProjectScope::new(&digest).expect("a sha256 hex digest is a project term");
         Self {
             named: None,
+            place: None,
             root,
             digest,
             scope,

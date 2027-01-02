@@ -6385,6 +6385,7 @@ impl HandlerCore {
         let running = RunningLoad { began, answer };
         loads.insert(project_root.into(), running.clone());
         let (load_config, root) = (self.config_loader(), project_root.to_owned());
+        let bound = self.open_load_bound;
         let open_loads = Arc::clone(&self.open_loads);
         tokio::task::spawn_blocking(move || {
             // The map holds one receiver, and each open that waits another. With none left, nobody asks for these reads.
@@ -6396,10 +6397,17 @@ impl HandlerCore {
             drop(loads);
             let reads_from = Instant::now();
             let load = || loop {
-                // The binding resolves the root once, and the configuration is read through the root that it holds. Where that root names another directory behind the reads than at the bind, or came back, both are taken anew, which ends once the root stands still. An exchange that is undone within the reads is not seen.
+                // The binding resolves the root once, and the configuration is read through the root that it holds. Where that root names another directory behind the reads than at the bind, or came back, both are taken anew, which ends once the root stands still, or behind the open's bound: each open that could take the answer has given up by then, and the next one starts a load of its own. The roots are compared by their bytes, as a project's digest is. An exchange that is undone within the reads is not seen, nor is one behind which the root is gone at that look.
                 let project = kernel_routes::ProjectBinding::new(&root);
                 let config = load_config(project.root());
-                if memory_store::canonical_root(project.root()) == project.root() {
+                let stands = memory_store::canonical_root(project.root());
+                if stands.as_os_str() == project.root().as_os_str() || reads_from.elapsed() > bound
+                {
+                    if project.place.is_none() {
+                        reportln!(
+                            "daemon: a route's project is gone, and its path leads to no place where its directory could come back: its root is a link, a `..` of it stands behind a name that is a file or that cannot be looked at, or it leads through more than 40 links; no file of it is recorded or listed for this route"
+                        );
+                    }
                     return (config, project);
                 }
             };

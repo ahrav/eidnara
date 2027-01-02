@@ -6,10 +6,11 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use daemon::REMOVAL_WAIT;
-use daemon::kernel_route_fixtures::read_request;
-use host_runtime::RouteHandle;
+use daemon::kernel_route_fixtures::{read_request, route_identity};
+use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use serde_json::json;
 
 use super::support::kernel_daemon::{
@@ -340,6 +341,11 @@ async fn a_file_found_again_forgets_the_miss() {
 /// At last the directory that the link leads to is exchanged for a link to a third project, in the same place, behind
 /// the bind and ahead of the read. The load takes both anew, and the route serves the third project alone. A load that
 /// keeps what it bound serves the other project's memory under the third one's configuration.
+///
+/// A fourth project is gone at the bind, which spells it with a slash at the end, and is back behind that. The load takes
+/// it anew under the directory's own name. A load that compares the two roots as paths serves the project of the
+/// spelling, which holds no memory. Under a root that another directory takes at each read, the open is refused at its
+/// bound, and the load ends behind it. One without a bound of its own goes on for as long as the root changes.
 #[tokio::test]
 async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_whose_file_it_read() {
     if !alone(
@@ -398,7 +404,54 @@ async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_who
     });
     let served = fixture.read_at(27, &link).await;
     assert_eq!(served, ["decision-object-3"], "one project for both");
-    assert_eq!(fixture.roots(), [other, third]);
+    assert_eq!(fixture.roots(), [other, third.clone()]);
+
+    let fourth = daemon.data_home().join("fourth");
+    std::fs::create_dir(&fourth).unwrap();
+    fixture.commit_at(28, &fourth, 4).await;
+    move_aside(&fourth);
+    let back = fourth.clone();
+    fixture.during(move |at, lookup| {
+        if (at, lookup) == (Tier::Project, 1) {
+            put_back(&back);
+        }
+    });
+    let served = fixture.read_at(29, &fourth.join("")).await;
+    assert_eq!(served, ["decision-object-4"], "the directory's own name");
+
+    relink(&link, &third);
+    let (moving, mut made) = (link.clone(), 0);
+    fixture.during(move |at, _| {
+        if at == Tier::Project {
+            std::thread::sleep(Duration::from_millis(50));
+            let (place, next) = (std::fs::read_link(&moving).unwrap(), made + 1);
+            let next = moving.with_file_name(format!("made-{next}"));
+            std::fs::create_dir(&next).unwrap();
+            std::fs::rename(&place, place.with_extension("left")).unwrap();
+            std::os::unix::fs::symlink(&next, &place).unwrap();
+            relink(&moving, &next);
+            made += 1;
+        }
+    });
+    let route = RouteHandle {
+        channel: 30,
+        epoch: 1,
+    };
+    let identity = route_identity(&link, PLUGIN, SESSION);
+    let refused = daemon.handler().bind(route, identity).await;
+    assert!(matches!(refused, BindOutcome::Reject { .. }));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        let looked = fixture.lookups();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        if fixture.lookups() == looked {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the load goes on behind its open"
+        );
+    }
 }
 
 /// Opens a route on channel 22 by a link to the project of a [`Tier::Project`] fixture, and then moves the link to

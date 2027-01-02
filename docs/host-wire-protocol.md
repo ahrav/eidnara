@@ -3143,17 +3143,20 @@ as written, are offered to a tracked background write that the reply does not wa
 cases named below. The recorder, the `NAMED_FILES` element and the `CHANGED_DOCS` element each open the project root at
 most once for a pass, by its resolved form as the bind resolved it (Section 8.2). Each opens no link that stands in the
 root's own place, and takes the opened directory only where the daemon reads its name from `/proc/thread-self/fd/<n>`,
-`<n>` being the descriptor, as the second name that the bind noted or, where it noted none, as that form, with each `..`
-of either taken against the name ahead of it; a directory of another name is taken where that path leads through no link
-to it, as under a directory that folds the case of letters. The bind notes a second name only for a root that does not
-resolve at the bind and that the daemon does not find to be itself a link: the root's path with the deepest part above
-it that stands then resolved and the names beneath that part kept. A link on that way, also one whose directory is gone,
-and a `..` that leads back out of what is gone are followed as they stand then. So a root is not taken where a link in
-its place leads elsewhere, or where the daemon cannot read `/proc/thread-self/fd/<n>`. Not kept: a root that is not
-taken records and lists nothing, and that holds for the user's own root too where a link leads to it that the bind could
-not follow to a directory: one in the root's own place while the root does not resolve, or one that comes to stand there
-or above it later, as on a volume that is mounted later or where the directory is moved. A new session, once the
-directory stands, records and lists its files.
+`<n>` being the descriptor, as the place of the root's directory that the bind noted; a directory of another name is
+taken where the host answers `openat2` and that place leads through no link to it, as under a directory that folds the
+case of letters, and is then opened once more by that place. For a root that resolves at the bind the place is that
+form. For one that does not, it is where the root's path leads at the bind: a name that is no directory is kept, a link
+on the way, also one whose directory is gone, is followed as it stands then, and a `..` takes back the name ahead of it.
+The bind notes no place, and the root is not taken, where the daemon finds the root to be itself a link, where a `..`
+stands behind a name that is a file or that the daemon cannot look at, or behind more than 40 links. So a root is not
+taken where a link in its place leads elsewhere, or where the daemon cannot read `/proc/thread-self/fd/<n>`. Not kept: a
+root that is not taken records and lists nothing, and that holds for the user's own root too where a link leads to it
+that the bind could not follow to a directory: one in the root's own place while the root does not resolve, one above it
+that the daemon cannot look at then, or one that comes to stand there or above it later, as on a volume that is mounted
+later or where the directory is moved. It holds as well for a root for which the bind noted no place, and for one that
+the kernel gives another name where the host refuses `openat2`. A new session, once the directory stands, records and
+lists its files.
 The named-file path check applies when recording a named file, choosing a previously recorded file for the
 block, reading its last-change time, and reading a file for `CHANGED_DOCS`. If `openat2` returns `ENOSYS`, `EPERM`,
 `EINVAL`, or `EOPNOTSUPP`, the fallback considers only regular files directly in the project root. It needs the daemon

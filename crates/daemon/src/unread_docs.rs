@@ -14,12 +14,13 @@
 //! and does not fence a restore.
 //!
 //! A pass opens the project's root once and reads both directories and
-//! every file through that descriptor. It opens no link in the root's own
-//! place, and it lists nothing where the kernel names the descriptor
-//! otherwise than the binding does, as where a link above the root leads
-//! elsewhere. The history reader opens the repository by the root's path
-//! and answers only where its work tree is the directory that the pass
-//! opened. `docs/` is opened beneath the root: one that
+//! every file through one descriptor of it: the one that the open gave, or
+//! where the kernel gives that directory another name, one that the bound
+//! place gives ([`own`]). It opens no link in the root's own place, and it
+//! lists nothing where the opened directory is not the binding's, as where a
+//! link above the root leads elsewhere. The history reader opens the
+//! repository by the root's path and answers only where its work tree is the
+//! directory that the pass opened. `docs/` is opened beneath the root: one that
 //! is a link or another mount adds no path, and neither does any on a host
 //! that refuses `openat2`.
 
@@ -130,44 +131,39 @@ pub(crate) fn lines(
 /// searched and not read. `None` where the root does not open, where the
 /// kernel's name for the opened directory cannot be read, which takes the root
 /// of a healthy project too, and where the directory is not the binding's
-/// ([`is_own`]).
+/// ([`own`]).
 pub(crate) fn open_root(project: &ProjectBinding) -> Option<OwnedFd> {
     open_own_root(project, open_dir)
 }
 
 /// The project's root as `open` gives it. `None` where the opened directory
-/// is not the binding's. The kernel's name is asked of the descriptor, behind
-/// the open, so no exchange of the path changes which directory the pass lists
-/// and samples.
+/// is not the binding's ([`own`]). The kernel's name is asked of the
+/// descriptor, behind the open, so no exchange of the path changes which
+/// directory the pass lists and samples.
 fn open_own_root(
     project: &ProjectBinding,
     open: impl FnOnce(&Path) -> Option<OwnedFd>,
 ) -> Option<OwnedFd> {
     let root = open(project.root())?;
-    let name = std::fs::read_link(fd_link(root.as_fd())).ok()?;
-    is_own(project, &name, root.as_fd()).then_some(root)
+    let name = std::fs::read_link(fd_link(root.as_fd())).ok();
+    own(project, root, name.as_deref())
 }
 
-/// Whether the directory that `held` holds, which the kernel names `name`, is
-/// at the name noted for a root that was gone at the bind, or at the bound root
-/// where the bind noted none. The kernel can name it otherwise, as under a
-/// directory that folds the case of letters: it is the root's too where that
-/// path leads to it through no link, which a host that refuses `openat2` does
-/// not say.
-/// A root that was gone at the bind keeps each `..` of its spelling, and the
-/// kernel names a directory without one: a `..` is taken here against the
-/// name ahead of it, by the spelling alone, so a link that has come to stand
-/// in that name's place leads to a directory of another name. The noted name
-/// has every link that stood at the bind resolved; the bound spelling can
-/// hold one ahead of a `..`, so it is not compared where a name was noted.
-fn is_own(project: &ProjectBinding, name: &Path, held: BorrowedFd<'_>) -> bool {
-    use rustix::fs::{CWD, ResolveFlags, Stat, fstat, openat2};
-    let own = project.named.as_deref().unwrap_or(project).root();
-    let own = gix::path::normalize_saturating(own.into(), Path::new("/"));
-    let strict = ResolveFlags::NO_SYMLINKS;
-    let at = || openat2(CWD, &*own, DIR_FLAGS, Mode::empty(), strict).and_then(fstat);
-    let inode = |at: Stat| (at.st_dev, at.st_ino);
-    name == own || at().is_ok_and(|at| fstat(held).map(inode) == Ok(inode(at)))
+/// The directory that `held` holds, where it is the binding's: the kernel names
+/// it `name`, and that is the place where the bind found the root's directory to
+/// lie. The kernel can name it otherwise, as under a directory that folds the
+/// case of letters. It is the root's too where that place leads to it through
+/// no link, and is then taken as that path gives it, since another mount can
+/// show the same directory with other files. A host that refuses `openat2` does
+/// not say so. `None` where the bind found no such place.
+fn own(project: &ProjectBinding, held: OwnedFd, name: Option<&Path>) -> Option<OwnedFd> {
+    let (place, name) = (project.place.as_deref()?, name?);
+    if name == place {
+        return Some(held);
+    }
+    let inode = |dir: &OwnedFd| rustix::fs::fstat(dir).map(|at| (at.st_dev, at.st_ino));
+    let there = crate::confined_path::open_through_no_link(place, DIR_FLAGS).ok()?;
+    (inode(&there).ok()? == inode(&held).ok()?).then_some(there)
 }
 
 /// Opens the directory at `root`, and no link that has taken its place. A
@@ -757,8 +753,9 @@ mod tests {
     }
 
     /// The kernel names no directory whose path is longer than a page, and one
-    /// without a name is not taken. Rejects an open that takes a directory
-    /// whose name cannot be read.
+    /// without a name is not taken, the root's own among them. Rejects an open
+    /// that takes a directory whose name cannot be read, and one that then goes
+    /// by the bound path.
     #[test]
     fn a_directory_that_the_kernel_cannot_name_is_not_taken() {
         let dir = tempfile::tempdir().unwrap();
@@ -771,7 +768,26 @@ mod tests {
         assert!(std::fs::read_link(fd_link(deep.as_fd())).is_err());
         let project = ProjectBinding::new(dir.path());
         assert!(open_own_root(&project, |_| Some(deep)).is_none());
+        assert!(own(&project, open_dir(dir.path()).unwrap(), None).is_none());
         assert!(open_root(&project).is_some());
+    }
+
+    /// A path that leads through a file at the bind names no place, and the
+    /// root is not taken once the file has made way for a directory. A binding
+    /// taken anew gets it. Rejects a comparison with the spelling where the
+    /// bind found no place.
+    #[test]
+    fn a_root_behind_a_file_at_the_bind_is_not_taken_once_it_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().canonicalize().unwrap().join(name);
+        std::fs::create_dir(at("own")).unwrap();
+        std::fs::write(at("file"), "").unwrap();
+        let project = ProjectBinding::new(&at("file/../own"));
+        std::fs::remove_file(at("file")).unwrap();
+        std::fs::create_dir(at("file")).unwrap();
+        assert!(open_dir(project.root()).is_some());
+        assert!(open_root(&project).is_none());
+        assert!(open_root(&ProjectBinding::new(&at("file/../own"))).is_some());
     }
 
     /// A thread can have a descriptor table of its own. The root is taken there
@@ -788,24 +804,35 @@ mod tests {
         let listed = std::thread::spawn(move || {
             // This thread opens, uses and closes each descriptor that it sees from here on.
             #[allow(deprecated)]
-            rustix::thread::unshare(rustix::thread::UnshareFlags::FILES).unwrap();
+            let own_table = rustix::thread::unshare(rustix::thread::UnshareFlags::FILES);
+            if let Err(refused) = own_table {
+                eprintln!("the host refuses unshare: {refused}; nothing was shown");
+                return None;
+            }
             let taken: Vec<_> = (0..64).map(|_| open_dir(project.root())).collect();
             let root = open_root(&project).unwrap();
             let first_threads = format!("/proc/self/fd/{}", root.as_raw_fd());
-            assert!(std::fs::read_link(first_threads).is_err());
+            let own_name = std::fs::read_link(fd_link(root.as_fd())).unwrap();
+            assert!(std::fs::read_link(first_threads).map_or(true, |name| name != own_name));
             drop(taken);
+            let docs = crate::confined_path::open_beneath(root.as_fd(), "docs", DIR_FLAGS);
             let mut listed = list_markdown(root.as_fd());
             listed.sort();
-            listed
+            Some((listed, docs.is_ok()))
         });
-        assert_eq!(listed.join().unwrap(), ["Guide.md", "docs/Plan.md"]);
+        if let Some((listed, docs_open)) = listed.join().unwrap() {
+            let both = ["Guide.md", "docs/Plan.md"];
+            assert_eq!(listed, both[..1 + usize::from(docs_open)]);
+        }
     }
 
     /// A directory that folds the case of letters can give the root another name
     /// than it was bound by. The root is then told by the bound path, where that
-    /// leads through no link to the directory that is held. Rejects a comparison
-    /// of names alone, one that takes another directory, and one that follows a
-    /// link in the root's place or above it.
+    /// leads through no link to the directory that is held, and is taken as that
+    /// path gives it. A host that refuses `openat2` takes the root by its name
+    /// alone. Rejects a comparison of names alone, one that takes another
+    /// directory, one that follows a link in the root's place or above it, and
+    /// one that keeps what another path gave.
     #[test]
     fn a_root_under_another_name_is_told_by_the_bound_path() {
         let dir = tempfile::tempdir().unwrap();
@@ -814,24 +841,36 @@ mod tests {
         std::fs::create_dir_all(at("second/own")).unwrap();
         let [held, second] = ["above/own", "second/own"].map(|name| open_dir(&at(name)).unwrap());
         let project = ProjectBinding::new(&at("above/own"));
-        let named = |name: &str, held: &OwnedFd| is_own(&project, &at(name), held.as_fd());
-        assert!(named("above/own", &held));
-        if !named("above/OWN", &held) {
-            let docs = crate::confined_path::open_beneath(held.as_fd(), "docs", DIR_FLAGS);
-            assert!(docs.is_err_and(crate::confined_path::openat2_refused));
-            eprintln!("the host refuses openat2; nothing was shown");
+        let taken = |name: &str, held: &OwnedFd| {
+            let held = held.try_clone().unwrap();
+            let number = held.as_raw_fd();
+            let root = own(&project, held, Some(&at(name)))?;
+            Some(root.as_raw_fd() == number)
+        };
+        assert_eq!(taken("above/own", &held), Some(true));
+        crate::confined_path::with_test_openat2(
+            || Err(rustix::io::Errno::NOSYS),
+            || {
+                assert_eq!(taken("above/own", &held), Some(true));
+                assert_eq!(taken("above/OWN", &held), None);
+            },
+        );
+        let docs = crate::confined_path::open_beneath(held.as_fd(), "docs", DIR_FLAGS);
+        if docs.is_err_and(crate::confined_path::openat2_refused) {
+            eprintln!("the host refuses openat2; the rest was not shown");
             return;
         }
-        assert!(!named("above/OWN", &second));
+        assert_eq!(taken("above/OWN", &held), Some(false));
+        assert_eq!(taken("above/OWN", &second), None);
 
         std::fs::rename(at("above"), at("moved")).unwrap();
         symlink(at("second"), at("above")).unwrap();
-        assert!(!named("second/own", &second), "a link above it");
-        assert!(!named("moved/own", &held));
+        assert_eq!(taken("second/own", &second), None, "a link above it");
+        assert_eq!(taken("moved/own", &held), None);
         std::fs::remove_file(at("above")).unwrap();
         std::fs::create_dir(at("above")).unwrap();
         symlink(at("second/own"), at("above/own")).unwrap();
-        assert!(!named("second/own", &second), "a link in its place");
+        assert_eq!(taken("second/own", &second), None, "a link in its place");
     }
 
     /// A root that was gone at the bind and is spelled with `..` beneath what
@@ -851,8 +890,7 @@ mod tests {
             std::fs::create_dir(at("real")).unwrap();
             symlink(at("real"), at("above")).unwrap();
             let (_store_dir, store, project) = begun(&at(above).join("gone/../own"));
-            let noted = project.named.as_deref().map(ProjectBinding::root);
-            assert_eq!(noted, Some(&*at("real/own")));
+            assert_eq!(project.named.is_some(), above == "above");
             repository_with(&at("real/own"), "Own.md");
             std::fs::create_dir(at("real/gone")).unwrap();
             let at_commit = store.capture_commit_read_target().unwrap();

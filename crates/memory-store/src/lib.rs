@@ -37,7 +37,7 @@ use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{Error, ErrorKind, Read, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU64, Ordering},
@@ -119,53 +119,91 @@ pub fn is_mark_on(marked: &Path, root: &Path, term: &str) -> bool {
 /// can have taken the place of a directory of its own, and then it names another project. The daemon notes the name at the
 /// bind, and a root that has come to name another proves no session's lineage.
 pub fn lineage_root(root: impl AsRef<Path>) -> PathBuf {
-    let (root, named) = bound_root(root.as_ref());
-    named.unwrap_or(root)
+    let bound = bound_root(root.as_ref());
+    bound.named.unwrap_or(bound.root)
 }
 
-/// A root as a bind takes it, and the second name that the bind notes: the [`canonical_root`], and where that look finds
-/// no directory the name that [`lineage_root`] states, if it is another. A root that resolves has no second name, whatever
-/// takes its place next, and one that comes back behind that look has its second name still.
-pub fn bound_root(root: &Path) -> (PathBuf, Option<PathBuf>) {
-    let named = || beneath_what_stands(root, 40).filter(|named| named != root);
-    let gone = |_| (root.to_path_buf(), named());
-    resolved(root).map_or_else(gone, |stands| (stands, None))
+/// A root as a bind takes it, by one look at what the root names.
+pub struct BoundRoot {
+    /// The [`canonical_root`].
+    pub root: PathBuf,
+    /// The name that [`lineage_root`] states for a root that was gone, if it is another. Rows are written under it, so its
+    /// bytes keep a `..` that stands behind what is gone.
+    pub named: Option<PathBuf>,
+    /// Where the root's directory lies, or would lie once it is made, without a link or a `..`: `root` where it resolves,
+    /// else [`place_of_gone`].
+    pub place: Option<PathBuf>,
 }
 
-/// The deepest part above `root` that stands, resolved, with the names beneath it kept and no `..` or trailing slash,
-/// which a digest of the name would tell apart. A link there whose target is gone is followed to the name it gives, and
-/// a `..` takes back the name ahead of it. Where that leads back out of what is gone, the links behind it are followed,
-/// `links` times at the most in all. `root` itself is not looked up, since the caller has
-/// found it gone. `None` where it is a link, or where nothing above it has an answer.
+/// Takes `root` for a bind. One that resolves has no second name, whatever takes its place next, and one that comes back
+/// behind that look has its second name still.
+pub fn bound_root(root: &Path) -> BoundRoot {
+    let Ok(stands) = resolved(root) else {
+        return BoundRoot {
+            root: root.to_path_buf(),
+            named: beneath_what_stands(root, 40).filter(|named| named != root),
+            place: place_of_gone(root),
+        };
+    };
+    BoundRoot {
+        root: stands.clone(),
+        named: None,
+        place: Some(stands),
+    }
+}
+
+/// Where the path of a `root` that is gone leads, by one walk from its start that looks at each name once. A name that is
+/// no directory is kept with those beneath it, a link is followed, 40 at the most in all, and a `..` takes back the name
+/// ahead of it. `None` where the last name is itself a link, which can stand in the place of a directory of the root's
+/// own, and where a `..` stands behind a name that is a file or that cannot be looked at: the path leads nowhere there.
+fn place_of_gone(root: &Path) -> Option<PathBuf> {
+    let names_of = |path: &Path| {
+        let names = path.components().rev();
+        Vec::from_iter(names.map(|name| name.as_os_str().to_owned()))
+    };
+    let (mut place, mut gone, mut links) = (PathBuf::new(), 0_usize, 40_u32);
+    let mut left = names_of(root);
+    while let Some(name) = left.pop() {
+        if name == ".." {
+            place.pop();
+            gone = gone.saturating_sub(1);
+            continue;
+        }
+        // The first name of an absolute path is `/`, which takes the place of all ahead of it.
+        place.push(name);
+        if gone > 0 {
+            gone += 1;
+            continue;
+        }
+        match std::fs::symlink_metadata(&place) {
+            Ok(at) if at.is_dir() => {}
+            Ok(at) if at.is_symlink() && !left.is_empty() => {
+                links = links.checked_sub(1)?;
+                left.extend(names_of(&std::fs::read_link(&place).ok()?));
+                place.pop();
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => gone = 1,
+            Ok(at) if at.is_symlink() => return None,
+            _ if left.iter().any(|name| name == "..") => return None,
+            _ => gone = 1,
+        }
+    }
+    Some(place)
+}
+
+/// The deepest part above `root` that stands, resolved, with the names beneath it kept. A link there whose target is
+/// gone is followed to the name it gives, `links` times at the most. `root` itself is not looked up, since the caller has
+/// found it gone. `None` where it is such a link, or where nothing above it has an answer.
 fn beneath_what_stands(root: &Path, links: u32) -> Option<PathBuf> {
     let stands = |above: &Path| Some((above.to_owned(), resolved(above).ok()?));
     let (above, real) = root.ancestors().skip(1).find_map(stands)?;
     let mut names = root.strip_prefix(above).ok()?.components();
-    let first = match names.next()? {
-        // Behind what stands a `..` is the directory above it.
-        Component::ParentDir => {
-            let up = real.parent().unwrap_or(&real).join(names);
-            return beneath_what_stands(&up, links.checked_sub(1)?);
-        }
-        name => real.join(name),
-    };
+    let first = real.join(names.next()?);
     match std::fs::read_link(&first) {
         Ok(_) if names.clone().next().is_none() => None,
         Ok(target) => beneath_what_stands(&real.join(target).join(names), links.checked_sub(1)?),
-        Err(_) => {
-            let mut gone = first;
-            while let Some(name) = names.next() {
-                if name == Component::ParentDir {
-                    gone.pop();
-                } else {
-                    gone.push(name);
-                }
-                if gone == real {
-                    return beneath_what_stands(&real.join(names), links.checked_sub(1)?);
-                }
-            }
-            Some(gone)
-        }
+        // Collected by its components: a digest of the name tells a trailing slash apart.
+        Err(_) => Some(first.join(names).components().collect()),
     }
 }
 
@@ -9290,10 +9328,7 @@ impl MemoryStore {
             if row.contains(MARK) {
                 marks.push(row.into());
             } else if N > 0 && proven != Some(true) {
-                // An earlier build wrote a root that was gone with the `..` of its spelling.
-                let is_spelled =
-                    |row: &str| row.contains("/..") && roots.contains(&lineage_root(row));
-                proven = Some(roots.contains(&resolve(Path::new(row))) || is_spelled(row));
+                proven = Some(roots.contains(&resolve(Path::new(row))));
             }
         }
         Ok((proven.map(|is_root| is_root && is_bound), marks))
@@ -26316,10 +26351,9 @@ mod tests {
             assert_eq!(lineage_root(at(own)), at(own));
         }
         assert_eq!(lineage_root(at("home/u/other")), at("local/home/u/other"));
-        for kept in ["loop-a", "loop-a/wt"] {
+        for kept in ["loop-a", "loop-a/wt", "gone/.."] {
             assert_eq!(lineage_root(at(kept)), at(kept));
         }
-        assert_eq!(lineage_root(at("home/gone/..")), at("local/home"));
         assert_eq!(lineage_root("relative"), Path::new("relative"));
         assert_eq!(canonical_root(at("home/u/wt")), at("home/u/wt"));
     }
@@ -26351,7 +26385,7 @@ mod tests {
             let bound = bound_root(&root);
             BEFORE_ROOT_RESOLUTION.set(None);
             let of_root = looks.borrow().iter().filter(|path| **path == root).count();
-            (bound, of_root)
+            ((bound.root, bound.named, bound.place), of_root)
         };
 
         let (own, other) = (at("real/own"), at("other"));
@@ -26360,72 +26394,130 @@ mod tests {
             std::fs::remove_dir(&place).unwrap();
             symlink(&to, &place).unwrap();
         }));
-        assert_eq!(exchanged, ((own.clone(), None), 1));
+        assert_eq!(exchanged, ((own.clone(), None, Some(own.clone())), 1));
 
         std::fs::remove_dir(&own).unwrap();
         let place = own.clone();
         let back = bound_with(Box::new(move || std::fs::create_dir(&place).unwrap()));
-        assert_eq!(back, ((at("above/own"), Some(own.clone())), 1));
+        let found = Some(own.clone());
+        assert_eq!(back, ((at("above/own"), found.clone(), found), 1));
         assert!(own.is_dir(), "the directory came back during the bind");
     }
 
-    /// A `..` behind a directory that is gone leads back to what stands, and the second name is the one that the links
-    /// behind it give at the bind. The lineage's name is the same while that directory is gone and once it is made. A root
-    /// whose own entry is a link has no second name there either, and links that lead in a circle end the walk.
-    /// Rejects a second name that keeps the `..`, one that keeps the link behind it, and one of the link's target.
+    /// The place of a root that is gone is where its path leads at the bind: through links, also one whose directory is
+    /// gone, and with each `..` taken where it stands. No place is given for a root that is itself a link, for one with a
+    /// `..` behind a file or a name that cannot be looked at, or for links that lead in a circle. The names are compared by
+    /// their bytes. Rejects a `..` taken against the spelling of a link, a walk that ends at `/` or behind forty `..`, one
+    /// that takes a file for a directory, and one that takes what it cannot look at for a name that is not there.
     #[cfg(unix)]
     #[test]
-    fn a_bound_root_behind_two_dots_has_the_name_that_its_links_give() {
+    fn the_place_of_a_root_that_is_gone_is_where_its_path_leads() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(dir.path()).unwrap();
+        let at = |end: &str| real.join(end);
+        std::fs::create_dir_all(at("real/sub")).unwrap();
+        std::fs::create_dir_all(at("far/deep")).unwrap();
+        std::fs::write(at("file"), "").unwrap();
+        for (target, link) in [
+            ("real", "above"),
+            ("far/deep", "real/near"),
+            ("missing/dir", "real/dangling"),
+            ("far/own", "real/link"),
+            ("real/gone/../round", "real/round"),
+        ] {
+            symlink(at(target), at(link)).unwrap();
+        }
+        symlink("../far/./deep", at("real/beside")).unwrap();
+        // Longer than a name can be, so the look at it fails for another reason than its absence.
+        let unreadable = "n".repeat(300);
+        let back = format!("real/{}own", "gone/../".repeat(50));
+        let root = format!("real/gone/{}", "../".repeat(real.components().count() + 8));
+        for (spelled, place) in [
+            ("real/own", Some("real/own")),
+            ("above/own/", Some("real/own")),
+            ("above/gone/../own", Some("real/own")),
+            ("above/gone/deeper/../own", Some("real/gone/own")),
+            ("real/gone/deeper/../../own", Some("real/own")),
+            ("real/gone/../../other", Some("other")),
+            ("above/gone/..", Some("real")),
+            ("above/near/../own", Some("far/own")),
+            ("above/beside/../own", Some("far/own")),
+            ("real/gone/../near/own", Some("far/deep/own")),
+            ("real/dangling/own", Some("missing/dir/own")),
+            (&back, Some("real/own")),
+            ("above/gone/../link", None),
+            ("real/link/", None),
+            ("real/round/own", None),
+            ("file/own", Some("file/own")),
+            ("file/../own", None),
+            (&format!("{unreadable}/../own"), None),
+            (&unreadable, Some(&unreadable)),
+        ] {
+            let found = bound_root(&at(spelled)).place;
+            let bytes = |path: PathBuf| path.into_os_string();
+            assert_eq!(found.map(bytes), place.map(at).map(bytes), "{spelled}");
+        }
+        assert_eq!(bound_root(&at(&root)).place, Some("/".into()));
+    }
+
+    /// The second name of a root that is gone keeps each `..` of its spelling behind what stands, since rows, queues and
+    /// digests are written under it. So a row that was written under that name proves its session, also where the root is
+    /// itself a link or lies behind a circle of links, and it does not where a link behind the `..` leads to the bound root
+    /// now. Rejects a second name without the `..`, one for a path that leads through a file, and a row that is read by
+    /// where its links lead.
+    #[cfg(unix)]
+    #[test]
+    fn the_second_name_of_a_root_that_is_gone_keeps_the_bytes_that_rows_have() {
         use std::os::unix::fs::symlink;
 
         let dir = tempfile::tempdir().unwrap();
         let real = std::fs::canonicalize(dir.path()).unwrap();
         let at = |end: &str| real.join(end);
         std::fs::create_dir_all(at("real")).unwrap();
-        std::fs::create_dir_all(at("far/own")).unwrap();
+        std::fs::create_dir_all(at("far/deep")).unwrap();
         std::fs::write(at("file"), "").unwrap();
         symlink(at("real"), at("above")).unwrap();
-        symlink(at("far"), at("real/near")).unwrap();
+        symlink(at("far/deep"), at("real/near")).unwrap();
         symlink(at("far/own"), at("real/link")).unwrap();
         symlink(at("real/gone/../round"), at("real/round")).unwrap();
-        for (spelled, named) in [
-            ("above/gone/../own", Some("real/own")),
-            ("real/gone/deeper/../../own", Some("real/own")),
-            ("real/gone/../../other", Some("other")),
-            ("above/gone/../..", Some("")),
-            ("above/gone/..", Some("real")),
-            ("above/gone/deeper/../own", Some("real/gone/own")),
-            ("file/../own", Some("own")),
-            ("real/gone/../near/own", Some("far/own")),
-            ("above/gone/../near/own", Some("far/own")),
-            ("above/gone/../link", None),
-            ("real/gone/../round/own", None),
+        for (spelled, named, row, proven) in [
+            ("above/gone/../own", Some("real/gone/../own"), None, None),
+            (
+                "above/gone/../link",
+                Some("real/gone/../link"),
+                Some("real/gone/../link"),
+                Some(true),
+            ),
+            (
+                "above/gone/../round/own",
+                Some("real/gone/../round/own"),
+                Some("real/gone/../round/own"),
+                Some(true),
+            ),
+            (
+                "far/deep/own",
+                None,
+                Some("real/gone/../near/own"),
+                Some(false),
+            ),
+            ("file/../own", None, Some("own"), Some(false)),
         ] {
             let bound = bound_root(&at(spelled));
-            assert_eq!(bound, (at(spelled), named.map(at)), "{spelled}");
+            let bytes = |path: PathBuf| path.into_os_string();
+            assert_eq!(bound.named.clone().map(bytes), named.map(at).map(bytes));
+            let store_dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open(&descriptor(store_dir.path())).unwrap();
+            let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+            store.commit("ses", None, &core, &meta).unwrap();
+            if let Some(row) = row {
+                insert_stored_roots(&store, &[&at(row).to_str().unwrap()]);
+            }
+            let second = bound.named.as_ref().unwrap_or(&bound.root);
+            let said = store.session_lineage("ses", [&bound.root, second]);
+            assert_eq!(said.unwrap().0, proven, "{spelled}");
         }
-        let spelled = at("above/gone/../near/own");
-        assert_eq!(lineage_root(&spelled), at("far/own"));
-
-        // A row that an earlier build wrote with the `..` proves the session while the directory is gone and behind it.
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
-        store.commit("ses", None, &core, &meta).unwrap();
-        insert_stored_roots(&store, &[&at("real/gone/../own").display().to_string()]);
-        let bound = at("above/gone/../own");
-        let proven = |named: &str| {
-            let said = store.session_lineage("ses", [&bound, &at(named)]);
-            said.unwrap().0
-        };
-        assert_eq!(
-            [proven("real/own"), proven("real/other")],
-            [Some(true), Some(false)]
-        );
-        for made in ["real/own", "real/gone"] {
-            std::fs::create_dir(at(made)).unwrap();
-            assert_eq!(proven("real/own"), Some(true), "{made}");
-        }
-        assert_eq!(lineage_root(&spelled), at("far/own"));
     }
 
     #[cfg(unix)]
