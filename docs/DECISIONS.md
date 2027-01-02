@@ -2353,10 +2353,12 @@ repository.
   object of every other change that inserts nothing, and no object that the commit itself made. The entries are
   written ahead of the commit, as soon as the commit's changes stand in its transaction: a commit that stood without
   them would leave a host with a rule that is gone. They are written once more behind the commit, for a host that
-  noted the list between the two and holds an answer from before the commit, and at each replay. Where the
-  transaction ends ahead of its commit, 16 bytes of ones and the entry once more void the entry. An archive changes
-  no row and takes the whole block, and a delete takes the lines of named files with it, so both name the project's
-  scope: the archive within its transaction and behind it, the delete ahead of its first batch and behind its last.
+  noted the list between the two and holds an answer from before the commit, and at each replay while the store
+  holds the payloads of the commit's events: the change log keeps an ordinary event's payload no longer (D141), and
+  the outbox holds it until its prune. Where the transaction ends ahead of its commit, 16 bytes of ones and the
+  entry once more void the entry. An archive changes no row and takes the whole block, and a delete takes the lines
+  of named files with it, so both name the project's scope: the archive within its transaction and behind it, the
+  delete ahead of its first batch and behind its last.
 - The list's name is 16 random bytes, new with each new list and at a restore, ahead of the displacement of the
   store that stands. The answer names the list by that name and by the inode number of its file, and the plugin goes
   by no other: a connection file can stand in another data root than the store of the daemon that it names, and a
@@ -2371,7 +2373,8 @@ repository.
   exit, so a rule that still stands can be left out of a last form until the daemon answers again. A statement whose
   mark quotes a memory that was taken back goes with it, until the daemon answers. A daemon that ends between a
   commit and the entries behind it, while a pass that began between the first entries and the commit holds the old
-  rule, leaves that rule in the pass's form until the act is sent again. Where the plugin and the daemon see the
+  rule, leaves that rule in the pass's form until the daemon answers a pass, or the act is sent again while the
+  outbox holds its events. Where the plugin and the daemon see the
   list's file under two inode numbers, the list tells nothing. Where a mask of a secret has taken a tag of the memory
   or the end of the history along, the harness's own messages go out, which can pass the model's limit.
 - Evidence: `a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made`,

@@ -2281,7 +2281,7 @@ fn commit_prepared_with_writer(
 
     if let Some(receipt) = stored_receipt(&tx, &intent, refuse_remediated)? {
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
-        let taken_back = taken_back_ids(&tx, receipt.commit_seq)?;
+        let taken_back = stored_taken_back_ids(&tx, receipt.commit_seq)?;
         tx.commit().map_err(map_sqlite)?;
         // A replay names them once more: the first answer can have been lost with the entries behind its commit.
         store.record_taken_back(&taken_back)?;
@@ -2404,10 +2404,11 @@ fn commit_prepared_with_writer(
     // commit that stood without them would leave a reader of the list with a rule that is gone. It has them again behind
     // the commit: a reader that noted the list between the two can hold an answer from before the commit. Where the
     // transaction ends ahead of its commit, the first entries are taken back.
-    let taken_back = match envelope.changes.is_empty() {
-        true => Vec::new(),
-        false => taken_back_ids(&tx, commit_seq)?,
-    };
+    let changed = envelope.changes.iter().zip(&payloads);
+    let taken_back = taken_back_ids(changed.map(|(change, payload)| {
+        let object_id = change.object.object_id.as_str();
+        (change.kind, object_id, Some(payload.as_slice()))
+    }));
     let listed = store.list_taken_back(&taken_back)?;
     after_events()?;
     for (index, change) in envelope.changes.iter().enumerate() {
@@ -2540,37 +2541,59 @@ fn commit_affects_alignment(tx: &Transaction<'_>, commit_seq: i64) -> Result<boo
     .map_err(super::map_sqlite_to_io)
 }
 
-/// The objects that the commit `commit_seq` took back or changed, for the store's list of them: the object that a
-/// change replaced, the subject of an admission decision, and the object of each other change that inserts nothing.
-/// An object that the commit itself made is none of them. Read from the commit's own rows ahead of its end, as
-/// [`commit_affects_alignment`] is.
-fn taken_back_ids(tx: &Transaction<'_>, commit_seq: i64) -> Result<Vec<String>, KernelError> {
-    let sql = "SELECT change_kind,object_id,payload FROM change_event WHERE commit_seq=?1";
-    let mut statement = tx.prepare_cached(sql).map_err(map_sqlite)?;
-    let changes = statement.query_map([commit_seq], |row| {
-        let payload: Vec<u8> = row.get(2)?;
-        let payload: serde_json::Value = serde_json::from_slice(&payload).unwrap_or_default();
-        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, payload))
-    });
-    let changes: Vec<_> = changes.and_then(Iterator::collect).map_err(map_sqlite)?;
+/// The objects that a commit took back or changed, for the store's list of them, by the kind, the object and the
+/// payload of each of its changes: the object that a change replaced, the subject of an admission decision, and the
+/// object of each other change that inserts nothing. An object that the commit itself made is none of them. A change
+/// without its payload names nothing.
+fn taken_back_ids<'a>(
+    changes: impl Iterator<Item = (&'a str, &'a str, Option<&'a [u8]>)>,
+) -> Vec<String> {
+    let payload = |bytes: Option<&[u8]>| -> Option<serde_json::Value> {
+        bytes.map(|bytes| serde_json::from_slice(bytes).unwrap_or_default())
+    };
+    let changes: Vec<_> = changes
+        .map(|(kind, object_id, bytes)| (kind, object_id, payload(bytes)))
+        .collect();
     let replaced =
         |payload: &serde_json::Value| payload["replaced_object_id"].as_str().map(str::to_owned);
     let inserts = |kind: &str| kind == "insert" || kind.ends_with("_insert");
-    let made: HashSet<&String> = changes
+    let made: HashSet<&str> = changes
         .iter()
-        .filter(|(kind, _, payload)| inserts(kind) || replaced(payload).is_some())
-        .map(|(_, object_id, _)| object_id)
+        .filter(|(kind, _, payload)| inserts(kind) || payload.as_ref().and_then(replaced).is_some())
+        .map(|(_, object_id, _)| *object_id)
         .collect();
     let named = changes.iter().filter(|(kind, ..)| !inserts(kind));
     let named = named.filter_map(|(_, object_id, payload)| {
+        let payload = payload.as_ref()?;
         if payload["object"]["object_kind"] == "admission_decision" {
             return payload["audit"]["subject_object_id"]
                 .as_str()
                 .map(str::to_owned);
         }
-        replaced(payload).or_else(|| Some(object_id.clone()))
+        replaced(payload).or_else(|| Some((*object_id).to_owned()))
     });
-    Ok(named.filter(|id| !made.contains(id)).collect())
+    named.filter(|id| !made.contains(id.as_str())).collect()
+}
+
+/// [`taken_back_ids`] of the commit `commit_seq`, which stands: by the payloads that its events keep in the change
+/// log, and else by those that the outbox holds until its prune. The entries ahead of the commit named each of them.
+fn stored_taken_back_ids(
+    tx: &Transaction<'_>,
+    commit_seq: i64,
+) -> Result<Vec<String>, KernelError> {
+    let sql = "SELECT e.change_kind,e.object_id,COALESCE(e.payload,o.payload) FROM change_event e
+               LEFT JOIN outbox o ON o.commit_seq=e.commit_seq AND o.ordinal=e.ordinal
+               WHERE e.commit_seq=?1 ORDER BY e.ordinal";
+    let mut statement = tx.prepare_cached(sql).map_err(map_sqlite)?;
+    let changes = statement.query_map([commit_seq], |row| {
+        let payload: Option<Vec<u8>> = row.get(2)?;
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, payload))
+    });
+    let changes: Vec<_> = changes.and_then(Iterator::collect).map_err(map_sqlite)?;
+    let changes = changes
+        .iter()
+        .map(|(kind, object_id, payload)| (kind.as_str(), object_id.as_str(), payload.as_deref()));
+    Ok(taken_back_ids(changes))
 }
 
 pub(super) fn commit_with_writer(

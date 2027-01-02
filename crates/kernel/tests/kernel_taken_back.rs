@@ -79,7 +79,8 @@ fn entries(root: &std::path::Path) -> Vec<String> {
 /// that had its entry only behind the commit would keep a rule of a commit that stood while its answer was lost. One
 /// that had it only ahead would keep it for a reader that noted the list between the entry and the commit, with an
 /// answer from before the commit. One with no entry at a replay would keep it where the first answer was lost with
-/// the entry behind its commit.
+/// the entry behind its commit, and one that read at a replay a payload which the change log no longer keeps would fail
+/// the replay.
 #[test]
 fn a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made() {
     let root = tempfile::tempdir().unwrap();
@@ -147,6 +148,29 @@ fn a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made() {
     let listed = [listed.as_slice(), &[DOMAIN, DOMAIN, DOMAIN]].concat();
     assert_eq!(entries(root.path()), listed);
     assert_eq!(kernel::taken_back_entry("domain-object"), DOMAIN);
+
+    // Behind the outbox's prune an ordinary event holds no payload, and a replay of its commit names nothing more: the
+    // entries ahead of that commit named it. A replay that read each payload as there would fail.
+    let reader = CommitIntent {
+        producer: "kernel-taken-back-test".to_string(),
+        operation_key: "reader".to_string(),
+        request_digest: "a".repeat(64),
+        actor: "test".to_string(),
+        cause: "proof".to_string(),
+    };
+    let reader = store.commit(reader, |envelope| {
+        envelope.register_outbox_consumer("reader", 42)?;
+        Ok(String::new())
+    });
+    let tip = reader.unwrap().commit_seq;
+    store.acknowledge_outbox("reader", tip, 42).unwrap();
+    store.prune_outbox().unwrap();
+    let listed = entries(root.path());
+    assert!(commit(&store, "marked", |envelope| mark_stale(
+        envelope,
+        "domain-object"
+    )));
+    assert_eq!(entries(root.path()), listed);
 }
 
 /// A list that an open kept past its bound would grow without end, and one kept with a cut entry would shift every
@@ -178,7 +202,8 @@ fn an_open_makes_a_list_anew_that_is_over_its_bound_or_cut_and_keeps_any_other()
 
 /// A list that kept its name across a restore would read, to a holder of an answer of the store before, as one that
 /// nothing was appended to, though the store that it is of is another. A name that the store gave otherwise than the
-/// file has it would make every reader's list one of another store.
+/// file has it would make every reader's list one of another store. A list that a restore named anew only behind its
+/// last step would keep its name where the process ends between the displacement and that step.
 #[test]
 fn a_restore_names_the_list_anew_and_the_store_names_it_as_the_file_has_it() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -214,8 +239,23 @@ fn a_restore_names_the_list_anew_and_the_store_names_it_as_the_file_has_it() {
     let (before, length) = named(&store);
     assert_eq!(length, 32);
 
+    // A restore that ends ahead of the displacement leaves the list as it is: the store that stands was never out of
+    // its place. One that ends behind it names the list anew though the old store is put back: a process exit there
+    // would leave the backup standing, and the list may not read as the one of the store before.
+    let fault = |fault| store.restore_with_fault_for_test(&backup.destination_path, fault);
+    fault(kernel::RestoreFault::BeforeDisplace).unwrap_err();
+    assert_eq!(named(&store), (before.clone(), 32));
+    fault(kernel::RestoreFault::AfterDisplace).unwrap_err();
+    let (displaced, length) = named(&store);
+    assert_eq!(length, 16);
+    assert_ne!(displaced, before);
+
+    store
+        .record_taken_back(&["domain-object".to_string()])
+        .unwrap();
     store.restore(&backup.destination_path).unwrap();
     let (after, length) = named(&store);
     assert_eq!(length, 16);
+    assert_ne!(after, displaced);
     assert_ne!(after, before);
 }
