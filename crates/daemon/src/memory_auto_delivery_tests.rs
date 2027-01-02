@@ -7147,9 +7147,13 @@ async fn a_partly_misquoted_answer_is_kept_on_the_last_attempt_by_failures_alone
             "model": work["model"],
             "output": output.to_string(),
         });
-        handler
+        let settled = handler
             .handle_native_capture_submit(test_route(FIRST), &submission)
             .await;
+        // The answer counts the source that it could not be read for, which the harness tells its user of, and counts
+        // none where the source completes. An answer of the state alone would leave the harness with nothing to tell.
+        let unread = if last { Value::Null } else { json!(1) };
+        assert_eq!(body(settled)["refused"], unread);
         let stored: Vec<String> = memory_rows(&handler, &project)
             .into_iter()
             .map(|row| row.1)

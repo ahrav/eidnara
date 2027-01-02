@@ -46,6 +46,36 @@ describe("native capture exchange", () => {
         expect(executed).toBe(items);
     });
 
+    // The daemon answers `processed` also where it could read the answer for no source, and counts those sources in
+    // `refused`. A drain that takes the state alone tells its user nothing of a model that fails on a message, and one
+    // that stops there leaves the work behind it unread.
+    it("tells an answer that the daemon could not read as the model's failure, and goes on with the work", async () => {
+        const receipts = [{ state: "processed", refused: 1 }, { state: "processed" }];
+        let issued = 0;
+        const failed: unknown[] = [];
+        const settled: string[] = [];
+        const drain = createMemoryCaptureDrain(
+            {
+                call: async ({ body }) => {
+                    if ((body as Record<string, unknown>).method === "memory.capture.submit")
+                        return receipts.shift();
+                    return issued++ < 2 ? work : { state: "ready" };
+                },
+            },
+            async (request) => ({ model: request.model, text: "{}" }),
+            {
+                onSettled: (_scope, result) => settled.push(result),
+                onFailed: (_scope, error) => failed.push(error),
+                onGivenUp: () => undefined,
+            },
+        );
+        drain.schedule(scope);
+        await drain.settle();
+        expect(failed.map((error) => (error as NativeCaptureError).code)).toEqual(["model_failed"]);
+        expect(issued).toBe(3);
+        expect(settled).toEqual(["ready"]);
+    });
+
     // The daemon counts a harness's own call by what the submit says it took. A pump that drops the tally leaves the
     // call without a report, and one that sends a tally the executor did not give states a count nobody took.
     it("hands the daemon what the executor says the call took, and nothing where it says nothing", async () => {

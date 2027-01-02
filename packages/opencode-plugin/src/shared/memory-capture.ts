@@ -1773,6 +1773,8 @@ export async function flushMemoryCapture(
     onGivenUp?: (loss: GivenUp, isUnattended: boolean) => void,
     onRepeats?: (memories: string[], isUnattended: boolean, starts: RepeatStarts) => void,
     onCorrection?: (told: CorrectionNotice, isUnattended: boolean) => void,
+    /** Hears of an answer that the daemon could not read for a source of the work, which has a failed try behind it. */
+    onRefused?: () => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1893,7 +1895,12 @@ export async function flushMemoryCapture(
             usage,
         });
         const receipt = stateOf(submitted.answer);
-        if (receipt === "processed") continue;
+        if (receipt === "processed") {
+            // The work goes on: the daemon gives the source out again, up to its limits.
+            const refused = record(submitted.answer)?.refused;
+            if (typeof refused === "number" && refused > 0 && !signal?.aborted) onRefused?.();
+            continue;
+        }
         if (receipt === "disabled") return "disabled";
         if (receipt === "pending" || receipt === "stale") return "pending";
         throw unfinished();
@@ -1923,7 +1930,8 @@ interface Answered {
 export interface MemoryCaptureDrainHooks {
     /** Receives every settled pass, including quiet `"pending"` outcomes. */
     onSettled(scope: MemoryCaptureScope, result: MemoryCaptureFlushResult): void;
-    /** Receives only failures thrown by `flushMemoryCapture`, and whether the same pass has called `onGivenUp`. */
+    /** Receives the failures thrown by `flushMemoryCapture`, and whether the same pass has called `onGivenUp`; and, as a
+     * `model_failed`, an answer that the daemon could not read for a source, behind which the pass goes on. */
     onFailed(scope: MemoryCaptureScope, error: unknown, isLossTold: boolean): void;
     /** Receives the text that waits without a model to read it, ahead of `onFailed` where a model gave no answer. */
     onUnread?(scope: MemoryCaptureScope, unread: UnreadText, isUnattended: boolean): void;
@@ -2007,6 +2015,15 @@ export function createMemoryCaptureDrain(
                         },
                         (...repeats) => notify(() => hooks.onRepeats?.(scope, ...repeats)),
                         (...told) => notify(() => hooks.onCorrection?.(scope, ...told)),
+                        // An answer that could not be read is a failure of the model on a message, and is told as one.
+                        () =>
+                            notify(() =>
+                                hooks.onFailed(
+                                    scope,
+                                    new NativeCaptureError("model_failed"),
+                                    isLossTold,
+                                ),
+                            ),
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));

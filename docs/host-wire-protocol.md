@@ -1871,7 +1871,9 @@ content-free `error`: `cancelled`, `provider_unavailable`, `model_failed`, or
 ```
 
 `processed` acknowledges processing the proposal, not successful capture of
-every source. For a statement reading it acknowledges that the reading is
+every source. To an extraction's output it can carry `refused`, a whole number above zero: how many sources of the
+work the answer could not be read for, each of which has a recorded failure behind it; a plan that the store refused
+is none of them. For a statement reading it acknowledges that the reading is
 settled (above). On a source's last attempt, the one after two, five or
 eight recorded failures (before its pause or its abandonment),
 a memory whose quotation is blank, is no exact substring of the source, or

@@ -1945,7 +1945,14 @@ impl CaptureWork {
         {
             Ok(answered) => {
                 self.end_doubtful_rests(&answered, now);
-                respond(json!({"state":"processed"}))
+                // The sources of this work that the answer could not be read for each have a failed try behind them, which
+                // the harness tells its user of. A plan that the store refused is none of them.
+                let refused = jobs.len().saturating_sub(answered.len());
+                let mut answer = json!({"state":"processed"});
+                if refused > 0 {
+                    answer["refused"] = json!(refused);
+                }
+                respond(answer)
             }
             Err(code) => {
                 reportln!("daemon: native memory capture submission failed: {code}");
