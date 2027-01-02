@@ -1149,13 +1149,6 @@ fn a_list_stands_while_its_file_is_moved_aside() {
             every(),
             none(),
         ),
-        (
-            r#"{ "retention": { "transient_tools": ["vault"] }, "retention": {} }"#.to_owned(),
-            None,
-            every(),
-            every(),
-            none(),
-        ),
         ("{".to_owned(), None, every(), every(), none()),
         (
             beside("compaction", json!({ "enabled": "no" })),

@@ -13697,8 +13697,17 @@ mod interleaved_loads {
     /// The load reads a list. Its file is then gone, and a load beside it admits the absence, so the load reads again and finds no file. The list holds for it and for the next loads, which come further apart than any open's two lookups, and nothing else that the file set does. The test sets the time of the miss by hand in place of waiting.
     #[test]
     fn a_list_that_a_load_read_ahead_of_its_reread_holds_alone_for_the_save_gap() {
+        // The last block alone of the second file lists nothing.
+        for text in [
+            r#"{ "history_summarizer": { "model": "model-a" }, "retention": { "transient_tools": ["vault"] } }"#,
+            r#"{ "history_summarizer": { "model": "model-a" }, "retention": { "transient_tools": ["vault"] }, "retention": {} }"#,
+        ] {
+            assert_a_list_holds_alone_for_the_save_gap(text);
+        }
+    }
+
+    fn assert_a_list_holds_alone_for_the_save_gap(text: &str) {
         let fixture = Fixture::new();
-        let text = r#"{ "history_summarizer": { "model": "model-a" }, "retention": { "transient_tools": ["vault"] } }"#;
         std::fs::write(&fixture.user, text).unwrap();
         let nested = fixture.clone();
         let is_first = std::sync::atomic::AtomicBool::new(true);
