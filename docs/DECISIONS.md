@@ -2440,6 +2440,11 @@ serve versions 1 and 2 already.
 - What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
   the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
   binds, names a workspace or seeds.
+- The result's form: a client may hand its model one form of a result alone, the text blocks or `structuredContent`, so
+  each holds the answer whole with the sentence on the next step and the labels' lines. They stand as one member more,
+  `next_steps`, in `structuredContent` and in the first block's JSON alike, and as blocks of their own. To leave
+  `structuredContent` out was shorter; it stays, since a released page promises it as the same JSON as the first block,
+  and a client that reads it alone would lose the answer.
 - Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
   harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
   user can read the workspace, the principal, the session and the directory from the process list, unless the host hides
