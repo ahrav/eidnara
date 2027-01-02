@@ -891,6 +891,35 @@ async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
     }
 }
 
+/// A JSON newline escape in stored metadata is not the letter `n` in a search field.
+#[tokio::test]
+async fn a_field_escape_does_not_spend_the_reference_scan_bound() {
+    let daemon = Daemon::start().await;
+    let gateway = daemon.unhurried().with_clock(start).with_scan_bound(1);
+    let host = Host::of(gateway, "s-1").await;
+    host.hand_in(&["atlas"], "north").await;
+    let expected = (vec!["atlas".to_owned()], complete());
+    assert_eq!(host.found("north", 1).await, expected);
+    host.hand_in(&["index"], "maple\northographic").await;
+    assert_eq!(host.found("north", 1).await, expected);
+}
+
+/// At the start of a line `Σ2` lowers to `σ2`: the newline is not a preceding cased letter.
+#[tokio::test]
+async fn a_multiline_reference_matches_the_same_field_as_a_candidate() {
+    let daemon = Daemon::start().await;
+    let host = Host::bound(&daemon, "s-1").await;
+    let field = "sector\nΣ2";
+    host.hand_in(&["atlas"], field).await;
+    let answer = host.find(json!({"query": "σ2", "sources": ["host_records"],
+        "candidates": [{"source": "host_records", "key": "atlas", "revision": 1, "fields": [field]}]})).await;
+    assert_eq!(keys_of(&answer), ["atlas"]);
+    let expected = (vec!["atlas".to_owned()], complete());
+    // The key admits the page row, but only the field can make it a result.
+    assert_eq!(host.found("atlas σ2", 1).await, expected);
+    assert_eq!(host.found("σ2", 1).await, expected);
+}
+
 /// The references of the binding's principal that hold a term count toward the scan bound, the newest first, also where
 /// the bound falls between two of the pages, which hold two rows here. Rejects a bound counted anew on each page.
 #[tokio::test]
