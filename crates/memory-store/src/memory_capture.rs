@@ -2315,7 +2315,6 @@ impl MemoryStore {
     }
 
     /// Called inside the write that clears a text, or behind an erase of the Kernel's rows, so that no truncation misses it.
-    /// Each write that clears one calls this.
     pub fn mark_text_cleared(&self) {
         self.memory_capture_text_cleared
             .store(true, Ordering::Relaxed);

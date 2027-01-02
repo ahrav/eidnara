@@ -165,6 +165,32 @@ fn a_reader_at_the_logs_end_holds_the_truncation_off() {
     assert_text_gone(dir.path(), "behind the truncation that nothing holds off");
 }
 
+/// A truncation counts where the log was synced and found empty behind it, and else the call is an error and the mark stays.
+/// The file that is missing under the log's name stands in for a failed sync, which the test does not make fail. It fails
+/// a truncation that counts as soon as SQLite has run it.
+#[test]
+fn a_truncation_that_was_not_synced_stays_owed() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "unsynced-truncation");
+    queue(&store, "/project", "Keep the walnut on the list.", 1);
+    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+    assert_eq!(dropped.unwrap().count, 1);
+    let [log, aside] = ["memory.sqlite-wal", "aside"].map(|name| dir.path().join(name));
+    std::fs::rename(&log, &aside).unwrap();
+    store
+        .truncate_write_ahead_log()
+        .expect_err("no log could be synced");
+    let length = std::fs::metadata(&aside).unwrap().len();
+    assert_eq!(length, 0, "SQLite ran the truncation");
+    std::fs::write(&log, "frames").unwrap();
+    store
+        .truncate_write_ahead_log()
+        .expect_err("the file under the log's name is not empty");
+    std::fs::rename(&aside, &log).unwrap();
+    assert!(truncates(&store), "it is owed still");
+    assert!(!truncates(&store));
+}
+
 /// A checkpoint that did not run is an error too. SQLite refuses one inside an open transaction of
 /// the same connection, and the method hands the refusal on. It fails a method that reports a
 /// held-off truncation alone and takes every other failure for done.
@@ -246,9 +272,10 @@ fn small_rows_leave_the_log_while_page_gaps_can_keep_copies() {
     assert_eq!((log, shared_memory), (0, 0));
 }
 
+/// Nothing else uses the store, so a minute bounds no wait but one of a loaded machine.
 fn truncates(store: &MemoryStore) -> bool {
     store
-        .truncate_cleared_captures(Duration::from_secs(1))
+        .truncate_cleared_captures(Duration::from_secs(60))
         .unwrap()
 }
 

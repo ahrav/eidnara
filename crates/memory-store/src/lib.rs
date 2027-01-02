@@ -8590,6 +8590,8 @@ impl<'a> FacadeMutationTxn<'a> {
 
 pub struct MemoryStore {
     inner: SqliteStore,
+    /// The path of the store's write-ahead log.
+    log: std::path::PathBuf,
     connection_profile: ConnectionProfile,
     // Distinguishes independent stores in the process-local tail hygiene memo. Production
     // opens one store for the module lifetime; tests and embedded callers may open several.
@@ -8626,7 +8628,7 @@ pub struct MemoryStore {
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     /// Whether the store's files can hold a text that a write or an erase cleared: one did since the write-ahead log
     /// was last truncated, or the store was opened over a log that was not empty. A write sets it under the store's
-    /// connection and a truncation takes it there, so a truncation that takes it stands behind the write that set it. A
+    /// connection and a synced truncation takes it there, so one that takes it stands behind the write that set it. A
     /// write that is rolled back leaves it set, which costs one truncation.
     pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
     transform_root_prune: TransformRootPrune,
@@ -8998,8 +9000,11 @@ impl MemoryStore {
     /// log or a journal is left to the engine. A file that the engine then calls damaged or no database is refused as
     /// [`StoreError::Damaged`], also where a statement of this function is the first to meet it. The read of a plan count is no such statement: a source whose dispatches it cannot read gets none.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
-        let inherits_a_log = matches!(&descriptor.backend, storage::StorageBackend::Sqlite { path }
-            if std::fs::metadata(format!("{path}-wal")).is_ok_and(|log| log.len() > 0));
+        let log = match &descriptor.backend {
+            storage::StorageBackend::Sqlite { path } => format!("{path}-wal"),
+            storage::StorageBackend::Postgres { .. } => String::new(), // The open refuses it.
+        };
+        let inherits_a_log = std::fs::metadata(&log).is_ok_and(|log| log.len() > 0);
         let inner = open_sqlite_by_header(descriptor, BASELINE)?;
         let note_caller_project = Arc::new(Mutex::new(None::<NoteCallerScope>));
         let facade_authority_scope = Arc::new(Mutex::new(None::<FacadeAuthorityScope>));
@@ -9090,6 +9095,7 @@ impl MemoryStore {
         })?;
         let mut store = MemoryStore {
             inner,
+            log: log.into(),
             connection_profile,
             tag_cache_namespace: NEXT_TAG_CACHE_NAMESPACE.fetch_add(1, Ordering::Relaxed),
             note_caller_project,
@@ -10260,7 +10266,7 @@ impl MemoryStore {
 
     /// Moves the write-ahead log's frames into the database file and truncates the log, which
     /// keeps the frames a deleted row was written with until then. SQLite does not sync the
-    /// truncation, so a power cut can bring the frames back. The call drops the connection's cached
+    /// truncation, so the call does, and a power cut behind it brings no frame back. The call drops the connection's cached
     /// statements, as each maintenance call does: it belongs behind a deletion. A cleared text of the
     /// capture queue is one, as a deleted session's is, and a pass runs it only where the mark of one stands
     /// ([`Self::truncate_cleared_captures`]).
@@ -10270,7 +10276,8 @@ impl MemoryStore {
     /// Fails when another connection's open read or write holds the truncation off past the
     /// store's busy timeout, during which every other call of this store waits, when another
     /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
-    /// keeps its frames until a later call that nothing holds off.
+    /// keeps its frames until a later call that nothing holds off. It fails too where the log's file
+    /// could not be opened or synced behind the truncation, or is not empty then: the mark stays.
     pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
         self.truncate_log(None)
     }
@@ -10279,25 +10286,28 @@ impl MemoryStore {
     /// `deadline` where there is one, the first with [`StoreError::Deadline`]. It bounds no copying of pages.
     pub fn truncate_log(&self, deadline: Option<Instant>) -> Result<(), MemoryStoreError> {
         let truncate = |conn: &storage::MaintenanceConn<'_>| {
-            let held_off: bool =
-                conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
-            if !held_off {
-                self.memory_capture_text_cleared
-                    .store(false, Ordering::Relaxed);
+            let failed = |said: String| rusqlite::Error::UserFunctionError(said.into());
+            if conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))? {
+                let held_off = "another connection held off the write-ahead log's truncation";
+                return Err(failed(held_off.to_owned()));
             }
-            Ok(held_off)
+            // SQLite does not sync the truncation, and a power cut could bring the frames back.
+            let log = std::fs::File::open(&self.log)
+                .and_then(|log| log.sync_all().and_then(|()| log.metadata()));
+            let left = log.map(|log| log.len());
+            if !matches!(left, Ok(0)) {
+                let unproven = "the truncated write-ahead log is not synced and empty";
+                return Err(failed(format!("{unproven}: {left:?}")));
+            }
+            self.memory_capture_text_cleared
+                .store(false, Ordering::Relaxed);
+            Ok(())
         };
-        let held_off = match deadline {
+        match deadline {
             Some(deadline) => self.inner.with_conn_unfenced_within(deadline, truncate),
             None => self.inner.with_conn_unfenced(truncate),
-        }?;
-        if held_off {
-            return Err(StoreError::Backend(
-                "another connection held off the write-ahead log's truncation".to_owned(),
-            )
-            .into());
         }
-        Ok(())
+        .map_err(Into::into)
     }
 
     /// Returns an empty core and default metadata when the session has never been

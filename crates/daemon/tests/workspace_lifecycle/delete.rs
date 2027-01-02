@@ -555,11 +555,8 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
         "{taken:?} batches, {rest} rows"
     );
     assert_eq!((payload(root, "note"), published(root)), (marker(), [2, 2]));
-    // A word of a row that a batch took, by its marker, since a batch takes its rows in no stated order.
-    let row = "SELECT MIN(object_id) FROM decisions WHERE object_id GLOB 'row-*'
-               AND json_extract(CAST(decision_payload AS TEXT),'$.summary')='[redacted:operator]'";
-    let row: String = kernel(root).query_row(row, [], |row| row.get(0)).unwrap();
-    let word = [&*format!("fill{}x0000", &row["row-".len()..])];
+    // A word of `row-0`, which the first batch took.
+    let word = ["fill0x0000"];
     assert_eq!(holding(root, &word), [[KERNEL_STORE]]);
     drop(reader);
     pay(&store, 0);

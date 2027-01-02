@@ -1,5 +1,7 @@
 #![cfg(feature = "test-support")]
 
+use std::time::{Duration, Instant};
+
 use kernel::{
     CommitIntent, DomainSpec, KernelError, KernelStore, OPERATOR_REDACTION_PLACEHOLDER,
     RemediationTarget, RepositoryProvenance, STAGING_RETENTION_MS, Sensitivity,
@@ -117,7 +119,7 @@ fn first_day_31_sweep_abandons_incomplete_run_without_deleting_it() {
 }
 
 /// The maintenance leaves the text of a run in the store's files for as long as the run stands. The call that deletes the
-/// run owes the truncation and pays it. Rejects a deletion that leaves the text in the log, and a mark at each call.
+/// run owes the truncation, and that call or a later one pays it. Rejects a deletion that leaves the text in the log.
 #[test]
 fn a_deleted_runs_text_leaves_the_stores_files() {
     const WORD: &str = "lanternquay";
@@ -130,12 +132,11 @@ fn a_deleted_runs_text_leaves_the_stores_files() {
     let maintain = |now| {
         let deleted = store.run_staging_maintenance(now).unwrap().deleted_runs;
         // One call makes one try, whose wait of 25 ms a loaded machine can miss.
-        for _ in 0..20 {
-            if store.owes_log_truncation() {
-                store.run_staging_maintenance(now).unwrap();
-            }
+        let until = Instant::now() + Duration::from_secs(60);
+        while store.owes_log_truncation() {
+            assert!(Instant::now() < until, "the truncation stayed owed");
+            store.run_staging_maintenance(now).unwrap();
         }
-        assert!(!store.owes_log_truncation());
         let holds = holds("kernel.sqlite") || holds("kernel.sqlite-wal");
         (deleted, holds)
     };

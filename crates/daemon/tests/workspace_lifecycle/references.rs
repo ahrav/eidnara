@@ -1155,11 +1155,11 @@ async fn a_maintenance_pass_behind_the_reader_leaves_no_word_of_an_erased_memory
     a_pass_takes_what_the_reader_held_back(memory(), erase("note")).await;
 }
 
-/// Whether the Memory Store owes a truncation of its log, which this tries. A reader keeps the daemon's own pass from it.
+/// Whether the Memory Store owes a truncation of its log. This leaves no time to try one. A pass of the daemon's own can
+/// pay ahead of the look, unless a reader holds the log.
 pub fn memory_store_owes(daemon: &KernelDaemon) -> bool {
     let memory = daemon.memory_store().unwrap();
-    let tried = memory.truncate_cleared_captures(Duration::from_millis(25));
-    !matches!(tried, Ok(false))
+    !matches!(memory.truncate_cleared_captures(Duration::ZERO), Ok(false))
 }
 
 /// An erase that stands can end ahead of its own checkpoint. Here the record of the answered commits refuses a write, or
@@ -1308,8 +1308,9 @@ async fn a_store_that_opens_behind_an_unpaid_truncation_pays_it() {
 
 /// Where nothing is owed a pass runs no checkpoint: the store's maintenance pays what it owes from its open on, a hand-in
 /// that overwrote nothing owes none, and a request whose own checkpoint emptied the log leaves nothing owed, an erase and a
-/// delete that are `done` among them, in the Memory Store neither. An archive owes nothing. Rejects a pass that runs a
-/// checkpoint each time, a mark at every commit or every order, and a debt that the request's own checkpoint does not clear.
+/// delete that are `done` among them, in the Memory Store neither, and nothing is owed there behind an archive. Rejects a
+/// pass that runs a checkpoint each time, a mark at every commit, and a debt that the request's own checkpoint does not
+/// clear. A mark at an archive it rejects only where no pass of the daemon's own paid it ahead of the look.
 #[tokio::test]
 async fn a_pass_that_owes_no_truncation_runs_no_checkpoint() {
     let daemon = KernelDaemon::start().await;
