@@ -495,12 +495,13 @@ impl TransientAnswers {
                     let is_same = |one: &&WireBlock| matches!(one.kind(), BlockKind::ToolResult { id: it, .. } if it == id);
                     let part = (call, content[..index].iter().filter(is_same).count());
                     let is_new = (stored.get(index)).is_none_or(|at| at.kind_tag != "tool_result");
+                    let is_a_known_cut = look.has(&was_cut, index, block);
                     // So is one that stands in the place of another.
                     let is_as_new = || {
                         is_new
-                            || !stored.get(index).is_some_and(|at| {
-                                is_the_word(at) || was_cut.has(index) || is_kept(at)
-                            })
+                            || !stored
+                                .get(index)
+                                .is_some_and(|at| is_the_word(at) || is_a_known_cut || is_kept(at))
                     };
                     // The codec makes no call of a part of OpenCode whose id an earlier message has, so the part itself is asked.
                     let names_one = match row.and_then(|row| codec::opencode::input(row, part)) {

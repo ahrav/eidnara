@@ -2582,9 +2582,9 @@ whole passage, where it is long enough to hold the line. Not kept out yet: such 
 says of a result in other words is kept as any text is, and it can go into a summary or a memory. So is what a script
 keeps of a result with `store()` and prints in another form from a later script, which calls no listed tool: list
 `codemode` too where your scripts do that, the name under which every script runs: Eidnara then keeps no script's
-output. It never leaves out what you type as a message, or into `question` where you do not list that; what you type
-into another tool that asks counts as that tool's result. A memory or a note that the agent writes by a later call is
-stored as the call gave it. A to-do list keeps its other items where one repeats such a line, and shows `[line
+output. This rule never leaves out what you type as a message, or into `question` where you do not list that; what you
+type into another tool that asks counts as that tool's result. A memory or a note that the agent writes by a later call
+is stored as the call gave it. A to-do list keeps its other items where one repeats such a line, and shows `[line
 withheld]` in that one. A to-do list that the agent writes in that first answer, and the result of a `question` that it
 asks there, are left out with the answer. Behind a fold the agent then does not have the list that your screen shows:
 ask it to write the list again. What you type into such a question is still read for memory as your own words, and with

@@ -816,6 +816,28 @@ pub struct HistorySummarizerSelectedMessageIdentity {
     pub block_identities: Vec<BlockIdentity>,
 }
 
+impl HistorySummarizerSelectedMessageIdentity {
+    /// The identities `stored` of `mid` as a firing holds them. A block can have lost thousands of lines. A digest stands in the
+    /// place of where they stood, so that no message fills the bound of a firing by them.
+    pub fn of(mid: String, stored: &[BlockIdentity]) -> Self {
+        let mut block_identities = stored.to_vec();
+        for block in &mut block_identities {
+            if let Some(places) = block.byte_fingerprint.strip_prefix("transient-line:") {
+                block.byte_fingerprint = format!("transient-line:{:x}", Sha256::digest(places));
+            }
+        }
+        Self {
+            mid,
+            block_identities,
+        }
+    }
+
+    /// Whether a firing that holds this was shown the message that is `stored` so.
+    pub fn is_of(&self, stored: Option<&Vec<BlockIdentity>>) -> bool {
+        stored.is_some_and(|stored| Self::of(self.mid.clone(), stored) == *self)
+    }
+}
+
 /// Why a History Summarizer fact set, or its claims block, was rejected as a whole (Q30). Closed and content-free: the daemon's validator produces it, and the publication transaction records a fact set's rejection as a nonadmission reason; a claims rejection reaches only the claims diagnostic line, never a nonadmission record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "snake_case")]
@@ -16506,7 +16528,7 @@ impl MemoryStore {
                             Ok(stored) => stored,
                             Err(e) => return Ok(PublishTxnOutcome::Serde(e.to_string())),
                         };
-                        if stored.as_ref() != Some(&selected.block_identities) {
+                        if !selected.is_of(stored.as_ref()) {
                             return Ok(PublishTxnOutcome::FenceRejected(format!(
                                 "selected history_summarizer message {} changed after firing",
                                 selected.mid

@@ -183,10 +183,8 @@ impl<'a> IdentitySelection<'a> {
                 missing.get_or_insert_with(|| meta.mid.clone());
                 continue;
             };
-            let entry = HistorySummarizerSelectedMessageIdentity {
-                mid: meta.mid.clone(),
-                block_identities: block_identities.clone(),
-            };
+            let entry =
+                HistorySummarizerSelectedMessageIdentity::of(meta.mid.clone(), block_identities);
             let separator = usize::from(!self.selected.is_empty() || !entries.is_empty());
             serialized_len += separator
                 + serde_json::to_vec(&entry)
@@ -2312,6 +2310,23 @@ mod tests {
                 HistorySummarizerNoFireReason::IdentityBudget { .. }
             )
         ));
+    }
+
+    #[test]
+    fn the_places_of_cut_lines_take_no_room_of_the_identity_budget() {
+        let mut case = BudgetCase::new(&[("user", "u1"), ("assistant", "a2")]);
+        let word = |last: &str| format!("transient-line:{}{last}", "7,".repeat(200_000));
+        let stored = case.identities.get_mut("a2").unwrap();
+        stored[0].byte_fingerprint = word("7");
+        let mut stored = stored.clone();
+        let AssembleHistorySummarizerFiringOutcome::Fire(firing) = case.assemble() else {
+            panic!("the message fits");
+        };
+        let selected = &firing.selected_range_identities[1];
+        assert!(selected.is_of(Some(&stored)) && !selected.is_of(None));
+        // The digest tells of a change all the same.
+        stored[0].byte_fingerprint = word("8");
+        assert!(!selected.is_of(Some(&stored)));
     }
 
     #[test]

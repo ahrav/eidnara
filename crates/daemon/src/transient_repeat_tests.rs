@@ -403,6 +403,10 @@ async fn a_repeat_of_a_listed_result_is_in_no_history_and_no_summary() {
             let times = |text: &str| text.matches(line).count();
             assert!(times(served) >= times(&sent), "{harness}: {line}");
         }
+        assert!(
+            !stage.served[..windows.len()].concat().contains(MARK),
+            "{harness}"
+        );
         // The list that a pass serves behind a fold is the daemon's own. It keeps the item beside the one that held the line.
         let served = stage.served.concat().replace('\\', "");
         let count = |said: &str| served.matches(said).count();
@@ -744,10 +748,9 @@ fn a_line_is_found_in_the_name_of_a_member_and_of_a_file() {
         let lost = look.lost(("m", index), block, &stored, || false).0.unwrap();
         let kept = json!(lost.left_of(block).kind()).to_string();
         assert!(!kept.contains(SAID), "{kept}");
-        let [one, other] = [format!("\"{MARK}\":"), format!("\"{MARK} 2\":")];
-        let in_it = [&*one, &other, "\"beside\":1", "\"other\":2"];
-        let beside = [&[MARK][..], &in_it][index];
-        assert!(beside.iter().all(|beside| kept.contains(beside)), "{kept}");
+        let whole = json!({ "beside": 1, "in": { MARK: 3, format!("{MARK} 2"): 1, "other": 2 } });
+        let beside = [json!(MARK).to_string(), whole.to_string()];
+        assert!(kept.contains(&beside[index]), "{kept}");
     }
 }
 
@@ -836,19 +839,39 @@ fn an_edited_text_goes_whole_only_where_its_result_has_left() {
 /// around it.
 #[test]
 fn a_block_with_many_places_keeps_its_words_in_a_new_process() {
-    let says = format!("{SAID}\n").repeat(3_000) + PLAIN;
-    let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, SAID] }, { "says": "I did." }, { "says": says }]);
+    for count in [1, 64, 65, 3_000] {
+        let says = format!("{SAID}\n").repeat(count) + PLAIN;
+        let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, SAID] }, { "says": "I did." }, { "says": says }]);
+        let rows = rows_of("pi", &turn).0;
+        let first = first_walk("pi", &rows);
+        let left = format!("{MARK}\n").repeat(count) + PLAIN;
+        assert_eq!(text_of(&first, "m3", 0), left);
+        for rows in [&rows[..], &rows[3..]] {
+            let later = walked_anew("pi", rows, &first);
+            assert_eq!(text_of(&later, "m3", 0), left);
+            assert!(!later.1.is_edited("m3", 0));
+        }
+    }
+}
+
+/// The places of one message can take more room than a run of the summarizer has for all its identities. The run holds a digest in
+/// their place, so the message is summarized and the summary is published.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_with_very_many_places_is_summarized() {
+    let says = "sixteen in here.\n".repeat(50_000) + PLAIN;
+    let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, "sixteen in here."] }, { "says": "I did." }, { "says": says }]);
+    let mut stage = Stage::open("pi").await;
     let rows = rows_of("pi", &turn).0;
-    let first = first_walk("pi", &rows);
-    let left = format!("{MARK}\n").repeat(3_000) + PLAIN;
-    assert_eq!(text_of(&first, "m3", 0), left);
-    assert_eq!(
-        text_of(&walked_anew("pi", &rows[3..], &first), "m3", 0),
-        left
-    );
-    // So many take a small part of what the identities of one run of the summarizer can have.
-    let word = &first.2["m3"][0].byte_fingerprint;
-    assert!(word.len() < 32 * 1024, "{}", word.len());
+    stage.pass(&rows, 1).await;
+    let stored = stage.store.all_block_identities_for_test(MINE);
+    assert!(stored["m3"][0].byte_fingerprint.len() > 256 * 1024);
+    stage.pass(&rows, 40).await;
+    wait_for_count(&stage.producer.starts, 1).await;
+    stage.pass(&rows, 41).await;
+    let summaries = stage.store.load_history_segments(MINE).unwrap();
+    let mut summaries = summaries.iter();
+    let holds_it = summaries.any(|one| (one.start_message..=one.end_message).contains(&5));
+    assert!(holds_it);
 }
 
 /// Of a result that lost a line nobody can tell which line that was, whatever lengths the others have.
@@ -1013,6 +1036,11 @@ async fn a_line_that_an_unreadable_list_has_cut_comes_back_behind_the_repair() {
                 }
                 let stored = stage.store.all_block_identities_for_test(MINE);
                 let said = stored.get("m4").into_iter().flatten();
+                let texts = said
+                    .clone()
+                    .filter(|block| block.kind_tag == "text")
+                    .count();
+                assert!(is_native || texts == 1, "{harness}, {case}");
                 let is_cut = |block: &memory_store::BlockIdentity| {
                     block.byte_fingerprint.starts_with(transient::REPEATS)
                 };
@@ -1062,6 +1090,8 @@ fn a_report_in_the_place_of_another_is_judged_anew() {
     for (report, withheld) in [
         (format!("It says {SAID}."), false),
         ("the second".to_owned(), true),
+        // What is left alone does not tell this one from the first.
+        (format!("It says {}.", "x".repeat(SAID.len())), true),
     ] {
         let later = walked("opencode", &behind(&report), &cut.2, &cut.1.looked, true);
         assert_eq!(later.1.include("m1"), withheld, "{report}");
@@ -1086,7 +1116,19 @@ async fn an_edit_around_a_line_takes_an_unrendered_fold_back() {
     for (from, to, grows, is_seen) in [
         ("All done.", &*format!("All done: {ONLY}"), false, true),
         ("The vault says", "It was this one", false, true),
-        (SAID, "no line of it", false, true),
+        (
+            &*format!("The vault says: {SAID}"),
+            "It says no line of it",
+            false,
+            true,
+        ),
+        // What is left of the text alone does not tell this one.
+        (
+            &format!("The vault says: {SAID}"),
+            &format!("The vault says: {}", "x".repeat(SAID.len())),
+            false,
+            true,
+        ),
         ("make coins", "make coins", false, false),
         ("make coins", "make coins", true, false),
     ] {

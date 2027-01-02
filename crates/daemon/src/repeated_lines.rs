@@ -116,7 +116,10 @@ impl Lost {
         let mut places = Vec::new();
         for ((text, of), shortest, numbers) in told {
             let (of, mut from) = (sources.get(of)?, 0_usize);
-            for numbers in numbers.as_chunks::<2>().0 {
+            let (pairs, []) = numbers.as_chunks::<2>() else {
+                return None;
+            };
+            for numbers in pairs {
                 from = from.saturating_add(numbers[0]);
                 let (bytes, of) = (numbers[1], Arc::clone(of));
                 places.push(Place {
@@ -230,6 +233,13 @@ fn whole_texts(texts: &[&str], gone: &[Place]) -> Vec<Place> {
     whole.collect()
 }
 
+fn spans_of(places: &[Place]) -> HashSet<(usize, usize, usize)> {
+    let spans = places.iter();
+    spans
+        .map(|place| (place.text, place.from, place.bytes))
+        .collect()
+}
+
 fn digest_of(left: &WireBlock) -> String {
     block_digest(left)[..32].to_owned()
 }
@@ -274,13 +284,6 @@ pub(crate) struct Stored {
     kept: BTreeMap<usize, Arc<Lost>>,
     /// Those that no block of the message fits any more, with the kind of each.
     changed: Vec<(String, Lost)>,
-}
-
-impl Stored {
-    /// Whether the block at `index` is one that a pass has stored so, unchanged.
-    pub(crate) fn has(&self, index: usize) -> bool {
-        self.kept.contains_key(&index)
-    }
 }
 
 impl<'w> Look<'w> {
@@ -383,16 +386,15 @@ impl<'w> Look<'w> {
         let texts = texts_of(block);
         let found = self.search(&texts);
         // A place of a result that is still there is looked for and not taken by its number, which tells of no word.
-        let is_held = |of: &Source| self.held.get(&of.id) == Some(&of.bytes);
         let (mut places, mut told) = (Vec::new(), Vec::new());
         let mut is_edited = !changed.is_empty();
         if let Some(lost) = before {
-            let found: HashSet<_> = found.iter().map(|place| (place.text, place.from)).collect();
+            let found = spans_of(&found);
             for place in under(self.list, &lost.places) {
                 if lost.is_part {
                     told.push(place);
-                } else if is_held(&place.of) {
-                    is_edited |= !found.contains(&(place.text, place.from));
+                } else if self.is_held(&place.of) {
+                    is_edited |= !found.contains(&(place.text, place.from, place.bytes));
                 } else {
                     places.push(place);
                 }
@@ -400,7 +402,7 @@ impl<'w> Look<'w> {
         }
         for (_, old) in changed {
             let was = under(self.list, &old.places);
-            let gone = was.iter().filter(|place| !is_held(&place.of)).cloned();
+            let gone = was.iter().filter(|place| !self.is_held(&place.of)).cloned();
             places.extend(whole_texts(&texts, &gone.collect::<Vec<_>>()));
             told.extend(was);
         }
@@ -411,6 +413,23 @@ impl<'w> Look<'w> {
         let lost = (!places.is_empty()).then(|| Arc::new(Lost::of(block, places, is_part)));
         self.found.insert(key, (self.ahead.1, lost.clone()));
         (lost, is_edited)
+    }
+
+    /// Whether the result of `of` stands ahead as it did when a line of it was cut.
+    fn is_held(&self, of: &Source) -> bool {
+        self.held.get(&of.id) == Some(&of.bytes)
+    }
+
+    /// Whether `block`, which stands at `index`, is the one of which a pass has `stored` what it lost. Where a result is still
+    /// there its lines have to stand in their places: what is left alone is the same for another text of that length.
+    pub(crate) fn has(&mut self, stored: &Stored, index: usize, block: &WireBlock) -> bool {
+        let Some(lost) = stored.kept.get(&index) else {
+            return false;
+        };
+        let found = self.search(&texts_of(block));
+        let mut held = lost.places.iter().filter(|place| self.is_held(&place.of));
+        let found = spans_of(&found);
+        held.all(|place| found.contains(&(place.text, place.from, place.bytes)))
     }
 
     fn search(&mut self, texts: &[&str]) -> Vec<Place> {
@@ -460,7 +479,7 @@ impl<'w> Look<'w> {
     fn source(&self, (newest, tools): Of) -> Source {
         let of = self.tools.iter().enumerate();
         let of = of
-            .filter(|(at, _)| tools >> at.min(&63) & 1 == 1)
+            .filter(|(at, _)| tools >> at.min(&127) & 1 == 1)
             .map(|(_, of)| of);
         let is_unread = of.clone().all(|(_, is_unread)| *is_unread);
         let tools: BTreeSet<_> = of.flat_map(|(tools, _)| tools).cloned().collect();
@@ -494,7 +513,7 @@ fn lines_of(text: &str) -> impl Iterator<Item = &str> {
 }
 
 /// Of which results a line is: the number of the newest, and a bit for the tools of each.
-type Of = (usize, u64);
+type Of = (usize, u128);
 
 /// A line to find, or the beginning of longer ones.
 struct Line<'l> {
@@ -587,7 +606,7 @@ impl<'l> Lines<'l> {
                     of_length.entry(hash).or_insert((newest, 0))
                 }
             };
-            *of = (of.0.max(newest), of.1 | 1 << tools.min(63));
+            *of = (of.0.max(newest), of.1 | 1 << tools.min(127));
         }
         Self {
             sorted,

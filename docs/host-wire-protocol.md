@@ -3432,16 +3432,16 @@ the result. The messages of the window that the daemon answers a pass with hold 
 has stored as one that repeats a line does not get the line back at a later pass, whatever the list names then and
 whether or not the window still holds the result: the daemon takes out what stands at the stored places, and the words
 around the line stay. Where the result still stands there as it did, the daemon looks for its lines again instead, so
-what the harness wrote in the place of one is kept. Each place is stored, however many a block has. They count as part
-of what the identities of one run of the History Summarizer can have, 256 KiB: such a run can take fewer messages, and a
-message whose own identities pass that bound is not summarized. If the harness changed the block after the result had
-left, or had been cleared or changed, nobody can tell where the line stands in the new text. Then the daemon withholds
-each text of the block that is at least as long as the shortest line that was cut from it, also one that came beside it
-in the same gap. A shorter text cannot hold the line and stays. A line that was cut only because the list could not be
-read comes back at the first pass under a readable list that names none of the tools of the results that hold it. What
-was written of it until then is not rewritten. A block that is withheld for such a line, in part or whole, makes no
-answer behind it a transient answer and withholds no other block of its message. A memory or a note that the model
-writes by a later call is stored as the call
+what the harness wrote in the place of one is kept. Each place is stored, however many a block has. While a run of the
+History Summarizer is under way the session's state holds a digest of these places in their stead. The daemon tells a
+result by its block id and its size, and a block by what is left of it: one that the harness has replaced by another
+alike in these counts as unchanged. If the harness changed the block after the result had left, or had been cleared or
+changed, nobody can tell where the line stands in the new text. Then the daemon withholds each text of the block that is
+at least as long as the shortest line that was cut from it, also one that came beside it in the same gap. A shorter text
+cannot hold the line and stays. A line that was cut only because the list could not be read comes back at the first pass
+under a readable list that names none of the tools of the results that hold it. What was written of it until then is not
+rewritten. A block that is withheld for such a line, in part or whole, makes no answer behind it a transient answer and
+withholds no other block of its message. A memory or a note that the model writes by a later call is stored as the call
 gave it. An answer that first reaches the
 daemon in a window that no longer holds the result can be kept as any message is. Where a transient answer makes a to-do
 call or a call named `question`, the result is withheld as a transient result even if the harness records it as a later
