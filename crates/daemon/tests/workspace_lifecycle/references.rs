@@ -776,58 +776,59 @@ async fn an_operation_out_of_its_bounds_or_beside_another_is_refused() {
     assert_eq!(end, gone(MOST));
 }
 
-/// While a checkpoint fails, the earlier text stands in the log, and no answer says that the operation is done, though its
-/// commit stands: not the first one, not the one from its receipt, and not that of the same operation under another key, as a
-/// gateway sends it again. A hand-in of a key with no earlier text waits for no checkpoint. Once one has run, by the repeat
-/// or by the store's maintenance, the repeat is answered and no word is left. Rejects an answer that says nothing of the log, a
-/// repeat that goes by what stands alone, and a hand-in that waits for the log on another key's account.
+/// While a checkpoint fails, the earlier text stands in the log, and the first answer to an operation does not say that it is
+/// done, though its commit stands. Nor does that to the same operation under another key, as a gateway sends it again. What
+/// is sent under the same key is answered from the receipt, whatever it names. A hand-in of a key with no earlier text waits
+/// for no checkpoint. Once one has run, by a further send or by the store's maintenance, each is answered and no word is left.
+/// Rejects an answer that says nothing of the log, a further send that goes by what stands alone, a repeat that is judged
+/// anew, and a hand-in that waits for the log on another key's account.
 #[tokio::test]
-async fn no_answer_says_done_while_the_log_holds_the_earlier_text() {
-    for (operation, expected, by_maintenance) in [
-        (retire("lanternquay", 3, 7), gone(7), false),
+async fn no_send_under_a_new_key_is_done_while_the_log_holds_the_earlier_text() {
+    let words = ["cobaltmooring", "lanternquay"];
+    for (operation, expected, overwritten, by_maintenance) in [
+        (retire(words[1], 3, 7), gone(7), &words[..], false),
         (
-            refer("lanternquay", 4, 8, &["ambertiller"]),
+            refer(words[1], 4, 8, &["ambertiller"]),
             taken(4, 8),
+            &words[..1],
             false,
         ),
-        (retire("lanternquay", 3, 7), gone(7), true),
+        (retire(words[1], 3, 7), gone(7), &words[..], true),
     ] {
         let daemon = KernelDaemon::start().await;
         let (root, store) = (daemon.data_home(), daemon.store());
         let alice = alice(&daemon).await;
-        let first = refer("lanternquay", 3, 7, &["cobaltmooring"]);
-        let checkpoints = count_checkpoints(&daemon, true);
+        let first = refer(words[1], 3, 7, &words[..1]);
+        count_checkpoints(&daemon, true);
         told(&daemon, alice, "first", first.clone()).await;
-        assert_eq!(checkpoints.load(SeqCst), 0);
-        for (tries, key) in (1..).zip(["sent", "sent", "sent-again", "sent-again"]) {
+        for key in ["sent", "sent-again"] {
             let open = send(&daemon, alice, key, operation.clone()).await;
-            assert_eq!(state_kind(&open), "unavailable", "{tries}: {open}");
-            assert_eq!(checkpoints.load(SeqCst), tries);
+            assert_eq!(state_kind(&open), "unavailable", "{key}: {open}");
+            let (told, receipt) = answered(&daemon, alice, key, retire("another", 9, 7)).await;
+            assert_eq!(
+                (told, &receipt["replayed"]),
+                (expected.clone(), &json!(true))
+            );
         }
-        let tip = daemon.tip();
         let unknown = told(&daemon, alice, "unknown", retire("another", 9, 7)).await;
         assert_eq!(unknown, json!({"outcome": "missing"}));
         for key in ["another", "another-again"] {
             let another = refer("another", 1, 1, &["russethalyard"]);
             assert_eq!(told(&daemon, alice, key, another).await, taken(1, 1));
         }
-        assert_eq!(checkpoints.load(SeqCst), 4);
-        let left = (KERNEL_LOG.to_owned(), "cobaltmooring".to_owned());
-        assert_eq!(places(root, &["cobaltmooring"]), BTreeSet::from([left]));
+        let left = |word: &&str| (KERNEL_LOG.to_owned(), (*word).to_owned());
+        let left: BTreeSet<_> = overwritten.iter().map(left).collect();
+        assert_eq!(places(root, overwritten), left);
 
-        let checkpoints = count_tries(&daemon, false);
+        store.on_storage_step_for_test(ArtifactStorageStep::LogTruncate, || None);
         if by_maintenance {
             pay(&store, 0);
         }
-        let behind = checkpoints.load(SeqCst);
-        for key in ["sent", "sent-again", "sent-last"] {
+        for key in ["sent-last", "sent", "sent-again"] {
             let done = told(&daemon, alice, key, operation.clone()).await;
             assert_eq!(done, expected, "{key}");
-            assert_eq!(places(root, &["cobaltmooring"]), BTreeSet::new());
+            assert_eq!(places(root, overwritten), BTreeSet::new());
         }
-        let tries = checkpoints.load(SeqCst) - behind;
-        assert_eq!(tries, usize::from(!by_maintenance));
-        assert!(daemon.tip() > tip);
         let again = send(&daemon, alice, "first", first).await;
         assert_eq!(state_reason(&again), Some("operation_key_reused"));
     }

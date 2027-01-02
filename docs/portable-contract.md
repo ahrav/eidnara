@@ -1201,7 +1201,7 @@ section on references gives and does not settle whether the first send took effe
 overwrote an earlier hand-in a provider can work on past the deadline to clear the earlier text from its store, and a
 reader of the store can keep it from that for as long as it reads: the
 answer is then `unavailable` though the reference stands, or is gone, as the request asked. The same request sent again
-is answered by what stands once the text is cleared, and `unavailable` until then.
+is answered by what stands once the store has emptied its log, and `unavailable` until then.
 
 ## Capture
 

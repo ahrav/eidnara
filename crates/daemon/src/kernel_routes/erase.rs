@@ -454,7 +454,7 @@ fn take_batch(
         actor: "daemon".to_owned(),
         cause: "deleted project's records".to_owned(),
     };
-    let (mut none_left, mut overwrote) = (false, false);
+    let mut none_left = false;
     let stopped = || budget.is_exhausted();
     let taken =
         store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
@@ -463,15 +463,13 @@ fn take_batch(
             if none_left {
                 return Err(KernelError::NotFound);
             }
-            overwrote = true;
+            // Whatever the commit answers, since one that stands can answer an error, and ahead of the writer's release, so a
+            // send that finds a reference gone by this batch finds the truncation owed.
+            store.owe_log_truncation();
             Ok(String::new())
         });
     if none_left {
         return Ok(false);
-    }
-    // Whatever the commit answers: one that stands can answer an error.
-    if overwrote {
-        store.owe_log_truncation();
     }
     // Behind a stored batch that moved nothing the tip would name the same key again, until the deadline.
     if taken?.commit_seq <= tip {

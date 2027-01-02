@@ -1511,8 +1511,8 @@ fn apply(
 /// truncation is owed from the commit on, so that the store's
 /// maintenance tries again where this one is held back or does not run: in each of its calls whose steps all answered
 /// and whose walk counted no failed candidate. While it is owed, a commit that names a key of which a text was overwritten
-/// earlier tries too, and so does one that is answered from its receipt. Where a try leaves the log as it is, the answer
-/// is the store's failure, though the commit stands: its repeat tries again. Behind an erase it marks alone: the
+/// earlier tries too. Where a try leaves the log as it is, the answer is the store's failure, though the commit stands. A
+/// repeat that is answered from its receipt tries none and says nothing of the log. Behind an erase it marks alone: the
 /// settlement has the tries.
 fn run(
     store: &KernelStore,
@@ -1557,15 +1557,15 @@ fn run(
         plan.operations[..],
         [Operation::ReferReference(_) | Operation::RetireReference(_)]
     );
-    let is_replayed = result.as_ref().is_ok_and(|receipt| receipt.replayed);
-    let is_behind_a_text = overwrote.now || overwrote.earlier || is_replayed;
+    let is_behind_a_text = overwrote.now || overwrote.earlier;
     if is_of_reference && is_behind_a_text && store.owes_log_truncation() {
         // The request's deadline bounds the commit's admission, which is over.
         let until = budget
             .deadline()
             .max(Instant::now() + super::erase::READ_WAIT);
         let is_emptied = store.checkpoint_truncate(until);
-        if result.is_ok() && is_emptied != Ok(true) {
+        // Another's checkpoint can have emptied the log while this one waited for the writer.
+        if result.is_ok() && is_emptied != Ok(true) && store.owes_log_truncation() {
             let error = is_emptied.err().unwrap_or(KernelError::Busy);
             return Err(CommitFailure::Kernel(behind_the_commit(error)));
         }
