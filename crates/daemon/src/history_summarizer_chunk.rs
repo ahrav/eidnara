@@ -1044,7 +1044,7 @@ pub enum AssembleHistorySummarizerFiringOutcome {
 }
 
 /// Assembles one fenced history_summarizer firing or returns the first no-fire reason. A summary carries a grant as a whole
-/// or not at all ([`crate::carried_grants`]), so one ends ahead of the message that calls for the first such answer, however
+/// or not at all (the module `carried_grants`), so one ends ahead of the message that calls for the first such answer, however
 /// short it is. The summarizer is given nothing of the agent's that a grant carries which stands no more.
 pub fn assemble_history_summarizer_firing(
     store: &MemoryStore,
