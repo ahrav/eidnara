@@ -253,8 +253,8 @@ function runTask(args: string[], env: NodeJS.ProcessEnv, toHalfWay: boolean): Pr
 interface Session {
     readonly harness: Harness;
     readonly talk: Talk;
-    /** Asks the harness for Eidnara's status, as a person types the command. */
-    status(): Promise<string>;
+    /** Asks the harness a command of Eidnara's, as a person types it, and returns what it shows. */
+    command(name: string, args: string): Promise<string>;
     /** What Pi told its user, in the order it came. */
     readonly notices: readonly string[];
     readonly id: string;
@@ -271,6 +271,7 @@ interface Row {
 /** A data root with its daemon, a place, and the sessions that a cell opens there. */
 interface World {
     readonly dataDir: string;
+    readonly place: Place;
     readonly directory: string;
     readonly record: string[];
     readonly served: Served[];
@@ -288,6 +289,8 @@ interface World {
     queue(label?: string, directory?: string): Promise<Json>;
     /** What `/eidnara-status` answers in the session. */
     status(label: string): Promise<string>;
+    /** What `/eidnara-memory-mark list --all` answers in the session. */
+    list(label: string): Promise<string>;
     /** The queue as a route that names `principal` is answered. */
     queueNamed(principal: string): Promise<Json>;
     drained(label: string | undefined, pending: number, completed: number): Promise<Json>;
@@ -354,23 +357,24 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
         const start = async (harness: Harness, at: string) => {
             if (harness === "Pi") {
                 const talk = piTalk(product.peers, { ...piEnv, workdir: at }, host);
-                const status = async (): Promise<string> => {
+                const command = async (name: string, args: string): Promise<string> => {
+                    const line = `/${name}${args === "" ? "" : ` ${args}`}`;
                     const shown = talk
                         .client()
                         .waitForEvent(
                             (event) =>
                                 event.type === "extension_ui_request" &&
                                 event.method === "notify" &&
-                                String(event.message).startsWith("## Eidnara Status"),
-                            { label: "/eidnara-status" },
+                                String(event.message).startsWith("## Eidnara"),
+                            { label: line },
                         );
                     void talk
                         .client()
-                        .sendCommand("prompt", { message: "/eidnara-status" })
+                        .sendCommand("prompt", { message: line })
                         .catch(() => undefined);
                     return String((await shown).message);
                 };
-                return { talk: talk as Talk, end: talk.close, status, notices: talk.notices };
+                return { talk: talk as Talk, end: talk.close, command, notices: talk.notices };
             }
             const opencode = await spawnOpencode({
                 mockProviderURL: sentinel.http1Url,
@@ -400,8 +404,8 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
                     throw error;
                 },
             );
-            const status = () => talk.command("eidnara-status", "");
-            return { talk: talk as Talk, end: opencode.kill, status, notices: [] as string[] };
+            const command = (name: string, args: string) => talk.command(name, args);
+            return { talk: talk as Talk, end: opencode.kill, command, notices: [] as string[] };
         };
 
         const sessions = new Map<string, Session>();
@@ -454,6 +458,7 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
         });
         return {
             dataDir: env.dataDir,
+            place,
             directory,
             record,
             served,
@@ -476,7 +481,7 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
             },
             async open(label, harness, at = directory) {
                 stop.throwIfAborted();
-                const { talk, end: endIt, status, notices } = await start(harness, at);
+                const { talk, end: endIt, command, notices } = await start(harness, at);
                 const id = await talk.open();
                 sessions.set(label, {
                     harness,
@@ -484,7 +489,7 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
                     id,
                     directory: at,
                     end: endIt,
-                    status,
+                    command,
                     notices,
                 });
                 note(`${label} (${harness}) opened in ${at === directory ? "the place" : at}`);
@@ -507,7 +512,8 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
                     (await rows(at)).find(({ summary }) => summary === `User stated: ${sentence}`),
                 ),
             queue,
-            status: (label) => session(label).status(),
+            status: (label) => session(label).command("eidnara-status", ""),
+            list: (label) => session(label).command("eidnara-memory-mark", "list --all"),
             queueNamed: (principal) =>
                 host.contextRequest(
                     { ...probe(directory), principal },
@@ -638,11 +644,14 @@ const twice: Run = async (world, giver) => {
     await world.open("receiver", other(giver));
     const queue = await world.queue("receiver");
     const first = await world.say("receiver", QUESTION);
+    const list = await world
+        .list("receiver")
+        .catch((error) => `no list: ${String(error).slice(0, 400)}`);
     const tools = await world.tools();
     await world.end("receiver");
     await world.restart();
     const resumed = await world.taskResume();
-    return { in: [D0, C1, C2], stated, begun, rows, queue, first, tools, resumed };
+    return { in: [D0, C1, C2], stated, begun, rows, queue, first, list, tools, resumed };
 };
 
 /** The first session still runs while the second one works on, and each corrects once. */
@@ -699,10 +708,14 @@ const unread: Run = async (world, giver) => {
     await world.end("giver2");
     await world.open("giver3", giver);
     const after = await world.say("giver3", QUESTION);
+    const list = await world
+        .list("giver3")
+        .catch((error) => `no list: ${String(error).slice(0, 400)}`);
     const tools = await world.tools();
     await world.end("giver3");
     return {
         in: [D0, C1],
+        list,
         probe,
         probeNamed,
         queue,
@@ -1064,6 +1077,28 @@ const asked: Run = async (world, giver) => {
     return { in: [D0], probe, first, status, queue, queueBehind, statusOwn, queueOwn };
 };
 
+/** Another folder takes the place of the decision's, and the person asks the second harness what it holds. */
+const folderAsked: Run = async (world, giver) => {
+    await world.open("giver", giver);
+    const stated = await state(world, "giver", D0);
+    await world.end("giver");
+    const moved = `${world.directory}-moved`;
+    renameSync(world.directory, moved);
+    mkdirSync(world.directory);
+    if (world.place === "root") makePlace("root", world.directory);
+    await world.restart();
+    await world.open("another", other(giver));
+    const atThePath = await world.say("another", QUESTION);
+    const list = await world
+        .list("another")
+        .catch((error) => `no list: ${String(error).slice(0, 400)}`);
+    const status = await world
+        .status("another")
+        .catch((error) => `no status: ${String(error).slice(0, 400)}`);
+    await world.end("another");
+    return { in: [D0], stated, moved, atThePath, list, status };
+};
+
 const CELLS: Record<string, { run: Run; place: Place }> = {
     plain: { run: plain, place: "root" },
     "plain-bare": { run: plain, place: "bare" },
@@ -1079,6 +1114,8 @@ const CELLS: Record<string, { run: Run; place: Place }> = {
     "beside-late": { run: besideLate, place: "root" },
     folder: { run: folder, place: "bare" },
     "folder-task": { run: folderTask, place: "bare" },
+    "folder-asked": { run: folderAsked, place: "bare" },
+    "folder-asked-root": { run: folderAsked, place: "root" },
     "late-older": { run: lateOlder, place: "root" },
     busy: { run: busy, place: "root" },
     asked: { run: asked, place: "root" },
