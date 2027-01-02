@@ -343,6 +343,20 @@ const configRefusal = (error: RefusedConfigError) => `Eidnara is off: ${error.me
 
 /** Module instances share the `globalThis` flag across `/reload`, so Pi shows the home-directory warning at most once per process. */
 const PI_HOME_NOTICE_SHOWN = Symbol.for("eidnara.pi.home-notice-shown");
+/** Set once a prompt of the source `interactive` has come: Pi writes the files of its command line (`pi @notes.md`) into the first. */
+const PI_FIRST_PROMPT_SEEN = Symbol.for("eidnara.pi.first-prompt-seen");
+
+/**
+ * Whether the `input` event of `source` brings a text in the form that Pi gives the files of its command line that holds none of
+ * them: the command line names no file, another source brings it, or the prompt with the files has come.
+ */
+function isTypedAsAFile(text: string, source: string): boolean {
+    const seen = globalThis as Record<symbol, unknown>;
+    const isFirst = source === "interactive" && !seen[PI_FIRST_PROMPT_SEEN];
+    if (isFirst) seen[PI_FIRST_PROMPT_SEEN] = true;
+    const canHoldOne = isFirst && process.argv.some((argument) => argument.startsWith("@"));
+    return text.startsWith('<file name="/') && !canHoldOne;
+}
 
 function notifyHomeDirectorySession(
     ctx: ExtensionContext,
@@ -1076,6 +1090,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          */
         given?: { prompt: string; at: number };
         typed: boolean;
+        /** The user, of a text in the form of a file ({@link isTypedAsAFile}). */
+        givenBy?: PiTyped["givenBy"];
         at: number;
         /** Its place among the session's events, which a step of the wall clock cannot reorder. */
         seq: number;
@@ -1886,8 +1902,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 )
                     lost.push(record);
             }
-            for (const { entry, text, at } of lost)
-                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text, at));
+            for (const { entry, text, at, givenBy } of lost)
+                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text, at, givenBy));
         } catch (error) {
             warnFailed(sessionId, "typed record carry to the fork stopped:", error);
         }
@@ -1943,6 +1959,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // a dialog can be answered, and no session without one counts as typed.
             const source =
                 event.source === "interactive" || event.source === "rpc" || own !== undefined;
+            const givenBy = isTypedAsAFile(event.text, event.source) && source ? "user" : undefined;
             // A Pi that gives no list, or fails to, keeps every line as typed, and the event is kept in any case.
             let words: string | null = event.text;
             try {
@@ -1953,6 +1970,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 words,
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
+                givenBy,
                 at: Date.now(),
                 seq: typing.nextSeq++,
             });
@@ -2077,7 +2095,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const storedText = (entry: SessionMessageEntry) =>
             piMessageText(entry.message as { content?: unknown });
         const offers = new Map<SessionMessageEntry, PiTyped>();
-        const take = (entry: SessionMessageEntry, input: TypingEvent) => {
+        const take = (
+            entry: SessionMessageEntry,
+            input: TypingEvent,
+            givenBy?: PiTyped["givenBy"],
+        ) => {
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
             const { typed, given } = input;
             const text = typed ? (given ? given.prompt : input.words) : null;
@@ -2088,7 +2110,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 text === storedText(entry) &&
                 typeof stamp === "number" &&
                 stamp - at <= LATE_STAMP_MS;
-            offers.set(entry, isTold ? { text } : { text, at });
+            offers.set(entry, isTold ? { text, givenBy } : { text, at, givenBy });
         };
         // The events taken by age have a bound of their own, so that no take by age drops an
         // event taken by its text: the oldest kept event of the same kind goes.
@@ -2108,7 +2130,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const found = early.length > 0 ? early : candidates(entry, typing.waiting, Math.max);
             const same = found.filter((input) => input.text === text).at(-1);
             if (!same) continue;
-            take(entry, same);
+            const isHers = found.every((input) => input.text !== text || input.givenBy);
+            take(entry, same, isHers ? same.givenBy : undefined);
             same.takenSeq = Math.max(...found.map((input) => input.seq)) + 1;
             if (found.length > 1 || found !== early || lost !== undefined) keep(same);
         }
@@ -2175,9 +2198,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const offer = offers.get(entry);
             if (offer === undefined) continue;
             typing.paired.set(entry.id, offer);
-            const { text, at } = offer;
-            if (text !== storedText(entry) || at !== undefined)
-                writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, text, at));
+            const { text, at, givenBy } = offer;
+            if (text !== storedText(entry) || at !== undefined || givenBy)
+                writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, text, at, givenBy));
         }
         typing.readLeaf = leaf ?? typing.readLeaf;
         return users.filter((entry) => typing.paired.has(entry.id));

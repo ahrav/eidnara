@@ -4543,6 +4543,8 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
     let (long, longer) = (line.repeat(512), line.repeat(2_500));
     let short = format!("{OPENS}ten{TYPED}");
     let whole = || vec![json!({ "id": "u1", "role": "user", "text": short })];
+    // The plugin knows that the user typed this one, so no file is in it.
+    let typed_so = vec![json!({ "id": "u1", "role": "user", "text": short, "given_files": false })];
     let numbered = vec![json!({ "id": "turn:7", "role": "user", "text": short })];
     let first = OPENS.to_owned() + &size(16_384 - OPENS.len());
     let second = size(OPENS.len() + long.len() - 16_384) + TYPED;
@@ -4597,6 +4599,7 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
         ("pi", "read", vec![begun], vec![begun_as]),
         ("pi", "read", vec![example], vec![example_as]),
         ("pi", "bash", whole(), vec![short.clone()]),
+        ("pi", "read", typed_so, vec![short.clone()]),
         ("opencode", "read", whole(), vec![short.clone()]),
         ("pi", "read", in_two, vec![first.clone(), second]),
         ("pi", "read", in_seven[..5].to_vec(), vec![first]),

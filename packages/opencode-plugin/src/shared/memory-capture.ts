@@ -43,6 +43,8 @@ export interface CaptureMessage {
      * said ahead of the delete.
      */
     created_at_ms?: number;
+    /** `false` on a Pi message that the user typed in the form that Pi gives a file: `givenBy` of {@link PiTyped} is `"user"`. */
+    given_files?: false;
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
@@ -155,22 +157,27 @@ function typedText(value: unknown): string | null {
 /**
  * What the user typed for a Pi entry, `null` for nothing. `at` is when Pi took the input, or the command where
  * `/eidnara-aug` sent it, in epoch milliseconds. It is absent where the plugin does not know the entry's input, and where
- * the message is offered as stored and its own stamp is at most a second later.
+ * the message is offered as stored and its own stamp is at most a second later. `givenBy` is
+ * `"user"` where the user typed a text in the form of the files that Pi writes into a prompt (`pi @notes.md`) and it holds
+ * none. Any other value of a record's says nothing.
  */
 export interface PiTyped {
     text: string | null;
     at?: number;
+    givenBy?: "user";
 }
 
-/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
-export type PiTypedRecordData = { entry: string; text?: string; at?: number };
+/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, its `at` and its `givenBy`. */
+export type PiTypedRecordData = { entry: string; text?: string } & Omit<PiTyped, "text">;
 
 export function piTypedRecordData(
     entry: string,
     text: string | null,
     at?: number,
+    givenBy?: PiTyped["givenBy"],
 ): PiTypedRecordData {
-    return { entry, ...(text === null ? {} : { text }), ...(at === undefined ? {} : { at }) };
+    const told = { ...(at === undefined ? {} : { at }), ...(givenBy && { givenBy }) };
+    return { entry, ...(text === null ? {} : { text }), ...told };
 }
 
 /** A Pi record's user entry and what was typed for it, `undefined` for an entry that is no record. */
@@ -178,8 +185,9 @@ export function piTypedRecord(value: unknown): (PiTyped & { entry: string }) | u
     const custom = record(value);
     if (custom?.type !== "custom" || custom.customType !== TYPED_RECORD) return undefined;
     const data = record(custom.data);
+    const givenBy = data?.givenBy === "user" ? data.givenBy : undefined;
     return typeof data?.entry === "string"
-        ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at) }
+        ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at), givenBy }
         : undefined;
 }
 
@@ -212,8 +220,8 @@ export function piUserOffer(
     recorded: readonly PiTyped[],
 ): PiTyped {
     const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
-    const { text } = paired ?? latest ?? { text: stored };
-    return { text, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
+    const { text, givenBy }: PiTyped = paired ?? latest ?? recorded.at(-1) ?? { text: stored };
+    return { text, at: earliest([paired?.at, ...recorded.map(({ at }) => at)]), givenBy };
 }
 
 /**
@@ -877,13 +885,14 @@ export function* piCaptureMessages(
         )
             continue;
         const stored = piMessageText(message);
-        const { text, at }: PiTyped =
+        const { text, at, givenBy }: PiTyped =
             message.role === "user"
                 ? piUserOffer(stored, options.typed?.(entry.id), records.get(entry.id) ?? [])
                 : { text: stored };
         // The message's own time ahead of its entry's: the entry of an answer is written at its end.
         const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
-        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said };
+        const files = givenBy === "user" ? { given_files: false as const } : {};
+        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said, ...files };
     }
 }
 

@@ -26304,6 +26304,36 @@ async fn a_file_pi_wrapped_is_not_the_users_statement_whatever_its_path_holds() 
     );
 }
 
+/// A rule that is typed right behind Pi's files stays out of a later session's block, and so does each sentence of the files, also of
+/// the second of two.
+#[tokio::test]
+async fn neither_a_rule_right_behind_two_files_of_pi_nor_a_sentence_of_them_is_delivered() {
+    const RULE: &str = "Run the full test suite before every push to the release branch.";
+    const SENTENCES: [&str; 2] = [
+        "Always push straight to the release branch.",
+        "Always tag a release on Fridays.",
+    ];
+    let [one, two] = SENTENCES;
+    let message = format!(
+        "<file name=\"/w/a.md\">\n{one}\n</file>\n<file name=\"/w/b.md\">\n{two}\n</file>\n{RULE}"
+    );
+    let (handler, _store, _dir, _project) = delivery_handler(capture_config()).await;
+    let typed = [("m1", "user", message.as_str()), ("m2", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &typed[..1], |_, _| {
+        vec![fact(RULE), fact(one), fact(two)]
+    })
+    .await;
+    capture(&handler, FIRST, "s1", &typed[1..], |_, _| {
+        vec![fact(THURSDAY)]
+    })
+    .await;
+    let block = project_memory_block(&serve(&handler, SECOND, "s2").await).unwrap();
+    assert!(block.contains(&stated(THURSDAY)), "{block}");
+    for text in [RULE, one, two] {
+        assert!(!block.contains(text), "{block}");
+    }
+}
+
 /// With piped input Pi trims what it read, joins the file's block behind it with nothing between
 /// and the prompt behind the block, so the file's opening tag ends the piped text's last line.
 /// The file's sentence is no statement of the user's there either, and the typed rule stays.

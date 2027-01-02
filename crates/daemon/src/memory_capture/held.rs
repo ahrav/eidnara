@@ -72,7 +72,7 @@ impl Offered {
     /// later part shows no opening, and what it holds is kept.
     pub(super) fn cut_given_files(&mut self, tools: &TransientTools) -> bool {
         let is_a_persons = self.queue.harness == "pi" && self.message.role == CaptureRole::User;
-        if !is_a_persons || !tools.matches(FILE_TOOL) {
+        if !is_a_persons || self.beside.given_files == Some(false) || !tools.matches(FILE_TOOL) {
             return true;
         }
         let (lead, text, tail) = (&self.beside.lead, &mut self.message.text, &self.beside.tail);

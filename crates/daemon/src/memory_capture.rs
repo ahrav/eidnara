@@ -184,6 +184,7 @@ struct OfferedMessage {
     tail: String,
     #[serde(default, deserialize_with = "offered_time")]
     created_at_ms: Option<i64>,
+    given_files: Option<bool>,
 }
 
 /// What an [`OfferedMessage`] has beside its [`CaptureMessage`].
@@ -191,6 +192,8 @@ struct OfferedBeside {
     lead: String,
     tail: String,
     said_at_ms: Option<i64>,
+    /// `false` where the user typed the message in the form that Pi gives a file.
+    given_files: Option<bool>,
 }
 
 impl OfferedMessage {
@@ -217,6 +220,7 @@ impl OfferedMessage {
             lead: self.lead,
             tail: self.tail,
             said_at_ms: self.created_at_ms,
+            given_files: self.given_files,
         };
         (message, beside)
     }
@@ -402,7 +406,8 @@ fn settle_speakers(text: &str, memories: &mut [CapturedMemory]) {
 /// message before an occurrence of the quotation, lies in text the user
 /// wrote ([`quotes_user_written_text`]), is no part of the quotation, holds
 /// no text a proposal of the message attributes to another source or to
-/// nobody, and fits one memory together with the quotation. It runs once
+/// nobody, does not stand right behind a file of Pi's, and fits one memory
+/// together with the quotation. It runs once
 /// speakers are settled and the read statements have joined.
 fn keep_grounded_leads(text: &str, memories: &mut [CapturedMemory]) {
     if memories.iter().all(|memory| memory.lead.is_none()) {
@@ -410,6 +415,7 @@ fn keep_grounded_leads(text: &str, memories: &mut [CapturedMemory]) {
     }
     let prose = Prose::of(text);
     let relayed = Relayed::of(text, memories);
+    let behind = right_behind_a_file(text).unwrap_or_default();
     for memory in memories {
         let Some(lead) = memory.lead.as_deref() else {
             continue;
@@ -418,6 +424,7 @@ fn keep_grounded_leads(text: &str, memories: &mut [CapturedMemory]) {
             .find(lead)
             .is_some_and(|at| text[at + lead.len()..].contains(memory.quote.trim()));
         if !(before_quotation
+            && !text[behind.clone()].contains(lead)
             && !memory.quote.contains(lead)
             && lead.len() + memory.quote.len() <= MAX_CAPTURE_MEMORY_BYTES
             && quotes_user_written_text(&prose, lead)
@@ -5578,6 +5585,20 @@ thread_local! {
     static FILLED_LINES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many bytes this thread examined for a paragraph's quotation marks.
     static QUOTATION_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The lines that stand right behind the files that Pi writes at the beginning of a message, up to the next blank one. What is typed
+/// there is found by the search alone. Behind a picture, whose block is one line, it is a statement as elsewhere.
+fn right_behind_a_file(text: &str) -> Option<std::ops::Range<usize>> {
+    let place = crate::codec::pi::given_files_place(text, false)?;
+    let start = place.end + text[place.end..].find("</file>\n")? + "</file>\n".len();
+    let is_a_text = text[..start].ends_with("\n</file>\n");
+    let lines = text[start..].split_inclusive('\n');
+    let length = lines
+        .take_while(|line| !line.trim().is_empty())
+        .map(str::len)
+        .sum::<usize>();
+    (is_a_text && length > 0).then_some(start..start + length)
 }
 
 fn prose_paragraphs(text: &str) -> ProseLayout {
@@ -24931,6 +24952,21 @@ mod tests {
             .map(|memory| memory.lead.as_deref())
             .collect();
         assert_eq!(kept, [Some("House rules:"), None, None, None, None, None]);
+
+        // What stands right behind a file of Pi's leads no rule. Behind an empty line it does, and behind a picture.
+        for (file, kept) in [
+            ("<file name=\"/w/a.md\">\nNotes.\n</file>\n", None),
+            (
+                "<file name=\"/w/a.md\">\nNotes.\n</file>\n\n",
+                Some("House rules:"),
+            ),
+            ("<file name=\"/w/p.png\"></file>\n", Some("House rules:")),
+        ] {
+            let text = format!("{file}House rules:\n\nTag every release.");
+            let mut memories = vec![lead("Tag every release.", "House rules:")];
+            keep_grounded_leads(&text, &mut memories);
+            assert_eq!(memories[0].lead.as_deref(), kept);
+        }
 
         // A lead and its quotation fit one memory together.
         let long = format!(

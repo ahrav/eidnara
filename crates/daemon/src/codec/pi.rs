@@ -242,6 +242,9 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         content
             .iter_mut()
             .for_each(|block| block.not_typed = not_typed);
+        if role == PiRole::User && !is_typed_as_a_file(row) {
+            mark_given_files(&mut content);
+        }
         for block in &mut content {
             block.is_added = role.is_synthetic_entry();
         }
@@ -307,9 +310,6 @@ fn decode_content(message: &Value, role: PiRole, ordinal: u64) -> (Vec<WireBlock
     match role {
         PiRole::User | PiRole::Custom => {
             decode_user_message(message, &mut content, &mut block_metas);
-            if role == PiRole::User {
-                mark_given_files(&mut content);
-            }
         }
         PiRole::Assistant => {
             decode_assistant_message(message, ordinal, &mut content, &mut block_metas);
@@ -1166,6 +1166,11 @@ pub(crate) fn given_files_place(text: &str, goes_on: bool) -> Option<Range<usize
     place
 }
 
+/// Whether the plugin says that the user typed the message of `row` in the form that Pi gives a file, so that it holds none.
+fn is_typed_as_a_file(row: &Value) -> bool {
+    row["givenBy"] == "user"
+}
+
 /// Marks what was read of the files that the user gave with a message: its place in the first text, and each picture.
 fn mark_given_files(content: &mut [WireBlock]) {
     let mut texts = content.iter().enumerate();
@@ -1185,6 +1190,9 @@ fn mark_given_files(content: &mut [WireBlock]) {
 /// `row`, a native row of the user's, with the size of what was read of the files given with it in its place, or `None`
 /// where it holds none.
 pub(crate) fn without_given_files(row: &Value) -> Option<Value> {
+    if is_typed_as_a_file(row) {
+        return None;
+    }
     let at = match row["message"]["content"].as_array() {
         Some(items) => {
             let first = items.iter().position(|item| item["type"] == "text")?;
@@ -2537,7 +2545,7 @@ mod tests {
 
     /// A text in the form of a given file is one in a message of the user's alone, and as its first text, which a picture can
     /// stand ahead of. The pictures are given with it, and none is where nothing closes the block. The native row is cut at
-    /// the same place.
+    /// the same place. Where the plugin says that the user typed the message, no file is in it, whatever it looks like.
     #[test]
     fn only_a_users_message_holds_a_given_file() {
         let text = |text: &str| json!({ "type": "text", "text": text });
@@ -2558,20 +2566,23 @@ mod tests {
             ("custom", json!([text(given)]), None),
         ] {
             let id = ["eidnara:custom:1", "1a2b3c4d"][usize::from(role == "user")];
-            let row = json!({ "id": id, "message": { "role": role, "content": content } });
-            for name in ["read", "rea*"] {
-                let list = json!({ "retention": { "transient_tools": [name] } });
-                let tools = crate::transient::TransientTools::read(Some(&list)).unwrap();
-                let cut = tools.without_results(&row);
-                let cut = cut.map(|mut row| row["message"]["content"].take());
-                assert_eq!(cut, kept, "{name} {content}");
+            for given_by in [Value::Null, json!("person"), json!("user")] {
+                let kept = kept.clone().filter(|_| given_by != "user");
+                let row = json!({ "id": id, "givenBy": given_by, "message": { "role": role, "content": content } });
+                for name in ["read", "rea*"] {
+                    let list = json!({ "retention": { "transient_tools": [name] } });
+                    let tools = crate::transient::TransientTools::read(Some(&list)).unwrap();
+                    let cut = tools.without_results(&row);
+                    let cut = cut.map(|mut row| row["message"]["content"].take());
+                    assert_eq!(cut, kept, "{name} {content} {given_by}");
+                }
+                let decoded = decode_pi_rows(&[Arc::new(row)]).unwrap();
+                let mut blocks = decoded.messages[0].ck.content().iter();
+                assert!(
+                    blocks.all(|block| block.given_file.is_some() == kept.is_some()),
+                    "{content} {given_by}"
+                );
             }
-            let decoded = decode_pi_rows(&[Arc::new(row)]).unwrap();
-            let mut blocks = decoded.messages[0].ck.content().iter();
-            assert!(
-                blocks.all(|block| block.given_file.is_some() == kept.is_some()),
-                "{content}"
-            );
         }
     }
 

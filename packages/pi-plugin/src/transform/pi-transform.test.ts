@@ -3182,6 +3182,20 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         const typed = manager.appendMessage(user("please update the changelog"));
         return { manager, expanded, drafted, extension, typed };
     }
+    it("says on the row that the user typed a text in the form of a file, which is offered as it is stored", async () => {
+        const manager = SessionManager.inMemory("/project");
+        const text = '<file name="/w/a.md">\nNotes.\n</file>\nGo on.';
+        const entry = manager.appendMessage(user(text));
+        manager.appendCustomEntry(TYPED_RECORD, { entry, text, givenBy: "user" });
+        manager.appendMessage(assistant("noted"));
+        const { rows } = await sent(manager);
+        expect([rows[0]?.givenBy, rows[0]?.userTyped]).toEqual(["user", undefined]);
+        expect([...piCaptureMessages(manager.getBranch())][0]).toMatchObject({
+            text,
+            given_files: false,
+        });
+    });
+
     type Typed = NonNullable<NonNullable<Parameters<typeof piCaptureMessages>[1]>["typed"]>;
     async function sent(manager: SessionManager, typed?: Typed, branch = new PiBranchIndex()) {
         const transport = fakeTransport({

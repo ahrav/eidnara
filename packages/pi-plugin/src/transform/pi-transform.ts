@@ -115,7 +115,7 @@ export function entryRow(
         if (!matches) return { id, message };
         if (stored?.role === "user" && userOffer) {
             const text = piMessageText(stored);
-            const { text: offer, at } = userOffer(entry.id, text);
+            const { text: offer, at, givenBy } = userOffer(entry.id, text);
             const typedAt = at === undefined ? {} : { typedAt: at };
             if (offer !== text) {
                 // An offer that ends inside a surrogate pair has no UTF-8 form, and the host refuses a body that holds one.
@@ -127,7 +127,7 @@ export function entryRow(
                         : {};
                 return { ...row, userTyped: false, ...line, ...typedAt, message };
             }
-            return { ...row, ...typedAt, message };
+            return { ...row, ...(givenBy && { givenBy }), ...typedAt, message };
         }
     }
     return { ...row, message };

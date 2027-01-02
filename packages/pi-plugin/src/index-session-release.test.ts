@@ -3186,6 +3186,65 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    // Each row is what follows `pi` on the command line and the prompts that come, with the word that each entry's record has on who
+    // gave it. Pi writes the files of the command line into the first prompt with the source `interactive`, and nowhere else.
+    it.each([
+        ["no file on the command line", ["-c", "me@example.com"], [["interactive", "user"]]],
+        [
+            "a file, and a prompt typed like one behind it",
+            ["-p", "@notes.md", "Go on."],
+            [
+                ["interactive", undefined],
+                ["interactive", "user"],
+            ],
+        ],
+        [
+            "an extension that sends at the start, ahead of the file",
+            ["@notes.md"],
+            [
+                ["extension", undefined],
+                ["interactive", undefined],
+                ["rpc", "user"],
+            ],
+        ],
+    ] as const)("says that the user typed a text in the form of a file where none can stand in it: %s", async (_, line, prompts) => {
+        const { call } = captureCalls();
+        const argv = process.argv;
+        const seen = Symbol.for("eidnara.pi.first-prompt-seen");
+        const forget = () => delete (globalThis as Record<symbol, unknown>)[seen];
+        try {
+            forget();
+            process.argv = ["node", "pi", ...line];
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            for (const [at, [source]] of prompts.entries()) {
+                const text = `<file name="/w/${at}.md">\nNotes.\n</file>\nGo on.`;
+                await handlerOf(registrations, "input")({ type: "input", text, source }, ctx);
+                branch.push(userEntry(`e${at}`, text));
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
+            }
+            const told = new Map(
+                (textRecords(branch) as { data: { entry: string; givenBy?: string } }[]).map(
+                    ({ data }) => [data.entry, data.givenBy],
+                ),
+            );
+            expect(prompts.map((_, at) => told.get(`e${at}`))).toEqual(
+                prompts.map(([, givenBy]) => givenBy),
+            );
+            expect(captured(call).map(({ id, given_files }) => [id, given_files])).toEqual(
+                prompts.flatMap(([source, givenBy], at) =>
+                    source === "extension" ? [] : [[`e${at}`, givenBy && false]],
+                ),
+            );
+        } finally {
+            process.argv = argv;
+            forget();
+            call.mockRestore();
+        }
+    });
+
     it("pairs an entry by the line as Pi gave it, and says on its row which words of a body the user typed", async () => {
         const { offered, call } = captureCalls();
         const rows: Array<Record<string, unknown>> = [];

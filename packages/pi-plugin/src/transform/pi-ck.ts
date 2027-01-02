@@ -30,6 +30,8 @@ interface PiEntryRow {
      * most a second later, where the plugin does not know the entry's input, and on every other row.
      */
     readonly typedAt?: number;
+    /** `"user"` where the user typed a text in the form of the files that Pi writes into a prompt, and it holds none. */
+    readonly givenBy?: "user";
     readonly message: Record<string, unknown>;
 }
 
