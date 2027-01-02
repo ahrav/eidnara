@@ -2845,13 +2845,14 @@ impl CredentialForm {
                     .then_some(word);
             }
             Self::PrivateKeyBody => return Some(word),
-            // What stands behind the first word can be the value or what was written behind it, so that word tells.
+            // What stands behind the first word can be the value or what was written behind it, so that word tells. A number
+            // is one up to a blank: a value can begin with one and a sign.
             Self::OpenQuoted => {
                 let ends = |next: char| is_separator(next) || ";&|<>()$\\".contains(next);
-                let first = std::str::from_utf8(word).ok()?.split(ends).next()?;
-                let first = first.as_bytes();
+                let text = std::str::from_utf8(word).ok()?;
+                let (whole, first) = (text.split(is_separator).next()?, text.split(ends).next()?);
                 let memorized = key.is_some_and(ends_in_memorized_secret_word);
-                return (!is_count(first, memorized)).then_some(first);
+                return (!is_count(whole.as_bytes(), memorized)).then_some(first.as_bytes());
             }
             _ => {}
         }

@@ -638,6 +638,12 @@ fn a_value_behind_a_quote_that_nothing_closes_is_redacted() {
         let value = [&*chosen(), after].concat();
         assert_redacts(&format!("token='{value}"), &value, "<REDACTED:token>");
     }
+    for ahead in ["1;", "true|", "123$", "5s&"] {
+        let value = [ahead, &*chosen()].concat();
+        for quote in ["'", "\""] {
+            assert_redacts(&format!("token={quote}{value}"), &value, "<REDACTED:token>");
+        }
+    }
     let filler = " filler".repeat(5_000);
     assert_redacts(
         &format!("token='{}{filler}", chosen()),
