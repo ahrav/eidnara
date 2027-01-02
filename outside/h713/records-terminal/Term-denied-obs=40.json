@@ -1,0 +1,966 @@
+{
+  "cell": "Term-denied-obs=40",
+  "began": "2027-01-02T13:57:29.199Z",
+  "session2_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_1361c191013abb29dc8e9faf71cf3cc5: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "status_session2": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 3 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d294ee58 (last active 42s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 4 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:57 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:57 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "projects_session2": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work  directory: here  memories stored: 1  waiting: 4 (OpenCode)",
+  "projects_closed": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work  directory: here  memories stored: 1  waiting: 4 (OpenCode)",
+  "doctor_closed": "(status 1)\n│\n◇  Running doctor for OpenCode…\n┌  Eidnara Doctor\n│\n◆  PASS OpenCode 1.19.6 installed\n│\n◆  PASS OpenCode version meets minimum 1.15.0 requirement\n│\n◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n│\n●  Eidnara CLI v0.1.0\n│\n■  FAIL No opencode.json found at /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/opencode/opencode.jsonc\n│\n◆  PASS Eidnara user config: /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc\n│\n◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC\n│\n◆  PASS Eidnara config loads successfully\n│\n●  Project: /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work. Memory is kept under this path; another worktree or clone has its own.\n│\n●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n│\n●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.\n│\n●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative\n│\n■  FAIL Conflict: OpenCode auto-compaction is enabled (compaction.auto=true)\n│\n●    Run 'doctor --force' to repair these conflicts\n│\n●  Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: doctor found no entry in OpenCode's configuration that loads Eidnara. One that was kept before stays.\n│\n■  FAIL TUI sidebar plugin @eidnara/opencode is not registered (no tui.json at /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/opencode/tui.jsonc)\n│\n●    Run 'setup' to register the TUI sidebar plugin\n│\n●  Log file: /tmp/eidnara-1001/opencode/data-home-bde98156e17f72bb/eidnara.log (not yet created)\n│\n●  Daemon storage is not checked for an explicit connection (host.connection_file).\n\n│\n│  Summary: PASS 6 / WARN 0 / FAIL 3\n│\n└  Found 3 issue(s) that need manual attention.",
+  "next_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_1361c191013abb29dc8e9faf71cf3cc5: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "next_first_values": "zq17",
+  "next_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"temporary file prefix\":\n\n[1] [memory] score=1.00 id=mem_1361c191013abb29dc8e9faf71cf3cc5 category=PROJECT_RULES match=lexical\n  User stated: Name every temporary file with the prefix zq17.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"msg_2d6b0fd15001JUv0QLAi4rMkje\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Name every temporary file with the prefix zq17.\",\"said_at_ms\":1798898253077,\"session\":\"ses_d294f056cffedpFXl4RlVBKkoF\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "status_next": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d294e233 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 7 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:57 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:57 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "next_later_block": "<project-memory>\n<PROJECT_RULES>\nmem_1361c191013abb29dc8e9faf71cf3cc5: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "next_later_values": "zq17",
+  "after_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_1361c191013abb29dc8e9faf71cf3cc5: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "after_first_values": "zq17",
+  "after_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"temporary file prefix\":\n\n[1] [memory] score=1.00 id=mem_1361c191013abb29dc8e9faf71cf3cc5 category=PROJECT_RULES match=lexical\n  User stated: Name every temporary file with the prefix zq17.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"msg_2d6b0fd15001JUv0QLAi4rMkje\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Name every temporary file with the prefix zq17.\",\"said_at_ms\":1798898253077,\"session\":\"ses_d294f056cffedpFXl4RlVBKkoF\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "status_after": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d294d5d2 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 13 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:57 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour. Of the messages of all projects on this data root, 1 rests after failed tries until Jan 2, 2027, 2:28 PM; a long one counts as several. Only the harness or the host that a message came from tries it again, in its project and while capture is on.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:57 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "queues": [
+    {
+      "s": 6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 0,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [],
+      "jobs": [
+        "user|Name every temporary file with the prefix zq17.|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 9,
+      "stage": "session 1",
+      "completed": 2,
+      "failed": 0,
+      "pending": 0,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 0.1,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 3,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 3.1,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in 1 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -1 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -1 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 6.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -1 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -4 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -4 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 9.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -4 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -7 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -7 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 12.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -7 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -10 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -10 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 15.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -10 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -13 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -13 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 18.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -13 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -16 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -16 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 21.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -16 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -19 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -19 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 24.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -20 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -22 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -22 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 27.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -23 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -25 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -25 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 30.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -26 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -28 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -28 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 33.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -29 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -31 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -31 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 36.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -32 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -34 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -34 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 39.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -35 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -37 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -37 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 42.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 3,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -38 s|paused for -|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -40 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -40 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 52,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in 2 s|paused for 1798 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in 1 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -49 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 55,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in 0 s|paused for 1795 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in 0 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in 0 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 58,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -3 s|paused for 1792 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -3 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -3 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 61,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -6 s|paused for 1789 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -6 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -6 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 64,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -9 s|paused for 1786 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -10 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -9 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 67,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -12 s|paused for 1783 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -13 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -12 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 70,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -15 s|paused for 1780 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -16 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -15 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 73,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -18 s|paused for 1777 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -19 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -18 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 76,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -21 s|paused for 1774 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -22 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -21 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 79.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -24 s|paused for 1771 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -25 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -24 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 82.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -27 s|paused for 1768 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -28 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -27 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 85.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -30 s|paused for 1765 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -31 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -31 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 88.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -33 s|paused for 1762 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -34 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -34 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 91.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -36 s|paused for 1759 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -37 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -37 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 94.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 3,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -39 s|paused for 1756 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -40 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -40 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 102.7,
+      "stage": "session 4",
+      "completed": 2,
+      "failed": 3,
+      "pending": 14,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -47 s|paused for 1748 s|provider_unavailable|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 4|failures 0|retry in 6 s|paused for 1798 s|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 2 s|paused for -|provider_unavailable|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    }
+  ],
+  "seen": [
+    {
+      "s": -10.9,
+      "where": "rig",
+      "what": "OpenCode answers at http://127.0.0.1:22556"
+    },
+    {
+      "s": -10.9,
+      "where": "rig",
+      "what": "hears OpenCode's events"
+    },
+    {
+      "s": -10.4,
+      "where": "she",
+      "what": "opens session 1 in Term"
+    },
+    {
+      "s": -10.4,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix zq17.\""
+    },
+    {
+      "s": -8.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [decision+2 messages] -> 200"
+    },
+    {
+      "s": -5.9,
+      "where": "she",
+      "what": "closes session 1"
+    },
+    {
+      "s": -2.3,
+      "where": "rig",
+      "what": "OpenCode answers at http://127.0.0.1:37501"
+    },
+    {
+      "s": -2.3,
+      "where": "rig",
+      "what": "hears OpenCode's events"
+    },
+    {
+      "s": -2.3,
+      "where": "she",
+      "what": "opens session 2 in Term"
+    },
+    {
+      "s": -2.3,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 0,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix kw83.\""
+    },
+    {
+      "s": 0.1,
+      "where": "she",
+      "what": "the correction's turn has ended"
+    },
+    {
+      "s": 0.9,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+3 messages] -> 403"
+    },
+    {
+      "s": 2.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 403"
+    },
+    {
+      "s": 42.3,
+      "where": "/eidnara-status (session 2, the reading failed)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 3 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d294ee58 (last active 42s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 4 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:57 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:57 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 42.5,
+      "where": "$ eidnara projects (session 2, the reading failed)",
+      "what": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work  directory: here  memories stored: 1  waiting: 4 (OpenCode)"
+    },
+    {
+      "s": 42.5,
+      "where": "OpenCode terminal, lines that name Eidnara (session 2)",
+      "what": ""
+    },
+    {
+      "s": 42.7,
+      "where": "she",
+      "what": "closes session 2"
+    },
+    {
+      "s": 42.9,
+      "where": "$ eidnara projects (no session open)",
+      "what": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work  directory: here  memories stored: 1  waiting: 4 (OpenCode)"
+    },
+    {
+      "s": 43.8,
+      "where": "$ eidnara doctor --harness opencode (no session open)",
+      "what": "(status 1)\n│\n◇  Running doctor for OpenCode…\n┌  Eidnara Doctor\n│\n◆  PASS OpenCode 1.19.6 installed\n│\n◆  PASS OpenCode version meets minimum 1.15.0 requirement\n│\n◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n│\n●  Eidnara CLI v0.1.0\n│\n■  FAIL No opencode.json found at /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/opencode/opencode.jsonc\n│\n◆  PASS Eidnara user config: /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc\n│\n◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC\n│\n◆  PASS Eidnara config loads successfully\n│\n●  Project: /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work. Memory is kept under this path; another worktree or clone has its own.\n│\n●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n│\n●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.\n│\n●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative\n│\n■  FAIL Conflict: OpenCode auto-compaction is enabled (compaction.auto=true)\n│\n●    Run 'doctor --force' to repair these conflicts\n│\n●  Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: doctor found no entry in OpenCode's configuration that loads Eidnara. One that was kept before stays.\n│\n■  FAIL TUI sidebar plugin @eidnara/opencode is not registered (no tui.json at /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/opencode/tui.jsonc)\n│\n●    Run 'setup' to register the TUI sidebar plugin\n│\n●  Log file: /tmp/eidnara-1001/opencode/data-home-bde98156e17f72bb/eidnara.log (not yet created)\n│\n●  Daemon storage is not checked for an explicit connection (host.connection_file).\n\n│\n│  Summary: PASS 6 / WARN 0 / FAIL 3\n│\n└  Found 3 issue(s) that need manual attention."
+    },
+    {
+      "s": 47.5,
+      "where": "rig",
+      "what": "OpenCode answers at http://127.0.0.1:43659"
+    },
+    {
+      "s": 47.5,
+      "where": "rig",
+      "what": "hears OpenCode's events"
+    },
+    {
+      "s": 47.5,
+      "where": "she",
+      "what": "opens session 3 in Term"
+    },
+    {
+      "s": 47.5,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 50,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 50.6,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 403"
+    },
+    {
+      "s": 52,
+      "where": "/eidnara-status (session 3)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d294e233 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 7 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:57 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:57 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 52,
+      "where": "OpenCode toast (session 3)",
+      "what": "Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    },
+    {
+      "s": 52,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+1 messages] -> 403"
+    },
+    {
+      "s": 52,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 403"
+    },
+    {
+      "s": 57,
+      "where": "OpenCode toast (session 3)",
+      "what": "Eidnara memory capture: Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many."
+    },
+    {
+      "s": 94.1,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 94.2,
+      "where": "OpenCode terminal, lines that name Eidnara (session 3)",
+      "what": "Eidnara Status\nmemory capture\ntried again. `/eidnara-status` says how many."
+    },
+    {
+      "s": 94.5,
+      "where": "she",
+      "what": "closes session 3"
+    },
+    {
+      "s": 98.2,
+      "where": "rig",
+      "what": "OpenCode answers at http://127.0.0.1:44971"
+    },
+    {
+      "s": 98.2,
+      "where": "rig",
+      "what": "hears OpenCode's events"
+    },
+    {
+      "s": 98.2,
+      "where": "she",
+      "what": "opens session 4 in Term"
+    },
+    {
+      "s": 98.2,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 100.7,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 101.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+1 messages] -> 403"
+    },
+    {
+      "s": 102.7,
+      "where": "/eidnara-status (session 4)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d294d5d2 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-P52eWt/opencode-e2e-myehkjej8ubm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 13 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:57 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour. Of the messages of all projects on this data root, 1 rests after failed tries until Jan 2, 2027, 2:28 PM; a long one counts as several. Only the harness or the host that a message came from tries it again, in its project and while capture is on.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:57 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 102.7,
+      "where": "OpenCode toast (session 4)",
+      "what": "Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    },
+    {
+      "s": 102.7,
+      "where": "OpenCode terminal, lines that name Eidnara (session 4)",
+      "what": ""
+    },
+    {
+      "s": 102.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 403"
+    },
+    {
+      "s": 103,
+      "where": "she",
+      "what": "closes session 4"
+    }
+  ]
+}

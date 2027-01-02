@@ -30,7 +30,12 @@ import { startBedrockProduct } from "../src/bedrock-peer/product";
 import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF } from "../src/bedrock-peer/scenario";
 import type { CapturedBedrockRequest, ToolCall } from "../src/bedrock-peer/server";
 import { type Disposable, disposeAll } from "../src/harness-primitives";
-import { createIsolatedEnv, spawnOpencode } from "../src/opencode-runner/spawn";
+import {
+    createIsolatedEnv,
+    openCodeChildEnv,
+    type SpawnedOpencode,
+    spawnOpencode,
+} from "../src/opencode-runner/spawn";
 import { PiRpcClient } from "../src/pi-runner/rpc-client";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
@@ -49,8 +54,14 @@ const QUESTION = "What is left to do here?";
 const SEARCH_PROMPT = "Look up the rule on temporary files in memory.";
 const SEARCH = "temporary file prefix";
 const CLI = resolve(import.meta.dir, "../../cli/dist/index.js");
+/** What a terminal draws beside its text: a title, and a move of the cursor or a color. */
+const ESC = String.fromCharCode(27);
+const BEL = String.fromCharCode(7);
+const TITLES = new RegExp(`${ESC}\\][^${BEL}${ESC}]*(${BEL}|${ESC}\\\\)`, "g");
+const MOVES = new RegExp(`${ESC}\\[[0-9;?<>=:]*[A-Za-z~]`, "g");
 
-type Harness = "Pi" | "OpenCode";
+/** `Term` is OpenCode with its own terminal from the second session on. */
+type Harness = "Pi" | "OpenCode" | "Term";
 type Fault = "fault" | "denied" | "throttled" | "noanswer" | "misquote" | "slow" | "none";
 interface Cell {
     readonly harness: Harness;
@@ -200,6 +211,7 @@ async function walk(cell: Cell, fixtureBin: string, name: string): Promise<objec
     let t0 = Date.now();
     const note = (where: string, what: string) => {
         seen.push({ ms: Date.now(), where, what });
+        if (process.env.READING_TRACE) console.error(`${where}: ${what.slice(0, 160)}`);
     };
     try {
         const env = createIsolatedEnv();
@@ -313,34 +325,113 @@ async function walk(cell: Cell, fixtureBin: string, name: string): Promise<objec
                     },
                 };
             }
-            const opencode = await spawnOpencode({
-                mockProviderURL: sentinel.http1Url,
-                existingEnv: { ...env, workdir: place },
-                userHostConnectionFile: host.connectionFile,
-                bedrock: {
-                    baseURL: live.http1Url,
-                    region: CREDENTIALS.region,
-                    model: MODEL,
-                    anthropicSentinelURL: sentinel.http1Url,
-                },
-                eidnaraConfig: {
-                    history_summarizer: { model: MODEL_REF },
-                    memory: { auto_capture: true, auto_search: { enabled: false } },
-                },
-                extraEnv: {
-                    ...AWS_ENV,
-                    PWD: place,
-                    HOME: home,
-                    OPENCODE_TEST_HOME: home,
-                    XDG_STATE_HOME: join(home, "state"),
-                },
-            });
+            const extraEnv = {
+                ...AWS_ENV,
+                PWD: place,
+                HOME: home,
+                OPENCODE_TEST_HOME: home,
+                XDG_STATE_HOME: join(home, "state"),
+            };
+            // OpenCode's own terminal at a pseudo terminal, with the files that the cell's first session wrote. Its server
+            // listens on a port of the loopback, through which this walk types and hears the toasts, as the terminal does.
+            const terminal = async (): Promise<SpawnedOpencode> => {
+                const listener = Bun.listen({
+                    hostname: "127.0.0.1",
+                    port: 0,
+                    socket: { data: () => undefined },
+                });
+                const port = listener.port;
+                listener.stop(true);
+                const decoder = new TextDecoder();
+                let drawn = "";
+                const child = Bun.spawn(
+                    ["opencode", place, "--port", String(port), "--model", MODEL_REF],
+                    {
+                        cwd: place,
+                        env: {
+                            ...openCodeChildEnv(
+                                { ...env, workdir: place },
+                                { fixtureKey: false, extraEnv },
+                            ),
+                            TERM: "xterm-256color",
+                        },
+                        terminal: {
+                            cols: 160,
+                            rows: 50,
+                            data(_terminal, bytes) {
+                                drawn = `${drawn}${decoder.decode(bytes, { stream: true })}`.slice(
+                                    -400_000,
+                                );
+                            },
+                        },
+                    },
+                );
+                const url = `http://127.0.0.1:${port}`;
+                const until = Date.now() + 120_000;
+                for (;;) {
+                    // A request that came ahead of the server can stay without an answer.
+                    const ready = await fetch(`${url}/session`, {
+                        signal: AbortSignal.timeout(2_000),
+                    }).then(
+                        (answer) => answer.ok,
+                        () => false,
+                    );
+                    if (ready) break;
+                    if (Date.now() > until || child.exitCode !== null)
+                        throw new Error(`OpenCode's terminal did not serve at ${url}`);
+                    await Bun.sleep(250);
+                }
+                /** The lines that the terminal drew and that name Eidnara, each once. */
+                const shown = (): string => {
+                    const lines = drawn
+                        .replace(TITLES, "")
+                        .replace(MOVES, "\n")
+                        .split(/[\r\n]+/)
+                        .map((line) => line.trim())
+                        .filter((line) => /Eidnara|memory capture|for memory/i.test(line));
+                    return [...new Set(lines)].join("\n");
+                };
+                return {
+                    url,
+                    port,
+                    env: { ...env, workdir: place },
+                    pid: child.pid,
+                    stdout: shown,
+                    stderr: shown,
+                    async kill() {
+                        note(`OpenCode terminal, lines that name Eidnara (${stage})`, shown());
+                        child.kill();
+                        await child.exited;
+                        child.terminal?.close();
+                    },
+                };
+            };
+            const opencode =
+                harness === "Term" && stage !== "session 1"
+                    ? await terminal()
+                    : await spawnOpencode({
+                          mockProviderURL: sentinel.http1Url,
+                          existingEnv: { ...env, workdir: place },
+                          userHostConnectionFile: host.connectionFile,
+                          bedrock: {
+                              baseURL: live.http1Url,
+                              region: CREDENTIALS.region,
+                              model: MODEL,
+                              anthropicSentinelURL: sentinel.http1Url,
+                          },
+                          eidnaraConfig: {
+                              history_summarizer: { model: MODEL_REF },
+                              memory: { auto_capture: true, auto_search: { enabled: false } },
+                          },
+                          extraEnv,
+                      });
             const talk = await opencodeTalk(product.peers, opencode.env, host, opencode).catch(
                 async (error) => {
                     await opencode.kill();
                     throw error;
                 },
             );
+            note("rig", `OpenCode answers at ${opencode.url}`);
             const { createOpencodeClient } = await import("@opencode-ai/sdk");
             const ended = new AbortController();
             // What OpenCode's terminal would show its user unasked: the toasts of its server.
@@ -349,6 +440,7 @@ async function walk(cell: Cell, fixtureBin: string, name: string): Promise<objec
                 query: { directory: place },
                 signal: ended.signal,
             });
+            note("rig", "hears OpenCode's events");
             const at = stage;
             void (async () => {
                 for await (const { type, properties } of events.stream)
@@ -440,7 +532,11 @@ async function walk(cell: Cell, fixtureBin: string, name: string): Promise<objec
             }
         };
         const ask = async (what: string): Promise<string> => {
-            const said = await running().command("eidnara-status", "");
+            // A terminal that shows the answer in a dialog can keep the command until a person closes that.
+            const said = await Promise.race([
+                running().command("eidnara-status", ""),
+                Bun.sleep(20_000).then(() => "(the command had not ended in 20 s)"),
+            ]);
             note(`/eidnara-status (${what})`, said);
             return said;
         };
@@ -593,7 +689,8 @@ async function walk(cell: Cell, fixtureBin: string, name: string): Promise<objec
 
 function parse(arg: string): Cell {
     const [harness, fault, ...rest] = arg.split(":");
-    if (harness !== "Pi" && harness !== "OpenCode") throw new Error(`no harness in ${arg}`);
+    if (harness !== "Pi" && harness !== "OpenCode" && harness !== "Term")
+        throw new Error(`no harness in ${arg}`);
     if (
         !["fault", "denied", "throttled", "noanswer", "misquote", "slow", "none"].includes(
             fault ?? "",
