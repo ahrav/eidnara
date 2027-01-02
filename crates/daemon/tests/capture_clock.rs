@@ -562,6 +562,8 @@ async fn a_restore_made_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_a
         let before = clock();
         kernel::test_clock::step(ahead_ms);
         let before_by_the_fast_clock = clock();
+        // The order of two events is known to the milliseconds of a date.
+        tokio::time::sleep(Duration::from_millis(10)).await;
         for (key, archived) in [("archive", true), ("restore", false)] {
             let act =
                 json!({"op": "archive_project", "operator_id": "operator-1", "archived": archived});
@@ -655,7 +657,8 @@ async fn a_change_of_the_users_file_ahead_of_the_clock_holds_back_what_arrived_a
         }
         write(YES);
         let host = (daemon.bind_another(11, daemon::OBSERVATIONAL_HARNESS)).await;
-        assert_eq!(hand_in(&daemon, host, "the bind", clock()).await, 1);
+        // The gateway cuts the time of an arrival to a date that can be a millisecond too early.
+        assert_eq!(hand_in(&daemon, host, "the bind", clock() - 1).await, 1);
         daemon.shutdown().await;
         kernel::test_clock::step(ahead_ms);
     }

@@ -2937,11 +2937,13 @@ impl HandlerCore {
         let last_restore = self.last_restore(&binding);
         // A contract host's message bears the time of its arrival at the gateway, so the clock and the elapsed time of now
         // give the instant of it. One that bears a later time than the clock was dated by another reading of it, and gets none.
+        // The gateway cuts that time and the wait of the line to whole milliseconds, so the time can be two too early. None
+        // arrived behind this request, whose own look comes later still.
         let clock = (binding.is_observational()).then(|| (now_ms(), Instant::now()));
         let arrived = move |said_at_ms: Option<i64>| {
             let (now_ms, now) = clock?;
             let ago = u64::try_from(now_ms.checked_sub(said_at_ms?)?).ok()?;
-            now.checked_sub(Duration::from_millis(ago))
+            now.checked_sub(Duration::from_millis(ago.saturating_sub(2)))
         };
         let hold = self.route_hold(channel).unwrap_or_default();
         let is_served = self.process_serves(&queue.session, &binding.reader(), false);
