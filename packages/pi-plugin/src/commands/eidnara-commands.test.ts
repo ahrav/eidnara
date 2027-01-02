@@ -892,6 +892,14 @@ describe("Pi /eidnara-status", () => {
         expect(drawn.map((text) => text.includes("Capture is on"))).toEqual([true, false]);
     });
 
+    // Fails where a refresh, for which the daemon takes no look, turns the word into one that all is taken in.
+    it("keeps the moment up to which capture passes over what is said while the dialog is open", async () => {
+        const passed_over_until_ms = Date.now() + 86_400_000;
+        const answers = [{ capture: "on", passed_over_until_ms }];
+        const { drawn } = await toldWith(() => ({ ...DAEMON_STATUS, ...answers.shift() }), {}, 1);
+        expect(drawn.map((text) => text.includes("Capture is on, but"))).toEqual([true, true]);
+    });
+
     it("says in the text that capture is on, ahead of what waits", async () => {
         const { pi, run } = harness();
         const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };

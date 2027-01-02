@@ -1886,7 +1886,9 @@ To take one workspace's memory out of use and keep it, archive it: `eidnara-host
 type is not read into memory later, and
 `eidnara-host workspace restore` with the same arguments brings back what stood. A message that was typed under an archive
 and is offered again behind the restore, after a restart of the daemon and before its store of archives is open, can still
-be read. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns memory off for every
+be read. If the computer's clock ran ahead when you restored it, what is typed there in OpenCode or Pi once the clock is
+right is passed over until the clock has reached that time; `/eidnara-status` names it. What a host on the portable
+contract hands in is taken at once. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns memory off for every
 workspace of the data root. An id under which nothing is stored is archived as well, and its first write is then refused until a restore, so read the workspace first with
 `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host mapped, add
 `--directory` with the project's root to `show`, `archive` and `restore` and give any id for `--workspace`: the directory alone then says whose memory is
@@ -2706,8 +2708,8 @@ before the last change of the settings file is not read into memory later. A hos
 for what was typed, so there the time at which the host handed it in counts. Where Eidnara did not see it off, no notice
 tells of that. A file that does not answer, as on a disk that hangs, costs nothing: what you said is offered again for
 48 hours, and is read unless you changed the file after that. If you set the clock back, what you say until it has
-caught up can be passed over too. What you said while it was off can be read then if the clock was set back before you
-turned it on again. `memory.enabled`, `memory.auto_promote` and, in a session that is open, `"enabled": false` in your
+caught up can be passed over too; `/eidnara-status` says from when on it is not. What you said while it was off can be
+read then if the clock was set back before you turned it on again. `memory.enabled`, `memory.auto_promote` and, in a session that is open, `"enabled": false` in your
 own file count the same way, and a file of your own that Eidnara cannot read, or that holds a key at its top, in
 `memory` or in `history_summarizer` which it does not know, counts as off here. OpenCode's terminal and Pi say so once
 then, also in a session that is open. A harness that you start with `"enabled": false` counts the same way: once you

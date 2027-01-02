@@ -816,8 +816,12 @@ repository.
   counts alone, and not for a message that gives no time. A no that the store did not take is lost if the daemon ends
   ahead of the next look. The mark's time is that of the last change ahead of the first yes. Each later change of the
   file, of whatever key, passes over what was said ahead of it and was not yet taken in. Where the clock is set back,
-  what is said until it has caught up is passed over, and a message from the time that capture was off can be read where
-  it bears a later time than the last look. A directory or a disk that is put in the place of another tells of no
+  what is said until it has caught up is passed over, and the status says until when. A part of a contract host is dated
+  by its arrival, so its order against the change, the yes and a restore is known without the clock: the daemon keeps
+  the instant at which it learned of each, and what arrived behind that instant is taken. To lower the time itself to
+  the clock was rejected: a message that a harness dated while the clock ran ahead, under the no or ahead of the
+  restore, would be read once the clock has passed its time. A message from the time that capture was off can be read
+  where it bears a later time than the last look. A directory or a disk that is put in the place of another tells of no
   change, nor does a link that another link leads through, so a file in it that is newer than the last no counts from
   its own time. A session asks none of the models that the file names anew, so one whose own models are all taken out
   leaves the queue to the next session. The folds and the reviews ask the configuration anew for each run. A run that is
@@ -840,7 +844,9 @@ repository.
   `crates/daemon/src/named_files_tests.rs` and `a_message_said_while_capture_was_off_replaces_no_statement` in
   `crates/daemon/src/memory_reviewer_switch_tests.rs`, and for the last change of the file
   `nothing_said_ahead_of_the_files_change_is_read` and `what_the_floor_does_not_touch` in
-  `crates/daemon/src/memory_capture/switch.rs`.
+  `crates/daemon/src/memory_capture/switch.rs`; for a time ahead of the clock
+  `crates/daemon/tests/capture_clock.rs#a_restore_made_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_alone` and
+  `crates/daemon/tests/capture_clock.rs#a_change_of_the_users_file_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_alone`.
 
 ### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
 

@@ -1029,6 +1029,22 @@ describe("what a status says of memory", () => {
         }
     });
 
+    it("says of capture that is on from when on it takes in what is said, where that is ahead of the clock", () => {
+        // Fails where the text says "takes in what you say in this session" of messages that the daemon passes over, and
+        // where it names the minute in which the time stands, part of which is still ahead of it.
+        const passed_over_until_ms = new Date(2027, 1, 2, 10, 23, 55).getTime();
+        const told = captureStatusText({ capture: "on", passed_over_until_ms }, true, true);
+        const shown = new Date(2027, 1, 2, 10, 24);
+        const moment = shown.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+        expect(told).toContain(`from ${moment} on`);
+        expect(told).toContain("passes over what you say until then");
+        for (const capture of ["off", "unanswered", undefined])
+            expect(captureStatusText({ capture, passed_over_until_ms }, true, true)).toBe(
+                captureStatusText({ capture }, true, true),
+            );
+        expect(captureStatusText({ capture: "on", passed_over_until_ms }, false, true)).toBeUndefined();
+    });
+
     describe("in each harness", () => {
         afterEach(_resetHarnessForTesting);
 

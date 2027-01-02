@@ -112,8 +112,18 @@ impl ReadFrom {
         let Some(said) = said_at_ms else {
             return self.since.or(self.restored).is_none();
         };
-        let times = [self.since, self.changed, self.restored];
-        (times.into_iter().flatten()).all(|time| time.at_ms < said || Some(time.learned) < arrived)
+        (self.times()).all(|time| time.at_ms < said || Some(time.learned) < arrived)
+    }
+
+    fn times(self) -> impl Iterator<Item = Known> {
+        [self.since, self.changed, self.restored]
+            .into_iter()
+            .flatten()
+    }
+
+    /// The latest of the times, up to which what bears a time of its own is passed over.
+    pub(crate) fn latest_ms(self) -> Option<i64> {
+        self.times().map(|time| time.at_ms).max()
     }
 
     /// When capture came on again behind a no, where the user has not been told yet. Their own edit is not the only way to

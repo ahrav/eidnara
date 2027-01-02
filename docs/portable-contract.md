@@ -2150,7 +2150,12 @@ says so.
   is later than each of these times that the build knows: the last change of the user's file, whatever changed; the
   time capture came on again; and the bound project's last restore from an archive. The `offer` still answers
   `accepted` when every part is left out, as when the clock is set back. A part first left out for its date alone can
-  be queued as new when handed in again past those times. The build keeps nothing of a part of `tool`, and as a rule
+  be queued as new when handed in again past those times. The build also keeps the moment at which it learned of each
+  of these times, by a clock that setting the date does not move, and what arrived after that moment is later than the
+  time, also where the clock was set back and its date is not. It learns of a restore as that is made, and of a change
+  of the file ahead of its answer to a Bind and at each `capture`; a daemon that starts learns of them anew. So a
+  change that was made in a binding while the clock ran ahead can cost the first `offer` under the clock that was set
+  right, and no later one. The build keeps nothing of a part of `tool`, and as a rule
   makes one piece of work of the parts that wait, with at most 32 parts and 65,536 bytes of their texts in a piece;
   the user's file can ask for further readings. What a `capture` stores is a record of scope `principal`, kept for the
   binding's principal: no binding of another principal and no binding of version 1 finds or reads it.

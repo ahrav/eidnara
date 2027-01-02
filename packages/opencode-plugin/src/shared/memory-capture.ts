@@ -556,6 +556,7 @@ export function captureRefusalText(status: unknown, offers: boolean): string | u
  * subagent, nor while a no of its load stands. `undefined` where one of the two says nothing, and where capture is off,
  * which {@link memoryStatusText} tells. Capture that is on says whom it keeps things for where the session `isUnnamed`: its
  * route names nobody, and no {@link newNameLine} stands beside this, which says so too and can name one by now.
+ * Where the daemon knows a time ahead of the clock up to which it passes over what is said, it says from when on it does not.
  */
 export function captureStatusText(
     status: unknown,
@@ -563,7 +564,10 @@ export function captureStatusText(
     isUnnamed: boolean,
 ): string | undefined {
     if (!offers) return undefined;
-    const capture = record(status)?.capture;
+    const { capture, passed_over_until_ms: until } = record(status) ?? {};
+    // The moment is shown by its minute, so the next one is the first that is wholly behind it.
+    if (capture === "on" && typeof until === "number")
+        return `Capture is on, but this computer's clock stands behind the last change of your settings file, the time capture came on again, or the restore of this project. So Eidnara takes in for memory what you say in this session from ${shownMoment(until + 60_000)} on, by that clock, and passes over what you say until then.`;
     if (capture === "on")
         return `Capture is on: Eidnara takes in what you say in this session for memory.${isUnnamed ? " No name is in force, so it is kept for the project, and any session of the project can be given it." : ""}`;
     if (capture === "unanswered")

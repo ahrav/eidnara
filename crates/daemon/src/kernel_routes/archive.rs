@@ -386,6 +386,14 @@ pub(crate) mod tests {
             bindings.set_archive("digest", archives.remove("digest").unwrap());
             assert!(!bindings.is_archived("digest"));
         }
+        // A restore of an open project changes nothing, so what was known of the last one stands.
+        let restored = bindings.restored("digest");
+        let mut again = load(&store, "digest").unwrap();
+        bindings.set_archive("digest", again.remove("digest").unwrap());
+        assert_eq!(
+            (restored.is_some(), bindings.restored("digest")),
+            (true, restored)
+        );
         log_archive(&store, "digest", ARCHIVED, 0);
         log_archive(&store, "digest", "another-word", 0);
         log_archive(&store, "another", ARCHIVED, 0);

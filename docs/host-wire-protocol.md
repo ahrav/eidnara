@@ -905,6 +905,12 @@ not hand in what is said says nothing of `"on"`, `"unanswered"` or `"refused"`; 
 may say instead that it takes nothing now. While the user's file says no, nothing is queued; what waits
 can still expire (`memory.capture`, Section 7.9).
 
+`passed_over_until_ms`, an unsigned integer, can stand beside a `"capture": "on"`. It is the time up to which
+`memory.capture` passes over what is said in the session, by the rules of Section 7.9 on the last change of the user's
+file, the settled time and the project's last restore, where that is more than two seconds ahead of the daemon's clock:
+the clock was set back behind it, or the file system stamps by another one. A consumer that hands in what is said tells
+a user who asks from when on it is taken in. It is absent on an observational route, and where the look found no yes.
+
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
 one to four objects in the order of the model chain, each with `model` and
@@ -2517,9 +2523,9 @@ request is cancelled during the last look goes to nobody either, and its record 
 said meanwhile is not taken later either, in whichever session. Where no look has met the no, what gives no time can be
 taken later, and so can each message where the file was removed since or gave its place to one of an earlier change. The
 daemon keeps one time for the user's file, in its store, and each look at the file that has its answer can change it:
-those above, one that the daemon takes as it has opened its store, one of a `session.status` with `"looks": true`, one
-ahead of a new summary, one of a session review, and one of a transform whose primary session was bound with capture
-off, but for the minute behind a look that found a no and while another such look runs. A no is noted with the time at
+those above, one that the daemon takes as it has opened its store, one ahead of its answer to the bind of an
+observational route (Section 8.2), one of a `session.status` with `"looks": true`, one ahead of a new summary, one of
+a session review, and one of a transform whose primary session was bound with capture off, but for the minute behind a look that found a no and while another such look runs. A no is noted with the time at
 which its look began. The first yes behind it settles a time for every session: 20 ms behind the last change of the file
 or of a link on the way to it, by its stamp, a second more where the file system keeps whole seconds alone; the time of
 the look counts instead where that stamp is no later than the last no, where `eidnara.jsonc` held that no and an
@@ -2542,7 +2548,12 @@ no that the store did not take is lost where the daemon ends ahead of the next l
 capture is off, a message that bears a later time than the last look can be taken. On a yes, the time of a project's last
 restore from an archive (Section 7.20) is a further time for that project alone: what bears a time at or before it, or
 gives no time, is passed over in the same ways, and no `came_on_ms` tells of it. Behind a start of the daemon,
-`memory.capture` can queue such a message before the Kernel store's open brings back that time (Section 7.20). A tier
+`memory.capture` can queue such a message before the Kernel store's open brings back that time (Section 7.20). On an
+observational route a message bears the time at which it was handed in, so what came first does not hang on the clock
+alone there: one that was handed in after the daemon had learned of one of these three times, by a look or by the
+restore, is later than it, also where the clock was set back and the message bears an earlier time. Which of the two
+came first goes by a clock that setting the date does not move. A message that bears a later time than the daemon's
+clock goes by its time alone, and so does each message on any other route, whose harness says when it was said. A tier
 file that is there and gives no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular file, is a link that its tier does not
 follow, is or lies below a link without a target, or holds at any depth an object with the key
 `$serde_json::private::RawValue`, which this daemon refuses), or whose path or link's target cannot be looked up, turns

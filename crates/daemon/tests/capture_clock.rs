@@ -437,6 +437,14 @@ async fn hand_in(daemon: &KernelDaemon, route: RouteHandle, id: &str, arrived_ms
     answer["jobs"].as_array().unwrap().len()
 }
 
+/// For how long by its clock the daemon says on `route` that it passes over what is said, where capture is on.
+async fn passed_over_for(daemon: &KernelDaemon, route: RouteHandle) -> Option<i64> {
+    let status = json!({"method": "session.status", "session_id": SESSION, "looks": true});
+    let status = daemon.call_on(route, status).await;
+    assert_eq!(status["capture"], "on", "{status}");
+    (status["passed_over_until_ms"].as_i64()).map(|until_ms| until_ms - clock())
+}
+
 async fn host_daemon(data: Option<tempfile::TempDir>) -> KernelDaemon {
     KernelDaemon::start_with(StartOptions {
         data,
@@ -464,6 +472,8 @@ async fn a_restore_made_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_a
         return;
     }
     let daemon = host_daemon(None).await;
+    let pi = daemon.bind_another(9, "pi").await;
+    assert_eq!(passed_over_for(&daemon, pi).await, None, "nothing is ahead");
     let ahead_of_it = clock();
     kernel::test_clock::step(31 * DAY_MS);
     let ahead_of_it_by_the_fast_clock = clock();
@@ -484,13 +494,20 @@ async fn a_restore_made_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_a
         assert_eq!(hand_in(&daemon, HOST, id, arrived_ms).await, 0, "{id}");
     }
     assert_eq!(hand_in(&daemon, HOST, "the evening", clock()).await, 1);
-    let pi = daemon.bind_another(9, "pi").await;
     assert_eq!(hand_in(&daemon, pi, "Pi's evening", clock()).await, 0);
+    assert!((30 * DAY_MS..31 * DAY_MS).contains(&passed_over_for(&daemon, pi).await.unwrap()));
+    assert_eq!(passed_over_for(&daemon, HOST).await, None);
 
     let daemon = host_daemon(Some(daemon.shutdown_keeping_data().await)).await;
     assert_eq!(hand_in(&daemon, HOST, "the next day", clock()).await, 1);
     let before = hand_in(&daemon, HOST, "the restart", ahead_of_it).await;
     assert_eq!(before, 0);
+    // The clock passes the message that Pi dated ahead of the restore, and not the restore.
+    kernel::test_clock::step(31 * DAY_MS - HOUR_MS);
+    let pi = daemon.bind_another(9, "pi").await;
+    let dated_ahead_of_it = ahead_of_it_by_the_fast_clock - 2 * HOUR_MS;
+    let read = hand_in(&daemon, pi, "Pi's archive", dated_ahead_of_it).await;
+    assert_eq!(read, 0, "said two hours ahead of the restore");
     daemon.shutdown().await;
 }
 
@@ -521,6 +538,8 @@ async fn a_change_of_the_users_file_ahead_of_the_clock_holds_back_what_arrived_a
     assert_eq!(hand_in(&daemon, HOST, "the start", clock()).await, 1);
     let pi = daemon.bind_another(9, "pi").await;
     assert_eq!(hand_in(&daemon, pi, "Pi's start", clock()).await, 0);
+
+    assert!((7 * DAY_MS..=8 * DAY_MS).contains(&passed_over_for(&daemon, pi).await.unwrap()));
 
     change();
     assert_eq!(hand_in(&daemon, HOST, "the change", clock()).await, 0);

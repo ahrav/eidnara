@@ -149,8 +149,9 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     // look found stands until a later answer says another word, or until another connection takes the place of
                     // that one, whose daemon has not looked. No other word is kept: an answer without a look says it as long
                     // as it holds.
-                    const { capture } = daemonStatus;
-                    let found = capture === "on" || capture === "unanswered" ? { capture } : {};
+                    const { capture, passed_over_until_ms } = daemonStatus;
+                    const isFound = capture === "on" || capture === "unanswered";
+                    let found = isFound ? { capture, passed_over_until_ms } : {};
                     const opened = { ...dialogDeps, queue: () => queue };
                     const isShown = await showStatusDialog(pi, ctx, opened, {
                         initial: daemonStatus,
