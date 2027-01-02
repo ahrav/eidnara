@@ -1268,7 +1268,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
             ["kept", "written_for_all", "waiting"].map(|count| &person[count]);
         let said = match order.act {
             MemoryAct::DeletePerson => format!(
-                "{said}; ahead of it {kept} memories were kept for that person alone, {written} that the person wrote stood for the whole workspace, and {waiting} messages waited"
+                "{said}; as the run began, memories kept for that person alone: {kept}, memories that the person wrote for the whole workspace: {written}, messages that waited: {waiting}"
             ),
             _ => said.to_owned(),
         };

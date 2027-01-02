@@ -1946,6 +1946,56 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
         })
     );
 
+    // For one person the count comes ahead of the delete, and where none comes nothing is deleted.
+    {
+        let args = [
+            "--workspace",
+            "w",
+            "--principal",
+            "zebrine",
+            "--operator",
+            "o",
+        ];
+        let run = || ended_under(&root, workspace_command(&root, "delete-person", &args));
+        let whose = "the person was \"zebrine\" in \"w\"\n";
+        let refused =
+            "eidnara-host workspace: delete refused with unrecognized_answer; nothing was written";
+        assert_eq!(run(), (1, String::new(), format!("{refused}; {whose}")));
+        let person = json!({"kept": 3, "waiting": 1, "written_for_all": 2});
+        let count = json!({
+            "state": {"kind": "available"}, "memories": 9, "kept_for_one_principal": 5,
+            "archive": {"state": "open"}, "principal": person,
+        });
+        (host.answers.lock().unwrap()).insert("kernel.project.show", count);
+        *host.answer.lock().unwrap() = answer(pending("claim_artifacts"));
+        let (status, stdout, stderr) = run();
+        let mut whole = pending("claim_artifacts");
+        whole["person"] = person;
+        assert_eq!((status, super::command::printed(&stdout)), (1, whole));
+        let counts = "as the run began, memories kept for that person alone: 3, memories that the person wrote for the whole workspace: 2, messages that waited: 1";
+        let said = format!(
+            "eidnara-host workspace: {SOON}; {}; {counts}; {whose}",
+            PENDING.trim_end()
+        );
+        assert_eq!(stderr, said);
+        let requests = std::mem::take(&mut *host.requests.lock().unwrap());
+        let methods = requests
+            .iter()
+            .map(|request| request["method"].as_str().unwrap());
+        let methods: Vec<&str> = methods.collect();
+        assert_eq!(
+            methods,
+            [
+                "kernel.project.show",
+                "kernel.project.show",
+                "kernel.commit"
+            ]
+        );
+        let operation = json!([{"op": "erase_project", "operator_id": "o", "own": true}]);
+        assert_eq!(requests[2]["operations"], operation);
+        assert_eq!(requests[2]["intent"]["cause"], "workspace_delete_person");
+    }
+
     // An archive and a restore go through the same sender and end each in the act's own word.
     for act in ["archive", "restore"] {
         let unknown = |words: &str| {
