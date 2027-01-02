@@ -2068,16 +2068,19 @@ says so.
   its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
   its aliases share the one that Bind took. The scan bound holds for each source of memory and for
   `host_references`, for each by itself, so a Find over several of them can count up to the bound in each.
-- A bound on the wait of an `end` behind lines with a deadline, where the section on [End](#end) promises none. This
-  build answers a Find, a Read, a `write` or a `capture` that passes the checks `unavailable` with no work where it
-  waited longer than its deadline and the client's grace of 250 milliseconds, as
-  [How a request is checked](#how-a-request-is-checked) allows. So behind such lines alone an `end` is taken up at the
-  latest once the longest of their deadlines and that grace have passed since the gateway read it, the line then in
-  work is answered, and those behind it are answered with no work. The gateway waits on the daemon for the line in work
-  no longer than that line's deadline. This holds while the host reads the answers: a gateway whose output is full
-  waits. The gateway reads about 1,024 lines or 1 MiB of its input ahead of its work, whichever is less. It reads an
-  `end` behind more than that, and this time begins, only as it takes up the lines ahead. A Bind, a `reach` or another
-  `end` ahead adds its own time, the release of what that `end` ended included.
+- A bound on how long an `end` waits on the deadlines of the lines ahead of it, where the section on [End](#end)
+  promises none. This build answers a Find, a Read, a `write` or a `capture` that passes the checks `unavailable`, with
+  no call to the daemon, where it waited longer than its deadline and the client's grace of 250 milliseconds, as
+  [How a request is checked](#how-a-request-is-checked) allows. A line that is taken up ahead of that has its whole
+  deadline, and the gateway waits on the daemon for it no longer. So behind such lines alone these waits come to at most
+  twice the longest of their deadlines and that grace once, 10,250 milliseconds where each deadline is 5,000, counted
+  from the gateway's read of the `end`. The gateway's own work on the lines and the writing of their answers come on top,
+  with no bound, and so does the time of a Bind, a `reach` or another `end` ahead, the release of what that `end` ended
+  included. This holds while the host reads the answers, since a gateway whose output is full waits, and while the
+  gateway serves on: where a line ahead finds the daemon lost, the `end` has no answer, as that section gives. The
+  gateway holds at most 1,024 lines ahead of its work, whose bytes count as 1 MiB together at most, and a longer line as
+  the whole of that. It reads one line more, which waits for room. It reads an `end` behind those, and this time begins,
+  only as it takes up the lines ahead.
 - A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
   `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
   version 1 alone in its `versions` is bound as before.
