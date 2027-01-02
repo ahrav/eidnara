@@ -1183,8 +1183,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const typing = typingOf(sessionId, ctx.sessionManager);
             const { own } = typing;
             own.push({ text, given });
-            const [lost] = own.length > MAX_OWN_SENDS ? own.splice(0, 1) : [];
-            if (lost) typing.typed.push(lost.text);
+            if (own.length > MAX_OWN_SENDS)
+                typing.typed.push((own.shift() as { text: string }).text);
         },
         turnsOver.signal,
     );

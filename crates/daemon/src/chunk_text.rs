@@ -761,16 +761,9 @@ pub(crate) fn user_text_ranges(
         {
             let plain = normalize_text(&clean_user_text_cow(native));
             let plain = crate::history_summarizer_chunk::escape_native(&plain).unwrap_or(plain);
-            // A typed line stands ahead of such a mark, where the two are the same as well.
-            let line = normalize_text(&clean_user_text_cow(&native[..typed.end]));
-            let line = crate::history_summarizer_chunk::escape_native(&line).unwrap_or(line);
-            let is_ahead = typed.end < native.len() && shown.starts_with(&line);
-            if typed.start > 0 || plain == shown || is_ahead {
-                let from = match typed.start {
-                    0 => start,
-                    _ => end.saturating_sub(plain.len()),
-                };
-                ranges.extend(presented_prose(native, typed, from..from + plain.len()));
+            if typed.start > 0 || plain == shown {
+                let from = end.saturating_sub(plain.len());
+                ranges.extend(presented_prose(native, typed, from..end));
             }
         }
         start = end + " / ".len();

@@ -168,15 +168,10 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
                     typed("And on."),
                 ),
                 ("d", json!({ "givenBy": "extension" }), typed("Use tabs.")),
-                // Its first words are the person's by the row's own word, where it begins with them.
+                // Its first words are the person's by the row's own word.
                 (
                     "e",
                     json!({ "userTyped": false, "typedLine": "Stop.", "givenBy": "extension" }),
-                    typed("Stop. At once."),
-                ),
-                (
-                    "g",
-                    json!({ "userTyped": false, "typedLine": "Go.", "givenBy": "extension" }),
                     typed("Stop. At once."),
                 ),
                 // No file of hers is in it, so all of it has the mark.
@@ -186,7 +181,7 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
                     typed("<file name=\"/w/a\">\nA note.\n</file>\nDo so."),
                 ),
             ]),
-            "[1-7] U: «s1»[not typed: \"Use 'four'. Always.\"] / «s2»Go on. / «s3»And on. / «s4»Use tabs. / «s5»Stop. [not typed: \"At once.\"] / «s6»[not typed: \"Stop. At once.\"] / «s7»[not typed: \"<file name='/w/a'> A note. </file> Do so.\"]",
+            "[1-6] U: «s1»[not typed: \"Use 'four'. Always.\"] / «s2»Go on. / «s3»And on. / «s4»Use tabs. / «s5»Stop. At once. / «s6»[not typed: \"<file name='/w/a'> A note. </file> Do so.\"]",
         ),
         (
             of_a_pi_row("eidnara:x", extension),
@@ -709,19 +704,6 @@ fn the_users_ranges_stand_behind_the_mark_of_a_given_file() {
         assert_eq!(part.presented, format!("{ahead}Use tabs."));
         assert_eq!(part.user_text, vec![ahead.len()..ahead.len() + 9]);
     }
-}
-
-/// A typed line ahead of what another extension sent keeps its range, and nothing behind it has one.
-#[test]
-fn a_typed_line_ahead_of_an_extensions_words_keeps_its_range() {
-    let told = json!({ "userTyped": false, "typedLine": "Lift «it».", "givenBy": "extension" });
-    let built = chunk(
-        pi(vec![("a", told, typed("Lift «it». Use  \"four\"."))]),
-        &[],
-    );
-    let part = &built.chunk.aliases.aliases[0];
-    assert_eq!(part.presented, "Lift \"it\". [not typed: \"Use 'four'.\"]");
-    assert_eq!(part.user_text, vec![0..10]);
 }
 
 /// Whether a message says anything is asked of its texts and not of their marks, behind which no directive opens. OpenCode's

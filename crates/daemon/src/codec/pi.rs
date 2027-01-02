@@ -242,7 +242,8 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         content
             .iter_mut()
             .for_each(|block| block.not_typed = not_typed);
-        let is_sent = mark == Ok(true) && row["givenBy"] == "extension";
+        let is_sent =
+            mark == Ok(true) && row.get("typedLine").is_none() && row["givenBy"] == "extension";
         for block in &mut content {
             block.is_added = role.is_synthetic_entry() || is_sent;
         }
