@@ -4288,3 +4288,55 @@ async fn the_log_says_that_a_read_stopped_at_its_bound() {
 
 #[path = "own_rule_changes_tests.rs"]
 mod own_rule_changes;
+
+/// A request with a native `window` behind the summary that ends on `boundary`, and the message `ahead` of it.
+fn request_behind(
+    profile: &str,
+    boundary: &Value,
+    window: &[Value],
+    ahead: Option<Value>,
+) -> Value {
+    let mut request = request_with_usage(Vec::new(), 1_000, 50_000);
+    let body = request.as_object_mut().unwrap();
+    body.remove("messages");
+    body.insert("serializer_profile".to_string(), json!(profile));
+    body.insert("boundary".to_string(), boundary.clone());
+    body.insert("native_messages".to_string(), json!(window));
+    body.extend(ahead.map(|row| ("message_ahead".to_string(), row)));
+    request
+}
+
+/// OpenCode's own lines are put back into the answer. The message that the summary ends on is none of them, though an
+/// edit has left it all synthetic. Rejects a daemon that puts it back beside the summary, and one that loses a line.
+#[tokio::test(flavor = "current_thread")]
+async fn a_covered_message_that_an_edit_made_synthetic_is_not_put_back_as_a_line() {
+    let (handler, store, _dir, _project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let row = |id: &str, text: &str, synthetic: bool| {
+        json!({
+            "info": { "id": id, "role": "user", "sessionID": "ses" },
+            "parts": [{ "type": "text", "text": text, "synthetic": synthetic }],
+        })
+    };
+    let mut window = vec![
+        row("m1", "Sort the pears.", false),
+        row("line", "The user ran a command.", true),
+        row("m2", "And the plums.", false),
+    ];
+    store
+        .replace_history_segments("ses", &[stored_comp(1, 1, 1, "m1", "The summary.")])
+        .unwrap();
+    let profile = "opencode-aisdk";
+    let request = request_behind(profile, &Value::Null, &window, None);
+    let rendered = call_transform_request(&handler, request).await;
+    let boundary = json!({ "mid": "m1", "sequence": 1 });
+    assert_eq!(rendered["boundary"], boundary, "{rendered}");
+    window[0] = row("m1", "A plugin wrote this.", true);
+    let request = request_behind(profile, &boundary, &window, None);
+    let answer = call_transform_request(&handler, request).await;
+    let array = answer["native_messages"].to_string();
+    assert!(array.contains("The summary."), "{array}");
+    assert!(!array.contains("A plugin wrote this."), "{array}");
+    assert!(array.contains("The user ran a command."), "{array}");
+    assert!(array.contains("And the plums."), "{array}");
+}

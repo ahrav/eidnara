@@ -17951,10 +17951,12 @@ fn attach_native_messages_with_tags(
                     tag_numbers,
                 );
             }
+            // The message that a declared boundary names is covered, also where an edit has left it all synthetic.
+            let covered = usize::from(matches!(request.boundary, Some(Some(_))));
             // Behind the step that pairs the encoded messages with the served ones, and before the
             // answer is stored, measured and turned into a recipe.
             codec::opencode::restore_host_lines(
-                native_input,
+                native_input.get(covered..).unwrap_or_default(),
                 &mut native_messages,
                 &request.transient_tools,
             );
