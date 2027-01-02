@@ -3951,7 +3951,7 @@ async fn the_ids_that_a_numbered_block_cannot_serve_are_among_those_without_room
 #[tokio::test(flavor = "current_thread")]
 async fn the_log_tells_a_composition_once_with_what_it_left_out_and_why() {
     let config = DaemonConfig {
-        memory_budget_tokens: 200.0,
+        memory_budget_tokens: 187.0,
         ..native_config_with_a_live_chain()
     };
     let mut s = OwnSession(NativeMemory::new(config).await);
@@ -4092,7 +4092,7 @@ async fn a_block_that_fills_up_drops_its_times_by_one_composition() {
         (false, native_config_with_a_live_chain()),
     ] {
         let s = NativeMemory::new(DaemonConfig {
-            memory_budget_tokens: 330.0,
+            memory_budget_tokens: 317.0,
             ..config
         })
         .await;

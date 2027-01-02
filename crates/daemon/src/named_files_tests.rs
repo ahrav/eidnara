@@ -2218,7 +2218,7 @@ async fn a_statement_gives_when_it_was_said_and_beside_a_file_else_when_it_was_r
     // The budget pays for the times that the read gives.
     let scope = session_binding(&project, "reader").kernel_project;
     let mut held = HashSet::new();
-    for budget in 150..300 {
+    for budget in 137..287 {
         let budget = f64::from(budget);
         let read = canonical_memory::read_project_memory(&handler.kernel, &scope, "reader", budget);
         let block = memory_render::render_delivered_memory_block(read.rows());
