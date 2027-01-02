@@ -1,4 +1,6 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, mock, onTestFinished, spyOn, test } from "bun:test";
+import * as childProcess from "node:child_process";
+import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import {
     chmodSync,
@@ -16,6 +18,8 @@ import { pathToFileURL } from "node:url";
 import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { everyLogCall } from "../../testing/every-log-call";
+import { mountNotTold, mountTable, noProgramRuns } from "../../testing/mount-table";
 import { waitFor } from "../../testing/rpc-websocket";
 import { refusingInstall, UPDATED_SENTENCE } from "../../testing/updated-package";
 import type { CatalogEntry } from "../host-client";
@@ -43,6 +47,7 @@ import {
     type WaiterDetachedError,
     zoneName,
 } from "./policy";
+import { createStartRefusalAnnouncer } from "./start-notice";
 import { setSessionOutdated, unconfirmedDaemon } from "./unconfirmed-daemon";
 
 function tempDir(prefix: string): string {
@@ -686,6 +691,7 @@ describe("native invocation mapping", () => {
         const settings = {
             network: { taken: [], left_out: {} },
             bedrock_endpoint: "https://gw.corp",
+            aws_credentials: { kind: "environment", state: "ready", consecutive_failures: 0 },
         };
         const readiness = { transport: { state: "ready", reason: "healthy" } } as const;
         try {
@@ -3750,5 +3756,432 @@ describe("the zone handed to the daemon", () => {
             ["/usr/share/zoneinfo/../../../home/u/zone", undefined],
         ])
             expect([value, zoneName(value)]).toEqual([value, name]);
+    });
+});
+
+describe("a start that begins a new store", () => {
+    const STARTED = startResultJson("start");
+    const demand = { origin: "managed-default", capability: "context" } as const;
+
+    /**
+     * A policy over a data home that is a link to a directory which is not there, and the directory of its store. The
+     * launcher makes the store as the daemon does, and then gives `answer`, once nothing holds it.
+     */
+    function overNoStore(
+        answer: string,
+        options: ConstructorParameters<typeof HostLifecyclePolicy>[0] = {},
+    ) {
+        const scratch = fs.realpathSync(tempDir("eidnara-policy-new-store-"));
+        const at = (name: string) => path.join(scratch, name);
+        const store = at("unmounted/eidnara/context");
+        fs.symlinkSync(at("unmounted"), at("data-home"));
+        writeFileSync(at("calls"), "");
+        writeFileSync(at("answer.json"), answer);
+        writeFileSync(
+            at("launcher.sh"),
+            `#!/bin/sh
+cd ${shellQuote(scratch)} || exit 1
+echo "$1" >> calls
+until [ ! -e held ] || ! kill -0 "$PPID" 2>/dev/null; do sleep 0.01; done
+{ mkdir -p unmounted/eidnara/context && : > unmounted/eidnara/context/store.db; } 2>/dev/null
+cat answer.json
+grep -q '"ok":true' answer.json`,
+            { mode: 0o700 },
+        );
+        const policy = policyFor({
+            env: { XDG_DATA_HOME: at("data-home") },
+            launchTarget: { kind: "test-binary", path: at("launcher.sh") },
+            storageProbe: async () => "ready",
+            ...options,
+        });
+        const hold = () => writeFileSync(at("held"), "");
+        const letGo = () => rmSync(at("held"), { force: true });
+        const ends = () => waitFor(() => policy.inflightStartCount === 0, "the end of the start");
+        onTestFinished(async () => {
+            letGo();
+            await ends();
+            rmSync(scratch, { recursive: true, force: true });
+        });
+        return { policy, store, hold, letGo, ends, starts: () => invocations(at("calls")).length };
+    }
+
+    /** Has each look for the file of `store` begin with `slip`, and counts them. Every other look is the disk's. */
+    function slipIntoLook(store: string, slip: () => void) {
+        const real = fs.lstatSync;
+        const looks: string[] = [];
+        const spy = spyOn(fs, "lstatSync").mockImplementation(((file, options) => {
+            if (file === path.join(store, "store.db")) {
+                looks.push(file);
+                slip();
+            }
+            return real(file, options);
+        }) as typeof fs.lstatSync);
+        onTestFinished(() => spy.mockRestore());
+        return looks;
+    }
+
+    // Rejects a look behind the start, which finds the store that the daemon made, one for the directory, in which OpenCode
+    // has written by then, one that takes each failed look for a new store, one through a link, behind which the daemon opens
+    // none, a word on a start that made no daemon, and a member of the result.
+    test.each([
+        ["start", "nothing", "started", true],
+        ["restart", "nothing", "started", true],
+        ["start", "a directory without a store", "started", true],
+        ["start", "a store", "started", false],
+        ["start", "a directory that is closed", "started", false],
+        ["start", "a file where a directory belongs", "started", false],
+        ["start", "a link to nothing", "started", false],
+        ["start", "a link to a directory", "started", false],
+        ["start", "nothing", "already_running", false],
+        ["start", "nothing", "harness_unavailable", false],
+    ] as const)("%s over %s, answered with %s: %p", async (command, found, reason, isNew) => {
+        const answer =
+            reason === "harness_unavailable"
+                ? harnessUnavailableResultJson()
+                : startResultJson(command).replace('"started"', `"${reason}"`);
+        const { policy, store } = overNoStore(answer);
+        if (found !== "nothing") mkdirSync(path.dirname(store), { recursive: true });
+        if (found === "a file where a directory belongs") writeFileSync(store, "");
+        else if (found.startsWith("a link")) fs.symlinkSync("elsewhere", store);
+        else if (found !== "nothing") mkdirSync(store);
+        if (found === "a link to a directory") mkdirSync(path.join(store, "../elsewhere"));
+        if (found === "a store") writeFileSync(path.join(store, "store.db"), "");
+        const looks = slipIntoLook(store, () => {
+            if (found === "a directory that is closed")
+                throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+        });
+        const result = await policy[command]();
+        expect(policy.newStore(result)).toBe(isNew ? store : undefined);
+        expect(JSON.parse(JSON.stringify(result))).toEqual(JSON.parse(answer));
+        if (found === "a directory that is closed") expect(looks).toHaveLength(1);
+    });
+
+    // Rejects a look whose time nobody counts: the launcher then begins behind the end of the command's time.
+    test.each([
+        "start",
+        "restart",
+    ] as const)("a %s whose time went into the look starts nothing", async (command) => {
+        const { policy, store, starts } = overNoStore(startResultJson(command));
+        const real = performance.now.bind(performance);
+        let ahead = 0;
+        const clock = spyOn(performance, "now").mockImplementation(() => real() + ahead);
+        onTestFinished(() => clock.mockRestore());
+        const looks = slipIntoLook(store, () => {
+            ahead = OUTER_AGGREGATE_MS;
+        });
+        const result = await policy[command]();
+        expect([result.reason, looks.length, starts()]).toEqual(["startup_timeout", 1, 0]);
+        expect(result.effects).toEqual(
+            command === "restart" ? { stop_committed: false, start_committed: false } : null,
+        );
+        expect(policy.newStore(result)).toBeUndefined();
+    });
+
+    // Rejects a callback whose failure nobody catches, which would end the harness.
+    const fail = (): never => {
+        throw new Error("/srv/data");
+    };
+    test.each([
+        ["throws", fail],
+        ["rejects", async () => fail()],
+    ])("costs its word alone where the callback %s", async (_how, fails) => {
+        const unhandled = mock(() => undefined);
+        process.on("unhandledRejection", unhandled);
+        onTestFinished(() => void process.off("unhandledRejection", unhandled));
+        const warned = spyOn(log, "warn").mockImplementation(() => undefined);
+        onTestFinished(() => warned.mockRestore());
+        const onNewStore = mock(fails);
+        const { policy, store, hold, letGo, ends } = overNoStore(STARTED);
+        const asked = { ...demand, onNewStore };
+        const outcome = await policy.demandStart(asked);
+        expect(outcome).toMatchObject({ result: { reason: "started" }, storage: "ready" });
+        // Once more behind a caller that has left.
+        rmSync(store, { recursive: true });
+        hold();
+        const late = { cause_kind: "deadline" };
+        await expect(policy.demandStart({ ...asked, deadlineMs: 20 })).rejects.toMatchObject(late);
+        letGo();
+        await ends();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(onNewStore.mock.calls).toEqual([[store], [store]] as never);
+        expect(unhandled).not.toHaveBeenCalled();
+        const line = ["[managed-start] a new store was not told"];
+        expect(warned.mock.calls).toEqual([line, line]);
+    });
+
+    /** A session over `policy`: its demand start, each store that its callback hears of, and what the person is told. */
+    function sessionOver(policy: HostLifecyclePolicy) {
+        const factory = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue(
+            policy,
+        );
+        onTestFinished(() => factory.mockRestore());
+        const logs = everyLogCall(spyOn);
+        onTestFinished(logs.restore);
+        const heard: string[] = [];
+        const told: unknown[] = [];
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
+        announcer.listen((...message) => void told.push(message));
+        const start = createLazyManagedDemandStart({
+            declaringModuleUrl: import.meta.url,
+            parentPackageName: "@eidnara/pi",
+            startedEnvironment: () => ({}),
+            onNewStore: (directory) => {
+                heard.push(directory);
+                announcer.newStore(directory);
+            },
+        });
+        return { start, heard, told, logs };
+    }
+
+    /** The notice as it is shown and as it is logged. Eidnara is not off with it. */
+    const NOTICE = [
+        expect.stringContaining("/unmounted/eidnara/context and begins a new, empty one."),
+        "Eidnara found no store and begins a new, empty one.",
+        false,
+    ];
+
+    // Rejects a word to each demand that waits, and one at every start.
+    test("tells ten demands of a session once, and a second start tells nothing", async () => {
+        const { policy, store, hold, letGo, starts } = overNoStore(STARTED);
+        const { start, heard, told, logs } = sessionOver(policy);
+        hold();
+        const ten = Array.from({ length: 10 }, () => start(demand));
+        letGo();
+        for (const outcome of await Promise.all(ten))
+            expect(outcome).toMatchObject({ ok: true, reason: "started" });
+        expect(heard).toEqual([store]);
+        expect(told).toEqual([NOTICE]);
+        await start(demand);
+        expect([starts(), heard.length]).toEqual([2, 1]);
+        expect(logs.text()).not.toContain(store);
+    });
+
+    // Rejects a word that is made from the caller's outcome, since neither caller gets one.
+    test("tells of it where the caller left before the start answered", async () => {
+        const { policy, hold, letGo, ends } = overNoStore(STARTED);
+        const { start, told } = sessionOver(policy);
+        hold();
+        const late = { cause_kind: "deadline" };
+        await expect(start({ ...demand, deadlineMs: 20 })).rejects.toMatchObject(late);
+        expect(told).toEqual([]);
+        letGo();
+        await ends();
+        expect(told).toEqual([NOTICE]);
+    });
+
+    // Rejects one that is made from the start which a caller's error carries: behind the start's end it carries none.
+    test("tells of it where the caller leaves while the new daemon is asked for its build", async () => {
+        const build = Promise.withResolvers<ReturnType<typeof compatibleObservation>>();
+        onTestFinished(() => build.resolve(compatibleObservation()));
+        const compatibilityProbe = mock(() => build.promise);
+        const { policy } = overNoStore(STARTED, { compatibilityProbe });
+        const { start, told } = sessionOver(policy);
+        const caller = new AbortController();
+        const left = start({ ...demand, signal: caller.signal });
+        await waitFor(() => compatibilityProbe.mock.calls.length === 1, "the look at the build");
+        caller.abort();
+        await expect(left).rejects.toMatchObject({ cause_kind: "aborted" });
+        expect(told).toEqual([NOTICE]);
+    });
+});
+
+describe("a data root on which no program may run", () => {
+    const saidOf = (root: string) => noProgramRuns(shellQuote(root));
+    const NOEXEC = (root: string) => mountTable(root, "rw,noexec");
+
+    /** Runs `body` with a data root, and a launcher below it whose file has `mode`. */
+    async function withRoot(
+        mode: number,
+        body: (root: string, launcher: { binary: string; invocationLog: string }) => Promise<void>,
+    ): Promise<void> {
+        const root = fs.realpathSync(tempDir("eidnara-policy-exec-"));
+        try {
+            const launcher = fakeBinary(root);
+            chmodSync(launcher.binary, mode);
+            await body(root, launcher);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    // A file without the right to execute is refused with the errno that a `noexec` mount gives. Rejects an answer for the
+    // daemon's own binary alone, and a notice or a result that sends the user to report a bug.
+    test.each([
+        ["the system refuses to run the launcher's copy", 0o600, undefined],
+        ["the mount table has it as noexec", 0o700, NOEXEC],
+    ] as const)("%s: each command and the notice name the root and what to set", async (_, mode, mounts) => {
+        await withRoot(mode, async (root, { binary, invocationLog }) => {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                ...(mounts && {
+                    admissionIo: { platform: "linux", readMounts: () => mounts(root) },
+                }),
+            });
+            for (const command of ["start", "stop", "restart", "status", "doctor"] as const) {
+                const result = await policy[command]();
+                expect(result).toMatchObject({
+                    command,
+                    ok: false,
+                    state: "stopped",
+                    reason: "unsupported_filesystem",
+                    remediation: "set_data_directory",
+                    // Nothing was run.
+                    effects:
+                        command === "restart"
+                            ? { stop_committed: false, start_committed: false }
+                            : null,
+                });
+                expect(JSON.stringify(result)).not.toContain(root);
+                expect(policy.obstacle(result)).toBe(saidOf(root));
+            }
+            expect(invocations(invocationLog)).toEqual([]);
+
+            const announcer = createStartRefusalAnnouncer(() => ({}), "opencode");
+            const seen: [string, string][] = [];
+            announcer.listen((notice, logged) => seen.push([notice, logged]));
+            const demand = () =>
+                policy.demandStart({ origin: "managed-default", capability: "local_embeddings" });
+            const { result: refused } = await demand();
+            const { reason, remediation, state } = refused;
+            announcer.refused(reason, remediation, undefined, state, policy.obstacle(refused));
+            const lead =
+                "Eidnara is off in this process: its daemon did not start (unsupported_filesystem). Suggested fix: set data directory.";
+            const doctor = "Run `eidnara doctor --harness opencode` for details.";
+            expect(seen).toEqual([[`${lead} ${saidOf(root)} ${doctor}`, `${lead} ${doctor}`]]);
+
+            // The next demand tries again, and serves once the cause is gone.
+            if (mode === 0o600) {
+                expect(invocations(invocationLog)).toEqual([]);
+                chmodSync(binary, 0o700);
+                expect((await demand()).result.ok).toBe(true);
+                expect(invocations(invocationLog)).toEqual(["start"]);
+            }
+        });
+    });
+
+    // Rejects a text that blames the file system where nothing told of it, and one that has the user move the data root.
+    test.each([
+        [
+            "cannot be read",
+            () => {
+                throw new Error("EACCES");
+            },
+        ],
+        ["holds no mount of the data root", () => "proc /proc proc rw 0 0\n"],
+    ] as const)("a table of mounts that %s has a text of its own", async (_, readMounts) => {
+        await withRoot(0o700, async (root, { binary, invocationLog }) => {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                admissionIo: { platform: "linux", readMounts },
+            });
+            for (const command of ["start", "doctor"] as const) {
+                const result = await policy[command]();
+                expect(result.reason).toBe("unsupported_filesystem");
+                expect(policy.obstacle(result)).toBe(mountNotTold(shellQuote(root)));
+                expect(JSON.stringify(result)).not.toContain(root);
+            }
+            expect(invocations(invocationLog)).toEqual([]);
+        });
+    });
+
+    /** The start and the doctor of a policy whose launcher `spawn` runs in its place. */
+    async function answersWith(spawn: () => childProcess.ChildProcess): Promise<string[]> {
+        const answers: string[] = [];
+        await withRoot(0o700, async (root, { binary }) => {
+            const spawned = spyOn(childProcess, "spawn").mockImplementation(spawn as never);
+            try {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                });
+                for (const command of ["start", "doctor"] as const) {
+                    const { reason, remediation } = await policy[command]();
+                    answers.push(`${reason} ${remediation}`);
+                }
+                expect(spawned).toHaveBeenCalledTimes(2);
+            } finally {
+                spawned.mockRestore();
+            }
+        });
+        return answers;
+    }
+    const coded = (code: string) => Object.assign(new Error(`spawn ${code}`), { code });
+    const thrown = (code: string) => () => {
+        throw coded(code);
+    };
+    const FILE_SYSTEM = "unsupported_filesystem set_data_directory";
+    const OTHER = "internal_error report_bug";
+
+    // Node.js throws EPERM in the call, and tells EACCES by the event. Rejects a code that is kept at one of the two places.
+    test("a refusal that the spawn throws counts as one that it tells by its event", async () => {
+        expect(await answersWith(thrown("EPERM"))).toEqual([FILE_SYSTEM, FILE_SYSTEM]);
+        expect(await answersWith(thrown("EACCES"))).toEqual([FILE_SYSTEM, FILE_SYSTEM]);
+    });
+
+    // Another process can take the copy's right to be run behind the last look at it. Rejects the file system's reason for
+    // such a copy, and the lost copy's for one that kept the right.
+    test.each([
+        ["start", true],
+        ["start", false],
+        ["doctor", true],
+        ["doctor", false],
+    ] as const)("%s: a copy that has just lost the right to be run (%p) keeps its own answer", async (command, isLost) => {
+        await withRoot(0o700, async (root, { binary }) => {
+            const fd = openSync(binary, "r");
+            const spawned = spyOn(childProcess, "spawn").mockImplementation((() => {
+                if (isLost) fs.fchmodSync(fd, 0o400);
+                throw coded("EPERM");
+            }) as never);
+            try {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: {
+                        kind: "retained-fd",
+                        fd,
+                        retained: { fd, path: binary, sha256: "", directory: "" },
+                    } as never,
+                });
+                const result = await policy[command]();
+                expect(`${result.reason} ${result.remediation}`).toBe(
+                    isLost ? "native_payload_invalid reinstall_eidnara" : FILE_SYSTEM,
+                );
+                expect(policy.obstacle(result)).toContain(
+                    isLost ? "the disk refused the launcher's copy" : saidOf(root),
+                );
+                expect(policy.hasLaunchTarget).toBe(!isLost);
+                expect(spawned).toHaveBeenCalledTimes(1);
+            } finally {
+                spawned.mockRestore();
+                if (!isLost) fs.closeSync(fd);
+            }
+        });
+    });
+
+    // Rejects each failed spawn read as the file system's, and a signal that a running launcher does not take read as a
+    // launcher that did not run.
+    test("every other failure of that spawn stays an internal error", async () => {
+        await withRoot(0o700, async (root) => {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: path.join(root, "absent") },
+            });
+            for (const command of ["start", "doctor"] as const) {
+                const result = await policy[command]();
+                expect(`${result.reason} ${result.remediation}`).toBe(OTHER);
+                expect(policy.obstacle(result)).toBeUndefined();
+            }
+        });
+        expect(await answersWith(thrown("ENOEXEC"))).toEqual([OTHER, OTHER]);
+        const ran = () => {
+            const child = new EventEmitter();
+            queueMicrotask(() => {
+                child.emit("spawn");
+                child.emit("error", coded("EPERM"));
+            });
+            return child as childProcess.ChildProcess;
+        };
+        expect(await answersWith(ran)).toEqual([OTHER, OTHER]);
     });
 });
