@@ -162,7 +162,8 @@ fn source_has_no_envelope_tree_or_replay_entry() {
             "pub is_added: bool,",
             "pub typed_line_bytes: usize,",
             "pub called_tools: Box<[String]>,",
-            "pub shell_output: Option<std::ops::Range<usize>>,",
+            "pub shell_output: Option<Box<std::ops::Range<usize>>>,",
+            "pub given_file: Option<Box<std::ops::Range<usize>>>,",
         ]
     );
     for handwritten in [
