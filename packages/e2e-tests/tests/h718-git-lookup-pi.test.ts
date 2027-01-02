@@ -1,0 +1,189 @@
+/**
+ * Outside seat h718 (attack, faults): the memory tool of a real Pi session, started in a folder below a checkout whose
+ * own file turns memory off, while the lookup of the checkout's `.git` fails. It stands on the seat's own branch and
+ * belongs to no pull request.
+ *
+ * The checkout's `.git` is a link into a directory of another place. While that directory may be searched the lookup
+ * works; while its search permission is taken away it answers `EACCES`, for the plugin's search of the project's root
+ * and for the daemon's search of the checkout above the project alike. No tracer is used. The memory tool's call is
+ * the scripted model's.
+ *
+ * At the default branch the session that is started while the lookup fails takes the folder itself for the project
+ * and stores the memory, though `<checkout>/.eidnara/eidnara.jsonc` says `{ "memory": { "enabled": false } }`; the
+ * prints say what each session's call answered and what the kernel store holds.
+ */
+
+import { Database } from "bun:sqlite";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import {
+    chmodSync,
+    mkdirSync,
+    mkdtempSync,
+    realpathSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PiTestHarness } from "../src/pi-harness";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
+import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
+import {
+    buildDirectHostFixture,
+    detectRustModePrereqs,
+    HermeticHostStack,
+} from "../src/rust-runner/hermetic-host";
+import { DEFAULT_SCRIPTED_TOOL_USAGE, publishedToolName } from "../src/scripted-tool-call";
+
+const active = detectPiPrereqs().ok && detectRustModePrereqs().ok && process.getuid?.() !== 0;
+
+/** A made-up word that no other text of the store holds. */
+const WORD = "vellumquay";
+const RULE = {
+    action: "create",
+    category: "PROJECT_RULES",
+    content: `Rotate the ${WORD} token of the staging account on mondays.`,
+    reason: "the user asked the agent to remember it",
+};
+
+describe.skipIf(!active)(
+    "the memory tool of Pi below a checkout whose .git cannot be looked up",
+    () => {
+        let stack: HermeticHostStack;
+        let hostRoot: string;
+        let volume: string;
+        let folder: string;
+        const bases: string[] = [];
+
+        /** `scope|live` of each row of the kernel store's decisions whose text holds the word. */
+        function rows(): string[] {
+            const store = new Database(
+                join(hostRoot, "data/eidnara/context/kernel/kernel.sqlite"),
+                {
+                    readonly: true,
+                },
+            );
+            try {
+                const found = store
+                    .query(
+                        "select scope_id as scope, invalidated_commit_seq is null as live from decisions where cast(decision_payload as text) like ?",
+                    )
+                    .all(`%${WORD}%`) as { scope: string; live: number }[];
+                return found.map((row) => `${row.scope}|${row.live}`);
+            } finally {
+                store.close();
+            }
+        }
+
+        /** One Pi session of its own in the folder, and one turn in which the scripted model calls `eidnara_memory` once. */
+        async function sessionCalls(label: string): Promise<string> {
+            const own = createPiIsolatedEnv();
+            noteFixtureRoot(own.baseDir);
+            bases.push(own.baseDir);
+            const pi = await PiTestHarness.create({
+                env: { ...own, workdir: folder },
+                eidnaraConfig: { host: { connection_file: stack.connectionFile } },
+            });
+            try {
+                let published = false;
+                pi.mock.reset();
+                pi.mock.addMatcher((body) => {
+                    if (published) return null;
+                    const name = publishedToolName(body, "eidnara_memory");
+                    if (!name) return null;
+                    published = true;
+                    return {
+                        content: [
+                            { type: "tool_use", id: `toolu_h718_${label}`, name, input: RULE },
+                        ],
+                        stop_reason: "tool_use" as const,
+                        usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+                    };
+                });
+                pi.mock.setDefault({
+                    text: "scripted follow-up",
+                    usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+                });
+                const run = await pi.sendPrompt("Remember that.", { timeoutMs: 120_000 });
+                const ends = (run.events as Record<string, unknown>[]).filter(
+                    (event) => event.type === "tool_execution_end",
+                );
+                const answer = ends
+                    .map((event) => {
+                        const result = event.result as
+                            | { content?: { text?: string }[] }
+                            | undefined;
+                        return result?.content?.map((part) => part.text ?? "").join("") ?? "";
+                    })
+                    .join("\n");
+                return published ? answer : "the session was given no eidnara_memory tool";
+            } finally {
+                await pi.dispose();
+            }
+        }
+
+        beforeAll(async () => {
+            hostRoot = noteFixtureRoot(
+                realpathSync(mkdtempSync(join(tmpdir(), "h718-git-lookup-"))),
+            );
+            const dataDir = join(hostRoot, "data");
+            mkdirSync(dataDir, { recursive: true });
+            volume = join(hostRoot, "volume");
+            const checkout = join(hostRoot, "checkout");
+            folder = join(checkout, "pkg/app");
+            mkdirSync(join(volume, "gitdir"), { recursive: true });
+            mkdirSync(folder, { recursive: true });
+            mkdirSync(join(checkout, ".eidnara"), { recursive: true });
+            symlinkSync(join(volume, "gitdir"), join(checkout, ".git"));
+            writeFileSync(
+                join(checkout, ".eidnara/eidnara.jsonc"),
+                '{ "memory": { "enabled": false } }\n',
+            );
+            stack = await HermeticHostStack.start({
+                dataDir,
+                fixtureBin: await buildDirectHostFixture(),
+                startTimeoutMs: 120_000,
+                daemonConfig: { memory: { auto_capture: false } },
+            });
+            await awaitStore(stack, hostRoot);
+        }, 600_000);
+
+        afterAll(async () => {
+            if (volume) chmodSync(volume, 0o755);
+            await stack?.stop();
+            for (const base of bases) removeFixtureRoot(base);
+            if (hostRoot) removeFixtureRoot(hostRoot);
+        });
+
+        it("stores nothing while the checkout's own file turns memory off", async () => {
+            const open = await sessionCalls("open");
+            console.log(`H718 Pi, the lookup works: ${open}`);
+            console.log(
+                `H718 rows of the kernel store that hold the word (scope|live): ${JSON.stringify(rows())}`,
+            );
+
+            chmodSync(volume, 0o000);
+            let closed: string;
+            try {
+                closed = await sessionCalls("closed");
+            } finally {
+                chmodSync(volume, 0o755);
+            }
+            console.log(`H718 Pi, the lookup of <checkout>/.git fails (EACCES): ${closed}`);
+            console.log(
+                `H718 rows of the kernel store that hold the word (scope|live): ${JSON.stringify(rows())}`,
+            );
+
+            const again = await sessionCalls("open-again");
+            console.log(`H718 Pi, the lookup works again: ${again}`);
+            console.log(
+                `H718 rows of the kernel store that hold the word (scope|live): ${JSON.stringify(rows())}`,
+            );
+
+            expect(rows(), "a memory stands though the checkout's file turns memory off").toEqual(
+                [],
+            );
+        }, 600_000);
+    },
+);

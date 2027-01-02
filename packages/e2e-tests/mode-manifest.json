@@ -350,6 +350,14 @@
             ]
         },
         {
+            "path": "tests/h718-git-lookup-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "outside seat h718, on the seat's own branch: a Pi RPC session started in a folder below a checkout whose own file turns memory off calls eidnara_memory while the lookup of the checkout's .git fails (a link into a directory that the user may not search); the test holds the store to no memory and fails at the default branch's tip",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pi-smoke.test.ts",
             "tier": "pi-rust",
             "rationale": "the Pi RPC process dials the direct-host fixture through its user-tier connection file, loads the built extension, completes one mock turn with eidnara_search, eidnara_memory, and eidnara_note registered, serves the daemon's m0 first, and leaves no storage file in the isolated plugin data directory",
