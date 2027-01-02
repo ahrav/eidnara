@@ -9,6 +9,8 @@ import {
     type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { HostCallError } from "@eidnara/opencode/shared/host-client/errors";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     A1_HASH_BASELINE_HEADING,
@@ -28,7 +30,9 @@ import {
 import { fakeKernelResolver } from "../__tests__/test-utils";
 import { inactiveToolsLine } from "../dialogs/status-dialog";
 import eidnara, { __test } from "../index";
+import { createPiRustToolBackends } from "../rust-tool-backends";
 import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./index";
+import { createTodowriteTool } from "./todowrite";
 
 const kernelClient = fakeKernelResolver().kernelClient;
 const baseOptions = { kernelClient, rustToolBackends: {} };
@@ -352,9 +356,10 @@ describe("registerEidnaraTools", () => {
     });
 
     // Rejects a write that a script can make: it would follow the text of a tool that the script called with no answer of
-    // the model between them, and the daemon refuses a write in such an answer alone. Rejects as well a tool that the
-    // model is not shown, one of the two left to scripts, and a search that a script can no longer make.
-    it("leaves eidnara_memory and eidnara_note to the model, and eidnara_search to a script too", async () => {
+    // the model between them, and the daemon refuses a write in such an answer alone. Rejects as well a to-do list that a
+    // script writes, which nobody shows or keeps, a tool that the model is not shown, one of the three left to scripts, and
+    // a search that a script can no longer make.
+    it("leaves eidnara_memory, eidnara_note and todowrite to the model, and eidnara_search to a script too", async () => {
         const { kernel, transport, kernelClient } = fakeKernelResolver();
         kernel.seedDecision({ object_id: CUT_ID, decision_kind: "PROJECT_RULES", summary: "quay" });
         const notes: unknown[] = [];
@@ -367,7 +372,7 @@ describe("registerEidnaraTools", () => {
                 rustToolBackends: { note },
                 isLoading: true,
             });
-        const written = ["eidnara_memory", "eidnara_note"];
+        const written = ["eidnara_memory", "eidnara_note", "todowrite"];
         const harness = await createTestAgentSession({
             cwd,
             extensionFactories: [register, createCodemodeExtension()],
@@ -377,6 +382,7 @@ describe("registerEidnaraTools", () => {
             ["eidnara_search", { query: "quay" }],
             ["eidnara_memory", { action: "create", category: "PROJECT_RULES", content: "A pier." }],
             ["eidnara_note", { action: "write", content: "A pier." }],
+            ["todowrite", { todos: [] }],
         ] as const;
         const code = `for (const [name, args] of ${JSON.stringify(calls)}) {
             try { text(name + " answered " + (await tools[name](args))); }
@@ -413,11 +419,61 @@ describe("registerEidnaraTools", () => {
             expect(own.texts).toEqual([
                 expect.stringContaining('"outcome":"applied"'),
                 "Saved session note #1.",
+                "[]",
             ]);
             expect([commits().length, notes.length]).toEqual([1, 1]);
         } finally {
             await harness.dispose();
             rmSync(cwd, { recursive: true, force: true });
+        }
+    });
+});
+
+describe("todowrite where the daemon does not keep the list", () => {
+    // Rejects a tool that asks nothing, as it did, one that stores the list by its question, and one that fails with the daemon.
+    it("says so to the agent behind the list, and shows nothing of another failure", async () => {
+        const todos = [{ content: "Count the coins", status: "pending", priority: "high" }];
+        const list = JSON.stringify(todos, null, 2);
+        for (const [error, shown] of [
+            [
+                new HostCallError("terminal", "Not kept.", "unsupported_retention"),
+                `${list}\n\nNot kept.`,
+            ],
+            [new HostCallError("not_sent", "No daemon.", "deadline_expired"), list],
+            [undefined, list],
+        ] as const) {
+            const asked: unknown[] = [];
+            const backends = createPiRustToolBackends({
+                call: async (args) => {
+                    asked.push(args);
+                    if (error) throw error;
+                },
+            } as RustModeModuleClient);
+            const ctx = { cwd: "/made/project", sessionManager: { getSessionId: () => "ses" } };
+            const tool = createTodowriteTool(backends.todos);
+            const result = await tool.execute(
+                "call-1",
+                { todos },
+                undefined,
+                undefined,
+                ctx as never,
+            );
+            expect(result.content).toEqual([{ type: "text", text: shown }]);
+            expect(asked).toEqual([
+                {
+                    sessionId: "ses",
+                    projectRoot: "/made/project",
+                    method: "todo_state.set",
+                    body: {
+                        method: "todo_state.set",
+                        session_id: "ses",
+                        state_json: JSON.stringify(todos),
+                        owner_message_id: "call-1",
+                        only_asks: true,
+                    },
+                    timeoutMs: 2_000,
+                },
+            ]);
         }
     });
 });

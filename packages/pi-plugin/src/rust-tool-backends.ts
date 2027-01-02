@@ -1,5 +1,9 @@
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
-import type { RustNoteToolRequest } from "@eidnara/opencode/plugin/rust-tool-backends";
+import {
+    boundedCommandId,
+    type RustNoteToolRequest,
+} from "@eidnara/opencode/plugin/rust-tool-backends";
+import { HOST_SDK_READ_TIMEOUT_MS } from "@eidnara/opencode/shared/with-timeout";
 import {
     type SummarySearch,
     summariesCall,
@@ -22,7 +26,17 @@ export interface PiRustNoteToolRequest extends RustNoteToolRequest {
     signal?: AbortSignal;
 }
 
+export interface PiRustTodosRequest {
+    sessionId: string;
+    projectRoot: string;
+    callId: string;
+    todos: readonly unknown[];
+    signal?: AbortSignal;
+}
+
 export type PiRustToolBackends = {
+    /** Asks the daemon about a list that the agent writes, and rejects where it does not keep the list. */
+    todos?: (args: PiRustTodosRequest) => Promise<unknown>;
     reduce?: (args: PiRustReduceRequest) => Promise<unknown>;
     note?: (args: PiRustNoteToolRequest) => Promise<unknown>;
     summaries?: SummarySearch;
@@ -31,6 +45,22 @@ export type PiRustToolBackends = {
 export function createPiRustToolBackends(moduleClient: RustModeModuleClient): PiRustToolBackends {
     return {
         summaries: (request) => moduleClient.call(summariesCall(request)),
+        // A pass reads the list itself from the session, so nothing is stored here.
+        todos: ({ sessionId, projectRoot, callId, todos, signal }) =>
+            moduleClient.call({
+                sessionId,
+                projectRoot,
+                method: "todo_state.set",
+                body: {
+                    method: "todo_state.set",
+                    session_id: sessionId,
+                    state_json: JSON.stringify(todos),
+                    owner_message_id: boundedCommandId(callId),
+                    only_asks: true,
+                },
+                timeoutMs: HOST_SDK_READ_TIMEOUT_MS,
+                ...(signal ? { signal } : {}),
+            }),
         reduce: ({ sessionId, projectRoot, drop, commandId, signal }) =>
             moduleClient.call({
                 sessionId,

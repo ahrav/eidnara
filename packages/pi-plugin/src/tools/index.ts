@@ -143,8 +143,9 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
     }
 
     if (opts.todowriteEnabled !== false) {
-        if (opts.isLoading) pi.on("session_start", () => registerTodowrite(pi));
-        else registerTodowrite(pi);
+        const { todos } = opts.rustToolBackends;
+        if (opts.isLoading) pi.on("session_start", () => registerTodowrite(pi, todos));
+        else registerTodowrite(pi, todos);
         if (opts.todowriteCommandEnabled !== false) {
             registerTodosCommand(pi);
         }
@@ -169,9 +170,9 @@ export function isTodowriteTaken(pi: Pick<ExtensionAPI, "getAllTools">): boolean
  * The task list, once for each instance of the extension and only where its name is free: of two tools with one name Pi
  * takes that of the extension it loaded first, and that one can be ours.
  */
-function registerTodowrite(pi: ExtensionAPI): void {
+function registerTodowrite(pi: ExtensionAPI, asks: PiRustToolBackends["todos"]): void {
     if (withOwnTodowrite.has(pi) || isTodowriteTaken(pi)) return;
-    pi.registerTool(createTodowriteTool());
+    pi.registerTool(createTodowriteTool(asks));
     withOwnTodowrite.add(pi);
 }
 

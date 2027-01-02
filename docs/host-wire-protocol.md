@@ -5175,9 +5175,15 @@ it was applied. A result that no committed pass has shown the daemon refuses not
 window that later messages followed (`suffix_follows`) does not by itself refuse a memory or note write, whether or not
 those messages include its answer. The daemon does not see whether one of those messages answers the result, so it takes
 a write there also where none does and the step under way is the transient answer. A client tells the agent to make the
-write in a later turn and without what the result said. On a route with a transient tool, or in a session in
+write in a later turn and without what the result said.
+
+A `todo_state.set` is refused under the same condition, with the error `unsupported_retention`, whose bytes are the same
+whatever the list holds. The list is an argument of the transient answer there, so no later pass reads it from its call
+either, and the agent is without it once a summary covers that call. The error's `message` is for the agent: a client puts it
+behind the to-do tool's own result. Elsewhere on a route with a transient tool, or in a session in
 which a pass of this build has withheld something, `todo_state.set` stores nothing and answers `ok` where it would have
-stored the list, since the list can be an argument of a transient answer that no pass has shown. When the route's tool
+stored the list, since the list can be an argument of a transient answer that no pass has shown. With `only_asks` at `true`
+it answers the same and stores nothing on any route. So asks a client that leaves the list to its passes. When the route's tool
 list is nonempty, invalid or unreadable, or a pass of this build has withheld something in the session, `state_sync` uses
 the stored `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears
 the anchor from its `todo_synthetic_anchor`. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`

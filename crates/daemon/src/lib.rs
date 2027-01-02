@@ -8732,6 +8732,16 @@ impl HandlerCore {
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
+        self.turns(|turn| self.todo_state_turn(channel, request, turn))
+            .await
+    }
+
+    async fn todo_state_turn(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        turn: Turn,
+    ) -> PreparedOutcome {
         let store = self.store();
         let asked = Some(self.first_marks());
         let (session_id, binding) =
@@ -8759,11 +8769,25 @@ impl HandlerCore {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
-        if let Err(outcome) = self.ask_again(asked, &binding).await {
+        let is_of_an_answer = self.transient_result_waits(channel).await;
+        #[cfg(test)]
+        if is_of_an_answer {
+            self.at_step(&format!("transient_looked:{session_id}"));
+        }
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
             return outcome;
         }
-        // The list can be an argument of a transient answer, and no pass has shown its call when it comes. A later pass reads it in its window.
-        if !binding.config.transient_tools.is_empty() {
+        // The call is an argument of a transient answer, so no pass reads the list from it either.
+        if is_of_an_answer {
+            return PreparedOutcome::Error {
+                code: "unsupported_retention".to_string(),
+                message: transient::REFUSED_LIST.to_string(),
+            };
+        }
+        // No pass has shown the call when it comes, so this is no proof that it stands in no such answer. A later pass reads the list in its window.
+        if !binding.config.transient_tools.is_empty()
+            || request.get("only_asks") == Some(&Value::Bool(true))
+        {
             return respond(json!({ "ok": true }));
         }
         match store.set_todo_state_by_route(

@@ -60,6 +60,8 @@ pub(crate) const MEMORY_WRITE: &str = "memory_write";
 pub(crate) const NOTE_WRITE: &str = "note_write";
 /// What the note tool answers there. The plugins print the same sentence for the memory tool's refusal (`MEMORY_STATE_GUIDANCE` in `kernel-client/state.ts`).
 pub(crate) const REFUSED_WRITE: &str = "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.";
+/// What `todo_state.set` answers there. A plugin hands the sentence to the agent behind its to-do tool's result.
+pub(crate) const REFUSED_LIST: &str = "Eidnara does not keep this to-do list, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara. Once this part of the conversation is summarized, you will not have the list. Answer first, then write the list once more in a later turn and leave out everything that this result told you.";
 
 const MAX_ENTRIES: usize = 64;
 /// The entry of a list that could not be read. A file cannot hold it.

@@ -14,11 +14,14 @@
 
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
+    refusalOfList,
     TITLE_DONE_STATUSES,
     TODO_PRIORITIES,
     TODO_STATUSES,
 } from "@eidnara/opencode/hooks/context/todo-view";
+import { sessionLog } from "@eidnara/opencode/shared/logger";
 import { type Static, Type } from "typebox";
+import type { PiRustToolBackends } from "../rust-tool-backends";
 import { renderTodowriteCall, renderTodowriteResult, TODO_TOOL_NAME } from "./todo-view-pi";
 
 const TodoItem = Type.Object({
@@ -60,15 +63,20 @@ function firstDuplicateId(todos: readonly { id?: string }[]): string | undefined
     return undefined;
 }
 
-export function createTodowriteTool(): ToolDefinition<typeof TodowriteParams> {
+/** `asks` asks the daemon whether it keeps the list of a call. */
+export function createTodowriteTool(
+    asks?: PiRustToolBackends["todos"],
+): ToolDefinition<typeof TodowriteParams> {
     return {
         name: TODO_TOOL_NAME,
         label: "Todos",
+        // No list that a script writes is shown or kept.
+        exposure: "model-only",
         description: "Manage the session task list.",
         promptSnippet: PROMPT_SNIPPET,
         promptGuidelines: PROMPT_GUIDELINES,
         parameters: TodowriteParams,
-        async execute(_toolCallId, params: TodowriteParamsT, _signal, _onUpdate, _ctx) {
+        async execute(callId, params: TodowriteParamsT, signal, _onUpdate, ctx) {
             const todos = params.todos ?? [];
             // The overlay identifies tasks by id; duplicate ids make tasks
             // indistinguishable. Throwing is how a Pi tool marks its result as an error.
@@ -80,11 +88,23 @@ export function createTodowriteTool(): ToolDefinition<typeof TodowriteParams> {
             }
             // `message_end` captures the tool arguments in `session_meta.last_todo_state`.
             const active = todos.filter((todo) => !TITLE_DONE_STATUSES.has(todo.status)).length;
+            let refusal: string | undefined;
+            if (asks) {
+                const sessionId = ctx.sessionManager.getSessionId();
+                try {
+                    await asks({ sessionId, projectRoot: ctx.cwd, callId, todos, signal });
+                } catch (error) {
+                    refusal = refusalOfList(error);
+                    if (refusal === undefined)
+                        sessionLog(sessionId, "todo_state.set failed (ignored):", error);
+                }
+            }
+            const list = JSON.stringify(todos, null, 2);
             return {
                 content: [
                     {
                         type: "text",
-                        text: JSON.stringify(todos, null, 2),
+                        text: refusal === undefined ? list : `${list}\n\n${refusal}`,
                     },
                 ],
                 details: {

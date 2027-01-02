@@ -7,7 +7,8 @@
  * The synthetic part uses the same wire shape as stored OpenCode `todowrite` parts.
  *
  * Cache safety:
- * Snapshot capture in `hook-handlers.ts` on `tool.execute.after` writes only to the DB; it does not mutate messages.
+ * Snapshot capture in `hook-handlers.ts` on `tool.execute.after` mutates no stored message. It adds to a result that the
+ * model has not read yet, where the daemon does not keep the list.
  * Injection in `transform-postprocess-phase.ts` runs after tagging and `applyPendingOperations`.
  * Injection runs after `applyPendingOperations`, so tagging cannot process the synthetic part.
  * The synthetic part is invisible to `eidnara_reduce` and heuristic cleanup.
@@ -18,6 +19,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { isHostCallError } from "../../shared/host-client/errors";
 
 export const TODO_STATUS_PENDING = "pending";
 export const TODO_STATUS_IN_PROGRESS = "in_progress";
@@ -94,6 +96,12 @@ export function normalizeTodoStateJson(todos: unknown): string | null {
     }
 
     return JSON.stringify(normalized);
+}
+
+/** Why the daemon does not keep a list, in its words for the agent, where `error` is that answer to `todo_state.set`. */
+export function refusalOfList(error: unknown): string | undefined {
+    const isRefusal = isHostCallError(error) && error.code === "unsupported_retention";
+    return isRefusal ? error.message : undefined;
 }
 
 /**

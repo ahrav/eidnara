@@ -11,7 +11,7 @@ import { type ContextUsageEntry, isOlderThanNewestResponse } from "./event-handl
 import { getMessageUpdatedAssistantInfo, getSessionProperties } from "./event-payloads";
 import { resolveSessionId as resolveEventSessionId } from "./event-resolvers";
 import { clearIgnoredMessages, flushIgnoredMessages } from "./send-session-notification";
-import { normalizeTodoStateJson } from "./todo-view";
+import { normalizeTodoStateJson, refusalOfList } from "./todo-view";
 
 export type LiveModelBySession = Map<string, { providerID: string; modelID: string }>;
 export type VariantBySession = Map<string, string | undefined>;
@@ -245,7 +245,8 @@ export function createToolExecuteAfterHook(args: {
         ownerMessageId: string;
     }) => Promise<unknown>;
 }) {
-    return async (input: unknown) => {
+    /** `output` is what the tool gave, as the model gets it. A list that the daemon does not keep has the reason behind it there. */
+    return async (input: unknown, output?: { output?: unknown }) => {
         const typedInput = input as {
             tool?: string;
             sessionID?: string;
@@ -285,14 +286,17 @@ export function createToolExecuteAfterHook(args: {
             (typeof (typedInput as { callID?: unknown }).callID === "string" &&
                 (typedInput as { callID: string }).callID) ||
             typedInput.sessionID;
-        void args
-            .todoStateSet({
+        try {
+            await args.todoStateSet({
                 sessionId: todoSessionId,
                 stateJson: normalizedTodos,
                 ownerMessageId,
-            })
-            .catch((error) => {
-                sessionLog(todoSessionId, "rust todo_state.set failed (ignored):", error);
             });
+        } catch (error) {
+            const refusal = refusalOfList(error);
+            if (refusal !== undefined && typeof output?.output === "string")
+                output.output += `\n\n${refusal}`;
+            else sessionLog(todoSessionId, "rust todo_state.set failed (ignored):", error);
+        }
     };
 }

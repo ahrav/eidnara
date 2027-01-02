@@ -680,8 +680,8 @@ const server: Plugin = async (ctx) => {
             tellKept(input.sessionID, RESOURCE_KEPT, () => output.parts.some(isRead));
             await eidnara?.["chat.message"]?.(input, output);
         },
-        "tool.execute.after": async (input, _output) => {
-            await eidnara?.["tool.execute.after"]?.(input);
+        "tool.execute.after": async (input, output) => {
+            await eidnara?.["tool.execute.after"]?.(input, output);
         },
         "experimental.session.compacting": async (input) => {
             await eidnara?.["experimental.session.compacting"]?.(input);

@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { HostCallError } from "../../shared/host-client/errors";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
 import type { ContextUsageEntry } from "./event-handler";
 import {
@@ -42,6 +43,40 @@ describe("createToolExecuteAfterHook todo snapshots", () => {
                 args: { todos: [{ id: "1", content: "x", status: "pending" }] },
             }),
         ).resolves.toBeUndefined();
+    });
+    // A hook that does not wait for the answer, as it did not, leaves the result as it was.
+    test("the agent reads in the result that the daemon does not keep the list, and nothing of another failure", async () => {
+        const client = {
+            app: { agents: async () => ({ data: [] }) },
+            session: { get: async () => ({ data: {} }) },
+        } as never;
+        for (const [error, shown] of [
+            [
+                new HostCallError("terminal", "Not kept.", "unsupported_retention"),
+                "the list\n\nNot kept.",
+            ],
+            [new HostCallError("terminal", "Not written.", "store_write_failed"), "the list"],
+            [undefined, "the list"],
+        ] as const) {
+            const hook = createToolExecuteAfterHook({
+                subagentSessions: new Set(),
+                client,
+                todoStateSet: async () => {
+                    await Bun.sleep(5);
+                    if (error) throw error;
+                },
+            });
+            const output = { title: "", output: "the list", metadata: {} };
+            await hook(
+                {
+                    tool: "todowrite",
+                    sessionID: "ses-not-kept",
+                    args: { todos: [{ status: "pending", priority: "high", content: "Count" }] },
+                },
+                output,
+            );
+            expect(output).toEqual({ title: "", output: shown, metadata: {} });
+        }
     });
     test("permission-denied todowrite capture is refused, including lookalike calls", async () => {
         let denied = true;

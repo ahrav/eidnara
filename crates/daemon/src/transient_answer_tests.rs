@@ -2434,24 +2434,61 @@ async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
 
 /// A list of tasks that the harness hands over by itself can be an argument of a transient answer, and no pass has shown its
 /// call by then. So a route with a listed tool takes none, whatever its passes have shown, and neither does a session that has
-/// withheld something once its list is empty. A session that withheld nothing takes it on a route without a listed tool.
+/// withheld something once its list is empty. A session that withheld nothing takes it on a route without a listed tool, but
+/// for a question whether it would be kept, which stores none. Where the step under way answers the listed tool's result, no
+/// later pass reads the list from its call, and the call is told so, also behind an emptied list. A daemon that answers `ok`
+/// there, as each did, leaves the agent without the list behind a fold and tells nobody.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_route_with_a_transient_tool_takes_no_task_list_from_the_harness() {
     let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let rows = turn("opencode");
-    let set = async |call: &str| {
+    let answered = async |call: &str, only_asks: bool| {
         let state =
             json!([{ "id": "1", "content": TODO, "status": "in_progress", "priority": "high" }]);
-        let request = json!({ "method": "todo_state.set", "session_id": SESSION,
+        let mut request = json!({ "method": "todo_state.set", "session_id": SESSION,
             "state_json": state.to_string(), "owner_message_id": call });
+        if only_asks {
+            request["only_asks"] = json!(true);
+        }
         let answer = handler.handle_todo_state_set_value(test_route(7), &request);
-        assert_eq!(tool_body(answer.await)["ok"], true);
-        store.load(SESSION).unwrap().meta.last_todo_state
+        let code = match answer.await {
+            PreparedOutcome::Error { code, message } => {
+                assert!(
+                    message.contains("does not keep this to-do list"),
+                    "{message}"
+                );
+                assert!(!message.contains(TODO), "{message}");
+                code
+            }
+            answer => tool_body(answer)["ok"].to_string(),
+        };
+        (code, store.load(SESSION).unwrap().meta.last_todo_state)
     };
-    for shown in [1, 2, rows.len()] {
+    let set = async |call: &str| {
+        let (code, stored) = answered(call, false).await;
+        assert_eq!(code, "true");
+        stored
+    };
+    // The prompt; the listed tool's result, which the step under way answers; and that answer with what stands behind it.
+    for (shown, said) in [
+        (1, "true"),
+        (2, "unsupported_retention"),
+        (3, "true"),
+        (rows.len(), "true"),
+    ] {
         pass(&handler, request("opencode", &rows[..shown], 0, 1_000)).await;
-        assert_eq!(set("c2").await, None, "{shown}");
+        for only_asks in [false, true] {
+            let answer = answered("c2", only_asks).await;
+            assert_eq!(answer, (said.to_owned(), None), "{shown}, {only_asks}");
+        }
     }
+    // A wait that a pass has stored is told behind an emptied list as well.
+    pass(&handler, request("opencode", &rows[..2], 0, 1_000)).await;
+    bind(&handler, 7, &project, "opencode", &[]);
+    let refused = ("unsupported_retention".to_owned(), None);
+    assert_eq!(answered("c2", false).await, refused);
+    bind(&handler, 7, &project, "opencode", &[VAULT]);
+    pass(&handler, request("opencode", &rows, 0, 1_000)).await;
     // Nor does the harness's copy of its state give one, or a frozen pair of it, and what is stored of both stays.
     let state = |words: &str| {
         json!([{ "id": "1", "content": words, "status": "in_progress", "priority": "high" }])
@@ -2502,6 +2539,7 @@ async fn a_route_with_a_transient_tool_takes_no_task_list_from_the_harness() {
     let stands = meta.synthetic_todo.map(|pair| pair.call_id);
     assert_eq!((meta.last_todo_state, stands), kept);
     bind(&handler, 7, &project, "opencode", &[]);
+    assert_eq!(answered("c9", true).await, ("true".to_owned(), kept.0));
     assert!(set("c9").await.is_some_and(|state| state.contains(TODO)));
 }
 

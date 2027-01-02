@@ -1321,7 +1321,8 @@ async fn a_note_on_a_bound_route_is_refused_only_where_the_bind_changed_nothing(
 }
 
 /// On a route with a transient tool `todo_state.set` stores nothing and answers `ok`. Behind her first pass it is refused
-/// there as on each other route. The control: ahead of her pass it is answered `ok`. It rejects a compare behind that answer.
+/// there as on each other route, also where her step answers a listed tool, of which the answer tells nothing. The control:
+/// ahead of her pass it is answered `ok`. It rejects a compare behind that answer, and one behind the refusal for her step.
 #[tokio::test(flavor = "current_thread")]
 async fn a_todo_list_on_a_route_with_a_transient_tool_is_refused_too() {
     let (handler, store, _dir, root) = session_of_nobody().await;
@@ -1331,7 +1332,11 @@ async fn a_todo_list_on_a_route_with_a_transient_tool_is_refused_too() {
     handler.bind_route(test_route(20), his);
     let served = answer_on(&handler, 20, todo_of_ses()).await;
     assert!(served.contains("\"ok\":true"), "{served}");
-    leave_at(&handler, BOUND, her_first_pass(&handler));
+    let (pass, stored) = (her_first_pass(&handler), Arc::clone(&store));
+    leave_at(&handler, BOUND, move || {
+        pass();
+        stored.execute_tag_sql_for_test(HER_STEP_WAITS).unwrap();
+    });
     let refused = answer_on(&handler, 20, todo_of_ses()).await;
     assert_eq!(refused, ANOTHER_ROOTS_SESSION);
     assert_eq!(store.first_marks(), 2, "the hook ran");
@@ -2041,6 +2046,12 @@ fn list_a_tool_for_him(handler: &Handler) {
 #[tokio::test(flavor = "current_thread")]
 async fn a_note_beside_her_waiting_step_answers_as_for_no_session_behind_her_delete() {
     assert_answered_as_for_no_session(update_of_note(1), ASKED, TRANSIENT_LOOKED).await;
+}
+
+/// The same of his to-do list. It rejects an answer by what the look read ahead of her delete.
+#[tokio::test(flavor = "current_thread")]
+async fn a_todo_list_beside_her_waiting_step_answers_as_for_no_session_behind_her_delete() {
+    assert_answered_as_for_no_session(todo_of_ses(), BOUND, TRANSIENT_LOOKED).await;
 }
 
 /// Her session stands ahead of bob's request, with such a step, and her delete takes it behind the first thing that his
