@@ -6395,13 +6395,13 @@ impl HandlerCore {
             }
             drop(loads);
             let reads_from = Instant::now();
-            let load = || {
-                // Resolved once for the load, so that the configuration and the pin are of one project also where a link moves meanwhile.
-                let root = memory_store::canonical_root(&root);
-                (
-                    load_config(&root),
-                    kernel_routes::ProjectBinding::new(&root),
-                )
+            let load = || loop {
+                // The binding resolves the root once, and the configuration is read through the root that it holds. Where that root has come to name another directory behind the reads, or came back, both are taken anew, so that they are of one project; that ends once the root stands still.
+                let project = kernel_routes::ProjectBinding::new(&root);
+                let config = load_config(project.root());
+                if memory_store::canonical_root(project.root()) == project.root() {
+                    return (config, project);
+                }
             };
             let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 host_runtime::redact_panics(load)

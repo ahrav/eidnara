@@ -666,6 +666,17 @@ fn put_a_link_in_the_roots_place(project: &Path) {
     std::os::unix::fs::symlink(&sibling, project).unwrap();
 }
 
+/// The memory that a pass on the binding's route reads, which is not withheld.
+fn available(
+    handler: &Handler,
+    binding: &SessionBinding,
+) -> canonical_memory::CanonicalMemorySnapshot {
+    match handler.project_memory_read(binding, &binding.config, &binding.session) {
+        Some(canonical_memory::CanonicalMemoryRead::Available(read)) => read,
+        read => panic!("{read:?}"),
+    }
+}
+
 /// The window of a pass of `session` whose message names [`NOTES`] and whose call reads it.
 fn notes_window(session: &str) -> TransformRequest {
     let mut messages = vec![ck("u1", 1, &format!("Read {NOTES} first."))];
@@ -686,19 +697,37 @@ async fn a_link_in_the_roots_place_lists_no_file_of_the_directory_it_names() {
     let writer = session_binding(&project, "s1");
     assert_eq!(pass(&handler, &writer, &notes_window("s1")), 1);
     let reader = session_binding(&project, "s2");
-    let available = || match handler.project_memory_read(&reader, &reader.config, "s2") {
-        Some(canonical_memory::CanonicalMemoryRead::Available(read)) => read,
-        read => panic!("{read:?}"),
-    };
     assert_eq!(paths_of(&lines_read_by(&handler, &reader)), [NOTES]);
-    let before = available();
+    let before = available(&handler, &reader);
     assert!(before.shows(before.inventory()));
 
     std::fs::remove_file(project.join(NOTES)).unwrap();
     put_a_link_in_the_roots_place(&project);
     assert!(project.join(NOTES).is_file(), "the path leads to a file");
     assert_eq!(lines_read_by(&handler, &reader), [""; 0]);
-    assert!(!available().shows(before.inventory()));
+    assert!(!available(&handler, &reader).shows(before.inventory()));
+}
+
+/// A read of the records that its bound cuts short says so where the root is not taken, as where
+/// it is, and a whole one does not. Rejects an answer for a root that is not taken that gives
+/// the flag a value of its own.
+#[tokio::test]
+async fn a_read_cut_short_says_so_where_the_root_is_not_taken() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    for session in ["s1", "s3"] {
+        let writer = session_binding(&project, session);
+        assert_eq!(pass(&handler, &writer, &notes_window(session)), 1);
+    }
+    let reader = session_binding(&project, "s2");
+    let of_files = canonical_memory::Capped::NamedFiles;
+    let read_within = |rows| {
+        canonical_memory::cap_for_test(of_files, &reader.kernel_project, (rows, 1 << 20));
+        let lines = lines_read_by(&handler, &reader);
+        (lines.len(), available(&handler, &reader).truncated())
+    };
+    assert_eq!([read_within(8), read_within(1)], [(1, false), (1, true)]);
+    put_a_link_in_the_roots_place(&project);
+    assert_eq!([read_within(8), read_within(1)], [(0, false), (0, true)]);
 }
 
 /// A message names a file that stands only in the directory a link at the root's path leads
@@ -752,6 +781,35 @@ async fn a_root_that_was_gone_at_the_bind_and_came_back_lists_its_files() {
     assert_eq!(lines_read_by(&handler, &reader), [""; 0]);
 }
 
+/// A root spelled with a `..` behind a directory that is gone at the bind, and with a link behind
+/// that `..`, records and lists its files once that directory is made: the link was there to
+/// follow at the bind. Where the directory comes as a link elsewhere, neither records nor lists
+/// what the spelling then leads to. Rejects a second name that keeps the link unresolved.
+#[tokio::test]
+async fn a_root_behind_two_dots_and_a_link_lists_its_files() {
+    let (handler, dir, _project) = project_with(&[]).await;
+    let at = |name: &str| dir.path().canonicalize().unwrap().join(name);
+    for root in ["far/own", "second/near/own"] {
+        std::fs::create_dir_all(at(root).join("docs")).unwrap();
+        std::fs::write(at(root).join(NOTES), BODY).unwrap();
+    }
+    std::fs::create_dir_all(at("second/inner")).unwrap();
+    std::fs::create_dir(at("real")).unwrap();
+    std::os::unix::fs::symlink(at("far"), at("real/near")).unwrap();
+    let spelled = at("real/gone/../near/own");
+    let [writer, reader] = ["s1", "s2"].map(|session| session_binding(&spelled, session));
+
+    std::fs::create_dir(at("real/gone")).unwrap();
+    assert_eq!(pass(&handler, &writer, &notes_window("s1")), 1);
+    assert_eq!(paths_of(&lines_read_by(&handler, &reader)), [NOTES]);
+
+    std::fs::remove_dir(at("real/gone")).unwrap();
+    std::os::unix::fs::symlink(at("second/inner"), at("real/gone")).unwrap();
+    assert!(spelled.join(NOTES).is_file(), "the path leads to a file");
+    assert_eq!(pass(&handler, &reader, &notes_window("s2")), 0);
+    assert_eq!(lines_read_by(&handler, &reader), [""; 0]);
+}
+
 /// A root that can be searched and not read lists its files. Rejects an open that asks for
 /// reading. A user that reads every directory shows nothing here, so the row ends early.
 #[tokio::test]
@@ -761,11 +819,11 @@ async fn a_root_that_can_be_searched_and_not_read_lists_its_files() {
     let writer = session_binding(&project, "s1");
     assert_eq!(pass(&handler, &writer, &notes_window("s1")), 1);
     let reader = session_binding(&project, "s2");
-    let mode = |mode| std::fs::set_permissions(&project, std::fs::Permissions::from_mode(mode));
-    mode(0o300).unwrap();
+    let restored_at_its_end = Unreadable(project.clone());
+    std::fs::set_permissions(&project, std::fs::Permissions::from_mode(0o300)).unwrap();
     let readable = std::fs::read_dir(&project).is_ok();
     let listed = lines_read_by(&handler, &reader);
-    mode(0o700).unwrap();
+    drop(restored_at_its_end);
     if readable {
         eprintln!("this user reads every directory; the row shows nothing");
         return;
@@ -1054,12 +1112,9 @@ pub(super) fn observed_use(
 }
 
 fn observed_on(handler: &Handler, binding: &SessionBinding) -> named_files::Observed {
-    let session = &binding.session;
-    let said = format!("Read {NOTES} first.");
-    let mut messages = vec![ck(&format!("{session}-u1"), 1, &said)];
-    messages.extend(read("a1", 2, NOTES));
+    let observed = notes_window(&binding.session);
     handler
-        .observe_named_files(binding, &window(session, &messages))
+        .observe_named_files(binding, &observed)
         .expect("the window shows a use")
 }
 

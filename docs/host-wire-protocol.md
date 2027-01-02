@@ -3142,12 +3142,19 @@ the project root, reached through no symbolic link or mount point, and that the 
 as written, are offered to a tracked background write that the reply does not wait for, which takes them except in the
 cases named below. The recorder, the `NAMED_FILES` element and the `CHANGED_DOCS` element each open the project root at
 most once for a pass, by its resolved form as the bind resolved it (Section 8.2). Each opens no link that stands in the
-root's own place, and takes the opened directory only where the daemon reads its name from `/proc/self/fd/<n>`, `<n>`
-being the descriptor, as the second name that the bind noted or, where it noted none, as that form, with each `..` of
-either taken against the name ahead of it. The bind notes a second name only for a root that does not resolve at the
-bind and that the daemon does not find to be itself a link: the name that the path above it resolves to then. So a root
-is not taken where a link in its place leads elsewhere, or where the daemon cannot read `/proc/self/fd/<n>`.
-The same path check applies when recording a named file, choosing a previously recorded file for the
+root's own place, and takes the opened directory only where the daemon reads its name from `/proc/thread-self/fd/<n>`,
+`<n>` being the descriptor, as the second name that the bind noted or, where it noted none, as that form, with each `..`
+of either taken against the name ahead of it; a directory of another name is taken where that path leads through no link
+to it, as under a directory that folds the case of letters. The bind notes a second name only for a root that does not
+resolve at the bind and that the daemon does not find to be itself a link: the root's path with the deepest part above
+it that stands then resolved and the names beneath that part kept. A link on that way, also one whose directory is gone,
+and a `..` that leads back out of what is gone are followed as they stand then. So a root is not taken where a link in
+its place leads elsewhere, or where the daemon cannot read `/proc/thread-self/fd/<n>`. Not kept: a root that is not
+taken records and lists nothing, and that holds for the user's own root too where a link leads to it that the bind could
+not follow to a directory: one in the root's own place while the root does not resolve, or one that comes to stand there
+or above it later, as on a volume that is mounted later or where the directory is moved. A new session, once the
+directory stands, records and lists its files.
+The named-file path check applies when recording a named file, choosing a previously recorded file for the
 block, reading its last-change time, and reading a file for `CHANGED_DOCS`. If `openat2` returns `ENOSYS`, `EPERM`,
 `EINVAL`, or `EOPNOTSUPP`, the fallback considers only regular files directly in the project root. It needs the daemon
 host's trusted kernel procfs view of the calling thread to establish that the file is on the root descriptor's mount. It
@@ -3173,9 +3180,9 @@ writer and are committed one by one: a path whose commit that deadline ends or t
 paths committed before it stay recorded, and the paths after it are tried under the same deadline. A pass that finds
 four being written, a pass observed before a `session.delete` that passes the check under the capture gate and that its
 write follows, also when that delete ends partway, a session id or a principal's name that the redaction would rewrite,
-a project root that cannot be opened or is not taken, a Kernel that is unavailable, and a daemon that is shutting down
-record nothing; a later pass that shows the same use is observed and written under the same rules. The records hold no
-text of a file. The domain's own row takes the id `domain:named-files`. In a store where
+a project root that cannot be opened, a Kernel that is unavailable, and a daemon that is shutting down record nothing; a
+later pass that shows the same use is observed and written under the same rules. The records hold no text of a file. The
+domain's own row takes the id `domain:named-files`. In a store where
 another row holds that id, which a caller could write before the id was reserved, it takes the first of `nfd_0` to
 `nfd_7` that the registry holds no row for, live or invalidated; the older rows stay as they are, the records name the
 domain by `named-files` whichever id its row has, and a store that holds no live row of the domain and a row under every

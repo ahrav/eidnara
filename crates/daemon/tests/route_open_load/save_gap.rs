@@ -336,6 +336,10 @@ async fn a_file_found_again_forgets_the_miss() {
 ///
 /// Then the link moves back inside one load, ahead of its read of the project's file. The load has resolved its root, and
 /// both the configuration and the pin follow that. A load that resolves the pin again serves the first project's memory.
+///
+/// At last the directory that the link leads to is exchanged for a link to a third project, in the same place, behind
+/// the bind and ahead of the read. The load takes both anew, and the route serves the third project alone. A load that
+/// keeps what it bound serves the other project's memory under the third one's configuration.
 #[tokio::test]
 async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_whose_file_it_read() {
     if !alone(
@@ -380,6 +384,21 @@ async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_who
     let served = fixture.read_at(25, &link).await;
     assert_eq!(served, ["decision-object-2"], "one load, one project");
     assert_eq!(fixture.lookups(), [1, 1]);
+
+    let third = daemon.data_home().join("third");
+    std::fs::create_dir(&third).unwrap();
+    fixture.commit_at(26, &third, 3).await;
+    relink(&link, &other);
+    let (place, to) = (other.clone(), third.clone());
+    fixture.during(move |at, lookup| {
+        if (at, lookup) == (Tier::Project, 1) {
+            move_aside(&place);
+            std::os::unix::fs::symlink(&to, &place).unwrap();
+        }
+    });
+    let served = fixture.read_at(27, &link).await;
+    assert_eq!(served, ["decision-object-3"], "one project for both");
+    assert_eq!(fixture.roots(), [other, third]);
 }
 
 /// Opens a route on channel 22 by a link to the project of a [`Tier::Project`] fixture, and then moves the link to

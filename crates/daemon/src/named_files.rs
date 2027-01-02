@@ -799,8 +799,7 @@ impl NamedFiles {
     /// left, that name regular files of the project now and that the Kernel
     /// stores as written. `None` when it holds no path, when the Kernel
     /// would rewrite the record's rationale or refuse the person's name,
-    /// when the project root does not open or its path leads to another
-    /// directory ([`open_root`]), when every write slot is taken,
+    /// when the project root is not given ([`open_root`]), when every write slot is taken,
     /// and when a session was deleted since the pass was observed. The
     /// caller runs on the blocking pool: the files are looked for.
     pub(crate) fn keep(
@@ -1017,7 +1016,8 @@ fn day(at_ms: i64) -> String {
 /// records under the read's row and byte bounds, counts the rows this
 /// recorder wrote, and looks for the files of the first [`MAX_CHECKED`]
 /// paths. It also returns the paths that pass those checks after the first
-/// [`MAX_DELIVERED`] lines.
+/// [`MAX_DELIVERED`] lines. Where the root is not given ([`open_root`]) there
+/// is no line and no such path, and the read's word on its bounds stands.
 pub(crate) fn delivered(
     store: &kernel::KernelStore,
     project: &ProjectBinding,

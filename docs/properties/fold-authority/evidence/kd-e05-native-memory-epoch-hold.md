@@ -117,7 +117,11 @@ deterministic cuts inside one read.
   whatever its place among the eight lines. A newer use on another day, a
   ninth file and a file at rank 32 of the paths the read checks hold; a
   removed file and a file at rank 33 take the HARD. The digests pass the
-  store's redaction as written.
+  store's redaction as written. A root that does not open, or that the pass
+  does not take (`crates/daemon/src/unread_docs.rs#open_root`, since #2511),
+  proves no file: the read is available and shows none of the lines
+  (`crates/daemon/src/named_files_tests.rs#a_link_in_the_roots_place_lists_no_file_of_the_directory_it_names`,
+  for the read alone).
 - Missing evidence: a named-file record hidden or of another sensitivity, at
   the hold.
 - Conclusion: resolved with answer for the constructed cases.
