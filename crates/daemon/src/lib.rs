@@ -9675,14 +9675,12 @@ impl HandlerCore {
                 response[name] = member;
             }
         }
-        // Read first, so that a deletion which takes the refusing row meanwhile leaves no "on" without the refusal.
-        let refused = Self::capture_refused(&store, &binding);
         let says = self.capture_says(looked, &store, &binding);
         if let Some(says) = says {
             response["capture"] = json!(says);
         }
         if says != Some("off")
-            && let Some(is_refused) = refused
+            && let Some(is_refused) = Self::capture_refused(&store, &binding)
         {
             response["capture_refused"] = is_refused;
         }
