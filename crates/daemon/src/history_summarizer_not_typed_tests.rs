@@ -530,6 +530,15 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
             ])]),
             "[1] U: «s1»[https://example.com/issue/1] Fix this. / Go on. / [not typed: \"Hidden.\"]",
         ),
+        // A comment that stands where OpenCode puts what it read of a file is the person's own.
+        (
+            opencode(vec![json!([
+                { "type": "text", "text": "Go on." },
+                synthetic("Called the Read tool with the following input: {}"),
+                comment,
+            ])]),
+            "[1] U: «s1»Go on. / [not typed: \"Called the Read tool with the following input: {}\"] / The user made the following comment regarding line 3 of a.ts: rename this",
+        ),
         // Nor does a comment beside a prompt in that form say that the prompt is a file. A comment counts by its record, also where the
         // text beside it is another.
         (
@@ -641,6 +650,7 @@ fn the_users_ranges_cover_the_typed_words_behind_a_mark() {
 }
 
 /// The ranges of what is typed behind a file of Pi's are those of the text without the mark, moved along with it, and none is in the file.
+/// The hint of a picture can have lines that the layout takes for one paragraph with what is typed below it.
 #[test]
 fn the_users_ranges_stand_behind_the_mark_of_a_given_file() {
     let text = "<file name=\"/w/a.md\">\nUse «spaces».\n\nAlways \"push\".\n</file>\nKeep «it».\n\nUse\ntabs.";
@@ -650,6 +660,12 @@ fn the_users_ranges_stand_behind_the_mark_of_a_given_file() {
     assert_eq!(part.presented, format!("{ahead}Keep \"it\". Use tabs."));
     let at = ahead.len();
     assert_eq!(part.user_text, vec![at..at + 20]);
+    let text = "<file name=\"/w/p.png\">A hint\nin two lines</file>\nUse tabs.";
+    let built = chunk(pi(vec![("a", json!({}), typed(text))]), &[]);
+    let part = &built.chunk.aliases.aliases[0];
+    let ahead = "<file name=\"/w/p.png\"> [not typed: \"A hint in two lines\"] </file> ";
+    assert_eq!(part.presented, format!("{ahead}Use tabs."));
+    assert_eq!(part.user_text, vec![ahead.len()..ahead.len() + 9]);
 }
 
 /// Whether a message says anything is asked of its texts and not of their marks, behind which no directive opens. OpenCode's
