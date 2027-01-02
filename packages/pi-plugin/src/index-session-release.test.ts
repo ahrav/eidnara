@@ -3956,7 +3956,6 @@ describe("Pi daemon transport across runtime teardown", () => {
                 SETTLE,
             ],
             offers: { typed: "Use port 4321.", sent: null },
-            givenBy: ["sent"],
         },
         {
             row: "10d",
@@ -4046,6 +4045,22 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { sent: "/review", t: null },
         },
         {
+            row: "10m",
+            order: "a template that expands to the text of an extension's event, both dropped by a settle ahead of the template's entry",
+            steps: [
+                typedAt(10, body("/review"), "extension"),
+                typedAt(11, "/review"),
+                { start: 12 },
+                SETTLE,
+                { start: 20 },
+                stored("t", body("/review"), 21, 22),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: body("/review") },
+            unpaired: ["t"],
+        },
+        {
             row: "10j",
             order: "a prompt with the text of an extension's event that a settle dropped, entered behind that one's message",
             steps: [
@@ -4098,8 +4113,8 @@ describe("Pi daemon transport across runtime teardown", () => {
                 CHECKPOINT,
                 SETTLE,
             ],
-            offers: { sent: null },
-            givenBy: ["sent"],
+            offers: { sent: "Summarize the open issues." },
+            unpaired: ["sent"],
         },
         {
             row: "10g",
@@ -5907,71 +5922,6 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { customType: "eidnara-typed", data: { entry: "sent", givenBy: "extension" } },
             ]);
         } finally {
-            call.mockRestore();
-        }
-    });
-
-    it("keeps the time of an extension's event that a settle dropped ahead of its entry", async () => {
-        const { call } = captureCalls();
-        const clock = spyOn(Date, "now").mockReturnValue(5_000);
-        try {
-            const branch: unknown[] = [];
-            const { registrations } = await typingExtension(branch);
-            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx, { hasPendingMessages: () => false });
-            await handlerOf(registrations, "input")(
-                { type: "input", text: "Summarize the open issues.", source: "extension" },
-                ctx,
-            );
-            clock.mockRestore();
-            await handlerOf(registrations, "agent_start")({}, ctx);
-            await handlerOf(registrations, "agent_end")({}, ctx);
-            await handlerOf(registrations, "agent_settled")({}, ctx);
-            branch.push(userEntry("sent", "Summarize the open issues."));
-            await handlerOf(registrations, "agent_end")({}, ctx);
-            await __test.settleMemoryCapture();
-            expect(branch).toContainEqual(
-                expect.objectContaining({
-                    customType: "eidnara-typed",
-                    data: { entry: "sent", at: 5_000, givenBy: "extension" },
-                }),
-            );
-        } finally {
-            clock.mockRestore();
-            call.mockRestore();
-        }
-    });
-
-    it("gives two messages of an extension with one text the earlier time, whichever comes first", async () => {
-        const { call } = captureCalls();
-        const clock = spyOn(Date, "now");
-        try {
-            const branch: unknown[] = [];
-            const { registrations } = await typingExtension(branch);
-            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx, { hasPendingMessages: () => false });
-            for (const at of [5_000, 6_000]) {
-                clock.mockReturnValue(at);
-                await handlerOf(registrations, "input")(
-                    { type: "input", text: "Summarize the open issues.", source: "extension" },
-                    ctx,
-                );
-            }
-            clock.mockRestore();
-            await handlerOf(registrations, "agent_start")({}, ctx);
-            await handlerOf(registrations, "agent_end")({}, ctx);
-            await handlerOf(registrations, "agent_settled")({}, ctx);
-            for (const id of ["one", "other"])
-                branch.push(userEntry(id, "Summarize the open issues."));
-            await handlerOf(registrations, "agent_end")({}, ctx);
-            await __test.settleMemoryCapture();
-            const records = branch.flatMap((entry) => (entry as { data?: unknown }).data ?? []);
-            expect(records).toEqual([
-                { entry: "one", at: 5_000, givenBy: "extension" },
-                { entry: "other", at: 5_000, givenBy: "extension" },
-            ]);
-        } finally {
-            clock.mockRestore();
             call.mockRestore();
         }
     });
