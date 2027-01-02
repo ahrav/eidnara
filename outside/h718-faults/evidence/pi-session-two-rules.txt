@@ -1,0 +1,7 @@
+H718 Pi two, the first rule, the lookup works: waits under ["670d9325a3803f3b6dcdd564050cba2a4c01d3ad8581f6bc0cdc81602bcd869b"]
+H718 Pi two, the second rule, the lookup fails (EACCES): waits under []
+H718 Pi two, one more turn with the lookup working again: the second rule waits under ["670d9325a3803f3b6dcdd564050cba2a4c01d3ad8581f6bc0cdc81602bcd869b"]
+H718 Pi two, at the end: the first rule waits under ["670d9325a3803f3b6dcdd564050cba2a4c01d3ad8581f6bc0cdc81602bcd869b"], the second under ["670d9325a3803f3b6dcdd564050cba2a4c01d3ad8581f6bc0cdc81602bcd869b"]
+H718 Pi two, by name: the first rule under ["the checkout's project"], the second under ["the checkout's project"]
+(pass) two rules typed in one Pi session, the second while the lookup of the checkout's .git fails > takes the second rule in at the next turn, under the checkout's project 
+EXIT=0

@@ -445,3 +445,153 @@ describe.skipIf(!active)(
         }, 600_000);
     },
 );
+
+/** Two made-up words of two rules typed in one session. */
+const FIRST_TYPED = "ospreyhalyard";
+const SECOND_TYPED = "curlewbinnacle";
+
+describe.skipIf(!active)(
+    "two rules typed in one Pi session, the second while the lookup of the checkout's .git fails",
+    () => {
+        let stack: HermeticHostStack;
+        let hostRoot: string;
+        let volume: string;
+        let pi: PiTestHarness;
+        let piBase: string;
+
+        /** The project of each message that waits to be read for memory and holds `word`, over every store file. */
+        function projectsOf(word: string): string[] {
+            const found = new Set<string>();
+            const dataDir = join(hostRoot, "data");
+            for (const name of readdirSync(dataDir, { recursive: true, encoding: "utf8" })) {
+                if (!/\.(db|sqlite|sqlite3)$/.test(name)) continue;
+                const db = new Database(join(dataDir, name), { readonly: true });
+                try {
+                    const table = db
+                        .query(
+                            "SELECT name FROM sqlite_master WHERE type='table' AND name='memory_capture_jobs'",
+                        )
+                        .get();
+                    if (!table) continue;
+                    const jobs = db
+                        .query("SELECT project FROM memory_capture_jobs WHERE text LIKE ?")
+                        .all(`%${word}%`) as { project: string }[];
+                    for (const job of jobs) found.add(job.project);
+                } finally {
+                    db.close();
+                }
+            }
+            return [...found];
+        }
+
+        /** Types `text`, and gives each project under which a message with `word` waited during the turn or behind it. */
+        async function types(text: string, word: string): Promise<string[]> {
+            const seen = new Set<string>();
+            let over = false;
+            const watch = (async () => {
+                while (!over) {
+                    for (const project of projectsOf(word)) seen.add(project);
+                    await new Promise((done) => setTimeout(done, 100));
+                }
+            })();
+            await pi.sendPrompt(text, { timeoutMs: 120_000 });
+            await new Promise((done) => setTimeout(done, 1_500));
+            over = true;
+            await watch;
+            return [...seen];
+        }
+
+        beforeAll(async () => {
+            hostRoot = noteFixtureRoot(
+                realpathSync(mkdtempSync(join(tmpdir(), "h718-git-lookup-two-"))),
+            );
+            const dataDir = join(hostRoot, "data");
+            mkdirSync(dataDir, { recursive: true });
+            volume = join(hostRoot, "volume");
+            const checkout = join(hostRoot, "checkout");
+            const folder = join(checkout, "pkg/app");
+            mkdirSync(join(volume, "gitdir"), { recursive: true });
+            mkdirSync(folder, { recursive: true });
+            symlinkSync(join(volume, "gitdir"), join(checkout, ".git"));
+            stack = await HermeticHostStack.start({
+                dataDir,
+                fixtureBin: await buildDirectHostFixture(),
+                startTimeoutMs: 120_000,
+                daemonConfig: { memory: { auto_capture: true } },
+            });
+            await awaitStore(stack, hostRoot);
+            const own = createPiIsolatedEnv();
+            noteFixtureRoot(own.baseDir);
+            piBase = own.baseDir;
+            pi = await PiTestHarness.create({
+                env: { ...own, workdir: folder },
+                eidnaraConfig: {
+                    host: { connection_file: stack.connectionFile },
+                    memory: { enabled: true, auto_capture: true, auto_search: { enabled: false } },
+                },
+                mockDefault: {
+                    text: "Noted.",
+                    delayMs: 3_000,
+                    usage: {
+                        input_tokens: 100,
+                        output_tokens: 10,
+                        cache_creation_input_tokens: 100,
+                    },
+                },
+            });
+        }, 600_000);
+
+        afterAll(async () => {
+            if (volume) chmodSync(volume, 0o755);
+            await pi?.dispose();
+            await stack?.stop();
+            if (piBase) removeFixtureRoot(piBase);
+            if (hostRoot) removeFixtureRoot(hostRoot);
+        });
+
+        /** The project as the checkout's, the folder's or neither, by the SHA-256 of each path. */
+        function named(project: string): string {
+            const of = (path: string) => new Bun.CryptoHasher("sha256").update(path).digest("hex");
+            const checkout = join(hostRoot, "checkout");
+            if (project === of(checkout)) return "the checkout's project";
+            if (project === of(join(checkout, "pkg/app"))) return "the folder's project";
+            return project;
+        }
+
+        it("takes the second rule in at the next turn, under the checkout's project", async () => {
+            const first = await types(
+                `Always run the ${FIRST_TYPED} check before a release.`,
+                FIRST_TYPED,
+            );
+            console.log(
+                `H718 Pi two, the first rule, the lookup works: waits under ${JSON.stringify(first)}`,
+            );
+            chmodSync(volume, 0o000);
+            let second: string[];
+            try {
+                second = await types(
+                    `Never push the ${SECOND_TYPED} branch on fridays.`,
+                    SECOND_TYPED,
+                );
+            } finally {
+                chmodSync(volume, 0o755);
+            }
+            console.log(
+                `H718 Pi two, the second rule, the lookup fails (EACCES): waits under ${JSON.stringify(second)}`,
+            );
+            const later = await types("Thanks, go on with the changelog.", SECOND_TYPED);
+            console.log(
+                `H718 Pi two, one more turn with the lookup working again: the second rule waits under ${JSON.stringify(later)}`,
+            );
+            console.log(
+                `H718 Pi two, at the end: the first rule waits under ${JSON.stringify(projectsOf(FIRST_TYPED))}, the second under ${JSON.stringify(projectsOf(SECOND_TYPED))}`,
+            );
+            console.log(
+                `H718 Pi two, by name: the first rule under ${JSON.stringify(projectsOf(FIRST_TYPED).map(named))}, the second under ${JSON.stringify(projectsOf(SECOND_TYPED).map(named))}`,
+            );
+            expect(first.map(named)).toEqual(["the checkout's project"]);
+            expect(second, "while the lookup fails the second rule is not taken in").toEqual([]);
+            expect(projectsOf(SECOND_TYPED).map(named)).toEqual(["the checkout's project"]);
+        }, 600_000);
+    },
+);
