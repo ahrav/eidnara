@@ -3702,10 +3702,26 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
     let turn = given_turn(opencode_turn(), parts, shown, &both[..1], beside);
     turns.push((turn, 3));
     // An editor attaches a file as a text of the message's own, which the plugin has a record of.
-    let attached = json!({ "type": "text", "text": format!("[/w/a:4]\n{WHISTLE}\n{KETTLE}"), "metadata": { "eidnara-attachment": true } });
-    let shown = ["[/w/a:4]\n[output withheld; bytes=81]", TYPED];
-    let parts = json!([typed, attached]);
-    turns.push((given_turn(opencode_turn(), parts, shown, both, vec![]), 2));
+    // Of one whose first line can be typed too the record is not sure.
+    for (name, record, shown) in [
+        (
+            "[/w/a:4]",
+            json!(true),
+            "[/w/a:4]\n[output withheld; bytes=81]",
+        ),
+        (
+            "[/w/a] b:4]",
+            json!("unsure"),
+            "[/w/a] b:4]\n[output withheld; bytes=81]",
+        ),
+    ] {
+        let attached = json!({ "type": "text", "text": format!("{name}\n{WHISTLE}\n{KETTLE}"), "metadata": { "eidnara-attachment": record } });
+        let parts = json!([typed, attached]);
+        turns.push((
+            given_turn(opencode_turn(), parts, [shown, TYPED], both, vec![]),
+            2,
+        ));
+    }
     for (case, (turn, marked)) in turns.iter().enumerate() {
         let native = |kept: &Kept| {
             let served: Value = serde_json::from_str(&kept.served).unwrap();

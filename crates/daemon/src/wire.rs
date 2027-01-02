@@ -260,7 +260,7 @@ pub(crate) fn around<'t>(text: &'t str, place: &std::ops::Range<usize>) -> [&'t 
 /// fit. An address that holds the content above what an editor attached goes with it and is not counted.
 pub(crate) fn with_its_size(text: &str, place: &std::ops::Range<usize>) -> Option<String> {
     let held = text.get(place.clone())?;
-    let is_ahead = place.start == 0 && held.starts_with("[data:");
+    let is_ahead = place.start == 0 && is_an_address_that_holds_it(held);
     let address = is_ahead.then(|| held.find('\n')).flatten();
     let bytes = held.len() - address.map_or(0, |end| end + 1);
     let [ahead, behind] = around(text, place);
@@ -268,6 +268,11 @@ pub(crate) fn with_its_size(text: &str, place: &std::ops::Range<usize>) -> Optio
         _ if held.is_empty() => text.to_owned(),
         bytes => format!("{ahead}[output withheld; bytes={bytes}]{behind}"),
     })
+}
+
+/// Whether `text` begins with an address that holds the content, as the line above what an editor attached can.
+pub(crate) fn is_an_address_that_holds_it(text: &str) -> bool {
+    (text.get(..6)).is_some_and(|ahead| ahead.eq_ignore_ascii_case("[data:"))
 }
 
 /// Tool-arc state the projector carries from one message to the next.

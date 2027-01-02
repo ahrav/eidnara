@@ -513,6 +513,14 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
             ])]),
             "[1] U: «s1»[https://example.com/issue/1] Fix this. / Go on. / [not typed: \"Hidden.\"]",
         ),
+        // One that the plugin is not sure of has no mark at all, as before the record.
+        (
+            opencode(vec![json!([
+                noted("[/work/a] b.md]\nUse spaces.", json!({ "eidnara-attachment": "unsure" })),
+                { "type": "text", "text": "Use tabs." },
+            ])]),
+            "[1] U: «s1»[/work/a] b.md] Use spaces. / Use tabs.",
+        ),
         // A comment that stands where OpenCode puts what it read of a file is the person's own.
         (
             opencode(vec![json!([
