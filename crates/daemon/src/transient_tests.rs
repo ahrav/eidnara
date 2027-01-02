@@ -5180,6 +5180,17 @@ fn bind_session(
     handler.bind_route(test_route(7), bound);
 }
 
+/// Leaves the store as an earlier build left it: with the word of each withheld result, and nothing of its call.
+pub(super) fn forget_calls(store: &MemoryStore) {
+    for forget in [
+        "DELETE FROM block_identities WHERE instr(session_id, char(0))",
+        "UPDATE cache_state SET row_version=row_version+1, meta=json_remove(meta, '$.keeps_calls')",
+    ] {
+        let forgotten = store.with_fenced_conn_for_test(|conn| conn.execute(forget, []));
+        assert!(forgotten.unwrap() > 0);
+    }
+}
+
 /// The store below `dir`, closed with its handler and opened once more, and a second handler over it.
 pub(super) async fn opened_again(
     handler: Handler,
@@ -6750,33 +6761,53 @@ async fn a_withheld_result_stays_withheld_in_a_message_that_has_no_id() {
     }
 }
 
-/// What an earlier build withheld, and stored by its word alone, is kept out of a fork once the session has had a pass of this
-/// build, also one that finds nothing else to store.
+/// What an earlier build withheld, and stored by its word alone, is kept out of a fork: once the session has had a pass of this
+/// build, also one that finds nothing else to store, and where it has had none, once the store was opened. Another result of
+/// the fork is kept then.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fork_keeps_out_what_an_earlier_build_withheld() {
     for turn in [pi_turn(), opencode_turn()] {
-        for is_native in [false, true] {
-            let case = format!("{}, {is_native}", turn.harness);
+        for (is_native, is_opened) in [(false, false), (true, false), (false, true), (true, true)] {
+            let case = format!("{}, {is_native}, {is_opened}", turn.harness);
             let (handler, store, dir, project) = handler_for(&turn, &[], is_native).await;
             let rows = (&*turn.rows, false);
             for _ in 0..2 {
                 let to = (listed(&[VAULT, LEDGER]), is_native);
                 pass_of(&handler, &turn, (&project, "first"), to, rows).await;
             }
-            let forget = [
-                "DELETE FROM block_identities WHERE instr(session_id, char(0))",
-                "UPDATE cache_state SET row_version=row_version+1,
-                    meta=json_remove(meta, '$.keeps_calls')",
-            ];
-            for forget in forget {
-                let forgotten = store.with_fenced_conn_for_test(|conn| conn.execute(forget, []));
-                assert!(forgotten.unwrap() > 0, "{case}");
-            }
-            pass_as(&handler, &turn, "first", rows).await;
+            forget_calls(&store);
+            let (handler, _store) = match is_opened {
+                true => opened_again(handler, store, &Arc::default(), dir.path()).await,
+                false => {
+                    pass_as(&handler, &turn, "first", rows).await;
+                    (handler, store)
+                }
+            };
             let to = (listed(&[]), is_native);
             pass_of(&handler, &turn, (&project, "a fork"), to, rows).await;
             let found = found_below(dir.path(), &turn.needles());
             assert_eq!(found, BTreeSet::new(), "{case}");
+        }
+        // A result that the first session kept is kept, and so is one that it withheld for want of a readable list alone.
+        for (tools, holds) in [(listed(&[VAULT]), true), (TransientTools::every(), false)] {
+            let (handler, store, dir, project) = handler_for(&turn, &[], false).await;
+            let rows = (&*turn.rows, false);
+            pass_of(&handler, &turn, (&project, "first"), (tools, false), rows).await;
+            if holds {
+                forget_calls(&store);
+            }
+            let (handler, store) = opened_again(handler, store, &Arc::default(), dir.path()).await;
+            let to = (listed(&[]), false);
+            pass_of(&handler, &turn, (&project, "a fork"), to, rows).await;
+            let first = withheld_of(&store, "first");
+            assert!(first.contains(&true) && first.contains(&false) == holds);
+            let expected: Vec<bool> = first.iter().map(|withheld| *withheld && holds).collect();
+            assert_eq!(
+                withheld_of(&store, "a fork"),
+                expected,
+                "{}, {holds}",
+                turn.harness
+            );
         }
     }
 }

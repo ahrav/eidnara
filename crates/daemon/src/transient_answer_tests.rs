@@ -3,8 +3,8 @@
 
 use super::transient_tests::{
     AT_MS, SESSION, VAULT, copy_each_retained_publication, counts_in_host_status, digest_of,
-    found_below, hex, keeping, listed, opencode_row, opencode_turn, pass_of, pi_row, settled,
-    store_file,
+    forget_calls, found_below, hex, keeping, listed, opencode_row, opencode_turn, opened_again,
+    pass_of, pi_row, settled, store_file,
 };
 use super::*;
 use crate::injection::id_digest;
@@ -4667,30 +4667,43 @@ async fn a_hand_in_that_answers_a_withheld_result_is_kept_nowhere() {
 /// that names nobody withheld holds for both.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_one_person_withheld_holds_for_no_other() {
-    for (first, later, is_withheld) in [
+    let people = [
         (Some("her"), Some("her"), true),
         (Some("her"), Some("him"), false),
         (Some("her"), None, false),
         (None, Some("him"), true),
-    ] {
-        let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[]).await;
+    ];
+    for (of, is_earlier) in people.into_iter().flat_map(|of| [(of, false), (of, true)]) {
+        let (first, later, is_withheld) = of;
+        let (mut handler, mut store, dir, project) = bound(Arc::default(), "opencode", &[]).await;
         let rows = rows_as(&[
             ("m0", "ask"),
             ("m1", "step, call vault"),
             ("m2", "step, say"),
         ]);
-        let bind = |session: &str, person: Option<&str>, tools: &[&str]| {
+        let bind = |handler: &Handler, session: &str, person: Option<&str>, tools: &[&str]| {
             let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", session);
             bound.config = keeping(listed(tools));
             bound.principal = person.map(Into::into);
             handler.bind_route(test_route(7), bound);
         };
-        bind("first", first, &[VAULT]);
+        bind(&handler, "first", first, &[VAULT]);
         let mut request = request("opencode", &rows, 0, 1_000);
         request["session_id"] = json!("first");
         pass(&handler, request.clone()).await;
-        bind(SESSION, later, &[]);
-        let case = format!("{first:?}, {later:?}");
+        if is_earlier {
+            forget_calls(&store);
+            (handler, store) = opened_again(handler, store, &Arc::default(), dir.path()).await;
+        }
+        bind(&handler, SESSION, later, &[]);
+        let case = format!("{first:?}, {later:?}, {is_earlier}");
+        // What an earlier build withheld is known by the fork's first pass, ahead of which no answer of the fork's is made.
+        if is_earlier {
+            let mut request = request.clone();
+            request["session_id"] = json!(SESSION);
+            request["native_messages"].as_array_mut().unwrap().pop();
+            pass(&handler, request).await;
+        }
         let mut message = assistant("said", "what it said");
         message["answered_calls"] = json!([{ "id": rows[1]["parts"][1]["callID"], "tool": VAULT }]);
         assert_eq!(

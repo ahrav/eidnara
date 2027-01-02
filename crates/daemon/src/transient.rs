@@ -1097,9 +1097,31 @@ pub(crate) fn withheld_ahead<'m>(
     by: Option<&str>,
     messages: impl Iterator<Item = &'m Arc<IngressMessage>>,
 ) -> Result<BTreeMap<String, bool>, MemoryStoreError> {
-    let blocks = messages.flat_map(|message| message.ck.content());
-    let calls: BTreeSet<String> = blocks.filter_map(call_digest).collect();
-    store.withheld_among(keys, by, &calls)
+    // Each key by which the store can know a call, and the call.
+    let mut calls = BTreeMap::new();
+    for message in messages {
+        let mut before = None;
+        for (index, block) in message.ck.content().iter().enumerate() {
+            if matches!(block.kind(), BlockKind::ToolCall { .. }) {
+                before = Some(block);
+            }
+            let Some(call) = call_digest(block) else {
+                continue;
+            };
+            if by.is_none() {
+                let before = before.map(crate::wire::block_digest);
+                let keys = memory_store::earlier_word_keys(&message.mid, index, before.as_deref());
+                calls.extend(keys.into_iter().map(|key| (key, call.clone())));
+            }
+            calls.insert(call.clone(), call);
+        }
+    }
+    let found = store.withheld_among(keys, by, &calls.keys().cloned().collect())?;
+    let mut withheld = BTreeMap::new();
+    for (key, repeats) in found {
+        *withheld.entry(calls[&key].clone()).or_insert(true) &= repeats;
+    }
+    Ok(withheld)
 }
 
 /// The native rows of `request`, for the walk and for source capture. Both tell a row of OpenCode by its parts, and one of Pi's has none, so what stands there in a row of Pi is left out.

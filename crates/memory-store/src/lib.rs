@@ -5965,6 +5965,17 @@ fn apply_block_identity_delta(
     BLOCK_IDENTITY_ROWS.retire_owners(tx, session_id, unreferenced)
 }
 
+/// The keys by which a fork knows a result that an earlier build withheld, which stored its word and nothing of its call: the
+/// place of the block at `index` in the message `mid`, whose id a fork of Pi keeps, and the fingerprint of the `call` that
+/// stands ahead of it in its message, as in OpenCode, where a fork has the message under another id.
+pub fn earlier_word_keys(mid: &str, index: usize, call: Option<&str>) -> Vec<String> {
+    let place = serde_json::json!(["place", mid, index]);
+    let call = call.map(|call| serde_json::json!(["call", call]));
+    let keys = [place].into_iter().chain(call);
+    keys.map(|key| format!("{:x}", Sha256::digest(key.to_string())))
+        .collect()
+}
+
 /// Stores that `session_id` has withheld the results of `calls`. As the copy of a descent does, a row names no scanned
 /// document: it holds digests and the session's id alone.
 fn keep_withheld_calls(
@@ -9267,7 +9278,45 @@ impl MemoryStore {
         log_transform_root_prune(store.transform_root_prune);
         store.ensure_memory_reviewer_store_identity(current_time_ms())?;
         store.resume_memory_capture_after_open(current_time_ms())?;
+        store.keep_what_earlier_builds_withheld()?;
         Ok(store)
+    }
+
+    /// Stores for each session that no pass of this build has gone over ([`ModuleMeta::keeps_calls`]) the keys of the results
+    /// that an earlier build withheld in it ([`earlier_word_keys`]), under each root where a transform of it was accepted: for
+    /// each person whose mark stands there, and for nobody where none does. They end as the rows of the calls do. It reads each
+    /// row of stored identities of such a session once.
+    fn keep_what_earlier_builds_withheld(&self) -> Result<(), MemoryStoreError> {
+        Ok(self.inner.with_conn_fenced(|conn| {
+            let words = "SELECT b.session_id,b.mid,b.identities,r.project_root FROM block_identities b
+                 JOIN cache_state s ON s.session_id=b.session_id AND NOT instr(s.meta,'\"keeps_calls\":')
+                 JOIN transform_session_roots r ON r.session_id=b.session_id
+                 WHERE instr(b.identities,'\"transient\"') AND NOT EXISTS(SELECT 1 FROM transform_session_roots m
+                   WHERE m.session_id=r.session_id AND m.project_root>r.project_root||char(0)
+                     AND m.project_root<r.project_root||char(1))";
+            let mut words = conn.prepare(words)?;
+            let mut rows = words.query([])?;
+            while let Some(row) = rows.next()? {
+                let (session, mid): (String, String) = (row.get(0)?, row.get(1)?);
+                let blocks: Vec<BlockIdentity> =
+                    serde_json::from_str(&row.get::<_, String>(2)?).unwrap_or_default();
+                let (mut keys, mut call) = (BTreeMap::new(), None);
+                for (index, block) in blocks.iter().enumerate() {
+                    let print = &*block.byte_fingerprint;
+                    if block.kind_tag == "tool_call" {
+                        call = Some(print);
+                    } else if block.kind_tag == "tool_result" && print == "transient" && !block.unread_list {
+                        let own = earlier_word_keys(&mid, index, call);
+                        keys.extend(own.into_iter().map(|key| (key, false)));
+                    }
+                }
+                let root: String = row.get(3)?;
+                let (root, person) = root.split_once(MARK).unwrap_or((&root, ""));
+                let project = format!("{:x}:{person}", Sha256::digest(root));
+                keep_withheld_calls(conn, &session, project.trim_end_matches(':'), &keys)?;
+            }
+            Ok(())
+        })?)
     }
 
     /// What opening this store did to `transform_session_roots`.
