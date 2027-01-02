@@ -3335,6 +3335,26 @@ async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
     offer_on(&handler, 7, json!([assistant("m7", "say")])).await;
     assert_eq!(live_rows(&dir, "m7"), 0);
 
+    // What a route that names nobody holds is refused her and leaves no record, and its own pass shows a transient answer:
+    // that ends the refusal and writes nothing, so her offer is taken.
+    offer_on(&handler, 9, json!([assistant("m6", "say")])).await;
+    assert_eq!(held(&handler, 9), ["m6"]);
+    let later = [&shown[..], &[("m6", "step, say")]].concat();
+    pass(&handler, shown_as("opencode", &later)).await;
+    let ahead = queued(&dir);
+    offer_on(&handler, 7, json!([assistant("m6", "say")])).await;
+    assert_eq!(queued(&dir), ahead);
+    let answer = [
+        &shown[..],
+        &[("m5", "step, call vault"), ("m6", "step, say")],
+    ]
+    .concat();
+    source_capture_tests::pass_on(&handler, test_route(9), shown_as("opencode", &answer)).await;
+    settled(&handler).await;
+    assert_eq!((held(&handler, 9), queued(&dir)), (vec![], ahead));
+    offer_on(&handler, 7, json!([assistant("m6", "say")])).await;
+    assert_eq!(live_rows(&dir, "m6"), 1);
+
     // What the store cannot be asked about is told, and what is beside it is taken.
     let like_a_key = ["glpat-", "q8Zt3Kp1Lm9Xw2Vb7Ny4"].concat();
     let typed = json!({ "id": "u8", "role": "user", "text": "her words" });
@@ -3371,7 +3391,7 @@ async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
 /// pass shows both: the later one is captured, and his leaves one record, under a list of his, in a session that has withheld
 /// something, and with neither. So it is of what he typed, whether his list could have had his route hold it or not. What a
 /// route that names nobody offers is held, since a pass is open to it and her queue is not: that pass leaves the record, and
-/// what no pass of it shows is kept out all the same and leaves none. Fails for a record that is written at his
+/// what the route held to its end is refused as his is. Fails for a record that is written at his
 /// offer, for an offer of hers that is taken, and for a question that goes by what the process serves.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_the_model_answered_another_person_is_not_captured_once_the_first_goes_on() {
@@ -3455,9 +3475,11 @@ async fn what_the_model_answered_another_person_is_not_captured_once_the_first_g
             rows("message_id||' '||text")
         );
         assert_eq!(of_his("m5"), ["m5 refused_for_principal"], "{case}");
-        // What his route held to its end was never shown, and leaves no record.
-        let record = (waits.is_empty()).then(|| format!("{typed} refused_for_principal"));
-        assert_eq!(of_his(&typed), Vec::from_iter(record), "{case}");
+        assert_eq!(
+            of_his(&typed),
+            [format!("{typed} refused_for_principal")],
+            "{case}"
+        );
         assert_eq!(of_his("m6"), ["m6 say"], "{case}");
     }
 }

@@ -38,6 +38,8 @@ pub(super) struct Offered {
     pub(super) message: CaptureMessage,
     pub(super) beside: OfferedBeside,
     pub(super) charge: Option<ByteCharge>,
+    /// Stands for as long as the message is held, where the queue refuses it.
+    pub(super) refusal: Option<memory_store::memory_capture::HeldRefusal>,
 }
 
 impl Offered {
@@ -255,7 +257,13 @@ impl Hold {
     fn show(&mut self, shown: &Arc<Shown>) -> Vec<Arc<Offered>> {
         self.shown = Arc::clone(shown);
         let is_transient = |held: &Arc<Offered>| shown.is_transient(&held.message.id);
-        (self.fragments).retain(|held| is_transient(held) != Some(true));
+        (self.fragments).retain(|held| {
+            let ends = is_transient(held) == Some(true);
+            if ends && let Some(refusal) = &held.refusal {
+                refusal.end_as_transient();
+            }
+            !ends
+        });
         let ready = self.fragments.iter();
         ready
             .filter(|held| is_transient(held) == Some(false))

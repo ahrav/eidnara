@@ -8765,7 +8765,7 @@ pub struct MemoryStore {
     /// See [`memory_capture::SaidTimes`].
     pub(crate) memory_capture_said_at: Mutex<memory_capture::SaidTimes>,
     /// See [`memory_capture::UnseenRefusals`].
-    pub(crate) memory_capture_unseen: Mutex<memory_capture::UnseenRefusals>,
+    pub(crate) memory_capture_unseen: Arc<Mutex<memory_capture::UnseenRefusals>>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     /// Whether the store's files can hold a text that a write or an erase cleared: one did since the write-ahead log
@@ -9253,7 +9253,7 @@ impl MemoryStore {
             memory_capture_given_up: Mutex::default(),
             memory_capture_plan_counts: Mutex::default(),
             memory_capture_said_at: Mutex::default(),
-            memory_capture_unseen: Mutex::default(),
+            memory_capture_unseen: Arc::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(inherits_a_log),
             transform_root_prune: TransformRootPrune::Pruned(0),

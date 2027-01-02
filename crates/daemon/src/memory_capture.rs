@@ -3033,6 +3033,7 @@ impl HandlerCore {
                     message,
                     beside,
                     charge: None,
+                    refusal: None,
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
@@ -3055,7 +3056,7 @@ impl HandlerCore {
                     .lock()
                     .expect("bindings mutex")
                     .holds_of_others(&binding);
-                offered.retain(|offered| {
+                offered.retain_mut(|offered| {
                     if !lock_hold(&hold).waits(&tools, offered) {
                         return true;
                     }
@@ -3068,7 +3069,10 @@ impl HandlerCore {
                         Err(_) => failed = Some("store_failed"),
                         _ => {}
                     }
-                    matches!(asked, Ok(CaptureEnqueue::Accepted { .. }))
+                    let waits = matches!(asked, Ok(CaptureEnqueue::Accepted { .. }));
+                    let hold = || store.hold_unseen_refusal(&queue.session, id, &queue.project);
+                    offered.refusal = waits.then(hold).flatten();
+                    waits
                 });
                 route.unseen = None;
                 offered.retain_mut(|offered| offered.cut_given_files(&tools));
