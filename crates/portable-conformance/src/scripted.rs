@@ -150,12 +150,13 @@ struct Reference {
     standing: Option<Candidate>,
 }
 
-/// A pass of a host over its references: each key that it named, and each that a `refer` was `written` for since its begin.
+/// A pass of a host over its references: each key that it named, each that a `refer` was `written` for since its begin, or
+/// was answered for in any pass, and the count of the close that was taken, behind which neither of the two grows.
 #[derive(Debug, Default)]
 struct Pass {
     named: HashSet<String>,
     handed_in: HashSet<String>,
-    is_taken: bool,
+    taken: Option<u64>,
 }
 
 #[derive(Debug, Default)]
@@ -560,7 +561,10 @@ impl ScriptedProvider {
                 self.row(&key, revision)?.live = false;
                 Ok(Stored { key, revision })
             }
-            _ => Err(ProviderError("`memory` takes no `refer`".into())),
+            WriteForm::Refer(_) | WriteForm::Pass(_) => {
+                let told = "`memory` takes no `refer` and no `pass`";
+                Err(ProviderError(told.into()))
+            }
         }
     }
 
@@ -882,7 +886,7 @@ impl Store {
 
     /// Takes a `refer` above the last order of its key, or a `retire` at or above the order of what stands, and answers any
     /// other from what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change
-    /// nothing.
+    /// nothing. A `pass` goes on to [`Self::pass`].
     fn refer(&mut self, owner: Owner, principal: String, form: &WriteForm) -> WriteOutcome {
         if let WriteForm::Pass(pass) = form {
             return self.pass(owner, principal, pass);
@@ -919,10 +923,11 @@ impl Store {
             _ => None,
         };
         if let WriteForm::Refer(refer) = form {
+            let keeps = next.is_some() || refer.pass.is_some();
             for ((owner, principal, name), pass) in &mut self.passes {
-                if (owner, principal) == (&of.0, &of.1) {
+                if (owner, principal) == (&of.0, &of.1) && pass.taken.is_none() {
                     (pass.named).extend((refer.pass.as_ref() == Some(name)).then(|| key.clone()));
-                    (pass.handed_in).extend(next.is_some().then(|| key.clone()));
+                    (pass.handed_in).extend(keeps.then(|| key.clone()));
                 }
             }
         }
@@ -936,7 +941,7 @@ impl Store {
         WriteOutcome::Written { key, revision }
     }
 
-    /// Begins a pass, or closes one whose count is its own: what it did not name and nothing handed in since is retired.
+    /// Begins a pass, or closes one whose count is its own: what nothing named or handed in since is retired, at once.
     fn pass(&mut self, owner: Owner, principal: String, sent: &PassForm) -> WriteOutcome {
         let of = (owner, principal, sent.name.clone());
         let Some(pass) = self.passes.get_mut(&of) else {
@@ -946,18 +951,20 @@ impl Store {
             self.passes.insert(of, Pass::default());
             return WriteOutcome::Begun;
         };
-        let named = pass.named.len() as u64;
-        match sent.count {
-            None if !pass.is_taken => return WriteOutcome::Begun,
-            Some(count) if !pass.is_taken && count != named => {
-                return WriteOutcome::Miscounted { named };
-            }
-            _ => pass.is_taken = true,
+        let named = pass.taken.unwrap_or(pass.named.len() as u64);
+        if sent.count.is_some_and(|count| count != named) {
+            return WriteOutcome::Miscounted { named };
         }
+        if pass.taken.is_some() {
+            return WriteOutcome::Closed { retired: 0 };
+        }
+        if sent.count.is_none() {
+            return WriteOutcome::Begun;
+        }
+        pass.taken = Some(named);
         let mut retired = 0;
         for ((owner, principal, key), reference) in &mut self.references {
-            let is_kept = pass.named.contains(key) || pass.handed_in.contains(key);
-            if (owner, principal) == (&of.0, &of.1) && !is_kept {
+            if (owner, principal) == (&of.0, &of.1) && !pass.handed_in.contains(key) {
                 retired += u64::from(reference.standing.take().is_some());
             }
         }

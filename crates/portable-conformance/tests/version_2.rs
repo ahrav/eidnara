@@ -3418,7 +3418,7 @@ fn copy_in(workspace: &str, content: &MemoryContent, author: Option<&str>) -> St
 #[test]
 fn version_2s_cases_pass_at_version_3_and_version_3s_beside_them() {
     let of_version_3 = load_cases(&fixtures_version_3_dir()).expect("the cases load");
-    assert_eq!(of_version_3.len(), 32);
+    assert_eq!(of_version_3.len(), 34);
     let named = ANSWERED_OTHERWISE.map(|file| text_of(file)["name"].clone());
     let of_version_2 = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let of_version_2 = (of_version_2.into_iter()).filter(|case| !named.contains(&json!(case.name)));

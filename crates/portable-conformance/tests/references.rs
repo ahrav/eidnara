@@ -43,8 +43,16 @@ enum Passes {
     RunsAgain,
     /// A begin that is sent again begins another pass.
     BeginsAnew,
-    /// A close retires a key of each principal.
+    /// A close retires a key of each principal, or of the principal in another workspace.
     RetiresAcrossPrincipals,
+    RetiresAcrossWorkspaces,
+    /// A close behind a taken one is not held to its count.
+    AtAnyCountBehindAClose,
+    /// A close with the count 0 is answered `closed` and retires nothing.
+    TakesNoneForNothing,
+    /// A close is answered `partial` ahead of its `closed`, as a provider may that takes it in parts, or never `closed`.
+    ClosesInParts,
+    NeverCloses,
 }
 
 /// One planted fault of the provider.
@@ -330,6 +338,33 @@ impl Faulty {
             }
             (Passes::RunsAgain, Closed { retired: 0 }, _) => {
                 self.sends(gateway, &sent, retire("doc-4", 1))?;
+            }
+            (Passes::AtAnyCountBehindAClose, Miscounted { .. }, _) => {
+                let closed = WriteBody::Answered(Closed { retired: 0 });
+                let is_taken = |(_, _, told): &(_, _, WriteBody)| {
+                    matches!(told, WriteBody::Answered(Closed { .. }))
+                };
+                if self.writes.iter().any(is_taken) {
+                    return Ok(closed);
+                }
+            }
+            (Passes::TakesNoneForNothing, Closed { .. }, WriteForm::Pass(pass))
+                if pass.count == Some(0) =>
+            {
+                self.sends(gateway, &sent, refer("doc-1", 1, 1000, &["delta"]))?;
+                return Ok(WriteBody::Answered(Closed { retired: 0 }));
+            }
+            (Passes::ClosesInParts, &Closed { retired }, _) if retired > 0 => {
+                return Ok(WriteBody::Answered(WriteOutcome::Partial { retired }));
+            }
+            (Passes::NeverCloses, &Closed { retired }, _) => {
+                return Ok(WriteBody::Answered(WriteOutcome::Partial { retired }));
+            }
+            (Passes::RetiresAcrossWorkspaces, Closed { retired: 2 }, _) => {
+                let (on, write, _) = (self.writes.iter().find(|(on, ..)| on != gateway))
+                    .unwrap()
+                    .clone();
+                self.sends(&on, &write, retire("doc-1", 1))?;
             }
             (Passes::RetiresAcrossPrincipals, Closed { retired: 1 }, _) => {
                 let (on, write, _) = self.writes[0].clone();
@@ -1061,7 +1096,7 @@ fn malformed_write() -> WriteBody {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 119] = {
+const ROWS: [(Fault, &str, usize); 125] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-the-references";
@@ -1077,6 +1112,8 @@ const ROWS: [(Fault, &str, usize); 119] = {
     let beside = "reference-beside-a-memory";
     let delete = "reference-behind-a-delete";
     let pass = "reference-pass";
+    let others = "reference-pass-beside-others";
+    let none = "reference-pass-of-none";
     [
         (Fault::AnswersTheName(None), name, 8),
         (Fault::AnswersTheName(Some(malformed)), name, 8),
@@ -1205,6 +1242,12 @@ const ROWS: [(Fault, &str, usize); 119] = {
         (Fault::Of(Passes::RetiresWhatHasNoName), pass, 28),
         (Fault::ForgetsTheOrder, pass, 29),
         (Fault::Of(Passes::RunsAgain), pass, 33),
+        (Fault::Of(Passes::NeverCloses), pass, 24),
+        (Fault::TellsByWriteId, pass, 31),
+        (Fault::Of(Passes::NamesWhatIsWrittenAlone), others, 21),
+        (Fault::Of(Passes::AtAnyCountBehindAClose), others, 24),
+        (Fault::Of(Passes::RetiresAcrossWorkspaces), others, 27),
+        (Fault::Of(Passes::TakesNoneForNothing), none, 9),
     ]
 };
 
@@ -1223,6 +1266,17 @@ fn each_case_of_a_reference_or_a_host_name_fails_on_a_provider_with_one_planted_
         without.is_empty(),
         "cases with no planted fault: {without:?}"
     );
+}
+
+/// A provider can take a close in parts, each of them `partial`, and the case's number is that of all of them. Rejects a
+/// suite that holds the first answer to the whole number.
+#[test]
+fn a_provider_that_takes_a_close_in_parts_passes() {
+    for file in own_files().filter(|file| file.starts_with("reference-pass")) {
+        let fault = Fault::Of(Passes::ClosesInParts);
+        let result = one_result(&mut Faulty::new(fault), &case_of(&file));
+        assert_eq!(result, CaseResult::Pass, "{file}");
+    }
 }
 
 /// The files of this suite, by their names less `.json`: version 3's less those of `capture`
@@ -1705,6 +1759,34 @@ fn the_loader_weighs_the_form_ahead_of_the_version_and_no_write_id_of_a_referenc
     );
     let refused = case.check().expect_err("the binding allows it");
     assert!(refused.contains("no answer"), "{refused}");
+}
+
+/// An expectation that no answer to the `pass` can meet does not load. Rejects a loader that takes each word for each `pass`.
+#[test]
+fn the_loader_holds_a_pass_to_the_answers_that_fit_it() {
+    let (begin, close) = (json!({"name": "n"}), json!({"name": "n", "count": 3}));
+    let closed = json!({"passed": {"outcome": "closed", "retired": 1}});
+    let miscounted = |named: u64| json!({"passed": {"outcome": "miscounted", "named": named}});
+    let (begun, missing) = (
+        json!({"passed": {"outcome": "begun"}}),
+        json!({"missing": {}}),
+    );
+    for (pass, expect, loads) in [
+        (&begin, begun.clone(), true),
+        (&begin, closed.clone(), true),
+        (&begin, missing.clone(), false),
+        (&begin, miscounted(2), false),
+        (&close, closed, true),
+        (&close, missing, true),
+        (&close, miscounted(2), true),
+        (&close, miscounted(3), false),
+        (&close, begun, false),
+        (&close, json!({"passed": {"outcome": "denied"}}), false),
+    ] {
+        let form = json!({ "pass": pass });
+        let case = on_g(&[3], &[SOURCE], vec![write(SOURCE, form, expect.clone())]);
+        assert_eq!(case.check().is_ok(), loads, "{pass}: {expect}");
+    }
 }
 
 /// Under version 2 a build may list candidates of `host_records`, and lists none of an alias or of `host_references`.

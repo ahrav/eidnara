@@ -4,8 +4,8 @@
 //! Each line of the input is one JSON-RPC message, and each reply is one line.
 //!
 //! The mode writes a request line of the contract for the launch and for each call, and the contract's decoder is the
-//! one check of both, but for `candidates` that are not `null` in a Find and for a `refer` that is not `null` in a
-//! `write`, which the mode refuses itself. A call's line
+//! one check of both, but for `candidates` that are not `null` in a Find and for a `refer` or a `pass` that is not `null` in
+//! a `write`, which the mode refuses itself. A call's line
 //! holds the mode's own members ahead of the caller's `arguments`, which stand in it as the text the caller wrote: no
 //! number is rounded and no member dropped, and a caller's `handle`, `request_id` or `deadline_ms` is a member given
 //! twice, which the decoder refuses. So no call reaches Bind, and none names an authority.
@@ -72,8 +72,8 @@ impl ToolLaunch {
 ///   `data_root` as a line of a bound Bind does there, since a refused launch is where an operator looks for the root;
 /// - a call's `request_id` is the mode's, `call-<n>` (`tool-<n>` where the launch's id begins with `call-`), and never
 ///   the message's id, and a call that gives one of its own has none;
-/// - the fault of a Find with one member `candidates` that is not `null`, and of a `write` with one member `refer` that
-///   is not, is `not_served`, whatever else is wrong with it, and a `write` whose `category` is white space alone is refused
+/// - the fault of a Find with one member `candidates` that is not `null`, and of a `write` with one member `refer` or `pass`
+///   that is not, is `not_served`, whatever else is wrong with it, and a `write` whose `category` is white space alone is refused
 ///   under version 2 too;
 /// - an `initialize` line names the revision `offered`, `null` where the client gives nothing in a revision's form, and
 ///   the one `served`.
@@ -441,7 +441,7 @@ impl<'a> Call<'a> {
     }
 
     /// The fault of a member that the contract defines for the call's operation and the tool does not: `candidates` of a
-    /// Find and `refer` of a `write`. A member that the contract's decoder refuses by itself, where it is given twice,
+    /// Find, and `refer` and `pass` of a `write`. A member that the contract's decoder refuses by itself, where it is given twice,
     /// `null` or in another operation, reads as absent here.
     fn unserved(&self) -> Option<Fault> {
         #[derive(Deserialize)]
@@ -452,6 +452,10 @@ impl<'a> Call<'a> {
         struct OfWrite {
             refer: Option<IgnoredAny>,
         }
+        #[derive(Deserialize)]
+        struct OfPass {
+            pass: Option<IgnoredAny>,
+        }
         // Each is decoded alone, so that no other member given twice hides it.
         match self.tool.operation {
             Operation::Find => {
@@ -459,8 +463,12 @@ impl<'a> Call<'a> {
                 held.candidates.map(|_| Fault::CANDIDATES_NOT_SERVED)
             }
             Operation::Write => {
-                let held: OfWrite = serde_json::from_str(self.arguments).ok()?;
-                held.refer.map(|_| Fault::REFER_NOT_SERVED)
+                let refer = serde_json::from_str(self.arguments);
+                let pass = serde_json::from_str(self.arguments);
+                let refer = refer.is_ok_and(|held: OfWrite| held.refer.is_some());
+                let pass = pass.is_ok_and(|held: OfPass| held.pass.is_some());
+                (refer.then_some(Fault::REFER_NOT_SERVED))
+                    .or(pass.then_some(Fault::PASS_NOT_SERVED))
             }
             _ => None,
         }

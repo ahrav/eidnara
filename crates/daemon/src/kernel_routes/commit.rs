@@ -814,7 +814,7 @@ fn caller_domain(domain_id: &str) -> Result<&str, KernelError> {
     // named-files domain, where a row says the daemon observed a file's
     // use, the block-order domain, where a row is a model's judgement
     // that orders a block's lasting rows, and the host-references domain,
-    // whose rows two operations of their own order and overwrite.
+    // whose rows three operations of their own order and overwrite.
     if domain_id == PROJECT_SCOPES_DOMAIN_ID
         || domain_id == crate::memory_capture::STATEMENT_DOMAIN_ID
         || super::is_daemon_record_domain(domain_id)
@@ -1752,14 +1752,10 @@ impl HandlerCore {
                 return state_only(KernelOutcome::invalid(reason));
             }
         }
-        let mark = match &*parsed.operations {
-            [Operation::ReferReference(refer)] => refer.family(&scope.project),
-            _ => None,
-        };
-        let family = match &mark {
-            Some(mark) => mark,
-            None if is_order => OPERATOR_FAMILY,
-            None => RECEIPT_FAMILY,
+        let family = if is_order {
+            OPERATOR_FAMILY
+        } else {
+            RECEIPT_FAMILY
         };
         let Some(intent) = parsed.intent.into_intent(&scope.project, family) else {
             return crate::invalid_params_error(format!(

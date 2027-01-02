@@ -1598,8 +1598,9 @@ word of a record's body, which Eidnara does not hold; it fetches the record thro
 Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no
 answer says so: the host hands each record in again and retires again what it retired since. A hand-in of every record
 takes out no reference of a record that is gone. A host that kept no list of those makes the hand-in a pass: it begins
-one, hands each record in under the pass's name and closes it with their number, and the close retires each reference
-that the pass did not name, as [A full hand-in](docs/portable-contract.md#a-full-hand-in) gives. Without a pass the host
+one, hands each record in under the pass's name and closes it with their number until the answer is `closed`. Then no
+reference from ahead of the begin stands that nothing handed in again, as [A full
+hand-in](docs/portable-contract.md#a-full-hand-in) gives. Without a pass the host
 retires each one that a Find names and whose record its own fetch shows to be deleted or out of the principal's reach;
 until then it stands. A fetch that
 fails for another cause, or for one reader of several, retires nothing.

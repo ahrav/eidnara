@@ -119,10 +119,10 @@ pub use eligibility::{
 };
 pub use envelope::{
     AlignmentProjectionSpec, CommitIntent, CommitReceipt, DependentObservationQuery, DomainSpec,
-    Envelope, KnownAsOf, LoggedCommit, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState,
-    Preview, ProjectDecisionCount, ProjectRevision, RemediationTarget, RepositoryProvenance,
-    Sensitivity, StagingCandidateRow, StagingCandidateSpec, SupersessionPredecessor,
-    SupersessionPredecessors, SupersessionRow, TokenCheck, TokenConflict,
+    Envelope, KnownAsOf, LoggedCommit, MARK_DIGITS, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow,
+    ObjectState, Preview, ProjectDecisionCount, ProjectRevision, RemediationTarget,
+    RepositoryProvenance, Sensitivity, StagingCandidateRow, StagingCandidateSpec,
+    SupersessionPredecessor, SupersessionPredecessors, SupersessionRow, TokenCheck, TokenConflict,
 };
 pub use evidence_liveness::{EvidenceLiveness, EvidenceLivenessError, MAX_EVIDENCE_LIVENESS_IDS};
 pub use facts::{ArtifactBudgetFacts, KernelFacts, MAIN_FILE_WARN_BYTES, OutboxLag};

@@ -1995,7 +1995,7 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
 
 /// Whether `domain_id` is a domain whose records the daemon alone writes
 /// and changes: the named-file recorder's, the block-order judging's, or
-/// that of the hosts' references, which two operations of `kernel.commit`
+/// that of the hosts' references, which three operations of `kernel.commit`
 /// of their own reach.
 /// `kernel.commit` refuses a caller's row in one and a caller's change of
 /// one of its rows, artifact ingest refuses an artifact that names one, and

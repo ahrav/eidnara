@@ -233,7 +233,7 @@ pub struct EndRequest {
 }
 
 /// A request that adds a record to `memory`, corrects one or retires one, or hands in or retires a reference of
-/// `host_references`. No member of it names a workspace, a principal, a project, a harness, a writer, a source kind or a
+/// `host_references`, or begins or closes a pass over them. No member of it names a workspace, a principal, a project, a harness, a writer, a source kind or a
 /// class: what it may do is the binding's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "WriteMembers")]
@@ -316,15 +316,16 @@ pub struct ReferForm {
     pub pass: Option<String>,
 }
 
-/// The begin of a pass, in which a host hands in every record that the principal may read, or its close, behind which no
-/// reference stands that was handed in ahead of the begin and that nothing named since.
+/// The begin of a pass, in which a host hands in every record that the principal may read, or its close. Once the close is
+/// answered `closed`, no reference stands that was handed in ahead of the begin and that nothing named or handed in since.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PassForm {
     /// The host's name for this pass and for no other, such as 128 random bits.
     pub name: String,
-    /// Of a close alone: how many distinct keys the host named in the pass. A provider that counts another number retires
-    /// nothing.
+    /// Of a close alone: how many distinct keys the host named in the pass. 0 is a count as any other: such a close is taken
+    /// where the pass named none, and retires every reference from ahead of the begin. A provider that counts another
+    /// number, or took another ahead of this close, retires nothing.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -738,8 +739,8 @@ pub enum Rule {
     /// and the principal of a Bind of version 2 that holds a NUL.
     OutOfRange,
     /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
-    /// know the build, so a provider finds this fault behind it. A `refer` under version 1 or 2 is named so,
-    /// and so is one of a tool caller in a gateway's tool mode.
+    /// know the build, so a provider finds this fault behind it. A `refer` and a `pass` under version 1 or 2 are named so,
+    /// and so is either of a tool caller in a gateway's tool mode.
     NotServed,
 }
 

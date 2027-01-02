@@ -1,0 +1,33 @@
+{
+  "name": "of two passes that stand open at once a close leaves what the other named, counts a key that is missing and none that is denied or named without the pass, keeps its count, and reaches no pass and no reference of another workspace",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [3], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "h", "workspace": "b", "principal": "p", "host_session": "s", "versions": [3], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "i", "workspace": "a", "principal": "p", "host_session": "t", "versions": [3], "sources": ["host_references"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-1", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 1, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-2", "deadline_ms": 5000, "form": {"refer": {"key": "doc-2", "revision": 1, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-3", "deadline_ms": 5000, "form": {"refer": {"key": "doc-3", "revision": 1, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-4", "deadline_ms": 5000, "form": {"refer": {"key": "doc-4", "revision": 1, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-5", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-4", "revision": 1}}, "order": 1}}, "expect": "written_reference"}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "lamp-6", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 1, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-7", "deadline_ms": 5000, "form": {"pass": {"name": "a-beacon"}}, "expect": {"passed": {"outcome": "begun"}}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "lamp-8", "deadline_ms": 5000, "form": {"pass": {"name": "a-beacon", "count": 0}}, "expect": {"missing": {}}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "lamp-9", "deadline_ms": 5000, "form": {"pass": {"name": "a-beacon"}}, "expect": {"passed": {"outcome": "begun"}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-10", "deadline_ms": 5000, "form": {"pass": {"name": "a-ferry"}}, "expect": {"passed": {"outcome": "begun"}}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "lamp-11", "deadline_ms": 5000, "form": {"refer": {"key": "doc-5", "revision": 1, "order": 1, "fields": ["delta"], "pass": "a-beacon"}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-12", "deadline_ms": 5000, "form": {"refer": {"key": "doc-4", "revision": 1, "order": 1, "fields": ["delta"], "pass": "a-beacon"}}, "expect": {"missing": {}}}},
+    {"write": {"gateway": "i", "source": "host_references", "write_id": "lamp-13", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 1, "order": 1, "fields": ["delta"], "pass": "a-beacon"}}, "expect": "denied"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-14", "deadline_ms": 5000, "form": {"refer": {"key": "doc-2", "revision": 1, "order": 0, "fields": ["delta"]}}, "expect": {"changed_reference": {"key": "doc-2", "revision": 1}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-15", "deadline_ms": 5000, "form": {"refer": {"key": "doc-3", "revision": 1, "order": 0, "fields": ["delta"], "pass": "a-ferry"}}, "expect": {"changed_reference": {"key": "doc-3", "revision": 1}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-16", "deadline_ms": 5000, "form": {"pass": {"name": "a-beacon", "count": 2}}, "expect": {"passed": {"outcome": "miscounted", "named": 1}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-17", "deadline_ms": 5000, "form": {"pass": {"name": "a-beacon", "count": 1}}, "expect": {"passed": {"outcome": "closed", "retired": 2}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 9, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-3", "revision": 1}]}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-18", "deadline_ms": 5000, "form": {"refer": {"key": "doc-6", "revision": 1, "order": 1, "fields": ["delta"], "pass": "a-beacon"}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-19", "deadline_ms": 5000, "form": {"pass": {"name": "a-beacon", "count": 2}}, "expect": {"passed": {"outcome": "miscounted", "named": 1}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-20", "deadline_ms": 5000, "form": {"pass": {"name": "a-beacon", "count": 1}}, "expect": {"passed": {"outcome": "closed", "retired": 0}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 9, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-3", "revision": 1}, {"key": "doc-6", "revision": 1}]}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["host_references"], "limit": 9, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 1}, {"key": "doc-5", "revision": 1}]}}}
+  ]
+}

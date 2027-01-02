@@ -561,7 +561,8 @@ async fn a_delete_takes_each_reference_and_leaves_its_order() {
     assert_eq!(served(&daemon, alice, "mapleoar").await.len(), 2);
 }
 
-/// A route of an archived project reads no reference, hands none in and retires none, and the restore gives it back.
+/// A route of an archived project reads no reference, hands none in, retires none and closes no pass, and the restore gives
+/// it back.
 #[tokio::test]
 async fn a_route_of_an_archived_project_reads_no_reference() {
     let daemon = KernelDaemon::start().await;
@@ -577,9 +578,15 @@ async fn a_route_of_an_archived_project_reads_no_reference() {
     .await;
     let stood = served(&daemon, alice, "cobaltmooring").await;
     assert_eq!(stood.len(), 1);
+    told(&daemon, alice, "begin", begin("first")).await;
     send(&daemon, operator, "archive", set(true)).await;
     assert_eq!(served(&daemon, alice, "cobaltmooring").await, []);
-    for operation in [refer("lanternquay", 4, 8, &[]), retire("lanternquay", 3, 7)] {
+    for operation in [
+        refer("lanternquay", 4, 8, &[]),
+        retire("lanternquay", 3, 7),
+        begin("second"),
+        close("first", 0),
+    ] {
         let refused = send(&daemon, alice, "archived", operation).await;
         assert_eq!(state_reason(&refused), Some("admission_policy"));
     }
@@ -751,7 +758,19 @@ async fn an_operation_out_of_its_bounds_or_beside_another_is_refused() {
         taken(MOST, MOST)
     );
     let sixteen = refer("k", 0, 0, &["f"; 16]);
-    assert_eq!(told(&daemon, alice, "sixteen", sixteen).await, taken(0, 0));
+    assert_eq!(
+        told(&daemon, alice, "sixteen", sixteen.clone()).await,
+        taken(0, 0)
+    );
+    for name in ["n", &long[..128]] {
+        let key = |what: &str| format!("{what}-{}", name.len());
+        let begun = told(&daemon, alice, &key("begin"), begin(name)).await;
+        assert_eq!(begun, json!({"outcome": "begun"}));
+        let named = named_by(name, sixteen.clone());
+        assert_eq!(told(&daemon, alice, &key("name"), named).await, taken(0, 0));
+        let most = told(&daemon, alice, &key("close"), close(name, MOST)).await;
+        assert_eq!(most, json!({"outcome": "miscounted", "named": 1}));
+    }
     let tip = daemon.tip();
     let (fits, past) = (refer("k", 1, 1, &[]), format!("{long}k"));
     // 257 characters of two bytes each.
@@ -967,6 +986,11 @@ async fn an_operation_of_another_shape_does_not_parse() {
         ("no fields", fewer),
         ("a string", with(&whole, "order", json!("8"))),
         ("2^63", with(&whole, "order", json!(1_u64 << 63))),
+        ("a pass of null", with(&whole, "pass", json!(null))),
+        (
+            "a count of null",
+            with(&begin("first"), "count", json!(null)),
+        ),
     ] {
         let request = commit_request(daemon.project(), what, what, vec![operation]);
         let PreparedOutcome::Error { code, .. } = daemon.outcome_on(alice, request).await else {
@@ -1046,6 +1070,7 @@ async fn where_memory_is_off_a_cli_route_alone_takes_the_operations() {
         first,
         refer("lanternquay", 4, 8, &[]),
         retire("lanternquay", 3, 7),
+        begin("first"),
     ] {
         let refused = send(&daemon, plugin, "plugin", operation).await;
         assert_eq!(state_reason(&refused), Some("admission_policy"));
@@ -1382,15 +1407,21 @@ async fn a_principal_whose_name_holds_a_secret_hands_nothing_in() {
 /// The object id of the first stored revision under `key` for alice, by Section 7.2's digest of her name and
 /// `sha256sum`'s of the two parts, each behind its length.
 fn first_id(daemon: &KernelDaemon, key: &str) -> String {
+    format!("hrp_{}_1", digest_of(daemon, &[key]))
+}
+
+/// SHA-256 over Alice's reader key and `parts`, each behind its length.
+fn digest_of(daemon: &KernelDaemon, parts: &[&str]) -> String {
     use sha2::Digest as _;
     const ALICE: &str =
         "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
     let mut digest = sha2::Sha256::new();
-    for part in [&*format!("{}:{ALICE}", daemon.project_digest()), key] {
+    let reader = format!("{}:{ALICE}", daemon.project_digest());
+    for part in [&[&*reader], parts].concat() {
         digest.update((part.len() as u64).to_le_bytes());
         digest.update(part);
     }
-    format!("hrp_{:x}_1", digest.finalize())
+    format!("{:x}", digest.finalize())
 }
 
 /// A row that a caller of an earlier build stored under a derived id is no reference: both operations are refused as an
@@ -1565,7 +1596,11 @@ async fn the_receipt_of_another_operation_answers_no_reference() {
     let written = send(&daemon, alice, "note", insert("note", "note")).await;
     assert_eq!(state_kind(&written), "available", "{written}");
     let tip = daemon.tip();
-    for operation in [refer("lanternquay", 3, 7, &[]), retire("lanternquay", 3, 7)] {
+    for operation in [
+        refer("lanternquay", 3, 7, &[]),
+        retire("lanternquay", 3, 7),
+        begin("first"),
+    ] {
         let refused = send(&daemon, alice, "note", operation).await;
         assert_eq!(state_reason(&refused), Some("operation_key_reused"));
     }
@@ -1664,7 +1699,8 @@ async fn a_page_withholds_a_memorys_rationale_of_the_form_and_serves_a_clean_one
 /// A close retires each reference from ahead of the begin whose key nothing named since: neither the key nor its field
 /// stands in a file behind it, and the key's order does. It leaves one that the pass named with no row written, at the order
 /// that stood and below it, one that another pass named so, which began ahead of it, and the resend of no pass. Rejects a
-/// close that goes by the rows alone, one that asks for the marks of its own pass alone, and one that leaves a word.
+/// close that goes by the rows alone, one that asks for the marks of its own pass alone, and one that leaves a word. The
+/// pass has the name of the key that it retires, whose row none of its own receipts marks.
 #[tokio::test]
 async fn a_close_leaves_no_word_of_what_nothing_named_since_the_begin() {
     let daemon = KernelDaemon::start().await;
@@ -1675,51 +1711,169 @@ async fn a_close_leaves_no_word_of_what_nothing_named_since_the_begin() {
         told(&daemon, alice, &key, operation).await
     };
     let quay = |key, order| refer(key, 1, order, &["cobaltmooring"]);
-    for key in ["below", "equal", "lanternquay", "resent", "theirs"] {
+    for key in ["below", "equal", "resent", "theirs"] {
         tell(quay(key, 5)).await;
     }
-    for pass in ["second", "first"] {
+    let first = "lanternquay";
+    tell(refer(first, 1, 5, &["cobaltmooring", "ambertiller"])).await;
+    for pass in ["second", first] {
         assert_eq!(tell(begin(pass)).await, json!({"outcome": "begun"}));
     }
-    assert_eq!(tell(named_by("first", quay("equal", 5))).await, taken(1, 5));
-    assert_eq!(
-        tell(named_by("first", quay("below", 4))).await,
-        stands(1, 5)
-    );
+    assert_eq!(tell(named_by(first, quay("equal", 5))).await, taken(1, 5));
+    assert_eq!(tell(named_by(first, quay("below", 4))).await, stands(1, 5));
     assert_eq!(
         tell(named_by("second", quay("theirs", 5))).await,
         taken(1, 5)
     );
     assert_eq!(tell(quay("resent", 5)).await, taken(1, 5));
-    assert_stands(root, &["lanternquay"]);
-    assert_eq!(tell(close("first", 2)).await, passed(1, false));
-    assert_eq!(places(root, &["lanternquay"]), BTreeSet::new());
+    let words = [first, "ambertiller"];
+    assert_stands(root, &words);
+    assert_eq!(tell(close(first, 2)).await, passed(1, false));
+    assert_eq!(places(root, &words), BTreeSet::new());
     let rows = served(&daemon, alice, "cobaltmooring").await;
     let keys: BTreeSet<_> = rows.iter().map(|(key, _)| &**key).collect();
     assert_eq!(keys, BTreeSet::from(["below", "equal", "resent", "theirs"]));
-    assert_eq!(tell(quay("lanternquay", 5)).await, retired(5));
+    assert_eq!(tell(quay(first, 5)).await, retired(5));
 }
 
 /// A close over more references than one commit retires says that more can be left, and the same operation goes on. A
 /// `refer` between two of them keeps its reference, and one that names the pass changes no count of it. Rejects a close
-/// that retires every row in one commit, one that is done at its bound, and one whose later part counts again.
+/// that retires every row in one commit, one that is done at its bound, and one whose later part counts again. One over as
+/// many as the bound has none left, and says so.
 #[tokio::test]
 async fn a_close_goes_on_behind_its_bound() {
     let daemon = KernelDaemon::start().await;
     let (root, alice) = (daemon.data_home(), alice(&daemon).await);
     let quay = |at: usize| refer(&format!("quay-{at}"), 1, 1, &["cobaltmooring"]);
-    for at in 0..300 {
+    for at in 0..258 {
         told(&daemon, alice, &format!("refer-{at}"), quay(at)).await;
     }
     told(&daemon, alice, "begin", begin("first")).await;
     let part = told(&daemon, alice, "close", close("first", 0)).await;
     assert_eq!(part, passed(256, true));
-    assert_eq!(revisions(root), (300, 44, 44));
+    assert_eq!(revisions(root), (258, 2, 2));
+    let miscounted = told(&daemon, alice, "another", close("first", 1)).await;
+    assert_eq!(miscounted, json!({"outcome": "miscounted", "named": 0}));
     let rows = served(&daemon, alice, "cobaltmooring").await;
-    let left = |at: usize| refer(&rows[at].0, 1, 1, &["cobaltmooring"]);
-    told(&daemon, alice, "named", named_by("first", left(0))).await;
-    told(&daemon, alice, "resent", left(1)).await;
+    let left = refer(&rows[0].0, 1, 1, &["cobaltmooring"]);
+    told(&daemon, alice, "named", named_by("first", left)).await;
     let rest = told(&daemon, alice, "close-again", close("first", 0)).await;
-    assert_eq!(rest, passed(42, false));
-    assert_eq!(served(&daemon, alice, "cobaltmooring").await, rows[..2]);
+    assert_eq!(rest, passed(1, false));
+    assert_eq!(served(&daemon, alice, "cobaltmooring").await, rows[..1]);
+    for at in 300..555 {
+        told(&daemon, alice, &format!("refer-{at}"), quay(at)).await;
+    }
+    told(&daemon, alice, "begin-again", begin("second")).await;
+    let whole = told(&daemon, alice, "close-second", close("second", 0)).await;
+    assert_eq!(whole, passed(256, false));
+}
+
+/// The receipts that a pass leaves beside those of its commits, by their keys, which stores hold for good: each digest is
+/// worked here. Rejects a layout that writer and reader change together.
+#[tokio::test]
+async fn a_pass_leaves_these_receipts() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    let quay = |key| refer(key, 1, 1, &["cobaltmooring"]);
+    for (at, operation) in [
+        quay("named"),
+        quay("plain"),
+        quay("plain"),
+        begin("first"),
+        named_by("first", quay("named")),
+        quay("plain"),
+        close("first", 1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        told(&daemon, alice, &format!("send-{at}"), operation).await;
+    }
+    let tip = daemon.tip();
+    let of = |parts: &[&str]| digest_of(&daemon, parts)[..32].to_owned();
+    let (none, first) = (of(&[]), of(&["pass", "first"]));
+    let expected = BTreeSet::from([
+        format!("{none}:ever"),
+        format!("{first}:begun"),
+        format!("{}:{first}:{}", of(&["named"]), tip - 2),
+        format!("{}:{none}:{}", of(&["plain"]), tip - 1),
+        format!("{first}:taken"),
+        format!("{first}:ended"),
+    ]);
+    let kernel = kernel(daemon.data_home());
+    let sql = "SELECT operation_key FROM operation_receipts WHERE producer='host_reference'";
+    let mut keys = kernel.prepare(sql).unwrap();
+    let keys = keys.query_map([], |row| row.get(0)).unwrap();
+    assert_eq!(
+        keys.collect::<Result<BTreeSet<String>, _>>().unwrap(),
+        expected
+    );
+}
+
+/// An operation key tells its commit whether or not a send of it holds a `pass`: behind the first send each other one is
+/// answered from that receipt, writes nothing and names no key. Rejects a `pass` that is a part of the key.
+#[tokio::test]
+async fn a_spent_operation_key_answers_for_a_refer_with_a_pass_and_without() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    told(&daemon, alice, "begin", begin("first")).await;
+    let quay = |key| refer(key, 1, 1, &["cobaltmooring"]);
+    let of_first = |key| named_by("first", quay(key));
+    assert_eq!(
+        told(&daemon, alice, "bare", quay("bare")).await,
+        taken(1, 1)
+    );
+    assert_eq!(
+        told(&daemon, alice, "named", of_first("named")).await,
+        taken(1, 1)
+    );
+    let tip = daemon.tip();
+    for (key, operation) in [
+        ("bare", of_first("bare")),
+        ("bare", of_first("another")),
+        ("named", quay("another")),
+        ("named", named_by("second", quay("named"))),
+    ] {
+        assert_eq!(told(&daemon, alice, key, operation).await, taken(1, 1));
+        assert_eq!(daemon.tip(), tip, "{key}");
+    }
+    let miscounted = told(&daemon, alice, "close", close("first", 2)).await;
+    assert_eq!(miscounted, json!({"outcome": "miscounted", "named": 1}));
+}
+
+/// A close retires the very rows that it found: a row of another writer under the next id of a key, which a build without
+/// the references could store, bars it from nothing and stays, and so does a reference of another domain under the scope of
+/// this principal. Rejects a close that looks the newest row of a key up, and one that goes by the source kind alone.
+#[tokio::test]
+async fn a_close_retires_the_rows_it_found_and_no_other() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home(), alice(&daemon).await);
+    let beside = first_id(&daemon, "quay").replace("_1", "_2");
+    let plant = async |id: &str, scope: Option<String>, kind: &str| {
+        let planted = daemon.store().commit(intent(id), |envelope| {
+            let (_, own) = ensure_route_scope(envelope, daemon.project())?;
+            ensure_domain(envelope, "memory")?;
+            let scope = scope.unwrap_or(own);
+            let mut spec = decision_spec_in_domain(id, &scope, "memory", "DECISION", "ambertiller");
+            spec.source_kind = kind.to_owned();
+            envelope.insert_decision(spec)?;
+            Ok(String::new())
+        });
+        planted.unwrap();
+    };
+    plant(&beside, None, "assistant").await;
+    for key in ["quay", "pier"] {
+        told(&daemon, alice, key, refer(key, 1, 1, &["cobaltmooring"])).await;
+    }
+    let sql = "SELECT scope_id FROM decisions WHERE decision_kind='host_reference' LIMIT 1";
+    let hers = kernel(root).query_row(sql, [], |row| row.get(0)).unwrap();
+    plant("of-another-domain", Some(hers), "host_reference").await;
+    told(&daemon, alice, "begin", begin("first")).await;
+    let closed = told(&daemon, alice, "close", close("first", 0)).await;
+    assert_eq!(closed, passed(2, false));
+    assert_eq!(served(&daemon, alice, "cobaltmooring").await, []);
+    let live = "SELECT COUNT(*) FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
+                WHERE d.invalidated_commit_seq IS NULL AND o.invalidated_commit_seq IS NULL
+                  AND CAST(d.decision_payload AS TEXT) LIKE '%ambertiller%'";
+    assert_eq!(count(root, live), 2);
 }

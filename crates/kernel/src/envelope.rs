@@ -322,6 +322,10 @@ const LIVE_CITING_SCOPE_SEEKS: [&str; 3] = [
 
 pub const OPERATOR_REDACTION_PLACEHOLDER: &str = super::schema::operator_redaction_placeholder!();
 
+/// How many digits stand for a lineage, and for a group of marks, in the key of a receipt that is a mark
+/// ([`Envelope::lineages_marked_since`]). Stores hold such keys, so it never changes.
+pub const MARK_DIGITS: usize = 32;
+
 /// The decisions one call of [`Envelope::remediate_project`] takes at most.
 const MAX_REMEDIATED_DECISIONS: i64 = 256;
 
@@ -953,40 +957,49 @@ impl Envelope<'_> {
         commits.and_then(Iterator::collect).map_err(map_sqlite)
     }
 
-    /// How many distinct lineages the receipts behind the commit `since` mark whose operation key begins with `marks`. Next
-    /// in the key of a mark come the first 32 digits of the lineage's source id.
-    pub fn lineages_marked_since(&self, marks: &str, since: i64) -> Result<i64, KernelError> {
+    /// How many lineages the receipts of `producer` behind the commit `since` mark in `group`. The key of such a mark is the
+    /// first [`MARK_DIGITS`] digits of the lineage's source id, a colon, as many of the group, a colon and what tells it
+    /// from another mark of the two. It reads each receipt behind `since`, whoever wrote it.
+    pub fn lineages_marked_since(
+        &self,
+        producer: &str,
+        group: &str,
+        since: i64,
+    ) -> Result<i64, KernelError> {
         self.tx
             .query_row_cached(
-                "SELECT COUNT(DISTINCT substr(operation_key,length(?1)+1,32)) FROM operation_receipts
-                 WHERE commit_seq>?3 AND operation_key>=?1 AND operation_key<?2",
-                params![marks, prefix_upper_bound(marks), since],
+                &format!(
+                    "SELECT COUNT(DISTINCT substr(operation_key,1,{MARK_DIGITS})) FROM operation_receipts
+                     WHERE commit_seq>?3 AND +producer=?1
+                       AND substr(operation_key,{MARK_DIGITS}+2,{MARK_DIGITS})=?2"
+                ),
+                params![producer, group, since],
                 |row| row.get(0),
             )
             .map_err(map_sqlite)
     }
 
-    /// The source ids of up to `limit` lineages of `source_kind` in the scope `scope_id` whose live decision was created at
-    /// or ahead of the commit `since` and that no receipt behind it marks. The key of such a mark holds 33 bytes, those of
-    /// any group, between `marks` and what [`Self::lineages_marked_since`] says.
-    pub fn lineages_unmarked_since(
+    /// The object ids of up to `limit` live decisions of `source_kind` in the scope and the domain that were created at or
+    /// ahead of the commit `since` and whose lineage no receipt of `producer` behind it marks, in any group. It reads each
+    /// stored decision of the scope until it has found as many.
+    pub fn unmarked_decisions_since(
         &self,
-        marks: &str,
-        [scope_id, source_kind]: [&str; 2],
+        producer: &str,
+        [scope_id, domain_id, source_kind]: [&str; 3],
         since: i64,
         limit: usize,
     ) -> Result<Vec<String>, KernelError> {
-        let until = prefix_upper_bound(marks);
-        let of = params![marks, until, scope_id, source_kind, since];
         self.tx
-            .prepare_cached(
-                "SELECT o.source_id FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
-                 WHERE d.scope_id=?3 AND d.invalidated_commit_seq IS NULL AND d.created_commit_seq<=?5
-                   AND o.source_kind=?4 AND substr(o.source_id,1,32) NOT IN (
-                     SELECT substr(operation_key,length(?1)+34,32) FROM operation_receipts
-                     WHERE commit_seq>?5 AND operation_key>=?1 AND operation_key<?2)",
-            )
+            .prepare_cached(&format!(
+                "SELECT o.object_id FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
+                 WHERE d.scope_id=?2 AND d.invalidated_commit_seq IS NULL AND d.created_commit_seq<=?5
+                   AND o.domain_id=?3 AND o.source_kind=?4 AND NOT EXISTS (
+                     SELECT 1 FROM operation_receipts m WHERE m.producer=?1 AND +m.commit_seq>?5
+                       AND m.operation_key>=substr(o.source_id,1,{MARK_DIGITS})||':'
+                       AND m.operation_key<substr(o.source_id,1,{MARK_DIGITS})||';')"
+            ))
             .and_then(|mut statement| {
+                let of = params![producer, scope_id, domain_id, source_kind, since];
                 let ids = statement.query_map(of, |row| row.get(0))?;
                 ids.take(limit).collect()
             })

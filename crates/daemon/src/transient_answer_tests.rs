@@ -3755,7 +3755,8 @@ async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
     ];
     pass(&handler, shown_as("pi", &shown[..3])).await;
     let refusal = json!({ "state": { "kind": "invalid", "reason": "unsupported_retention", "path": "memory_write" } });
-    for operation in [&refer(5), &retire] {
+    let begin = json!({ "op": "pass_references", "name": "first" });
+    for operation in [&refer(5), &retire, &begin] {
         assert_eq!(commit("beside", operation).await, refusal);
     }
     pass(&handler, shown_as("pi", &shown)).await;

@@ -1,0 +1,17 @@
+{
+  "name": "a close with the count 0 of a pass that named no key retires every reference of its principal, and none of another",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [3], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "q", "host_session": "t", "versions": [3], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-1", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 1, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-2", "deadline_ms": 5000, "form": {"refer": {"key": "doc-2", "revision": 1, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-3", "deadline_ms": 5000, "form": {"refer": {"key": "doc-3", "revision": 1, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "lamp-4", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 1, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-5", "deadline_ms": 5000, "form": {"pass": {"name": "a-harbor"}}, "expect": {"passed": {"outcome": "begun"}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 9, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 1}, {"key": "doc-2", "revision": 1}, {"key": "doc-3", "revision": 1}]}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "lamp-6", "deadline_ms": 5000, "form": {"pass": {"name": "a-harbor", "count": 0}}, "expect": {"passed": {"outcome": "closed", "retired": 3}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 9, "deadline_ms": 1000, "expect": {"references": []}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["host_references"], "limit": 9, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 1}]}}}
+  ]
+}

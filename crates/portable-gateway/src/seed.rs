@@ -22,7 +22,7 @@ use crate::{ANOTHER_BUILD, AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMO
 pub(crate) const PRODUCER: &str = "plugin";
 
 /// The source kind of a seeded retirement, of every memory [`SeedMemory::tool`] names, as the memory tool writes, of a
-/// `write`'s `put`, `refer` and `retire`, of an erase and of an operator's order.
+/// `write`'s `put`, `refer`, `retire` and `pass`, of an erase and of an operator's order.
 pub(crate) const SOURCE_KIND: &str = "assistant";
 
 /// The lineage every memory the tool writes names.

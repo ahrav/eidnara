@@ -8,7 +8,7 @@
 //! land between the two. A `put` names no pair, and its commit is its own look-up of the receipt.
 //!
 //! A `write` of `host_references` is one operation of the daemon's, judged by the host's order and the row's in the
-//! transaction that writes. It goes under an operation key that no other send has, so no receipt answers for it.
+//! transaction that writes, or where it is a `pass` by the receipts of the pass. It goes under an operation key that no other send has, so no receipt answers for it.
 
 use std::time::Instant;
 
@@ -242,15 +242,15 @@ impl<D: Daemon> Sending<'_, D> {
 
     /// Sends a `pass`, or a `refer` or a `retire` of a reference, and answers what the daemon says stands behind it. The refusal
     /// `invalid_input` is of a `refer` alone whose key or field, or whose principal's name, the store would mask: the bounds
-    /// of the two forms are the contract's. A key that holds a mark of the store's is denied ahead of the commit: the store
+    /// of the forms are the contract's. A key that holds a mark of the store's is denied ahead of the commit: the store
     /// takes it, and no Find could name it.
     async fn hand_in(&self, form: &WriteForm) -> Option<WriteBody> {
-        let (op, mut operation, key, revision) = match form {
+        let (op, mut operation, pair) = match form {
             WriteForm::Refer(it) if !is_masked(&it.key) => {
-                ("refer_reference", json!(it), &it.key, it.revision)
+                ("refer_reference", json!(it), Some((&it.key, it.revision)))
             }
-            WriteForm::Retire(it) => ("retire_reference", json!(it), &it.key, it.revision),
-            WriteForm::Pass(it) => ("pass_references", json!(it), &it.name, 0),
+            WriteForm::Retire(it) => ("retire_reference", json!(it), Some((&it.key, it.revision))),
+            WriteForm::Pass(it) => ("pass_references", json!(it), None),
             _ => return Some(WriteBody::Answered(WriteOutcome::Denied)),
         };
         operation["op"] = json!(op);
@@ -265,6 +265,7 @@ impl<D: Daemon> Sending<'_, D> {
         if let WriteForm::Pass(pass) = form {
             return passed(pass, told).map(WriteBody::Answered);
         }
+        let (key, revision) = pair?;
         let stands = told["revision"].as_u64();
         let order = told["order"].as_u64().filter(|it| *it <= MAX_REVISION);
         match (form, told["outcome"].as_str()?) {

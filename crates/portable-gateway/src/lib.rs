@@ -43,7 +43,7 @@
 //! `host_references` reads its pages of `kernel.read` ahead of the memory's, and once its results by id behind them. The
 //! daemon tests at most 8,192 live records of the route for a page, those of every domain, so these pages grow in number
 //! with the workspace's memory as well as with the references, and those of the memory with both. A
-//! `refer` and a `retire` of that source send one `kernel.commit` and no Read. A `capture` takes at most one step of the
+//! `refer`, a `retire` and a `pass` of that source send one `kernel.commit` and no Read. A `capture` takes at most one step of the
 //! capture queue, on the route of Bind's own workspace. No path calls the
 //! daemon's batch eligibility
 //! method, which tells a foreign or hidden id from an unwritten one. [`Wire`] is the seam over the internal client.
@@ -1021,7 +1021,7 @@ impl<D: Daemon> Gateway<D> {
     /// Answers a `write` received at `received`, an instant of the gateway's clock. It answers `malformed_request` for a
     /// request the contract's decoder would refuse, and for one that does not fit the binding's version
     /// ([`WriteRequest::unfit`]). An unknown handle, a `write` before
-    /// Bind, one that the binding does not take ([`Binding::allows`]), a `refer` of `memory`, and a `put` and a `correct` of
+    /// Bind, one that the binding does not take ([`Binding::allows`]), a `refer` and a `pass` of `memory`, and a `put` and a `correct` of
     /// [`HOST_REFERENCES_SOURCE`] answer `denied`, decided from the binding's fields and the form
     /// with no daemon call. A `write` of a binding made while memory was off answers `denied` too, and so does one of a
     /// workspace that is archived, which each `write` asks the daemon ahead of its commit. One whose question fails, or
@@ -1046,7 +1046,8 @@ impl<D: Daemon> Gateway<D> {
     /// field, or whose principal's name, the store would mask answers `denied`, and so does one whose key holds a mark of the
     /// store's, which no Find could tell from a masked key. The daemon can work on behind a commit that
     /// overwrote an earlier text, past the deadline too: the answer is then `unavailable`, and the same `write` sent again
-    /// tells what stands.
+    /// tells what stands. A `pass` of it begins a full hand-in or closes one, in the same way by one commit a send, and answers
+    /// as the contract's section on that gives.
     ///
     /// The one budget is `deadline_ms` from `received`, and what is left of it bounds the daemon's wait to begin the
     /// commit too. The gateway keeps
@@ -1069,7 +1070,7 @@ impl<D: Daemon> Gateway<D> {
     /// # Panics
     ///
     /// A call that a `write` sends through [`Wire`] panics outside a Tokio runtime with its time driver enabled, and a
-    /// `refer` or a `retire` of [`HOST_REFERENCES_SOURCE`] where the operating system's random source fails.
+    /// `refer`, a `retire` or a `pass` of [`HOST_REFERENCES_SOURCE`] where the operating system's random source fails.
     #[must_use = "the answer is the only output of a `write`"]
     pub async fn write(&self, request: &WriteRequest, received: std::time::Instant) -> WriteAnswer {
         if let Err(Malformed { request_id }) = identity::decodes(&Request::Write(request.clone())) {

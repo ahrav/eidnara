@@ -927,11 +927,10 @@ impl Paired for WriteAnswer {
         let Request::Write(WriteRequest { source, form, .. }) = request else {
             return true;
         };
-        let pass = match form {
-            WriteForm::Pass(it) => Some(it.count),
-            _ => None,
+        let (is_pass, close) = match form {
+            WriteForm::Pass(it) => (true, it.count),
+            _ => (false, None),
         };
-        let close = pass.flatten();
         match &self.body {
             WriteBody::Answered(WriteOutcome::Written { key, revision }) => match form {
                 WriteForm::Put(_) => true,
@@ -951,9 +950,9 @@ impl Paired for WriteAnswer {
                 }
             }
             WriteBody::Answered(WriteOutcome::Missing) => form.pair().is_some() || close.is_some(),
-            WriteBody::Answered(WriteOutcome::Begun) => pass == Some(None),
+            WriteBody::Answered(WriteOutcome::Begun) => is_pass && close.is_none(),
             WriteBody::Answered(WriteOutcome::Closed { .. } | WriteOutcome::Partial { .. }) => {
-                pass.is_some()
+                is_pass
             }
             WriteBody::Answered(WriteOutcome::Miscounted { named }) => {
                 close.is_some_and(|count| count != *named)

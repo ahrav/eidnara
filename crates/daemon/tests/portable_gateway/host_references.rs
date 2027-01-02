@@ -394,7 +394,7 @@ async fn a_find_of_memory_and_references_is_byte_equal_beside_the_workspaces_hid
     assert_ne!(asked().await, before);
 }
 
-/// KTD13: a Find of an archived workspace names no reference, and both forms are `denied` there, on a binding made ahead of
+/// KTD13: a Find of an archived workspace names no reference, and each form is `denied` there, on a binding made ahead of
 /// the archive. The restore gives the reference back, and the same binding writes again. Rejects a gateway that keeps the
 /// `denied` for the binding's life.
 #[tokio::test]
@@ -402,12 +402,18 @@ async fn an_archived_workspace_names_no_reference_until_its_restore() {
     let daemon = Daemon::start().await;
     let host = Host::bound(&daemon, "s-1").await;
     host.hand_in(&["doc-1"], "delta").await;
+    assert_eq!(host.write("a-lamp", pass(None)).await, said("begun"));
     order(&daemon, MemoryAct::Archive).await;
     let stored = commits(&daemon);
     for query in ["delta", &"x".repeat(4096)] {
         assert_eq!(host.found(query, 8).await, (vec![], complete()));
     }
-    for form in [refer("doc-1", 1, 2, &["delta"]), retire("doc-1", 1, 2)] {
+    for form in [
+        refer("doc-1", 1, 2, &["delta"]),
+        retire("doc-1", 1, 2),
+        pass(None),
+        pass(Some(0)),
+    ] {
         assert_eq!(host.write("a-lamp", form).await, said("denied"));
     }
     assert_eq!(commits(&daemon), stored);

@@ -62,6 +62,9 @@ pub(crate) fn unleased() -> ResultForm {
 /// The pause ahead of asking again for a piece that was not there yet.
 const WORK_PAUSE: Duration = Duration::from_millis(100);
 
+/// How often the run sends the close of a pass again that is answered `partial`.
+const MAX_PARTS: usize = 64;
+
 /// The request ids of a run are this prefix and the count of the requests it has sent, so the shortest is 13 bytes.
 pub(crate) const REQUEST_IDS: &str = "conformance-";
 
@@ -1153,8 +1156,8 @@ impl Run<'_> {
             }
         };
         let extra = Map::new();
-        let sent = Sent { request, extra };
-        let answer = self.provider.write(gateway, &sent).map_err(failed)?;
+        let mut sent = Sent { request, extra };
+        let mut answer = self.provider.write(gateway, &sent).map_err(failed)?;
         self.saw_version_2(answer.body != WriteBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         let own =
@@ -1163,6 +1166,23 @@ impl Run<'_> {
             || own.is_some_and(|grant| grant.is_unfit(|version| sent.request.unfit(version)));
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
+        // A provider can take a close in parts: the same line goes on, and the case's number is that of all of them.
+        if matches!(expect, WriteExpect::Passed(WriteOutcome::Closed { .. })) {
+            let mut ahead = 0;
+            for _ in 0..MAX_PARTS {
+                let WriteBody::Answered(WriteOutcome::Partial { retired }) = &answer.body else {
+                    break;
+                };
+                ahead += retired;
+                sent.request.request_id = self.request_id();
+                answer = self.provider.write(gateway, &sent).map_err(failed)?;
+                echoed(Some(&sent.request.request_id), answer.request_id.as_deref())?;
+                encodes(&answer.body)?;
+            }
+            if let WriteBody::Answered(WriteOutcome::Closed { retired }) = &mut answer.body {
+                *retired += ahead;
+            }
+        }
         let is_met = match (expect, &answer.body) {
             (
                 WriteExpect::ChangedReference(pair),

@@ -1,25 +1,26 @@
 //! A host's pointer to a record of its own, one row a key of the domain [`DOMAIN_ID`] for each principal.
 //!
-//! `docs/host-wire-protocol.md` states the two operations, their bounds and their answers in Section 7.22.
+//! `docs/host-wire-protocol.md` states the three operations, their bounds and their answers in Section 7.22.
 //!
 //! An overwrite reaches a decision's payload alone, so the key and the fields stand there and in nothing else: each id is
 //! made of a digest, the order is the row's source revision, and an answer, which a receipt keeps, names the host's
 //! revision and no text. A commit that writes a stored revision overwrites the one ahead of it, so of a key's stored
 //! revisions the newest alone can hold a text.
 //!
-//! A pass is receipts alone: of its begin, of its taken close, and of each `refer` that named a key in it, whose own
-//! operation key says so. Its close leaves a row that is younger than the begin, or whose key a receipt behind it marks.
+//! A pass is receipts alone, each of them this module's own beside that of the commit: of its begin, of its taken close with
+//! the count, of its end, and a mark for each key that a `refer` names in it. Its close leaves a row that is younger than the
+//! begin, or whose key a receipt behind it marks.
 
 use std::collections::HashSet;
 
 use kernel::{
-    CommitIntent, DecisionPayload, DecisionSpec, Envelope, KernelError, RemediationTarget,
-    Sensitivity, SourceClass, StoredDecision, TaintClass, is_clean_identity,
+    CommitIntent, DecisionPayload, DecisionSpec, Envelope, KernelError, MARK_DIGITS,
+    RemediationTarget, Sensitivity, SourceClass, StoredDecision, TaintClass, is_clean_identity,
 };
 use portable_contract::{
     KEY_BYTES, MAX_CANDIDATE_FIELDS, MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, PASS_BYTES,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::commit::{CommitFailure, admit, decision_scope, ensure_writer_domain};
 use super::project::ProjectBinding;
@@ -31,9 +32,6 @@ const DECISION_PREFIX: &str = "hrd_";
 const DOMAIN_ROW_PREFIX: &str = "hrr_";
 /// The source kind and the decision kind of a reference, and who its change events say overwrote one.
 const REFERENCE: &str = "host_reference";
-/// Stands in the operation key of a receipt of a pass where a caller's has the family of its request, so no caller makes
-/// such a key.
-const PASS_FAMILY: &str = "pass";
 /// The most references that one close retires.
 const PASS_BATCH: usize = 256;
 
@@ -51,7 +49,7 @@ pub(super) struct Refer {
     revision: i64,
     order: i64,
     fields: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present")]
     pass: Option<String>,
 }
 
@@ -69,11 +67,17 @@ pub(super) struct Retire {
 #[serde(deny_unknown_fields)]
 pub(super) struct Pass {
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present")]
     count: Option<i64>,
 }
 
+/// Reads a member that may be left out, and takes no `null` for that.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(from: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(from).map(Some)
+}
+
 impl Pass {
+    /// Whether each member is in its bounds.
     pub(super) fn is_taken(&self) -> bool {
         is_a_pass(&self.name) && self.count.is_none_or(is_in_range)
     }
@@ -83,23 +87,44 @@ fn is_a_pass(name: &str) -> bool {
     (PASS_BYTES.0..=PASS_BYTES.1).contains(&name.len())
 }
 
-/// The 32 digits that a pass has in an operation key; with no name those of a `refer` of no pass.
-fn digits_of(pass: Option<&str>) -> String {
-    let mut digits = crate::block_order::digest(&[pass.unwrap_or_default()]);
-    digits.truncate(32);
+/// The digits that a pass of the route's principal has in the key of a receipt, or with no name those of the principal. The
+/// word between the two parts keeps a pass apart from a key of the same name, whose row is named by the two alone.
+fn group_of(project: &ProjectBinding, pass: Option<&str>) -> String {
+    let reader = project.reader_key();
+    let mut digits = match pass {
+        Some(name) => crate::block_order::digest(&[&reader, "pass", name]),
+        None => crate::block_order::digest(&[&reader]),
+    };
+    digits.truncate(MARK_DIGITS);
     digits
 }
 
-/// The intent of a receipt of a pass that is no commit's own.
-fn of_pass(project: &ProjectBinding, key: &str) -> CommitIntent {
-    let operation_key = format!("{}:{PASS_FAMILY}:{key}", project.reader_key());
+/// The intent of a receipt of a pass, which is no commit's own.
+fn receipt_of(operation_key: String) -> CommitIntent {
     CommitIntent {
         producer: REFERENCE.to_owned(),
         request_digest: crate::block_order::digest(&[&operation_key]),
         operation_key,
         actor: REFERENCE.to_owned(),
-        cause: PASS_FAMILY.to_owned(),
+        cause: REFERENCE.to_owned(),
     }
+}
+
+/// Marks the row of a key that a `refer` was answered for, in the group of its pass or of none. Where the principal had no
+/// pass ever begun there is nothing to keep it from, and the send leaves nothing more.
+fn mark(
+    envelope: &mut Envelope<'_>,
+    project: &ProjectBinding,
+    row: &Row,
+    pass: Option<&str>,
+) -> Result<(), KernelError> {
+    let ever = receipt_of(format!("{}:ever", group_of(project, None)));
+    if envelope.stored_receipt(ever)?.is_some() {
+        let (lineage, group) = (&row.0[..MARK_DIGITS], group_of(project, pass));
+        let at = envelope.commit_seq();
+        envelope.record_receipt(receipt_of(format!("{lineage}:{group}:{at}")), "")?;
+    }
+    Ok(())
 }
 
 fn pair_is_in_range(key: &str, revision: i64) -> bool {
@@ -123,13 +148,6 @@ impl Refer {
             && self.fields.iter().map(String::len).sum::<usize>() <= MAX_REFERENCE_FIELDS_TOTAL_BYTES
             // The escapes of the stored form can hide what the scan finds in a field, and that form can join two fields.
             && (self.fields.iter().chain([&self.key, &self.rationale()])).all(|text| is_clean_identity(text))
-    }
-
-    /// What stands in the family's place in the commit's own operation key where the operation names its key in a pass.
-    pub(super) fn family(&self, project: &ProjectBinding) -> Option<String> {
-        let digits = digits_of(Some(self.pass.as_deref()?));
-        let row = Row::of(project, &self.key).0;
-        Some(format!("{PASS_FAMILY}:{digits}:{}", &row[..32]))
     }
 
     /// The stored rationale: a JSON array of the revision and the array of the fields. No member has a name, since a
@@ -165,9 +183,9 @@ pub(super) enum Answer {
     Missing,
     /// The pass stands begun.
     Begun,
-    /// The close is taken, and this commit retired so many references. `more` can be left.
+    /// The close is taken, and this commit retired so many references. `more` says whether another was left.
     Passed { retired: usize, more: bool },
-    /// The pass named another number of keys than its close says.
+    /// The pass named another number of keys than its close says, or had when its close was taken.
     Miscounted { named: i64 },
 }
 
@@ -213,7 +231,7 @@ impl Row {
             return Err(KernelError::Conflict);
         }
         let standing = if entry.invalidated_commit_seq.is_none() {
-            let payload = self.payload(envelope, number)?;
+            let payload = payload(envelope, &self.id(OBJECT_PREFIX, number))?;
             let standing = StoredDecision::decode(&payload)
                 .and_then(|stored| serde_json::from_str(&stored.rationale));
             Some(standing.map_err(|_| KernelError::CorruptCanonicalRow)?)
@@ -226,33 +244,31 @@ impl Row {
             standing,
         }))
     }
+}
 
-    fn payload(&self, envelope: &Envelope<'_>, number: u64) -> Result<Vec<u8>, KernelError> {
-        let content = envelope.decision_content(&self.id(OBJECT_PREFIX, number))?;
-        Ok(content.stored_payload)
-    }
+fn payload(envelope: &Envelope<'_>, object_id: &str) -> Result<Vec<u8>, KernelError> {
+    Ok(envelope.decision_content(object_id)?.stored_payload)
+}
 
-    /// Overwrites the payload of the newest stored revision by the function that an erase uses, sets `overwrote` where it
-    /// held a text, and retires it where it is live. One that is not live is overwritten too: a build that knows no
-    /// reference can have retired it with its text.
-    fn end(
-        &self,
-        envelope: &mut Envelope<'_>,
-        newest: &Newest,
-        overwrote: &mut bool,
-    ) -> Result<(), KernelError> {
-        let held = self.payload(envelope, newest.number)?;
-        let object_id = self.id(OBJECT_PREFIX, newest.number);
-        let target = RemediationTarget::DecisionPayload {
-            object_id: object_id.clone(),
-        };
-        envelope.remediate_text(target, REFERENCE, crate::now_ms())?;
-        *overwrote |= self.payload(envelope, newest.number)? != held;
-        if newest.standing.is_some() {
-            envelope.retire_decision(&object_id)?;
-        }
-        Ok(())
+/// Overwrites the payload of a stored revision by the function that an erase uses, sets `overwrote` where it held a text, and
+/// retires it where it is live. One that is not live is overwritten too: a build that knows no reference can have retired it
+/// with its text.
+fn end(
+    envelope: &mut Envelope<'_>,
+    object_id: &str,
+    is_live: bool,
+    overwrote: &mut bool,
+) -> Result<(), KernelError> {
+    let held = payload(envelope, object_id)?;
+    let target = RemediationTarget::DecisionPayload {
+        object_id: object_id.to_owned(),
+    };
+    envelope.remediate_text(target, REFERENCE, crate::now_ms())?;
+    *overwrote |= payload(envelope, object_id)? != held;
+    if is_live {
+        envelope.retire_decision(object_id)?;
     }
+    Ok(())
 }
 
 /// Hands a reference in: above the row's order, or for a key with no row, it writes the next stored revision and
@@ -268,6 +284,14 @@ pub(super) fn refer(
 ) -> Result<Answer, KernelError> {
     let row = Row::of(project, &refer.key);
     let newest = row.newest(envelope)?;
+    let is_repeat = (newest.as_ref()).is_some_and(|it| {
+        let same = |(revision, fields)| (revision, fields) == (&refer.revision, &refer.fields);
+        it.order == refer.order && it.standing.as_ref().is_some_and(|(it, of)| same((it, of)))
+    });
+    // A repeat writes no row behind a begin, and a close has to leave what the host was told stands.
+    if refer.pass.is_some() || is_repeat {
+        mark(envelope, project, &row, refer.pass.as_deref())?;
+    }
     let handed_in = Answer::Done {
         revision: Some(refer.revision),
         order: refer.order,
@@ -280,19 +304,7 @@ pub(super) fn refer(
         let order = *order;
         return Ok(match standing {
             None => Answer::Retired { order },
-            Some((revision, fields))
-                if (refer.order, refer.revision, &refer.fields) == (order, *revision, fields) =>
-            {
-                // Its row stays ahead of a pass that can run, whose close has to leave what the host was told stands. Where
-                // the principal had none ever begun, the send leaves nothing more.
-                let ever = of_pass(project, "ever");
-                if refer.pass.is_none() && envelope.stored_receipt(ever)?.is_some() {
-                    let (digits, at) = (digits_of(None), envelope.commit_seq());
-                    let mark = of_pass(project, &format!("{digits}:{}:{at}", &row.0[..32]));
-                    envelope.record_receipt(mark, "")?;
-                }
-                handed_in
-            }
+            Some(_) if is_repeat => handed_in,
             Some((revision, _)) => Answer::Stands {
                 revision: *revision,
                 order,
@@ -325,7 +337,8 @@ pub(super) fn refer(
     };
     // The row that stood ends and has no successor: the Kernel refuses one behind a mark that another build recorded.
     if let Some(newest) = &newest {
-        row.end(envelope, newest, overwrote)?;
+        let object_id = row.id(OBJECT_PREFIX, newest.number);
+        end(envelope, &object_id, newest.standing.is_some(), overwrote)?;
     }
     envelope.insert_attributed_decision(spec, attribution)?;
     admit(envelope, &object_id, classes)?;
@@ -345,12 +358,14 @@ pub(super) fn retire(
         return Ok(Answer::Missing);
     };
     let order = newest.order;
+    let is_live = newest.standing.is_some();
     if let Some((revision, _)) = newest.standing
         && order > retire.order
     {
         return Ok(Answer::Stands { revision, order });
     }
-    row.end(envelope, &newest, overwrote)?;
+    let object_id = row.id(OBJECT_PREFIX, newest.number);
+    end(envelope, &object_id, is_live, overwrote)?;
     Ok(Answer::Done {
         revision: None,
         order,
@@ -358,48 +373,55 @@ pub(super) fn retire(
 }
 
 /// Begins a pass, or takes its close and retires up to [`PASS_BATCH`] of the references of the route's principal that stand
-/// from ahead of the begin and that nothing marks since. The first close with the pass's own count is taken. Behind it each
-/// operation on the pass goes on with it and none is counted, since a `refer` can still name the pass.
+/// from ahead of the begin and that nothing marks since. The first close with the pass's own count is taken, and the count is
+/// kept: behind it a close that says another is miscounted still, and each other operation on the pass goes on with it,
+/// whatever a later `refer` names.
 pub(super) fn pass(
     envelope: &mut Envelope<'_>,
     project: &ProjectBinding,
     pass: &Pass,
     overwrote: &mut bool,
 ) -> Result<Answer, KernelError> {
-    let digits = digits_of(Some(&pass.name));
-    let [begun, taken] =
-        ["begun", "taken"].map(|what| of_pass(project, &format!("{what}:{digits}")));
-    let marks = format!("{}:{PASS_FAMILY}:", project.reader_key());
-    let Some(begin) = envelope.stored_receipt(begun.clone())? else {
+    let group = group_of(project, Some(&pass.name));
+    let receipt = |what: &str| receipt_of(format!("{group}:{what}"));
+    let Some(begin) = envelope.stored_receipt(receipt("begun"))? else {
         if pass.count.is_some() {
             return Ok(Answer::Missing);
         }
-        let ever = of_pass(project, "ever");
+        let ever = receipt_of(format!("{}:ever", group_of(project, None)));
         if envelope.stored_receipt(ever.clone())?.is_none() {
             envelope.record_receipt(ever, "")?;
         }
-        envelope.record_receipt(begun, "")?;
+        envelope.record_receipt(receipt("begun"), "")?;
         return Ok(Answer::Begun);
     };
     let since = begin.commit_seq;
-    if envelope.stored_receipt(taken.clone())?.is_none() {
-        let Some(count) = pass.count else {
-            return Ok(Answer::Begun);
-        };
-        let named = envelope.lineages_marked_since(&format!("{marks}{digits}:"), since)?;
-        if named != count {
-            return Ok(Answer::Miscounted { named });
-        }
-        envelope.record_receipt(taken, "")?;
+    let taken = envelope.stored_receipt(receipt("taken"))?;
+    let named = match (&taken, pass.count) {
+        (Some(taken), _) => (taken.result.parse()).map_err(|_| KernelError::CorruptCanonicalRow)?,
+        (None, None) => return Ok(Answer::Begun),
+        (None, Some(_)) => envelope.lineages_marked_since(REFERENCE, &group, since)?,
+    };
+    if pass.count.is_some_and(|count| count != named) {
+        return Ok(Answer::Miscounted { named });
     }
-    let of = [&project.reader_id(), REFERENCE];
-    let ended = envelope.lineages_unmarked_since(&marks, of, since, PASS_BATCH)?;
-    let retired = ended.len();
-    for row in ended.into_iter().map(Row) {
-        let newest = row.newest(envelope)?.ok_or(KernelError::NotFound)?;
-        row.end(envelope, &newest, overwrote)?;
+    if taken.is_none() {
+        envelope.record_receipt(receipt("taken"), &named.to_string())?;
+    } else if envelope.stored_receipt(receipt("ended"))?.is_some() {
+        let (retired, more) = (0, false);
+        return Ok(Answer::Passed { retired, more });
     }
-    let more = retired == PASS_BATCH;
+    let of = [&project.reader_id(), DOMAIN_ID, REFERENCE];
+    let mut left = envelope.unmarked_decisions_since(REFERENCE, of, since, PASS_BATCH + 1)?;
+    let more = left.len() > PASS_BATCH;
+    left.truncate(PASS_BATCH);
+    for object_id in &left {
+        end(envelope, object_id, true, overwrote)?;
+    }
+    if !more {
+        envelope.record_receipt(receipt("ended"), "")?;
+    }
+    let retired = left.len();
     Ok(Answer::Passed { retired, more })
 }
 

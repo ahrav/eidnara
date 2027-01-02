@@ -1272,7 +1272,8 @@ pub enum WriteOutcome {
     Closed { retired: u64 },
     /// The close is taken, this send retired so many, and more can be left: the same `pass` goes on.
     Partial { retired: u64 },
-    /// The close is not taken and retired nothing: the pass named so many distinct keys, and not as many as it says.
+    /// This close is not taken and retired nothing: the pass named so many distinct keys, or had when a close of it was
+    /// taken, and not as many as this one says.
     Miscounted { named: u64 },
     /// The binding forbids the `write` or was created while memory was off, its workspace is archived, or the provider would
     /// not keep the `refer` as it was sent, or could not name its key again. An earlier `write` with the same `write_id` may

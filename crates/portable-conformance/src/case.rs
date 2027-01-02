@@ -601,7 +601,8 @@ pub enum WriteExpect {
     /// A `pass` is answered with this outcome.
     Passed(WriteOutcome),
     /// The binding reaches no live record under the key of a `correct` or a `retire`: the key was never written, its record
-    /// is retired, or it is another workspace's or another principal's own; or no reference stands under the host's key.
+    /// is retired, or it is another workspace's or another principal's own; or no reference stands under the host's key, or no
+    /// pass of the name was begun for the close of one.
     Missing {
         /// An earlier `write` that expects `missing`, whose answer this one equals in every member but the request id: the
         /// word is all that either holds, so the run compares no more than it.
@@ -3319,8 +3320,10 @@ impl WriteCall {
             _ if declared.unavailable => false,
             expect if self.source == HOST_REFERENCES_SOURCE => match expect {
                 WriteExpect::WrittenReference => self.form.host_key().is_some(),
-                WriteExpect::Missing { .. } => true,
-                WriteExpect::Passed(_) => matches!(self.form, WriteCallForm::Pass(_)),
+                WriteExpect::Missing { .. } => {
+                    !matches!(&self.form, WriteCallForm::Pass(pass) if pass.count.is_none())
+                }
+                WriteExpect::Passed(outcome) => self.form.fits(outcome),
                 WriteExpect::ChangedReference(pair) => {
                     self.form.host_key() == Some(&pair.key) && declared.handed_in(grant, pair)
                 }
@@ -3375,7 +3378,9 @@ impl WriteCall {
             WriteCallForm::Put(PutForm { content }) | WriteCallForm::Correct { content, .. } => {
                 Some(content.clone())
             }
-            _ => None,
+            WriteCallForm::Retire { .. } | WriteCallForm::Refer { .. } | WriteCallForm::Pass(_) => {
+                None
+            }
         };
         (pair, content)
     }
@@ -3692,6 +3697,18 @@ impl WriteCallForm {
         match self {
             Self::Put(_) | Self::Refer { .. } | Self::Pass(_) => None,
             Self::Correct { key, .. } | Self::Retire { key, .. } => Some(key),
+        }
+    }
+
+    /// Whether the form is a `pass` that a provider can answer so, as the contract's client rules give.
+    fn fits(&self, outcome: &WriteOutcome) -> bool {
+        match (self, outcome) {
+            (Self::Pass(pass), WriteOutcome::Begun) => pass.count.is_none(),
+            (Self::Pass(_), WriteOutcome::Closed { .. } | WriteOutcome::Partial { .. }) => true,
+            (Self::Pass(pass), WriteOutcome::Miscounted { named }) => {
+                pass.count.is_some_and(|count| count != *named)
+            }
+            _ => false,
         }
     }
 
