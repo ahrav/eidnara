@@ -70,9 +70,9 @@ Cross-process determinism (`crates/eval-core/tests/two_process.rs`):
 Surface census (`crates/daemon/src/transform/surface_census.rs` and
 `crates/daemon/tests/surface_census.rs`):
 
-- `auto_search_is_off_by_the_wire_default_and_drives_the_hint_query_where_it_is_on`
-  deserializes a request without the field, then runs the transform with
-  `auto_search_enabled: true`, with the default, and as a subagent, counting hint
+- `auto_search_is_enabled_by_the_wire_default_and_drives_the_hint_query`
+  deserializes a request without the field, then runs the transform with the
+  default, with `auto_search_enabled: false`, and as a subagent, counting hint
   queries. The plugin side is pinned by
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`,
   which asserts the transform body carries `serve_native: true` and

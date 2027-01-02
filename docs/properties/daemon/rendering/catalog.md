@@ -97,8 +97,8 @@ auto-search records need `auto_search_active`, which is
 to `true` on the wire (`default_auto_search_enabled`, `:865-867`), in the shipped
 producer (`rust-mode-transform.ts:2010`) and in the schema
 (`assets/eidnara.schema.json:853-858`, `CONFIGURATION.md:682` (source-catalog path, not present at HEAD)).
-In the current tree `auto_search_enabled` is `false` where the request leaves it out, and the shipped producer sends
-`true` only where a configuration file sets `memory.auto_search.enabled`. `temporal_awareness` is off by default there as
+In the current tree the schema's default is `false`, and the shipped producer sends `true` only where a configuration
+file sets `memory.auto_search.enabled`. `temporal_awareness` is off by default there as
 well (D142 in `docs/DECISIONS.md`). So where a record below says that the default configuration is enough for a hint or
 a time marker, the current tree needs that key.
 

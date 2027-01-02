@@ -34063,9 +34063,12 @@ mod tests {
                 .is_none(),
             "an absent delivery echo must remain absent on the compatibility wire"
         );
+        // A request without the member asks for the hint, which the configuration has off by default.
+        let mut as_absent = DaemonConfig::default();
+        as_absent.auto_search.enabled = true;
         apply_claude_code_config_controls(
             &mut default_request,
-            &DaemonConfig::default(),
+            &as_absent,
             Some(SerializerProfile::ClaudeCodeAnthropic),
         );
         assert_eq!(serde_json::to_vec(&default_request).unwrap(), before);
@@ -34079,7 +34082,7 @@ mod tests {
         );
 
         let mut configured = DaemonConfig::default();
-        configured.auto_search.enabled = true;
+        configured.auto_search.enabled = false;
         configured.auto_search.score_threshold = 0.8;
         configured.auto_search.min_prompt_chars = 42;
         configured.terse_text_compression.enabled = true;
@@ -34091,7 +34094,7 @@ mod tests {
             &configured,
             Some(SerializerProfile::ClaudeCodeAnthropic),
         );
-        assert!(default_request.auto_search_enabled);
+        assert!(!default_request.auto_search_enabled);
         assert_eq!(default_request.auto_search_score_threshold, 0.8);
         assert_eq!(default_request.auto_search_min_prompt_chars, 42);
         assert!(default_request.terse_text_compression_enabled);
@@ -34101,11 +34104,11 @@ mod tests {
             Some("## Eidnara\n\nTrusted route guidance.")
         );
 
-        // A plugin's own word stands, here its no to the hint that the daemon's file turns on.
+        // A plugin's own word stands, here its yes to the hint that the daemon's file leaves off.
         for profile in [SerializerProfile::OpencodeAiSdk, SerializerProfile::Pi] {
             let mut plugins: TransformRequest = serde_json::from_value(value.clone()).unwrap();
             plugins.serializer_profile = profile.wire_id().to_string();
-            plugins.auto_search_enabled = false;
+            plugins.auto_search_enabled = true;
             let unchanged = serde_json::to_vec(&plugins).unwrap();
             apply_claude_code_config_controls(&mut plugins, &configured, Some(profile));
             assert_eq!(serde_json::to_vec(&plugins).unwrap(), unchanged);
@@ -36107,7 +36110,6 @@ mod tests {
             history_summarizer::HISTORY_SUMMARIZER_CHILD_SESSION_PREFIX
         ));
         request["serializer_profile"] = json!("opencode-aisdk");
-        request["auto_search_enabled"] = json!(true);
         request["native_messages"] = json!([{
             "info": {"id": "m1", "sessionID": "ses", "role": "user"},
             "parts": [{"type": "text", "text": "hello"}]
