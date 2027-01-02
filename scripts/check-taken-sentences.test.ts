@@ -11,6 +11,7 @@ const ENV = { ...Object.fromEntries(own), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CO
 const SCRIPT = join(import.meta.dir, "check-taken-sentences.ts");
 const CONTRACT = "docs/portable-contract.md";
 const WIRE = "docs/host-wire-protocol.md";
+const PROMISES = "docs/promises.md";
 
 const README = `# Eidnara
 
@@ -67,6 +68,7 @@ beforeEach(() => {
         "README.md": README,
         [CONTRACT]: "# Contract\n\nThe settings file is kept where it is a link. Each answer has an id.\n",
         [WIRE]: "A frame has a length.\n",
+        [PROMISES]: "# Promises\n\n- It keeps your settings file.\n",
         "docs/other.md": "It is free.\n",
     });
     git("checkout", "-q", "-b", "change");
@@ -91,6 +93,15 @@ test("an altered sentence is named with its new words until a line gives its rea
     expect(check(`Words\r\n\r\n- Sentence \`${id}\`: a reason\r\n`)).toMatchObject({ status: 0, ids: [id], was });
     git("commit", "-q", "--allow-empty", "-m", `Say why\n\nSentence ${id}: a reason`);
     expect(check().status).toBe(0);
+});
+
+test("words that two pages share are named on each, and one line of reason can name both", () => {
+    const change = (page: string) => page.replace("It keeps your", "It may keep your");
+    commit({ "README.md": change(README), [PROMISES]: "# Promises\n\n- It may keep your settings file.\n" });
+    const { status, ids } = check();
+    expect([status, ids.length]).toEqual([1, 2]);
+    for (const one of ids) expect(check(`Sentence ${one}: a reason`).status).toBe(1);
+    expect(check(`Sentence ${ids.join(", ")}: a reason`).status).toBe(0);
 });
 
 test("each kind of sentence is named where it goes, and one that is moved as well", () => {

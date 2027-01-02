@@ -17,10 +17,10 @@ Keep agent guidance in `docs/agents/` and property catalogs in `docs/properties/
 Specs and implementation plans belong in the issue tracker, not local copies.
 Do not commit research, benchmark reports, or planning artifacts.
 
-A change that takes away or alters a sentence of `README.md`, `docs/portable-contract.md` or
-`docs/host-wire-protocol.md`, or moves it under other headings, gives a line of reason for each,
+A change that takes away or alters a sentence of `README.md`, `docs/portable-contract.md`,
+`docs/host-wire-protocol.md` or `docs/promises.md`, or moves it under other headings, gives a line of reason for each,
 `Sentence <id>: <reason>`, in the pull request's description or in a commit's message: what the old words forbade, and
-why the new ones allow nothing more.
+why the new ones allow nothing more. Where two pages say the same words, one line names both: `Sentence <id>, <id>: <reason>`.
 `bun scripts/check-taken-sentences.ts origin/main HEAD` names each with its id, and the review gate runs it.
 
 Three project records are tracked in `docs/`:

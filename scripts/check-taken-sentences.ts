@@ -5,7 +5,7 @@
 // Usage: `PR_BODY=... bun scripts/check-taken-sentences.ts <base> <head>`.
 
 const CONTRACT = "docs/portable-contract.md";
-export const PAGES = ["README.md", CONTRACT, "docs/host-wire-protocol.md"];
+export const PAGES = ["README.md", CONTRACT, "docs/host-wire-protocol.md", "docs/promises.md"];
 
 export interface Unit {
     /** Of its page, its heading, its words, and its count among the same words there from the second one on. */
@@ -149,10 +149,10 @@ export function twins(pool: Unit[]): (text: string) => (Unit & { score: number }
     };
 }
 
-/** The ids that a line `Sentence <id>: <reason>` names, with a reason behind the colon. */
+/** The ids that a line `Sentence <id>: <reason>` names, with a reason behind the colon; it can name several, with commas. */
 export function reasoned(text: string): Set<string> {
-    const lines = text.matchAll(/^[ \t>*-]*sentence `?([0-9a-f]{8})`?:[ \t]*\S/gim);
-    return new Set([...lines].map((line) => line[1] ?? ""));
+    const lines = text.matchAll(/^[ \t>*-]*sentence ((?:`?[0-9a-f]{8}`?(?:, ?)?)+):[ \t]*\S/gim);
+    return new Set([...lines].flatMap((line) => line[1]?.match(/[0-9a-f]{8}/gi) ?? []));
 }
 
 function git(cwd: string | undefined, args: string[]): string {
