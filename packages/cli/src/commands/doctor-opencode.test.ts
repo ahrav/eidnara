@@ -15,7 +15,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import os, { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
     __resetProjectIdentityForTests,
@@ -649,6 +649,48 @@ describe("doctor OpenCode conflict repair", () => {
             expect(errors.some((m) => m.includes("the fold authority is unresolved"))).toBe(true);
             expect(successes.some((m) => m.startsWith("Fixed:"))).toBe(false);
             expect(parseJsonc(readFileSync(opencodeConfigPath, "utf-8"))).toEqual(original);
+        } finally {
+            restore();
+        }
+    });
+
+    it("names each link without a target on the way to a config file, and what to do for each", async () => {
+        const { configDir } = installIsolatedHome();
+        const user = join(configDir, "..", "eidnara");
+        const project = makeTempDir("eidnara-doctor-project-");
+        const own = join(project, ".eidnara");
+        const gone = join(project, "gone");
+        const { errors, restore } = captureDoctorLog();
+        const reads = (tier: string) =>
+            `Eidnara ${tier} eidnara.jsonc cannot be read: ENOENT: the link `;
+        const mend = " has no target. Mend it, or remove it to take the defaults";
+        const put =
+            " has no target. Put the file itself in its place, or remove it to take the defaults";
+        try {
+            for (const [link, tier, todo] of [
+                [join(user, "eidnara.jsonc"), "user", mend],
+                [user, "user", mend],
+                [join(own, "eidnara.jsonc"), "project", put],
+                [own, "project", mend],
+            ] as const) {
+                for (const directory of [user, own])
+                    rmSync(directory, { recursive: true, force: true });
+                mkdirSync(dirname(link), { recursive: true });
+                symlinkSync(gone, link);
+                errors.length = 0;
+                expect(await runDoctor({ cwd: project })).toBe(1);
+                expect(errors.filter((m) => m.startsWith(`Eidnara ${tier} `))).toEqual([
+                    `${reads(tier)}${link}${todo}`,
+                ]);
+                // The same words head what the loader says of the whole configuration.
+                expect(errors.join("\n")).toContain(
+                    `failed to read config: ENOENT: the link ${link}${todo}`,
+                );
+                rmSync(link);
+                errors.length = 0;
+                await runDoctor({ cwd: project });
+                expect(errors.filter((m) => m.startsWith("Eidnara "))).toEqual([]);
+            }
         } finally {
             restore();
         }

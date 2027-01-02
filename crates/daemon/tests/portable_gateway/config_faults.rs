@@ -213,6 +213,51 @@ async fn a_binding_made_at_the_first_reading_of_a_projects_linked_file_serves_no
     assert_none(&served(&daemon, &request, KEPT).await);
 }
 
+/// A link whose target is absent, in the place of the user's file or of the project's own, is no absent file: a `false`
+/// can lie behind it, on a disk that is not mounted. A binding made over it serves nothing, each Bind leaves one line on
+/// the file in the daemon's log, and the same Bind is served ahead of the link and behind it. A daemon that takes the
+/// link for no file serves each Bind, and one that gives the open's own error says that there is no such file or, of a
+/// project's file, that there are too many links. The contract page holds the sentence that says so.
+#[tokio::test]
+async fn a_binding_made_over_a_link_without_a_target_serves_nothing_and_each_bind_says_why() {
+    const PAGE: &str = include_str!("../../../../docs/portable-contract.md");
+    const SENTENCE: &str = "Where the user's file or the project's own is a symbolic link whose target is absent, that file counts as one that the daemon cannot read whole, and not as absent.";
+    const THE_FILE: &str = "daemon: config warning: config file ";
+    const WHY: &str = "could not be read (a link there, or at a directory above it, has no target; `eidnara doctor` says which); it turns memory off";
+    let words: Vec<&str> = PAGE.split_whitespace().collect();
+    assert!(words.join(" ").contains(SENTENCE));
+    for (tier, above) in [
+        (user_tier as fn(&Daemon, &Path) -> PathBuf, false),
+        (project_tier, false),
+        (project_tier, true),
+    ] {
+        let daemon = Daemon::start().await;
+        let project = checkout(&daemon, "checkout");
+        daemon.plugin_put(&project, KEPT).await;
+        let request = mapped("b-1", "ws-fault", &project);
+        assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+        let file = tier(&daemon, &project);
+        let directory = file.parent().unwrap();
+        let link = if above { directory } else { &file };
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(link.with_file_name("not-there"), link).unwrap();
+        for _ in 0..2 {
+            assert_none(&served(&daemon, &request, KEPT).await);
+        }
+        std::fs::remove_file(link).unwrap();
+        assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+
+        let Daemon {
+            fixture, client, ..
+        } = daemon;
+        client.close().await.expect("client closes");
+        let log = fixture.shutdown().stderr;
+        let says = |text: &str| text.starts_with(THE_FILE) && text.contains(WHY);
+        let said = log.lines().filter(|line| text_of(line).is_some_and(says));
+        assert_eq!(said.count(), 2, "{}: {log}", link.display());
+    }
+}
+
 /// Discovery that takes a link it cannot follow to its end for no file reads the `eidnara.json` in its place.
 #[tokio::test]
 async fn a_binding_made_over_a_link_out_of_reach_beside_a_whole_json_serves_nothing() {

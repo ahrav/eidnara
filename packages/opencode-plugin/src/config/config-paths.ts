@@ -90,18 +90,22 @@ export function isMissingTier(error: unknown, path: string): boolean {
 }
 
 /**
- * Whether the way to `path` ends at a link without a target, at the path itself or at a directory above it. The daemon
+ * The link without a target at which the way to `path` ends, at the path itself or at a directory above it. The daemon
  * takes an opt-out for possible behind it, so that file does not count as missing (`leads_nowhere` in
  * `crates/daemon/src/config.rs`).
  */
-export function leadsNowhere(path: string): boolean {
+export function deadLink(path: string): string | undefined {
     for (let entry = path; ; entry = dirname(entry)) {
         try {
-            return lstatSync(entry).isSymbolicLink() && !existsSync(entry);
+            return lstatSync(entry).isSymbolicLink() && !existsSync(entry) ? entry : undefined;
         } catch {
-            if (entry === dirname(entry)) return false;
+            if (entry === dirname(entry)) return undefined;
         }
     }
+}
+
+export function leadsNowhere(path: string): boolean {
+    return deadLink(path) !== undefined;
 }
 
 /** The path that {@link findTierFile} gives, or the `.jsonc` path for a new file; `undefined` when there is no user tier. */

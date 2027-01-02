@@ -2487,17 +2487,25 @@ fn read_tier_cached(
             ),
         },
         Err(error) if reads_as_missing(&error, path) => (None, None, None),
-        Err(error) => (
-            None,
-            None,
-            Some(format!(
-                "config file {shown} could not be read ({error}); {REFUSED_FILE}"
-            )),
-        ),
+        Err(error) => {
+            // The open that follows no link names the link and not its target.
+            let absent = |error: io::Error| error.kind() == io::ErrorKind::NotFound;
+            let cause = match fs::metadata(path).is_err_and(absent) && leads_nowhere(path) {
+                true => DEAD_LINK.to_owned(),
+                false => error.to_string(),
+            };
+            let warning =
+                format!("config file {shown} could not be read ({cause}); {REFUSED_FILE}");
+            (None, None, Some(warning))
+        }
     };
     cache.settled = cache.stamp == identity.stamp && identity.changed_before(settled);
     cache.value.clone()
 }
+
+/// Why a tier's file behind a link without a target does not read. The doctor's sentence says what to do for each tier.
+const DEAD_LINK: &str =
+    "a link there, or at a directory above it, has no target; `eidnara doctor` says which";
 
 /// What follows for memory where a tier's file cannot be read whole.
 const REFUSED_FILE: &str = "it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it";

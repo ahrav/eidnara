@@ -7,7 +7,7 @@ import { parseConfigJsonc, parseJsoncTree, repeatedKeyPaths } from "../shared/js
 import { isRecord } from "../shared/record-type-guard";
 import { readRegularFileBytesSync } from "../shared/regular-file";
 import { CHOOSE_MODEL_ANSWER } from "../shared/setup-answers";
-import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
+import { deadLink, MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import { modelName } from "./model-name";
 import { redactConfigIssuePath } from "./schema/issue-path";
 
@@ -219,7 +219,7 @@ export function readTierFile(
     path: string,
     tier: "user" | "project",
 ): { rawText: string; rejections: string[]; unreadBeside?: string } {
-    const bytes = readRegularFileBytesSync(path, MAX_CONFIG_TIER_BYTES);
+    const bytes = readTierBytes(path, tier);
     const rejections: string[] = [];
     try {
         new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -233,6 +233,22 @@ export function readTierFile(
     }
     const unreadBeside = rejections.length === 0 ? unreadBesideLine(path) : undefined;
     return { rawText: bytes.toString("utf8"), rejections, unreadBeside };
+}
+
+/** A file behind a link without a target does not read; the error says which link that is and what to do. */
+function readTierBytes(path: string, tier: "user" | "project"): Buffer {
+    try {
+        return readRegularFileBytesSync(path, MAX_CONFIG_TIER_BYTES);
+    } catch (error) {
+        const absent = (error as NodeJS.ErrnoException).code === "ENOENT";
+        const link = absent ? deadLink(path) : undefined;
+        if (link === undefined) throw error;
+        // The daemon follows no link in the place of a project's file, so a mended one would be refused too.
+        const mend =
+            tier === "project" && link === path ? "Put the file itself in its place" : "Mend it";
+        const sentence = `ENOENT: the link ${link} has no target. ${mend}, or remove it to take the defaults`;
+        throw Object.assign(new Error(sentence), { code: "ENOENT" });
+    }
 }
 
 /**

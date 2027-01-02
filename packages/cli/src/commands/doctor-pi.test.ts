@@ -1211,7 +1211,7 @@ describe("Pi doctor", () => {
         expect(todowriteUnderProject()).toBe(true);
     });
 
-    it("names a user config that is a dangling link as one that cannot be read, and leaves it as it is", async () => {
+    it("names each config that is a dangling link, with the link and what to do, and leaves it as it is", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
@@ -1219,13 +1219,20 @@ describe("Pi doctor", () => {
         const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
         const target = join(root, "dotfiles.jsonc");
         symlinkSync(target, userConfig);
+        const projectConfig = join(cwd, ".eidnara", "eidnara.jsonc");
+        symlinkSync(target, projectConfig);
         const prompts = new MockPrompts();
         const errorSpy = spyOn(console, "error").mockImplementation(() => {});
         try {
             const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
             expect(code).toBe(1);
             const errors = errorSpy.mock.calls.flat().join("\n");
-            expect(errors).toContain("FAIL user eidnara.jsonc cannot be read: ENOENT");
+            expect(errors).toContain(
+                `FAIL user eidnara.jsonc cannot be read: ENOENT: the link ${userConfig} has no target. Mend it, or remove it to take the defaults`,
+            );
+            expect(errors).toContain(
+                `FAIL project eidnara.jsonc cannot be read: ENOENT: the link ${projectConfig} has no target. Put the file itself in its place, or remove it to take the defaults`,
+            );
             expect(errors).not.toContain("Could not write");
         } finally {
             errorSpy.mockRestore();

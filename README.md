@@ -344,8 +344,8 @@ sessions, and a long session keeps working inside its context window where the h
   that Pi found too short to compact. The agent's notes stay with the session they were written in, though the copied
   conversation can still show the words of one. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
-  Text is redacted for the secrets that the scan knows by their shape before it is stored; a key of a shape that it does
-  not know is stored as it stands. The model that summarizes gets what you and the agent wrote, and the
+  Text is redacted for secrets before it is stored. This is not kept for a secret in a form that the scanner does not
+  know: such a text is stored as it stands. The model that summarizes gets what you and the agent wrote, and the
   pieces of a tool's output that it is shown, as they stand, with the secrets in them; of a tool that you name in
   `retention.transient_tools` it gets no output, and not the agent's answer to it. In the command, the path or the
   description of a call it gets a mark in the place of each secret that the scan knows. It also gets the memories that are
