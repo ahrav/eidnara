@@ -49,14 +49,33 @@ fn a_secret_of_a_known_shape_is_stored_as_a_mark() {
             .and_then(|rest| rest.strip_suffix(behind))
             .and_then(|mark| mark.strip_prefix('<')?.strip_suffix('>'));
         assert!(name.is_some_and(|name| !name.contains('>')), "{kind}");
+        assert!(!stored.contains(&value), "{kind} inside its mark");
     }
 }
 
-/// No maker gives a key of this form, so no rule for a maker's keys comes to know it.
+/// One rule of the scan alone knows each of the three, so each finding that is lost leaves its secret in the text.
+#[test]
+fn each_secret_of_a_text_that_holds_three_is_stored_as_a_mark() {
+    let secrets = [
+        format!("SG.{}.{}", body(22), body(43)),
+        format!("sk_live_{}", body(24)),
+        format!("dop_v1_{}", "0a1b2c3d4e5f60718293a4b5c6d7e8f9".repeat(2)),
+    ];
+    let stored = redact_durable_text(&secrets.join(" and ")).text;
+    for secret in &secrets {
+        assert!(!stored.contains(secret));
+    }
+    assert_eq!(stored.matches("> and <").count(), 2);
+}
+
+/// No maker gives a key of the first form, so no rule for a maker's keys comes to know it. The page says of the other two,
+/// a client secret of Google and a webhook secret of Stripe, that they are stored word for word.
 #[test]
 fn a_key_of_an_unknown_shape_is_stored_as_it_stands() {
-    let text = format!("Sign in with lantern-{}.", body(32));
-    assert_eq!(redact_durable_text(&text).text, text);
+    for (form, length) in [("lantern-", 32), ("GOCSPX-", 28), ("whsec_", 32)] {
+        let text = format!("Sign in with {form}{}.", body(length));
+        assert_eq!(redact_durable_text(&text).text, text);
+    }
 }
 
 /// The scan gives up on a text that is longer than it can inspect.

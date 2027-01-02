@@ -3605,15 +3605,19 @@ serve versions 1 and 2 already.
     that it can fail.
   - The check `stored-text` asks the redaction alone. Its tests have a file of their own. A changed or removed line of a
     file that decides needs a ruling, and `crates/context-core/tests/readme_secret_kinds.rs` lists every rule of the
-    scan by name, so a new rule changes it. The price is 19 samples in both files.
+    scan by name, so a new rule changes it. The price is 21 samples in both files.
   - Each kind of secret has a fault that leaves that kind alone unmarked, so a line added to the test that skips a kind
     fails the check. These faults quote one expression of `crates/context-core/src/redaction.rs`, and a change of that
     expression brings all of them along.
+  - One test holds three secrets in one text, and its fault drops every second finding of the scan.
+  - The test of the unknown key also holds the two keys that the page gives as examples, a client secret of Google and a
+    webhook secret of Stripe, each with a fault of its own. The forms of which the page says that they can be stored
+    stand in no test, since the page allows the scan to miss them and a test would refuse a better scan.
   - One test holds a text that the scan gives up on. `readme_secret_kinds.rs` passes when such a text is stored as it
     stands. Of the crate's other tests only some in `crates/context-core/tests/redaction_policy.rs` fail.
   - The check `readme` holds both passages of the page to the README, since a promise names one source and this one
-    names the page. It is a check of its own, because 311 of the 708 changes of `main` since 2026-12-20 touch the
-    README, and each would ask every fault of the first check again. Its test stands in
+    names the page. It is a check of its own, because 311 of the 709 changes of `main` from 2026-12-20 to
+    `928604b565` touch the README, and each would ask every fault of the first check again. Its test stands in
     `crates/context-core/tests/promise_readme.rs`, reads the two texts, and needs no item of the crate. So its `stale`
     lists the README and the page, and leaves out the code of the crate and of the scan, the manifests, and the settings
     of the compiler. A change of these cannot change what the two texts say. It can keep the test from running, which
@@ -3621,8 +3625,12 @@ serve versions 1 and 2 already.
     asked about that very change.
   - The check `note-in-the-store` writes a note with a condition into the Memory Store as the daemon's tool
     `eidnara_note` does, by `with_facade_command` and `insert_project_note`, and reads the store's files back.
-    `MemoryStore::insert_note` is no such road, since tests alone call it. The check is apart from the first, so that a
-    change of the store asks its one test and its one fault alone.
+    `MemoryStore::insert_note` is no such road, since tests alone call it. The content has the
+    greatest length that the store takes. It is dense with private keys, and a key of an unknown form stands at its end.
+    The budget that a scan has outside of a transaction does not do for such a text, and one mark takes the place of the
+    whole content. The second fault of the check puts that scan into the transaction, and none of the other tests of
+    `crates/context-core` and `crates/memory-store` refuses it. The check is apart from the first, so that a change of
+    the store asks its one test and its two faults alone.
 - What they do not show:
   - That each place that stores a text calls the redaction first. The check `note-in-the-store` follows one road of a
     note alone. A check of every place needs a test and a fault for each of the 24 families of `DURABLE_WRITE_REGISTRY`
@@ -3632,10 +3640,12 @@ serve versions 1 and 2 already.
   - That an identifier is redacted. A session id of a secret's shape that the store already holds is copied into the
     table `pass_trace` as it stands (#2826).
 - Evidence: `crates/context-core/tests/promise_redaction.rs#a_secret_of_a_known_shape_is_stored_as_a_mark`,
+  `crates/context-core/tests/promise_redaction.rs#each_secret_of_a_text_that_holds_three_is_stored_as_a_mark`,
   `crates/context-core/tests/promise_redaction.rs#a_key_of_an_unknown_shape_is_stored_as_it_stands`,
   `crates/context-core/tests/promise_redaction.rs#a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored`,
   `crates/context-core/tests/promise_readme.rs#the_readme_gives_the_promise_of_the_page` and
   `crates/memory-store/tests/promise_redaction.rs#a_note_is_redacted_before_it_is_in_the_stores_files`.
-  Laid over 58 changes of `main` and over the base of each, the three checks kept all 58: the newest twenty to the scan
-  and its build, the newest twenty to the Memory Store and what it is built on, and the newest twenty to the README. Of
-  the first twenty, 18 were asked without the check `readme`, since the README did not hold both passages yet.
+  Laid over 56 changes of `main` up to `82266fc386` and over the base of each, the three checks kept all 56: the newest
+  twenty to the scan and its build, the newest twenty to the Memory Store and what it is built on, and the newest
+  twenty to the README. Of the first twenty, 18 were asked without the check `readme`, since the README did not
+  hold both passages yet.

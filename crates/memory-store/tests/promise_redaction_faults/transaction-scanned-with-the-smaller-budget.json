@@ -1,0 +1,16 @@
+{
+  "rule": "a_note_is_redacted_before_it_is_in_the_stores_files",
+  "why": "A transaction redacts with the budget that a scan has outside of one, so one mark takes the place of a whole field that holds many secrets.",
+  "edits": [
+    {
+      "file": "crates/memory-store/src/lib.rs",
+      "find": "= match layer {",
+      "put": "= match PreparedScanLayer::Durable {"
+    },
+    {
+      "file": "crates/memory-store/src/lib.rs",
+      "find": "Ok(match layer {",
+      "put": "Ok(match PreparedScanLayer::Durable {"
+    }
+  ]
+}
