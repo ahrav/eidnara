@@ -763,14 +763,16 @@ jobs:
             --run-ignored only -E 'binary(vector_staging_kernel_faults)'
 
       - name: A host under a user of its own
-        if: matrix.shard == 2
-        # Root starts the host as one user and each of its callers as another.
+        # Root mounts the home that such a host reads, and starts the host as
+        # one user and each of its callers as another. Shard 1 has the tests of
+        # the daemon's library, and shard 2 those of the host.
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo
         run: >
           cargo +1.98 nextest run --profile ci --workspace
           --all-features --locked ${{ matrix.targets }} --run-ignored only
-          -E 'binary(two_users) - test(=a_role)'
+          -E 'binary(two_users) - test(=a_role)
+          + (package(daemon) & kind(lib) & test(/::view_tests::/))'
 
       - name: Doctests
         if: matrix.shard == 2
@@ -872,6 +874,18 @@ jobs:
           cargo +1.98 nextest run --profile ci --workspace \
             --all-features --locked --test vector_staging_kernel_faults \
             --run-ignored only
+
+      - name: A host under a user of its own
+        # Shard 2 runs this, and the landing gate has no such step.
+        if: >-
+          ${{ !cancelled() && needs.changes.result == 'success' &&
+          needs.changes.outputs.gated == 'true' }}
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo
+        run: >
+          cargo +1.98 nextest run --profile ci --workspace
+          --all-features --locked --test two_users --run-ignored only
+          -E 'not test(=a_role)'
 
   stable:
     name: lint and test (stable)
