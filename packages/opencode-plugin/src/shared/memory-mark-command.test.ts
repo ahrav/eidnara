@@ -1624,7 +1624,12 @@ describe("runMemoryMarkCommand", () => {
         /** The command in a session of its own: another window, the other harness, or one `opencode run`. */
         const from = (h: ReturnType<typeof harness>, session: string, input: MemoryMarkArgs) =>
             runMemoryMarkCommand({
-                client: h.client,
+                client: new KernelClient({
+                    transport: h.transport,
+                    enabled: true,
+                    sessionId: session,
+                    projectRoot: PROJECT,
+                }),
                 operationId: memoryMarkOperationId(session, input),
                 repeats: true,
                 actor: "user:test",
@@ -1964,7 +1969,11 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(h.kernel.receipts.size).toBe(before + 3);
         expect(await give(h.transport, one, "explicit_reject")).toMatchObject(applied("stale"));
         expect(rule?.disposition).toBe("rejected");
-        if (lost === "behind it") await lose();
+        if (lost !== "behind it") return;
+        // The loss is told behind the verdict, so the line is a new wish again.
+        await lose();
+        await give(h.transport, one, "mark_stale");
+        expect(await give(h.transport, one, "explicit_reject")).toMatchObject(applied("stale"));
     });
 
     for (const step of ["preview", "commit"] as const) {
@@ -2267,6 +2276,64 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(await give(h)).toMatchObject({ kind: "applied", replayed: true });
     });
 
+    // Rejects an entry that stays for a send that never left, and is then told as one that may have been applied.
+    test("a commit that the client throws out of leaves no send open", async () => {
+        const h = harness();
+        const give = (input: MemoryMarkArgs) =>
+            runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId("ses-thrown", input),
+                repeats: true,
+                actor: "user:test",
+                args: input,
+            });
+        const commit = h.client.commit;
+        h.client.commit = () => Promise.reject(new Error("no connection file"));
+        await expect(give(args("mark_stale", "mem_verified", true))).rejects.toThrow();
+        h.client.commit = commit;
+        const asked = await give(args("mark_stale", "mem_verified"));
+        expect(asked.kind).toBe("needs_confirmation");
+        expect(asked).not.toHaveProperty("open");
+    });
+
+    // Rejects a commit under the identity of a later send, which would be a new write in place of the verdict that the line came for.
+    test("a line that found the receipt of its lost send brings that verdict, also where a new send began meanwhile", async () => {
+        const h = harness();
+        h.kernel.seedApproval("approval-1", PROJECT);
+        const rule = h.kernel.objects.get("mem_labeled");
+        if (rule) rule.approval_object_id = "approval-1";
+        const give = (event: MemoryMarkArgs["event"], readReach?: () => Promise<undefined>) => {
+            const mark = args(event, "mem_labeled", true);
+            return runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId("ses-recorded", mark),
+                repeats: true,
+                actor: "user:test",
+                args: mark,
+                ...(readReach ? { readReach } : {}),
+            });
+        };
+        const answersCome = lose(h, "answer");
+        expect(await give("explicit_reject")).toMatchObject({ open: "sent" });
+        answersCome();
+        const first = {
+            kind: "applied",
+            replayed: true,
+            result: { previous_disposition: "active" },
+        };
+        const outcome = await give("explicit_reject", async () => {
+            expect(await give("explicit_reject")).toMatchObject(first);
+            await give("mark_stale");
+            const { answersCome: back } = hold(h);
+            expect(await give("explicit_reject")).toMatchObject({ open: "sent" });
+            back();
+            return undefined;
+        });
+        expect(outcome).toMatchObject(first);
+        expect(rule?.disposition).toBe("stale");
+        expect(h.kernel.receipts.size).toBe(2);
+    });
+
     // Rejects an identity of its own for each of two repeats at once, whose second would land as a commit beside the first.
     test("two repeats given at once are one commit, and the second is told that the mark was recorded before", async () => {
         const h = harness();
@@ -2567,6 +2634,26 @@ test("a mark is neither asked about nor answered where a read behind its preview
             expect(questions).toEqual([]);
         }
     }
+    // The preview of the way back opens the route under the first name again.
+    const h = harness();
+    h.transport.person = ALICE;
+    const call = h.transport.call.bind(h.transport);
+    h.transport.call = async (request) => {
+        h.transport.person = ALICE;
+        return call(request);
+    };
+    const reject = args("explicit_reject", "mem_labeled");
+    const mixed = await runMemoryMarkCommand({
+        client: h.client,
+        operationId: memoryMarkOperationId(SESSION, reject),
+        actor: "user:test",
+        args: reject,
+        readReach: async () => {
+            h.transport.person = { ...ALICE, name: "bob" };
+            return ALICE_REACH;
+        },
+    });
+    expect(mixed).toMatchObject({ kind: "refused", state: { reason: "snapshot_diverged" } });
     // Alice's own note has the mark already, and the read that says whom it reaches finds no row for bob.
     for (const isMoved of [true, false]) {
         const h = harness();

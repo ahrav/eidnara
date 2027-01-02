@@ -531,7 +531,7 @@ async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<Memory
         return refused("commit", unavailable("snapshot_diverged"), earlier);
     const recorded = previewed.receipt !== undefined;
     // A line has one open identity: a send that began while this one was judged is settled, and not sent again beside itself.
-    intent.operationId = openSend(input) ?? intent.operationId;
+    if (!recorded) intent.operationId = openSend(input) ?? intent.operationId;
     // The commit can still open the route anew, under the name configured by then.
     const expectedPerson = { name: previewedAs };
     const outcome = await commitMark(
@@ -564,12 +564,15 @@ async function commitMark(
     if (input.isCancelled?.()) return refused("commit", { kind: "cancelled" }, earlier && "sent");
     const sent = { key: unsettledKey(input), sentAs: commit.operationId };
     commitsUnderWay.add(sent);
-    // The client answers a failure with a state too, and a lost send has its entry below in this same step: no line given meanwhile reads neither.
-    const committed = await input.client.commit(commit);
-    commitsUnderWay.delete(sent);
+    const committed = await input.client.commit(commit).catch((error) => {
+        commitsUnderWay.delete(sent);
+        throw error;
+    });
+    // In one step with the entry of a lost one below. One that was settled meanwhile is open no more.
+    const isOpen = commitsUnderWay.delete(sent);
     if (!isAvailable(committed)) {
         const lost = outcomeUnknown(committed.state);
-        if (lost) keepUnsettled(input, commit.operationId);
+        if (lost && isOpen) keepUnsettled(input, commit.operationId);
         return refused("commit", committed.state, lost || earlier ? "sent" : undefined);
     }
     const result = verdictFor(committed.dispositions, commit.operations[0]);
@@ -578,7 +581,7 @@ async function commitMark(
         // A receipt that brings no verdict the second time brings none at all, so this send is given up.
         const last = earlier === "recorded";
         if (last) settle(input, commit.operationId);
-        else keepUnsettled(input, commit.operationId);
+        else if (isOpen) keepUnsettled(input, commit.operationId);
         return refused("commit", unavailable("outcome_unknown"), last ? "recorded" : "sent");
     }
     settle(input, commit.operationId);
@@ -605,8 +608,9 @@ async function judgeBehind(
     mark: DispositionOperation,
     before?: string,
 ): Promise<BehindMark> {
-    const reach = input.isCancelled?.() ? undefined : await input.readReach?.();
     const wayBack = await judgeWayBack(input, intent, mark, before);
+    // Last, so that the caller's look at the name behind it is at the one that the sentence was read under.
+    const reach = input.isCancelled?.() ? undefined : await input.readReach?.();
     return reach === undefined ? wayBack : { ...wayBack, reach };
 }
 

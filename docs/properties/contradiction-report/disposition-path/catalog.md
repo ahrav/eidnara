@@ -698,6 +698,7 @@ one expected object rather than comparing the two bodies, and it does not
 assert the whole intent equal.
 Guarantee: The command commits exactly one disposition operation, identical
 to the one in the preview under the commit's operation key,
+or, where a send of the same line began between the two, under that send's key,
 under the caller's `sourceKind` (`"user"` from
 both command callers, `"assistant"` from `executeDispute`) and the same
 intent;
