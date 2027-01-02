@@ -614,10 +614,33 @@ async fn at_production_bounds_a_neighbours_rows_decide_what_one_finds_of_ones_ow
         .ok()
         .map(|steps| steps.split(',').map(|step| step.parse().unwrap()).collect())
         .unwrap_or_else(|| vec![0, 2045, 2046, 2047, 2048, 4997, 4998]);
+    // With `H712_MIXED` in the environment B's rows are of 2 to 13 words, some shorter than A's and some longer;
+    // without it each is "deploy <n>", shorter than every row of A's, which is the worst case for A.
+    let mixed = std::env::var_os("H712_MIXED").is_some();
+    let fillers = [
+        "the",
+        "staging",
+        "cluster",
+        "goes",
+        "first",
+        "and",
+        "production",
+        "follows",
+        "after",
+        "an",
+        "hour",
+    ];
     for target in steps {
         let started = std::time::Instant::now();
         let rows: Vec<(String, String)> = (written..target)
-            .map(|n| (format!("b-deploy-{n}"), format!("deploy {n}")))
+            .map(|n| {
+                let text = if mixed {
+                    format!("deploy {} {n}", fillers[..n % 12].join(" "))
+                } else {
+                    format!("deploy {n}")
+                };
+                (format!("b-deploy-{n}"), text)
+            })
             .collect();
         neighbour
             .writes(&fixture, &format!("b{target}"), &rows)
