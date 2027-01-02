@@ -9,8 +9,8 @@
  * message under the root of that time. The notes of a session go once the daemon has deleted it.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import {
     physicalIdentityPath,
     resolveProjectRootDirectory,
@@ -18,10 +18,12 @@ import {
 import { getEidnaraStorageDir } from "./data-path";
 import { sessionLog } from "./logger";
 import { isRecord } from "./record-type-guard";
+import { readRegularFileSync } from "./regular-file";
 
 const NOTE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1_000;
 /** In the place of a root, which no root is. */
 export const UNREAD = "";
+const MAX_NOTE_BYTES = 64 * 1024;
 const LOOK_EVERY_MS = 60 * 60 * 1_000;
 /** When this process last looked for notes of that age, by `Date.now()`. */
 let lookedAt = 0;
@@ -41,8 +43,9 @@ const notesOf = (sessionId: string): string[] => {
 };
 /** The root of a note and, where that was a guess, the folder that the guess was of. */
 function readNote(name: string): [string, string?] {
-    const roots: unknown = JSON.parse(readFileSync(join(directory(), name), "utf8"));
-    if (!Array.isArray(roots) || typeof roots[0] !== "string")
+    const roots = JSON.parse(readRegularFileSync(join(directory(), name), MAX_NOTE_BYTES));
+    const isPath = (root: unknown) => typeof root === "string" && isAbsolute(root);
+    if (!Array.isArray(roots) || !roots.length || !roots.every(isPath))
         throw new Error("the note is damaged");
     return [roots[0], roots[1]];
 }
@@ -62,7 +65,7 @@ function isLater(name: string, root: string): boolean {
 /**
  * Notes that the messages of `ids` were typed while the session went by `root`. `folder` is the session's own where no
  * daemon has said yet whether that is in use as a project, and `root` is its checkout's then: a guess, in whose place the
- * daemon's word on it is noted later, without a `folder`.
+ * daemon's word on it is noted later, without a `folder`. Where a note stands a guess says nothing new.
  */
 export function noteTyped(sessionId: string, ids: string[], root: string, folder?: string): void {
     const now = Date.now();
@@ -70,7 +73,7 @@ export function noteTyped(sessionId: string, ids: string[], root: string, folder
         mkdirSync(directory(), { recursive: true, mode: 0o700 });
         const roots = [root, ...(folder ? [folder] : [])].map(physical);
         for (const name of ids.map((id) => noteName(sessionId, id)))
-            if (folder || !isLater(name, physical(root)))
+            if (folder ? !existsSync(join(directory(), name)) : !isLater(name, physical(root)))
                 writeFileSync(join(directory(), name), JSON.stringify(roots));
         if (now - lookedAt < LOOK_EVERY_MS) return;
         lookedAt = now;

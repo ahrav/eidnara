@@ -76,7 +76,7 @@ import {
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
 import { deleteDaemonSession, noteDeletion } from "../../shared/session-deletions";
-import { noteName, typedElsewhere } from "../../shared/typed-roots";
+import { noteName, noteTyped, typedElsewhere } from "../../shared/typed-roots";
 import { TimeoutError } from "../../shared/with-timeout";
 import {
     CAPTURE_OFF_FILES,
@@ -11873,7 +11873,13 @@ describe("eidnara hook", () => {
     // answered, one that gives a message up where the checkout's root refuses a session of the folder, and one that meets
     // the transport's pause. What was called tells the order: the instance ends its starts once its wait for what was
     // typed is over.
-    type Quit = { upMs?: number; inUse?: boolean; fileSaysNo?: boolean; holdsSession?: boolean };
+    type Quit = {
+        upMs?: number;
+        inUse?: boolean;
+        fileSaysNo?: boolean;
+        holdsSession?: boolean;
+        folderFails?: boolean;
+    };
     /** The transport's pause is ended for each message that is handed in unasked: the session's first one, and the last. */
     const PAUSES = ["pause", "pause"];
     it.each<[string, Quit, string[]]>([
@@ -11903,6 +11909,11 @@ describe("eidnara hook", () => {
             { upMs: 2_500, holdsSession: true },
             [...PAUSES, "first refused", "below"],
         ],
+        [
+            "under the folder once more, whose store fails",
+            { upMs: 2_500, holdsSession: true, folderFails: true },
+            [...PAUSES, "first refused", "below failed"],
+        ],
     ])(
         "hands a message typed in a folder in at the end of its instance, %s",
         async (_, quit, handed) => {
@@ -11929,8 +11940,11 @@ describe("eidnara hook", () => {
                             ? "disabled"
                             : quit.holdsSession && under === "first"
                               ? "project_mismatch"
-                              : "accepted";
+                              : quit.folderFails && under === "below"
+                                ? "store_failed"
+                                : "accepted";
                     const names = {
+                        store_failed: " failed",
                         disabled: " disabled",
                         project_mismatch: " refused",
                         accepted: "",
@@ -11974,7 +11988,8 @@ describe("eidnara hook", () => {
                 expect(called).toEqual([...handed, "ended"]);
                 // The note goes by what was found out, and the folder's yes ends the guess that the checkout refused.
                 const at = typedElsewhere(sessionID, tree.plain).get(noteName(sessionID, "m-quit"));
-                expect(at).toBe(handed.at(-1)?.startsWith("below") ? tree.below : tree.first);
+                const isFolders = ["below", "below disabled"].includes(handed.at(-1) ?? "");
+                expect(at).toBe(isFolders ? tree.below : tree.first);
             } finally {
                 tree.remove();
             }
@@ -12677,7 +12692,7 @@ describe("eidnara hook", () => {
                 ]);
                 const { calls } = (client.tui.showToast as ReturnType<typeof mock>).mock;
                 const told = calls.map(([{ body }]) => body.message as string);
-                const path = shownFilePath(tree.first, 1_000);
+                const path = shownFilePath(tree.first, Number.POSITIVE_INFINITY);
                 expect(told.filter((text) => text.startsWith("Not all that you typed in"))).toEqual(
                     [
                         `Not all that you typed in ${path} is in that project's memory: Eidnara took that session for another folder, or under another name than the one it has now, or under none, before it had stored it. Type it in ${path} in a new session if it should hold.`,
@@ -12730,7 +12745,40 @@ describe("eidnara hook", () => {
                 full.resolve("queue_full");
                 await closing;
                 const rule = [tree.first, ["rule", "answer"]];
-                expect(handedIn()).toEqual([rule, rule, rule, [tree.below, ["third"]]]);
+                // What the store holds of the folder goes with the last try, and then the prompt itself.
+                const own = [["next"], ["third"]].map((ids) => [tree.below, ids]);
+                expect(handedIn()).toEqual([rule, rule, rule, ...own]);
+            } finally {
+                tree.remove();
+            }
+        });
+
+        it("hands in what the store holds of the folder as OpenCode closes ahead of a pass, where no daemon ran at the turn's end", async () => {
+            useTempDataHome("hook-typed-restored-");
+            __closeWaitForTest.forMs = 1_000;
+            const tree = checkoutTree();
+            noteTyped(sessionID, ["rule"], tree.plain);
+            const fake = createFakeModuleClient(() => ({ state: "accepted" }));
+            const client = createClientMock(undefined, tree.below);
+            client.session.messages = mock(async () => ({
+                data: [said("rule"), said("next")],
+            })) as never;
+            const deps = createDeps({ client, rustModeModuleClient: fake.client });
+            const hook = requireHook(createEidnaraHook(deps));
+            fake.folders.holds = () => {
+                throw new HostClientError("no daemon runs", "ENOENT");
+            };
+            try {
+                await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                fake.folders.holds = () => ({});
+                fake.client.hasSessionRoute = () => true;
+                await hook.closeMemoryCapture();
+                const sent = fake.calls.filter(({ method }) => method === "memory.capture");
+                const ids = sent.map(({ projectRoot, body }) => [
+                    projectRoot,
+                    (body as { messages: CaptureMessage[] }).messages.map(({ id }) => id),
+                ]);
+                expect(ids).toEqual([[tree.first, ["next"]]]);
             } finally {
                 tree.remove();
             }
@@ -12750,9 +12798,17 @@ describe("eidnara hook", () => {
                 rustModeModuleClient: fake.client,
             });
             const hook = requireHook(createEidnaraHook(deps));
-            fake.folders.holds = () => new Promise(() => undefined) as never;
+            const answered = Promise.withResolvers<void>();
+            const call = fake.client.call;
+            fake.client.call = async (args) => {
+                if (args.method === "kernel.project.show") await answered.promise;
+                return call(args);
+            };
+            fake.folders.holds = () => ({ memories: 1 });
             try {
-                const { info, parts } = said("rule");
+                // No listing has named its command yet, so no offer of it notes the daemon's word.
+                const mark = { "eidnara-typed": "/rules use tabs" };
+                const { info, parts } = said("rule", undefined, mark);
                 await hook["chat.message"]({ sessionID }, { message: info, parts });
                 await Bun.sleep(5);
                 const notes = () => [...typedElsewhere(sessionID, tree.linked).values()];
@@ -12762,6 +12818,9 @@ describe("eidnara hook", () => {
                 });
                 await Bun.sleep(5);
                 expect(notes()).toEqual([tree.first]);
+                answered.resolve();
+                await Bun.sleep(5);
+                expect(notes()).toEqual([tree.below]);
             } finally {
                 tree.remove();
             }
@@ -12814,6 +12873,9 @@ describe("eidnara hook", () => {
                 );
                 await Bun.sleep(20);
                 expect(handedIn().slice(before)).toEqual([[tree.below, line]]);
+                // The next prompt still has the rule tried ahead of it.
+                await types("third");
+                expect(handedIn().slice(before + 1)).toEqual([[tree.first, ["rule", "answer"]]]);
             } finally {
                 tree.remove();
             }

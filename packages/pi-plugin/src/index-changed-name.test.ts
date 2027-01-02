@@ -320,7 +320,9 @@ describe("the user's file names another person while Pi runs", () => {
         const reads = spyOn(regularFile, "readRegularFileBytesSync");
         restore.push(() => reads.mockRestore());
         await session.prompt("Sort the imports.");
-        expect(reads).not.toHaveBeenCalled();
+        // The notes of where a message was typed are no settings.
+        const settings = reads.mock.calls.filter(([file]) => !file.includes("typed-roots"));
+        expect(settings).toEqual([]);
         save(ALICE);
         session.ctx.cwd = cwd;
         expect(await session.prompt("Never push on a Friday.")).toEqual([SAYS]);

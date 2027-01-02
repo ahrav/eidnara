@@ -947,8 +947,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const pinned = sessionDirectoryBySession.get(sessionId) ?? directory;
             if (typeof directory !== "string" || !directory || pinned !== directory || guard.stop())
                 return;
-            const root = knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
-            noteTyped(sessionId, ids, root, hasRoot(sessionId) ? undefined : directory);
+            if (!hasRoot(sessionId)) {
+                const guess = knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
+                noteTyped(sessionId, ids, guess, directory);
+                await sessionDirectoryFor(sessionId);
+            }
+            if (!hasRoot(sessionId) || guard.stop()) return;
+            noteTyped(sessionId, ids, knownSessionRoot(sessionDirectoryDeps, sessionId));
         } catch {
             // OpenCode did not answer, so nothing says where the session is.
         } finally {
@@ -1024,11 +1029,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 });
                 // Where the store keeps the session's earlier messages for another project, its refusal is the answer that
                 // the question did not give: the session is the folder's, and the folder is asked once, and no other root.
-                let outcome = await captureCheckpoint(handed()).catch((error) => {
+                let outcome = await captureCheckpoint(handed()).catch(async (error) => {
                     if (!isGuess || !refusesForeignSession(error)) throw error;
                     const folder = physical(directory);
-                    noteTyped(sessionId, typed, folder);
-                    return captureCheckpoint({ ...handed(), projectRoot: folder });
+                    const answer = await captureCheckpoint({ ...handed(), projectRoot: folder });
+                    if (answer === "accepted" && !guard.stop()) noteTyped(sessionId, typed, folder);
+                    return answer;
                 });
                 // A close that began meanwhile waits for this offer, and no later one takes along what waits for a pass.
                 if (outcome === "stopped" && isCaptureClosing && !guard.stop())
@@ -1351,7 +1357,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 }),
                 stop: () => guard.stop() || captureDisabled(sessionId),
                 signal: captureStop.signal,
-                unlisted: () => (listed ? [] : unknownCommands.keys()),
+                isLast: isCaptureClosing,
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.

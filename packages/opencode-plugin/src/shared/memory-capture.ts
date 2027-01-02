@@ -2239,8 +2239,6 @@ export function createMemoryCaptureCheckpoint(
     type Input = Parameters<typeof handIn>[0] & {
         isLast?: boolean;
         earlier?: () => Promise<unknown>;
-        /** The messages that a later reading offers, asked behind the last of `messages`. */
-        unlisted?: () => Iterable<string>;
     };
     const handInByRoot = async (input: Input): ReturnType<typeof handIn> => {
         const { sessionId, projectRoot, isLast, earlier } = input;
@@ -2257,29 +2255,31 @@ export function createMemoryCaptureCheckpoint(
         const isServed = servedAt.peek(sessionId) === projectRoot;
         const isCleared = () => clearedAt.peek(sessionId) === projectRoot;
         if (earlier && isServed && !isCleared()) await earlier();
-        // An earlier line whose command no listing has named yet is still to come, and goes ahead of the rest too.
-        const isCut = [...(input.unlisted?.() ?? [])].some((id) =>
-            elsewhere.has(noteName(sessionId, id)),
-        );
-        const mayGo = earlier ? isCleared() : !isCut && (isServed || others.length === 0);
+        const mayGo = earlier ? isCleared() : isServed || others.length === 0;
         if (!isLast && !mayGo) {
             waiting.add(sessionId);
             return "stopped";
         }
         const refused = refusals.get(sessionId) ?? new Map<string, boolean>();
         refusals.set(sessionId, refused);
+        let failure: unknown;
         for (const root of isServed ? [...others, projectRoot] : [projectRoot]) {
             const isOwn = root === projectRoot;
             const messages = parts.get(root) ?? [];
             const part = { ...input, projectRoot: root, messages };
             const outcome = await handIn(part).catch((error) => {
-                if (isOwn || !refusesForeignSession(error)) throw error;
-                refused.set(root, refused.get(root) ?? false);
+                const isRefusal = refusesForeignSession(error);
+                // Nobody offers behind the last hand-in what is typed here, so that does not wait for another project.
+                if (isOwn || (!isRefusal && !isLast)) throw error;
+                if (!isRefusal) failure = error;
+                // The model's answer alone is nothing that the user can type again.
+                else if (messages.some(({ role }) => role === "user"))
+                    refused.set(root, refused.get(root) ?? false);
             });
             // A project whose own file says no keeps nothing of what was typed in it, and the rest goes on.
             if (outcome === "stopped" || (isOwn && outcome === "disabled")) return outcome;
         }
-        if (!earlier && !isLast && !isCut) clearedAt.set(sessionId, projectRoot);
+        if (!earlier && !isLast && isServed) clearedAt.set(sessionId, projectRoot);
         for (const [from, isTold] of refused) {
             const here = typedElsewhereNotice(from, "this session");
             const inOthers = typedElsewhereNotice(from, "that session");
@@ -2287,6 +2287,7 @@ export function createMemoryCaptureCheckpoint(
         }
         // The last words of a session that had no pass: a later process has the earlier ones.
         if (!isServed && others.length > 0) return "stopped";
+        if (failure) throw failure;
         if (isUnread) throw new Error("the note of where a message was typed cannot be read");
         return "accepted";
     };

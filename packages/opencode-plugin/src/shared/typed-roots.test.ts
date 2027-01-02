@@ -64,6 +64,8 @@ it("says under which other root each message of a session was typed", () => {
 it("goes by the daemon's word on a folder, and by its checkout in any other while there is none", () => {
     noteTyped("typed", ["open", "said", "used"], checkout, folder);
     noteTyped("typed", ["said"], checkout);
+    // Another process, to which no daemon has said anything yet.
+    noteTyped("typed", ["said"], checkout, folder);
     expect(elsewhere(folder)).toEqual(named({ said: checkout }));
     expect(elsewhere(checkout)).toEqual({});
     const third = join(top, "third");
@@ -124,25 +126,31 @@ it("names a message whose note cannot be read, and says so in the log", () => {
             number: "1",
             none: "null",
             words: '"/else"',
-            part: '["/hal',
+            folder: '["/else", 42]',
+            part: '["else"]',
+            long: `["/else"]${" ".repeat(70_000)}`,
+            cut: '["/hal',
             list: "[]",
         };
         for (const [id, words] of Object.entries(damaged))
             writeFileSync(join(notes(), nameOf(id)), words);
         const unread = Object.fromEntries(Object.keys(damaged).map((id) => [id, UNREAD]));
         expect(elsewhere(folder)).toEqual(named(unread));
-        expect(warn).toHaveBeenCalledTimes(6);
+        expect(warn).toHaveBeenCalledTimes(9);
 
         // A directory that cannot be looked into is not one that stands nowhere.
-        rmSync(getEidnaraStorageDir(), { recursive: true });
-        writeFileSync(getEidnaraStorageDir(), "a file in its place");
-        noteTyped("typed", ["m3"], checkout);
-        dropTyped("typed");
-        expect(() => typedElsewhere("typed", folder)).toThrow("ENOTDIR");
-        expect(warn.mock.calls.slice(6).map(([id, words]) => `${id}: ${words}`)).toEqual([
-            "typed: the root of a typed message is not noted:",
-            "typed: the notes of typed messages are not removed:",
-        ]);
+        for (const directory of [notes(), getEidnaraStorageDir()]) {
+            warn.mockClear();
+            rmSync(directory, { recursive: true });
+            writeFileSync(directory, "a file in its place");
+            noteTyped("typed", ["m3"], checkout);
+            dropTyped("typed");
+            expect(() => typedElsewhere("typed", folder)).toThrow("ENOTDIR");
+            expect(warn.mock.calls.map(([id, words]) => `${id}: ${words}`)).toEqual([
+                "typed: the root of a typed message is not noted:",
+                "typed: the notes of typed messages are not removed:",
+            ]);
+        }
     } finally {
         warn.mockRestore();
     }
