@@ -1493,7 +1493,7 @@ impl Envelope<'_> {
         Ok(captures)
     }
 
-    /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, covers at `now`. A review reads a message through its live row. A backup and a search projection read the file, which the collector keeps under their holds, so those do not count here: a row that waited for them would stay readable while one such hold follows the other. The change that adds a kind of hold decides whether it counts here. A hold with no deadline stands until its release. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out, and so is one that [`Self::retire_evidence`] refuses, since its object is of another kind than `evidence` or since today's scanner would rewrite its id: one refusal would roll a caller's page back. At most `max_rows` of the rest, the oldest retention deadline first. One call reads the live captures of every session.
+    /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, covers at `now`. A review reads a message through its live row. A backup and a search projection read the file, which the collector keeps under their holds, so those do not count here: a row that waited for them would stay readable while one such hold follows the other. The change that adds a kind of hold decides whether it counts here. A hold with no deadline stands until its release. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out. So is one that decisions of another project than its source descriptors' alone cited, but for one that its session's delete let go of: another project's citation shortens no message's time. And so is one that [`Self::retire_evidence`] refuses, since its object is of another kind than `evidence` or since today's scanner would rewrite its id: one refusal would roll a caller's page back. At most `max_rows` of the rest, the oldest retention deadline first. One call reads the live captures of every session.
     ///
     /// # Errors
     ///
@@ -1510,6 +1510,15 @@ impl Envelope<'_> {
                AND (EXISTS(SELECT 1 FROM decisions n WHERE n.evidence_id=e.evidence_id)
                     OR EXISTS(SELECT 1 FROM decision_events c WHERE c.evidence_id=e.evidence_id))
                AND NOT {EVIDENCE_CITED_SQL}
+               AND EXISTS(SELECT 1 FROM observations b JOIN commit_log r ON r.commit_seq=b.invalidated_commit_seq
+                          WHERE b.evidence_id=e.evidence_id AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}'
+                            AND (r.operation_key GLOB 'source-session-retire:*'
+                                 OR EXISTS(SELECT 1 FROM decisions n CROSS JOIN scope_term t USING(scope_id)
+                                           CROSS JOIN scope_term s
+                                           WHERE n.decision_id IN (SELECT d.decision_id FROM decisions d WHERE d.evidence_id=b.evidence_id
+                                                                   UNION SELECT c.decision_id FROM decision_events c WHERE c.evidence_id=b.evidence_id)
+                                             AND t.dimension='project' AND t.operator='exact' AND s.scope_id=b.scope_id
+                                             AND s.dimension='project' AND s.operator='exact' AND s.exact_value=t.exact_value)))
                AND EXISTS(SELECT 1 FROM object_registry g WHERE g.object_id=e.object_id
                             AND g.object_kind='evidence' AND g.invalidated_commit_seq IS NULL)
                AND NOT EXISTS(SELECT 1 FROM capture_pin_refs r JOIN capture_pins p USING(capture_pin_id)

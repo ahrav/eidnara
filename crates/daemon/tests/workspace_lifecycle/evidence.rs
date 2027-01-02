@@ -1012,6 +1012,48 @@ async fn an_erase_ends_no_message_that_another_project_holds() {
     }
 }
 
+/// Another project's memory alone cited a message of a deleted session and, in one that stands, an edited message's earlier
+/// text, the first output of a call that ran again and a present text. Behind that memory's erase or correction a pass ends
+/// the first, whose delete had waited for the citation. The others, and a message of nobody's, are read until their own end.
+/// It rejects a pass that ends what another project alone cited, and one that leaves the deleted session's message.
+#[tokio::test]
+async fn a_message_that_another_project_cited_ends_as_its_own_project_ends_it() {
+    for end in [erase("note"), correction("note")] {
+        let daemon = start_opencode().await;
+        let (store, elsewhere) = (daemon.store(), tempfile::tempdir().unwrap());
+        write(&daemon, "note", vec![insert("note", "note")]).await;
+        let deleted = said_in(&daemon, elsewhere.path(), "msg", "deleted");
+        let publish = |id: &str, run: &str, ended_at: i64| {
+            let text = prose(&format!("{id}{run}"), 12);
+            let form = if id == "run" { printed } else { typed };
+            let message = form(id, &text, ended_at);
+            let said = capture_one(&store, elsewhere.path(), &message, &text, now_ms());
+            (said, text)
+        };
+        let [edited, run, present] =
+            ["edited", "run", "present"].map(|id| publish(id, "first", 200));
+        let left = [nobodys(&store), edited, run, present];
+        for (said, _) in left.iter().chain([&deleted]) {
+            cite(&store, "dec-note", &said.evidence_id);
+        }
+        for id in ["edited", "run"] {
+            publish(id, "again", 300);
+        }
+        delete_session_in(&daemon, elsewhere.path(), SESSION).await;
+
+        write(&daemon, "end", vec![end]).await;
+        maintain(&daemon);
+        assert_refused(&daemon, &deleted.0);
+        for (said, text) in &left {
+            assert_read(&daemon, said, text);
+        }
+        delete_session_in(&daemon, elsewhere.path(), "ses-stands").await;
+        for (said, _) in &left[1..] {
+            assert_refused(&daemon, said);
+        }
+    }
+}
+
 /// The delete takes the claims of 42 records in a part, with six published objects each. Those of the first part cited 294
 /// captures of a deleted session, where four more objects have room in the part's commit, so that two further commits
 /// take 290. Each capture is refused from the first call on. The capture of a session that stands and the one that another
