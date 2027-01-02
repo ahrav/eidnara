@@ -2166,6 +2166,19 @@ fn unavailable_run_cause(reason: &str) -> ModelFailureCause {
 }
 
 /// Why the run of `model` that ended with `err` gave no summary.
+/// Whether the run's own words say that no connection to a provider came to stand, so that nothing was sent.
+fn reached_no_provider(err: &HistorySummarizerProducerError) -> bool {
+    let mut run = err;
+    while let HistorySummarizerProducerError::CleanupFailed {
+        primary: Some(primary),
+        ..
+    } = run
+    {
+        run = primary.as_ref();
+    }
+    matches!(run, HistorySummarizerProducerError::RunFailed { detail, .. } if is_provider_unreached(detail))
+}
+
 fn model_failure_cause(
     err: &HistorySummarizerProducerError,
     harness: &str,
@@ -2766,9 +2779,10 @@ where
             request.session_id,
             fired.firing_seq,
         );
-        let pending_usage = request
-            .usage_scope
-            .and_then(|scope| crate::model_usage::PendingCall::fork(scope, model));
+        let pending_usage = request.usage_scope.and_then(|scope| {
+            let sent = request.system.len().saturating_add(request.prompt.len());
+            crate::model_usage::PendingCall::fork_sized(scope, model, sent as u64)
+        });
         let mut starting = live_run.lock().await;
         let is_ended = || {
             let cancelled = request.cancelled;
@@ -3014,6 +3028,9 @@ where
                     model_failure_cause(&err, request.harness, model),
                     Some(&err),
                 );
+                if let (true, Some(attached)) = (reached_no_provider(&err), accounting.as_ref()) {
+                    attached.sent_nothing();
+                }
                 let behind = PassesBehindAttempt::read(request.store, request.session_id);
                 let falls_back = decision.try_next_model
                     && cancellation_confirmed_stopped(&cancel_result)

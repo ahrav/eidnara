@@ -34,6 +34,39 @@ describe("the model calls of Eidnara", () => {
         ]);
     });
 
+    // 116,243 bytes are 29,061 tokens at four bytes a token, rounded up; two rows of 4,000 and 6,001 bytes are 2,501.
+    // Rejects an estimate on a row whose calls all reported, one that takes the bytes for tokens, and a sum of one row.
+    it("say as an estimate what the calls without a report were sent, where the daemon says their bytes", () => {
+        const cut = {
+            kind: "summary",
+            calls: 1,
+            unreported: 1,
+            refused: 0,
+            unreported_sent_bytes: 116_243,
+        };
+        expect(linesOf({ session: [cut] })).toEqual([
+            "- Summaries of this session: 1 call, usage not reported. Estimated: the call without a report sent about 29,061 tokens, by the size of what Eidnara wrote; a provider can have charged for them.",
+        ]);
+        const first = {
+            ...SUMMARIES,
+            model: "a/first",
+            unreported: 1,
+            unreported_sent_bytes: 4_000,
+        };
+        const second = {
+            ...SUMMARIES,
+            model: "b/second",
+            unreported: 1,
+            unreported_sent_bytes: 6_001,
+        };
+        expect(linesOf({ session: [first, second] })[0]).toBe(
+            "- Summaries of this session: 28 calls, 424,000 tokens read (360,000 of them from the cache), 18,200 output tokens, with the model's reasoning. 2 of them reported no usage. Estimated: the calls without a report sent about 2,501 tokens, by the size of what Eidnara wrote; a provider can have charged for them.",
+        );
+        expect(linesOf({ session: [{ ...SUMMARIES, unreported_sent_bytes: 4_000 }] })[0]).toBe(
+            "- Summaries of this session: 14 calls, 212,000 tokens read (180,000 of them from the cache), 9,100 output tokens, with the model's reasoning.",
+        );
+    });
+
     it("begin with the daemon's start and end with what is not counted", () => {
         const model_usage = { since_ms: 1_766_880_000_000, session: [SUMMARIES] };
         const lines = modelUsageLines({ model_usage }, true);

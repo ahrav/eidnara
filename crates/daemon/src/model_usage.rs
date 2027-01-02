@@ -84,10 +84,13 @@ struct Counts {
     unreported: u64,
     refused: u64,
     totals: Totals,
+    /// The bytes that the runs without a report were sent, where the daemon wrote the request: the size of what the
+    /// provider was given and never counted for the daemon. It stops at its bound and does not wrap.
+    unreported_sent: u64,
 }
 
 impl Counts {
-    fn observe(&mut self, usage: Option<TokenUsage>) -> bool {
+    fn observe(&mut self, usage: Option<TokenUsage>, sent: u64) -> bool {
         if self.calls == MAX_TOKEN_COUNT {
             return false;
         }
@@ -102,6 +105,10 @@ impl Counts {
             };
         } else {
             self.unreported += 1;
+            self.unreported_sent = self
+                .unreported_sent
+                .saturating_add(sent)
+                .min(MAX_TOKEN_COUNT);
         }
         true
     }
@@ -117,6 +124,9 @@ struct Row {
     refused: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     since_ms: Option<i64>,
+    /// An estimate's base, and no count: what the row's runs without a report were sent, in bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unreported_sent_bytes: Option<u64>,
     #[serde(flatten)]
     tokens: Option<TokenUsage>,
 }
@@ -156,6 +166,8 @@ impl Account {
                 unreported: counts.unreported,
                 refused: counts.refused,
                 since_ms: self.since_ms,
+                unreported_sent_bytes: (counts.unreported_sent != 0)
+                    .then_some(counts.unreported_sent),
                 tokens: match counts.totals {
                     Totals::Reported(tally) => Some(tally),
                     Totals::Empty | Totals::Overflow => None,
@@ -170,6 +182,8 @@ struct Registration {
     kind: Kind,
     /// The model of an attempt at a summary, where a row can name it.
     model: Option<String>,
+    /// The bytes of the request that the daemon wrote for the run, or zero where it did not say.
+    sent: u64,
     identity: Weak<()>,
 }
 
@@ -196,12 +210,13 @@ impl State {
         self.pending.len() < self.limits.pending
     }
 
-    fn register(&mut self, scope: Scope, kind: Kind, model: Option<String>) -> Arc<()> {
+    fn register(&mut self, scope: Scope, kind: Kind, model: Option<String>, sent: u64) -> Arc<()> {
         let identity = Arc::new(());
         self.pending.push(Registration {
             scope,
             kind,
             model,
+            sent,
             identity: Arc::downgrade(&identity),
         });
         identity
@@ -214,6 +229,7 @@ impl State {
         kind: Kind,
         model: Option<String>,
         usage: Option<TokenUsage>,
+        sent: u64,
         now_ms: i64,
     ) -> Option<(Weak<()>, Option<usize>)> {
         let mut account =
@@ -272,7 +288,7 @@ impl State {
             Some(at) => &mut named[at].1,
             None => &mut account.counts[kind as usize],
         };
-        let counted = counts.observe(usage);
+        let counted = counts.observe(usage, sent);
         let identity = counted.then(|| (Arc::downgrade(&account.identity), row));
         self.accounts.push(account);
         identity
@@ -358,7 +374,7 @@ impl ModelUsage {
             return None;
         }
         Some(PendingCall {
-            identity: state.register(scope, kind, None),
+            identity: state.register(scope, kind, None, 0),
             state: Arc::downgrade(&self.state),
         })
     }
@@ -427,7 +443,14 @@ impl PendingCall {
     /// write that name whole and unchanged into `history_summarizer.model_failures`; a name that it would redact or cut
     /// stands in no row. The store's redactors read the whole name, so they read it ahead of the lock, and a name past
     /// the bound not at all.
+    #[cfg(test)]
     pub(crate) fn fork(&self, model: &str) -> Option<Self> {
+        self.fork_sized(model, 0)
+    }
+
+    /// [`Self::fork`] for an attempt whose request the daemon wrote: `sent` is the bytes of that request. Where the
+    /// attempt ends without a report, its row says how many bytes its runs without one were sent.
+    pub(crate) fn fork_sized(&self, model: &str, sent: u64) -> Option<Self> {
         let written = (model.len() <= FAILED_MODEL_MAX_BYTES).then(|| {
             memory_store::redacted_prefix_within_serialized_bytes(model, FAILED_MODEL_MAX_BYTES)
         });
@@ -444,9 +467,22 @@ impl PendingCall {
         let (scope, kind) = (parent.scope.clone(), parent.kind);
         let named = written.filter(|written| kind == Kind::Summary && written == model);
         Some(Self {
-            identity: state.register(scope, kind, named),
+            identity: state.register(scope, kind, named, sent),
             state: self.state.clone(),
         })
+    }
+
+    /// Takes the attempt's bytes out of what its row says of runs without a report: its end showed that no provider
+    /// was reached, so nothing of the request was sent.
+    fn sent_nothing(&self) {
+        let Some(state) = self.state.upgrade() else {
+            return;
+        };
+        let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+        let identity = Arc::downgrade(&self.identity);
+        if let Some(run) = (state.pending.iter_mut()).find(|run| run.identity.ptr_eq(&identity)) {
+            run.sent = 0;
+        }
     }
 
     /// Counts the run once it meets the dispatch rule. A proven-unsent terminal drops the
@@ -464,7 +500,8 @@ impl PendingCall {
             .iter()
             .position(|run| run.identity.ptr_eq(&identity))?;
         let run = state.pending.swap_remove(pos);
-        let (account, named) = state.observed(run.scope, run.kind, run.model, usage, now_ms)?;
+        let (account, named) =
+            state.observed(run.scope, run.kind, run.model, usage, run.sent, now_ms)?;
         Some(Call {
             account,
             state: self.state,
@@ -493,6 +530,13 @@ pub(crate) fn attach(
 }
 
 impl AttachedCall {
+    /// The run's end said that no provider was reached: its request is in no estimate of what was sent.
+    pub(crate) fn sent_nothing(&self) {
+        if let Some(pending) = &self.pending {
+            pending.sent_nothing();
+        }
+    }
+
     /// Takes the settled run's validation credit, if the host has committed a terminal.
     pub(crate) fn settle(&mut self) -> Option<Call> {
         let observed = self.receipt.observation()?;
@@ -802,5 +846,43 @@ mod tests {
             })
         );
         assert!(usage.read("other", "opencode", "s").is_none());
+    }
+    /// A run that ends without a report adds the bytes of its request to its row's `unreported_sent_bytes`, and a run
+    /// with a report adds none: the sums are 1,000 and then 1,700 for requests of 1,000, 2,500 and 700 bytes of which
+    /// the second was reported. A row whose runs were all reported has no such member. Rejects a count of every run's
+    /// bytes (4,200), of the last run alone (700), and a member of zero on a row without an unreported run.
+    #[test]
+    fn a_row_says_how_many_bytes_its_runs_without_a_report_were_sent() {
+        let usage = ModelUsage::new(1, LIMITS);
+        let firing = usage.prepare_session("root", "pi", "s").unwrap();
+        let run = |model: &str, sent: u64, report: Option<TokenUsage>| {
+            firing
+                .fork_sized(model, sent)
+                .unwrap()
+                .observe(report)
+                .unwrap()
+        };
+        run("a/first", 1_000, None);
+        run("a/first", 2_500, Some(tally(7)));
+        run("b/second", 900, Some(tally(11)));
+        let rows = || json!(usage.read("root", "pi", "s").unwrap())["session"].clone();
+        assert_eq!(
+            rows(),
+            json!([
+                { "kind": "summary", "model": "a/first", "calls": 2, "unreported": 1, "refused": 0,
+                    "unreported_sent_bytes": 1_000, "input": 7, "output": 2, "cache_read": 0, "cache_write": 0 },
+                { "kind": "summary", "model": "b/second", "calls": 1, "unreported": 0, "refused": 0,
+                    "input": 11, "output": 2, "cache_read": 0, "cache_write": 0 },
+            ])
+        );
+        run("a/first", 700, None);
+        assert_eq!(rows()[0]["unreported_sent_bytes"], json!(1_700));
+        assert_eq!(rows()[0]["unreported"], json!(2));
+        // A run that reached no provider counts as a call without a report, and its 800 bytes were not sent.
+        let unreached = firing.fork_sized("a/first", 800).unwrap();
+        unreached.sent_nothing();
+        unreached.observe(None).unwrap();
+        assert_eq!(rows()[0]["unreported_sent_bytes"], json!(1_700));
+        assert_eq!(rows()[0]["unreported"], json!(3));
     }
 }

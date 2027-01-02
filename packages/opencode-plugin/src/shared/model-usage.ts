@@ -77,9 +77,16 @@ function linesOf(row: Row, scope: string, since: unknown): string[] {
         unreported === calls || unreported === 0
             ? ""
             : ` ${shown(unreported)} of them reported no usage.`;
+    // What the runs without a report were sent, where the daemon wrote their requests. Four bytes a token is the
+    // estimate's rule, and a provider's own count can differ.
+    const sent = isFilled ? 0 : countOf(row.unreported_sent_bytes);
+    const estimate =
+        unreported === 0 || sent === 0
+            ? ""
+            : ` Estimated: the ${unreported === 1 ? "call" : "calls"} without a report sent about ${shown(Math.ceil(sent / 4))} tokens, by the size of what Eidnara wrote; a provider can have charged for them.`;
     const from = row.since_ms === since ? undefined : timeOf(row.since_ms);
     return [
-        `- ${name}${scope}: ${some(calls, "call", "calls")}, ${counts}.${untold}`,
+        `- ${name}${scope}: ${some(calls, "call", "calls")}, ${counts}.${untold}${estimate}`,
         ...(refused === 0
             ? []
             : [`  - Answers among them that Eidnara could not use: ${shown(refused)}.`]),
@@ -106,7 +113,7 @@ function summed(rows: Row[]): Row[] {
         const isTold = told.length > 0 && told.every((part) => tokensOf(part) !== undefined);
         for (const count of COUNTS)
             sum[count] = isTold ? told.reduce((all, part) => all + Number(part[count]), 0) : null;
-        for (const count of ["calls", "unreported", "refused"])
+        for (const count of ["calls", "unreported", "refused", "unreported_sent_bytes"])
             sum[count] = countOf(sum[count]) + countOf(row[count]);
     }
     return [...sums.values()];
