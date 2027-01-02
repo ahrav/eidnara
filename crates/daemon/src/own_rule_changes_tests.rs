@@ -767,19 +767,25 @@ async fn a_rule_under_a_new_id_is_told_apart_from_a_correction() {
 }
 
 /// A rule nearly fills the quarter of the session's own, and a later statement contests it: with its mark it has no room under
-/// the new id. The session is told that the new row replaced the one that it had. The fold, the passes behind it and a later
-/// fold come to one block, and so they do where the new row has room and nothing is told. Rejects a new row that counts as one
-/// that stands before it is known to have room, and an id that goes without a word.
+/// the new id. The session is told that the new row replaced the one that it had. In the last case a newer and longer rule
+/// takes the room of the new row, and loses it to the charge of the old id: then the new row has its line, nothing is told,
+/// and the old id stays. In each case, as where the new row has room, the fold, the passes behind it and a later fold come to
+/// one block. Rejects a new row that counts as one that stands before it is known to have room, an id that goes without a
+/// word, and a kept id that is charged by what the block holds.
 #[tokio::test(flavor = "current_thread")]
 async fn a_rule_that_was_written_again_and_finds_no_room_is_told_of() {
-    for (tokens, has_room) in [(600, true), (890, false)] {
-        let s = OwnSession::new().await;
+    let of_tokens = |tokens: usize| {
         let texts = (1..).map(|times| "Keep each page in its own file. ".repeat(times));
         let is_within = |text: &String| crate::token_cache::cached_estimate_tokens(text) <= tokens;
-        let rule = format!(
-            "User stated: {}",
-            texts.take_while(is_within).last().unwrap()
-        );
+        texts.take_while(is_within).last().unwrap()
+    };
+    for (tokens, newer, has_room) in [
+        (600, None, true),
+        (890, None, false),
+        (600, Some(880), true),
+    ] {
+        let s = OwnSession::new().await;
+        let rule = format!("User stated: {}", of_tokens(tokens));
         s.approve(("mem-own-1", 1_001), &rule, &OwnSession::said_in(1), None);
         (201..=400).for_each(|n| s.state(n, elsewhere()));
         let ask = |ids: &[String], is_fold: bool| {
@@ -802,13 +808,18 @@ async fn a_rule_that_was_written_again_and_finds_no_room_is_told_of() {
         let first = ask(&[], true);
         assert!(first.served_ids().contains(&"mem-own-1"), "{tokens}");
         let again = s.contest("mem-own-1", 201);
+        if let Some(tokens) = newer {
+            s.state_words(500, OwnSession::said_in(1), &of_tokens(tokens));
+        }
         let folded = ask(&first.inventory().own, true);
         assert_eq!(
             folded.served_ids().contains(&again.as_str()),
             has_room,
             "{tokens}"
         );
+        let kept = || [again.clone(), String::new(), "mem-own-1".to_owned()].to_vec();
         let (line, own) = match has_room {
+            true if newer.is_some() => (vec![], kept()),
             true => (vec![], vec![again.clone()]),
             false => (
                 vec![format!("mem-own-1: replaced by {again}")],
