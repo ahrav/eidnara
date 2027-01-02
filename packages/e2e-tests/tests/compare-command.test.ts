@@ -395,12 +395,15 @@ describe("a harness from outside the tree", () => {
             ended_by: "harness",
         });
         expect(row?.elapsed_ms).toBeLessThan(1_500);
-        expect(JSON.stringify(row?.stages.final_action)).toContain("stopped at max_model_calls");
+        expect(JSON.stringify(row?.stages.final_action)).toContain(
+            "stopped at max_model_calls by a call of the harness",
+        );
     });
 
     it("lists the tool call of an answer that went out ahead of the one past the limit, as the tool's server does", async () => {
         const inputs = inventedInputs(WINDOW_MS);
         inputs.budget.max_tool_calls = 1;
+        inputs.time.pace_ms = 40;
         const [first, second] = ["first", "second"].map((query) =>
             toolUseEvents(query, SEARCH, { query }),
         );
@@ -423,7 +426,12 @@ describe("a harness from outside the tree", () => {
                     ? answered(both as AnswerEvents, 1)
                     : model(command, sent),
         });
-        const [row] = record("two-tools", "keyed").rows;
+        const { head, rows } = record("two-tools", "keyed");
+        // A pause behind each turn of the project, within the time that its sessions stood open.
+        const turns = WORKFLOW.projects.fresh.sessions.flat().length;
+        const { paused_ms = 0, open_ms = 0 } = head.run?.sessions ?? {};
+        expect([paused_ms >= 40 * turns - turns, paused_ms < open_ms]).toEqual([true, true]);
+        const [row] = rows;
         expect(row).toMatchObject({ censored: "max_tool_calls", tool_calls: [{ name: SEARCH }] });
         expect(row?.tool_calls.length).toBe(1);
         for (const { place } of reports) {
