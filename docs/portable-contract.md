@@ -1472,7 +1472,7 @@ the item on a correction gives. Where the build protects a record that a `captur
 | `disputed` | label | The store holds the record as disputed, or the build could not tell its caution. Treat it with the most caution: rely on it only where another source confirms it, and do not take the word as proof of a dispute. |
 | an unknown label | label | Read it as `disputed`. |
 | `unsupported_version` | Bind | Bind again with a version from the answer's `versions` that the host supports, or stop. |
-| `malformed_request` | Bind, Find, Read, `reach`, `end`, `write`, `capture` | Fix the request; the same line is refused again. For a `reach` that is well formed, look for two source names that reach one memory. For an `end` that is well formed, the build does not serve `end`: end the gateway instead. |
+| `malformed_request` | Bind, Find, Read, `reach`, `end`, `write`, `capture` | Fix the request; the same line is refused again. For a `reach` that is well formed, look for two source names that reach one memory. For an `end` that is well formed, the build does not serve `end`: end the gateway instead. For a `pass`, or a `refer` that holds `pass`, that is well formed on a binding of version 3, the build serves no full hand-in: hand each record in without `pass`, and retire a reference that a Find names once the host's own fetch shows that its record is gone. |
 | `directory_unresolved` | Bind, `reach` | Fix the directory: bind one that resolves to a directory whose real path is UTF-8 and is not the home directory's real path, and whose project root is not the home directory; where the directory did not stand still while Bind resolved it, bind again once it stands still; or bind without the statement, unmapped, under the workspace's own identity. For a `reach`, do the same for the workspace of the entry at fault, then send a `reach` on the same binding. |
 | `reserved_path_present` | Bind, `reach` | The machine has no process file system at `/proc`: mount it, or map an existing project. For a `reach`, do the same for the workspace of the entry at fault, then send a `reach` on the same binding. |
 | `daemon_unreachable` | Bind, `reach` | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where one runs and the host command's `status`, run from the gateway's build, answers the reason `incompatible_daemon`, the daemon is of another build than the gateway: bind again only once that daemon is stopped and a daemon of the gateway's build is started, or bind through a gateway of the daemon's build. Where the host command answers the state `unavailable` with the reason `no_data_dir`, `data_dir_too_long` or `data_dir_insecure`, starting or binding again does not help until the data root is named as an absolute path or changed, as Deployment says, and the gateway is started anew with it, or until the root is made safe. The same gateway then serves it, except where the repair changes which links on the way to the root are followed: then the gateway is started anew too. For a `reach`, send it again on the same binding; where the daemon has ended since Bind, start a new gateway and bind again. |
@@ -1900,11 +1900,12 @@ Behind either it may also keep the place, the time, the revision and the order o
 its store's file and log can still hold what was overwritten. A host hands in no field that holds content of the record
 or text made from it. The provider keeps a field as it was sent and cannot tell a name from content.
 The close of a pass leaves of each reference that it retires what a `retire` leaves. Of a pass a provider keeps a digest
-of its name, the places and the times of its begin and its close, and a digest of each key that it named, for as long as
-the store stands. In the default branch's build the last takes about 320 bytes for each key that a pass names, beside
-the 1,580 bytes or more that this build keeps of each `refer`, of a pass or not: a pass over 10,000 records each day
-adds 1.2 GB in a year. Once a pass was begun for a workspace identity and principal, a `refer` of no pass that changes
-nothing leaves a digest of its key in the same way, in about 860 bytes.
+of its name, the places and the times of its begin and its close, its count, and a digest of each key that it named, for
+as long as the store stands. In the default branch's build each `refer` that repeats what stands leaves about 1,600
+bytes for good, as measured over 10,000 keys of about ten bytes each, and one that takes another's place more. The mark
+of a key that it names in a pass is about 490 bytes beside that, for each send: a pass over 10,000 records each day adds
+1.8 GB of marks in a year, beside the 5.8 GB or more of its `refer`s. Once a pass was begun for a workspace identity and
+principal, a `refer` of no pass that repeats what stands leaves such a mark too.
 Of a `transient` source it keeps no
 content and no digest of it, as the section on records the host owns gives for `host_records`. A retention class says
 what a provider keeps, and nothing of what a host or a harness keeps itself.
