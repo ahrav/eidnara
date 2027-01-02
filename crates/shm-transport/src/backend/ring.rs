@@ -2440,10 +2440,11 @@ mod miri {
 
     /// A signal that found no marker is visible to the arm behind it, or that arm would sleep over
     /// its frame. Each end takes its turn by a `Relaxed` word, which says when and orders
-    /// nothing, so only the accesses of the epoch can show the frame. Under Miri it fails where
-    /// the bump, or both loads of the generation, are weaker than `SeqCst`. The capacity side
-    /// needs no such witness: its arm takes the return summary by a swap, which reads the last
-    /// return whatever the epoch says.
+    /// nothing. The arm's load of `published` may show the frame and may miss it; where it
+    /// misses, the epoch has to tell. Under Miri it fails where the bump, or both loads of the
+    /// generation, are weaker than `SeqCst`. No test covers the capacity side, where a bump and a
+    /// swap of the marker that are both `Relaxed` may run ahead of the return itself: Miri runs
+    /// each store in its place.
     #[test]
     fn an_arm_sees_the_frame_whose_signal_found_no_marker() {
         let rounds: u64 = if cfg!(miri) { 200 } else { 20_000 };

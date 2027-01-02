@@ -561,8 +561,8 @@ fn ring_child_stream() {
     std::io::stdin().read_to_end(&mut Vec::new()).unwrap();
 }
 
-/// One frame at a time goes to the child and back, so each side parks for the other's frame over
-/// and over, and nothing but its wake ends a park.
+/// One frame at a time goes to the child and back. Each side looks for the other's frame, parks
+/// where it is not there yet, and nothing but its wake ends a park.
 #[test]
 fn two_process_ping_pong_wakes_each_side_for_every_frame() {
     if two_process_skipped() {
