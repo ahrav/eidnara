@@ -21,7 +21,7 @@ use super::show::{put_for, stored};
 use super::support::gateway_process::private_dir;
 
 /// Runs each statement of `sql`, a damage that no write of a daemon's does, on the Kernel store under `root`.
-fn damage(root: &Path, sql: &str) {
+pub fn damage(root: &Path, sql: &str) {
     let raw = Connection::open(root.join(KERNEL_STORE)).unwrap();
     raw.pragma_update(None, "foreign_keys", false).unwrap();
     for sql in sql.split(';') {

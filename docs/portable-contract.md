@@ -1331,7 +1331,8 @@ Read gives:
   survivor's key and revision, also when the revision numbers match; the survivor's own key does not change.
 - **A hand-over** into another workspace, which [Deployment](#deployment) describes, gives the record another key there.
   Read there of a key that it had before answers `changed` naming the key and the revision that it has there, also when
-  the revision numbers match.
+  the revision numbers match. A workspace that still holds the record under its first key keeps that one when a file
+  comes back: a key that the record was given elsewhere answers `missing` there, and a Find gives the one that it has.
 - **A retirement** takes the record out of every answer and leaves its text in the store: Find leaves it out and
   Read of its key answers `missing`, before and after any restart.
 - **An erase** is an operator's act, not an operation of this contract; see [Deployment](#deployment). It replaces
@@ -1673,9 +1674,11 @@ freshness is defined against the records visible to the binding alone, so a chan
 hidden from it in both states changes no word. A record or a key that the binding may not see never produces
 `read_interrupted` or `unavailable` by its own state, and it answers as an unwritten one: a key of memory the
 binding does not reach, a key whose record is hidden from the binding, and a key never written all answer
-`missing`, equal in every field but the request id, and no outcome tells a caller that a hidden key exists. A key that a
-record of the binding's memory had ahead of a hand-over is an earlier key of that record and none of these. A `correct`
-or a `retire` of such a key answers `missing` as well, under the exceptions below that hold for a Read.
+`missing`, equal in every field but the request id, and no outcome tells a caller that a hidden key exists. A `correct`
+or a `retire` of such a key answers `missing` as well, under the exceptions below that hold for a Read. A key that a
+record of the binding's memory had ahead of a hand-over is an earlier key of that record and none of these: while the
+record is served, a Read, a `correct` and a `retire` by it answer `changed`. A provider may know such a key by what it
+opens with, and then takes each key that opens so for one.
 `write_id_reused` tells of a write of the same principal and workspace alone. There
 are seven exceptions. One is time: how long the work takes, and so whether the deadline ends it, or a later line is
 shed for its wait, can depend on such
@@ -1713,7 +1716,8 @@ outside the binding. What this section says of such records holds for them, with
 except for the rule on the `source` of a part of `assistant` in [Capture](#capture), the binding's other sources answer
 as on a binding that never reached the ended one. A Read that names the ended source
 answers `denied` whatever its key, and a key of that source's memory read under another source of memory on which the
-binding serves Read answers `missing`, as a key never written. The answer `ended` is the same whatever stood under the
+binding serves Read answers `missing`, as a key never written, but for an earlier key of a record that was handed on to
+the memory of that other source. The answer `ended` is the same whatever stood under the
 source's name.
 
 No answer carries a score, a count of records the binding cannot see, a position in a store or a measure of how
@@ -2445,10 +2449,11 @@ says so.
   moot.
   An erase of a record reaches neither an exported file that holds it nor a copy of it that was imported from such a file
   under another key or another data root; such a copy is erased where it stands, by the key that it has there. An import
-  stores no text that was erased under the same data root, in whatever workspace and under whatever key of the record, and
-  stops there, whatever workspace wrote the file and whatever workspace it is imported into; an erase under
-  another data root does not reach it, and the import stores the text that the file holds. No answer of this contract tells
-  a binding that a record was erased in another workspace. On a
+  stores no revision that was erased under the same data root, in whatever workspace and under whatever key of the
+  record, and stops at one that it would store, whatever workspace wrote the file and whatever workspace it is imported
+  into. A copy that the receiving workspace still shows is passed over, and can take a correction that was erased nowhere.
+  An erase under another data root does not reach it, and the import stores the text that the file holds. No answer of this
+  contract tells a binding that a record was erased in another workspace. On a
   build that serves `write`,
   the receiving data root is another store for a `write` of `memory` sent again: a hand-over carries no word of which
   writes took effect, so the same `write` sent there can take effect a second time. A caller can settle a write whose

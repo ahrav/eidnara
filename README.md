@@ -2366,17 +2366,20 @@ the same at every run, which opens with the first 24 digits of the key that it h
 this workspace or an earlier one of its moves, leads to it there: a read by it is answered `changed`, with the key and
 the revision that the memory has there, and a search gives that key. In the workspace that the memory was first written
 in, a key that it was given elsewhere leads to nothing, also once a file came back. A key of another form, which only a
-program that writes to the daemon by itself gives, gets `~` and 16 digits behind it. One of more than 495 bytes has no
-room for them, so an import of such a memory into another workspace is refused ahead of its first write.
+program that writes to the daemon by itself gives, gets `~` and 16 digits behind it. Where what stands ahead of them
+is longer than 495 bytes there is no room for them, so an import that would store such a memory in another workspace is
+refused ahead of its first write.
 
 A file that is written under the new id and read in under the old one finds the memories that still stand there, and
 stores none of them twice. A correction that was made in the new place is stored behind the memory that it corrects, a
 memory that was retired there is retired here as well, and a correction that was made in the old place stays. Where both
 places corrected one memory, or one corrected what the other retired, the import is refused and nothing is written. It
-stops, with the lines ahead of it stored, at a memory that a mark hides in the old place, but for one that an earlier
-import stored there, which a newer correction replaces; and at a change of one that stands in the old place as approved
-by you or as your own statement, since no file changes such a memory. A memory kept for one person follows only
-where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
+stops, with the lines ahead of it stored, at a memory that it finds hidden by a mark in the old place. Where an earlier
+import of a file of another workspace had stored that memory there, it goes on: a newer correction of the file then
+replaces one that is marked as stale or disputed, and a retirement retires it. It stops as well at a change of a memory
+that stands in the old place as approved by you or as your own statement, since no file changes such a one.
+
+A memory kept for one person follows only where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
 keeps its author only where the import that stores it names that person; where the person has the same name in both
 places, that is `--principal ana=ana`. Where a line of such a memory that the workspace does not show, one that is not

@@ -1742,15 +1742,8 @@ async fn a_project_is_imported_by_the_directory_of_a_clone() {
     for root in [&roots.from, &roots.to] {
         assert_eq!(served(&asked(root, &clone, "ada", &new)), [0, 1]);
         let led = parsed(&asked(root, &clone, "ada", &old));
-        let led = led
-            .iter()
-            .map(|answer| (&answer["outcome"], &answer["key"]));
-        let [note, hers] = [&new[0].0, &new[1].0].map(|key| json!(key));
-        let changed = json!("changed");
-        assert_eq!(
-            led.collect::<Vec<_>>(),
-            [(&changed, &note), (&changed, &hers)]
-        );
+        let changed = |at: usize| json!({"request_id": format!("r-{at}"), "outcome": "changed", "key": new[at].0, "revision": 1});
+        assert_eq!(led, [0, 1].map(changed));
     }
     assert_eq!(read(&roots.from, Path::new(project[3]), "alice"), [0, 1]);
     let same = ["--workspace", "another-desk", "--directory", project[3]];

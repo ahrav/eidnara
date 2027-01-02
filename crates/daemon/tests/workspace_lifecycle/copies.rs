@@ -12,6 +12,7 @@ use super::import::{
     INTO, NAMED, RECEIVER, ask_as, because, done, exported, held, import_in, import_of, new_id,
     opened, read_as, roots, whole,
 };
+use super::moved::damage;
 use super::scene::*;
 use super::show::stored;
 use super::support::gateway_process::{find, read};
@@ -299,6 +300,47 @@ async fn an_import_knows_a_memory_by_what_opens_its_key_and_by_no_less() {
     let answer = send(&daemon, &subject, commit(&subject, "fold", vec![fold])).await;
     let state = json!({"kind": "invalid", "reason": "invalid_input"});
     assert_eq!(answer["state"], state, "{answer}");
+    assert_eq!(stored(&roots.to), before);
+    daemon.shutdown();
+}
+
+/// A copy of a memory's first revision stands in a second workspace of the data root, and a third one takes the memory's
+/// correction behind its own copy. Once the memory is erased in the first workspace, the file with the correction is no way
+/// into the second: the copy that stands is passed over, the import stops at the correction, and no row changes. A fourth
+/// workspace takes nothing of it, also where damage has the erased revision as live again in one of the store's tables.
+///
+/// Rejects an import that asks for an erase at a memory's first line alone, one that takes no correction behind a copy, and
+/// a store that takes an erased text for one that stands.
+#[tokio::test]
+async fn a_correction_that_was_erased_comes_behind_no_copy_of_its_memory() {
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let subject = unmapped_root(SUBJECT);
+    let (first, second) = (key('a', "01234567"), key('b', "01234567"));
+    let file = |name: &str| roots.state.path().join(name);
+    let import =
+        |id: &str, name: &str| import_of(&roots.to, &["--workspace", id], &file(name), &[]);
+    put(&daemon, &subject, "first", vec![insert(&first, "first")]).await;
+    exported(&roots.to, &NAMED, &file("first"));
+    for id in [RECEIVER, "workspace-c"] {
+        assert_eq!(import(id, "first"), done([1, 1, 0], 0));
+    }
+    let later = supersede(&first, &second, 2, &prose("second", 12));
+    put(&daemon, &subject, "second", vec![later]).await;
+    exported(&roots.to, &NAMED, &file("second"));
+    assert_eq!(import("workspace-c", "second"), done([1, 2, 0], 0));
+
+    let one = [&NAMED[..], &["--key", &first]].concat();
+    set(&roots.to, "erase-record", &one);
+    let before = stored(&roots.to);
+    assert_eq!(import(RECEIVER, "second"), held(3, 1));
+    assert_eq!(import("workspace-d", "second"), held(2, 0));
+    assert_eq!(stored(&roots.to), before);
+    let live =
+        format!("UPDATE decisions SET invalidated_commit_seq=NULL WHERE object_id='{first}'");
+    damage(&roots.to, &live);
+    let before = stored(&roots.to);
+    assert_eq!(import("workspace-d", "second"), held(2, 0));
     assert_eq!(stored(&roots.to), before);
     daemon.shutdown();
 }
