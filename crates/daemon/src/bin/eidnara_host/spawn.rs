@@ -22,6 +22,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub struct SpawnError {
     pub message: &'static str,
     pub child_error: Option<std::io::Error>,
+    /// Whether `child_error` is that of the `exec` itself and of no call ahead of it.
+    pub at_exec: bool,
 }
 
 impl SpawnError {
@@ -29,6 +31,7 @@ impl SpawnError {
         Self {
             message,
             child_error: None,
+            at_exec: false,
         }
     }
 }
@@ -45,7 +48,7 @@ pub(super) const CHECKED_START_ENV: &str = "EIDNARA_CHECKED_GENERATION_START";
 /// The child places the executable at this descriptor and execs it through the descriptor path.
 const EXE_SLOT: libc::c_int = 3;
 
-/// The child writes its `errno` as this many little-endian bytes before `_exit`.
+/// The child writes its `errno` as this many little-endian bytes before `_exit`, negated where a call ahead of `exec` failed.
 const ERRNO_BYTES: usize = std::mem::size_of::<libc::c_int>();
 
 fn cvt(ret: libc::c_int, what: &'static str) -> Result<libc::c_int, SpawnError> {
@@ -231,7 +234,8 @@ unsafe fn errno() -> libc::c_int {
 unsafe fn child_fail(status_w: libc::c_int, exit_code: libc::c_int) -> ! {
     // SAFETY: The child reads its thread-local `errno` immediately after the failing call.
     let code = unsafe { errno() };
-    let bytes = code.to_le_bytes();
+    // 127 is the code of the `exec` alone.
+    let bytes = if exit_code == 127 { code } else { -code }.to_le_bytes();
     // SAFETY: `bytes` is a live `ERRNO_BYTES`-byte stack buffer; `write` reads no more than that length.
     unsafe {
         libc::write(status_w, bytes.as_ptr().cast(), ERRNO_BYTES);
@@ -258,8 +262,9 @@ fn await_child_status(status_r: OwnedFd) -> Result<(), SpawnError> {
         ERRNO_BYTES => Err(SpawnError {
             message: "daemon child failed before exec",
             child_error: Some(std::io::Error::from_raw_os_error(
-                libc::c_int::from_le_bytes(buf),
+                libc::c_int::from_le_bytes(buf).abs(),
             )),
+            at_exec: libc::c_int::from_le_bytes(buf) > 0,
         }),
         // A truncated status means the child died mid-write; treat it as an unknown pre-exec failure.
         _ => Err(SpawnError::new("daemon child failed before exec")),
@@ -698,6 +703,21 @@ mod tests {
         assert!(config_env([("XDG_CONFIG_HOME", None), ("HOME", None), ("TZ", None)]).is_empty());
         // The preparation-lead override reaches only fixture daemons, which inherit their parent's environment.
         assert!(!CONFIG_ENV_NAMES.contains(&daemon::boundary::PREPARE_LEAD_ENV));
+    }
+
+    /// The bytes are written by hand, as a child of this architecture writes them. Rejects a refused call ahead of the
+    /// `exec` read as a refused `exec`, and the other way round.
+    #[test]
+    fn a_childs_errno_says_whether_its_exec_failed_or_a_call_ahead_of_it() {
+        for (bytes, at_exec) in [([13, 0, 0, 0], true), ([243, 255, 255, 255], false)] {
+            let (status_r, status_w) = cloexec_pipe("pipe").expect("pipe");
+            std::fs::File::from(status_w)
+                .write_all(&bytes)
+                .expect("status");
+            let failed = await_child_status(status_r).expect_err("a child that failed");
+            let errno = failed.child_error.and_then(|error| error.raw_os_error());
+            assert_eq!((errno, failed.at_exec), (Some(13), at_exec));
+        }
     }
 
     #[test]
