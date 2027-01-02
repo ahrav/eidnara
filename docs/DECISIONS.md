@@ -3484,7 +3484,7 @@ serve versions 1 and 2 already.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
 
-### D145. A conflict over who compacts ends Eidnara's folding alone, and only what somebody wrote is a conflict
+### D146. A conflict over who compacts ends Eidnara's folding alone, and only what somebody wrote is a conflict
 
 - State: in force with the pull request that adds this entry (#1324).
 - Choice: beside a written `compaction.auto` or `prune` at `true`, opencode-dcp or the three hooks of oh-my-opencode,
