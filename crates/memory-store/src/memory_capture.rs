@@ -1299,7 +1299,7 @@ impl MemoryStore {
 
     /// Ends the marks that the deletions of `session_id` left in `queues`, at the word of the user that the session is
     /// back, and answers whether one stood there. What was said ahead of the deletion is taken there again, so the records
-    /// of the messages that the deletions with these marks took under the same name go too. The marks of
+    /// of the messages that the deletions with these marks took under the same name go too, but for those of a deletion that came while the records of 62 others stood. The marks of
     /// other queues stand, another person's and another project's among them. The caller holds the daemon's capture commit
     /// gate, so that no deletion comes between this and what the daemon keeps of the word.
     pub fn end_deletion_marks(

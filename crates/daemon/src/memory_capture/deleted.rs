@@ -404,12 +404,12 @@ mod tests {
         for name in &names {
             assert!(deleted.take_back("s", std::slice::from_ref(name)));
         }
-        deleted.close("s", &projects);
         let is = |deleted: &DeletedSessions, key: &str| {
             let kept_out = deleted.kept_out(&store, "s", &[key.to_owned()]).unwrap();
             [None, Some(i64::MAX)].map(|said| kept_out.keeps_out(said))
         };
         assert_eq!(is(&deleted, "p19"), [true; 2]);
+        deleted.close("s", &projects);
         assert_eq!(is(&deleted, "p19:4"), [false; 2]);
         assert_eq!(is(&deleted, "p19:3"), [true, false], "the oldest words go");
     }

@@ -2240,14 +2240,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const scope = captureScope(ctx);
             if (!scope) return;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
-            const stored = checkpointedLeafBySession.get(sessionId);
+            const isWhole = readWhole.has(wholeKey(scope.projectRoot, sessionId));
+            const stored = isWhole ? undefined : checkpointedLeafBySession.get(sessionId);
             // The pairing has synced the branch's index.
             const switched =
                 stored !== undefined && branchOf(sessionId).indexOf(stored) === undefined;
-            const start = captureStart(sessionId, ctx.sessionManager);
+            const start = captureStart(sessionId, ctx.sessionManager, isWhole);
+            const past = isWhole ? "messages" : undefined;
             const entries = switched
                 ? []
-                : entriesAfter(sessionId, ctx.sessionManager, start, notBefore).entries;
+                : entriesAfter(sessionId, ctx.sessionManager, start, notBefore, past).entries;
             const end = entries.findIndex(({ id }) => id === lastRead) + 1;
             // The offer's texts are read now, while this process holds the pairing. The mark bounds
             // the messages, and not the records that say what the user typed in them.
