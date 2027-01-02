@@ -11,12 +11,25 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const LEASE_DURATION: Duration = Duration::from_secs(180);
+// A `work` answer says nothing of the lease's length, and the portable gateway tells its hosts this one.
+const _: () = assert!(LEASE_DURATION.as_millis() == portable_gateway::LEASE_MS as u128);
 /// How long a claim waits for a Kernel store that is still opening. An OpenCode that closes waits for a claim under way, and
 /// its terminal ends it five seconds into a quit. Behind this the message waits for a later claim.
 const STORE_OPENING_WAIT: Duration = Duration::from_secs(3);
 /// What a preparation says that met the Kernel store while it was opening. No other failure of it is waited for.
 pub(super) const STORE_OPENING: &str = "kernel_store_opening";
 const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
+// The gateway hands these on as they stand, within the contract's bounds of an `offer`, a `work` and a `result`.
+const _: () = {
+    use super::reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
+    assert!(portable_contract::MAX_OFFER_PARTS <= MAX_CAPTURE_MESSAGES);
+    assert!(portable_contract::MAX_OFFER_TEXT_BYTES <= MAX_CAPTURE_INPUT_BYTES);
+    assert!(portable_contract::MAX_WORK_OUTPUT_BYTES <= MAX_CAPTURE_OUTPUT_BYTES);
+    assert!(MAX_NATIVE_PROMPT_BYTES <= portable_contract::MAX_WORK_PROMPT_BYTES);
+    assert!(CAPTURE_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+    assert!(STATEMENT_READING_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+    assert!(STATEMENT_CHANGE_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+};
 
 mod compact_references;
 use compact_references::ReferenceIds;
@@ -300,6 +313,12 @@ impl NativeCaptureState {
         }
     }
 
+    pub(crate) fn age_leases_for_test(&mut self, by: Duration) {
+        for lease in self.leases.values_mut() {
+            lease.expires -= by;
+        }
+    }
+
     pub(crate) fn reserved_for_test(&self) -> usize {
         self.leases.len()
     }
@@ -500,6 +519,18 @@ struct LeaseGuard {
     retained: bool,
     /// For a claim, what an answer to the lease that it displaced waits for.
     decided: Option<CancellationToken>,
+}
+
+impl LeaseGuard {
+    /// Puts `plan`, which an answer had taken, back under the lease, which then stands to its end as if none had come.
+    fn give_back(&mut self, plan: NativePlan) {
+        let mut state = self.state.lock().expect("native capture leases mutex");
+        let lease = state.leases.get_mut(&self.key);
+        if let Some(lease) = lease.filter(|lease| lease.token == self.token) {
+            lease.plan = Some(plan);
+        }
+        self.retained = true;
+    }
 }
 
 impl Drop for LeaseGuard {
@@ -818,7 +849,7 @@ impl HandlerCore {
             }
             let word = consent.word();
             let Some(named) = word.models() else {
-                return word.refusal();
+                return word.refusal(&work.binding);
             };
             work.keep_named_models(named);
             let (plan, prompt) = match work.claim(compact_references) {
@@ -965,7 +996,7 @@ impl HandlerCore {
                     }
                 }
                 return if !word.is_yes() {
-                    word.refusal()
+                    word.refusal(&work.binding)
                 } else if !is_open {
                     respond(json!({"state":"disabled"}))
                 } else if is_stale {
@@ -1044,6 +1075,10 @@ impl HandlerCore {
                 "native capture requires bounded output or a recognized error",
             );
         }
+        // A contract host's binding that has no capture ends no lease of another one's.
+        if binding.is_observational() && !capture_enabled(&binding) {
+            return respond(json!({"state":"disabled"}));
+        }
         let key = (capture_project(&binding), binding.harness.clone());
         let plan = loop {
             let decided = {
@@ -1065,7 +1100,8 @@ impl HandlerCore {
                         );
                     }
                     let Some(plan) = lease.plan.take() else {
-                        return respond(json!({"state":"pending"}));
+                        // An earlier answer under the lease is still being settled, and this one is dropped.
+                        return respond(json!({"state":"pending","settling":true}));
                     };
                     break plan;
                 }
@@ -1114,11 +1150,16 @@ impl HandlerCore {
         // outlives a dropped request future for as long as this work runs.
         let consent = self.capture_consent.clone();
         match kernel_routes::blocking(move || {
-            let _guard = guard;
+            let mut guard = guard;
             // The model has answered, and nothing of the answer is kept behind a no.
             let word = consent.word();
             if !word.is_yes() {
-                return word.refusal();
+                let is_host = work.binding.is_observational();
+                if is_host && matches!(word, CaptureWord::Unanswered) {
+                    // Nothing is settled, so the host can send the same answer again.
+                    guard.give_back(plan);
+                }
+                return word.refusal(&work.binding);
             }
             work.settle(
                 plan,
@@ -2256,7 +2297,11 @@ impl CaptureWork {
             let unanswered = &state.unanswered;
             // One that goes behind the others joins none of them either.
             let turn = |job: &CaptureJob| (unanswered.goes_behind(job), unanswered.stage(job));
-            unprepared.sort_by_key(|job| turn(job).0);
+            // Among those the one tried longest ago leads: one that gets no answer ever would else lead each time. A wait
+            // that ends ahead of the clock was stored by a later clock, and tells nothing.
+            let tried =
+                |job: &CaptureJob| Some(job.retry_at_ms).filter(|at| turn(job).0 && *at <= now);
+            unprepared.sort_by_key(|job| (turn(job).0, tried(job)));
             let first = turn(&unprepared[0]);
             unprepared.retain(|job| turn(job) == first);
             first.1
@@ -2462,6 +2507,12 @@ impl CaptureWork {
         });
         let (reference_ids, prompt) =
             ReferenceIds::offer(compact_references && !linked, &messages, &existing, prompt);
+        let prompt = match reference_ids {
+            ReferenceIds::Canonical if self.binding.is_observational() => {
+                compact_references::render_with_no_position(&messages, &existing)?
+            }
+            _ => prompt,
+        };
         Ok(Some((
             NativePlan {
                 reference_ids,

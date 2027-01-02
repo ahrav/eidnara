@@ -28,6 +28,7 @@ import {
     type SpawnedOpencode,
     spawnOpencode,
 } from "../src/opencode-runner/spawn";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 
@@ -118,6 +119,7 @@ async function withSession(
             daemonEnv: takesMoved ? {} : { EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER: "1" },
             daemonConfig: { history_summarizer: { module_model: MODEL_REF }, memory },
         });
+        await awaitStore(host, env.workdir);
         const gateway = {
             "amazon-bedrock": {
                 options: { baseURL: peers.live.http1Url, region: CREDENTIALS.region },

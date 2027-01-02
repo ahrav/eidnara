@@ -3,20 +3,29 @@
  * behind a fold. It goes the way of OpenCode's own plugin from the typed message on. No recorded session of the
  * replay runs in OpenCode, so a rule that is lost there alone changes no count of it.
  *
- * One more session runs with `eidnara_reduce` turned off in OpenCode's configuration, which leaves the tags.
+ * A session with `eidnara_reduce` turned off in OpenCode's configuration is asked the same: it is summarized all the
+ * same.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { KernelClient, TokenCache } from "@eidnara/opencode/shared/kernel-client";
+import {
+    EIDNARA_MEMORY_ACTOR,
+    executeEidnaraMemory,
+} from "@eidnara/opencode/tools/eidnara-memory/execute";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
-import { opencodeTalk } from "../src/bedrock-peer/opencode-talk";
+import { opencodeTalk, spawnFoldingOpencode } from "../src/bedrock-peer/opencode-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
-import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF, REQUIRED } from "../src/bedrock-peer/scenario";
+import { REQUIRED } from "../src/bedrock-peer/scenario";
+import { waitFor } from "../src/harness-primitives";
 import {
     createIsolatedEnv,
     type IsolatedEnv,
     type SpawnedOpencode,
-    spawnOpencode,
 } from "../src/opencode-runner/spawn";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
@@ -34,12 +43,20 @@ import {
     memoryBlock,
     RULE,
     RULES,
+    type Rule,
     requestsFor,
+    scriptedCaptures,
     shownAs,
     standingRules,
     state,
+    storedStatements,
     type Talk,
 } from "../src/standing-rules";
+
+const rule = (typed: string): Rule => ({ typed, quote: typed, stated: typed });
+const USED = rule("Always begin the names of branches with kd31.");
+const WAITS = rule("Always begin the titles of issues with mz77.");
+const FRESH = rule("Always end the names of tags with pw58.");
 
 const sources = detectHarnessRuntimeSources();
 const active = rustPrereqs.ok && sources.ok;
@@ -57,27 +74,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
     async function start(openCodeConfigExtra: Record<string, unknown> = {}): Promise<Talk> {
         if (!product || !env || !host) throw new Error("no daemon runs");
         await opencode?.kill();
-        const { live, sentinel } = product.peers;
-        opencode = await spawnOpencode({
-            mockProviderURL: sentinel.http1Url,
-            existingEnv: env,
-            userHostConnectionFile: host.connectionFile,
-            modelContextLimit: 30_000,
-            bedrock: {
-                baseURL: live.http1Url,
-                region: CREDENTIALS.region,
-                model: MODEL,
-                anthropicSentinelURL: sentinel.http1Url,
-            },
-            eidnaraConfig: {
-                execute_threshold_percentage: 25,
-                protected_tags: 1,
-                history_summarizer: { model: MODEL_REF },
-                memory: { auto_capture: true, auto_search: { enabled: false } },
-            },
-            extraEnv: AWS_ENV,
-            openCodeConfigExtra,
-        });
+        opencode = await spawnFoldingOpencode(product.peers, env, host, { openCodeConfigExtra });
         return opencodeTalk(product.peers, env, host, opencode);
     }
 
@@ -86,6 +83,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
         product = await startBedrockProduct();
         env = createIsolatedEnv();
         host = await product.startHost(env.dataDir, await buildDirectHostFixture());
+        await awaitStore(host, env.workdir);
         const talk = await start();
         stored = await state(talk, RULES);
         later = await laterSession(talk);
@@ -113,6 +111,103 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
             expect(standingRules(request)).toContain(shownAs(RULE));
     });
 
+    it("stands in the next session of a folder that kept it apart before, and of one that kept nothing in the checkout's too, where the user can mark it", async () => {
+        if (!product || !env || !host || !opencode) throw new Error("nothing was started");
+        const { peers } = product;
+        const [e, on, server] = [env, host, opencode];
+        const talkIn = async (...path: string[]) => {
+            const directory = join(e.workdir, ...path);
+            mkdirSync(directory, { recursive: true });
+            return opencodeTalk(peers, e, on, server, directory);
+        };
+        const rulesOfNext = async (talk: Talk, prompt: string): Promise<string[]> => {
+            await talk.open();
+            await talk.prompt(prompt);
+            const [request] = requestsFor(talk.peer, prompt);
+            if (!request) throw new Error("the provider got no request");
+            return standingRules(request);
+        };
+        // Until its checkout gets a `.git` a folder is a project of its own, as each one was under an earlier release.
+        const used = await talkIn("parts", "used");
+        await state(used, [USED]);
+        // What was typed last under that release waits in the queue of its folder alone.
+        const waits = await talkIn("parts", "waits");
+        const queued = { method: "memory.capture", session_id: "typed-last" };
+        const messages = [{ id: "m-last", role: "user", text: WAITS.typed }];
+        await on.contextRequest(waits.identity("typed-last"), { ...queued, messages });
+        mkdirSync(join(e.workdir, ".git"));
+
+        waits.peer.captures = scriptedCaptures([WAITS]);
+        await rulesOfNext(waits, "What is left where a message waits?");
+        await waitFor(
+            "the waiting message read for the folder",
+            async () => {
+                const held = await storedStatements(on, waits.identity("reads"));
+                return held.has(shownAs(WAITS)) || undefined;
+            },
+            180_000,
+            waits.diagnostics,
+        );
+        expect(await rulesOfNext(waits, "And behind that?")).toContain(shownAs(WAITS));
+
+        expect(await rulesOfNext(used, "What is left in the used folder?")).toContain(
+            shownAs(USED),
+        );
+
+        const fresh = await talkIn("parts", "fresh");
+        let session = "";
+        const inFresh: Talk = {
+            ...fresh,
+            open: async () => {
+                session = await fresh.open();
+                return session;
+            },
+            identity: (id) => ({ ...fresh.identity(id), project_root: e.workdir }),
+        };
+        const inCheckout = await state(inFresh, [FRESH]);
+        expect(inCheckout.has(shownAs(FRESH))).toBe(true);
+        const atRoot = await rulesOfNext(await talkIn(), "What is left at the root?");
+        expect(atRoot).toContain(shownAs(FRESH));
+        expect(atRoot).not.toContain(shownAs(USED));
+
+        expect(await rulesOfNext(fresh, "What stands ahead of the mark?")).toContain(
+            shownAs(FRESH),
+        );
+        // The memory tool cannot take the user's own rule out, and names the command that can.
+        const body = { method: "kernel.read", surface: "explicit_search", gated: false };
+        const identity = inFresh.identity(session);
+        const ask = (request: unknown) =>
+            on.contextRequest(identity, { ...(request as object), session_id: session });
+        const read = await ask({ ...body, project_root: e.workdir });
+        const rows = read.rows as { object: { object_id: string }; decision?: unknown }[];
+        const id = rows.find((row) => JSON.stringify(row).includes(FRESH.quote))?.object.object_id;
+        const client = new KernelClient({
+            transport: {
+                connectionFileExists: () => true,
+                call: (call) => ask(call.body),
+                ensureRoute: async () => undefined,
+            },
+            tokens: new TokenCache(),
+            enabled: true,
+            sessionId: session,
+            projectRoot: e.workdir,
+        });
+        const refused = await executeEidnaraMemory({
+            client,
+            action: "archive",
+            args: { action: "archive", objectId: id, reason: "It is done." },
+            identity: { sessionId: session, toolCallId: "call-archive" },
+            actor: EIDNARA_MEMORY_ACTOR,
+            disputeAdmitted: false,
+        });
+        const [, mark = ""] = /\/eidnara-memory-mark (mark_stale \S+)/.exec(refused) ?? [];
+        expect(mark, refused).toBe(`mark_stale ${id}`);
+        const said = await fresh.command("eidnara-memory-mark", `${mark} --yes`);
+        expect(said).toContain(String(id));
+        const next = await rulesOfNext(fresh, "What is left behind the mark?");
+        expect(next).not.toContain(shownAs(FRESH));
+    }, 600_000);
+
     it("is told of a correction that was made in another session, behind the fold that took the rule's message", () => {
         const { folded, told } = corrected;
         expect(standingRules(folded)).toContain(shownAs(CORRECTED));
@@ -127,18 +222,30 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
         }
     });
 
-    // A gap and no wanted result: in the user's own session the plugin goes by the tools of the first prompt, which hold
-    // no such entry. A subagent's rules hold it.
-    it("keeps the tags in each request where OpenCode's configuration turns the reduce tool off", async () => {
+    // OpenCode hands the plugin's `config` hook that entry, and the plugin takes the tool as absent from then on. The
+    // daemon's opencode_carries_the_words_where_its_configuration_took_the_tool holds the results of tools.
+    it("is summarized with neither the reduce tool nor a tag where OpenCode's configuration turns the tool off", async () => {
+        const TAG = /§\d+§/;
+        // The peer sees each where it is: the tool, a tag in a message, and the tag that the guidance on the tool shows.
         expect(dropsIn(later.requests)).toEqual({ tool: true, tag: true });
+        expect(later.requests.some(({ request }) => TAG.test(request?.system ?? ""))).toBe(true);
         const talk = await start({ tools: { [EIDNARA_REDUCE]: false } });
-        await talk.open();
-        for (const text of ["What is open?", "What is behind that?", "What is last?"]) {
-            await talk.prompt(text);
-            const requests = requestsFor(talk.peer, text);
-            expect(requests).toHaveLength(1);
-            expect(dropsIn(requests)).toEqual({ tool: false, tag: true });
-            expect(requests[0]?.toolNames).toContain("eidnara_search");
+        // It throws where fewer than two requests use a summary.
+        const { requests } = await laterSession(talk);
+        expect(dropsIn(requests)).toEqual({ tool: false, tag: false });
+        for (const request of requests) {
+            expect(request.toolNames).toContain("eidnara_search");
+            // The guidance of a session without the tool came, and it shows no tag.
+            expect(request.request?.system).toContain("## Eidnara");
+            expect(request.request?.system).not.toMatch(TAG);
+            // No drop was applied: the daemon writes this marker into a message in the place of what it dropped.
+            expect(request.request?.messages).not.toContain("[dropped");
+        }
+        // From the first request that shows a fold on, each one shows it: a fold that comes stays.
+        const firstFold = requests.findIndex((request) => foldHeading(request) !== undefined);
+        for (const request of requests.slice(firstFold)) {
+            expect(foldHeading(request)).toBeDefined();
+            expect(standingRules(request)).toContain(shownAs(RULE));
         }
     }, 600_000);
 });

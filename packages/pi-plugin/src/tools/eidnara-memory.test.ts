@@ -148,7 +148,8 @@ describe("Pi eidnara_memory create", () => {
             decision_kind: "ARCHITECTURE",
             payload: { summary: "Pi uses the kernel.", rationale: "" },
         });
-        const commit = tool.transport.calls[0]?.body as {
+        // The create looks for an equal memory first, so its commit is the second call.
+        const commit = tool.transport.calls[1]?.body as {
             intent: { actor: string };
         };
         expect(commit.intent.actor).toBe(PI_EIDNARA_MEMORY_ACTOR);
@@ -205,7 +206,12 @@ describe("Pi eidnara_memory revise", () => {
         expect(tool.kernel.objects.get(survivor)?.decision?.payload.summary).toBe(
             "Pi uses the kernel routes.",
         );
-        expect(tool.transport.methods()).toEqual(["kernel.commit", "kernel.read", "kernel.commit"]);
+        expect(tool.transport.methods()).toEqual([
+            "kernel.read",
+            "kernel.commit",
+            "kernel.read",
+            "kernel.commit",
+        ]);
     });
 
     it("renders the same conflict text as OpenCode after a concurrent change", async () => {
@@ -1026,7 +1032,9 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
                 [true, undefined],
                 [undefined, true],
             ] as const) {
-                const create = { action: "create", ...written, forProject };
+                // Words of its own for each, since equal ones are answered with the memory that stands.
+                const content = `Use tabs in Go, forProject ${forProject}.`;
+                const create = { action: "create", ...written, content, forProject };
                 parseResult<CommitJson>(await execute(create, directory, `call-${forProject}`));
                 const { operations } = transport.calls.at(-1)?.body as {
                     operations: { spec: { principal_only?: boolean } }[];
@@ -1096,9 +1104,17 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
 });
 
 describe("Pi eidnara_memory on an install whose user file names a person", () => {
+    /** The test's own directory. Each install takes a directory of its own in it for its session; the search for a checkout above it still looks at the shared temporary directory, and no assertion rests on that. */
+    let scratch = "";
+    beforeEach(() => {
+        scratch = mkdtempSync(join(tmpdir(), "eidnara-pi-memory-person-"));
+    });
+    afterEach(() => rmSync(scratch, { recursive: true, force: true }));
+
     function install(namesPerson?: boolean, name?: string) {
         const { kernelClient, transport, kernel } = fakeKernelResolver();
         if (name) transport.person = { name, file: "/home/u/eidnara.jsonc", readAtMs: 0 };
+        const cwd = mkdtempSync(join(scratch, "install-"));
         const tool = createEidnaraMemoryTool({
             kernelClient,
             resolveProjectPath: () => PROJECT,
@@ -1106,7 +1122,7 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
         });
         const execute = (args: Record<string, unknown>) =>
             tool.execute("call-1", args as never, undefined, undefined, {
-                cwd: CWD,
+                cwd,
                 sessionManager: { getSessionId: () => SESSION },
             } as never);
         return { tool, execute, transport, kernel };
@@ -1150,7 +1166,7 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
                     const valid = validateToolArguments(tool, { ...call, arguments: prepared });
                     expect(valid).toEqual({ ...args, ...said });
                     parseResult<CommitJson>(await execute(valid));
-                    const { operations } = transport.calls[0]?.body as {
+                    const { operations } = transport.calls.at(-1)?.body as {
                         operations: { spec: { principal_only?: boolean } }[];
                     };
                     expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
@@ -1159,24 +1175,50 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
         }
     });
 
-    // Rejects a word that Pi's validation or the wrapper loses on its way to the check, and a refusal that Pi reads as a result.
-    it("refuses an archive of the project's memory without the word on a route that names a person", async () => {
-        const refusal =
-            "Error: mem_a is a memory of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.";
-        for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
-            const { tool, execute, transport, kernel } = install(true, "alice");
-            kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
-            const send = (args: Record<string, unknown>) => {
-                const prepared = tool.prepareArguments?.(shape(args));
-                const call = { type: "toolCall", id: "call-1", name: tool.name } as const;
-                return execute(validateToolArguments(tool, { ...call, arguments: prepared }));
-            };
-            const archive = { action: "archive", objectId: "mem_a" };
-            const refused = await send(archive);
-            expect([refused.isError, textOf(refused)]).toEqual([true, refusal]);
-            expect(transport.methods()).toEqual(["kernel.read"]);
-            const said = await send({ ...archive, forProject: true });
-            expect(parseResult<CommitJson>(said).outcome).toBe("applied");
+    const NOTE = { category: "NAMING", content: "Made up: use tabs." };
+    /** Each change with the memories of its store, what its refusal names, and the texts that the store holds once it is applied. The archive runs on a store of its one memory. */
+    const CHANGES = [
+        ["archive", { objectId: "mem_a" }, ["mem_a"], "mem_a is a memory", []],
+        [
+            "revise",
+            { objectId: "mem_a", ...NOTE },
+            ["mem_a", "mem_b"],
+            "mem_a is a memory",
+            ["A.", NOTE.content],
+        ],
+        [
+            "merge",
+            { objectIds: ["mem_a", "mem_b"], ...NOTE },
+            ["mem_a", "mem_b"],
+            "mem_a and mem_b are memories",
+            [NOTE.content],
+        ],
+    ] as const;
+
+    // Rejects a word that Pi's validation or the wrapper loses on its way to the check, for this change or for all three, where the schema shows the argument or hides it, a refusal that Pi reads as a result, and a call with the word that loses its content or leaves the memory that it retires.
+    it.each(
+        CHANGES,
+    )("refuses a %s of the project's memory without the word on a route that names a person, whatever the install shows", async (action, args, seeded, which, left) => {
+        const refusal = `Error: ${which} of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.`;
+        const change = { action, ...args };
+        for (const namesPerson of [true, false]) {
+            for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
+                const { tool, execute, transport, kernel } = install(namesPerson, "alice");
+                for (const object_id of seeded)
+                    kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: "A." });
+                const send = (sent: Record<string, unknown>) => {
+                    const prepared = tool.prepareArguments?.(shape(sent));
+                    const call = { type: "toolCall", id: "call-1", name: tool.name } as const;
+                    return execute(validateToolArguments(tool, { ...call, arguments: prepared }));
+                };
+                const refused = await send(change);
+                expect([refused.isError, textOf(refused)]).toEqual([true, refusal]);
+                expect(transport.methods()).toEqual(["kernel.read"]);
+                const said = await send({ ...change, forProject: true });
+                expect(parseResult<CommitJson>(said).outcome).toBe("applied");
+                const texts = kernel.liveRows().map((row) => row.decision?.payload.summary);
+                expect(texts.sort()).toEqual([...left]);
+            }
         }
     });
 });

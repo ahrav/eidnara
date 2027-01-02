@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::delete::{Archived, archived, not_opened, operator_bind};
-use crate::identity::Identity;
+use crate::identity::{Identity, shared_scope};
 use crate::route::{self, Failure, Wire};
 use crate::seed::worded;
 use crate::{AVAILABLE, GatewayConfig, word};
@@ -40,6 +40,9 @@ pub struct Shown {
     /// The root that the directory resolved to, where one was given.
     #[serde(skip_serializing_if = "Option::is_none")]
     root: Option<String>,
+    /// The name under which `eidnara projects` lists that root's project while the store keeps no path for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project: Option<String>,
 }
 
 impl WorkspaceShow {
@@ -69,12 +72,13 @@ impl WorkspaceShow {
             operator,
             at,
             root: (self.directory.is_some()).then(|| root.to_string_lossy().into_owned()),
+            project: (self.directory.is_some()).then(|| shared_scope(&root)),
         })
     }
 }
 
 /// The two numbers of an `available` answer and who archived the workspace when, or why there is no answer.
-fn held(answer: Result<Value, Failure>) -> Result<(u64, u64, Option<Archived>), String> {
+pub(crate) fn held(answer: Result<Value, Failure>) -> Result<(u64, u64, Option<Archived>), String> {
     let answer = answer.map_err(|(Failure::NoEffect(code) | Failure::Unknown(code))| code)?;
     let state = &answer["state"];
     let number = |member: &str| answer[member].as_u64();

@@ -67,14 +67,25 @@ fn shell(mid: &str, ordinal: u64, command: &str) -> [IngressMessage; 2] {
     answered(mid, ordinal, "bash", json!({ "command": command }))
 }
 
-fn session_binding(project: &Path, session: &str) -> SessionBinding {
+/// The route of a session of `harness` that names `person`, or nobody.
+fn persons_binding(
+    project: &Path,
+    harness: &str,
+    person: Option<&str>,
+    session: &str,
+) -> SessionBinding {
     SessionBinding {
+        principal: person.map(str::to_owned),
         config: DaemonConfig {
             memory_auto_capture: true,
             ..default_test_config()
         },
-        ..binding_with_harness(project.to_str().unwrap(), "pi", session)
+        ..binding_with_harness(project.to_str().unwrap(), harness, session)
     }
+}
+
+fn session_binding(project: &Path, session: &str) -> SessionBinding {
+    persons_binding(project, "pi", None, session)
 }
 
 /// A Pi window of `session`, whose working directory is the project root. The Pi row of a
@@ -137,12 +148,9 @@ fn pass(handler: &Handler, binding: &SessionBinding, request: &TransformRequest)
     handler
         .observe_named_files(binding, request)
         .and_then(|observed| {
-            handler.named_files.keep(
-                &binding.kernel_project,
-                &binding.session,
-                &observed,
-                now_ms(),
-            )
+            handler
+                .named_files
+                .keep(&binding.reader(), &binding.session, &observed, now_ms())
         })
         .map_or(0, |record| write(handler, record))
 }
@@ -219,10 +227,7 @@ fn stored_paths(handler: &Handler, project: &Path) -> Vec<String> {
 }
 
 fn delivered_lines(handler: &Handler, project: &Path, session: &str) -> Vec<String> {
-    let budget = session_binding(project, session)
-        .config
-        .memory_budget_tokens;
-    delivered_lines_within(handler, project, session, budget)
+    lines_read_by(handler, &session_binding(project, session))
 }
 
 /// The lines of the element a pass of `session` reads under a memory budget of `budget`
@@ -233,14 +238,22 @@ fn delivered_lines_within(
     session: &str,
     budget: f64,
 ) -> Vec<String> {
-    lines_read_with(handler, &session_binding(project, session), budget)
+    let mut binding = session_binding(project, session);
+    binding.config.memory_budget_tokens = budget;
+    lines_read_by(handler, &binding)
 }
 
-/// The lines of the element a pass of `binding` reads, with the project that the binding holds.
-fn lines_read_with(handler: &Handler, binding: &SessionBinding, budget: f64) -> Vec<String> {
-    let (project, session) = (&binding.kernel_project, &binding.session);
-    canonical_memory::read_project_memory(&handler.kernel, project, session, budget)
-        .rows()
+/// The lines of the element that a pass on the binding's route reads.
+fn lines_read_by(handler: &Handler, binding: &SessionBinding) -> Vec<String> {
+    let read = handler
+        .project_memory_read(binding, &binding.config, &binding.session)
+        .unwrap();
+    assert!(
+        matches!(read, canonical_memory::CanonicalMemoryRead::Available(_)),
+        "{:?}",
+        read.composition()
+    );
+    read.rows()
         .iter()
         .filter(|row| row.category == memory_render::NAMED_FILES_SECTION)
         .map(|row| row.content.clone())
@@ -400,7 +413,7 @@ async fn a_pass_records_only_named_files_a_read_or_a_command_used() {
         answer("a1", 3, "read", failed),
     ];
     let said = format!("Read {NOTES} first.");
-    assert_eq!(turn(&handler, &project, "s4", &said, calls), 0);
+    assert_eq!(turn(&handler, &project, "ses", &said, calls), 0);
 
     // Named and read, and absent from the project.
     let said = "Show me docs/handover.md.";
@@ -535,16 +548,16 @@ async fn a_call_uses_a_file_the_last_typed_message_names() {
 
     // A fork's first pass shows its parent's last turn before the message typed in the
     // fork, and records none of the parent's uses under the fork's id.
-    let fork = session_binding(&project, "s4");
+    let fork = session_binding(&project, "ses");
     let mut messages = vec![ck("s0-u1", 1, &said)];
     messages.extend(read("a1", 2, NOTES));
     messages.push(ck("s4-u1", 3, "Thanks."));
-    assert_eq!(pass(&handler, &fork, &window("s4", &messages)), 0);
+    assert_eq!(pass(&handler, &fork, &window("ses", &messages)), 0);
 
     // The window can also end ahead of the message typed in the fork, which then follows it. The
     // same rows as the whole session are its own turn.
     messages.pop();
-    let mut request = window("s4", &messages);
+    let mut request = window("ses", &messages);
     request.suffix_follows = true;
     assert_eq!(pass(&handler, &fork, &request), 0);
     assert_eq!(
@@ -673,23 +686,18 @@ async fn a_link_in_the_roots_place_lists_no_file_of_the_directory_it_names() {
     let writer = session_binding(&project, "s1");
     assert_eq!(pass(&handler, &writer, &notes_window("s1")), 1);
     let reader = session_binding(&project, "s2");
-    let budget = reader.config.memory_budget_tokens;
-    let project_read = &reader.kernel_project;
-    let available =
-        || match canonical_memory::read_project_memory(&handler.kernel, project_read, "s2", budget)
-        {
-            canonical_memory::CanonicalMemoryRead::Available(read) => read,
-            withheld => panic!("{withheld:?}"),
-        };
-    let listed = lines_read_with(&handler, &reader, budget);
-    assert_eq!(paths_of(&listed), [NOTES]);
+    let available = || match handler.project_memory_read(&reader, &reader.config, "s2") {
+        Some(canonical_memory::CanonicalMemoryRead::Available(read)) => read,
+        read => panic!("{read:?}"),
+    };
+    assert_eq!(paths_of(&lines_read_by(&handler, &reader)), [NOTES]);
     let before = available();
     assert!(before.shows(before.inventory()));
 
     std::fs::remove_file(project.join(NOTES)).unwrap();
     put_a_link_in_the_roots_place(&project);
     assert!(project.join(NOTES).is_file(), "the path leads to a file");
-    assert_eq!(lines_read_with(&handler, &reader, budget), [""; 0]);
+    assert_eq!(lines_read_by(&handler, &reader), [""; 0]);
     assert!(!available().shows(before.inventory()));
 }
 
@@ -730,9 +738,7 @@ async fn a_root_that_was_gone_at_the_bind_and_came_back_lists_its_files() {
     std::fs::create_dir_all(real.join("docs")).unwrap();
     std::fs::write(real.join(NOTES), BODY).unwrap();
     assert_eq!(pass(&handler, &writer, &notes_window("s1")), 1);
-    let budget = reader.config.memory_budget_tokens;
-    let listed = lines_read_with(&handler, &reader, budget);
-    assert_eq!(paths_of(&listed), [NOTES]);
+    assert_eq!(paths_of(&lines_read_by(&handler, &reader)), [NOTES]);
 }
 
 /// A root that can be searched and not read lists its files. Rejects an open that asks for
@@ -747,7 +753,7 @@ async fn a_root_that_can_be_searched_and_not_read_lists_its_files() {
     let mode = |mode| std::fs::set_permissions(&project, std::fs::Permissions::from_mode(mode));
     mode(0o300).unwrap();
     let readable = std::fs::read_dir(&project).is_ok();
-    let listed = lines_read_with(&handler, &reader, reader.config.memory_budget_tokens);
+    let listed = lines_read_by(&handler, &reader);
     mode(0o700).unwrap();
     if readable {
         eprintln!("this user reads every directory; the row shows nothing");
@@ -1032,13 +1038,18 @@ pub(super) fn observed_use(
     session: &str,
 ) -> (SessionBinding, named_files::Observed) {
     let binding = session_binding(project, session);
+    let observed = observed_on(handler, &binding);
+    (binding, observed)
+}
+
+fn observed_on(handler: &Handler, binding: &SessionBinding) -> named_files::Observed {
+    let session = &binding.session;
     let said = format!("Read {NOTES} first.");
     let mut messages = vec![ck(&format!("{session}-u1"), 1, &said)];
     messages.extend(read("a1", 2, NOTES));
-    let observed = handler
-        .observe_named_files(&binding, &window(session, &messages))
-        .expect("the window shows a use");
-    (binding, observed)
+    handler
+        .observe_named_files(binding, &window(session, &messages))
+        .expect("the window shows a use")
 }
 
 /// A pass that runs while a deletion waits for a memo, its store commit behind it, records no file and stores no
@@ -2385,7 +2396,7 @@ async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
     let settled_seq = store_settled_statement(
         &handler,
         &project,
-        ("mem-settled", "s4", "Squash merges."),
+        ("mem-settled", "ses", "Squash merges."),
         tabs_seq,
     );
     assert!(settled_seq > width_seq && width_seq > tabs_seq);
@@ -2732,29 +2743,21 @@ async fn a_file_named_in_a_commands_comment_is_recorded_and_the_note_says_named(
     );
 }
 
-/// The delete of the project's memory overwrites a record of a file, and a fresh block does not name it. The commit
-/// that wrote the record, repeated behind the delete as a pass that was queued ahead of it repeats it, is a replay
-/// and stores nothing.
+/// The delete of the project's memory overwrites a record of a file, one that is kept for a named person too, and a
+/// fresh block does not name it. The commit that wrote a record, repeated behind the delete as a pass that was queued
+/// ahead of it repeats it, is a replay and stores nothing.
 #[tokio::test]
 async fn a_deleted_projects_file_is_overwritten_and_its_repeated_record_stores_nothing() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
     handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
     let store = handler.kernel.kernel_store().unwrap();
-    let binding = session_binding(&project, "s1");
-    let record = || {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        named_files::record(
-            &store,
-            &binding.kernel_project,
-            "s1",
-            NOTES,
-            1_000,
-            deadline,
-        )
-        .unwrap();
-    };
-    record();
+    let hers = persons_binding(&project, "pi", Some("alice"), "reader");
+    let writers = [None, Some("alice")].map(|who| persons_binding(&project, "pi", who, "s1"));
+    for writer in &writers {
+        notes_are_read(&handler, writer).await;
+    }
     assert_eq!(delivered_paths(&handler, &project, "reader"), [NOTES]);
+    assert_eq!(paths_of(&lines_read_by(&handler, &hers)), [NOTES]);
     let request = kernel_route_fixtures::commit_request(
         &project,
         "writer",
@@ -2768,20 +2771,421 @@ async fn a_deleted_projects_file_is_overwritten_and_its_repeated_record_stores_n
     // This handler has no data home, so it cannot tell of a projection.
     assert_eq!(tool_body(answer)["erase"]["cause"], "search_projection");
     let tip = store.tip().unwrap();
-    record();
+    for writer in &writers {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        named_files::record(&store, &writer.reader(), "s1", NOTES, 1_000, deadline).unwrap();
+    }
     assert_eq!(store.tip().unwrap(), tip);
     assert!(delivered_paths(&handler, &project, "reader").is_empty());
-    let rows: Vec<(String, String)> = rusqlite::Connection::open(store.db_path_for_test())
+    assert!(lines_read_by(&handler, &hers).is_empty());
+    let rows = decision_rows(&handler);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    for (id, _, payload) in &rows {
+        let erased = r#"{"summary":"[redacted:operator]","rationale":""}"#;
+        assert!(id.starts_with("nfu_") && payload == erased, "{rows:?}");
+    }
+    let live = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
+    let file = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    assert_eq!(file.query_row(live, [], |row| row.get(0)), Ok(0));
+}
+
+/// The decisions of the store's file in the order of their commits: the object id, the scope and the stored payload.
+fn decision_rows(handler: &Handler) -> Vec<(String, String, String)> {
+    let store = handler.kernel.kernel_store().unwrap();
+    rusqlite::Connection::open(store.db_path_for_test())
         .unwrap()
-        .prepare("SELECT object_id,CAST(decision_payload AS TEXT) FROM decisions")
+        .prepare(
+            "SELECT object_id,scope_id,CAST(decision_payload AS TEXT) FROM decisions
+             ORDER BY created_commit_seq",
+        )
         .unwrap()
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
         .unwrap()
         .collect::<Result<_, _>>()
-        .unwrap();
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(
-        rows[0].0.starts_with("nfu_") && !rows[0].1.contains("release-notes"),
-        "{rows:?}"
+        .unwrap()
+}
+
+/// The SHA-256 over the reader's key, the session's id and the path, each behind its length in eight bytes, little-endian.
+fn framed_digest(reader: &str, session: &str, path: &str) -> String {
+    let mut framed = Vec::new();
+    for part in [reader, session, path] {
+        framed.extend((part.len() as u64).to_le_bytes());
+        framed.extend(part.as_bytes());
+    }
+    sha256_hex(&framed)
+}
+
+/// What the newest record's commit wrote beside the object: the decision's id, and the key and the digest of the receipt.
+fn newest_write(handler: &Handler) -> [String; 3] {
+    rusqlite::Connection::open(handler.kernel.kernel_store().unwrap().db_path_for_test())
+        .unwrap()
+        .query_row(
+            "SELECT decision_id,operation_key,request_digest FROM operation_receipts r
+             JOIN decisions d ON d.created_commit_seq=r.commit_seq
+             WHERE r.producer='named_file_use' ORDER BY r.commit_seq DESC LIMIT 1",
+            [],
+            |row| Ok([row.get(0)?, row.get(1)?, row.get(2)?]),
+        )
+        .unwrap()
+}
+
+/// The time of the passes of [`notes_are_read`].
+const USED_MS: i64 = 1_700_000_000_123;
+
+/// Shows the daemon a pass of the binding's session that used [`NOTES`], and waits for the write that the pass starts.
+async fn notes_are_read(handler: &Handler, binding: &SessionBinding) {
+    let observed = observed_on(handler, binding);
+    handler.keep_named_files(binding, &observed, USED_MS);
+    settle(handler).await;
+}
+
+/// A file that a message of a named person's session named is listed in her next session, in either harness, and in no
+/// session of another person or of nobody. Its record stands in her scope and names her as its author and as whom it
+/// applies to, and its id derives from her too. Rejects a record in the project's scope, one in hers that names no
+/// author, and an id that leaves the session out.
+#[tokio::test]
+async fn a_file_that_a_named_person_named_is_listed_in_her_sessions_alone() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let hers = persons_binding(&project, "pi", Some("alice"), "s1");
+    notes_are_read(&handler, &hers).await;
+    assert!(lines_read_by(&handler, &hers).is_empty());
+    for (harness, person, listed) in [
+        ("opencode", Some("bob"), &[][..]),
+        ("pi", Some("bob"), &[]),
+        ("pi", None, &[]),
+        ("opencode", Some("alice"), &[NOTES]),
+        ("pi", Some("alice"), &[NOTES]),
+    ] {
+        let reader = persons_binding(&project, harness, person, "s2");
+        let paths = paths_of(&lines_read_by(&handler, &reader));
+        assert_eq!(paths, listed, "{person:?} in {harness}");
+    }
+
+    let rows = decision_rows(&handler);
+    let [(id, scope, payload)] = &rows[..] else {
+        panic!("one record: {rows:?}");
+    };
+    let reader = format!("{}:{ALICES_TERM}", capture_key(&project));
+    let framed = framed_digest(&reader, "s1", NOTES);
+    assert_eq!(*id, format!("nfu_{}", &framed[..32]));
+    assert_eq!(*scope, format!("project:{reader}"));
+    let key = format!("{reader}:named_file_use:{id}");
+    assert_eq!(
+        newest_write(&handler),
+        [format!("dnf_{}", &framed[..32]), key, framed]
     );
+    let mut payload: Value = serde_json::from_str(payload).unwrap();
+    let rationale = payload.as_object_mut().unwrap().remove("rationale");
+    let rationale: Value = serde_json::from_str(rationale.unwrap().as_str().unwrap()).unwrap();
+    assert_eq!(
+        rationale,
+        json!({ "source": "named_file_use", "session": "s1", "used_ms": USED_MS })
+    );
+    assert_eq!(
+        payload,
+        json!({ "summary": NOTES, "author": "alice", "applies_to": "alice" })
+    );
+}
+
+/// A session that names nobody records a file for the sessions that name nobody, under the id and the receipt that it had
+/// before a record could be one person's. Each reader counts the sessions whose records are its own: a named person's
+/// next session counts her session alone, and another person's lists nothing. Rejects a list that gives a person the
+/// record of a session with no name.
+#[tokio::test]
+async fn a_session_with_no_name_records_a_file_for_sessions_with_no_name_under_the_same_id() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    for (person, session) in [(Some("alice"), "s1"), (None, "s2")] {
+        notes_are_read(&handler, &persons_binding(&project, "pi", person, session)).await;
+    }
+    let digest = capture_key(&project);
+    let rows = decision_rows(&handler);
+    let (id, scope, payload) = &rows[1];
+    let framed = framed_digest(&digest, "s2", NOTES);
+    assert_eq!(*id, format!("nfu_{}", &framed[..32]));
+    assert_eq!(*scope, format!("project:{digest}"));
+    let key = format!("{digest}:named_file_use:{id}");
+    assert_eq!(
+        newest_write(&handler),
+        [format!("dnf_{}", &framed[..32]), key, framed]
+    );
+    let payload: Value = serde_json::from_str(payload).unwrap();
+    let members: Vec<&String> = payload.as_object().unwrap().keys().collect();
+    assert_eq!(members, ["rationale", "summary"]);
+
+    for (person, sessions) in [(None, 1), (Some("bob"), 0), (Some("alice"), 1)] {
+        let lines = lines_read_by(&handler, &persons_binding(&project, "pi", person, "s3"));
+        let used = format!("{NOTES} (the agent used it in 1 earlier session,");
+        let listed = lines.iter().filter(|line| line.starts_with(&used)).count();
+        assert_eq!((lines.len(), listed), (sessions, sessions), "{person:?}");
+    }
+}
+
+/// Two named people and a session that names nobody each note a file of one project. The next session of each, in either
+/// harness, lists the file that its own reader noted and neither of the other two. Rejects a list that adds the notes
+/// with no person to a named person's, and one that gives a person's note to a session with no name.
+#[tokio::test]
+async fn two_people_and_a_session_with_no_name_each_list_their_own_file() {
+    let notes = [
+        (Some("alice"), "docs/alice.md"),
+        (Some("bob"), "docs/bob.md"),
+        (None, "docs/nobody.md"),
+    ];
+    let (handler, _dir, project) = project_with(&notes.map(|(_, path)| (path, BODY))).await;
+    let store = handler.kernel.kernel_store().unwrap();
+    for (at, (person, path)) in notes.into_iter().enumerate() {
+        let session = format!("s{at}");
+        let writer = persons_binding(&project, "pi", person, &session).reader();
+        let by = Instant::now() + Duration::from_secs(5);
+        named_files::record(&store, &writer, &session, path, USED_MS, by).unwrap();
+    }
+    for harness in ["pi", "opencode"] {
+        for (person, path) in notes {
+            let reader = persons_binding(&project, harness, person, "next");
+            let listed = paths_of(&lines_read_by(&handler, &reader));
+            assert_eq!(listed, [path], "{person:?} in {harness}");
+        }
+    }
+}
+
+/// A named person's read holds her own records under its caps. A newer record with no person takes no place of them, by
+/// rows or by bytes, and cuts nothing short. Rejects a read that leaves the other reader's rows out behind its caps.
+#[tokio::test]
+async fn a_record_with_no_person_takes_no_place_in_a_named_persons_read() {
+    let files = ["docs/alice.md", "docs/nobody.md"];
+    let (handler, _dir, project) = project_with(&files.map(|path| (path, BODY))).await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let hers = persons_binding(&project, "pi", Some("alice"), "s1").reader();
+    let listed = || {
+        let wait = named_files::changes::PassWait::default();
+        let tip = store.tip().unwrap();
+        let (lines, _, cut_short) =
+            named_files::delivered(&store, &hers, "next", tip, &wait).unwrap();
+        let lines: Vec<String> = lines.into_iter().map(|line| line.content).collect();
+        (paths_of(&lines), cut_short)
+    };
+    let by = || Instant::now() + Duration::from_secs(5);
+    let cap =
+        |caps| canonical_memory::cap_for_test(canonical_memory::Capped::NamedFiles, &hers, caps);
+    named_files::record(&store, &hers, "s1", files[0], USED_MS, by()).unwrap();
+    let her_bytes = decision_rows(&handler)[0].2.len();
+    cap((1, 1 << 20));
+    assert_eq!(listed(), (vec![files[0].to_owned()], false));
+    let nobody = session_binding(&project, "s2").kernel_project;
+    named_files::record(&store, &nobody, "s2", files[1], USED_MS + 1, by()).unwrap();
+    // One row, and then room for eight rows and for the bytes of her record alone.
+    for caps in [(1, 1 << 20), (8, her_bytes)] {
+        cap(caps);
+        assert_eq!(listed(), (vec![files[0].to_owned()], false), "{caps:?}");
+    }
+}
+
+/// Two people, and nobody, use one file under one session id: each has a record, and its commit, repeated as a restarted
+/// daemon repeats it, replays the first and stores nothing. Rejects an id without the person, whose second write is
+/// refused, and a memo that takes the file for recorded once anyone has used it.
+#[tokio::test]
+async fn two_people_under_one_session_id_each_have_a_record_of_a_file() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let routes =
+        [None, Some("alice"), Some("bob")].map(|who| persons_binding(&project, "pi", who, "s1"));
+    for route in &routes {
+        notes_are_read(&handler, route).await;
+    }
+    let authors: Vec<Value> = decision_rows(&handler)
+        .iter()
+        .map(|(_, _, payload)| serde_json::from_str::<Value>(payload).unwrap()["author"].clone())
+        .collect();
+    assert_eq!(authors, [Value::Null, json!("alice"), json!("bob")]);
+
+    let store = handler.kernel.kernel_store().unwrap();
+    let tip = store.tip().unwrap();
+    for route in &routes {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        named_files::record(&store, &route.reader(), "s1", NOTES, 2_000, deadline).unwrap();
+    }
+    assert_eq!(store.tip().unwrap(), tip);
+}
+
+/// In a session that a named person's route holds open or has served, a pass with no name records nothing, of her turn or of
+/// a later message, and no other session is listed her file. The same turn in a session of its own has the project's
+/// record. Rejects a recorder that takes each message of the window for the reader's own.
+#[tokio::test]
+async fn a_session_that_a_named_person_used_records_nothing_for_the_project() {
+    let (handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let bind = |channel, person, session| {
+        let binding = persons_binding(&project, "pi", person, session);
+        handler.bind_route(test_route(channel), binding);
+    };
+    let sends = async |channel, session: &str, made_at: i64| {
+        let mut turn = pi_turn(true);
+        turn[0]["message"]["timestamp"] = json!(made_at);
+        let served = serve_pi(&handler, channel, session, &turn).await.unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        decision_rows(&handler).len()
+    };
+    bind(WRITER, Some("alice"), "s1");
+    bind(READER, None, "s1");
+    assert_eq!(sends(READER, "s1", 1).await, 0);
+    assert_eq!(sends(WRITER, "s1", 1).await, 1);
+    handler.unbind_route(test_route(WRITER));
+    assert_eq!(sends(READER, "s1", 1).await, 1);
+    assert_eq!(sends(READER, "s1", now_ms()).await, 1);
+    assert!(delivered_lines(&handler, &project, "s2").is_empty());
+    bind(READER, None, "s3");
+    assert_eq!(sends(READER, "s3", 1).await, 2);
+    assert_eq!(delivered_paths(&handler, &project, "s2"), [NOTES]);
+    // Her own mark does not outweigh another person's on another root, and neither does her open route.
+    bind(WRITER, Some("alice"), "ses");
+    let opened = serve_pi(&handler, WRITER, "ses", &pi_turn(false)).await;
+    assert_eq!(opened.unwrap()["status"], "ok");
+    store_mark(&handler.store().unwrap(), dir.path(), BOBS_TERM);
+    assert_eq!(sends(WRITER, "ses", 1).await, 2);
+    bind(WRITER, Some("alice"), "s5");
+    bind(READER, Some("bob"), "s5");
+    assert_eq!(sends(WRITER, "s5", 1).await, 2);
+    handler.unbind_route(test_route(READER));
+    assert_eq!(sends(WRITER, "s5", 1).await, 3);
+    // A route of his that is open for another session withholds nothing of hers.
+    bind(READER, Some("bob"), "s6");
+    bind(WRITER, Some("alice"), "s7");
+    assert_eq!(sends(WRITER, "s7", 1).await, 4);
+}
+
+/// The marks are asked under the gate that orders the writes, and a read of them that fails is a no: a record that waits
+/// there is not written once another person's mark stands beside the reader's own, or once a row of the session cannot be
+/// read, and is written with neither. Rejects a look at the marks on the pass, ahead of the job, a look at the first mark
+/// alone, and a failed read that is taken for no mark.
+#[tokio::test]
+async fn a_record_that_waits_for_the_gate_asks_the_marks_behind_it() {
+    for (stored, written) in [("hers", 0), ("unread", 0), ("none", 1)] {
+        let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        let his = persons_binding(&project, "pi", Some("bob"), "ses");
+        handler.bind_route(test_route(WRITER), his.clone());
+        let opened = serve_pi(&handler, WRITER, "ses", &pi_turn(false)).await;
+        assert_eq!(opened.unwrap()["status"], "ok");
+        let observed = observed_on(&handler, &his);
+        let gate = handler.capture_commit_gate.lock().unwrap();
+        handler.keep_named_files(&his, &observed, USED_MS);
+        // On one root his mark is read ahead of hers: the term of his name is the lesser. A value that is no text
+        // fails the read of the rows.
+        let value = match stored {
+            "hers" => root_values(&project, &[ALICES_TERM])
+                .pop()
+                .map(String::into_bytes),
+            "unread" => Some(vec![0xff]),
+            _ => None,
+        };
+        if let Some(value) = value {
+            let insert =
+                "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+                          VALUES ('ses', CAST(?1 AS TEXT), 0)";
+            let store = handler.store().unwrap();
+            let stored = store.with_fenced_conn_for_test(|conn| conn.execute(insert, [value]));
+            assert_eq!(stored.unwrap(), 1);
+        }
+        drop(gate);
+        settle(&handler).await;
+        assert_eq!(decision_rows(&handler).len(), written, "{stored}");
+    }
+}
+
+/// A session that one named person alone used, or nobody ever named, records a turn for its reader however the session
+/// is opened again in the middle of it: by `/reload`, by `/resume` or a new start of Pi, in a second process, as a fork
+/// under a new id, and behind a restart of the daemon.
+#[tokio::test]
+async fn a_session_of_one_reader_records_a_turn_over_each_way_to_open_it_again() {
+    for person in [None, Some("alice")] {
+        for again in ["reload", "resume", "beside", "fork", "restart"] {
+            let (mut handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
+            let bind = |handler: &Handler, channel, session| {
+                let binding = persons_binding(&project, "pi", person, session);
+                handler.bind_route(test_route(channel), binding);
+            };
+            bind(&handler, WRITER, "s1");
+            let opened = serve_pi(&handler, WRITER, "s1", &pi_turn(false)).await;
+            assert_eq!(opened.unwrap()["status"], "ok", "{person:?}, {again}");
+            if ["resume", "fork"].contains(&again) {
+                handler.unbind_route(test_route(WRITER));
+            }
+            if again == "restart" {
+                drop(handler);
+                handler = fold_authority_handler_tests::restarted(&dir).await.0;
+                let (root, policy) = (dir.path().join("kernel"), StoreOpenPolicy::default());
+                handler.kernel.set_expected(true);
+                (handler.kernel.open(root, policy, handler.cancel.clone())).await;
+            }
+            let channel = if again == "reload" { WRITER } else { READER };
+            let session = if again == "fork" { "s2" } else { "s1" };
+            bind(&handler, channel, session);
+            let served = serve_pi(&handler, channel, session, &pi_turn(true)).await;
+            assert_eq!(served.unwrap()["status"], "ok", "{person:?}, {again}");
+            settle(&handler).await;
+            let rows = decision_rows(&handler);
+            assert_eq!(rows.len(), 1, "{person:?}, {again}: {rows:?}");
+            let hers = rows[0].1.ends_with(ALICES_TERM);
+            assert_eq!(hers, person.is_some(), "{again}");
+        }
+    }
+}
+
+/// A named person who took the 64 places of a session leaves the places of a session of that id with no name: her pass
+/// stores nothing, and the same pass on the other route stores the project's record. Rejects places counted by the
+/// session's id.
+#[tokio::test]
+async fn a_person_with_no_place_left_takes_none_of_a_session_with_no_name() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let hers = persons_binding(&project, "pi", Some("alice"), "s1");
+    handler
+        .named_files
+        .fill_session_for_test(&hers.reader(), "s1");
+    notes_are_read(&handler, &hers).await;
+    assert_eq!(decision_rows(&handler), []);
+    notes_are_read(&handler, &session_binding(&project, "s1")).await;
+    let rows = decision_rows(&handler);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].1, format!("project:{}", capture_key(&project)));
+}
+
+/// A route whose principal's name the redaction would rewrite shows a use and stores no record, for that principal or
+/// for the project. Rejects a recorder that falls back to the project's scope.
+#[tokio::test]
+async fn a_name_that_the_redaction_would_rewrite_records_no_file_for_anyone() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let name = ["alice GPG_PASSPHRASE=lantern", "!kq7-9"].concat();
+    let flagged = persons_binding(&project, "pi", Some(&name), "s1");
+    notes_are_read(&handler, &flagged).await;
+    assert_eq!(decision_rows(&handler), []);
+}
+
+/// A record that an earlier build wrote for a named person's session has no person, and the sessions that name nobody
+/// list it. It stays as it is when that session uses the file again: the use has a record of her own beside it, which
+/// her block lists alone, and another person's block lists neither.
+/// Rejects the id of the earlier record for the new one, which the store then refuses, and a list that gives a named
+/// person the earlier record.
+#[tokio::test]
+async fn a_record_from_before_stays_with_no_person_beside_a_named_persons_own() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    // The earlier record has the later use, so the day of a line says which records it counts.
+    let earlier = session_binding(&project, "s1").kernel_project;
+    let store = handler.kernel.kernel_store().unwrap();
+    let by = Instant::now() + Duration::from_secs(5);
+    named_files::record(&store, &earlier, "s1", NOTES, USED_MS + 2 * 86_400_000, by).unwrap();
+    let before = decision_rows(&handler);
+    let hers = persons_binding(&project, "pi", Some("alice"), "s1");
+    notes_are_read(&handler, &hers).await;
+    let rows = decision_rows(&handler);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert_eq!(rows[..1], before);
+    assert!(rows[1].1.ends_with(ALICES_TERM), "{rows:?}");
+    let (from_before, her_own) = ("2023-11-16", "2023-11-14");
+    for (person, day, listed) in [
+        (None, from_before, 1),
+        (Some("bob"), from_before, 0),
+        (Some("alice"), her_own, 1),
+    ] {
+        let lines = lines_read_by(&handler, &persons_binding(&project, "pi", person, "s2"));
+        let used = format!("in 1 earlier session, last on {day};");
+        let dated = lines.iter().filter(|line| line.contains(&used)).count();
+        assert_eq!((lines.len(), dated), (listed, listed), "{person:?}");
+    }
 }

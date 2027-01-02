@@ -11,9 +11,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody, MAX_LINE_BYTES,
-    Malformed, ReachBody, ReadBody, ReadOutcome, Refusal, Request, SourceReport, WriteBody,
-    decode_request_or_fault,
+    BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody,
+    HOST_REFERENCES_SOURCE, MAX_LINE_BYTES, Malformed, ReachBody, ReadBody, ReadOutcome, Refusal,
+    Request, SourceReport, WriteBody, WriteForm, decode_request_or_fault,
 };
 use serde::Serialize;
 
@@ -32,8 +32,7 @@ pub enum Served {
 }
 
 /// What a party of this build says of a daemon of another one, as the log does once. It names no path and holds nothing of a request.
-pub const ANOTHER_BUILD: &str =
-    "the daemon under this data root is of another build: stop it and start this build's";
+pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another build: close every harness of that build, stop it and start this build's";
 
 /// Serves `gateway` on `input` and `output` until the input ends or the daemon is lost.
 ///
@@ -44,8 +43,9 @@ pub const ANOTHER_BUILD: &str =
 /// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses
 /// is refused with the request id it yielded. `serve` writes answers alone to
 /// `output` and its JSON events to `log`.
-/// Once a Find, a Read or a `reach` finds the connection to the daemon ended, or a Find or a Read the end of Bind's own
-/// route, `serve` returns [`Served::Lost`] after flushing that request's answer. The end of a route that a `reach` opened
+/// Once a Find, a Read, a `write`, a `capture` or a `reach` finds the connection to the daemon ended, or one of the first
+/// four the end
+/// of Bind's own route, `serve` returns [`Served::Lost`] after flushing that request's answer. The end of a route that a `reach` opened
 /// is the loss of its alias alone, and `serve` goes on.
 ///
 /// Behind the flushed answer to an `end`, `serve` closes each route that it ended ahead of the next line. A close that
@@ -57,14 +57,17 @@ pub const ANOTHER_BUILD: &str =
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; `reached`,
-/// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; `denied` or the
-/// refusal word for a `write` or a `capture`; the refusal word, or the least coverage word among the sources that a Find
+/// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; `written`, another
+/// outcome word or the refusal word for a `write`; the refusal word or the outcome word alone (`accepted`, `idle`, `work`,
+/// `taken`, `expired`, `denied`, `unavailable`) for a `capture`; the refusal word, or the
+/// least coverage word among the sources that a Find
 /// asks for and the binding serves (`unavailable`, `partial` or `complete`; `denied` where the binding serves none of
 /// those it asks for); the refusal word, `content` or the outcome word for a Read;
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
-/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, and the
+/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, `form` on
+/// the line of a `refer` or a `retire` of `host_references`, which is that word, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
@@ -76,9 +79,9 @@ pub const ANOTHER_BUILD: &str =
 ///   `connection_retired`, `connect_failed`, `another_build` or `route_not_opened`; a `reach` names the last, or
 ///   `connection_retired` where the binding's connection had ended.
 ///
-/// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find or Read whose
-/// request for a page the daemon does not take, `serve` logs one `another_build` event, whose `message` says what to do. It logs
-/// that event once.
+/// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find, Read, or `write`
+/// that reads its pair, whose request for a page the daemon does not take, `serve` logs one `another_build` event, whose
+/// `message` says what to do. It logs that event once.
 ///
 /// A failed write or flush of `log` is ignored; a failed read of `input`, or a failed write or flush of `output`,
 /// ends `serve` with its error, with no `answered` line for that answer and no final event.
@@ -117,13 +120,17 @@ pub async fn serve<D: Daemon>(
 ///
 /// The gateway takes the lines up in their order, one at a time, and reads both clocks at the take-up as [`serve`]
 /// reads them at its receipt: a line's budget and the instant its expiry rule reads start there. A shed line's
-/// budget alone is counted from its arrival, so it is spent; its expiry instant stays the take-up's. A Find or a Read
-/// that waited from its arrival to its take-up longer than its deadline plus the client's grace of
+/// budget alone is counted from its arrival, so it is spent; its expiry instant stays the take-up's. The parts of an `offer`
+/// are dated by its line's arrival. A Find, a Read, a
+/// `write` or a `capture` that waited from its arrival to its take-up longer than its deadline plus the client's grace of
 /// [`CLIENT_GRACE_MS`] is shed: a client that keeps the client rules counts both from its handoff of the line, which
 /// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
-/// so a malformed or denied one answers as it would; it then reads no record, calls no daemon and answers
-/// `unavailable`, as a request whose budget is spent. A wait of exactly the deadline and the grace is not shed, a
-/// Bind, a `reach`, an `end`, and a `write` and a `capture`, which are denied, never are, and every other line is answered
+/// so a malformed one, and one that the binding or the form alone denies or refuses, answers as it would; it then reads no record,
+/// calls no daemon and answers
+/// `unavailable`, as a request whose budget is spent. A shed `write` therefore asks nothing of the memory switch or of
+/// an archive, and answers `unavailable` also where that question would have denied it. A wait of exactly the deadline
+/// and the grace is not shed, a
+/// Bind, a `reach` and an `end` never are, and every other line is answered
 /// as [`serve`] answers it.
 ///
 /// The log is [`serve`]'s, and an `answered` line's `wait_us` holds the line's wait from its arrival to its take-up.
@@ -409,6 +416,8 @@ pub(crate) struct Answered {
     pub(crate) outcome: String,
     pub(crate) fault: Option<Fault>,
     cause: Option<Cause>,
+    /// The form of a `write` of `host_references`, where it is one of that source.
+    form: Option<&'static str>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
 }
@@ -425,6 +434,7 @@ impl Answered {
             outcome,
             fault: None,
             cause: None,
+            form: None,
             mapped: None,
         })
     }
@@ -472,10 +482,13 @@ pub(crate) async fn answer<D: Daemon>(
     waited: Duration,
     received: Received,
 ) -> io::Result<Answered> {
-    // A shed Find or Read is worked on the budget its deadline gives from its arrival, which ended during its wait,
+    // A shed Find, Read, `write` or `capture` is worked on the budget its deadline gives from its arrival, which ended during
+    // its wait,
     // before its take-up, so it passes the checks as any line does and then answers as a spent budget answers, with
-    // no call: `search` and the lookup a Read starts with return before any call once the budget is spent. Its wall
-    // time stays the take-up's, and nothing reads it.
+    // no call: `search`, the lookup a Read starts with, each call of a `write` and `capture` return before any call once
+    // the budget
+    // is spent. Its wall
+    // time stays the take-up's, which nothing then reads.
     let start = |deadline_ms: u32| {
         let given_up = Duration::from_millis(u64::from(deadline_ms) + u64::from(CLIENT_GRACE_MS));
         if waited > given_up {
@@ -516,15 +529,29 @@ pub(crate) async fn answer<D: Daemon>(
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
         Ok(Request::Write(request)) => {
-            let answer = gateway.write(&request);
+            let answer = gateway
+                .write_decoded(&request, start(request.deadline_ms).at)
+                .await;
             let outcome = match &answer.body {
                 WriteBody::Refused { refusal } => word(refusal),
                 WriteBody::Answered(outcome) => word(outcome),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let form = match &request.form {
+                _ if request.source != HOST_REFERENCES_SOURCE => None,
+                WriteForm::Refer(_) => Some("refer"),
+                WriteForm::Retire(_) => Some("retire"),
+                _ => None,
+            };
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered { form, ..answered })
         }
         Ok(Request::Capture(request)) => {
-            let answer = gateway.capture(&request);
+            let mut received = start(request.deadline_ms);
+            // A part was said ahead of its line's arrival, and the user may have turned capture on during the wait.
+            let waited_ms = waited.as_micros().div_ceil(1_000);
+            let waited_ms = u64::try_from(waited_ms).unwrap_or(u64::MAX);
+            received.unix_ms = received.unix_ms.saturating_sub(waited_ms);
+            let answer = gateway.capture(&request, received).await;
             let outcome = match &answer.body {
                 CaptureBody::Refused { refusal } => word(refusal),
                 CaptureBody::Answered(outcome) => word(outcome),
@@ -585,6 +612,8 @@ pub(crate) struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    form: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     fault: Option<Fault>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cause: Option<Cause>,
@@ -604,6 +633,7 @@ impl<'a> Note<'a> {
             message: None,
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
+            form: answered.form,
             fault: answered.fault,
             cause: answered.cause,
             duration_us: Some(micros(took)),
@@ -618,6 +648,7 @@ impl<'a> Note<'a> {
             message: None,
             request_id: None,
             outcome: None,
+            form: None,
             fault: None,
             cause: None,
             duration_us: None,

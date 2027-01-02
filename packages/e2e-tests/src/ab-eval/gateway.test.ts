@@ -1188,5 +1188,188 @@ describe("what a request offers and what its turn did", () => {
                     expect(gateway.scriptMismatches).toBe(0);
                 },
             ));
+
+        describe("behind a compaction of the harness's own", () => {
+            const says = (role: string, value: string) => ({ role, content: text(value) });
+            const summary = [
+                says("user", "An invented question."),
+                says("assistant", "An invented summary."),
+            ];
+            const followUp = says("user", "An invented word to go on.");
+            const called = (id: string) => [
+                { role: "assistant", content: [use(id, "bash", { command: "ls one" })] },
+                { role: "user", content: [result(id, "one")] },
+            ];
+            const listed = called("t1");
+            const bashStep = (command: string) => ({
+                kind: "tool" as const,
+                tool: "bash" as const,
+                command,
+                description: "Lists.",
+            });
+            const twoLists = [
+                bashStep("ls one"),
+                bashStep("ls two"),
+                { kind: "text" as const, text: "Two files." },
+            ];
+
+            /** The answer to `messages` in a turn of history with `steps`, who asked, and what was counted and forwarded. */
+            async function answered(steps: Turn["steps"], messages: object[], user = prompt) {
+                let forwarded = 0;
+                let met = {};
+                await withGateway(
+                    async () => ({ usage: {}, forwarded: ++forwarded }),
+                    async (gateway, _, heard) => {
+                        const lived = { ...turn(user), steps };
+                        gateway.scope = { ...(gateway.scope as TurnScope), turn: lived };
+                        const sent = await fetch(`${gateway.http1Url}/model/x/converse`, {
+                            method: "POST",
+                            body: JSON.stringify({ messages, toolConfig: bash }),
+                        });
+                        const events = await sent.text();
+                        const callers = heard.map(({ record }) => record.caller);
+                        met = { events, callers, count: gateway.scriptMismatches, forwarded };
+                    },
+                );
+                return met;
+            }
+
+            it("serves the last text again to a turn whose steps are done", async () => {
+                const steps = [bashStep("ls one"), { kind: "text" as const, text: "One file." }];
+                const messages = [
+                    ...summary,
+                    says("user", "An earlier prompt."),
+                    says("assistant", "An earlier answer."),
+                    ask,
+                    ...listed,
+                    says("assistant", "One file."),
+                    followUp,
+                ];
+                expect(await answered(steps, messages)).toEqual({
+                    events: expect.stringContaining('"text":"One file."'),
+                    callers: ["main_scripted"],
+                    count: 0,
+                    forwarded: 0,
+                });
+            });
+
+            it("serves its text again to a turn with no tool step, also where the prompt stands among other text", async () => {
+                const steps = [{ kind: "text" as const, text: "Noted." }];
+                const among = text(`An invented lead. ${prompt} An invented aside.`);
+                const beside = {
+                    role: "user",
+                    content: [...text("An invented memory."), ...among],
+                };
+                for (const asked of [ask, beside]) {
+                    const messages = [...summary, asked, says("assistant", "Noted."), followUp];
+                    expect(await answered(steps, messages)).toEqual({
+                        events: expect.stringContaining('"text":"Noted."'),
+                        callers: ["main_scripted"],
+                        count: 0,
+                        forwarded: 0,
+                    });
+                }
+            });
+
+            it("answers a turn that is done as ended where its last step is a tool call or it has none", async () => {
+                for (const steps of [[bashStep("ls one")], []]) {
+                    const behind = steps.length > 0 ? listed : [];
+                    const messages = [...summary, ask, ...behind, followUp];
+                    expect(await answered(steps, messages)).toEqual({
+                        events: expect.stringContaining('"text":"Done."'),
+                        callers: ["main_scripted"],
+                        count: 0,
+                        forwarded: 0,
+                    });
+                }
+            });
+
+            it("goes on with the next step of a turn that it stands in", async () => {
+                // A workflow may ask one prompt twice: the call of the earlier turn is no step of this one.
+                const earlier = [ask, ...called("t0"), says("assistant", "An earlier answer.")];
+                // Where the compaction falls inside a turn, the harness's message comes in one message with the tool's result.
+                const joined = {
+                    role: "user",
+                    content: [result("t1", "one"), ...followUp.content],
+                };
+                for (const behind of [
+                    [...listed, followUp],
+                    [listed[0], joined],
+                ]) {
+                    const messages = [...summary, ...earlier, ask, ...behind];
+                    expect(await answered(twoLists, messages)).toEqual({
+                        events: expect.stringContaining("ls two"),
+                        callers: ["main_scripted"],
+                        count: 0,
+                        forwarded: 0,
+                    });
+                }
+                const second = [
+                    { role: "assistant", content: [use("t2", "bash", { command: "ls two" })] },
+                    { role: "user", content: [result("t2", "two")] },
+                ];
+                const grouped = [
+                    {
+                        role: "assistant",
+                        content: ["ls one", "ls two"].map((command, i) =>
+                            use(`t${i}`, "bash", { command }),
+                        ),
+                    },
+                    { role: "user", content: [result("t0", "one"), result("t1", "two")] },
+                ];
+                for (const behind of [
+                    [...listed, followUp, ...second],
+                    [...grouped, followUp],
+                ]) {
+                    expect(await answered(twoLists, [...summary, ask, ...behind])).toEqual({
+                        events: expect.stringContaining('"text":"Two files."'),
+                        callers: ["main_scripted"],
+                        count: 0,
+                        forwarded: 0,
+                    });
+                }
+            });
+
+            it("counts a summary behind the turn's prompt for no step", async () => {
+                const messages = [ask, ...listed, ...summary, followUp];
+                expect(await answered(twoLists, messages)).toEqual({
+                    events: expect.stringContaining("ls two"),
+                    callers: ["main_scripted"],
+                    count: 0,
+                    forwarded: 0,
+                });
+            });
+
+            it("reads the user's last text where no message of the user holds a long prompt whole", async () => {
+                const opening = "An invented prompt of many words. ".repeat(3);
+                const steps = [{ kind: "text" as const, text: "Going on." }];
+                const messages = [...summary, says("user", `${opening}One tail.`)];
+                expect(await answered(steps, messages, `${opening}Another tail.`)).toEqual({
+                    events: expect.stringContaining('"text":"Going on."'),
+                    callers: ["main_scripted"],
+                    count: 0,
+                    forwarded: 0,
+                });
+                const older = [...messages, followUp];
+                expect(await answered(steps, older, `${opening}Another tail.`)).toMatchObject({
+                    callers: ["main"],
+                    count: 1,
+                    forwarded: 1,
+                });
+            });
+
+            it("forwards and counts a request in which no message of the user holds the turn's prompt", async () => {
+                const steps = [{ kind: "text" as const, text: "Going on." }];
+                const quoting = [says("user", "An invented question."), says("assistant", prompt)];
+                for (const opening of [summary, quoting]) {
+                    expect(await answered(steps, [...opening, followUp])).toEqual({
+                        events: expect.not.stringContaining("Going on."),
+                        callers: ["main"],
+                        count: 1,
+                        forwarded: 1,
+                    });
+                }
+            });
+        });
     });
 });

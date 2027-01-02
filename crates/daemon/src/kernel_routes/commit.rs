@@ -96,6 +96,7 @@ use serde_json::{Value, json};
 
 use super::dispute::{self, DisputeReason, EvidenceRef};
 use super::project::{IntentRequest, ProjectBinding, ScopeFilter};
+use super::reference::{self, Refer, Retire};
 use super::{
     ConflictReason, InvalidReason, KernelOutcome, blocking, kernel_response, state_only, write_unit,
 };
@@ -153,8 +154,8 @@ struct CommitRequest {
 
 impl CommitRequest {
     /// Whether the model's words can stand in the commit. The user's own mark is a disposition under the source kind
-    /// `user`, and an erase takes words away. Every other commit is a write of the memory tool, a dispute with the path
-    /// that it cites among them, also where a revised memory gives it another source kind.
+    /// `user`, and an erase takes words away. Every other commit is taken for a write of the memory tool, a dispute with
+    /// the path that it cites among them, also where a revised memory gives it another source kind.
     fn is_the_models_own(&self) -> bool {
         let is_disposition = |operation: &Operation| operation.disposition().is_some();
         let is_mark = self.source_kind == "user"
@@ -202,6 +203,10 @@ enum Operation {
         operator_id: String,
         archived: bool,
     },
+    /// Keeps a host's pointer to a record of its own for the route's principal; it stands alone in its commit.
+    ReferReference(Refer),
+    /// Overwrites the reference that stands under a key; it stands alone in its commit.
+    RetireReference(Retire),
     InsertObservation {
         spec: ObservationRequest,
     },
@@ -263,6 +268,8 @@ impl Operation {
             Self::InsertDecision { .. }
             | Self::SupersedeDecision { .. }
             | Self::RetireDecision { .. }
+            | Self::ReferReference(_)
+            | Self::RetireReference(_)
             | Self::InsertObservation { .. }
             | Self::Disposition { .. } => None,
         }
@@ -595,6 +602,9 @@ struct CommitResult {
     /// One entry per disposition operation, in request order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     dispositions: Vec<DispositionResult>,
+    /// What stands behind an operation on a host's reference.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reference: Option<reference::Answer>,
 }
 
 /// What one disposition operation did. `outcome` is the kernel's command
@@ -799,8 +809,9 @@ fn caller_domain(domain_id: &str) -> Result<&str, KernelError> {
     // Capture alone writes the statement domain: a row there approves a
     // captured memory as the user's statement. The daemon alone writes the
     // named-files domain, where a row says the daemon observed a file's
-    // use, and the block-order domain, where a row is a model's judgement
-    // that orders a block's lasting rows.
+    // use, the block-order domain, where a row is a model's judgement
+    // that orders a block's lasting rows, and the host-references domain,
+    // whose rows two operations of their own order and overwrite.
     if domain_id == PROJECT_SCOPES_DOMAIN_ID
         || domain_id == crate::memory_capture::STATEMENT_DOMAIN_ID
         || super::is_daemon_record_domain(domain_id)
@@ -812,8 +823,9 @@ fn caller_domain(domain_id: &str) -> Result<&str, KernelError> {
 
 /// The object of the bound project that a caller's operation replaces,
 /// retires, or marks. An object of another project answers as absent, and a
-/// row of the named-files domain or the block-order domain, which the
-/// daemon alone changes, is refused as invalid input.
+/// row of the named-files domain, the block-order domain or the
+/// host-references domain, which the daemon alone changes, is refused as
+/// invalid input.
 pub(super) fn caller_target(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -1285,12 +1297,14 @@ fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcom
 }
 
 /// `refused` records why `apply` returns `KernelError::Conflict`, since the
-/// kernel raises that same error for storage constraints.
+/// kernel raises that same error for storage constraints. `overwrote` is
+/// set where the text of a host's reference was overwritten.
 fn apply(
     envelope: &mut Envelope<'_>,
     filter: &mut ScopeFilter,
     plan: &CommitPlan,
     refused: &mut Option<CommitFailure>,
+    overwrote: &mut bool,
 ) -> Result<String, KernelError> {
     let mut scopes_ready = [false; 2];
     let mut domains_ready: HashSet<String> = HashSet::new();
@@ -1435,6 +1449,16 @@ fn apply(
             Operation::EraseProject { .. } => {}
             // The state is set behind this commit, in a commit of the daemon's own.
             Operation::ArchiveProject { .. } => {}
+            Operation::ReferReference(refer) => {
+                let (project, classes) = (&plan.project, plan.classes);
+                let answer =
+                    reference::refer(envelope, project, classes, refer, refused, overwrote)?;
+                result.reference = Some(answer);
+            }
+            Operation::RetireReference(retire) => {
+                let answer = reference::retire(envelope, &plan.project, retire, overwrote)?;
+                result.reference = Some(answer);
+            }
             Operation::Disposition { .. } => {
                 let args = operation.disposition().expect("a disposition operation");
                 result
@@ -1483,12 +1507,17 @@ fn apply(
 }
 
 /// Under the key of a commit that wrote a since-erased decision every digest answers as a reused key. No erase wrote one.
+/// Behind the overwrite of a host's reference it runs the truncating checkpoint once, whatever the commit answers: one that
+/// stands can answer an error, and its repeat runs none. The truncation is owed from the commit on, so that the store's
+/// maintenance tries again where this one is held back or does not run: in each of its calls whose steps all answered
+/// and whose walk counted no failed candidate.
 fn run(
     store: &KernelStore,
     plan: &CommitPlan,
     budget: &SharedBudget,
 ) -> Result<CommitReceipt, CommitFailure> {
     let mut entered = false;
+    let mut overwrote = false;
     let mut refused = None;
     let mut filter = ScopeFilter::new(&plan.project);
     let result = store.commit_with_cancellable_wait(
@@ -1511,9 +1540,20 @@ fn run(
                     return Err(KernelError::Conflict);
                 }
             }
-            apply(envelope, &mut filter, plan, &mut refused)
+            let applied = apply(envelope, &mut filter, plan, &mut refused, &mut overwrote);
+            // Nothing of a failed operation stands.
+            overwrote &= applied.is_ok();
+            applied
         },
     );
+    if overwrote {
+        store.owe_log_truncation();
+        // The request's deadline bounds the commit's admission, which is over. The answer does not say how this ends.
+        let until = budget
+            .deadline()
+            .max(Instant::now() + super::erase::READ_WAIT);
+        let _ = store.checkpoint_truncate(until);
+    }
     match result {
         Ok(receipt) => Ok(receipt),
         Err(KernelError::Conflict) => match refused {
@@ -1662,18 +1702,23 @@ impl HandlerCore {
                         && !kernel::is_clean_identity(operator_id)
             })
         };
-        if parsed.operations.iter().any(refused) {
+        // Without a principal a reference would have no reader of its own.
+        let is_placed = lone && scope.project.principal().is_some();
+        let is_reference_refused = |operation: &Operation| match operation {
+            Operation::ReferReference(refer) => !(is_placed && refer.is_taken()),
+            Operation::RetireReference(retire) => !(is_placed && retire.is_taken()),
+            _ => false,
+        };
+        if (parsed.operations.iter())
+            .any(|operation| refused(operation) || is_reference_refused(operation))
+        {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         }
         let order = parsed.operations.first().and_then(Operation::order);
         let is_order = order.is_some();
         // The spelling that the route was opened with can lead to another project than the caller resolved it to. A delete
-        // has no way back, and an archive takes the memory it reaches out of use.
-        if matches!(
-            order,
-            Some((Order::EraseProject | Order::SetArchived(_), _))
-        ) && scope.project.root().as_os_str() != named_root.as_str()
-        {
+        // and an erase have no way back, and an archive takes the memory it reaches out of use.
+        if is_order && scope.project.root().as_os_str() != named_root.as_str() {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
         let classes = match resolve_classes(
@@ -1779,10 +1824,14 @@ impl HandlerCore {
             held: Arc::clone(&self.native_capture),
             routes: Arc::clone(&self.bindings),
         };
+        let is_reference = matches!(
+            *plan.operations,
+            [Operation::ReferReference(_) | Operation::RetireReference(_)]
+        );
         let write = write_unit(runner, move || {
             let data_home = data_home.as_deref();
             match run_and_settle(&store, plan, &waiting, data_home, &bindings, &shared) {
-                Ok((receipt, settled)) => commit_response(receipt, settled),
+                Ok((receipt, settled)) => commit_response(receipt, settled, is_reference),
                 Err(failure) => state_only(KernelOutcome::from(failure)),
             }
         });
@@ -1794,9 +1843,17 @@ impl HandlerCore {
     }
 }
 
-fn commit_response(receipt: CommitReceipt, settled: Settled) -> PreparedOutcome {
+fn commit_response(
+    receipt: CommitReceipt,
+    settled: Settled,
+    is_reference: bool,
+) -> PreparedOutcome {
     let result: CommitResult =
         serde_json::from_str(&receipt.result).unwrap_or_else(|_| CommitResult::default());
+    // The receipt is another operation's, under the same key and digest: the reference's was not applied.
+    if is_reference && result.reference.is_none() {
+        return state_only(KernelOutcome::invalid(InvalidReason::OperationKeyReused));
+    }
     let tokens: Vec<Value> = result
         .touched
         .iter()
@@ -1810,6 +1867,9 @@ fn commit_response(receipt: CommitReceipt, settled: Settled) -> PreparedOutcome 
     });
     if !result.dispositions.is_empty() {
         body["dispositions"] = json!(result.dispositions);
+    }
+    if let Some(reference) = result.reference {
+        body["reference"] = json!(reference);
     }
     if let Some((member, value)) = settled {
         body[member] = value;
@@ -1977,7 +2037,7 @@ mod tests {
         let mut result = CommitResult {
             touched: vec!["b".to_string(), "a".to_string(), "b".to_string()],
             merged: vec!["c".to_string(), "c".to_string()],
-            dispositions: Vec::new(),
+            ..CommitResult::default()
         };
         result.normalize();
         assert_eq!(result.touched, ["a", "b"]);
@@ -2040,6 +2100,8 @@ impl Operation {
             | Self::EraseDecision { .. }
             | Self::EraseProject { .. }
             | Self::ArchiveProject { .. }
+            | Self::ReferReference(_)
+            | Self::RetireReference(_)
             | Self::Disposition { .. } => false,
         }
     }

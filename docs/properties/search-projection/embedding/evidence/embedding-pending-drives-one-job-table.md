@@ -17,7 +17,12 @@ Reachability is test-only because no production RP2.1 pending driver exists.
   equal nonretryable retained work returns Existing.
 - `jobs.rs:430-453` checks queue and result capacity before insertion.
 - `jobs.rs:455-488` replaces a retryable failure only after admission succeeds.
-- `mod.rs:811-854` spawns a worker only for Admitted, not Existing.
+- `crates/host-runtime/src/local_embeddings/mod.rs#spawn_batch_worker` starts a
+  worker ahead of each admission, at
+  `crates/host-runtime/src/local_embeddings/mod.rs:728` and `:1438`, and
+  `crates/host-runtime/src/local_embeddings/mod.rs#hand_over` gives it the job:
+  one handoff for each Admitted, none otherwise. A worker started for Existing,
+  a full table, a conflict or a key mismatch ends when its handoff is dropped.
 - `crates/host-runtime/src/local_embeddings/protocol.rs:923-947` derives the canonical
   batch key from ordered hashes, IDs, model, epoch, and fingerprint.
 - `crates/retrieval/src/dispatch.rs:174-181` derives the host item identity from

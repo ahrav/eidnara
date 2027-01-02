@@ -485,7 +485,7 @@ async fn a_bind_of_version_2_takes_no_nul_in_its_principal() {
 }
 
 /// A name in which this build's scanner finds a secret, invented here.
-fn flagged(name: &str) -> String {
+pub(super) fn flagged(name: &str) -> String {
     format!("{name} GPG_PASSPHRASE={}", ["lantern", "!kq7-9"].concat())
 }
 
@@ -513,7 +513,7 @@ async fn a_memory_in_a_name_that_holds_a_secret_is_refused() {
 }
 
 /// Stores `payload` as the decision's of the object `id`, beside the kernel's write.
-fn plant(daemon: &Daemon, id: &str, payload: &str) {
+pub(super) fn plant(daemon: &Daemon, id: &str, payload: &str) {
     let path = "eidnara/context/kernel/kernel.sqlite";
     let store = rusqlite::Connection::open(daemon.fixture.root().join(path)).unwrap();
     let set = "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB) WHERE object_id=?2";

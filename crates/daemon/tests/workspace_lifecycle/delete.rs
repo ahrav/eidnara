@@ -3,11 +3,13 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
-use daemon::harness_sources::{Harness, SessionIdentity, SourcePublisher, pi_units};
+use daemon::harness_sources::{
+    Harness, Representation, SessionIdentity, SourcePublisher, SourceUnit, pi_units,
+};
 use daemon::kernel_route_fixtures::{
     admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
     memory_decision_spec, read_request, route_identity, sha256_hex,
@@ -15,6 +17,7 @@ use daemon::kernel_route_fixtures::{
 use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
 use daemon::search_seed::SeedVerification;
 use host_runtime::{BindOutcome, CompositeComponent as _, HostConfig, RouteHandle};
+use kernel::source_identity::OccurrenceClass;
 use kernel::{
     ArtifactStorageStep, DecisionSpec, EventKind, KernelStore, ProviderEgress, Sensitivity,
     SessionRole, SourceClass, TaintClass, UseOutcomeSpec,
@@ -36,7 +39,8 @@ use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
-    GatewayProcess, bind, delete_command, ended, find, handle_of, read, workspace_command,
+    GatewayProcess, bind, delete_command, ended, find, handle_of, private_dir, read,
+    workspace_command,
 };
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind, state_reason,
@@ -1049,10 +1053,11 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
     write(&daemon, "write", operations).await;
     write(&daemon, "erase", vec![erase("other")]).await;
     let elsewhere = tempfile::tempdir().unwrap();
-    let route = daemon.bind_root(9, elsewhere.path()).await;
+    let elsewhere = std::fs::canonicalize(elsewhere.path()).unwrap();
+    let route = daemon.bind_root(9, &elsewhere).await;
     // The key is spent in both families, since a request of several operations stands in the commits' one.
     for operation in [insert("theirs", "theirs"), delete()] {
-        let spent = commit_request(elsewhere.path(), "spent", "spent", vec![operation]);
+        let spent = commit_request(&elsewhere, "spent", "spent", vec![operation]);
         assert_eq!(state_kind(&daemon.call_on(route, spent).await), "available");
     }
     let tip = daemon.tip();
@@ -1072,7 +1077,7 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
             daemon.bind_another(10, "test").await,
             daemon.project(),
         ),
-        ("spent", route, elsewhere.path()),
+        ("spent", route, &elsewhere),
     ] {
         for operations in &shapes {
             let request = commit_request(root, key, key, operations.clone());
@@ -1112,6 +1117,43 @@ async fn a_delete_names_the_root_that_its_route_is_pinned_to() {
     assert_eq!(asked(&link).await, refused);
     assert_eq!((daemon.tip(), left(daemon.data_home())), (tip, 1));
     assert_eq!(erased(&asked(daemon.project()).await), &done());
+}
+
+/// An erase of one record names the root that its route is pinned to, as a delete does. A link leads to one project
+/// when its caller looks and is turned to another ahead of the bind, so the route is pinned to the second. An erase
+/// that names the link, the spelling that the route was opened with, is refused with the second project's record as
+/// it stood; one that names the pinned root is taken.
+///
+/// Rejects an erase that is applied in the project that its route came to serve, under a name that led to another.
+#[tokio::test]
+async fn an_erase_names_the_root_that_its_route_is_pinned_to() {
+    let daemon = KernelDaemon::start().await;
+    let roots = tempfile::tempdir().unwrap();
+    let roots = std::fs::canonicalize(roots.path()).unwrap();
+    let [first, second, link] = ["first", "second", "link"].map(|name| roots.join(name));
+    for root in [&first, &second] {
+        std::fs::create_dir(root).unwrap();
+    }
+    std::os::unix::fs::symlink(&first, &link).unwrap();
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(&second, &link).unwrap();
+    let route = daemon.bind_root(9, &link).await;
+    let asked = async |root: &Path, key: &str, operation: Value| {
+        let request = commit_request(root, key, key, vec![operation]);
+        daemon.call_on(route, request).await
+    };
+    let written = asked(&second, "note", insert("note", "note")).await;
+    assert_eq!(state_kind(&written), "available", "{written}");
+    let tip = daemon.tip();
+    let refused = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
+    assert_eq!(asked(&link, "erase", erase("note")).await, refused);
+    assert_eq!((daemon.tip(), left(daemon.data_home())), (tip, 1));
+    let taken = asked(&second, "erase", erase("note")).await;
+    assert_eq!(
+        (state_kind(&taken), left(daemon.data_home())),
+        ("available", 0),
+        "{taken}"
+    );
 }
 
 /// A decision admitted as explicit user text, which a `retire_decision` of the same route may not retire, goes with the
@@ -1388,8 +1430,8 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
     daemon.shutdown();
 }
 
-const DONE: &str = "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
-const PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
+const DONE: &str = "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
+const PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
 
 /// Runs the command: its status, the member `erase` it printed, `null` for none, and its standard error.
 fn delete_in(root: &Path, args: &[&str]) -> (i32, Value, String) {
@@ -1676,7 +1718,7 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
 /// digest is worked by `sha256sum` over the JSON text of the operator, the operation and the source kind.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written() {
-    let state = tempfile::tempdir().expect("a state root");
+    let state = private_dir();
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let args = [
         "--workspace",
@@ -1696,11 +1738,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     let refused = "eidnara-host workspace: no data directory; nothing was written\n";
     assert_eq!((status, stderr.as_str()), (1, refused));
 
-    let host = Scripted {
-        answer: Arc::new(Mutex::new(Ok(Value::Null))),
-        requests: Arc::default(),
-        routes: Arc::default(),
-    };
+    let host = Scripted::answering(Value::Null);
     let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
     let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
     let config = HostConfig {
@@ -1887,8 +1925,9 @@ async fn only_a_project_never_written_is_done_beside_an_earlier_projection() {
     projection::rebuild(&daemon).await;
     let texts = needles(daemon.data_home(), &["note"]);
     let elsewhere = tempfile::tempdir().unwrap();
-    let route = daemon.bind_root(9, elsewhere.path()).await;
-    let never = commit_request(elsewhere.path(), "delete", "delete", vec![delete()]);
+    let elsewhere = std::fs::canonicalize(elsewhere.path()).unwrap();
+    let route = daemon.bind_root(9, &elsewhere).await;
+    let never = commit_request(&elsewhere, "delete", "delete", vec![delete()]);
     for _ in 0..2 {
         assert_eq!(erased(&daemon.call_on(route, never.clone()).await), &done());
     }
@@ -2056,9 +2095,13 @@ async fn a_citation_by_another_projects_decision_keeps_the_delete_pending() {
     }
 }
 
-/// What a delete leaves (Section 7.17): a source message that source capture stored under the project's scope, with its
-/// descriptor, its evidence and its artifact, and the record that a session was served a decision which the delete
-/// takes. Each row that names one of them, and the artifact's file, stand unchanged behind `done`.
+/// What a delete leaves (Section 7.17): a source message that source capture stored under the project's scope and the
+/// kept copy of a listed project file, each with its descriptor, its evidence and its artifact, and the record that a
+/// session was served a decision which the delete takes. Each row that names one of them, and each artifact's file,
+/// stand unchanged behind `done`.
+///
+/// Rejects a delete that takes every source under the project's scope, and one that takes a document's copy with the
+/// memories, which the delete's own line says that it does not reach.
 #[tokio::test]
 async fn a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served() {
     let daemon = KernelDaemon::start().await;
@@ -2105,10 +2148,30 @@ async fn a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served
     let units = pi_units(&session, &entry).unwrap();
     assert_eq!(units.len(), 1);
     let source = publisher.publish(&units[0], NOW).unwrap();
+    // The copy of a listed file, as source capture publishes it: a document of the project, under the same scope.
+    let listed = "The listed file names port 8765zq in its second chapter.";
+    let document = SourceUnit {
+        class: OccurrenceClass::RepositoryDocuments,
+        identity: vec![
+            ("project_id", session.project_id.clone()),
+            ("repository_id", "a-repository".to_owned()),
+            ("relative_path", "ARCHITECTURE.md".to_owned()),
+        ],
+        revision: "1".to_owned(),
+        representation: Representation::Text,
+        text: listed.to_owned(),
+        role: "document".to_owned(),
+        not_typed: false,
+        outcome: None,
+    };
+    let copy = publisher.publish(&document, NOW).unwrap();
     let marks = [
         source.object_id,
         source.evidence_object_id,
         source.evidence_id,
+        copy.object_id,
+        copy.evidence_object_id,
+        copy.evidence_id,
         served,
     ];
     let kept = || {
@@ -2117,11 +2180,24 @@ async fn a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served
             lines.retain(|line| marks.iter().any(|mark| line.contains(mark)));
             !lines.is_empty()
         });
-        let mut files = holding(root, &[said]).remove(0);
-        files.retain(|file| file.contains("artifacts/objects"));
+        let mut files = holding(root, &[said, listed]);
+        for files in &mut files {
+            files.retain(|file| file.contains("artifacts/objects"));
+        }
         (rows, files)
     };
+    // The decision that the delete takes cites the copy, which stands behind the end of that citation too.
+    cite(&store, "dec-note", &marks[5]);
     let stood = kept();
+    // Each of the two has rows of its own: the message's marks stand ahead of the document's.
+    for (table, mark) in ["observations", "object_registry", "evidence_meta"]
+        .into_iter()
+        .cycle()
+        .zip(&marks[..6])
+    {
+        let named = |line: &String| line.contains(mark.as_str());
+        assert!(stood.0[table].iter().any(named), "{table}: {mark}");
+    }
     let tables = [
         "observations",
         "evidence_meta",
@@ -2131,11 +2207,11 @@ async fn a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served
     for table in tables {
         assert!(stood.0.contains_key(table), "{table}: {stood:?}");
     }
-    assert_eq!(stood.1.len(), 1, "{stood:?}");
-    assert_eq!((live(root, "observation"), live(root, "evidence")), (1, 1));
+    assert!(stood.1.iter().all(|files| files.len() == 1), "{stood:?}");
+    assert_eq!((live(root, "observation"), live(root, "evidence")), (2, 2));
 
     let answer = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!((&answer["erase"], left(root)), (&done(), 0));
     assert_eq!(kept(), stood);
-    assert_eq!((live(root, "observation"), live(root, "evidence")), (1, 1));
+    assert_eq!((live(root, "observation"), live(root, "evidence")), (2, 2));
 }

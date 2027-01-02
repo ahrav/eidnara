@@ -90,12 +90,17 @@ export class ScriptedModel {
         });
     }
 
-    /** Makes one tool call in a turn of `session`, and returns the result that the provider got for it. */
-    async call(session: RoadSession, name: string, input: Record<string, unknown>) {
+    /** Makes one tool call in the turn of `message`, and returns the result that the provider got for it. */
+    async call(
+        session: RoadSession,
+        name: string,
+        input: Record<string, unknown>,
+        message = "Please do the next step.",
+    ) {
         this.calls += 1;
         const id = `toolu_road_${this.calls}`;
         this.pending = { id, name, input };
-        await session.prompt("Please do the next step.");
+        await session.prompt(message);
         if (this.pending) throw new Error(`no request of the turn offered ${name}`);
         const result = findToolResultText(session, id);
         if (result === null) throw new Error(`the provider got no result of ${name}`);

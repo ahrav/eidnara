@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 
 import { substituteConfigVariables } from "./variable";
@@ -137,7 +137,7 @@ describe("substituteConfigVariables", () => {
 
             // Missing-file warnings report the homedir-resolved path.
             expect(result.warnings).toHaveLength(1);
-            expect(result.warnings[0]).toContain(homedir() + sep);
+            expect(result.warnings[0]).toContain(process.env.HOME + sep);
         });
 
         it("JSON-escapes quotes and newlines in file contents", () => {

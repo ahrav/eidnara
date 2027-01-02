@@ -9,13 +9,14 @@ use std::time::{Duration, UNIX_EPOCH};
 use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
-use crate::identity::{Identity, tagged_digest};
+use crate::identity::{Identity, is_listed_name, shared_scope, tagged_digest};
 use crate::route::{self, Cause, Failure, NotOpened, Route, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
-/// The producer of an order, and the principal of the Bind that [`operator_bind`] gives an operator's act.
-const PRODUCER: &str = "eidnara-host";
+/// The producer of an order and of an import's commits, and the principal of the Bind that [`operator_bind`] gives an
+/// operator's act.
+pub(crate) const PRODUCER: &str = "eidnara-host";
 
 /// The request's `deadline_ms`, an erase's too, behind which the daemon starts no batch and nothing of what follows the
 /// last one: no commit of the claims, no artifact and no checkpoint. Until 5 seconds ahead of it the daemon waits for its
@@ -164,7 +165,7 @@ impl MemoryOrder {
             cause: act.cause(),
         };
         let deadline = Some(DEADLINE_MS);
-        let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
+        let answer = commit_within(&route, &intent, SOURCE_KIND, vec![operation], deadline).await;
         route.close().await;
         begun(act, answer, &[&self.workspace, &self.operator])
     }
@@ -199,7 +200,26 @@ pub(crate) async fn open_for(
         route.close().await;
         return Err(refused_elsewhere(words, Path::new(given), &root));
     }
+    if directory.is_some() && names_another(workspace, &root) {
+        route.close().await;
+        return Err(refused_another(act, &root));
+    }
     Ok(route)
+}
+
+/// Whether `workspace` is a name of the list of projects ([`is_listed_name`]) and not that of the project at `root`.
+/// Beside a directory such a name says which project is meant, and an act on another one would answer for it.
+pub(crate) fn names_another(workspace: &str, root: &Path) -> bool {
+    is_listed_name(workspace) && workspace != shared_scope(root)
+}
+
+/// The refusal of a directory whose project the list names otherwise than the workspace does. It names the root by its
+/// name in the list alone, so that it holds no value of the act's.
+pub(crate) fn refused_another(act: &str, root: &Path) -> String {
+    let listed = shared_scope(root);
+    format!(
+        "{act} refused: the list of projects names that folder's project {listed}, and --workspace holds another name of the list; nothing was written"
+    )
 }
 
 /// The Bind of the operator's act `act` on the workspace, or on the existing project at `directory`.

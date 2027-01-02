@@ -95,11 +95,17 @@ pub fn marked_root(root: impl AsRef<std::ffi::OsStr>, term: &str) -> PathBuf {
     marked.into()
 }
 
-/// The person's term in `marked`, where it is a [`marked_root`] of `root`.
-pub fn marked_person<'a>(marked: &'a Path, root: &Path) -> Option<&'a str> {
-    let marked = marked.as_os_str().as_encoded_bytes();
-    let marked = marked.strip_prefix(root.as_os_str().as_encoded_bytes())?;
-    std::str::from_utf8(marked).ok()?.strip_prefix(MARK)
+/// The person's term in `marked`, where it is a [`marked_root`] of whatever root.
+pub fn marked_person(marked: &Path) -> Option<&str> {
+    let mut marked = (marked.as_os_str().as_encoded_bytes()).splitn(2, |byte| *byte == MARK as u8);
+    std::str::from_utf8(marked.nth(1)?).ok()
+}
+
+/// Whether `marked` is a [`marked_root`] for the person of `term` on the bound `root`, under whatever name leads there. The
+/// mark's root is resolved, which can wait on its file system.
+pub fn is_mark_on(marked: &Path, root: &Path, term: &str) -> bool {
+    let mark = marked.to_str().and_then(|marked| marked.split_once(MARK));
+    mark.is_some_and(|(at, who)| who == term && canonical_root(at) == root)
 }
 
 /// What a bound root names: [`canonical_root`], and for a root whose directory is gone the name that the directory had,
@@ -177,7 +183,8 @@ pub struct MessageOrigin {
 
 /// One conversation message in CK wire form. Serialization walks the typed fields, so
 /// unknown envelope fields are discarded on decode and every edit but one of
-/// [`WireBlock::not_typed`], [`WireBlock::typed_line_bytes`] or [`WireBlock::shell_output`] reaches the wire.
+/// [`WireBlock::not_typed`], [`WireBlock::is_added`], [`WireBlock::typed_line_bytes`], [`WireBlock::called_tools`] or
+/// [`WireBlock::shell_output`] reaches the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
     pub role: String,
@@ -244,9 +251,15 @@ pub struct WireBlock {
     /// The adapter's native row carries a mark that keeps this block's text from being read as words the user typed. The codec that decodes the row sets it. It is never serialized and takes no part in equality, so a block built or decoded from JSON is unmarked, and its text can be read as the user's.
     #[serde(skip)]
     pub not_typed: bool,
+    /// The codec knows that the harness or an extension added the text to the conversation, and that no person typed it or asked for it: an OpenCode part that is flagged `synthetic` or `ignored`, or a Pi row from another entry than a message. A `synthetic` part whose record holds a user's comment that says something is none, also where a client wrote that record itself. It and [`WireBlock::not_typed`] do not imply each other: a prompt that a run was started with has that mark alone, and a Pi extension's message can have this one alone. Without either, the text can still be somebody else's. The codec that decodes the row sets it. Like that mark, it is never serialized and takes no part in equality.
+    #[serde(skip)]
+    pub is_added: bool,
     /// The one part of a [`WireBlock::not_typed`] block's text that can be read as the user's: the length in bytes of the typed line its text begins with, zero where the native row names none. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] sets it to zero. Like the mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
     pub typed_line_bytes: usize,
+    /// Of a tool result, the tools that its tool called, each once, by the harness's record beside it. One empty name alone stands for a record that is not complete or cannot be read. An edit of the payload keeps them, and a result that is built anew from this one has to take them over: by them it is known for a transient one still. Like the mark, it is never serialized and takes no part in equality.
+    #[serde(skip)]
+    pub called_tools: Box<[String]>,
     /// Set where the text is a shell line that the user ran, with its output in it: where in the text that output stands, an empty range where the line gave none. The codec that decodes the row sets it. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] takes it away: a reader that withholds the output asks ahead of any edit. Like the mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
     pub shell_output: Option<std::ops::Range<usize>>,
@@ -258,7 +271,9 @@ impl PartialEq for WireBlock {
             kind,
             provider_extras,
             not_typed: _,
+            is_added: _,
             typed_line_bytes: _,
+            called_tools: _,
             shell_output: _,
         } = self;
         *kind == other.kind && *provider_extras == other.provider_extras
@@ -277,7 +292,9 @@ impl WireBlock {
             kind,
             provider_extras,
             not_typed: false,
+            is_added: false,
             typed_line_bytes: 0,
+            called_tools: Box::default(),
             shell_output: None,
         }
     }
@@ -565,7 +582,7 @@ pub struct DeletedSession {
     /// nobody: what it took of another person or project is not told.
     pub rows: usize,
     /// The projects it was for, each as [`memory_capture::queue_project`] names it: the route's own, and where the session
-    /// is proven each on which it had lineage and each whose pending sources it took.
+    /// is proven each on which it had lineage and each whose pending sources it took, or the write ahead of it ended.
     pub projects: BTreeSet<String>,
 }
 
@@ -1412,11 +1429,17 @@ impl HistorySummarizerDurableState {
     }
 
     /// The state as an answer to a client carries it: how a refused answer began stays in the store,
-    /// since it can hold words of the conversation.
+    /// since it can hold words of the conversation, and so does why a block was withheld.
     pub fn without_refused_answers(&self) -> Self {
         let mut shown = self.clone();
         for firing in &mut shown.recent_firings {
             firing.refused_answer = None;
+        }
+        for selected in &mut shown.selected_range_identities {
+            let blocks = selected.block_identities.iter_mut();
+            for block in blocks.filter(|block| block.unread_list) {
+                (block.byte_fingerprint, block.unread_list) = ("transient".to_owned(), false);
+            }
         }
         shown
     }
@@ -1920,7 +1943,7 @@ pub enum HistorySummarizerPublishError {
         incoming_start_message: i64,
         incoming_end_message: i64,
     },
-    #[error("history_summarizer publish state mismatch: expected seq {} run {} fingerprint {}, found {:?}", .expected.firing_seq, .expected.producer_run_id, .expected.chunk_fingerprint, found)]
+    #[error("history_summarizer publish state mismatch in the firing, its selected messages or the segments: expected seq {} run {} fingerprint {}, found {:?} seq {} run {:?} fingerprint {:?}", .expected.firing_seq, .expected.producer_run_id, .expected.chunk_fingerprint, .found.state, .found.firing_seq, .found.producer_run_id, .found.chunk_fingerprint)]
     StateMismatch {
         expected: Box<HistorySummarizerPublishPredicate>,
         found: Box<HistorySummarizerDurableState>,
@@ -2057,7 +2080,7 @@ pub struct LineageDescentRequest<'a> {
     /// decides from its argument alone and calls no store.
     pub knows_shape: &'a dyn Fn(&FrozenSetOutline) -> bool,
     /// [`MemoryStore::first_marks`] as it stood ahead of the caller's question whether it may copy the prior conversations,
-    /// or `None` for a caller that names no person, whose answer no first mark changes. Where the count has moved, the descent writes nothing and ends as
+    /// or `None` for a caller that asked none. Where the count has moved, the descent writes nothing and ends as
     /// [`MemoryStoreError::DescentOvertaken`]. A replay copies nothing and compares nothing.
     pub first_marks: Option<u64>,
 }
@@ -2199,6 +2222,11 @@ pub struct PendingRewriteState {
 pub struct BlockIdentity {
     pub kind_tag: String,
     pub byte_fingerprint: String,
+    /// Stands beside the word of a block that was withheld for want of a readable list alone, and beside the digest of one that
+    /// an earlier pass had kept. The first pass under a list that can be read takes the mark away from a result, and takes it up
+    /// again unless the list names its tool or something else withholds it. An answer keeps the mark until a pass takes its result up with it, or withholds it for another reason.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unread_list: bool,
 }
 
 /// The `block_identities` rows one accepted pass writes for new or changed message ids, and
@@ -2207,7 +2235,7 @@ pub struct BlockIdentity {
 pub struct BlockIdentityDelta {
     pub upserts: BTreeMap<String, Vec<BlockIdentity>>,
     pub deletes: BTreeSet<String>,
-    /// The messages of the pass whose rows hold the fixed word of a transient block. A row of theirs that a reset kept takes
+    /// The messages of the pass whose rows hold the fixed word of a transient block, or the mark of an unreadable list. A row of theirs that a reset kept takes
     /// the version of this pass, also where nothing else of it changes. These alone are no write.
     pub shown: BTreeSet<String>,
 }
@@ -2565,13 +2593,12 @@ pub struct ModuleMeta {
     pub project_memory_epoch: u64,
     #[serde(default)]
     pub project_memory_epoch_pending: bool,
-    /// Latest global user-profile version received from state-sync. It participates in the
-    /// in-session m1 signal and therefore defers until a genuine bust opportunity.
+    /// The user-profile version that an earlier build took from a state-sync. No call takes a new one. It stays an input of
+    /// the in-session m1 digest, since a digest without it renders the m1 of each stored session anew.
     #[serde(default)]
     pub user_profile_version: u64,
-    /// The profile version whose rows were actually rendered into m0 or m1. Keeping this
-    /// separate from the current state-sync version prevents an empty/budget-trimmed profile
-    /// delta from being acknowledged before its body reaches the provider.
+    /// `user_profile_version` as it stood when m0 was last composed, when a folding session's `SOFT` last stored its
+    /// digest, or when an earlier build rendered a delta of the profile. The two can differ, and no pass acts on that.
     #[serde(default)]
     pub m1_user_profile_version: u64,
     /// Best-effort durable start of the currently pending in-session delta. It is populated
@@ -2685,6 +2712,10 @@ pub struct ModuleMeta {
     /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
+    /// Whether a pass of the session has withheld anything as transient. What it withheld stays withheld once the user's list
+    /// names no tool any more, so where the daemon asks whether a route lists a tool, it asks this too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_withheld: bool,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
     /// [`TodoPlace`], also for the join that `newest_live_block_id` tells of.
@@ -3049,7 +3080,8 @@ pub struct TransformOverlayBatch<'a> {
     pub channel1_append: Option<&'a Channel1AppendRow>,
     pub identities: Option<&'a BlockIdentityDelta>,
     /// Releases every `block_identities` row of the session, with the receipts of the
-    /// documents they came from. Native adoption sets it: a legacy compaction-off row
+    /// documents they came from. Where the state that is committed says that a pass has withheld something, the rows that tell
+    /// of that stay, without their receipts. Native adoption sets it: a legacy compaction-off row
     /// recorded identities, of which a native pass reads those of transient answers alone. What `identities` writes comes behind it.
     pub clear_identities: bool,
     pub covered_systems: Option<&'a CoveredSystemMessageDelta>,
@@ -5887,7 +5919,7 @@ fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::
     BLOCK_IDENTITY_ROWS.delete_session_rows(tx, session_id)
 }
 
-/// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word: by them a later pass knows a
+/// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word, or the mark of a list that could not be read: by them a later pass knows a
 /// transient answer whose result has left the window. Each other message is stored anew by the pass that next shows it, and
 /// [`MemoryStore::mark_undone_note`] orders two messages by the passes that stored them. So a row that stays has no place in that
 /// order until a pass shows its message ([`BlockIdentityDelta::shown`]), and it names no document's owner any more.
@@ -5897,7 +5929,8 @@ fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::R
     tx.execute(
         "DELETE FROM block_identities WHERE session_id = ?1 AND NOT EXISTS(
              SELECT 1 FROM json_each(identities)
-              WHERE json_extract(value, '$.byte_fingerprint') = 'transient')",
+              WHERE json_extract(value, '$.byte_fingerprint') = 'transient'
+                 OR json_extract(value, '$.unread_list'))",
         params![session_id],
     )?;
     tx.execute(
@@ -6874,15 +6907,11 @@ pub struct ModuleStateSyncRequest<'a> {
     pub strip_seed_skipped: usize,
     pub reasoning_cleared_through_tag: Option<u64>,
     pub history_segments: &'a [StoredHistorySegment],
-    pub user_profile: &'a [String],
-    /// False means the sender omitted the profile section; true includes Some(empty) clears.
-    pub user_profile_present: bool,
     pub workspace: Option<&'a ModuleWorkspaceRow>,
     /// False means the sender omitted the workspace section; true includes an explicit clear.
     pub workspace_present: bool,
     pub last_todo_state: Option<String>,
     pub project_memory_epoch: Option<u64>,
-    pub user_profile_version: Option<u64>,
     pub acked_watermarks: Value,
 }
 
@@ -7226,7 +7255,6 @@ struct PreparedStateSync {
     drop_seeds: Vec<ModuleDropSeedRow>,
     pending_agent_drops: Vec<PendingAgentDropSeedRow>,
     history_segments: Vec<StoredHistorySegment>,
-    user_profile: Vec<String>,
     user_hint_seeds: Vec<UserHintSeedRow>,
     workspace: Option<ModuleWorkspaceRow>,
     note_nudge_anchors: Option<Vec<NoteNudgeAnchorSeed>>,
@@ -7276,11 +7304,6 @@ fn prepare_state_sync(
         })
         .collect::<Result<Vec<_>, MemoryStoreError>>()?;
     let history_segments = prepare_history_segments(write, request.history_segments)?;
-    let user_profile = request
-        .user_profile
-        .iter()
-        .map(|line| write.content("user_profile", line))
-        .collect::<Result<Vec<_>, _>>()?;
     let user_hint_seeds = request
         .user_hint_seeds
         .iter()
@@ -7427,7 +7450,6 @@ fn prepare_state_sync(
         drop_seeds,
         pending_agent_drops,
         history_segments,
-        user_profile,
         user_hint_seeds,
         workspace,
         note_nudge_anchors,
@@ -7499,9 +7521,9 @@ pub enum MemoryStoreError {
     /// The caller re-loads and re-steps.
     #[error("cas conflict: expected {expected:?}, found {found}")]
     CasConflict { expected: Option<u64>, found: u64 },
-    /// A person's first mark on some session was written behind the question that the descent's caller asked: nothing was
-    /// copied, and the caller asks again.
-    #[error("a first mark overtook the lineage descent")]
+    /// The store's count, [`MemoryStore::first_marks`], moved behind the question that the descent's caller asked: nothing
+    /// was copied. The caller asks again, or gives up where that has happened too often.
+    #[error("another write overtook the lineage descent")]
     DescentOvertaken,
     /// An authority transition was requested from the wrong durable state.
     #[error("authority state mismatch: expected {expected}, found {found}")]
@@ -8169,6 +8191,13 @@ fn authority_row_from_sql(row: &rusqlite::Row<'_>) -> rusqlite::Result<Authority
     })
 }
 
+fn route_roots_in(conn: &GuardedConn<'_>, project: &str) -> rusqlite::Result<Vec<String>> {
+    let sql = "SELECT route_project_root FROM authority_route_bindings WHERE project = ?1";
+    let mut roots = conn.prepare_cached(sql)?;
+    let roots = roots.query_map(params![project], |row| row.get(0))?;
+    roots.collect()
+}
+
 /// The project bound to `route_project_root` whose `domain` authority is MODULE or DRAINING.
 fn route_authority_project_in(
     conn: &GuardedConn<'_>,
@@ -8403,9 +8432,13 @@ impl<'a> FacadeMutationTxn<'a> {
     /// same project and session, holds no condition, is not of a turn that the user took back
     /// ([`StoredNote::is_undone`]), and its stored text equals, byte for byte, the text this write would store. Of
     /// several the one with the lowest id is the answer. The write's scan entries take the id in the answer as their
-    /// owner. A write with a condition always inserts. A caller of another project, or one whose notes authority has
-    /// moved, is refused as an insert is.
-    pub fn insert_note_once(&self, input: NoteInput<'_>) -> Result<(i64, bool), MemoryStoreError> {
+    /// owner. A write with a condition always inserts, and so does one that does not look (`looks`). A caller of another
+    /// project, or one whose notes authority has moved, is refused as an insert is.
+    pub fn insert_note_once(
+        &self,
+        input: NoteInput<'_>,
+        looks: bool,
+    ) -> Result<(i64, bool), MemoryStoreError> {
         let content = input.content.trim();
         if content.is_empty() {
             return Err(MemoryStoreError::Serde(
@@ -8420,7 +8453,7 @@ impl<'a> FacadeMutationTxn<'a> {
             input.anchor_block_id,
         )
         .map_err(|error| self.note_redaction(error))?;
-        let standing: Option<i64> = if input.surface_condition.is_none() {
+        let standing: Option<i64> = if looks && input.surface_condition.is_none() {
             self.tx
                 .query_row(
                     "SELECT id FROM notes
@@ -8603,7 +8636,8 @@ pub struct MemoryStore {
     /// Which capture queues a harness reads now, and since when.
     pub(crate) memory_capture_asks: Mutex<memory_capture::CaptureAsks>,
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
-    /// table's own highest and not this one, so no rowid names two rows.
+    /// table's own highest and not this one, so no rowid names two sources. The mark of a deletion can take the number of
+    /// a source that went.
     pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
     /// See [`MemoryStore::hold_unread_captures`].
     pub(crate) memory_capture_unread: Mutex<()>,
@@ -9182,10 +9216,15 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// How many first marks of a person on a session this process has written: it moves in the write transaction of the
-    /// mark, which holds the store's connection until its commit. So a caller that reads the count ahead of a question to
-    /// this store and finds it the same behind an act knows that no session which the question found without a mark holds
-    /// one in what the act read. A transaction that fails behind its mark has moved the count too, which costs a question.
+    /// How often this open store has written what can give a session lineage: a person's first mark on it, a root's first row
+    /// of it, or its stored state beside a row of the root that stood without it. The count starts at zero with each opening,
+    /// so only counts of one `MemoryStore` compare. It moves in the write transaction, by one for the mark and by one for the
+    /// rest, and that transaction holds the store's connection until its commit. A descent moves it by one each time it
+    /// writes, also where its root's row stood or where it ends with no copy, which can make its target's stored state
+    /// without a root. So a caller that reads the count ahead of a question to this store and finds it the same behind an act
+    /// knows that no session which the question found without lineage or without a mark holds one in what the act read. Stored
+    /// state that a call makes with no root of its own is not counted. A transaction that fails behind its row has moved the
+    /// count too, which costs an act a question and a descent a run.
     pub fn first_marks(&self) -> u64 {
         self.first_marks.load(Ordering::SeqCst)
     }
@@ -9194,15 +9233,16 @@ impl MemoryStore {
     /// where a row is the root, `Some(false)` where each row is another, and `None` with no cache row or no row of a root.
     /// The names are those that the root's bind resolved. Where one of them resolves to neither by now, a link has taken its
     /// place, and the answer is `Some(false)` as well: what the link names has been compared, and not the bound root.
-    /// Beside it stand the persons whose marks the session holds on what the names resolve to, by their terms, where a row is
-    /// that, and none in every other case. A mark stands beside its root's row and is none. The connection is released ahead of the
-    /// first resolution, which can wait on a root's file system, and each root is resolved once, so that a link that
-    /// changes meanwhile leaves no mark apart from its root. Behind the root's row no further root without a mark is resolved.
-    pub fn session_lineage(
+    /// Beside it stand all marks that the session holds, each a [`marked_root`] of whatever root as it is stored, also where no
+    /// row of a root is left, and none where the session has no cache row: an empty list does not say that no mark is stored.
+    /// A mark is no root, and its own root is not resolved. The connection is released ahead of the
+    /// first resolution, which can wait on a root's file system, and each root is resolved once. Behind the root's row no
+    /// further root is resolved. Asked by no name, for the marks alone, it resolves no root and says `None` of one.
+    pub fn session_lineage<const N: usize>(
         &self,
         session_id: &str,
-        roots: [&Path; 2],
-    ) -> Result<(Option<bool>, Vec<String>), MemoryStoreError> {
+        roots: [&Path; N],
+    ) -> Result<(Option<bool>, Vec<PathBuf>), MemoryStoreError> {
         let rows: Vec<String> = self.inner.with_conn(|conn| {
             conn.prepare_cached(
                 "SELECT project_root FROM transform_session_roots JOIN cache_state USING(session_id)
@@ -9218,20 +9258,15 @@ impl MemoryStore {
         };
         let (bound, roots) = (roots, roots.map(&mut resolve));
         let is_bound = roots.iter().all(|root| bound.contains(&root.as_path()));
-        let (mut proven, mut persons) = (None, Vec::new());
+        let (mut proven, mut marks) = (None, Vec::new());
         for row in &rows {
-            match row.split_once(MARK) {
-                Some((root, person)) if roots.contains(&resolve(Path::new(root))) => {
-                    persons.push(person.to_owned());
-                }
-                None if proven != Some(true) => {
-                    proven = Some(roots.contains(&resolve(Path::new(row))));
-                }
-                _ => {}
+            if row.contains(MARK) {
+                marks.push(row.into());
+            } else if N > 0 && proven != Some(true) {
+                proven = Some(roots.contains(&resolve(Path::new(row))));
             }
         }
-        persons.retain(|_| proven == Some(true));
-        Ok((proven.map(|is_root| is_root && is_bound), persons))
+        Ok((proven.map(|is_root| is_root && is_bound), marks))
     }
 
     /// Whether a row of the session, or a mark's root value, resolves to `project_root`: one of the single reads that
@@ -9259,26 +9294,6 @@ impl MemoryStore {
         self.any_committed_transform_session_root(session_id, |root| {
             !root.contains(MARK) && canonical_root(root) != candidate
         })
-    }
-
-    /// The persons whose marks the session holds on `project_root`, by their terms.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn persons_on_transform_session_root(
-        &self,
-        session_id: &str,
-        project_root: &Path,
-    ) -> Result<Vec<String>, MemoryStoreError> {
-        let candidate = canonical_root(project_root);
-        let mut persons = Vec::new();
-        self.any_committed_transform_session_root(session_id, |value| {
-            if let Some((root, person)) = value.split_once(MARK)
-                && canonical_root(root) == candidate
-            {
-                persons.push(person.to_owned());
-            }
-            false
-        })?;
-        Ok(persons)
     }
 
     /// Writes the row of `root` and the mark of `person` for an accepted transform where no [`Self::commit_transform`]
@@ -9312,6 +9327,8 @@ impl MemoryStore {
                  VALUES (?1, ?2, ?3) ON CONFLICT(session_id, project_root) DO NOTHING",
                 params![session_id, root, observed_at],
             )?;
+            self.first_marks
+                .fetch_add(inserted as u64, Ordering::SeqCst);
             mark_session_root(tx, &self.first_marks, session_id, root, person)?;
             Ok(if inserted > 0 {
                 WriteDisposition::Applied(true)
@@ -9598,7 +9615,7 @@ impl MemoryStore {
         project: &str,
         route_project_root: &str,
     ) -> Result<bool, MemoryStoreError> {
-        self.bind_route(context_store_uuid, project, route_project_root, false)
+        self.bind_route(context_store_uuid, project, route_project_root, false, None)
     }
 
     /// [`Self::bind_authority_route`] for a caller that yields to a live owner. The transaction that writes the binding first reads the route's row: when it names another `(context_store_uuid, project)` that holds a `PREPARING`, `MODULE`, or `DRAINING` authority in any domain, the row stays as it is and the call writes nothing. Returns whether the route is bound to the given identity when the call returns.
@@ -9608,17 +9625,46 @@ impl MemoryStore {
         project: &str,
         route_project_root: &str,
     ) -> Result<bool, MemoryStoreError> {
-        self.bind_route(context_store_uuid, project, route_project_root, true)
+        self.bind_route(context_store_uuid, project, route_project_root, true, None)
     }
 
-    /// Writes the route's binding in one fenced transaction. With `yield_to_owner`, a route [`LIVE_ROUTE_BINDING_SQL`] finds bound to another identity keeps its row, and the result is `false`; else it is `true`. Without, the result is whether the transaction changed a row, of the binding or of what stood under the root.
+    /// [`Self::bind_authority_route`] for a caller that yields to a live owner of the route, as
+    /// [`Self::bind_authority_route_unless_owned`] does, and to another root that holds the project. `own_roots` are the
+    /// spellings of the caller's root, compared by their bytes: a binding of one of them is no other root's. The
+    /// transaction that writes the binding reads the roots bound to `project`, and where one is not in `own_roots` the call
+    /// writes nothing. Nor does it where `project` is a path that is not in `own_roots`: that is another root's own, also
+    /// where no root is bound to it. A route whose live authority is this identity already, and one whose own path is the
+    /// project, yield to no other root. Returns whether the transaction changed a row, as [`Self::bind_authority_route`] does.
+    pub fn bind_authority_route_unless_held(
+        &self,
+        context_store_uuid: &str,
+        project: &str,
+        route_project_root: &str,
+        own_roots: &[&Path],
+    ) -> Result<bool, MemoryStoreError> {
+        let own = Some(own_roots);
+        self.bind_route(context_store_uuid, project, route_project_root, true, own)
+    }
+
+    /// Writes the route's binding in one fenced transaction, or yields: then the row stays as it is and the result is
+    /// `false`. The three modes:
+    ///
+    /// - `false, None` yields to nobody. The result is whether the transaction changed a row, of the binding or of what
+    ///   stood under the root.
+    /// - `true, None` yields where [`LIVE_ROUTE_BINDING_SQL`] finds the route bound to another identity. Else the result is
+    ///   `true`: the route is bound.
+    /// - `true, Some(own_roots)` yields there too, and where a route with no live owner names a path that is not in
+    ///   `own_roots`, or a project of another form that a root outside `own_roots` is bound to. The result is as in
+    ///   the first mode.
     fn bind_route(
         &self,
         context_store_uuid: &str,
         project: &str,
         route_project_root: &str,
         yield_to_owner: bool,
+        own_roots: Option<&[&Path]>,
     ) -> Result<bool, MemoryStoreError> {
+        let says_bound = yield_to_owner && own_roots.is_none();
         let exact_binding = self.inner.with_conn(|conn| {
             conn.query_row(
                 "SELECT context_store_uuid, project FROM authority_route_bindings
@@ -9653,9 +9699,19 @@ impl MemoryStore {
                         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
                     })
                     .optional()?;
-                if owner.is_some_and(|(uuid, bound_project)| {
-                    uuid != context_store_uuid || bound_project != project
-                }) {
+                let yields = match (owner, own_roots) {
+                    (Some((uuid, bound_project)), _) => {
+                        uuid != context_store_uuid || bound_project != project
+                    }
+                    (None, Some(own_roots)) => {
+                        let own = |root: &str| own_roots.iter().any(|held| held.as_os_str() == root);
+                        !own(project)
+                            && (project.starts_with('/')
+                                || route_roots_in(tx, project)?.iter().any(|root| !own(root)))
+                    }
+                    (None, None) => false,
+                };
+                if yields {
                     return Ok(WriteDisposition::Replay(false));
                 }
             }
@@ -9673,9 +9729,9 @@ impl MemoryStore {
             // the vocabulary law independent of write ordering.
             normalize_authority_note_route_tx(tx, context_store_uuid, project, route_project_root)?;
             Ok(if is_replay {
-                WriteDisposition::Replay(yield_to_owner || tx.total_changes() > before)
+                WriteDisposition::Replay(says_bound || tx.total_changes() > before)
             } else {
-                WriteDisposition::Applied(yield_to_owner || tx.total_changes() > before)
+                WriteDisposition::Applied(says_bound || tx.total_changes() > before)
             })
         })
     }
@@ -9751,14 +9807,8 @@ impl MemoryStore {
     /// Each route root that is bound to `project`, as it was spelled. What the project's authority is, each root's own
     /// reader says ([`Self::module_authority_for_route`]).
     pub fn authority_route_roots(&self, project: &str) -> Result<Vec<String>, MemoryStoreError> {
-        let sql = "SELECT route_project_root FROM authority_route_bindings WHERE project = ?1";
-        self.inner
-            .with_conn(|conn| {
-                let mut roots = conn.prepare_cached(sql)?;
-                let roots = roots.query_map(params![project], |row| row.get(0))?;
-                roots.collect()
-            })
-            .map_err(Into::into)
+        let read = self.inner.with_conn(|conn| route_roots_in(conn, project));
+        read.map_err(Into::into)
     }
 
     /// Return the authority identity bound to this daemon route only while ownership is active
@@ -10063,9 +10113,14 @@ impl MemoryStore {
     /// the tool, the action and the command: a command of those is a duplicate from here on, with an empty answer, until
     /// an opening of the store 30 days behind the delete takes its key, or later commands of the session in that project
     /// push it past the 512 that stand. An opening takes none where the store records no transform of any session, or
-    /// where the newest is more than 30 days old or later than the clock. Of the capture queue goes every row where the
+    /// where the newest is more than 30 days old or later than the clock. Of the capture queue goes every row but the marks where the
     /// store holds lineage of the session and `asked` has it proven, the host's word that some is on the project of the route that
-    /// asks. Else go the rows of `queues`, which are that route's, and those of the same project that name nobody. All of
+    /// asks. Else go the rows of `queues`, which are that route's, and those of the same project that name nobody. In
+    /// their place stands a mark of the deletion at `now_ms` for each project it is for, those of `ended_for` among them,
+    /// whose waiting rows [`Self::abandon_captures_of_session`] ended ahead of it ([`Self::session_deleted_at`]): one
+    /// under nobody and, where `queues` name a person, one under that person, and none under another person. A mark keeps
+    /// the later time of two deletions, holds no text, and ends as an abandoned row does. A session whose id the scan reads
+    /// as a secret gets none. All of
     /// it is one transaction, and the count is of the rows that went, less those of the capture queue that another
     /// person or project queued ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
     /// is written.
@@ -10078,6 +10133,8 @@ impl MemoryStore {
         project_path: &str,
         queues: &[String],
         asked: memory_capture::AskedLineage,
+        ended_for: BTreeSet<String>,
+        now_ms: i64,
     ) -> Result<Option<DeletedSession>, MemoryStoreError> {
         let _unread = self.hold_unread_captures();
         let deletion = self.with_note_conn_fenced(project_path, |tx| {
@@ -10107,9 +10164,11 @@ impl MemoryStore {
                 )?;
             }
             retire_active_scan_scope(tx, "session", session_id)?;
-            let taken =
+            let mut taken =
                 memory_capture::captures_of_deletion(tx, session_id, queues, asked.is_proven)?;
             memory_capture::delete_taken(tx, &self.memory_capture_said_at, &taken)?;
+            taken.projects.extend(ended_for);
+            memory_capture::lay_marks(tx, session_id, queues, &taken.projects, now_ms)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
                 // refuses to touch them and they hold no session rows.
@@ -10131,7 +10190,7 @@ impl MemoryStore {
                     .collect::<Result<Vec<_>, _>>()?
             };
             let mut deleted = taken.own;
-            // What stands in the capture queue still is another route's, and stays.
+            // What stands in the capture queue still is another route's or a mark, and stays.
             for table in tables.iter().filter(|table| *table != "memory_capture_jobs") {
                 let quoted = format!("\"{}\"", table.replace('"', "\"\""));
                 // Not prepare_cached: the SQL text is one-shot per table.
@@ -10205,7 +10264,7 @@ impl MemoryStore {
         project_path: &str,
     ) -> Result<usize, MemoryStoreError> {
         let queues = self.with_conn_for_test(|conn| {
-            conn.prepare("SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id = ?1")?
+            conn.prepare("SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id = ?1 AND message_id <> ''")?
                 .query_map(params![session_id], |row| row.get(0))?
                 .collect::<Result<Vec<String>, _>>()
         })?;
@@ -10213,7 +10272,14 @@ impl MemoryStore {
             is_proven: true,
             is_marked: true,
         };
-        let deleted = self.delete_session_of(session_id, project_path, &queues, proven)?;
+        let deleted = self.delete_session_of(
+            session_id,
+            project_path,
+            &queues,
+            proven,
+            BTreeSet::new(),
+            current_time_ms(),
+        )?;
         Ok(deleted.expect("nothing refuses a proven deletion").rows)
     }
 
@@ -10235,8 +10301,8 @@ impl MemoryStore {
     }
 
     /// [`Self::truncate_write_ahead_log`], whose waits for the connection and for another connection's locks end at
-    /// `deadline` where there is one. It bounds no copying of pages.
-    pub(crate) fn truncate_log(&self, deadline: Option<Instant>) -> Result<(), MemoryStoreError> {
+    /// `deadline` where there is one, the first with [`StoreError::Deadline`]. It bounds no copying of pages.
+    pub fn truncate_log(&self, deadline: Option<Instant>) -> Result<(), MemoryStoreError> {
         let truncate = |conn: &storage::MaintenanceConn<'_>| {
             let held_off: bool =
                 conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
@@ -10489,7 +10555,7 @@ impl MemoryStore {
     /// A scalar read is per field where the full load is per row: a row whose other fields
     /// the full load refuses, or whose `core_state` is corrupt, still answers here. Every
     /// caller either follows a full load of the same row in the same request or is about
-    /// to fail on that row itself.
+    /// to fail on that row itself, but for the looks at the wait of another session and of a session whose list is empty.
     fn load_meta_scalar<T>(
         &self,
         session_id: &str,
@@ -10522,6 +10588,13 @@ impl MemoryStore {
             }
             Some((true, _, field)) => decode(field),
         }
+    }
+
+    /// Whether `meta.transient_behind` holds a wait, without deserializing the row: absent and JSON `null` hold none.
+    pub fn load_transient_wait(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
+        self.load_meta_scalar(session_id, "$.transient_behind", |field| {
+            Ok(field.is_some_and(|(kind, _)| kind != "null"))
+        })
     }
 
     /// `meta.revert_epoch` without deserializing the row: absent is `0`, the serde default;
@@ -12227,7 +12300,8 @@ impl MemoryStore {
     /// Set the normalized todo snapshot with replay-safe owner/hash semantics. A cache row
     /// CAS makes a retry harmless even when a transform commits between the read and update.
     /// Where the call makes the session's row, the lineage `made_by` is written with it, and a
-    /// root that the secret scan detects refuses the call.
+    /// root that the secret scan detects refuses the call. In a session that has withheld something the call stores nothing and
+    /// answers [`TodoStateSetOutcome::Noop`].
     pub fn set_todo_state_by_route(
         &self,
         session_id: &str,
@@ -12244,6 +12318,10 @@ impl MemoryStore {
         let mut last_conflict = None;
         for _ in 0..8 {
             let loaded = self.load(session_id)?;
+            // The list can be an argument of a transient answer. A later pass reads it in its window.
+            if loaded.meta.has_withheld {
+                return Ok(TodoStateSetOutcome::Noop);
+            }
             // The same list again can come from a late or repeated hook of a call that a pass has placed already, under
             // its message's id, or has found to be lost. That finding is worth more than the call's bare id.
             let is_placed = loaded.meta.last_todo_state_place.is_some()
@@ -13121,7 +13199,9 @@ impl MemoryStore {
                 meta_json,
                 current_time_ms()
             ])?;
-            if clear_identities {
+            if clear_identities && meta.has_withheld {
+                reset_block_identities(tx, session_id)?;
+            } else if clear_identities {
                 delete_block_identities(tx, session_id)?;
             }
             if let Some(identities) = identities {
@@ -13256,6 +13336,8 @@ impl MemoryStore {
                          observed_at = excluded.observed_at",
                 )?
                 .execute(params![session_id, project_root, created_at_ms])?;
+                self.first_marks
+                    .fetch_add(u64::from(!stored || current == NO_ROW), Ordering::SeqCst);
                 let person = pass.as_ref().and_then(|pass| pass.person.as_deref());
                 if let Some(person) = person.or(made_by.and_then(|route| route.person)) {
                     mark_session_root(tx, &self.first_marks, session_id, project_root, person)?;
@@ -13394,9 +13476,8 @@ impl MemoryStore {
         self.apply_state_sync_by_route(request, None)
     }
 
-    /// Apply an authority state update atomically after validating its sequence. Authority
-    /// rows use the regular memory and profile tables read by real-session transforms, while
-    /// history_segment and cache-state tables are shared by both lanes. `made_by` is as for
+    /// Apply an authority state update atomically after validating its sequence. A session that has withheld something keeps
+    /// its to-do list and its anchor, since those of the request can be what a transient answer said. `made_by` is as for
     /// [`Self::set_todo_state_by_route`].
     pub fn apply_state_sync_by_route(
         &self,
@@ -13408,7 +13489,6 @@ impl MemoryStore {
             drop_seeds,
             pending_agent_drops,
             history_segments,
-            user_profile,
             user_hint_seeds,
             workspace,
             note_nudge_anchors,
@@ -13627,7 +13707,12 @@ impl MemoryStore {
                     anchors.len()
                 })
                 .unwrap_or(0);
-            let todo_synthetic_anchor_seeded = if request.todo_synthetic_anchor_present {
+            let last_todo_state = match meta.has_withheld {
+                true => meta.last_todo_state.clone(),
+                false => last_todo_state.clone(),
+            };
+            let takes_anchor = request.todo_synthetic_anchor_present && !meta.has_withheld;
+            let todo_synthetic_anchor_seeded = if takes_anchor {
                 meta.synthetic_todo = request.todo_synthetic_anchor.cloned();
                 true
             } else {
@@ -13683,9 +13768,6 @@ impl MemoryStore {
             if request.workspace_present {
                 replace_workspace_tx(tx, request.project_path, workspace.as_ref())?;
             }
-            if request.user_profile_present {
-                replace_authority_user_profile_tx(tx, &user_profile)?;
-            }
 
             let in_session_watermark_changed = meta.shadow_acked_watermarks != request.acked_watermarks;
             if last_todo_state.is_some() && meta.last_todo_state != last_todo_state {
@@ -13704,9 +13786,6 @@ impl MemoryStore {
                 }
                 meta.project_memory_epoch = epoch;
             }
-            if let Some(version) = request.user_profile_version {
-                meta.user_profile_version = version;
-            }
             if let Some(watermark) = request.reasoning_cleared_through_tag {
                 meta.reasoning_cleared_through_tag =
                     meta.reasoning_cleared_through_tag.max(watermark);
@@ -13724,8 +13803,8 @@ impl MemoryStore {
             ) {
                 Ok(core) => core,
                 // Fail the transaction rather than reporting a refusal through a successful
-                // disposition. Pending drops, hint seeds, history_segments, the workspace, and the
-                // user profile are already written by this point, and `Replay` commits them.
+                // disposition. Pending drops, hint seeds, history_segments, and the workspace are
+                // already written by this point, and `Replay` commits them.
                 Err(error) => {
                     return Err(rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
                 }
@@ -13774,6 +13853,7 @@ impl MemoryStore {
                      ON CONFLICT(session_id, project_root) DO NOTHING",
                     params![request.session_id, route.root],
                 )?;
+                self.first_marks.fetch_add(1, Ordering::SeqCst);
                 if let Some(person) = route.person {
                     mark_session_root(tx, &self.first_marks, request.session_id, route.root, person)?;
                 }
@@ -15329,6 +15409,7 @@ impl MemoryStore {
             }))
             })()?;
             Ok(if tx.total_changes() > before {
+                self.first_marks.fetch_add(1, Ordering::SeqCst);
                 WriteDisposition::Applied(outcome)
             } else {
                 WriteDisposition::Replay(outcome)
@@ -15569,6 +15650,7 @@ impl MemoryStore {
                 )),
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
+                has_withheld: prior_meta.has_withheld,
                 // Whose answer is withheld is no matter of the folds.
                 transient_behind: prior_meta.transient_behind.map(|behind| {
                     let first = prior_meta.first_message_digest.as_deref();
@@ -18360,24 +18442,6 @@ impl MemoryStore {
         Ok(notes.into_values().collect())
     }
 
-    /// Load active user-memory contents (the `<user-profile>` baseline source), ordered
-    /// `promoted_at ASC, id ASC`. The id tiebreaker is load-bearing: `promoted_at` can
-    /// tie at ms granularity and a non-deterministic order would drift the rendered
-    /// bytes between passes. Returns just the contents (the render is `- <content>`).
-    pub fn load_active_user_memories(&self) -> Result<Vec<String>, MemoryStoreError> {
-        let rows = self.inner.with_conn(|conn| {
-            let mut stmt = conn.prepare_cached(
-                "SELECT content FROM user_memories WHERE status = 'active'
-                 ORDER BY promoted_at ASC, id ASC",
-            )?;
-            let mapped = stmt
-                .query_map([], |r| r.get::<_, String>(0))?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(mapped)
-        })?;
-        Ok(rows)
-    }
-
     /// Register `project_path` as a member of `workspace`, creating the workspace when it is
     /// absent. Both writes are conflict-tolerant, so re-seeding an existing member is a no-op
     /// rather than an error.
@@ -19653,22 +19717,6 @@ fn replace_workspace_tx(
                 &member.display_name,
                 &member.display_path
             ],
-        )?;
-    }
-    Ok(())
-}
-
-fn replace_authority_user_profile_tx(
-    tx: &GuardedConn<'_>,
-    profile_lines: &[String],
-) -> rusqlite::Result<()> {
-    tx.execute("DELETE FROM user_memories", [])?;
-    for (index, content) in profile_lines.iter().enumerate() {
-        tx.execute(
-            "INSERT INTO user_memories
-                (content, status, promoted_at, source_candidate_ids, created_at, updated_at)
-             VALUES (?1, 'active', ?2, '[]', 0, 0)",
-            params![content, index as i64],
         )?;
     }
     Ok(())
@@ -21528,7 +21576,8 @@ mod tests {
     /// that is not an object fail. The
     /// recorded divergences: a corrupt `core_state` and a sibling field's corruption fail
     /// only the full load; a `history_summarizer` that is not an object reads as absent; an epoch
-    /// above `i64::MAX` fails only the scalar read.
+    /// above `i64::MAX` fails only the scalar read; a `transient_behind` that is no string and no `null`
+    /// reads as a wait.
     #[test]
     fn meta_scalar_reads_agree_with_the_full_deserialization() {
         let dir = tempfile::tempdir().unwrap();
@@ -21623,6 +21672,27 @@ mod tests {
                 }),
             ),
             (
+                "wait",
+                empty_core.clone(),
+                meta_with(&|m| {
+                    m.insert("transient_behind".into(), "0a1b2c3d".into());
+                }),
+            ),
+            (
+                "wait-null",
+                empty_core.clone(),
+                meta_with(&|m| {
+                    m.insert("transient_behind".into(), serde_json::Value::Null);
+                }),
+            ),
+            (
+                "wait-number",
+                empty_core.clone(),
+                meta_with(&|m| {
+                    m.insert("transient_behind".into(), 5.into());
+                }),
+            ),
+            (
                 "history_summarizer-null",
                 empty_core.clone(),
                 meta_with(&|m| {
@@ -21681,6 +21751,7 @@ mod tests {
             let epoch = store.load_revert_epoch(session);
             let phase = store.load_history_summarizer_phase(session);
             let floor = store.load_publication_floor_ordinal(session);
+            let wait = store.load_transient_wait(session);
             // The meta-only load succeeds for `core-malformed` because it does not
             // deserialize `core_state`; every other row decides both loads alike.
             match (&full, &meta) {
@@ -21712,6 +21783,8 @@ mod tests {
                         loaded.meta.publication_floor_ordinal,
                         "{session}"
                     );
+                    let waits = loaded.meta.transient_behind.is_some();
+                    assert_eq!(wait.unwrap(), waits, "{session}");
                 }
                 Err(_) if session == "core-malformed" => {
                     assert_eq!(epoch.unwrap(), 3, "a scalar read does not touch core_state");
@@ -21735,8 +21808,12 @@ mod tests {
                             assert_eq!(phase.unwrap(), HistorySummarizerPhase::Idle, "{session}");
                             true
                         }
+                        // What is no wait's text counts as one, so that what it stands for is withheld.
+                        "wait-number" => wait.unwrap(),
                         "meta-json5" | "meta-malformed" | "meta-null" | "meta-array"
-                        | "meta-number" => epoch.is_err() && phase.is_err() && floor.is_err(),
+                        | "meta-number" => {
+                            wait.is_err() && epoch.is_err() && phase.is_err() && floor.is_err()
+                        }
                         other => panic!("unexpected full-load failure for {other}"),
                     };
                     assert!(
@@ -21759,6 +21836,7 @@ mod tests {
             store.load_publication_floor_ordinal("never-seen").unwrap(),
             never_seen.meta.publication_floor_ordinal
         );
+        assert!(!store.load_transient_wait("never-seen").unwrap());
     }
 
     /// A cache that fits its working set re-creates no full-select handle; a cache of one,
@@ -22277,6 +22355,7 @@ mod tests {
             vec![BlockIdentity {
                 kind_tag: "password=earlier-value".to_string(),
                 byte_fingerprint: "fp".to_string(),
+                ..Default::default()
             }],
         );
         keyed.insert(
@@ -22284,6 +22363,7 @@ mod tests {
             vec![BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "fp".to_string(),
+                ..Default::default()
             }],
         );
         let mut detections = Vec::new();
@@ -24250,11 +24330,17 @@ mod tests {
                     "{table}: another project's session note must survive"
                 );
             } else {
-                assert_eq!(
-                    count(table, "session_id = 'ses_delete'"),
-                    0,
-                    "{table} after teardown"
-                );
+                // Of the capture queue the deletion leaves two marks and no message: one for the project, one for the lineage's root.
+                let is_queue = *table == "memory_capture_jobs";
+                let of_the_session = "session_id = 'ses_delete'";
+                let marks = if is_queue {
+                    count(table, &format!("{of_the_session} AND message_id = ''"))
+                } else {
+                    0
+                };
+                assert_eq!(marks, 2 * i64::from(is_queue), "{table}");
+                let left = count(table, of_the_session);
+                assert_eq!(left, marks, "{table} after teardown");
             }
             assert_eq!(
                 count(table, "session_id = 'ses_keep'"),
@@ -24408,7 +24494,7 @@ mod tests {
                     "write",
                     Some(command_id),
                     |tx| {
-                        written = Some(tx.insert_note_once(NoteInput {
+                        let note = NoteInput {
                             project_path: "/project",
                             route_project_root: None,
                             session_id: "ses",
@@ -24416,7 +24502,8 @@ mod tests {
                             surface_condition,
                             anchor_block_id: Some(command_id),
                             now_ms: 1,
-                        })?);
+                        };
+                        written = Some(tx.insert_note_once(note, true)?);
                         Ok(b"{}".to_vec())
                     },
                 )
@@ -24481,7 +24568,7 @@ mod tests {
                 "write",
                 Some(command_id),
                 |tx| {
-                    tx.insert_note_once(NoteInput {
+                    let note = NoteInput {
                         project_path: "/project",
                         route_project_root: None,
                         session_id: "ses",
@@ -24489,8 +24576,9 @@ mod tests {
                         surface_condition: None,
                         anchor_block_id: None,
                         now_ms: 1,
-                    })
-                    .map(|written| format!("{written:?}").into_bytes())
+                    };
+                    tx.insert_note_once(note, true)
+                        .map(|written| format!("{written:?}").into_bytes())
                 },
             )
         };
@@ -25307,32 +25395,30 @@ mod tests {
         assert_eq!(dated_roots(&store, "ses"), []);
     }
 
-    /// The two questions about roots know nothing of a mark, also where it alone stands, and the question about persons
-    /// nothing of another root's marks. A root that ends as a mark does, with no directory of its name, is stored and
-    /// asked as the root it is.
+    /// The read of a session's lineage takes no mark for a root, also where it alone stands, and gives each mark whatever
+    /// root it is asked about. A root that ends as a mark does, with no directory of its name, is stored and asked as the
+    /// root it is.
     #[test]
     fn a_mark_is_no_root_and_no_root_is_a_mark() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let known = |root: &str| {
-            let own = store.knows_transform_session_root("ses", root).unwrap();
-            let other = store.knows_transform_session_root_other_than("ses", Path::new(root));
-            let persons = store.persons_on_transform_session_root("ses", Path::new(root));
-            (own, other.unwrap(), persons.unwrap())
-        };
-        let hers = || vec!["principal:hers".to_owned()];
+        let known = |root: &str| store.session_lineage("ses", [Path::new(root); 2]);
+        let hers = |own| (own, vec![PathBuf::from(MARKED)]);
         pass_at(&store, "ses", "/root-a", Some(HERS), 5).unwrap();
-        assert_eq!(known("/root-a"), (true, false, hers()));
-        assert_eq!(known("/root-b"), (false, true, vec![]));
+        assert_eq!(known("/root-a").unwrap(), hers(Some(true)));
+        assert_eq!(known("/root-b").unwrap(), hers(Some(false)));
         let spelled = "/root-a/principal:hers";
+        assert_eq!(known(spelled).unwrap(), hers(Some(false)));
         pass_at(&store, "ses", spelled, None, 6).unwrap();
-        assert_eq!(known(spelled), (true, true, vec![]));
-        assert_eq!(known("/root-a"), (true, true, hers()));
+        for root in [spelled, "/root-a"] {
+            assert_eq!(known(root).unwrap(), hers(Some(true)));
+        }
         let gone = "DELETE FROM transform_session_roots WHERE observed_at > 0";
         let gone = store.with_fenced_conn_for_test(|conn| conn.execute(gone, []));
         assert_eq!(gone.unwrap(), 2);
-        assert_eq!(known("/root-a"), (false, false, hers()));
-        assert_eq!(known("/root-b"), (false, false, vec![]));
+        for root in ["/root-a", "/root-b"] {
+            assert_eq!(known(root).unwrap(), hers(None));
+        }
     }
 
     /// A route's call that makes the session's row writes the route's root and the person's mark in the same transaction,
@@ -25452,33 +25538,46 @@ mod tests {
         }
     }
 
-    /// A project's directory that moved and left a link in its place is one root by either name, for a mark as for the
-    /// root's row.
+    /// Marks on two roots come back with what the root says, whichever root is asked about, though one was stored under the
+    /// name of a directory that has moved since and left a link in its place. That directory is one root by either name.
     #[cfg(unix)]
     #[test]
-    fn a_mark_is_read_through_a_link_that_has_replaced_its_root() {
+    fn the_marks_of_every_root_come_back_with_what_the_root_says() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let [old, new] = ["old", "new"].map(|name| canonical_root(dir.path()).join(name));
+        let [old, new, second, third] =
+            ["old", "new", "second", "third"].map(|name| canonical_root(dir.path()).join(name));
         std::fs::create_dir(&old).unwrap();
         pass_at(&store, "ses", old.to_str().unwrap(), Some(HERS), 5).unwrap();
         std::fs::rename(&old, &new).unwrap();
         std::os::unix::fs::symlink(&new, &old).unwrap();
-        let known = store.knows_transform_session_root("ses", new.to_str().unwrap());
-        assert!(known.unwrap());
-        let persons = store.persons_on_transform_session_root("ses", &new);
-        assert_eq!(persons.unwrap(), [HERS]);
+        const HIS: &str = "principal:his";
+        pass_at(&store, "ses", second.to_str().unwrap(), Some(HIS), 6).unwrap();
+        let mut stored = [(&old, HERS), (&second, HIS)]
+            .map(|(root, person)| PathBuf::from(format!("{}\0{person}", root.display())));
+        stored.sort();
+        for (roots, own) in [
+            ([&new, &new], Some(true)),
+            ([&old, &new], Some(true)),
+            ([&old, &old], Some(false)),
+            ([&second, &second], Some(true)),
+            ([&third, &third], Some(false)),
+        ] {
+            let roots = roots.map(PathBuf::as_path);
+            let (said, mut marks) = store.session_lineage("ses", roots).unwrap();
+            marks.sort();
+            assert_eq!((said, &marks[..]), (own, &stored[..]), "{roots:?}");
+        }
+        let other = store.session_lineage("other", [&new, &new]);
+        assert_eq!(other.unwrap(), (None, Vec::new()));
     }
 
-    /// What the four single reads say of a root by its two names, asked one behind the other as the daemon asked them ahead
-    /// of the one statement (#2178).
-    fn lineage_by_single_reads(
-        store: &MemoryStore,
-        roots: [&Path; 2],
-    ) -> (Option<bool>, Vec<String>) {
+    /// What the single reads say of a root by its two names, asked one behind the other as the daemon asked them ahead of the
+    /// one statement (#2178).
+    fn root_by_single_reads(store: &MemoryStore, roots: [&Path; 2]) -> Option<bool> {
         let [root, named] = roots;
         if !store.has_cache_state("ses").unwrap() {
-            return (None, Vec::new());
+            return None;
         }
         let is_known = |root: &Path| {
             store
@@ -25487,26 +25586,16 @@ mod tests {
         };
         if !is_known(root) && !is_known(named) {
             let other = store.knows_transform_session_root_other_than("ses", root);
-            return (other.unwrap().then_some(false), Vec::new());
+            return other.unwrap().then_some(false);
         }
-        let mut persons = store
-            .persons_on_transform_session_root("ses", root)
-            .unwrap();
-        if named != root {
-            persons.extend(
-                store
-                    .persons_on_transform_session_root("ses", named)
-                    .unwrap(),
-            );
-        }
-        persons.sort();
-        (Some(true), persons)
+        Some(true)
     }
 
-    /// The one statement says of a session at rest what the single reads say: with no cache row, with no row of a root,
-    /// with a mark whose root's row is gone, with the root under either of its names, and with another root alone. It rejects
-    /// a statement that gives rows of a session with no cache row, a mark that proves its root or counts as another, and one
-    /// that leaves out the marks under the root's other name.
+    /// The one statement says of a session at rest what the single reads say of the root, and gives every stored mark of one
+    /// with a cache row: with no
+    /// cache row, with no row of a root, with a mark whose root's row is gone, with the root under either of its names, and
+    /// with another root alone. It rejects a statement that gives rows of a session with no cache row, a mark that proves its
+    /// root or counts as another, and one that leaves out a mark on a root that is not asked about.
     #[test]
     fn one_read_of_a_sessions_lineage_says_what_the_single_reads_say() {
         const HIS: &str = "principal:his";
@@ -25528,40 +25617,44 @@ mod tests {
                 "/root-c".to_owned(),
             ];
             let stored = (1..).zip(&stored).filter(|(bit, _)| rows >> bit & 1 != 0);
-            for (_, root) in stored {
+            let mut marks = Vec::new();
+            for (bit, root) in stored {
                 insert_stored_roots(&store, &[root]);
+                if rows & 1 != 0 && [2, 4].contains(&bit) {
+                    marks.push(PathBuf::from(root));
+                }
             }
+            marks.sort();
             for roots in pairs {
                 let mut said = store.session_lineage("ses", roots).unwrap();
                 said.1.sort();
-                assert_eq!(
-                    said,
-                    lineage_by_single_reads(&store, roots),
-                    "{rows} {roots:?}"
-                );
+                let expected = (root_by_single_reads(&store, roots), marks.clone());
+                assert_eq!(said, expected, "{rows} {roots:?}");
                 seen.insert(said);
             }
         }
-        let persons = |persons: &[&str]| persons.iter().map(|&term| term.to_owned()).collect();
+        let [hers, his] = [MARKED.to_owned(), format!("/root-b\0{HIS}")].map(PathBuf::from);
         for reached in [
             (None, vec![]),
+            (None, vec![hers.clone()]),
             (Some(false), vec![]),
+            (Some(false), vec![hers.clone()]),
             (Some(true), vec![]),
-            (Some(true), persons(&[HERS])),
-            (Some(true), persons(&[HERS, HIS])),
+            (Some(true), vec![hers.clone()]),
+            (Some(true), vec![hers, his]),
         ] {
             assert!(seen.contains(&reached), "{reached:?} was never the answer");
         }
     }
 
-    /// A session stored under a name that is a link now is proven with its mark or not at all, where the link changes
-    /// during the read and where it changed ahead of it: the mark goes with the root that the link names. Two reads give the
-    /// root's row and no mark. It rejects a method that asks the store twice, one that resolves the link for the root's row
-    /// and again for the mark, one that goes by the link's spelling, and one that resolves a root while it holds the
-    /// connection, where the thread's look at the store fails.
+    /// A session stored under a name that is a link now gives its mark with whatever the root says, where the link would
+    /// change during the read and where it changed ahead of it, and one look at the lineage tables serves both. It rejects a
+    /// method that asks the store twice, one that leaves the mark out where the link names another root, one that goes by the
+    /// link's spelling, and one that resolves a root while it holds the connection, where the thread's look at the store
+    /// fails.
     #[cfg(unix)]
     #[test]
-    fn one_read_across_a_changed_link_gives_the_root_with_its_mark_or_neither() {
+    fn one_read_across_a_changed_link_gives_the_mark_with_what_the_root_says() {
         let dir = tempfile::tempdir().unwrap();
         let store = std::rc::Rc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
         let [old, new, other] =
@@ -25575,16 +25668,11 @@ mod tests {
             let _ = std::fs::remove_file(&old);
             std::os::unix::fs::symlink(target, &old).unwrap();
         };
-        let hers = (Some(true), vec![HERS.to_owned()]);
-        let neither = (Some(false), Vec::new());
+        let mark = PathBuf::from(format!("{}\0{HERS}", old.display()));
+        let hers = (Some(true), vec![mark.clone()]);
+        let elsewhere = (Some(false), vec![mark]);
 
-        link_to(&new);
-        let is_known = store.knows_transform_session_root("ses", new.to_str().unwrap());
-        link_to(&other);
-        let persons = store.persons_on_transform_session_root("ses", &new);
-        assert_eq!((is_known.unwrap(), persons.unwrap()), (true, Vec::new()));
-
-        // The link changes ahead of whatever is resolved behind it.
+        // The link would change ahead of a second look at it.
         link_to(&new);
         let (link, target, asked) = (old.clone(), other.clone(), store.clone());
         let mut resolved = 0;
@@ -25612,12 +25700,12 @@ mod tests {
 
         link_to(&other);
         let ahead = |root: &Path| store.session_lineage("ses", [root, root]).unwrap();
-        assert_eq!(ahead(&new), neither);
+        assert_eq!(ahead(&new), elsewhere);
         assert_eq!(ahead(&other), hers);
     }
 
     /// A bound root that names another directory while the rows are compared proves nothing, also where it names itself
-    /// again behind the read, and the marks on what it named are given, so that they refuse; one of a root's two names that does
+    /// again behind the read, and the mark is given in each case, so that it refuses; one of a root's two names that does
     /// so is enough. It rejects a read that takes what the root names then for the root that was bound.
     #[cfg(unix)]
     #[test]
@@ -25630,89 +25718,136 @@ mod tests {
         }
         pass_at(&store, "ses", theirs.to_str().unwrap(), Some(HERS), 5).unwrap();
         let ask = || store.session_lineage("ses", [&bound, &bound]).unwrap();
-        assert_eq!(ask(), (Some(false), Vec::new()));
+        let mark = PathBuf::from(format!("{}\0{HERS}", theirs.display()));
+        let elsewhere = (Some(false), vec![mark]);
+        assert_eq!(ask(), elsewhere);
         let aside = bound.with_file_name("aside");
         std::fs::rename(&bound, &aside).unwrap();
         std::os::unix::fs::symlink(&theirs, &bound).unwrap();
-        assert_eq!(ask(), (Some(false), vec![HERS.to_owned()]));
+        assert_eq!(ask(), elsewhere);
         let by_two_names = store.session_lineage("ses", [&aside, &bound]).unwrap();
-        assert_eq!(by_two_names, (Some(false), vec![HERS.to_owned()]));
+        assert_eq!(by_two_names, elsewhere);
         std::fs::remove_file(&bound).unwrap();
         std::fs::rename(&aside, &bound).unwrap();
-        assert_eq!(ask(), (Some(false), Vec::new()));
+        assert_eq!(ask(), elsewhere);
     }
 
-    /// The count of first marks moves by one where a person's first mark on a session is written, by a pass that commits,
-    /// by the mark of one that had nothing to, or by a route's call that makes the session's row, and by nothing else: no
-    /// later pass of hers, no pass of nobody, no mark on a
-    /// session with no cache row. It has moved while the store still holds its connection behind the mark's commit, so no
-    /// reader of the mark finds the count of before; a transaction that fails behind the mark has moved it too. It rejects a
-    /// count that moves behind the write, and a call's mark that moves no count.
+    /// The count moves by one where a person's first mark on a session is written, and by one where a root's row is new or
+    /// turns visible with the session's stored state, by a pass that commits, by the mark of one that had nothing to, or by a
+    /// route's call that makes the session's row, and by nothing else: no later pass of hers or of nobody, no mark on a
+    /// session with no cache row. It has moved while the store still holds its connection behind the write's commit, so no
+    /// reader of the row finds the count of before; a transaction that fails behind the row has moved it too. It rejects a
+    /// count that moves behind the write, a write that moves no count, one that goes by the root's row or by the stored state
+    /// alone, and a sync that counts on a row that stands. For a descent's copy `a_descent_stores_its_canonical_root_in_the_commit_of_its_copy` holds
+    /// it.
     #[test]
     fn the_count_moves_where_a_first_mark_is_written() {
         let dir = tempfile::tempdir().unwrap();
-        let store = std::sync::Arc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
-        assert_eq!(store.first_marks(), 0);
-        let pass = |person, at| {
-            pass_at(&store, "ses", "/root-a", person, at).unwrap();
-            store.first_marks()
+        let store = std::rc::Rc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
+        let pass = |session, person| {
+            pass_at(&store, session, "/root-a", person, 1).unwrap();
         };
-        assert_eq!(
-            [pass(None, 1), pass(Some(HERS), 2), pass(Some(HERS), 3)],
-            [0, 1, 1]
-        );
-        let mark = |session| {
-            let marked = store.mark_transform_session_root(session, "/root-a", "principal:his", 4);
-            (marked.unwrap(), store.first_marks())
+        let mark = |session, root| {
+            let marked = store.mark_transform_session_root(session, root, "principal:his", 4);
+            assert_eq!(marked.unwrap(), session != "no-row");
         };
-        assert_eq!(
-            [mark("other"), mark("ses"), mark("ses")],
-            [(false, 1), (true, 2), (true, 2)]
-        );
-
-        let seen = std::rc::Rc::new(std::cell::Cell::new(None));
-        let (at_the_commit, counted) = (seen.clone(), store.clone());
-        storage::after_commit_for_test(move |_| at_the_commit.set(Some(counted.first_marks())));
-        pass_at(&store, "second", "/root-a", Some(HERS), 5).unwrap();
-        assert_eq!(seen.get(), Some(3));
+        let by = |person| {
+            Some(RouteLineage {
+                root: "/root-a",
+                person,
+            })
+        };
+        let todo = |session, person| {
+            let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", by(person));
+            set.unwrap();
+        };
+        let flush = |session, person| {
+            store
+                .arm_soft_refresh_by_route(session, by(person))
+                .unwrap();
+        };
+        let sync = |session_id, person| {
+            let request = ModuleStateSyncRequest {
+                session_id,
+                ..history_segment_sync(0, &[])
+            };
+            store
+                .apply_state_sync_by_route(request, by(person))
+                .unwrap();
+        };
+        for (session, person) in [
+            ("lost-list", None),
+            ("lost-sync", None),
+            ("lost-mark", Some(HERS)),
+        ] {
+            pass(session, person);
+            drop_state(&store, session);
+        }
+        let writes: [(&str, u64, &dyn Fn()); 20] = [
+            ("nobody's first pass", 1, &|| pass("ses", None)),
+            ("her first mark", 1, &|| pass("ses", Some(HERS))),
+            ("her next pass", 0, &|| pass("ses", Some(HERS))),
+            ("nobody's next pass", 0, &|| pass("ses", None)),
+            ("a session with no row", 0, &|| mark("no-row", "/root-a")),
+            ("his mark", 1, &|| mark("ses", "/root-a")),
+            ("his mark again", 0, &|| mark("ses", "/root-a")),
+            ("his mark on a new root", 2, &|| mark("ses", "/root-b")),
+            ("a pass that makes both", 2, &|| pass("both", Some(HERS))),
+            ("nobody's list", 1, &|| todo("todo", None)),
+            ("her flush", 2, &|| flush("flush", Some(HERS))),
+            ("nobody's sync of a row that stands", 0, &|| {
+                sync("todo", None)
+            }),
+            ("nobody's sync", 1, &|| sync("sync", None)),
+            ("her sync", 2, &|| sync("her-sync", Some(HERS))),
+            ("her list on a row that stands", 0, &|| {
+                todo("flush", Some(HERS))
+            }),
+            ("her flush of nobody's row", 0, &|| {
+                flush("sync", Some(HERS))
+            }),
+            (
+                "nobody's pass on a new root of a row that stands",
+                1,
+                &|| {
+                    pass_at(&store, "ses", "/root-c", None, 1).unwrap();
+                },
+            ),
+            ("a list beside a root that lost the state", 1, &|| {
+                todo("lost-list", None)
+            }),
+            ("a sync beside a root that lost the state", 1, &|| {
+                sync("lost-sync", None)
+            }),
+            ("her pass beside her mark that lost the state", 1, &|| {
+                pass("lost-mark", Some(HERS))
+            }),
+        ];
+        for (write, moves, run) in writes {
+            let ahead = store.first_marks();
+            let seen = std::rc::Rc::new(std::cell::Cell::new(None));
+            let (at_the_commit, counted) = (seen.clone(), store.clone());
+            storage::after_commit_for_test(move |_| at_the_commit.set(Some(counted.first_marks())));
+            run();
+            assert_eq!(store.first_marks(), ahead + moves, "{write}");
+            assert_eq!(seen.get(), Some(ahead + moves), "{write}: at its commit");
+        }
 
         let fails = "CREATE TRIGGER fails BEFORE INSERT ON scan_batches
              BEGIN SELECT RAISE(ABORT, 'behind the mark'); END";
         let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
         raw.execute_batch(fails).unwrap();
+        let ahead = store.first_marks();
         assert!(pass_at(&store, "third", "/root-a", Some(HERS), 6).is_err());
         assert_eq!(dated_roots(&store, "third"), []);
-        assert_eq!(store.first_marks(), 4);
-
-        raw.execute_batch("DROP TRIGGER fails").unwrap();
-        let hers = Some(RouteLineage {
-            root: "/root-a",
-            person: Some(HERS),
-        });
-        let call = |made: bool| {
-            assert!(made);
-            store.first_marks()
-        };
-        let todo = |session| {
-            let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", hers);
-            call(set.is_ok())
-        };
-        let flush = |session| call(store.arm_soft_refresh_by_route(session, hers).is_ok());
-        let sync = |session_id| {
-            let request = ModuleStateSyncRequest {
-                session_id,
-                ..history_segment_sync(0, &[])
-            };
-            call(store.apply_state_sync_by_route(request, hers).is_ok())
-        };
-        assert_eq!([todo("todo"), flush("flush"), sync("sync")], [5, 6, 7]);
-        assert_eq!([todo("flush"), flush("sync"), flush("ses")], [7, 7, 7]);
+        assert_eq!(store.first_marks(), ahead + 2);
     }
 
-    /// A descent compares the count that it carries inside its transaction: a first mark written behind the call, ahead of
-    /// that transaction, ends it with no row of its target, and so does one that moves the count at the head of it. With the
-    /// count of then it writes the row, and the replay of what is settled compares nothing. It rejects a compare anywhere ahead
-    /// of the transaction, and one ahead of the replay.
+    /// A descent compares the count that it carries inside its transaction: a first mark, or the first row of another
+    /// session, written behind the call, ahead of that transaction, ends it with no row of its target, and so does one that
+    /// moves the count at the head of it. With the count of then it writes the row, here with no copy, and moves the count,
+    /// and the replay of what is settled compares nothing and moves no count. It rejects a compare anywhere ahead of the
+    /// transaction, one ahead of the replay, and a replay that counts.
     #[test]
     fn a_descent_that_a_first_mark_overtakes_writes_nothing() {
         let dir = tempfile::tempdir().unwrap();
@@ -25737,16 +25872,30 @@ mod tests {
                 first_marks,
             })
         };
-        let asked = store.first_marks();
-        let marking = store.clone();
-        BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |_: &Path| {
-            let marked = marking.mark_transform_session_root("marked", "/root-a", HERS, 6);
+        let row_of_another = |store: &MemoryStore| {
+            let nobodys = Some(RouteLineage {
+                root: "/root-b",
+                person: None,
+            });
+            let request = ModuleStateSyncRequest {
+                session_id: "another",
+                ..history_segment_sync(0, &[])
+            };
+            store.apply_state_sync_by_route(request, nobodys).unwrap();
+        };
+        let mark = |store: &MemoryStore| {
+            let marked = store.mark_transform_session_root("marked", "/root-a", HERS, 6);
             assert!(marked.unwrap());
-        })));
-        let overtaken = descend(Some(asked), None);
-        BEFORE_ROOT_RESOLUTION.set(None);
-        assert!(matches!(overtaken, Err(MemoryStoreError::DescentOvertaken)));
-        assert_eq!(store.load("fork").unwrap().row_version, None);
+        };
+        for overtake in [mark as fn(&MemoryStore), row_of_another] {
+            let asked = store.first_marks();
+            let writing = store.clone();
+            BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |_: &Path| overtake(&writing))));
+            let overtaken = descend(Some(asked), None);
+            BEFORE_ROOT_RESOLUTION.set(None);
+            assert!(matches!(overtaken, Err(MemoryStoreError::DescentOvertaken)));
+            assert_eq!(store.load("fork").unwrap().row_version, None);
+        }
 
         let asked = store.first_marks();
         IN_DESCENT.set(Some(|store| {
@@ -25763,10 +25912,11 @@ mod tests {
         store
             .mark_transform_session_root("prior", "/root-a", HERS, 7)
             .unwrap();
-        assert_eq!(store.first_marks(), asked + 1);
+        assert_eq!(store.first_marks(), asked + 2);
         let replayed = descend(Some(asked), settled).unwrap();
         assert_eq!(replayed.disposition, LineageDescentDisposition::Replay);
         assert_eq!(store.load("fork").unwrap().row_version, settled);
+        assert_eq!(store.first_marks(), asked + 2);
     }
 
     /// A session's rows stand for as long as its stored state does. Of two sessions that were idle for 40 days, retention
@@ -26311,43 +26461,50 @@ mod tests {
         assert_eq!(given, [first.as_str(), second.as_str()]);
     }
 
-    /// Each lookup resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first lookup is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second stops at the first stored root, which is another.
+    /// The read resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first read is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second is asked about the first stored root, and resolves none behind it. A third, asked about no root, gives the marks and resolves none.
     #[test]
     fn each_lookup_resolves_every_root_with_the_connection_released() {
         let dir = tempfile::tempdir().unwrap();
         let store = std::rc::Rc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
         let [a, b, beneath_a] =
             ["a", "b", "a/beneath"].map(|end| format!("{}/{end}", dir.path().display()));
-        insert_stored_roots(&store, &[&a, &b]);
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        store.commit("ses", None, &core, &meta).unwrap();
+        let mark = format!("{}/third\0{HERS}", dir.path().display());
+        insert_stored_roots(&store, &[&a, &b, &mark]);
+        let marks = vec![PathBuf::from(mark)];
         let resolved = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let (asked, seen) = (store.clone(), resolved.clone());
         BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |root: &Path| {
             let free = asked.has_cache_state("ses").is_ok();
             seen.borrow_mut().push((root.to_owned(), free));
         })));
-        let proven = store.knows_transform_session_root("ses", &beneath_a);
-        let other = store.knows_transform_session_root_other_than("ses", Path::new(&b));
+        let ask = |root: &str| store.session_lineage("ses", [Path::new(root); 2]);
+        let (beneath, own) = (ask(&beneath_a), ask(&a));
+        let of_none = store.session_lineage("ses", []);
         let held = store.inner.with_conn(|_| Ok(canonical_root(&a)));
         BEFORE_ROOT_RESOLUTION.set(None);
-        assert_eq!((proven.unwrap(), other.unwrap()), (false, true));
+        assert_eq!(beneath.unwrap(), (Some(false), marks.clone()));
+        assert_eq!(own.unwrap(), (Some(true), marks.clone()));
+        assert_eq!(of_none.unwrap(), (None, marks));
         assert!(held.is_ok());
-        let released = [&beneath_a, &a, &b, &b, &a].map(|root| (PathBuf::from(root), true));
+        let released = [&beneath_a, &a, &b, &a].map(|root| (PathBuf::from(root), true));
         let expected = [&released[..], &[(PathBuf::from(&a), false)]].concat();
         assert_eq!(*resolved.borrow(), expected);
     }
 
     #[test]
-    fn an_unreadable_stored_root_fails_only_a_lookup_with_no_match_ahead_of_it() {
+    fn an_unreadable_stored_value_fails_the_read_behind_a_root_that_matches() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        store.commit("ses", None, &core, &meta).unwrap();
         // SQLite stores a blob unconverted in a TEXT column and sorts it after every text value.
         insert_stored_roots(&store, &[&"/readable", &b"/a-blob".as_slice()]);
-        let known = |root| store.knows_transform_session_root("ses", root);
-        let other = |root| store.knows_transform_session_root_other_than("ses", Path::new(root));
-        assert!(known("/readable").unwrap());
-        assert!(other("/another").unwrap());
-        assert!(known("/another").is_err());
-        assert!(other("/readable").is_err());
+        for root in ["/readable", "/another"] {
+            let read = store.session_lineage("ses", [Path::new(root); 2]);
+            assert!(read.is_err(), "{root}: {read:?}");
+        }
     }
 
     #[test]
@@ -28589,33 +28746,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn active_user_memories_ordered_promoted_then_id() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let insert = |id: i64, content: &str, status: &str, promoted: i64| {
-            store
-                .inner
-                .with_conn_fenced(|tx| {
-                    tx.execute(
-                        "INSERT INTO user_memories (id, content, status, promoted_at)
-                         VALUES (?1, ?2, ?3, ?4)",
-                        params![id, content, status, promoted],
-                    )?;
-                    Ok(())
-                })
-                .unwrap();
-        };
-        // two share promoted_at=100 → id breaks the tie deterministically (3 before 4).
-        insert(1, "first", "active", 50);
-        insert(4, "tie-later-id", "active", 100);
-        insert(3, "tie-earlier-id", "active", 100);
-        insert(2, "archived", "archived", 10); // status != active → excluded from the result
-
-        let got = store.load_active_user_memories().unwrap();
-        assert_eq!(got, vec!["first", "tie-earlier-id", "tie-later-id"]);
-    }
-
     fn bounded_read_segment(sequence: i64, legacy: i32) -> StoredHistorySegment {
         StoredHistorySegment {
             sequence,
@@ -29365,13 +29495,10 @@ mod tests {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: rows,
-            user_profile: &[],
-            user_profile_present: false,
             workspace: None,
             workspace_present: false,
             last_todo_state: Some(format!("sync {expected_shadow_seq}")),
             project_memory_epoch: None,
-            user_profile_version: None,
             acked_watermarks: serde_json::json!({}),
         }
     }
@@ -30864,6 +30991,7 @@ mod tests {
             block_identities: vec![BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "content-a".to_string(),
+                ..Default::default()
             }],
         }]
     }
@@ -31088,58 +31216,93 @@ mod tests {
         }
     }
 
+    /// A state that is not the firing's is named by its phase and its firing alone, since it can hold words of the
+    /// conversation, and the digest of what was withheld.
+    #[test]
+    fn a_publish_mismatch_names_no_word_of_the_state() {
+        let mut found = publishing_meta().history_summarizer;
+        found.firing_seq = 9;
+        found.record_fire(summarizer_timeline::FiringTrigger::default(), 9, None);
+        found.current_firing_mut().refused_answer = Some("words of hers".to_string());
+        found.selected_range_identities[0].block_identities[0].unread_list = true;
+        let digest = found.selected_range_identities[0].block_identities[0]
+            .byte_fingerprint
+            .clone();
+        let told = HistorySummarizerPublishError::StateMismatch {
+            expected: Box::new(publish_predicate()),
+            found: Box::new(found),
+        };
+        let told = told.to_string();
+        assert!(
+            told.contains("expected seq 7") && told.contains("seq 9"),
+            "{told}"
+        );
+        for word in ["words of hers", "unread_list", &digest] {
+            assert!(!told.contains(word), "{told}");
+        }
+    }
+
+    /// So is one whose row gained the mark of an unreadable list alone, beside the digest that the firing read.
     #[test]
     fn publish_rejects_a_selected_message_whose_identity_row_is_gone() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let version = store
-            .commit_with_block_identities_for_test(
-                "ses",
-                None,
-                &CoreState::empty(),
-                &publishing_meta(),
-                &selected_identity_delta(),
-            )
-            .unwrap();
-        let mut removal = BlockIdentityDelta::default();
-        removal.deletes.insert("m10".to_string());
-        let version = store
-            .commit_with_block_identities_for_test(
-                "ses",
-                Some(version),
-                &CoreState::empty(),
-                &publishing_meta(),
-                &removal,
-            )
-            .unwrap();
-        let before = store.load("ses").unwrap();
+        for is_marked in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+            let version = store
+                .commit_with_block_identities_for_test(
+                    "ses",
+                    None,
+                    &CoreState::empty(),
+                    &publishing_meta(),
+                    &selected_identity_delta(),
+                )
+                .unwrap();
+            let mut removal = BlockIdentityDelta::default();
+            if is_marked {
+                let mut upserts = selected_identity_delta().upserts;
+                upserts.get_mut("m10").unwrap()[0].unread_list = true;
+                removal.upserts = upserts;
+            } else {
+                removal.deletes.insert("m10".to_string());
+            }
+            let version = store
+                .commit_with_block_identities_for_test(
+                    "ses",
+                    Some(version),
+                    &CoreState::empty(),
+                    &publishing_meta(),
+                    &removal,
+                )
+                .unwrap();
+            let before = store.load("ses").unwrap();
 
-        let refused = store.publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
-            session_id: "ses",
-            expected_row_version: Some(version),
-            expected_revert_epoch: 0,
-            predicate: &publish_predicate(),
-            project_path: "git:proj",
-            history_segments: &[publish_history_segment()],
-            events: &[],
-            primer_candidates: &[],
-            user_memory_candidates: &[],
-            publication_floor_ordinal: 21,
-            memory_reviewer_nonadmission: None,
-            memory_reviewer_activation: None,
-            published_at_ms: 0,
-        });
+            let refused = store.publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
+                session_id: "ses",
+                expected_row_version: Some(version),
+                expected_revert_epoch: 0,
+                predicate: &publish_predicate(),
+                project_path: "git:proj",
+                history_segments: &[publish_history_segment()],
+                events: &[],
+                primer_candidates: &[],
+                user_memory_candidates: &[],
+                publication_floor_ordinal: 21,
+                memory_reviewer_nonadmission: None,
+                memory_reviewer_activation: None,
+                published_at_ms: 0,
+            });
 
-        assert!(
-            matches!(
-                &refused,
-                Err(HistorySummarizerPublishError::FenceRejected { reason })
-                    if reason.contains("m10")
-            ),
-            "{refused:?}"
-        );
-        assert!(store.load_history_segments("ses").unwrap().is_empty());
-        assert_eq!(store.load("ses").unwrap().row_version, before.row_version);
+            assert!(
+                matches!(
+                    &refused,
+                    Err(HistorySummarizerPublishError::FenceRejected { reason })
+                        if reason.contains("m10")
+                ),
+                "{refused:?}"
+            );
+            assert!(store.load_history_segments("ses").unwrap().is_empty());
+            assert_eq!(store.load("ses").unwrap().row_version, before.row_version);
+        }
     }
 
     #[test]
@@ -34664,6 +34827,7 @@ mod tests {
                 vec![BlockIdentity {
                     kind_tag: "text".to_string(),
                     byte_fingerprint: "fp-m1".to_string(),
+                    ..Default::default()
                 }],
             )],
         );
@@ -36981,7 +37145,7 @@ mod shadow_tests {
     }
 
     /// A state sync whose metadata fails preparation must roll back. Pending drops, hint
-    /// seeds, history_segments, the workspace, and the profile are written before that scan runs,
+    /// seeds, history_segments, and the workspace are written before that scan runs,
     /// so reporting the refusal through a successful disposition commits them.
     #[test]
     fn state_sync_metadata_scan_failure_rolls_back_earlier_writes() {
@@ -37040,13 +37204,10 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
-                user_profile: &[],
-                user_profile_present: false,
                 workspace: None,
                 workspace_present: false,
                 last_todo_state: None,
                 project_memory_epoch: None,
-                user_profile_version: None,
                 acked_watermarks: serde_json::json!({"section_seq": 0}),
             })
             .expect_err("oversized metadata must not be accepted");
@@ -37120,13 +37281,10 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
-                user_profile: &[],
-                user_profile_present: false,
                 workspace: None,
                 workspace_present: false,
                 last_todo_state: None,
                 project_memory_epoch: None,
-                user_profile_version: None,
                 acked_watermarks: serde_json::json!({"section_seq": 0}),
             })
             .expect_err("a row version past i64::MAX must not be stored");
@@ -37469,10 +37627,9 @@ mod shadow_tests {
         assert!(listed > 0, "some scan received its own owner list");
     }
 
-    fn apply_state_sync_sections(
+    fn sync_workspace(
         store: &MemoryStore,
         expected_shadow_seq: u64,
-        user_profile: Option<&[String]>,
         workspace_present: bool,
         workspace: Option<&ModuleWorkspaceRow>,
     ) {
@@ -37501,44 +37658,17 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
-                user_profile: user_profile.unwrap_or(&[]),
-                user_profile_present: user_profile.is_some(),
                 workspace,
                 workspace_present,
                 last_todo_state: None,
                 project_memory_epoch: None,
-                user_profile_version: None,
                 acked_watermarks: serde_json::json!({"section_seq": expected_shadow_seq}),
             })
             .unwrap();
     }
 
-    type SectionSnapshot = (Vec<(i64, String)>, Vec<(i64, String, String)>);
-
-    fn section_snapshot(store: &MemoryStore) -> SectionSnapshot {
-        store
-            .inner
-            .with_conn(|conn| {
-                let profiles = conn
-                    .prepare("SELECT id, content FROM user_memories ORDER BY id")?
-                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-                    .collect::<Result<Vec<(i64, String)>, _>>()?;
-                let workspaces = conn
-                    .prepare(
-                        "SELECT workspace.id, member.project_path, member.display_name
-                           FROM workspaces workspace
-                           JOIN workspace_members member ON member.workspace_id = workspace.id
-                          ORDER BY workspace.id, member.project_path",
-                    )?
-                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-                    .collect::<Result<Vec<(i64, String, String)>, _>>()?;
-                Ok((profiles, workspaces))
-            })
-            .unwrap()
-    }
-
     #[test]
-    fn state_sync_sections_distinguish_absent_empty_and_legacy_always_present() {
+    fn a_state_syncs_workspace_section_distinguishes_absent_empty_and_legacy_always_present() {
         let workspace_a = ModuleWorkspaceRow {
             name: "workspace-a".to_string(),
             share_categories: vec!["CONSTRAINTS".to_string()],
@@ -37552,55 +37682,52 @@ mod shadow_tests {
             name: "workspace-b".to_string(),
             ..workspace_a.clone()
         };
-        let profile_a = vec!["profile-a".to_string()];
-        let profile_b = vec!["profile-b".to_string()];
 
         let mixed_dir = tempfile::tempdir().unwrap();
         let mixed = store(mixed_dir.path());
-        apply_state_sync_sections(&mixed, 0, Some(&profile_a), true, Some(&workspace_a));
-        let before_absent = section_snapshot(&mixed);
-        apply_state_sync_sections(&mixed, 1, None, false, None);
+        let members = |store: &MemoryStore| {
+            ["workspace-a", "workspace-b"].map(|name| workspace_members_of(store, name).len())
+        };
+        let rows = |store: &MemoryStore| {
+            let read = |conn: &GuardedConn<'_>| {
+                conn.prepare(
+                    "SELECT workspace.id, workspace.name, workspace.share_categories, member.project_path,
+                            member.display_name, member.display_path
+                       FROM workspaces workspace
+                       JOIN workspace_members member ON member.workspace_id = workspace.id",
+                )?
+                .query_map([], |row| {
+                    let id: i64 = row.get(0)?;
+                    let texts = (1..6).map(|column| row.get(column));
+                    Ok((id, texts.collect::<Result<Vec<String>, _>>()?))
+                })?
+                .collect::<Result<Vec<_>, _>>()
+            };
+            store.inner.with_conn(read).unwrap()
+        };
+        sync_workspace(&mixed, 0, true, Some(&workspace_a));
+        assert_eq!(members(&mixed), [1, 0]);
+        let before_absent = rows(&mixed);
+        sync_workspace(&mixed, 1, false, None);
         assert_eq!(
-            section_snapshot(&mixed),
+            rows(&mixed),
             before_absent,
-            "absent sections must be untouched"
+            "an absent section must be untouched"
         );
-        apply_state_sync_sections(&mixed, 2, Some(&profile_b), true, Some(&workspace_b));
-        let mixed_final = section_snapshot(&mixed);
+        sync_workspace(&mixed, 2, true, Some(&workspace_b));
+        assert_eq!(members(&mixed), [0, 1]);
 
         let always_dir = tempfile::tempdir().unwrap();
         let always = store(always_dir.path());
-        apply_state_sync_sections(&always, 0, Some(&profile_a), true, Some(&workspace_a));
-        apply_state_sync_sections(&always, 1, Some(&profile_a), true, Some(&workspace_a));
-        apply_state_sync_sections(&always, 2, Some(&profile_b), true, Some(&workspace_b));
-        let always_final = section_snapshot(&always);
-        assert_eq!(
-            mixed_final.0.iter().map(|row| &row.1).collect::<Vec<_>>(),
-            vec![&"profile-b".to_string()]
-        );
-        assert_eq!(
-            mixed_final.1.iter().map(|row| &row.1).collect::<Vec<_>>(),
-            vec![&"project".to_string()]
-        );
-        assert_eq!(
-            mixed_final.0.iter().map(|row| &row.1).collect::<Vec<_>>(),
-            always_final.0.iter().map(|row| &row.1).collect::<Vec<_>>(),
-        );
-        assert_eq!(
-            mixed_final
-                .1
-                .iter()
-                .map(|row| (&row.1, &row.2))
-                .collect::<Vec<_>>(),
-            always_final
-                .1
-                .iter()
-                .map(|row| (&row.1, &row.2))
-                .collect::<Vec<_>>(),
-        );
+        sync_workspace(&always, 0, true, Some(&workspace_a));
+        sync_workspace(&always, 1, true, Some(&workspace_a));
+        assert_eq!(members(&always), [1, 0]);
+        sync_workspace(&always, 2, true, Some(&workspace_b));
+        assert_eq!(members(&always), [0, 1]);
+        assert_eq!(rows(&mixed)[0].1, rows(&always)[0].1);
 
-        apply_state_sync_sections(&mixed, 3, Some(&[]), true, None);
-        assert_eq!(section_snapshot(&mixed), (Vec::new(), Vec::new()));
+        sync_workspace(&mixed, 3, true, None);
+        assert_eq!(members(&mixed), [0, 0]);
     }
 
     #[test]
@@ -37757,6 +37884,128 @@ mod shadow_tests {
         assert_eq!(listed, roots);
         let none = store.authority_route_roots("nobody").unwrap();
         assert_eq!(none, Vec::<String>::new());
+    }
+
+    /// The bind asks for the route's live owner and for the project's roots inside its one transaction, and where it yields
+    /// to either, no binding is written, no note moves and no scan is recorded. A second bind of a bound root moves a note
+    /// that stands under it, also where another root has the project too, and says so. Rejects a read ahead of the
+    /// transaction, a note moved behind a yield, each of the root's two spellings taken for another root, a spelling that is
+    /// compared as a path, a question of the first root alone, of one context store's roots or of those with a live
+    /// authority alone, a root kept from its own path, another's path claimed since no root is bound to it, a project of
+    /// another context store taken for the same, a binding whose authority ended taken for a live one, and an answer that
+    /// says whether the route is bound.
+    #[test]
+    fn a_bind_that_yields_to_another_root_asks_inside_its_transaction() {
+        // The bindings ahead, then the project that the root "/link", whose resolved form is "/repo", names in the context
+        // store "ctx", and whether the bind changes a row: then the root has the project, and its note stands there.
+        for (bound, project, changed) in [
+            ("", "project", true),
+            ("/repo ctx project", "project", true),
+            ("/link ended project", "project", true),
+            ("/other ctx project", "project", false),
+            ("/other ctx-2 project", "project", false),
+            ("/other ended project", "project", false),
+            ("/repo/ ctx project", "project", false),
+            ("/other ctx project,/repo ctx project", "project", false),
+            ("/repo ctx project,/zone ctx project", "project", false),
+            ("/link ended another,/other ctx project", "project", false),
+            ("/link ctx project,/other ctx project", "project", true),
+            ("/link ctx another", "project", false),
+            ("/link ctx-2 project", "project", false),
+            ("/other ctx /repo", "/repo", true),
+            ("/other ctx /link", "/link", true),
+            ("", "/free", false),
+            ("/link ctx /free", "/free", true),
+        ] {
+            let case = format!("{bound} names {project}");
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            for (uuid, project) in [
+                ("ctx", "project"),
+                ("ctx-2", "project"),
+                ("ctx", "another"),
+                ("ctx", "/repo"),
+                ("ctx", "/link"),
+                ("ctx", "/free"),
+                ("ended", "project"),
+                ("ended", "another"),
+            ] {
+                let preparing = store.authority_begin_prepare(uuid, project, "notes");
+                let (generation, is_live) = (preparing.unwrap().generation, uuid != "ended");
+                let finished = store.authority_finish_prepare(
+                    uuid, project, "notes", generation, "hash", "hash", is_live,
+                );
+                assert_eq!(finished.unwrap().state == "MODULE", is_live);
+            }
+            let mut expected: Vec<_> = (bound.split_terminator(',')).map(str::to_owned).collect();
+            for row in &expected {
+                let cells: Vec<_> = row.split(' ').collect();
+                let bind = store.bind_authority_route(cells[1], cells[2], cells[0]);
+                bind.unwrap();
+            }
+            let note = NoteInput {
+                project_path: "/link",
+                session_id: "ses",
+                content: "Weigh.",
+                route_project_root: None,
+                surface_condition: None,
+                anchor_block_id: None,
+                now_ms: 1,
+            };
+            let note = store.insert_note(note).unwrap().id;
+            let stand = || {
+                let read = |conn: &GuardedConn<'_>| {
+                    let rows = "SELECT route_project_root || ' ' || context_store_uuid || ' ' || project
+                                  FROM authority_route_bindings
+                                UNION ALL SELECT 'note ' || id || ' ' || project_path || ' ' || content FROM notes
+                                ORDER BY 1";
+                    let mut rows = conn.prepare(rows)?;
+                    let rows = rows.query_map([], |row| row.get(0))?;
+                    let rows = rows.collect::<rusqlite::Result<Vec<String>>>()?;
+                    let scans = "SELECT COUNT(*) FROM scan_batches";
+                    Ok((rows, conn.query_row(scans, [], |row| row.get::<_, i64>(0))?))
+                };
+                store.with_conn_for_test(read).unwrap()
+            };
+            let own = [Path::new("/link"), Path::new("/repo")];
+            let bind = || {
+                let bind = store.bind_authority_route_unless_held("ctx", project, "/link", &own);
+                bind.unwrap()
+            };
+            let (_, scans) = stand();
+            store.start_statement_work_ledger();
+            assert_eq!(bind(), changed, "{case}");
+            let ran = store.take_statement_work();
+            let behind = stand();
+            assert!(!bind(), "{case}: a second bind changes nothing");
+            assert_eq!(stand(), behind, "{case}");
+            if changed {
+                expected.retain(|row| !row.starts_with("/link "));
+                expected.push(format!("/link ctx {project}"));
+            }
+            let stands = if changed { project } else { "/link" };
+            expected.push(format!("note {note} {stands} Weigh."));
+            expected.sort();
+            assert_eq!(behind.0, expected, "{case}");
+            assert!(
+                changed || behind.1 == scans,
+                "{case}: a yield records no scan"
+            );
+            // Another root's commit can come between a read that stands ahead of the transaction and its begin.
+            let at = |part: &str| ran.iter().position(|work| work.sql.contains(part));
+            let begins = (ran.iter()).filter(|work| work.sql.contains("BEGIN IMMEDIATE"));
+            assert_eq!(begins.count(), 1, "{case}");
+            let owner = at("SELECT binding.context_store_uuid, binding.project");
+            let roots = at("SELECT route_project_root FROM authority_route_bindings");
+            assert!(owner.is_some(), "{case}");
+            // The roots decide where the bind yields to another root and not to the route's own live authority.
+            let is_held = !changed && !bound.contains("/link ctx") && project == "project";
+            assert!(roots.is_some() || !is_held, "{case}");
+            let inside = at("BEGIN IMMEDIATE").unwrap()..at("COMMIT").unwrap();
+            for read in owner.into_iter().chain(roots) {
+                assert!(inside.contains(&read), "{case}");
+            }
+        }
     }
 
     #[test]
@@ -38696,13 +38945,10 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[comp(0, 0, "first#0")],
-                user_profile: &[],
-                user_profile_present: true,
                 workspace: None,
                 workspace_present: true,
                 last_todo_state: Some("first".to_string()),
                 project_memory_epoch: None,
-                user_profile_version: None,
                 pending_agent_drops: &[],
                 pending_agent_drops_skipped: 0,
                 user_hint_seeds: &[],
@@ -38732,13 +38978,10 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[comp(1, 1, "second#0")],
-                user_profile: &[],
-                user_profile_present: true,
                 workspace: None,
                 workspace_present: true,
                 last_todo_state: Some("second".to_string()),
                 project_memory_epoch: None,
-                user_profile_version: None,
                 pending_agent_drops: &[],
                 pending_agent_drops_skipped: 0,
                 user_hint_seeds: &[],
@@ -38932,6 +39175,7 @@ mod lineage_descent_tests {
         vec![BlockIdentity {
             kind_tag: "text".to_string(),
             byte_fingerprint: fingerprint.to_string(),
+            ..Default::default()
         }]
     }
 
@@ -39597,7 +39841,7 @@ mod lineage_descent_tests {
     #[test]
     fn a_descent_stores_its_canonical_root_in_the_commit_of_its_copy() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
+        let store = std::rc::Rc::new(store(dir.path()));
         seed_lineage(&store, "A", 10);
         let root = canonical_root(dir.path()).join("project");
         let secret = dir.path().join("password=root-secret");
@@ -39670,9 +39914,44 @@ mod lineage_descent_tests {
              VALUES ('B', '{}', 1)",
             root.display()
         ));
+        assert_eq!(store.first_marks(), 0);
+        let seen = std::rc::Rc::new(std::cell::Cell::new(None));
+        let (at_the_commit, counted) = (seen.clone(), store.clone());
+        storage::after_commit_for_test(move |_| at_the_commit.set(Some(counted.first_marks())));
         descend(&link, Some(version)).unwrap();
         assert!(store.has_history_segments("B").unwrap());
         assert_eq!(roots(), [(root.to_str().unwrap().to_string(), 10)]);
+        // Each descent that writes counts, also one that finds the root's row, and has counted while its commit holds the connection.
+        assert_eq!((seen.get(), store.first_marks()), (Some(1), 1));
+
+        // The first copy onto a target that had neither state nor a root's row.
+        seed_lineage(&store, "C", 10);
+        let hops = direct_hop("C", "D", 2);
+        let (at_the_commit, counted) = (seen.clone(), store.clone());
+        storage::after_commit_for_test(move |_| at_the_commit.set(Some(counted.first_marks())));
+        let copied = store.descend_lineage(LineageDescentRequest {
+            project_root: root.to_str(),
+            target_key: "D",
+            expected_target_row_version: None,
+            edge_id: 43,
+            prior_key: "C",
+            prior_epoch: 1,
+            new_epoch: 2,
+            constituents: &hops,
+            compaction_observed: true,
+            anchor: Some(&anchor),
+            now_ms: 10,
+            knows_shape: &|_| true,
+            first_marks: Some(1),
+        });
+        assert_eq!(
+            copied.unwrap().disposition,
+            LineageDescentDisposition::Descended
+        );
+        assert!(store.has_history_segments("D").unwrap());
+        let roots_of_d = store.knows_transform_session_root("D", root.to_str().unwrap());
+        assert!(roots_of_d.unwrap());
+        assert_eq!((seen.get(), store.first_marks()), (Some(2), 2));
     }
 
     /// A descendant adopts the source's identity rows, and a full-session recomp clears them.

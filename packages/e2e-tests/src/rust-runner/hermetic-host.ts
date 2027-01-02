@@ -29,6 +29,7 @@ import {
     managedSubtreePath,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { probeCapabilities } from "@eidnara/shm-native";
+import { within } from "../ab-eval/deadline";
 import { publishJsonAtomically, requireOwnedPath } from "../atomic-publish";
 import { waitForChildExit } from "../process-exit";
 import { writeUserFile } from "../user-file";
@@ -41,11 +42,11 @@ import {
     prebuiltOverride,
     workspaceExampleBinary,
 } from "./daemon-examples";
+import { CONTROL_FILE } from "./data-root";
 import { dialDaemon } from "./dial";
 import { nameLeft, noteFixtureRoot, reasonToLeave, removeFixtureRoot } from "./fixture-root";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
-const CONTROL_FILE = "direct-host-control.sock";
 const PID_FILE = "rust-e2e-pids.json";
 const MAX_LINE_BYTES = 64 * 1024;
 const MAX_LOG_BYTES = 256 * 1024;
@@ -1242,7 +1243,7 @@ export interface HermeticHostOptions {
     dataDir: string;
     fixtureBin: string;
     startTimeoutMs?: number;
-    /** Extra environment for the fixture daemon, such as the fixture-only preparation lead. */
+    /** Extra environment for the fixture daemon, such as the fixture-only preparation lead. Its `PWD` is the directory that the daemon works in, in the place of the repository's root. */
     daemonEnv?: Record<string, string>;
     /** `daemonConfig` replaces the daemon's user-tier `eidnara.jsonc`. */
     daemonConfig?: Record<string, unknown>;
@@ -1290,6 +1291,9 @@ export class HermeticHostStack {
     private statusClientPromise: Promise<HostClient> | null = null;
     private stdout = "";
     private stderr = "";
+    /** Settles once the child's streams are closed, which can be behind its exit. */
+    private output: Promise<void> = Promise.resolve();
+    private isLogBroken = false;
     private pidFileCreatedAtMs = 0;
     private readonly holder = { pid: process.pid, startTicks: processStartTicks(process.pid) };
     /** Whether the root that this fixture noted is still its to remove. */
@@ -1305,7 +1309,7 @@ export class HermeticHostStack {
         this.daemonEnv = options.daemonEnv;
         this.daemonConfig = options.daemonConfig;
         this.harnessRuntime = options.harnessRuntime;
-        // The fixture runs with the repository root as its working directory, so a manifest path given relative to the caller's directory is resolved here.
+        // The fixture works in the repository's root, or in the directory that `daemonEnv` names as `PWD`, so a manifest path given relative to the caller's directory is resolved here.
         this.productionSearchManifest =
             options.productionSearchManifest === undefined
                 ? undefined
@@ -1533,20 +1537,37 @@ export class HermeticHostStack {
         await this.startHost();
     }
 
-    async terminateHost(): Promise<void> {
+    /**
+     * Stops the host by its signal for a clean stop and returns its exit status, or `null` where none ran or a signal ended
+     * it. Behind it the log holds all that reached the host's stderr, unless `hasLostOutput`.
+     */
+    async terminateHost(): Promise<number | null> {
         await this.closeClients();
         const child = this.child;
         if (!child || child.pid === undefined) {
             this.child = null;
-            return;
+            await this.outputEnded();
+            return null;
         }
         this.resumeBeforeTeardown(child);
         if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
         if (!(await waitForChildExit(child, 10_000))) {
             throw new Error("direct host fixture did not exit after SIGTERM");
         }
+        await this.outputEnded();
         if (this.child === child) this.child = null;
         this.persistPidFile();
+        return child.exitCode;
+    }
+
+    /** Whether a part of this host's output could not be written into its log. */
+    hasLostOutput(): boolean {
+        return this.isLogBroken;
+    }
+
+    private async outputEnded(): Promise<void> {
+        if (!(await within(this.output, 5_000)).done)
+            throw new Error("the output of the direct host fixture did not end behind its exit");
     }
 
     async pauseHost(): Promise<void> {
@@ -1618,6 +1639,7 @@ export class HermeticHostStack {
         chmodSync(fixtureConfigRoot, 0o700);
         writeUserFile(fixtureConfigPath, JSON.stringify(this.daemonConfig));
         rmSync(this.logPath, { force: true });
+        this.isLogBroken = false;
         this.stdout = "";
         this.stderr = "";
         this.pidFileCreatedAtMs = Date.now();
@@ -1634,7 +1656,7 @@ export class HermeticHostStack {
             );
         }
         const child = spawn(this.fixtureBin, args, {
-            cwd: REPO_ROOT,
+            cwd: this.daemonEnv.PWD ?? REPO_ROOT,
             env: {
                 ...process.env,
                 ...this.daemonEnv,
@@ -1644,6 +1666,7 @@ export class HermeticHostStack {
             stdio: ["ignore", "pipe", "pipe"],
         });
         this.child = child;
+        this.output = new Promise((resolve) => child.once("close", () => resolve()));
         this.persistPidFile();
         let readyBuffer = Buffer.alloc(0);
         let readyResolve: ((record: ReadyRecord) => void) | null = null;
@@ -1682,6 +1705,7 @@ export class HermeticHostStack {
                 appendFileSync(this.logPath, chunk);
             } catch {
                 // Diagnostics never own fixture lifecycle.
+                this.isLogBroken = true;
             }
         });
         child.once("error", () => readyReject?.(new Error("direct host fixture failed to start")));

@@ -115,8 +115,8 @@ impl ProjectBinding {
         scope_id_of(&self.reader_key())
     }
 
-    /// What keeps the receipts and the capture queue of one reader apart from another's: the project's digest, and
-    /// behind it the term of the route's principal, where it names one.
+    /// What keeps the receipts, the capture queue and the frozen prompt surfaces of one reader apart from another's: the
+    /// project's digest, and behind it the term of the route's principal, where it names one.
     pub(crate) fn reader_key(&self) -> String {
         match &self.principal {
             Some(principal) => format!("{}:{}", self.digest, principal.term),
