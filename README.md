@@ -2616,7 +2616,7 @@ where the agent has no `eidnara_reduce`. `"system_prompt_injection": { "enabled"
 out; the date in OpenCode's system prompt is then also no longer kept as the session began with it, so the provider
 reads a session that runs past midnight anew once. `prompt_surface.default` chooses between two wordings of the
 descriptions of Eidnara's four tools and, in OpenCode, of the guidance: `"full"`, the default, takes some 1,400 tokens
-for the four descriptions, and `"prompt_surface": { "default": "light" }` 500, with 1,700 for the guidance in place of
+for the four descriptions, and `"prompt_surface": { "default": "light" }` 600, with 1,700 for the guidance in place of
 those 2,200. Both runs of the comparison had `"full"`.
 
 If you set `provider.<id>.options.timeout` in OpenCode's configuration, that limit holds for two kinds of calls that
