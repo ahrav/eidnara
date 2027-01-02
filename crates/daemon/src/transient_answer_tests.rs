@@ -3000,7 +3000,7 @@ async fn a_fragment_is_on_its_way_until_its_write() {
 async fn the_holds_of_all_routes_share_one_budget() {
     let (mut handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let core = Arc::get_mut(&mut handler.core).unwrap();
-    core.hold_budget = host_runtime::wire::ByteBudget::new(2_400);
+    core.hold_budget = host_runtime::wire::ByteBudget::new(2_600);
     for id in ["m0", "m1"] {
         assert_eq!(
             offer(&handler, json!([assistant(id, &"say ".repeat(120))])).await,
