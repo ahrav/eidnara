@@ -10,6 +10,7 @@ import {
     readFileSync,
     readlinkSync,
     realpathSync,
+    rmSync,
     statSync,
     writeFileSync,
 } from "node:fs";
@@ -251,6 +252,7 @@ export abstract class Arm {
             dumpDir: ctx.resultsDir,
             onCall: ctx.onCall,
             upstream: ctx.upstream,
+            outputTokens: this.model.outputTokens,
             ...(ctx.enforceWindow ? { windowTokens: this.model.contextTokens } : {}),
         };
         this.main = new BedrockGateway({ ...common, role: "main", stripTemperature: false });
@@ -337,16 +339,28 @@ export abstract class Arm {
     }
 
     /**
-     * Ends the arm where a link stands at one of `places` below its root, or on the way there. The driver writes a
-     * session's set-up at each by its path, outside the sandbox, and the harness of the session before could write in the
-     * root: a link of its making would lead the driver's write to another arm or out of the run. No process of that
-     * session runs here any more.
+     * Ends the arm where something else than a file of its own stands at one of `places` below its root, or than a
+     * directory on the way there. The driver writes a session's set-up at each by its path, outside the sandbox, and the
+     * harness of the session before could write in the root: a link of its making would lead the driver's write to another
+     * arm or out of the run, and a pipe would hold it. No process of that session runs here any more.
      */
-    protected refuseLinks(places: readonly string[]): void {
-        for (const place of places)
-            for (let at = place; at !== this.ctx.root; at = dirname(at))
-                if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink())
-                    throw new Error(`${at} is a link, where the driver writes a session's set-up`);
+    protected checkPlaces(places: readonly string[]): void {
+        for (const place of places) {
+            const names = relative(this.ctx.root, place).split("/");
+            if (names[0] === "..") throw new Error(`${place} is outside the arm`);
+            for (const n of names.keys()) {
+                const [at, isPlace] = [
+                    join(this.ctx.root, ...names.slice(0, n + 1)),
+                    n === names.length - 1,
+                ];
+                const found = lstatSync(at, { throwIfNoEntry: false });
+                const isOwn = isPlace ? found?.isFile() && found.nlink === 1 : found?.isDirectory();
+                if (found && !isOwn)
+                    throw new Error(
+                        `${at} is a link or no ${isPlace ? "file" : "directory"}, where the driver writes a session's set-up`,
+                    );
+            }
+        }
     }
 
     /**
@@ -671,7 +685,7 @@ export class PiArm extends Arm {
     async openSession(_index: number): Promise<void> {
         const own = ["settings.json", "models.json", "mcp.json"];
         const places = own.map((name) => join(this.agentDir, name));
-        this.refuseLinks([...places, join(this.configDir, "eidnara/eidnara.jsonc")]);
+        this.checkPlaces([...places, join(this.configDir, "eidnara/eidnara.jsonc")]);
         this.writeConfigs();
         const { args, switches } = piArmLaunch(this.spec, ensurePiInstall(), this.modelRef);
         const env = inheritedHarnessEnv(process.env);
@@ -951,22 +965,23 @@ export class OpencodeArm extends Arm {
             extra.mcp = { [KEYED_SERVER]: server };
         }
         const sbin = join(this.ctx.root, "sbin");
-        const own = ["opencode.json", "eidnara/eidnara.jsonc"];
+        // The daemon's settings are written under the second name of two where a file of that name stands alone.
+        const own = ["opencode.json", "eidnara/eidnara.jsonc", "eidnara/eidnara.json"];
         const places = own.map((name) => join(this.env.configDir, name));
-        this.refuseLinks([...places, join(sbin, "opencode")]);
+        const launcher = join(sbin, "opencode");
+        this.checkPlaces([...places, launcher]);
         mkdirSync(sbin, { recursive: true });
+        // An old one keeps its mode, and one that does not run would leave the start to the PATH's own, with no sandbox.
+        rmSync(launcher, { force: true });
         const binary = opencodeBinary();
         const launch = this.ctx.sandboxDir
             ? `exec ${ensureSandboxScript(this.ctx.sandboxDir)} ${sandboxKeep(this.spec, this.ctx.root).join(" ")} -- ${binary} "$@"`
             : `exec ${shellQuote(binary)} "$@"`;
-        writeFileSync(
-            join(sbin, "opencode"),
-            `#!/bin/sh\nexport PATH=${sandboxPath(this.spec)}\n${launch}\n`,
-            {
-                mode: 0o755,
-            },
-        );
+        writeFileSync(launcher, `#!/bin/sh\nexport PATH=${sandboxPath(this.spec)}\n${launch}\n`, {
+            mode: 0o755,
+        });
         this.oc = await spawnOpencode({
+            binary: launcher,
             mockProviderURL: this.main.http1Url,
             existingEnv: this.env,
             // An Eidnara arm brings its own host and no other arm has one.

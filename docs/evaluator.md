@@ -4704,7 +4704,7 @@ the report read it.
 | `schema` | `eval-compare-manifest/v1`. |
 | `kind` | Optional: `development` or `held_out`. |
 | `started_at` | Optional: when the run started, a UTC instant as text. No reader checks its form. |
-| `starts` | Optional: each start of the run's workflow, this run's own the last: its `started_at`, its `kind` where it was one of record, its `cause`, and its `end`, left out while the run is made. |
+| `starts` | Optional: each start of the run's workflow, this run's own the last: its `started_at`, its `kind` where it was one of record, its `cause`, and its `end`, which this run's own has once its report is made. The command writes an `end` in words of its own, with counts: what a harness printed stays in the run that it broke. |
 | `build` | The build that ran, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. No reader checks this digest's form. |
 | `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. |
 | `host_revision` | Optional: the revision of the host. |
@@ -4727,10 +4727,14 @@ optional `value` for a person to read. The `value` is open: it holds any JSON
 but null, a name that stands twice in it is read as its last, and no reader
 checks its members or holds it against the digest. `budget` holds the
 `task_budgets` and the `context_window_tokens`. The budgets of a task are over
-the harness's own calls and the product's together, in every means. A row ends at
+the harness's own calls and the product's together, in every means. A call that the
+provider refused for now and that is sent once more is one call. A row ends at
 the call that would pass one, and behind a call that only its own usage shows to have
 passed one or whose answer was cut at what was left. From there on no call of the
-harness's is sent for the task. A call of the product's that ends a row is sent all
+harness's is sent for the task. An answer that asks for a tool past the limit breaks
+off there, and `tool_calls` lists those that had gone out ahead of it. Calls that are
+open at once are each held to what is left, so together they can write more than
+that, and the row then ends behind them. A call of the product's that ends a row is sent all
 the same and listed in it, and so are those behind it: the product would ask again in
 a later task, whose budget they are not. The pause and the budgets entered
 with the form of 2 January 2027: in the two runs that were published before it
@@ -4755,8 +4759,8 @@ reported of that route, is any JSON value but null, and `fused_searches` is a
 list of true and false that says of each search of the product whose result a
 task's last request holds whether the fused route gave it. `sessions` holds the
 `count` of the arm's sessions, `open_ms`, how long they stood open together, and
-`paused_ms`, how much of that the driver's own pauses took, which are the same in
-each arm of a cell. The rest is the harness's time, the model's and, with
+`paused_ms`, how much of that the driver's own pauses took. The pauses that it asks for
+are the same in each arm of a cell, and the figure is of the time that they took. The rest is the harness's time, the model's and, with
 Eidnara, the wait for the product's own work. `stored_memories` is
 a `count` of the distinct texts among the statements that memory serves to a
 search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
@@ -4784,7 +4788,7 @@ upkeep:
 | `task`, `prompt_digest` | The task's id and the lower-hex SHA-256 digest of its prompt. |
 | `answer` | The answer, or null. |
 | `censored` | The `CensorReason` that ended the task, or null. |
-| `refused` | Left out but for a task that another budget than the deadline ended: whose call passed it or would have, `harness` or `product`. |
+| `ended_by` | Left out but for a task that another budget than the deadline ended: whose call passed it or would have, `harness` or `product`. |
 | `elapsed_ms` | The time taken. A task that a deadline stopped states that deadline, and one that another budget stopped states the time at which it was stopped. |
 | `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. Each of the four token figures is a count, or null where it never arrived, as when a deadline cuts a call off. A finished call whose answer leaves out a cache figure states 0 for it. |
 | `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
@@ -4860,7 +4864,9 @@ line that is not JSON,
 that holds a number past the range of an `f64`, nests past the parser's limit, or
 escapes half of a surrogate pair, or that spells a whole row as an array. A
 record's line, or a whole manifest, over 4 MiB (`MAX_COMPARISON_LINE_BYTES`) is
-refused before it is parsed.
+refused before it is parsed. A manifest with `starts` is refused where the last of them
+is not the run's own, by `started_at` and `kind`, or where it holds several workflows, of
+which no start says its own.
 
 Beside the form of each line, a record is refused by its row and member for
 
@@ -4870,7 +4876,8 @@ Beside the form of each line, a record is refused by its row and member for
   another budget censored with less than that budget used, are read as they stand:
   a turn can end while its deadline fires, and the form does not say which calls
   a budget counted;
-- a `refused` on a row that no budget ended, or that the deadline did;
+- an `ended_by` on a row that no budget ended, or that a deadline did;
+- sessions that paused for longer than they stood open;
 - an `upkeep` of another kind than the head's `means` has, or, for `eidnara_off`,
   than the rows before it have;
 - a `processor_ms` below the row before it, since the reading is a running total.
@@ -4998,7 +5005,13 @@ functions of a record's rows and the labels:
   censored task is not correct, whatever its row holds.
 - **Missed evidence:** the tasks whose `model_input` text does not carry the required
   value, over the tasks that have one. An `unseen` input carries nothing, and
-  `unseen_inputs` counts the misses that are of such an input.
+  `unseen_inputs` counts the misses that are of such an input. `background_inputs` counts
+  the tasks that are no miss by this rule and show no evidence either: those with `entry`
+  `capture` whose value the `model_input` of the cell's `none` record carries too. That
+  arm has no memory, so the word stood there for another reason, such as a prompt that
+  lists it among others. Where the `none` record's input is `unseen`, or the cell holds
+  no such record, nothing rules that out, and each task with that `entry` and a carried
+  value counts.
 - **Stale answers:** the tasks whose answer gives a value replaced in the record's
   project, whatever else it names, over the tasks with such a value. A censored task
   counts by the answer that its row holds.
@@ -5036,7 +5049,7 @@ Each is folded twice through the [stage ledger](#stage-ledger), from the label's
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
 entry a record of that workflow: its `harness`, `age`, and `means`, the ten scores
-by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `lost`, and `replaced_entered`.
+by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `background_inputs`, `lost`, and `replaced_entered`.
 `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
 `upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
@@ -5084,7 +5097,8 @@ past an `at_most` value, `met` where it already reaches an `at_least` value, and
 `not_measured` otherwise. That
 holds also for a censored median to which the completed tasks give an upper bound. The
 same holds for two figures that are known within a range. A share of missed evidence
-lies between the share without its `unseen_inputs` and the share as counted. A share
+lies between the share without its `unseen_inputs` and the share with its
+`background_inputs` added. A share
 of stale answers lies between the share as counted and the one with every
 `cannot_tell` in it, and one of correct answers between the share as counted and the one
 with every `cannot_tell_in_time`, so a bound on it is `met` only where it holds whichever way those

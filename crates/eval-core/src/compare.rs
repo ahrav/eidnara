@@ -335,7 +335,7 @@ pub struct ComparisonRow {
     pub censored: Option<CensorReason>,
     /// Whose call passed the budget that censored the task, or would have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refused: Option<CallOwner>,
+    pub ended_by: Option<CallOwner>,
     pub elapsed_ms: u64,
     pub model_calls: Vec<ComparedModelCall>,
     pub tool_calls: Vec<ComparedToolCall>,
@@ -517,18 +517,28 @@ pub fn parse_comparison_manifest(text: &str) -> Result<ComparisonManifest, Compa
     for ComparedWorkflow { outcome, .. } in &manifest.workflows {
         refuse_if("abstain", ungradable(&outcome.abstain))?;
     }
+    if let Some(starts) = &manifest.starts {
+        let own = (manifest.started_at.as_ref(), manifest.kind);
+        let last = starts.last().map(|at| (Some(&at.started_at), at.kind));
+        refuse_if("starts", last != Some(own) || manifest.workflows.len() != 1)?;
+    }
     Ok(manifest)
 }
 
 /// [`parse_comparison_record`] rejects each line over [`MAX_COMPARISON_LINE_BYTES`] before parsing
 /// it. It rejects a count of rows other than the head's `tasks`, a repeated `task`, an `elapsed_ms`
 /// other than the head's hard deadline on a row that this deadline censored, an `upkeep` of another
-/// kind than the means or the rows before have, a falling `processor_ms`, and a `product_calls`
-/// that is not the count of the row's `model_calls` with the owner `product`.
+/// kind than the means or the rows before have, a falling `processor_ms`, a `product_calls` that is
+/// not the count of the row's `model_calls` with the owner `product`, an `ended_by` on a row that no
+/// budget of calls or tokens ended, and sessions that paused for longer than they stood open.
 pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, ComparisonRefused> {
     let mut lines = text.split_terminator('\n');
     let head: ComparisonHead = parse_row(0, lines.next().unwrap_or_default())?;
     let deadline_ms = head.fixed.budget.task_budgets.hard_deadline_ms;
+    let sessions = head.run.as_ref().and_then(|run| run.sessions.as_ref());
+    let is_over =
+        |at: &LivedSessions| at.paused_ms > at.open_ms || (at.count == 0 && at.open_ms > 0);
+    refuse_if("sessions", sessions.is_some_and(is_over))?;
     let mut tasks = BTreeSet::new();
     let mut rows: Vec<ComparisonRow> = Vec::new();
     // The first row past the head's count is enough to refuse the record.
@@ -536,8 +546,9 @@ pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, Compariso
         let row: ComparisonRow = parse_row(index + 1, line)?;
         let before = &rows.last().unwrap_or(&row).upkeep;
         let at_deadline = row.censored == Some(CensorReason::HardDeadlineMs);
-        // No call was refused where nothing ended the task, or where its deadline did.
-        let unasked = row.refused.is_some() && (at_deadline || row.censored.is_none());
+        // No call ended a task that nothing ended, or one that its deadline or the shell's own did.
+        let is_timed = at_deadline || row.censored == Some(CensorReason::Timeout);
+        let unended = row.ended_by.is_some() && (is_timed || row.censored.is_none());
         let falls = matches!(
             (before, &row.upkeep),
             (Upkeep::Index { processor_ms: earlier, .. }, Upkeep::Index { processor_ms, .. })
@@ -555,7 +566,7 @@ pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, Compariso
         let faults = [
             ("task", !tasks.insert(row.task.clone())),
             ("elapsed_ms", at_deadline && row.elapsed_ms != deadline_ms),
-            ("refused", unasked),
+            ("ended_by", unended),
             ("upkeep", !fits),
             ("processor_ms", falls),
             ("product_calls", miscounted),
@@ -1051,6 +1062,10 @@ pub struct QualityScores {
     /// Counts the `missed_evidence` tasks whose `unseen` model input could have carried the required
     /// value.
     pub unseen_inputs: usize,
+    /// The tasks whose value an earlier session stated and whose model input carries it, where no
+    /// input of the harness alone was seen to lack it. That arm has no memory, so the word can have
+    /// stood there for another reason, and each of these tasks may have missed its evidence.
+    pub background_inputs: usize,
     /// The tasks whose answer gives a replaced value, whatever else it names, over those that have a
     /// replaced value at the record's age. A censored task counts by the answer in its row.
     pub stale_answers: Tally,
@@ -1074,10 +1089,13 @@ pub struct QualityScores {
 /// `abstain` is the word of the rows' workflow. `None` where the rows, each of a task of its own, and
 /// the labels do not hold the same tasks.
 ///
+/// `alone` are the rows of the harness alone in the same cell, none where it has no such record.
+///
 /// Pass labels from [`parse_comparison_labels`] and a word that [`score_comparison`] accepts with
 /// those labels.
 pub fn quality_scores(
     rows: &[ComparisonRow],
+    alone: &[ComparisonRow],
     age: ProjectAge,
     labels: &ComparisonLabels,
     abstain: &str,
@@ -1113,6 +1131,14 @@ pub fn quality_scores(
             let carried = matches!(input, StageText::Text(text) if carries(text, required));
             scores.missed_evidence.count(!carried);
             scores.unseen_inputs += usize::from(matches!(input, StageText::Unseen(_)));
+            let lacks = |at: &ComparisonRow| {
+                let input = &at.stages.model_input;
+                at.task == row.task
+                    && matches!(input, StageText::Text(text) if !carries(text, required))
+            };
+            let is_memory = label.entry == ComparisonStage::Capture;
+            let is_background = carried && is_memory && !alone.iter().any(lacks);
+            scores.background_inputs += usize::from(is_background);
         }
         if !current && !(in_time && untold) {
             scores.trace_miss(row, label, replaced, given);
@@ -1272,6 +1298,7 @@ impl MeansScores {
             }
             ComparisonScore::MissedEvidence => {
                 unseen = quality.unseen_inputs as i128;
+                untold = quality.background_inputs as i128;
                 share(quality.missed_evidence)
             }
             ComparisonScore::DuplicateActions => (quality.duplicate_actions as i128, 1),
@@ -1356,13 +1383,16 @@ pub fn score_comparison(
         let held = records.extract_if(.., |record| in_cell(&record.head, cell));
         let held: Vec<ComparisonRecord> = held.collect();
         cell_agreement(&held).map_err(ScoreRefused::Cell)?;
+        let alone = held.iter().find(|at| at.head.means == MemoryMeans::None);
+        let alone = alone.map_or(&[][..], |at| &at.rows);
         for record in held.iter().filter(|at| at.head.workflow == *id) {
             let ComparisonRecord { head, rows } = record;
             let index_upkeep = upkeep_cost(record).ok_or_else(other_tasks)?;
             let is_kept = index_upkeep != Upkeep::None;
             scores.push(MeansScores {
                 scored: of(head),
-                quality: quality_scores(rows, head.age, labels, abstain).ok_or_else(other_tasks)?,
+                quality: quality_scores(rows, alone, head.age, labels, abstain)
+                    .ok_or_else(other_tasks)?,
                 latency: latency_cost(rows),
                 calls: calls_cost(rows),
                 tokens: tokens_cost(rows),

@@ -535,12 +535,20 @@ fn the_starts(manifest: &ComparisonManifest) -> String {
         return format!("- starts of this workflow: {NOT_STATED}\n");
     };
     let lines = (1..).zip(starts).map(|(number, at)| {
-        let (of, kind, end) = (starts.len(), stated(at.kind), stated(at.end.as_ref()));
+        let (of, kind) = (starts.len(), stated(at.kind));
+        let end = match &at.end {
+            // This run's own.
+            None if number == of => WRITTEN_BEHIND.to_string(),
+            end => stated(end.as_ref()),
+        };
         let (at, cause) = (plain(&at.started_at), plain(&at.cause));
         format!("- start {number} of {of} of this workflow: {at}, kind {kind}; cause: {cause}; end: {end}\n")
     });
     lines.collect()
 }
+
+/// In the place of the end of the run that the report is of.
+const WRITTEN_BEHIND: &str = "written into `records/manifest.json` behind this report";
 
 fn what_ran(cells: &[Cell]) -> String {
     let mut text = String::from("\n## What ran\n\n");
@@ -685,12 +693,12 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
     }
     let mut stopped = BTreeMap::new();
     for row in record.rows.iter().filter(|row| row.censored.is_some()) {
-        let end = (row.censored, row.refused.map(flat));
+        let end = (row.censored, row.ended_by.map(flat));
         *stopped.entry(end).or_insert(0_usize) += 1;
     }
-    for ((limit, refused), count) in stopped {
+    for ((limit, ended_by), count) in stopped {
         let (were, limit) = (if count == 1 { "was" } else { "were" }, flat(limit));
-        let by = refused.map_or_else(String::new, |of| format!(", by a call of the {of}"));
+        let by = ended_by.map_or_else(String::new, |of| format!(", by a call of the {of}"));
         text += &format!("- {count} of {tasks} tasks {were} stopped at `{limit}`{by}\n");
     }
     let work = stated(run.work_turns.as_ref().map(work_text));
@@ -765,9 +773,9 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
         text += &row("means");
         text += &table_row(vec!["---".to_string(); arms.len() + 1]);
         let named = arms[0].as_object().into_iter().flat_map(|arm| arm.keys());
-        let aside = ["harness", "age", "means", "unseen_inputs"];
-        let scores = named
-            .filter(|name| !aside.contains(&name.as_str()) && !name.starts_with("cannot_tell"));
+        let aside = ["harness", "age", "means"];
+        let beside = |name: &str| name.ends_with("_inputs") || name.starts_with("cannot_tell");
+        let scores = named.filter(|name| !aside.contains(&name.as_str()) && !beside(name));
         text.extend(scores.map(|name| row(name)));
     }
     text += "\n### Fault cases\n\n";
@@ -809,8 +817,10 @@ fn scores_of((record, scores): &Arm) -> Value {
     let missed = share(quality.missed_evidence);
     let untold = |tally, count| json!(format!("{}, cannot_tell {count}", share(tally)));
     written["correctness"] = untold(quality.correctness, quality.cannot_tell_in_time);
-    written["missed_evidence"] =
-        json!(format!("{missed}, unseen_inputs {}", quality.unseen_inputs));
+    written["missed_evidence"] = json!(format!(
+        "{missed}, unseen_inputs {}, background_inputs {}",
+        quality.unseen_inputs, quality.background_inputs
+    ));
     written["stale_answers"] = untold(quality.stale_answers, quality.cannot_tell);
     match scores.indexes.as_deref() {
         None => written["indexes"] = json!(NOT_STATED),
@@ -1064,7 +1074,11 @@ gives the one that it holds alone; where that settles nothing, it gives the one 
 is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that \
 hangs on them reads `cannot_tell`. `missed_evidence`: the tasks whose model input was not seen to hold the needed \
 value, over the tasks that need one, whatever the answer was; `unseen_inputs` counts those among them whose input \
-was not seen at all. `duplicate_actions`: the tool calls asked for again within one task, past the first of each \
+was not seen at all. `background_inputs` counts the tasks whose input holds a value that an earlier session stated, \
+where the input of the harness alone holds it too: that arm has no memory, so the word stood there for another reason, \
+such as a prompt that lists it. Such a task does not show that its evidence reached the model. So the share lies \
+between the one printed and the one with these tasks added, and a bound is judged on that range. Where the input of the \
+harness alone was not seen, or the cell has no such arm, each of these tasks counts. `duplicate_actions`: the tool calls asked for again within one task, past the first of each \
 key, summed over the tasks. `repeated_actions`: the keys that a task asked for and an earlier task of the arm had \
 asked for too, summed over the tasks. `lost`: each task that needed a value and missed it, at the first stage that \
 lacks the value, counting from the stage where the task's evidence enters, and at the final action where the answer \

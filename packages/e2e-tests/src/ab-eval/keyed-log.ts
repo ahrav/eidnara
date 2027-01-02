@@ -47,7 +47,7 @@ function cut(text: string): string {
 
 /** Runs `use` on a descriptor of a file that stands and is no symbolic link; `flags` say what for. */
 function opened<T>(path: string, flags: number, use: (file: number) => T): T {
-    const file = openSync(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const file = openSync(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
     try {
         if (!fstatSync(file).isFile()) throw new Error(`${path} is no regular file`);
         return use(file);
@@ -61,9 +61,9 @@ export function readUnlinked(path: string): Buffer {
     return opened(path, constants.O_RDONLY, (file) => readFileSync(file));
 }
 
-/** Appends `line` to a file that stands: a lost one fails the write in place of starting anew, and so does a link. */
-export function appendLine(path: string, line: unknown): void {
-    const flags = constants.O_WRONLY | constants.O_APPEND;
+/** Appends `line` to a file that stands, or to a new one with `O_CREAT`: a lost one fails the write else, and a link does. */
+export function appendLine(path: string, line: unknown, create = 0): void {
+    const flags = constants.O_WRONLY | constants.O_APPEND | create;
     opened(path, flags, (file) => appendFileSync(file, `${JSON.stringify(line)}\n`));
 }
 

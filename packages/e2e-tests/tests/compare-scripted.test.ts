@@ -592,6 +592,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 correctness: of(right[means] as number, 4),
                 missed_evidence: of(missed, 3),
                 unseen_inputs: 0,
+                background_inputs: 0,
                 stale_answers: of(0, age === "fresh" ? 1 : 2),
                 duplicate_actions: 0,
                 // The harness alone holds nothing of an earlier session from the first stage on.
@@ -885,11 +886,11 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 (means) => spent.record(means, age).rows,
             ) as [RecordRow[], RecordRow[]];
             expect(alone).toMatchObject({ answer: TOPIC.now, censored: null });
-            expect(alone && "refused" in alone).toBe(false);
+            expect(alone && "ended_by" in alone).toBe(false);
             expect(eidnara).toMatchObject({
                 answer: TOPIC.now,
                 censored: "max_model_calls",
-                refused: "product",
+                ended_by: "product",
                 model_calls: [{ owner: "harness" }, { owner: "product" }],
             });
             expect(spent.scores("none", age).correctness).toEqual(of(1, 1));
@@ -931,7 +932,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         );
         for (const age of AGES) {
             const [first, second] = late.record("eidnara", age).rows;
-            expect(first).toMatchObject({ censored: "max_model_calls", refused: "product" });
+            expect(first).toMatchObject({ censored: "max_model_calls", ended_by: "product" });
             expect(first?.model_calls.map(({ owner }) => owner)).toEqual([
                 "harness",
                 "harness",

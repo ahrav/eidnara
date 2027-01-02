@@ -190,6 +190,8 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
         "scores two tasks by what their answers give, and leaves out no call, no index and no stage",
         async () => {
             const [OLD, NOW, WITHDRAWN] = ["30111", "48213", "27654"];
+            // It lists the value that is right, so the word stands in every arm's request.
+            const FIRST = `${OLD} or ${NOW}: ${ASKED}`;
             const SECOND =
                 "And what holds for the invented batch size? Answer with just the value.";
             const history = [
@@ -208,19 +210,23 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 workflow: {
                     ...WORKFLOW,
                     projects: { fresh: project, aged: project },
-                    tasks: [...WORKFLOW.tasks, { id: "task-2", prompt: SECOND }],
+                    tasks: [
+                        { id: "task-1", prompt: FIRST },
+                        { id: "task-2", prompt: SECOND },
+                    ],
                 },
                 labels: {
                     ...{ invented: true, schema: "eval-compare-labels/v1", workflow: WORKFLOW.id },
                     tasks: { "task-1": label(NOW, OLD), "task-2": label(null, WITHDRAWN) },
                 },
-                // At most no stale answer, at least all right, and at most no call asked for again.
+                // At most no stale answer, at least all right, at most no call asked for again and no evidence missed.
                 thresholds: {
                     invented: true,
                     quality: {
                         none_stale: { score: "stale_answers", direction: "at_most" },
                         all_right: { score: "correctness", direction: "at_least" },
                         none_again: { score: "repeated_actions", direction: "at_most" },
+                        none_missed: { score: "missed_evidence", direction: "at_most" },
                     },
                     cost: { upkeep: { score: "upkeep_tokens", direction: "at_most" } },
                 },
@@ -241,7 +247,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             const scripted: Upstream = async (command, sent) => {
                 const body = { ...command.input } as ConverseBody;
                 const messages = body.messages ?? [];
-                const [first, second] = [promptAt(messages, ASKED), promptAt(messages, SECOND)];
+                const [first, second] = [promptAt(messages, FIRST), promptAt(messages, SECOND)];
                 // The first call of a run asks whether the model answers at all.
                 if (classify(body) !== "main") return model(command, sent);
                 const offers = body.toolConfig?.tools?.map(({ toolSpec }) => toolSpec?.name) ?? [];
@@ -287,7 +293,9 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 ...{ final_action: 0, indeterminate: 0 },
             };
             // The build of before read these records as 1 of 2 correct and 1 of 2 stale with no stage for either, and the
-            // harness alone as 2 of 2 correct. Of the second task's call it said nothing.
+            // harness alone as 2 of 2 correct. Of the second task's call it said nothing, and it took the word in the first
+            // prompt for evidence that reached the model, so that no evidence was missed.
+            const listed = { missed_evidence: share(0, 1), background_inputs: 1 };
             expect(keyed).toMatchObject({
                 ...{ correctness: share(0), stale_answers: share(2), cannot_tell: 0 },
                 ...{ duplicate_actions: 0, repeated_actions: 1 },
@@ -295,10 +303,12 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 replaced_entered: { ...nowhere, capture: 2 },
                 history_upkeep: { product_calls: 0, tokens_in: 0, tokens_out: 0 },
                 upkeep_tokens: { tokens_in: 0, tokens_out: 0, lower_bound: false },
+                ...listed,
             });
             expect(alone).toMatchObject({
                 ...{ correctness: share(1), stale_answers: share(0), cannot_tell: 1 },
                 repeated_actions: 0,
+                ...listed,
             });
             for (const { indexes } of scores)
                 expect(indexes).toMatchObject([
@@ -308,7 +318,10 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             const [stood, again] = keyed.indexes.map((of: any) => of.stood_ms);
             expect(stood - again).toBeWithin(50_000, 59_001);
             expect(verdicts).toEqual({
-                quality: { all_right: "not_met", none_again: "not_met", none_stale: "not_met" },
+                quality: {
+                    ...{ all_right: "not_met", none_again: "not_met", none_stale: "not_met" },
+                    none_missed: "not_measured",
+                },
                 cost: { upkeep: "met" },
             });
             const report = read("report/report.md");
@@ -318,6 +331,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
         WINDOW_MS,
     );
 
+    const BEHIND = "written into `records/manifest.json` behind this report";
     /** The arguments of a run of record. No arm of this harness starts a daemon, so no payload is read. */
     const ofRecord = () =>
         ["--kind", "held_out", "--payload-manifest", given.files.payload].concat(
@@ -347,12 +361,14 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                     .map((line) => line.replace(/ [\d-]{10}T[\d:.]+Z,/, ""));
                 expect(starts.slice(-2)).toEqual([
                     "- start 1 of 2 of this workflow: kind not stated; cause: the first start; end: whole",
-                    "- start 2 of 2 of this workflow: kind held_out; cause: an invented cause; end: whole",
+                    `- start 2 of 2 of this workflow: kind held_out; cause: an invented cause; end: ${BEHIND}`,
                 ]);
                 const NOT_RUN = { not_run: "an invented reason" };
-                const short = `the isolation set is not whole, case-1-build.json: "1.8":${JSON.stringify(NOT_RUN)}`;
-                const lacking: [string, string, Asked["plant"], string?][] = [
-                    ["absent", '"records":[]', () => {}],
+                const short = `the isolation set is not whole, case-1-build.json: 1.8: ${NOT_RUN.not_run}`;
+                const names = [1, 2, 3, 4, 5, 6].map((number) => `case-${number}-build.json`);
+                const noRecord = `the isolation set is not whole: no ${names.join(", ")}`;
+                const lacking: [string, string, Asked["plant"], string][] = [
+                    ["absent", '"records":[]', () => {}, noRecord],
                     // Only the fixture daemon's records stand, a whole set of them.
                     [
                         "fixture",
@@ -361,6 +377,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                             for (let number = 1; number <= 6; number++)
                                 record(records, number, "fixture", { [`${number}.1`]: "same" });
                         },
+                        noRecord,
                     ],
                     // A record of the fixture daemon, as one of another day, stands for no probe that the build left out.
                     [
@@ -379,7 +396,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                     expect({ name, status: none.status, heard: none.heard }).toEqual({
                         name,
                         status: 1,
-                        heard: [...(line ? [line] : []), "the run has no gate object"],
+                        heard: [line, "the run has no gate object"],
                     });
                     expect(readdirSync(join(none.out, "report"))).toEqual(["report.md"]);
                     const { no_gate } = JSON.parse(none.printed.at(-1) ?? "");
@@ -554,8 +571,12 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
         const scored = ["--labels", given.files.labels, "--out", scores];
         step("compare-score", "--run", join(out, "records"), ...scored);
         step("compare-report", "--run", out, "--scores", scores, "--out", join(byHand, "report"));
-        for (const file of ["scores.json", "report/report.md"])
-            expect(readFileSync(join(out, file))).toEqual(readFileSync(join(byHand, file)));
+        // A report that is made again names the run's own end, which the command wrote behind its own report.
+        const text = (at: string, file: string) => readFileSync(join(at, file), "utf8");
+        expect(text(byHand, "scores.json")).toBe(text(out, "scores.json"));
+        const own = text(out, "report/report.md");
+        expect(own).toContain(`end: ${BEHIND}\n`);
+        expect(text(byHand, "report/report.md")).toBe(own.replace(BEHIND, "whole"));
     });
 });
 
@@ -684,7 +705,13 @@ process.exitCode = await main(process.argv.slice(2), {
                         captures: [{ category: "PROJECT_RULES", quote: SETTLED }],
                     }),
                 });
-                expect({ status, heard }).toEqual({ status: 0, heard: [] });
+                // No isolation target ran here, and the command says so and leaves all else whole.
+                expect({ status, heard }).toEqual({
+                    status: 1,
+                    heard: [
+                        expect.stringMatching(/^the isolation set is not whole: no case-1-build/),
+                    ],
+                });
                 const cells = ["aged", "fresh"].flatMap((age) =>
                     ["eidnara", "keyed", "none"].map((means) => `${age}-${means}`),
                 );

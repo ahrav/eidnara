@@ -36,7 +36,7 @@ fn row(answer: &str) -> ComparisonRow {
         prompt_digest: "0".repeat(64),
         answer: Some(answer.to_string()),
         censored: None,
-        refused: None,
+        ended_by: None,
         elapsed_ms: 0,
         model_calls: Vec::new(),
         tool_calls: Vec::new(),
@@ -88,7 +88,7 @@ fn scored(age: ProjectAge, tasks: Vec<(ComparisonRow, TaskLabel)>) -> QualitySco
         workflow: "invented-workflow".to_string(),
         tasks: labels,
     };
-    quality_scores(&rows, age, &labels, "unknown").unwrap()
+    quality_scores(&rows, &[], age, &labels, "unknown").unwrap()
 }
 
 fn fresh(tasks: Vec<(ComparisonRow, TaskLabel)>) -> QualityScores {
@@ -861,6 +861,7 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             "cannot_tell_in_time": 0,
             "missed_evidence": {"numerator": 3, "denominator": 3},
             "unseen_inputs": 0,
+            "background_inputs": 0,
             "stale_answers": {"numerator": 0, "denominator": 1},
             "duplicate_actions": 0,
             "repeated_actions": 0,
@@ -992,7 +993,8 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
         RepeatedActions, StaleAnswers, Tokens,
     };
     use ThresholdVerdict::{Met, NotMeasured, NotMet};
-    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
+    // The harness alone was given no value of an earlier session.
+    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed, MemoryMeans::None]);
     // Eidnara's one call that was cut off is whole here, it makes its one tool call three times and once more in the last task, and its store ends with 512 and 256 bytes beside the file.
     let eidnara = &mut run.records[0].rows;
     eidnara[2].model_calls[0].tokens_out = Some(0);
@@ -1240,7 +1242,8 @@ fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
 fn missed_evidence_with_an_unseen_input_gives_the_word_that_it_proves() {
     use BoundDirection::{AtLeast, AtMost};
     use ThresholdVerdict::{Met, NotMeasured, NotMet};
-    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
+    // The harness alone was given no value of an earlier session.
+    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed, MemoryMeans::None]);
     let judged = |run: &Run, against, direction, value| {
         run.verdict(ComparisonScore::MissedEvidence, against, direction, value)
     };
@@ -1496,7 +1499,7 @@ fn a_run_that_cannot_be_scored_is_refused_by_what_is_wrong() {
     assert_eq!(repeated_beside_all, labels("tasks"));
     let mut rows = run.records[0].rows.clone();
     rows[3] = rows[0].clone();
-    let scores = quality_scores(&rows, ProjectAge::Fresh, &run.labels, "unknown");
+    let scores = quality_scores(&rows, &[], ProjectAge::Fresh, &run.labels, "unknown");
     assert_eq!(scores, None);
     let mut reordered = run.clone();
     reordered.records[0].rows.swap(0, 3);

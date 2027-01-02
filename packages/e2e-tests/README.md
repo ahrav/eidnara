@@ -658,7 +658,8 @@ file does not hold is printed as `not offered`.
 
 The command keeps a journal beside the workflow's file (`<workflow>.starts.jsonl`), a line at each start ahead of the first
 arm and one at its end. The manifest lists every start of that workflow with its cause and its end, so a run that was thrown
-away and made again is named in the one that is kept. A run of record of a workflow that was started before is refused
+away and made again is named in the one that is kept. An end is in the command's own words: what a harness printed stands on
+the console and in the run that it broke. The report is made ahead of its own run's end and says so. A run of record of a workflow that was started before is refused
 without `--cause`, which says why it is started again. Keep the journal with the workflow: a copy of the file alone begins a
 list of its own.
 
