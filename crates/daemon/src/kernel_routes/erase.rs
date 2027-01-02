@@ -331,18 +331,21 @@ fn left_outside(
 type ConsumerBehind = (i64, Option<ConsumerTipSnapshot>);
 
 /// Waits for the claim consumer to pass `commit_seq` as [`await_consumer`] does, on the store's own reads. The consumer runs
-/// in the slices of the search lifecycle, which sleep five seconds between two, so they are woken ahead of the wait.
+/// in the slices of the search lifecycle, whose loop sleeps for seconds behind one that had nothing to do, so a wait wakes it.
 fn consumer_behind(
     store: &KernelStore,
     commit_seq: i64,
     waiting: &WaitingMessages,
     budget: &SharedBudget,
 ) -> ConsumerBehind {
-    if let Some(search) = &waiting.search {
-        search.wake_slices();
-    }
     let read = |budget: &_| store.capture_consumer_tip_within_budget(budget, CLAIM_CONSUMER);
-    (commit_seq, await_consumer(read, commit_seq, budget))
+    let wake = || {
+        let owner = waiting.search.lock();
+        if let Some(owner) = &*owner.unwrap_or_else(PoisonError::into_inner) {
+            owner.wake_slices();
+        }
+    };
+    (commit_seq, await_consumer(read, wake, commit_seq, budget))
 }
 
 /// Reads the claim consumer's checkpoint with `read`, and again while it lags behind `commit_seq`, until the budget is
@@ -350,9 +353,10 @@ fn consumer_behind(
 /// one. Where the wait ends with the consumer still behind, one more read is the answer, as the only one is of a request
 /// that has no time to wait; `None` where that one failed. A checkpoint above the tip is damage and no lag: it ends the
 /// wait, since a later tip could make it read as passed. So does the history of a store that was restored meanwhile, and
-/// the first read then stands.
+/// the first read then stands. `wake` has the consumer run, and is called once, ahead of the second read.
 fn await_consumer(
     read: impl Fn(&EvalBudget) -> Result<ConsumerTipSnapshot, KernelError>,
+    wake: impl FnOnce(),
     commit_seq: i64,
     budget: &SharedBudget,
 ) -> Option<ConsumerTipSnapshot> {
@@ -366,6 +370,7 @@ fn await_consumer(
     let Some(end) = end.filter(|end| lags(&first) && Instant::now() < *end) else {
         return Some(first);
     };
+    wake();
     let is_first = |it: &ConsumerTipSnapshot| it.target.incarnation == first.target.incarnation;
     // Linked, so that its end spends no more than itself; the request's cancel ends it, also inside a look.
     let looks = budget.eval().linked().bounded_by(end);
@@ -379,13 +384,13 @@ fn await_consumer(
 
 /// The queue of captured messages that wait to become records, the gate that its publications take, what is held of
 /// the messages for the sessions they came from, and the routes, which hold those that no pass has shown. Beside them
-/// stands the owner of the slices that the claim consumer runs in, where there is one.
+/// stands the place of the owner of the slices that the claim consumer runs in, which a start of the daemon fills late.
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
     pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
     pub(super) routes: Arc<Mutex<crate::RouteBindings>>,
-    pub(super) search: Option<Arc<SearchLifecycleOwner>>,
+    pub(super) search: Arc<Mutex<Option<Arc<SearchLifecycleOwner>>>>,
 }
 
 impl WaitingMessages {
@@ -1078,7 +1083,7 @@ mod tests {
                 gate: Arc::clone(&gate),
                 held: Arc::default(),
                 routes: Arc::default(),
-                search: None,
+                search: Arc::default(),
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
@@ -1260,9 +1265,12 @@ mod tests {
                 read.database_incarnation_id = place.to_string();
                 Ok(read)
             };
-            let answered = await_consumer(read, 5, budget);
+            let woken_at = std::cell::Cell::new(None);
+            let answered = await_consumer(read, || woken_at.set(Some(next.get())), 5, budget);
             let place = answered.map(|read| read.database_incarnation_id);
             assert_eq!(place, answer.map(|place: usize| place.to_string()), "{row}");
+            // The consumer is woken behind the first read, and only where a second one follows it.
+            assert_eq!(woken_at.get(), (next.get() > 1).then_some(1), "{row}");
         }
     }
 
@@ -1279,7 +1287,7 @@ mod tests {
             gate: Arc::default(),
             held: Arc::default(),
             routes: Arc::default(),
-            search: None,
+            search: Arc::default(),
         };
         let other = ProjectBinding::new(&dir.path().join("kernel"));
         std::thread::scope(|scope| {
@@ -1333,7 +1341,7 @@ mod tests {
             gate: Arc::default(),
             held: Arc::default(),
             routes: Arc::default(),
-            search: None,
+            search: Arc::default(),
         };
         let idle = CancelSignal::observing(CancellationToken::new());
         let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
@@ -1364,7 +1372,7 @@ mod tests {
             gate: Arc::default(),
             held: Arc::default(),
             routes: Arc::default(),
-            search: None,
+            search: Arc::default(),
         };
         let idle = CancelSignal::observing(CancellationToken::new());
         let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();

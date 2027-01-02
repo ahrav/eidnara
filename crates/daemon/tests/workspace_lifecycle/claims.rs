@@ -166,9 +166,10 @@ pub fn put_back(kept: rusqlite::Connection) {
     kept.execute_batch(put_back).unwrap();
 }
 
-/// An erase and a delete have the claim consumer run behind their commit. It runs in the slices of the search lifecycle,
-/// which run here and have just gone to sleep for five seconds, and each answer is `done` well ahead of their end. Rejects an
-/// erase that waits for the consumer's next turn.
+/// An erase and a delete have the claim consumer run behind their commit. It runs in the slices of the search lifecycle, which
+/// run here and have just gone to sleep. Of its own the loop starts no slice ahead of `SLICE_IDLE` behind that, so an answer
+/// `done` ahead of it shows a wake, and one behind it can be a machine that stood still: each has four tries. Rejects an
+/// erase that waits for the consumer's next turn, and one that wakes it ahead of its own commit.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn an_erase_has_the_sleeping_claim_consumer_run_at_once() {
     let options = StartOptions {
@@ -180,20 +181,23 @@ async fn an_erase_has_the_sleeping_claim_consumer_run_at_once() {
     let (sleeps, mut asleep) = tokio::sync::mpsc::unbounded_channel();
     owner.tap_slice_events_for_test(move |event| {
         if matches!(event, SliceEvent::Idle) {
-            let _ = sleeps.send(());
+            let _ = sleeps.send(Instant::now());
         }
     });
-    for (key, operation) in [("erase", erase("note")), ("delete", delete())] {
-        let note = insert(if key == "erase" { "note" } else { "other" }, key);
-        write(&daemon, &format!("{key}-note"), vec![note]).await;
-        while asleep.try_recv().is_ok() {}
-        owner.wake_slices();
-        asleep.recv().await.expect("the loop runs");
-        let begun = Instant::now();
-        let answer = write_within(&daemon, key, operation, 30_000).await;
-        assert_eq!(answer["erase"], done(), "{key}: {answer}");
-        let took = begun.elapsed();
-        assert!(took < SLICE_IDLE.mul_f32(0.8), "{key}: {took:?}");
+    for deletes in [false, true] {
+        let mut took = Vec::new();
+        while took.last().is_none_or(|took| *took >= SLICE_IDLE) {
+            assert!(took.len() < 4, "deletes {deletes}: {took:?}");
+            let note = format!("note-{deletes}-{}", took.len());
+            write(&daemon, &note, vec![insert(&note, &note)]).await;
+            while asleep.try_recv().is_ok() {}
+            owner.wake_slices();
+            let asleep_at = asleep.recv().await.expect("the loop runs");
+            let operation = if deletes { delete() } else { erase(&note) };
+            let answer = write_within(&daemon, &format!("{note}-gone"), operation, 30_000).await;
+            took.push(asleep_at.elapsed());
+            assert_eq!(answer["erase"], done(), "{note}: {answer}");
+        }
     }
 }
 
