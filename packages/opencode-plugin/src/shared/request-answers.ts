@@ -30,8 +30,12 @@ const isText = (value: unknown): value is string => typeof value === "string";
 const isSendable = (value: unknown): value is string =>
     isText(value) && Buffer.byteLength(value) <= MAX_STRING_BYTES && !/\p{Surrogate}/u.test(value);
 
-/** One result: its tools, the arguments of its call, the session that it reports for, and the files that hold all of it. */
-interface Result {
+/**
+ * One result: the id of its call, none for what the person ran or gave, its tools, the arguments of its call, the session
+ * that it reports for, and the files that hold all of it.
+ */
+export interface Result {
+    readonly call?: unknown;
     readonly tools: readonly unknown[];
     readonly input?: unknown;
     readonly session?: unknown;
@@ -41,7 +45,7 @@ interface Result {
  * What the model said in one step, or what came between two: `isStep` where the model said something and ended. `calls` are
  * the ids of its calls, and `results` what came behind it.
  */
-type Stretch = { isStep: boolean; calls: unknown[]; results: Result[] };
+export type Stretch = { isStep: boolean; calls: unknown[]; results: Result[] };
 
 /** The tools that the tool of Pi's result `message` called, as the daemon reads them from Pi's record of a script's calls. */
 function calledTools({ nestedCalls }: Record<string, unknown>): unknown[] {
@@ -67,7 +71,7 @@ function savedCopies({ fullOutputPath, details, content }: Record<string, unknow
 const callId = (call: { id?: unknown; callId?: unknown }) => [call.id, call.callId].find(isText);
 
 /** The arguments of the calls so far, by the id of each. */
-type Inputs = Map<unknown, unknown>;
+export type Inputs = Map<unknown, unknown>;
 
 const OPENS_A_FILE = '<file name="/';
 
@@ -89,7 +93,8 @@ function ofPi(message: Record<string, unknown>, inputs: Inputs): Stretch {
     let ids: unknown[] = [];
     if (role === "toolResult") {
         const tools = [message.toolName, ...calledTools(message)];
-        results.push({ tools, input: inputs.get(message.toolCallId), files });
+        const call = message.toolCallId;
+        results.push({ call, tools, input: inputs.get(call), files });
     } else if (role === "bashExecution" && message.excludeFromContext !== true)
         results.push({ tools: ["bash"], files });
     else if (role === "user") {
@@ -129,16 +134,16 @@ function ofPart(part: Record<string, unknown>, inputs: Inputs): Result[] {
     const state = isRecord(part.state) ? part.state : {};
     const status = [state.status, part.status].find(isText);
     if (part.type !== "tool") return [];
-    const id = partId(part);
+    const call = partId(part);
     const [own] = [state.input, part.input, part.args].filter((it) => it !== undefined);
     // A call that still runs here can have its result in a later message, without its arguments.
-    const input = own ?? inputs.get(id);
-    inputs.set(id, input);
+    const input = own ?? inputs.get(call);
+    inputs.set(call, input);
     if (status !== "completed" && status !== "error") return [];
     const tool = [part.tool, part.toolName, part.name].find(isText);
     const { outputPath, sessionId } = isRecord(state.metadata) ? state.metadata : {};
     const session = tool === "task" ? sessionId : undefined;
-    return [{ tools: [tool], input, session, files: [outputPath] }];
+    return [{ call, tools: [tool], input, session, files: [outputPath] }];
 }
 
 const READ_OF_A_FILE = "Called the Read tool with the following input: ";
@@ -170,7 +175,8 @@ function ofOpenCode({ info, parts }: Record<string, unknown>, inputs: Inputs): S
     });
 }
 
-const stretchesOf = (row: Record<string, unknown>, inputs: Inputs): Stretch[] =>
+/** The stretches of `row`, a message of either harness, with the arguments of its calls put into `inputs`. */
+export const stretchesOf = (row: Record<string, unknown>, inputs: Inputs): Stretch[] =>
     Array.isArray(row.parts) ? ofOpenCode(row, inputs) : [ofPi(row, inputs)];
 
 /** Whether a text of a call's `input` holds `path`. The names of its fields are no texts of it. */

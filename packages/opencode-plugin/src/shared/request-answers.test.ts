@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { answersAt, noteRequest, waitingIn } from "./request-answers";
+import { answersAt, noteRequest, stretchesOf, waitingIn } from "./request-answers";
 
 type Row = Record<string, unknown>;
 const parity: {
@@ -226,6 +226,31 @@ describe("what a write says of the results that its step answers", () => {
             expect(said([step(), result("vault"), row])).toBeUndefined();
         }
         expect(reads).toBe(0);
+    });
+
+    test("each result has the id of its call as the harness gives it, and none for what the person ran or gave", () => {
+        const given = { type: "file", mime: "text/plain", url: "data:text/plain;base64,AAAA" };
+        const part = { type: "tool", tool: "read", state: { status: "completed" } };
+        for (const [row, calls] of [
+            [result("read", { toolCallId: "c1" }), ["c1"]],
+            [{ role: "bashExecution", command: "ls", output: "made" }, [undefined]],
+            [{ role: "user", content: '<file name="/made/a">\nten\n</file>' }, [undefined]],
+            [{ info: { role: "user" }, parts: [given] }, [undefined]],
+            [
+                {
+                    info: { role: "assistant" },
+                    parts: [
+                        { ...part, callID: "c1", id: "p1" },
+                        { ...part, callId: "c2", id: "p2" },
+                        { ...part, id: "p3" },
+                    ],
+                },
+                ["c1", "c2", "p3"],
+            ],
+        ] as const) {
+            const results = stretchesOf(row, new Map()).flatMap((stretch) => stretch.results);
+            expect(results.map(({ call }) => call)).toEqual([...calls]);
+        }
     });
 
     test("a step answers what stands ahead of it, and nothing that came behind its call", () => {
