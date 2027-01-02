@@ -3046,8 +3046,9 @@ impl HandlerCore {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
             if withholds {
-                // No pass can have taken what the queue refuses for the person of the route, so nothing of it is held: the
-                // store keeps the message's id in memory. One that a pass of that other person has shown already is theirs.
+                // No pass can have taken what another person's mark refuses, so nothing of it is held: the store keeps the
+                // message's id in memory. So it does of what the queue alone refuses, which is held too, since a pass is open
+                // to the route. One that a pass of that other person has shown already is theirs.
                 route.is_unseen = true;
                 let others = routes
                     .lock()
@@ -3060,7 +3061,7 @@ impl HandlerCore {
                     }
                     let (asked, id) = (offered.enqueue(&store, Some(&route)), &offered.message.id);
                     let is_refused = matches!(asked, Ok(CaptureEnqueue::ProjectMismatch));
-                    if is_refused && others.iter().any(|hold| lock_hold(hold).has_shown(id)) {
+                    if others.iter().any(|hold| lock_hold(hold).has_shown(id)) {
                         store.forget_unseen_refusal(&queue.session, id);
                     }
                     is_kept &= asked.is_ok();

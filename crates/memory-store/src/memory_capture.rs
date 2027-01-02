@@ -971,8 +971,8 @@ pub struct CaptureRoute<'a> {
     own: Vec<PathBuf>,
     /// Whether the daemon's process holds the session on another root alone, asked inside the enqueue.
     is_elsewhere: Box<dyn Fn() -> bool + 'a>,
-    /// No pass has shown yet what the route offers: the store takes nothing of it, and answers as if it had but for what it
-    /// refuses for the route's person. Of that it keeps the message's id in memory.
+    /// No pass has shown yet what the route offers: the store takes nothing of it, and answers as if it had but for what
+    /// another person's mark refuses. Of what it would refuse for the route's person it keeps the message's id in memory.
     pub is_unseen: bool,
 }
 
@@ -1720,15 +1720,16 @@ impl MemoryStore {
             if refusal.is_some() || is_held_elsewhere(tx, source.session_id, source.project)? {
                 let marks = refusal.unwrap_or_default();
                 let queues = refusing_queues(tx, &source, &marks)?;
-                // A root that alone refuses the route can still be joined by a pass, which then takes what waits.
+                // Where no person's mark refuses the route a pass is still open to it, so what it offers waits for that.
+                let is_open = is_unseen && marks.is_empty();
                 is_remembered = is_unseen && !queues.is_empty() && self.unseen_refusals().len() < MAX_UNSEEN_REFUSALS;
-                for queue in queues.iter().filter(|_| !is_remembered) {
+                for queue in queues.iter().filter(|_| !is_remembered && !is_open) {
                     let theirs = job_id(domain, &CaptureSource { project: queue, ..source }, &text);
                     if !tx.query_row_cached("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [theirs], |row| row.get(0))? {
                         self.record_refused(tx, &source, queue, now_ms)?;
                     }
                 }
-                if !is_unseen || !queues.is_empty() { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch))); }
+                if !is_open { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch))); }
             }
             if is_unseen { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false }))); }
             // A record of this message in a queue of the same person, in whatever folder, makes it a replay here, whatever part

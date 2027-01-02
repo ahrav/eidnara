@@ -3249,7 +3249,7 @@ async fn an_answer_that_is_held_until_its_route_ends_leaves_no_record_of_a_refus
     let refused = handler.handle_memory_capture(test_route(7), &request).await;
     let mismatch = json!({ "state": "project_mismatch", "accepted": [] });
     assert_eq!(tool_body(refused), mismatch);
-    assert_eq!(held(&handler, 7), [""; 0]);
+    assert_eq!(held(&handler, 7), ["m0"]);
     handler.unbind_route(test_route(7));
     settled(&handler).await;
     assert_eq!(queued(&dir), ["w0", "u0"]);
@@ -3391,7 +3391,9 @@ async fn what_the_model_answered_another_person_is_not_captured_once_the_first_g
                 0
             );
         }
-        assert_eq!(held(&handler, 8), [""; 0]);
+        // A pass is open to a route that names nobody, so what it offers waits for one.
+        let waits: &[&str] = if his.is_none() { &["m5"] } else { &[] };
+        assert_eq!(held(&handler, 8), waits);
         let of_his = |id: &str| {
             let mut rows = rows("message_id||' '||text||coalesce(last_error,'')");
             rows.retain(|row| row.starts_with(id));
@@ -3401,6 +3403,12 @@ async fn what_the_model_answered_another_person_is_not_captured_once_the_first_g
         let typed_as = |text: &str| json!({ "id": typed, "role": "user", "text": text });
         let his = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [typed_as("his words")] });
         handler.handle_memory_capture(test_route(8), &his).await;
+        if !waits.is_empty() {
+            let shown = [&turn[..], &[("m5", "say")]].concat();
+            source_capture_tests::pass_on(&handler, test_route(8), shown_as("pi", &shown)).await;
+            settled(&handler).await;
+            assert_eq!(of_his("m5"), ["m5 refused_for_principal"]);
+        }
         handler.unbind_route(test_route(8));
         offer_on(&handler, 7, json!([typed_as("her own words")])).await;
         let later = [&turn[..], &[("m5", "say"), ("u3", "ask"), ("m6", "say")]].concat();
