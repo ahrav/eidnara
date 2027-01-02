@@ -2588,7 +2588,7 @@ fn a_writer_reads_the_live_descriptors_of_some_identity_values() {
         .unwrap();
 }
 
-/// Pages of one row, in the order of the writes and not of the object ids. What is left out is a row of another scope or of none, of another class, and one that was retired.
+/// In the order of the writes and not of the object ids. What is left out is a row of another scope or of none, of another class, and one that was retired, and the last two take a place in the page that looks at them: the scope has six observations, of which the second was retired and the last is a message.
 #[test]
 fn a_scopes_live_descriptors_of_one_class_are_paged_in_the_order_of_their_writes() {
     let fixture = Fixture::open();
@@ -2642,10 +2642,15 @@ fn a_scopes_live_descriptors_of_one_class_are_paged_in_the_order_of_their_writes
     };
     fixture.store.commit(intent("retire"), retire).unwrap();
     wanted.remove(1);
-    for (rows, pages) in [(1, 5), (3, 2), (4, 2), (9, 1)] {
-        let (mut found, mut after, mut read) = (Vec::new(), Some(0), 0);
+    for (rows, pages) in [
+        (1, &[1, 0, 1, 1, 1, 0, 0][..]),
+        (3, &[2, 2, 0]),
+        (4, &[3, 1, 0]),
+        (9, &[4, 0]),
+    ] {
+        let (mut found, mut after, mut read) = (Vec::new(), Some(0), Vec::new());
         while let Some(behind) = after {
-            let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let wait = std::time::Instant::now() + std::time::Duration::from_secs(60);
             let (_, (page, next)) = fixture
                 .store
                 .preview(wait, |preview| {
@@ -2658,10 +2663,11 @@ fn a_scopes_live_descriptors_of_one_class_are_paged_in_the_order_of_their_writes
                     )
                 })
                 .unwrap();
+            read.push(page.len());
             found.extend(page.into_iter().map(|row| row.object_id));
-            (after, read) = (next, read + 1);
+            after = next;
         }
-        assert_eq!((&found, read), (&wanted, pages), "{rows} rows a page");
+        assert_eq!((&found, &*read), (&wanted, pages), "{rows} rows a page");
     }
 }
 

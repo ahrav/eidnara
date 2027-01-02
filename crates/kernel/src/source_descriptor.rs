@@ -1066,7 +1066,7 @@ impl Envelope<'_> {
         Ok(found)
     }
 
-    /// A page of the descriptors of `class` live in this envelope's view under `scope_id`, in the order of their writes: at most `max_rows` behind the row `after`, 0 for the first page, and the row behind which a later page begins. The index of the scope leads the walk, so it reads no row of another scope. Each passes the checks of [`Self::live_source_descriptors_with`].
+    /// A page of the descriptors of `class` live in this envelope's view under `scope_id`, in the order of their writes, behind the row `after`, 0 for the first page. A page looks at no more than `max_rows` observations of the scope, of whatever kind and ended ones among them, so it can hold fewer descriptors, none included, while the row behind which the next one begins is `Some`; a caller reads until that is `None`. The index of the scope leads the walk, so it reads no row of another scope. Each passes the checks of [`Self::live_source_descriptors_with`].
     ///
     /// # Errors
     ///
@@ -1078,26 +1078,30 @@ impl Envelope<'_> {
         after: i64,
         max_rows: std::num::NonZeroUsize,
     ) -> Result<(Vec<LiveDescriptor>, Option<i64>), KernelError> {
+        const OF_SCOPE: &str = "observations b INDEXED BY idx_observations_scope_fk";
+        let end = format!(
+            "SELECT max(row) FROM (SELECT b.rowid AS row FROM {OF_SCOPE}
+             WHERE b.scope_id=?1 AND b.rowid>?2 ORDER BY b.rowid LIMIT {max_rows})"
+        );
+        let end: Option<i64> = (self.tx)
+            .query_row_cached(&end, rusqlite::params![scope_id, after], |row| row.get(0))
+            .map_err(map_sqlite)?;
         let sql = format!(
-            "SELECT {DESCRIPTOR_COLUMNS},b.rowid
-             FROM observations b INDEXED BY idx_observations_scope_fk
+            "SELECT {DESCRIPTOR_COLUMNS} FROM {OF_SCOPE}
              CROSS JOIN object_registry o ON o.object_id=b.object_id
              CROSS JOIN evidence_meta e ON e.evidence_id=b.evidence_id
-             WHERE b.scope_id=?3 AND b.rowid>?4 AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}'
-               AND o.source_kind=?1 AND {live}
-             ORDER BY b.rowid LIMIT {max_rows}",
+             WHERE b.scope_id=?3 AND b.rowid>?4 AND b.rowid<=?5
+               AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}' AND o.source_kind=?1 AND {live}
+             ORDER BY b.rowid",
             live = Descriptors::LiveAtEnd.predicate("?2", "0"),
         );
         let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
-        let params = rusqlite::params![class.code(), self.commit_seq, scope_id, after];
+        let params = rusqlite::params![class.code(), self.commit_seq, scope_id, after, end];
         let rows = statement
-            .query_map(params, |row| Ok((raw_descriptor(row)?, row.get(14)?)))
-            .map_err(map_sqlite)?
-            .collect::<rusqlite::Result<Vec<(_, i64)>>>()
+            .query_map(params, raw_descriptor)
             .map_err(map_sqlite)?;
-        let next = (rows.len() == max_rows.get()).then(|| rows[rows.len() - 1].1);
-        let rows = rows.into_iter().map(|(raw, _)| checked(raw, class));
-        Ok((rows.collect::<Result<_, _>>()?, next))
+        let rows = rows.map(|raw| checked(raw.map_err(map_sqlite)?, class));
+        Ok((rows.collect::<Result<_, _>>()?, end))
     }
 
     /// The descriptors of `class` live in this envelope's view whose identity field `field` holds one of `values`, keyset-paged by object id from `after`. The view is the committed rows and the rows this commit wrote, less the rows it retired, so a writer can read the matching descriptors and act on them in one transaction. Every returned row passes [`KernelStore::live_source_descriptors`]' liveness predicate and integrity checks, and its decoded identity holds one of `values` at the field's position in the class's field order. A page examines at most `max_rows` live descriptors of the class, matching or not, so one call's work is bounded and a caller can stop between pages. A page can hold fewer rows than `max_rows`, none included, while `next` names a later page, so a caller reads until `next` is `None`. An empty `values` examines no descriptor: its page is empty and ends the inventory.
