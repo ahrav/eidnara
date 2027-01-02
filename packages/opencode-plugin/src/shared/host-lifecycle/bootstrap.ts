@@ -178,7 +178,13 @@ function meetsFloor(value: string, floor: string): boolean {
 
 export type PlatformGate =
     | { ok: true; target: string }
-    | { ok: false; reason: "unsupported_platform"; detail: string };
+    | {
+          ok: false;
+          reason: "unsupported_platform";
+          detail: string;
+          /** Of a machine whose system and processor are supported: what it has, and the floor that is above it. */
+          below?: string;
+      };
 
 /**
  * Enforce the release contract's table of platforms: a row for the system and
@@ -187,28 +193,48 @@ export type PlatformGate =
  * Unknown, below-floor, and unverifiable hosts are `unsupported_platform`.
  */
 export function checkPlatform(readers: PlatformReaders = defaultPlatformReaders): PlatformGate {
-    const rejected = (detail: string): PlatformGate => ({
+    const rejected = (detail: string, below?: string): PlatformGate => ({
         ok: false,
         reason: "unsupported_platform",
         detail,
+        ...(below === undefined ? {} : { below }),
     });
     const row = platformOf(readers.platform, readers.arch);
     if (row === undefined) {
         const isKnown = hostRelease.platforms.supported.some(({ os }) => os === readers.platform);
         return rejected(isKnown ? "unsupported architecture" : "unsupported operating system");
     }
-    if (!meetsFloor(readers.kernelRelease(), row.kernel_min)) {
-        return rejected("kernel below the supported floor");
+    const kernel = readers.kernelRelease();
+    if (!meetsFloor(kernel, row.kernel_min)) {
+        const below = `its kernel is ${kernel}, and Eidnara needs ${row.kernel_min} or newer`;
+        return rejected("kernel below the supported floor", below);
     }
+    const needed = `Eidnara needs glibc ${row.glibc_min} or newer`;
     const glibc = readers.glibcVersion();
-    if (glibc === null) return rejected("glibc version is unverifiable");
+    if (glibc === null)
+        return rejected("glibc version is unverifiable", `it names no glibc, and ${needed}`);
     if (!meetsFloor(glibc, row.glibc_min)) {
-        return rejected("glibc below the supported floor");
+        return rejected("glibc below the supported floor", `its glibc is ${glibc}, and ${needed}`);
     }
     if (!readers.procSelfFdUsable()) {
-        return rejected("procfs self-fd execution is unavailable");
+        const below = "no program starts from its /proc/self/fd, and Eidnara needs that";
+        return rejected("procfs self-fd execution is unavailable", below);
     }
     return { ok: true, target: row.target };
+}
+
+/**
+ * What a user reads of a machine that Eidnara does not support, in the words that the machine has for its system, its
+ * processor and its C library. `undefined` of one that it supports.
+ */
+export function unsupportedMachine(
+    readers: PlatformReaders = defaultPlatformReaders,
+): string | undefined {
+    const gate = checkPlatform(readers);
+    if (gate.ok) return undefined;
+    const glibc = readers.glibcVersion();
+    const machine = `${readers.platform} ${readers.arch}, ${glibc === null ? "no glibc" : `glibc ${glibc}`}`;
+    return `Eidnara does not support this machine (${machine})${gate.below ? `: ${gate.below}` : ""}, so memory, search and folding are off here. OpenCode and Pi work as they do without Eidnara.`;
 }
 
 // ---------------------------------------------------------------------------

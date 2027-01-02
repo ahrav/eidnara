@@ -91,6 +91,7 @@ import { pluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-sta
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
+import { unsupportedMachine } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import {
     createStartRefusalAnnouncer,
     newStoreTitle,
@@ -336,6 +337,24 @@ function announceConfigRefusal(
             reported = true;
             console.error(`[eidnara] ${refusal} ${PI_RERUN_RETRY}`);
         }
+    });
+}
+
+/** As `PI_HOME_NOTICE_SHOWN`, for the notice of a machine that Eidnara does not support. */
+const PI_UNSUPPORTED_NOTICE_SHOWN = Symbol.for("eidnara.pi.unsupported-notice-shown");
+
+/** All that a session gets on a machine that Eidnara does not support: `notice` once, and again where it asks. */
+function announceUnsupportedMachine(pi: ExtensionAPI, notice: string): void {
+    log.warn(`${PREFIX} ${notice}`);
+    const shown = globalThis as Record<symbol, unknown>;
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI || shown[PI_UNSUPPORTED_NOTICE_SHOWN] === true) return;
+        ctx.ui.notify(notice, "warning");
+        shown[PI_UNSUPPORTED_NOTICE_SHOWN] = true;
+    });
+    pi.registerCommand("eidnara-status", {
+        description: "Show why Eidnara is off",
+        handler: async (_args, ctx) => ctx.ui.notify(notice, "warning"),
     });
 }
 
@@ -806,6 +825,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     if (!config.enabled) {
         info("plugin DISABLED via config (enabled: false) — skipping registration");
+        return false;
+    }
+    const unsupported = unsupportedMachine();
+    if (unsupported !== undefined) {
+        announceUnsupportedMachine(pi, unsupported);
         return false;
     }
 

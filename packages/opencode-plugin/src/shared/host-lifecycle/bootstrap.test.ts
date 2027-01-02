@@ -34,6 +34,7 @@ import {
     resolvePayloadPackageDir,
     revalidateRetainedBootstrap,
     stageBootstrap,
+    unsupportedMachine,
 } from "./bootstrap";
 
 function tempDir(prefix: string): string {
@@ -166,6 +167,37 @@ describe("platform gate (U3 scenario 5)", () => {
             expect({ name, ok: gate.ok }).toEqual({ name, ok: false });
             if (!gate.ok) expect(gate.reason).toBe("unsupported_platform");
         }
+    });
+
+    test("a user reads what the machine is, and below a floor what it has and the floor", () => {
+        const end =
+            ", so memory, search and folding are off here. OpenCode and Pi work as they do without Eidnara.";
+        const start = "Eidnara does not support this machine";
+        const needs = "Eidnara needs";
+        for (const [readers, said] of [
+            [{ arch: "riscv64" }, "(linux riscv64, glibc 2.34)"],
+            [{ platform: "darwin", glibcVersion: () => null }, "(darwin x64, no glibc)"],
+            [
+                { kernelRelease: () => "3.10.0-1160.el7.x86_64" },
+                `(linux x64, glibc 2.34): its kernel is 3.10.0-1160.el7.x86_64, and ${needs} 4.18 or newer`,
+            ],
+            [
+                { glibcVersion: () => "2.17" },
+                `(linux x64, glibc 2.17): its glibc is 2.17, and ${needs} glibc 2.28 or newer`,
+            ],
+            [
+                { glibcVersion: () => null },
+                `(linux x64, no glibc): it names no glibc, and ${needs} glibc 2.28 or newer`,
+            ],
+            [
+                { procSelfFdUsable: () => false },
+                `(linux x64, glibc 2.34): no program starts from its /proc/self/fd, and ${needs} that`,
+            ],
+        ] as const)
+            expect(
+                unsupportedMachine(linuxReaders({ glibcVersion: () => "2.34", ...readers })),
+            ).toBe(`${start} ${said}${end}`);
+        expect(unsupportedMachine(linuxReaders({}))).toBeUndefined();
     });
 
     test("the self-fd probe certifies a real procfs", () => {

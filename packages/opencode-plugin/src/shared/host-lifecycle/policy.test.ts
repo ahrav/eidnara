@@ -296,6 +296,9 @@ describe("pre-native outcomes", () => {
                     const result = await policy[operation]();
                     expect(result.reason).toBe("unsupported_platform");
                     expect(result.remediation).toBe("use_supported_platform");
+                    expect(policy.obstacle(result)).toStartWith(
+                        `Eidnara does not support this machine (${platformReaders.platform} ${platformReaders.arch}, `,
+                    );
                     expect(result.ok).toBe(false);
                 }
             }

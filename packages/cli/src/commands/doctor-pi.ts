@@ -23,6 +23,7 @@ import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/
 import { triedMessagesText } from "@eidnara/opencode/shared/capture-queue";
 import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
 import { anyRelease } from "@eidnara/opencode/shared/harness-closure-fit";
+import { unsupportedMachine } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
@@ -217,6 +218,8 @@ function addPiRunner(
     jobs: readonly string[],
     runner: DoctorDeps["runner"],
 ): void {
+    // No Pi has a daemon run on this machine, and the line on the daemon says so.
+    if (unsupportedMachine() !== undefined) return;
     const pi = { path: piPath, version };
     const why = runner.whyNotPinned(pi);
     if (why === undefined) {

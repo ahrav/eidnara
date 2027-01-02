@@ -61,6 +61,7 @@ import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/cre
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
 import { closeProcessHostClients } from "./shared/host-client/owner";
+import { unsupportedMachine } from "./shared/host-lifecycle/bootstrap";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
@@ -224,6 +225,45 @@ function homeDirectoryToast(ending = ""): TuiToast {
     };
 }
 
+/** Whether this process has shown that Eidnara does not support the machine. */
+let unsupportedNoticeShown = false;
+
+/** All that an instance gets on a machine that Eidnara does not support: `notice` once, and again where a session asks. */
+function unsupportedMachineHooks(
+    client: Parameters<Plugin>[0]["client"],
+    notice: string,
+    unfolded: boolean,
+): Hooks {
+    log.warn(`[eidnara] ${notice}`);
+    const title = "⚠️ Eidnara is off";
+    const message = [unfolded && TYPE_COMPACT, notice].filter(Boolean).join("\n");
+    const toast: TuiToast = {
+        title,
+        message,
+        variant: "warning",
+        duration: LONG_NOTICE_DURATION_MS,
+    };
+    return {
+        config: async (config) => {
+            const { "eidnara-status": status } = getEidnaraBuiltinCommands();
+            config.command = { ...config.command, "eidnara-status": status };
+        },
+        "command.execute.before": async ({ command }) => {
+            if (command !== "eidnara-status") return;
+            void showHostToast(client, toast);
+            stopHandledCommand(command, `${title}\n\n${notice}`);
+        },
+        // The TUI listens from the first message on.
+        "chat.message": async () => {
+            if (unsupportedNoticeShown) return;
+            unsupportedNoticeShown = true;
+            void showHostToast(client, toast).then((isShown) => {
+                unsupportedNoticeShown = isShown;
+            });
+        },
+    };
+}
+
 function routeToast(message: string): TuiToast {
     return {
         title: "⚠️ Eidnara's daemon does less for this session",
@@ -268,6 +308,10 @@ const server: Plugin = async (ctx) => {
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
         return {};
     }
+    const { config } = loadedPluginConfig;
+    const unsupported = config.enabled ? unsupportedMachine() : undefined;
+    if (unsupported !== undefined)
+        return unsupportedMachineHooks(ctx.client, unsupported, isUnfolded(config));
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
     /** For a notice that is kept beside the queue, whose `show` takes what still holds of it. */

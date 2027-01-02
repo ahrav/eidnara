@@ -3,6 +3,7 @@
  */
 import { SUMMARIZER_DISABLED } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
+import { unsupportedMachine } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import { SETUP_FOR_OPENCODE } from "@eidnara/opencode/shared/setup-answers";
 import type { HarnessAdapter } from "../adapters/types";
 import { resolveAdaptersForCommand } from "../lib/harness-select";
@@ -21,6 +22,13 @@ export async function runSetup(argv: string[]): Promise<number> {
         log.error(`Unknown option${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")}`);
         log.message("Supported options: --dry-run, --harness <opencode|pi>");
         outro("Setup stopped — correct the command arguments and try again.");
+        return 1;
+    }
+
+    const unsupported = unsupportedMachine();
+    if (unsupported !== undefined) {
+        log.message(`${unsupported} Nothing was asked, written or registered.`);
+        outro("Setup stopped.");
         return 1;
     }
 

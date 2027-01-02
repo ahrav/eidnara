@@ -38,6 +38,7 @@ import {
     type PlatformReaders,
     releaseRetainedBootstrap,
     type StagingFault,
+    unsupportedMachine,
 } from "./bootstrap";
 import {
     COMPATIBILITY_STAGES,
@@ -714,6 +715,8 @@ export class HostLifecyclePolicy {
     obstacle(result: DaemonResultV1): string | undefined {
         const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         if (result.ok) return undefined;
+        if (result.reason === "unsupported_platform")
+            return unsupportedMachine(this.platformReaders);
         if (!data.ok) return refusedRootObstacle(data);
         if (
             result.reason === "native_probe_unavailable" &&

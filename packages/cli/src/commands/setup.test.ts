@@ -12,6 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
+import {
+    asUnsupportedMachine,
+    UNSUPPORTED_MACHINE,
+} from "@eidnara/opencode/testing/unsupported-machine";
 import * as adapters from "../adapters";
 import type { HarnessAdapter } from "../adapters/types";
 import { dispatchCli, usageText } from "../dispatch";
@@ -282,6 +286,27 @@ describe.each([true, false])("setup with its outputs to a terminal: %p", (output
             }
         },
     );
+
+    it.each(
+        commandLines,
+    )("says on a machine that is not supported why it asks nothing, and writes nothing: eidnara setup %s", async (line) => {
+        const argv = wordsOf(line);
+        const restore = asUnsupportedMachine();
+        try {
+            for (const input of [true, false]) {
+                const files = readdirSync(home, { recursive: true });
+                expect(await setup(argv, input)).toBe(1);
+                expect(screen).toEqual([
+                    titled(argv),
+                    ["message", `${UNSUPPORTED_MACHINE} Nothing was asked, written or registered.`],
+                    ["outro", "Setup stopped."],
+                ]);
+                expect(readdirSync(home, { recursive: true })).toEqual(files);
+            }
+        } finally {
+            restore();
+        }
+    });
 
     const amongSeveral = [
         "selectOne",

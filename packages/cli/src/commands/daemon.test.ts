@@ -606,6 +606,10 @@ describe("daemon command contract", () => {
                 message: `No daemon can start (${reason}). Remediation: ${remediation}.`,
             });
         }
+        // No user has a step to take against the machine, so the machine's words stand alone.
+        expect((await line("stopped", "unsupported_platform", "The machine."))?.message).toBe(
+            "No daemon can start (unsupported_platform). The machine.",
+        );
         // A daemon from before an upgrade keeps the daemon of this install from starting. Doctor says how to replace the old one, as a refused start does.
         const older = await line("running", "incompatible_daemon");
         expect(older?.status).toBe("fail");
