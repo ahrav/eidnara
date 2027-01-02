@@ -1569,8 +1569,13 @@ files are re-detected; consent never changes the authority decision; a
 loader failure is unresolved, not native.
 Check: `always-or-unreached` - at setup or doctor completion: the authority
 printed and the host patch applied equal `foldAuthorityOf` of the proposed
-document validated by `loadUserTierConfigText`; an unresolved proposal or
-project tier writes no host file; a declined repair writes no compaction
+document validated by `loadUserTierConfigText`, but where that is Eidnara's and
+the OpenCode found is one with which the daemon runs no model call, native is
+printed with the release as its cause, setup applies no host patch, and
+`doctor --force` takes a `compaction.auto` at `false` out and does no more
+(`setup-opencode-authority.test.ts#a model picked beside another release leaves OpenCode's compaction as it was`,
+`doctor-opencode.test.ts#takes only a compaction.auto that is off out of the files`);
+an unresolved proposal or project tier writes no host file; a declined repair writes no compaction
 key, warns that the conflicts and OpenCode's compaction settings stay as they
 are, and does not change the authority; "Written, restart required" appears only when the read-back matches both files; doctor
 leaves host files unchanged for an unresolved configuration.
