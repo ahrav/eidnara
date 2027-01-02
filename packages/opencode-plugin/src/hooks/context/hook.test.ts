@@ -58,6 +58,7 @@ import {
     rejectedRepeatNotice,
 } from "../../shared/memory-capture";
 import { refreshModelLimitsFromApi } from "../../shared/models-dev-cache";
+import { MAX_NOTICE_WORDS, wordsIn } from "../../shared/notice-limit";
 import {
     __blankScreenForTest,
     endTurns,
@@ -10101,7 +10102,11 @@ describe("eidnara hook", () => {
             },
         };
 
-        function refusing(config: Partial<EidnaraDeps["config"]> = {}, noFire?: () => unknown) {
+        function refusing(
+            config: Partial<EidnaraDeps["config"]> = {},
+            noFire?: () => unknown,
+            directory = "/tmp",
+        ) {
             useTempDataHome("hook-refused-");
             const client = createClientMock();
             const daemon = { status: (): unknown => ({ pending_drop_count: 0 }) };
@@ -10115,6 +10120,7 @@ describe("eidnara hook", () => {
             });
             const deps = createDeps({
                 client,
+                directory,
                 liveSessionState,
                 rustModeModuleClient: fake.client,
             });
@@ -10132,6 +10138,7 @@ describe("eidnara hook", () => {
             return {
                 client,
                 daemon,
+                foldAuthority: deps.foldAuthority,
                 calls: spyOn(fake.client, "call").mock.calls,
                 toasts: client.tui.showToast,
                 /** The host toasts that tell of a refusal: a command's answer and a failed capture bring their own. */
@@ -10163,6 +10170,95 @@ describe("eidnara hook", () => {
                     ),
             };
         }
+
+        describe("in a session that nothing compacts", () => {
+            const notice = (session: string, now: string, file: string) =>
+                `Nothing compacts ${session} session: Eidnara can make no summary in it (/eidnara-status says why), and OpenCode's compaction.auto is false in ${file}. Type /compact ${now}, while the conversation still fits the model. To have OpenCode compact by itself, take that line out and restart OpenCode.`;
+
+            /** The sessions of a project whose own file turns OpenCode's compaction off, with a model of 100,000 tokens. */
+            function uncompacted(config: Partial<EidnaraDeps["config"]> = {}) {
+                const project = useTempDataHome("hook-uncompacted-");
+                const file = join(project, "opencode.json");
+                writeFileSync(file, '{ "compaction": { "auto": false } }');
+                const made = refusing(config, undefined, project);
+                made.liveSessionState.modelLimits.table = new Map([
+                    ["local/m", { contextLimit: 100_000 }],
+                ]);
+                made.liveSessionState.foldsNothing = () => true;
+                made.foldAuthority.nativeAuto = false;
+                const use = (sessionID: string, id: string, input: number) =>
+                    made.updated(sessionID, id, {
+                        ...{ providerID: "local", modelID: "m", finish: "stop" },
+                        ...{ tokens: { input }, time: { created: 1, completed: 2 } },
+                    });
+                const told = () =>
+                    (made.toasts.mock.calls as unknown as [typeof TOAST][])
+                        .map(([{ body }]) => body.message)
+                        .filter((message) => message.startsWith("Nothing compacts"));
+                return { ...made, file, use, told };
+            }
+
+            it("its person is told once, at Eidnara's threshold, while /compact still fits", async () => {
+                const { use, told, file } = uncompacted();
+                await use("ses-grows", "m-1", 64_999);
+                expect(told()).toEqual([]);
+                await use("ses-grows", "m-2", 65_000);
+                const elsewhere = notice("one", "there now", file);
+                expect(told()).toEqual([elsewhere]);
+                await use("ses-grows", "m-3", 90_000);
+                expect(told()).toEqual([elsewhere]);
+
+                const received: { message: string }[] = [];
+                const disconnect = registerNotificationSink({
+                    sessionId: "ses-grows-shown",
+                    protocol: 2,
+                    send: ({ payload }) => received.push(payload as { message: string }),
+                });
+                __blankScreenForTest();
+                await use("ses-grows-shown", "m-1", 65_000).finally(disconnect);
+                expect(received.map(({ message }) => message)).toEqual([
+                    notice("this", "now", file),
+                ]);
+                expect(wordsIn(elsewhere)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+            });
+
+            it("its person's own threshold for the model decides", async () => {
+                const { use, told } = uncompacted({
+                    execute_threshold_percentage: { default: 80, "local/m": 30 },
+                });
+                await use("ses-own-threshold", "m-1", 29_000);
+                expect(told()).toEqual([]);
+                await use("ses-own-threshold", "m-2", 30_000);
+                expect(told()).toHaveLength(1);
+            });
+
+            it.each([
+                ["OpenCode compacts", true, () => true, {}, 0],
+                ["Eidnara folds", false, () => false, {}, 0],
+                [
+                    "the daemon serves it, and no model is named",
+                    false,
+                    () => false,
+                    { history_summarizer: undefined },
+                    1,
+                ],
+            ] as const)("nobody is told of one where %s", async (_where, auto, folds, config, times) => {
+                const { use, told, foldAuthority, liveSessionState } = uncompacted(config);
+                foldAuthority.nativeAuto = auto;
+                liveSessionState.foldsNothing = folds;
+                await use("ses-compacted", "m-1", 90_000);
+                expect(told()).toHaveLength(times);
+            });
+
+            it("a refusal that comes while the notice waits leaves it untold, since /compact is refused by then", async () => {
+                const { client, use, refuse } = uncompacted();
+                const held = screenHeld(client);
+                await use("ses-refused-meanwhile", "m-1", 90_000);
+                await refuse("ses-refused-meanwhile", "m-2");
+                await held.move(60_000);
+                expect(held.said()).toEqual([REFUSED_UNFOLDED_ELSEWHERE_NOTICE]);
+            });
+        });
 
         it("is answered once in a session, by the way out", async () => {
             const { toasts, refuse, answer } = refusing();
@@ -10196,12 +10292,12 @@ describe("eidnara hook", () => {
             const elsewhere = { ...TOAST.body, message: REFUSED_UNFOLDED_ELSEWHERE_NOTICE };
             expect(toasts.mock.calls).toEqual([[{ body: elsewhere }]]);
             for (const notice of [REFUSED_UNFOLDED_NOTICE, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]) {
-                expect(notice).toContain("Type /compact");
+                expect(notice).toContain(
+                    "/compact sends nearly as much, so it is refused as well. With /fork",
+                );
                 expect(notice).not.toContain("Eidnara tries to make room");
             }
-            expect(await flush("ses-unfolded-shown")).toContain(
-                "Type /compact, and OpenCode makes",
-            );
+            expect(await flush("ses-unfolded-shown")).toContain("With /fork");
 
             // The daemon has the session's credential again.
             liveSessionState.foldsNothing = () => false;
@@ -10232,7 +10328,7 @@ describe("eidnara hook", () => {
                 expect(toasts.mock.calls.at(-1) as unknown).toEqual(
                     isUnfolded ? [{ body: elsewhere }] : [TOAST],
                 );
-                const way = isUnfolded ? "Type /compact" : "Eidnara tries to make room";
+                const way = isUnfolded ? "With /fork" : "Eidnara tries to make room";
                 expect(await flush(sessionID)).toContain(way);
             }
         });
@@ -10245,14 +10341,17 @@ describe("eidnara hook", () => {
                 },
             },
         });
+        const BACK =
+            "/compact sends nearly as much, so it is refused as well. With /fork choose an earlier prompt and type /compact in " +
+            "that new session, or start a new one.";
         const NO_ANSWER =
             "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
-            'Send a short message, such as "go on", once the provider answers again. Or try /compact: where it ' +
-            "succeeds, OpenCode's own summary takes the place of those that Eidnara made of this session.";
+            'Send a short message, such as "go on", once the provider answers again. Until then ' +
+            BACK;
         const NO_ANSWER_ELSEWHERE =
             "The model refused a request as too long, and the last try to summarize gave no answer from its provider. " +
-            'Send a short message there, such as "go on", once the provider answers again. Or try /compact there: where it ' +
-            "succeeds, OpenCode's own summary takes the place of those that Eidnara made of that session.";
+            'Send a short message there, such as "go on", once the provider answers again. Until then ' +
+            BACK;
         const TODAY = [
             "The model refused this request as too long. Your message is still in the session, so send a short one, " +
                 'such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second try. If ' +
@@ -10262,12 +10361,8 @@ describe("eidnara hook", () => {
                 "try. If that does not help, /eidnara-status there says whether summaries fail, and why. Or start a new session.",
         ] as const;
         const COMPACT = [
-            "The model refused this request as too long, and Eidnara can make no summary in this session. Type /compact, " +
-                "and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short " +
-                'one behind that, such as "go on".',
-            "The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact " +
-                "there, and OpenCode makes one, in place of any that Eidnara made. Your message is still in that session: send a " +
-                'short one behind that, such as "go on".',
+            `The model refused this request as too long, and Eidnara can make no summary in this session. ${BACK} Your messages stay in this session.`,
+            `The model refused a request as too long, and Eidnara can make no summary in that session. There ${BACK} Your messages stay in that session.`,
         ] as const;
         const NEW = [NO_ANSWER, NO_ANSWER_ELSEWHERE] as const;
 
@@ -14951,7 +15046,7 @@ describe("eidnara hook", () => {
         const NOTICE =
             "Eidnara has no context window for this model: the harness states 12,000 tokens, and Eidnara reads a " +
             "window from 16,000 tokens on. It makes no summary to keep this session inside that window. " +
-            "When the model refuses a request as too long, type /compact to have OpenCode make one.";
+            "Where OpenCode's own compaction is off, type /compact while the conversation still fits the model.";
         const LINE =
             "Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)";
         const under = { limit: { context: 12_000 } };

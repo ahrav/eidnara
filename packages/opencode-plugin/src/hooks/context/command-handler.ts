@@ -76,6 +76,7 @@ import {
     type WireTailHygieneBaseline,
 } from "../../shared/tail-hygiene-status";
 import { formatWindowDerivationLine, noWindowLine } from "../../shared/window-geometry";
+import { GO_BACK } from "./event-handler";
 import { resolveContextWindowGeometry } from "./event-resolvers";
 import { answersLater, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { isStatusNotUp, NOT_UP_STATUS, STAYS_OFF_STATUS, statusTimeoutMs } from "./not-up";
@@ -876,9 +877,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     const outage = summaryOutage(status);
                     result +=
                         deps.foldsNothing?.(sessionId) || outage === "key_refused"
-                            ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short one behind that, such as "go on".'
+                            ? `\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. ${GO_BACK}`
                             : outage === "no_answer"
-                              ? '\n\nThe model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Send a short message, such as "go on", once the provider answers again. Or try /compact: where it succeeds, OpenCode\'s own summary takes the place of those that Eidnara made of this session.'
+                              ? `\n\nThe model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Send a short message, such as "go on", once the provider answers again. Until then ${GO_BACK}`
                               : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
                 }
                 deps.onFlush?.(sessionId);

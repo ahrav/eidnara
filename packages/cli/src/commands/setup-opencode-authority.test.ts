@@ -506,6 +506,38 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
     });
 
+    // The daemon runs no model call with this release, so a `false` of setup's would leave no compaction at all.
+    it.each([
+        ["nobody wrote", {}, 0],
+        ["is on", { compaction: { auto: true, prune: true } }, 0],
+        ["an earlier setup turned off", { compaction: { auto: false, prune: false } }, 1],
+    ])("a model picked beside another release leaves OpenCode's compaction as it was: one that %s", async (_which, before, warned) => {
+        reportVersion("1.19.5");
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ plugin: ["@tarquinen/opencode-dcp"], ...before }),
+        );
+        const prompts = new ScriptedPrompts([true, false, false], ["model", MODEL]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        const { plugin, ...written } = readJson(opencodeConfig);
+        expect(written).toEqual(before);
+        expect(plugin).toHaveLength(2);
+        expect(readJson(eidnaraConfig).history_summarizer?.model).toBe(MODEL);
+        const text = prompts.transcript();
+        expect(text.match(/Fold authority: .*/g)).toEqual(
+            Array(2).fill(
+                "Fold authority: OpenCode's native compaction folds (the daemon runs no model call with OpenCode 1.19.5)",
+            ),
+        );
+        expect(text).toContain("OpenCode compaction settings left unchanged");
+        expect(prompts.messages.filter((line) => line.includes("nothing compacts"))).toEqual(
+            Array(warned).fill(
+                `warn:nothing compacts a session: the daemon runs no model call with OpenCode 1.19.5, and OpenCode's compaction.auto is false. Take that line out of ${opencodeConfig}, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
+            ),
+        );
+    });
+
     it("repairs an existing native-folds host for the summarizer it is about to write", async () => {
         // The current file leaves the folds to OpenCode, which would target `auto = true`; the
         // repair follows the proposed document instead.

@@ -67,6 +67,8 @@ export interface EventHandlerDeps {
     refusals?: Refusals;
     /** The provider refused the session's latest request as too long. */
     onRefusedForLength?: (sessionId: string) => void;
+    /** Called with each answer whose use of the window is known. */
+    onUsage?: (sessionId: string) => void;
     /** No compaction of the session is under way. */
     onCompactionOver?: (sessionId: string) => void;
     /** The session's turn is over, or the user stopped it. */
@@ -108,25 +110,26 @@ export const REFUSED_ELSEWHERE_NOTICE =
     'there, such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second ' +
     "try. If that does not help, /eidnara-status there says whether summaries fail, and why. Or start a new session.";
 
-/** Both again where the daemon can make no summary for the session, or where the provider refused the key at the last run. OpenCode's own makes room at once. */
-export const REFUSED_UNFOLDED_NOTICE =
-    "The model refused this request as too long, and Eidnara can make no summary in this session. Type /compact, " +
-    "and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short " +
-    'one behind that, such as "go on".';
-export const REFUSED_UNFOLDED_ELSEWHERE_NOTICE =
-    "The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact " +
-    "there, and OpenCode makes one, in place of any that Eidnara made. Your message is still in that session: send a " +
-    'short one behind that, such as "go on".';
+/** Once in a session that nothing compacts, while its conversation is still under the model's window. */
+export const uncompactedNotice = (session: "this" | "one", place: string): string =>
+    `Nothing compacts ${session} session: Eidnara can make no summary in it (/eidnara-status says why), and OpenCode's compaction.auto is false in ${place}. Type /compact ${session === "this" ? "now" : "there now"}, while the conversation still fits the model. To have OpenCode compact by itself, take that line out and restart OpenCode.`;
+
+/** Where no summary of Eidnara's comes. OpenCode sends the whole conversation to be summarized, without the tools, so the model refuses that as well. */
+export const GO_BACK =
+    "/compact sends nearly as much, so it is refused as well. With /fork choose an earlier prompt and type /compact in that new " +
+    "session, or start a new one.";
+
+/** Both again where the daemon can make no summary for the session, or where the provider refused the key at the last run. */
+export const REFUSED_UNFOLDED_NOTICE = `The model refused this request as too long, and Eidnara can make no summary in this session. ${GO_BACK} Your messages stay in this session.`;
+export const REFUSED_UNFOLDED_ELSEWHERE_NOTICE = `The model refused a request as too long, and Eidnara can make no summary in that session. There ${GO_BACK} Your messages stay in that session.`;
 
 /** Both again where the session's last summary run got no answer from its provider. A short message helps only once the provider answers again. */
 export const REFUSED_NO_ANSWER_NOTICE =
     "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
-    'Send a short message, such as "go on", once the provider answers again. Or try /compact: where it ' +
-    "succeeds, OpenCode's own summary takes the place of those that Eidnara made of this session.";
+    `Send a short message, such as "go on", once the provider answers again. Until then ${GO_BACK}`;
 export const REFUSED_NO_ANSWER_ELSEWHERE_NOTICE =
     "The model refused a request as too long, and the last try to summarize gave no answer from its provider. " +
-    'Send a short message there, such as "go on", once the provider answers again. Or try /compact there: where it ' +
-    "succeeds, OpenCode's own summary takes the place of those that Eidnara made of that session.";
+    `Send a short message there, such as "go on", once the provider answers again. Until then ${GO_BACK}`;
 
 /**
  * An error of OpenCode's own is `{ name, data }`, and one with another name can quote the words of a
@@ -381,6 +384,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
                     messageID: info.messageID,
                 };
                 deps.contextUsageMap.set(info.sessionID, entry);
+                deps.onUsage?.(info.sessionID);
 
                 // The model limits re-warm once after the instance's first usage-bearing response so authenticated limits replace the startup catalog values.
                 // The usage does not wait for them: `countAnew` runs over what is held once they are there.

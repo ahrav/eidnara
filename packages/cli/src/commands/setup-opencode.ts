@@ -9,6 +9,7 @@ import {
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
     describeFoldAuthority,
+    type FoldAuthority,
     foldAuthorityOf,
     normalizeSummarizerChain,
 } from "@eidnara/opencode/config/fold-authority";
@@ -23,7 +24,11 @@ import {
     openCodeConfigLayerPaths,
     pluginEntriesOutside,
 } from "@eidnara/opencode/shared/conflict-detector";
-import { collectOmoConfigPaths, fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
+import {
+    collectOmoConfigPaths,
+    fixConflicts,
+    placeOfAutoOff,
+} from "@eidnara/opencode/shared/conflict-fixer";
 import {
     appendJsoncArrayValues,
     removeJsoncArrayEntries,
@@ -93,6 +98,17 @@ export const goesOnWithCopy = (version: string, copied: string): string =>
 /** Doctor's failure and setup's warning for an OpenCode `version` other than the pinned release. */
 export function unpinnedOpenCodeMessage(version: string): string {
     return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, and open OpenCode again.`;
+}
+
+/**
+ * For an OpenCode `version` with which the daemon runs no model call: why Eidnara makes no summary in it, and what brings a
+ * compaction back where one of the files that OpenCode reads in `directory` has its own off.
+ */
+export function withoutModelCalls(version: string, directory: string) {
+    return {
+        offCause: `the daemon runs no model call with OpenCode ${version}`,
+        offRemedy: `Take that line out of ${placeOfAutoOff(directory)}, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
+    };
 }
 
 function resolveWriterModes(
@@ -583,6 +599,8 @@ export async function runSetup(
     const s = io.spinner();
     s.start("Checking OpenCode installation");
 
+    /** An OpenCode release with which the daemon runs no model call. */
+    let other: string | undefined;
     const detection = detectOpenCode();
     if (detection.kind === "none") {
         s.stop("OpenCode not found");
@@ -616,6 +634,8 @@ export async function runSetup(
             ? copiedRelease("opencode", isRecord(host) ? host.connection_file : undefined)
             : undefined;
         if (version !== null && copied !== undefined) log.info(goesOnWithCopy(version, copied));
+        if (version !== null && version !== QUALIFIED_OPENCODE_VERSION && copied === undefined)
+            other = version;
         const versionWarning =
             version === null
                 ? `The OpenCode version could not be read, so setup cannot check it against OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins.`
@@ -741,7 +761,10 @@ export async function runSetup(
         user,
     });
     const proposed = loadUserTierConfigText(paths.eidnaraConfig, proposal);
-    const authority = foldAuthorityOf(proposed);
+    const asked = foldAuthorityOf(proposed);
+    const off =
+        asked.kind === "eidnara" && other ? withoutModelCalls(other, process.cwd()) : undefined;
+    const authority: FoldAuthority = off ? { kind: "native", reason: off.offCause } : asked;
     const enabled = proposed.config.enabled !== false;
     const eidnaraFolds = authority.kind === "eidnara";
     const firstTimeOmoRepair = eidnaraFolds && omoConfigs.length > 0 && !hadExistingSetup;
@@ -789,12 +812,18 @@ export async function runSetup(
         ? {}
         : eidnaraFolds
           ? EIDNARA_FOLDS_COMPACTION
-          : NATIVE_FOLDS_COMPACTION;
+          : off
+            ? {}
+            : NATIVE_FOLDS_COMPACTION;
 
     let conflictFix: ConflictResult | null = null;
     // Beside a conflict that the user keeps Eidnara does not fold, so setup leaves OpenCode's compaction flags as they are.
     let keepNativeCompaction = dcpDecision === "keep";
-    if (hadExistingSetup && enabled) {
+    // Without a fold of Eidnara's there is nothing to repair, and OpenCode's compaction stays as it was found.
+    if (off && enabled) {
+        const { reasons } = detectConflicts(process.cwd(), { compactionEnabled: false, ...off });
+        for (const reason of reasons) log.warn(reason);
+    } else if (hadExistingSetup && enabled) {
         const detected = detectConflicts(process.cwd(), { compactionEnabled: eidnaraFolds });
         const conflicts = dcpDecision === "keep" ? withoutDcpConflict(detected) : detected;
         if (conflicts.disposition !== "none") {
@@ -978,7 +1007,7 @@ export async function runSetup(
                     rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
                 );
             }
-            reportReadBack(paths, proposal, hostCompaction, log);
+            reportReadBack(paths, proposal, hostCompaction, log, off);
             io.outro(
                 rolledBack
                     ? "Setup stopped: rolled back OpenCode changes."
@@ -998,6 +1027,7 @@ export async function runSetup(
         // can write nothing; re-detection reports what the files still hold.
         if (
             enabled &&
+            !off &&
             reportRemainingConflicts(
                 detectConflicts(process.cwd(), { compactionEnabled: eidnaraFolds }),
                 log,
@@ -1005,7 +1035,7 @@ export async function runSetup(
         ) {
             repairIncomplete = true;
         }
-        if (reportReadBack(paths, proposal, hostCompaction, log)) {
+        if (reportReadBack(paths, proposal, hostCompaction, log, off)) {
             log.info("Written, restart required: OpenCode reads these files at startup.");
         } else {
             repairIncomplete = true;
@@ -1068,8 +1098,11 @@ function reportReadBack(
     proposal: string,
     compaction: CompactionPatch,
     log: PromptLog,
+    off: { offCause: string } | undefined,
 ): boolean {
-    const written = foldAuthorityOf(loadUserTierConfigDetailed(paths.eidnaraConfig));
+    const read = foldAuthorityOf(loadUserTierConfigDetailed(paths.eidnaraConfig));
+    const written: FoldAuthority =
+        off && read.kind === "eidnara" ? { kind: "native", reason: off.offCause } : read;
     const host = readJsoncLenient(paths.opencodeConfig).value.compaction;
     const hostFields = isRecord(host) ? host : {};
     const hostMatches = Object.entries(compaction).every(

@@ -33,7 +33,7 @@ const inTokens = (tokens: number): string => tokens.toLocaleString("en-US");
 
 const UNDER_FLOOR_REMEDIES = {
     opencode:
-        "When the model refuses a request as too long, type /compact to have OpenCode make one.",
+        "Where OpenCode's own compaction is off, type /compact while the conversation still fits the model.",
     pi: "The model can cut its answers or refuse a long session; a model with a larger window has more room.",
 } as const;
 

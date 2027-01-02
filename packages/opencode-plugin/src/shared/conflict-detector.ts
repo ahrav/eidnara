@@ -83,6 +83,8 @@ export interface DetectConflictsOptions {
     compactionEnabled?: boolean;
     /** Why `compactionEnabled` is false, where the caller knows. */
     offCause?: string;
+    /** What brings a compaction back for that cause, in the place of setup's question. */
+    offRemedy?: string;
     authorityUnknown?: boolean;
     resolvedCompaction?: ResolvedCompaction;
     /** OpenCode's own list of plugins, which has those of every layer. */
@@ -132,7 +134,7 @@ export function detectConflicts(
         reasons.push(
             options?.offCause === undefined
                 ? NO_FOLD_AUTHORITY_REASON
-                : noFoldAuthorityReason(options.offCause),
+                : noFoldAuthorityReason(options.offCause, options.offRemedy),
         );
     }
     const { compactionPatch, unresolved } = splitCompactionPatch(
@@ -179,8 +181,11 @@ export function detectConflicts(
 }
 
 /** The same with its one cause, and what brings a compaction back. Setup turns OpenCode's own on where Eidnara's is off. */
-export function noFoldAuthorityReason(cause: string): string {
-    return `nothing compacts a session: ${cause}, and OpenCode's compaction.auto is false. Run ${SETUP_FOR_OPENCODE} and answer \`${KEEP_ANSWER}\`, or type /compact in a long session`;
+export function noFoldAuthorityReason(
+    cause: string,
+    remedy = `Run ${SETUP_FOR_OPENCODE} and answer \`${KEEP_ANSWER}\`, or type /compact in a long session`,
+): string {
+    return `nothing compacts a session: ${cause}, and OpenCode's compaction.auto is false. ${remedy}`;
 }
 
 /** What the person is told of a `disable`: why no summary is made, and the two ways out. */

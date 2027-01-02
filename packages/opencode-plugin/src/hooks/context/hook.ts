@@ -8,7 +8,11 @@ import {
 } from "../../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../../config/fold-authority";
 import type { LoadedOffSources } from "../../config/project-security";
-import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
+import {
+    type ContextResearcherConfig,
+    DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
+    type HistorySummarizerConfig,
+} from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
     recordHookInitFailure,
@@ -26,6 +30,7 @@ import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { newNameText } from "../../shared/changed-name";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
+import { placeOfAutoOff } from "../../shared/conflict-fixer";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { caughtField } from "../../shared/guarded-read";
@@ -114,7 +119,9 @@ import {
     REFUSED_NO_ANSWER_NOTICE,
     REFUSED_UNFOLDED_ELSEWHERE_NOTICE,
     REFUSED_UNFOLDED_NOTICE,
+    uncompactedNotice,
 } from "./event-handler";
+import { resolveExecuteThreshold, resolveModelKey } from "./event-resolvers";
 import { createGuidanceFetcher } from "./guidance-fetch";
 import {
     createChatMessageHook,
@@ -1944,6 +1951,42 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         tellingOfRefusal.add(sessionId);
         void tellOfRefusal(sessionId, last).finally(() => tellingOfRefusal.delete(sessionId));
     };
+    const uncompactedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    const uncompactedNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    /** Ahead of a refusal: behind it `/compact` is refused as well. */
+    const noticeUncompacted = (sessionId: string): void => {
+        const holds = () =>
+            deps.foldAuthority.nativeAuto === false &&
+            !refusals.isRefused(sessionId) &&
+            (isCompactionOff() || foldsNothing(sessionId) || cannotSummarize(sessionId));
+        const used = contextUsageMap.get(sessionId);
+        const isTold = [uncompactedNoticed, uncompactedNoticedElsewhere].some((m) =>
+            m.has(sessionId),
+        );
+        if (!used || isTold || subagentSessions.has(sessionId) || !holds()) return;
+        const { percentage, inputTokens } = used.usage;
+        const key = used.model && resolveModelKey(used.model.providerID, used.model.modelID);
+        const threshold = resolveExecuteThreshold(
+            deps.config.execute_threshold_percentage ?? DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
+            key,
+            DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
+            {
+                tokensConfig: deps.config.execute_threshold_tokens,
+                contextLimit: percentage > 0 ? inputTokens / (percentage / 100) : undefined,
+            },
+        );
+        if (percentage < threshold) return;
+        const place = placeOfAutoOff(deps.directory);
+        noticeSessionOnce(
+            sessionId,
+            uncompactedNoticed,
+            () => uncompactedNotice("this", place),
+            uncompactedNoticedElsewhere,
+            uncompactedNotice("one", place),
+            true,
+            holds,
+        );
+    };
     const rustTransform = createRustModeTransform(
         {
             contextUsageMap,
@@ -2117,6 +2160,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         onRequestOver: rustTransform.settle,
         refusals,
         onRefusedForLength: noticeRefusedForLength,
+        onUsage: noticeUncompacted,
         onCompactionOver: rustTransform.compactionOver,
         onTurnOver: rustTransform.turnOver,
         onPromptShown: rustTransform.promptShown,
@@ -2151,6 +2195,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             stateNoticed.delete(sessionId);
             unresolvedNoticed.delete(sessionId);
             noWindowNoticed.delete(sessionId);
+            uncompactedNoticed.delete(sessionId);
+            uncompactedNoticedElsewhere.delete(sessionId);
             keepsFailingNoticed.delete(sessionId);
             keepsFailingNoticedElsewhere.delete(sessionId);
             keepsFailing.delete(sessionId);
@@ -2293,17 +2339,22 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         protectedTags: deps.config.protected_tags,
     });
 
+    /** Whether more than one request of the session goes without a summary: by its last pass, since its tries fail one behind the other, or since Eidnara reads no window for its model. */
+    const cannotSummarize = (sessionId: string): boolean => {
+        const pass = rustTransform.getState(sessionId);
+        const window = getSdkWindowUnderFloor(modelLimits, liveModelBySession.get(sessionId));
+        return Boolean(
+            pass.nativeAuthority || pass.isUnfoldedByFile || keepsFailing.has(sessionId) || window,
+        );
+    };
     /** Whether Eidnara makes the summaries of the session: so until a pass says otherwise. OpenCode makes those of a subagent. */
     const summarizes = (sessionId: string): boolean => {
         if (subagentSessions.has(sessionId) || deps.liveSessionState?.isUnserved?.()) return false;
-        const pass = rustTransform.getState(sessionId);
-        if (pass.nativeAuthority || pass.isUnfoldedByFile) return false;
-        // Its tries fail one behind the other, or Eidnara reads no window for its model.
-        const model = liveModelBySession.get(sessionId);
-        if (keepsFailing.has(sessionId) || getSdkWindowUnderFloor(modelLimits, model)) return false;
+        if (cannotSummarize(sessionId)) return false;
         // Its requests go out as OpenCode made them. Those of a folded session may yet have their summary back.
         const isBare = declined.peek(sessionId) !== undefined;
-        return !isBare || (pass.hasFolded === true && !deps.liveSessionState?.foldsNothing?.());
+        const { hasFolded } = rustTransform.getState(sessionId);
+        return !isBare || (hasFolded === true && !deps.liveSessionState?.foldsNothing?.());
     };
     const hooks = {
         "experimental.chat.messages.transform": messagesTransform,

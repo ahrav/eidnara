@@ -34,7 +34,7 @@ import {
     noSummaryNotice,
     projectConfigDisabled,
 } from "@eidnara/opencode/shared/conflict-detector";
-import { fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
+import { fixConflicts, takeOutAutoOff } from "@eidnara/opencode/shared/conflict-fixer";
 import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
@@ -100,6 +100,7 @@ import {
     OPENCODE_MINIMUM_VERSION,
     QUALIFIED_OPENCODE_VERSION,
     unpinnedOpenCodeMessage,
+    withoutModelCalls,
 } from "./setup-opencode";
 
 const PLUGIN_NAME = "@eidnara/opencode";
@@ -481,6 +482,8 @@ export async function runDoctor(
     // `unsupportedReason` names which case applies.
     let openCodeSupported = true;
     let unsupportedReason = "";
+    /** An OpenCode release with which the daemon runs no model call. */
+    let unpinned: string | undefined;
     const installationReports = describeOpenCodeInstallations(detectOpenCodeInstallations());
     const activeInstallation = installationReports[0];
     if (!activeInstallation) {
@@ -530,6 +533,7 @@ export async function runDoctor(
                 pass(goesOnWithCopy(activeInstallation.version, copied));
             } else if (!isPinned) {
                 openCodeSupported = false;
+                unpinned = activeInstallation.version;
                 unsupportedReason = `the daemon's harness closure pins OpenCode ${QUALIFIED_OPENCODE_VERSION}`;
                 fail(unpinnedOpenCodeMessage(activeInstallation.version));
             } else {
@@ -674,7 +678,9 @@ export async function runDoctor(
         serverPluginRegistered = true;
     }
 
-    const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
+    const { enabled, authority: asked, loaded } = resolveFoldAuthorityForDoctor(cwd);
+    const off = unpinned && asked.kind === "eidnara" ? withoutModelCalls(unpinned, cwd) : undefined;
+    const authority: FoldAuthority = off ? { kind: "native", reason: off.offCause } : asked;
     for (const line of doctorProjectLines(cwd, loaded?.config.allow_home_project)) log.info(line);
     const noProject = noProjectWarning(cwd, loaded);
     if (noProject !== undefined) warn(noProject);
@@ -689,7 +695,7 @@ export async function runDoctor(
         // With Eidnara off, what its next start with `enabled` at true finds.
         const asOn = enabled ? compactionEnabled : isCompactionEnabled(loaded?.config ?? {});
         try {
-            conflictResult = detectConflicts(cwd, { compactionEnabled: asOn });
+            conflictResult = detectConflicts(cwd, { compactionEnabled: asOn, ...off });
         } catch (error) {
             // `detectConflicts` reads `~/.omo`, which has no home to resolve against here.
             conflictDetectionError = error instanceof Error ? error.message : String(error);
@@ -748,7 +754,11 @@ export async function runDoctor(
         }
         if (options.force) {
             try {
-                const actions = blocked ? [] : fixConflicts(cwd, conflictResult);
+                const actions = blocked
+                    ? []
+                    : off
+                      ? takeOutAutoOff(cwd)
+                      : fixConflicts(cwd, conflictResult);
                 for (const action of actions) {
                     pass(`Fixed: ${action}`);
                     fixed++;
@@ -763,7 +773,7 @@ export async function runDoctor(
                     `Conflict repair failed: ${error instanceof Error ? error.message : String(error)}`,
                 );
             }
-            const remaining = detectConflicts(cwd, { compactionEnabled });
+            const remaining = detectConflicts(cwd, { compactionEnabled, ...off });
             if (disabling) {
                 repairedCount = conflictResult.reasons.filter(
                     (reason) => !remaining.reasons.includes(reason),

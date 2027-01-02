@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseJsonc } from "comment-json";
 import { type ConflictResult, detectConflicts } from "./conflict-detector";
-import { fixConflicts } from "./conflict-fixer";
+import { fixConflicts, placeOfAutoOff, takeOutAutoOff } from "./conflict-fixer";
 import { getOpenCodeConfigPaths } from "./opencode-config-dir";
 
 const noOmoConflicts = {
@@ -94,6 +94,35 @@ describe("fixConflicts", () => {
         } catch {
             /* */
         }
+    });
+
+    it("takes each compaction.auto that is off out of its file, and nothing beside it", () => {
+        const own = join(userConfigDir, "opencode.jsonc");
+        const project = join(projectDir, "opencode.json");
+        const nested = join(projectDir, ".opencode", "opencode.json");
+        mkdirSync(join(projectDir, ".opencode"));
+        writeFileSync(
+            own,
+            '\uFEFF{\n  // mine\n  "compaction": { "auto": false, "prune": false }, // kept\n}\n',
+        );
+        writeFileSync(project, '{ "compaction": { "auto": false } }');
+        writeFileSync(nested, '{ "compaction": { "auto": true } }');
+
+        expect(placeOfAutoOff(projectDir)).toBe(`${own} and ${project}`);
+        expect(takeOutAutoOff(projectDir)).toEqual([
+            `Took compaction.auto out of ${own}`,
+            `Took compaction.auto out of ${project}`,
+        ]);
+        expect(readFileSync(own, "utf-8")).toBe(
+            '\uFEFF{\n  // mine\n  "compaction": {"prune": false }, // kept\n}\n',
+        );
+        expect(JSON.parse(readFileSync(project, "utf-8"))).toEqual({ compaction: {} });
+        expect(JSON.parse(readFileSync(nested, "utf-8"))).toEqual({ compaction: { auto: true } });
+        expect(placeOfAutoOff(projectDir)).toBe("OpenCode's configuration");
+        // A key that stands twice is not edited, and is still named.
+        writeFileSync(project, '{ "compaction": {}, "compaction": { "auto": false } }');
+        expect(takeOutAutoOff(projectDir)).toEqual([]);
+        expect(placeOfAutoOff(projectDir)).toBe(project);
     });
 
     it("preserves JSONC comments and tuple plugin entries while removing canonical DCP", () => {

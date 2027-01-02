@@ -303,6 +303,12 @@ export function setJsoncValue(text: string, path: JSONPath, value: unknown): str
     return bom + applyEdits(body, modify(body, path, JSON.parse(serialized), {}));
 }
 
+/** Takes the property at `path` out, and leaves a text without it as it is. */
+export function removeJsoncProperty(text: string, path: JSONPath): string {
+    const [bom, body] = splitByteOrderMark(text);
+    return bom + applyEdits(body, modify(body, path, undefined, {}));
+}
+
 /**
  * The remover preserves the exact bytes of surviving comments and surrounding JSONC regions.
  */

@@ -44,6 +44,7 @@ import {
     observeDaemonStorage,
 } from "./daemon";
 import { runDoctor as runDoctorHere } from "./doctor-opencode";
+import { QUALIFIED_OPENCODE_VERSION } from "./setup-opencode";
 
 /** Reads no daemon, so no test depends on the install of this machine. A test of the daemon's line passes its own `daemonStorage`. */
 const runDoctor: typeof runDoctorHere = (options) =>
@@ -2149,16 +2150,6 @@ describe("doctor OpenCode read-only checks", () => {
             },
             reason: "Leaving conflicts in place: this OpenCode is older than",
         },
-        ...["1.18.22", "99.0.0"].map((version) => ({
-            label: `OpenCode is ${version}, not the pinned release`,
-            prepare: (configDir: string) => {
-                writeFileSync(
-                    join(configDir, "..", "..", "bin", "opencode"),
-                    `#!/bin/sh\necho ${version}\n`,
-                );
-            },
-            reason: "Leaving conflicts in place: the daemon's harness closure pins OpenCode",
-        })),
     ])("leaves conflicts in place under --force when $label", async ({ prepare, reason }) => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         prepare(configDir);
@@ -2178,6 +2169,53 @@ describe("doctor OpenCode read-only checks", () => {
             expect(untouched.compaction?.auto).toBe(true);
         } finally {
             restore();
+        }
+    });
+
+    // The daemon runs no model call with either release, so only OpenCode can compact.
+    it.each([
+        "1.18.22",
+        "99.0.0",
+    ])("takes only a compaction.auto that is off out of the files beside OpenCode %s", async (version) => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeFileSync(
+            join(configDir, "..", "..", "bin", "opencode"),
+            `#!/bin/sh\necho ${version}\n`,
+        );
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const conflicts = [
+            `Conflict: nothing compacts a session: the daemon runs no model call with OpenCode ${version}, and OpenCode's compaction.auto is false. Take that line out of ${opencodeConfigPath}, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
+        ];
+        for (const [compaction, force, said, fixed, left] of [
+            [{ auto: true }, true, [], [], { auto: true }],
+            [{ auto: false, prune: false }, false, conflicts, [], { auto: false, prune: false }],
+            [
+                { auto: false, prune: false },
+                true,
+                conflicts,
+                [`Fixed: Took compaction.auto out of ${opencodeConfigPath}`],
+                { prune: false },
+            ],
+        ] as const) {
+            writeJsonc(opencodeConfigPath, { plugin: [PLUGIN_ENTRY], compaction });
+            const { errors, successes, restore } = captureDoctorLog();
+            const warnings: string[] = [];
+            const warn = spyOn(log, "warn").mockImplementation(
+                (line) => void warnings.push(unjudged(line)),
+            );
+            try {
+                expect(await runDoctor({ force })).toBe(1);
+            } finally {
+                restore();
+                warn.mockRestore();
+            }
+            expect(warnings.filter((line) => line.startsWith("Conflict:"))).toEqual([...said]);
+            expect(successes.filter((line) => line.startsWith("Fixed:"))).toEqual([...fixed]);
+            expect(errors.filter((line) => /conflict/i.test(line))).toEqual([]);
+            expect(parseJsonc(readFileSync(opencodeConfigPath, "utf-8"))).toEqual({
+                plugin: [PLUGIN_ENTRY],
+                compaction: left,
+            });
         }
     });
 });

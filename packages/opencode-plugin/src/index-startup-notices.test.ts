@@ -899,26 +899,28 @@ describe("automatic startup notices", () => {
             };
             const daemon = Uint8Array.of(7);
             answered({ credentialDifferences: { anthropic: "differs" } }, daemon, {});
-            expect(await refused("ses_other_key")).toContain("Type /compact there");
+            expect(await refused("ses_other_key")).toContain("There /compact sends nearly as much");
             answered({ credentialDifferences: {} }, daemon, {});
             expect(await refused("ses_same_key")).toContain("Eidnara tries to make room");
             // OpenCode has not said where it sends its calls, and the daemon makes none for such a route.
             answered({}, daemon, undefined);
-            expect(await refused("ses_unsaid")).toContain("Type /compact there");
+            expect(await refused("ses_unsaid")).toContain("There /compact sends nearly as much");
 
             // No daemon came. A start that ran out of its time says nothing of the next one, and one that was refused does.
             answered({ credentialDifferences: {} }, daemon, {});
             refuseStart("startup_timeout", "wait_and_retry");
             expect(await refused("ses_slow_start")).toContain("Eidnara tries to make room");
             refuseStart("incompatible_daemon", "restart_daemon", undefined, "running");
-            expect(await refused("ses_no_daemon")).toContain("Type /compact there");
+            expect(await refused("ses_no_daemon")).toContain("There /compact sends nearly as much");
             // The old daemon is stopped by now, and the new one is slow. No route has said that there is one.
             refuseStart("startup_timeout", "wait_and_retry");
-            expect(await refused("ses_still_none")).toContain("Type /compact there");
+            expect(await refused("ses_still_none")).toContain(
+                "There /compact sends nearly as much",
+            );
             answered({ credentialDifferences: {} }, daemon, {});
             expect(await refused("ses_daemon_again")).toContain("Eidnara tries to make room");
             reportAbsentFile("/srv/no-daemon.json");
-            expect(await refused("ses_no_file")).toContain("Type /compact there");
+            expect(await refused("ses_no_file")).toContain("There /compact sends nearly as much");
             answered({ credentialDifferences: {} }, daemon, {});
             expect(await refused("ses_file_again")).toContain("Eidnara tries to make room");
         } finally {

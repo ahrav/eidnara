@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 
+import { shownFilePath } from "../config/schema/eidnara";
 import { writeFileAtomicSync } from "./atomic-file";
 import {
     asStringArray,
@@ -15,6 +16,7 @@ import {
     appendJsoncArrayValues,
     isEditableJsonc,
     removeJsoncArrayEntries,
+    removeJsoncProperty,
     setJsoncValue,
 } from "./jsonc-edit";
 import { parseConfigJsonc, readJsoncBytes } from "./jsonc-parser";
@@ -69,6 +71,26 @@ function readOpenCodeLayers(directory: string): JsonConfigDocument[] {
         if (document) layers.push(document);
     }
     return layers;
+}
+
+const filesWithAutoOff = (directory: string): JsonConfigDocument[] =>
+    readOpenCodeLayers(directory).filter(
+        ({ config: { compaction } }) => isRecord(compaction) && compaction.auto === false,
+    );
+
+/** Where OpenCode's own compaction is turned off. A variable can hold a configuration as well, and is no file. */
+export const placeOfAutoOff = (directory: string): string =>
+    filesWithAutoOff(directory)
+        .map(({ path }) => shownFilePath(path))
+        .join(" and ") || "OpenCode's configuration";
+
+/** Takes that line out of each, so that OpenCode goes by its default, and a later Eidnara that folds by the same. */
+export function takeOutAutoOff(directory: string): string[] {
+    const files = filesWithAutoOff(directory).filter(({ editable }) => editable);
+    return files.map(({ path, target, text }) => {
+        writeConfig(target, removeJsoncProperty(text, ["compaction", "auto"]));
+        return `Took compaction.auto out of ${path}`;
+    });
 }
 
 export function collectOmoConfigPaths(directory: string): string[] {
