@@ -3290,6 +3290,23 @@ async fn a_message_of_a_persons_own_session_is_theirs_behind_a_restart() {
     assert_eq!(notes_behind(&handler, READER, "s1", &his).await, (0, 1));
 }
 
+/// A route that names nobody notes no file where the store cannot say whether a named person's route has served the session,
+/// also of a message that nobody has shown first. Rejects a read that fails taken for no mark.
+#[tokio::test]
+async fn a_route_of_nobody_notes_nothing_where_the_marks_cannot_be_read() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let nobodys = session_binding(&project, "ses");
+    let mut messages = vec![ck("ses-u1", 1, &format!("Read {NOTES} first."))];
+    messages.extend(read("a1", 2, NOTES));
+    let shown = window("ses", &messages);
+    let notes = || (handler.observe_named_files(&nobodys, &shown)).is_some();
+    assert!(notes());
+    let set_aside = "ALTER TABLE transform_session_roots RENAME TO set_aside";
+    let store = handler.store().unwrap();
+    store.execute_tag_sql_for_test(set_aside).unwrap();
+    assert!(!notes());
+}
+
 /// A session that one named person alone used, or nobody ever named, records a turn for its reader however the session
 /// is opened again in the middle of it: by `/reload`, by `/resume` or a new start of Pi, in a second process, as a fork
 /// under a new id, and behind a restart of the daemon.
