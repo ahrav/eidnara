@@ -608,7 +608,7 @@ impl Client {
         data_dir_override: Option<&Path>,
         expected: &str,
     ) -> Result<bool, tokio::task::JoinError> {
-        let (daemon, expected) = (self.daemon_id(), expected.to_owned());
+        let (daemon, expected) = (crate::instance::hex(&self.daemon_id()), expected.to_owned());
         let data_dir = data_dir_override.map(Path::to_path_buf);
         tokio::task::spawn_blocking(move || {
             crate::generation::daemon_runs_payload(data_dir.as_deref(), &daemon, &expected)

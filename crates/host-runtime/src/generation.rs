@@ -766,17 +766,14 @@ fn check_file_shape(fd: &OwnedFd, entry: &ManifestFile) -> Result<(), Generation
     Ok(())
 }
 
-/// Whether the daemon with the id `daemon` runs a generation that was staged from the payload whose manifest has the digest
-/// `expected`: its lifecycle record names the generation, and that one's manifest the payload. A record that is gone or is
-/// another daemon's, and a generation that names no payload or cannot be read, show no match. The look blocks.
-pub(crate) fn daemon_runs_payload(
-    data_dir_override: Option<&Path>,
-    daemon: &[u8],
-    expected: &str,
-) -> bool {
+/// Whether the daemon with the id `daemon`, in hexadecimal, runs a generation that was staged from the payload whose
+/// manifest has the digest `expected`: its lifecycle record names the generation, and that one's manifest the payload. A
+/// record that is gone or is another daemon's, and a generation that names no payload or cannot be read, show no match.
+/// The look blocks.
+pub fn daemon_runs_payload(data_dir_override: Option<&Path>, daemon: &str, expected: &str) -> bool {
     let observed = probe_lifecycle(data_dir_override, &ProbeFreshness::default()).ok();
     let record = observed.and_then(|observed| observed.record);
-    let record = record.filter(|record| record.daemon_id == hex(daemon));
+    let record = record.filter(|record| record.daemon_id == daemon);
     let store = GenerationStore::open_probe(data_dir_override)
         .ok()
         .flatten();
@@ -2578,16 +2575,16 @@ mod tests {
         staged(&theirs);
         let guard = crate::instance::InstanceGuard::acquire(Some(root.path()), &running)
             .expect("the daemon's guard");
-        let daemon = *guard.daemon_id();
+        let daemon = hex(guard.daemon_id());
         let runs =
-            |daemon: &[u8], payload: &str| daemon_runs_payload(Some(root.path()), daemon, payload);
+            |daemon: &str, payload: &str| daemon_runs_payload(Some(root.path()), daemon, payload);
         assert!(!runs(&daemon, &ours), "no record stands yet");
         guard
             .write_lifecycle_record(crate::lifecycle::LifecyclePhase::Running)
             .expect("the record");
         assert!(runs(&daemon, &ours));
         assert!(!runs(&daemon, &theirs));
-        assert!(!runs(&[0; 16], &ours), "another daemon's record");
+        assert!(!runs(&hex(&[0; 16]), &ours), "another daemon's record");
         std::fs::rename(store.root(), root.path().join("aside")).expect("the store goes");
         assert!(!runs(&daemon, &ours), "no generation stands");
     }

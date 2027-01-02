@@ -289,9 +289,16 @@ fn a_program_of_one_payload_asks_nothing_of_a_daemon_that_runs_another_of_the_sa
         (output.status.code(), output.stdout, said)
     };
     let status = |program: &Path| {
-        let (code, answer, _) = ran(program, &["status"]);
+        let (code, answer, said) = ran(program, &["status"]);
         let answer: Value = serde_json::from_slice(&answer).expect("the status is JSON");
-        (code, answer["state"].clone(), answer["reason"].clone())
+        // A refusal's line on standard error begins with the reason of the answer.
+        let reason = answer["reason"].as_str().expect("a reason").to_owned();
+        assert_eq!(
+            said.contains(&format!("eidnara-host: {reason}: ")),
+            code != Some(0),
+            "{said}"
+        );
+        (code, answer["state"].clone(), reason)
     };
     let key = stored.key.as_str();
     let erase = [
@@ -319,7 +326,7 @@ fn a_program_of_one_payload_asks_nothing_of_a_daemon_that_runs_another_of_the_sa
     assert_eq!(named.count(), 1, "two refused Binds, one line: {log:?}");
     let causes = log.iter().filter(|line| line["cause"] == "another_build");
     assert_eq!(causes.count(), 2, "{log:?}");
-    let refused = (Some(1), json!("running"), json!("incompatible_daemon"));
+    let refused = (Some(1), json!("running"), "incompatible_daemon".to_owned());
     assert_eq!(status(&other), refused);
     for args in [
         &erase[..],

@@ -2248,16 +2248,23 @@ const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 /// A reply with a mismatched or absent `wire_digest` fails the result with `incompatible_daemon`, and so does a daemon of
 /// another payload than the one that this program stands in, which is asked nothing.
 fn cmd_status() -> DaemonResult {
-    let (mut result, id) = probed(own_payload().as_deref());
-    if result.state == "running" && result.reason == INVALID_PAYLOAD.1 {
+    let (mut result, id) = probed(None);
+    if !result.ok || result.state != "running" {
+        return result;
+    }
+    let runs = |own: String| {
+        let daemon = id.as_deref();
+        daemon.is_some_and(|id| host_runtime::generation::daemon_runs_payload(None, id, &own))
+    };
+    if !own_payload().is_none_or(runs) {
         let build = DaemonBuild {
             version: result.versions.daemon.unwrap_or_default(),
             wire: result.versions.wire,
         };
-        return build.refused(result.command);
-    }
-    if !result.ok || result.state != "running" {
-        return result;
+        let refused = build.refused(result.command);
+        let cause = "the running daemon's payload is not the one that this program stands in";
+        bounded_line(cause_line(refused.reason, cause, &staged_payloads()));
+        return refused;
     }
     // A test's gate between the probe and the query.
     #[cfg(feature = "test-support")]
