@@ -4709,7 +4709,7 @@ fn write_list(home: &Path, on: bool, files: &[&str]) {
     std::fs::write(home.join("eidnara/eidnara.jsonc"), file.to_string()).unwrap();
 }
 
-/// The maintenance pass ends each copy that the user's list does not name, with no session and with memory and the switches on or off: in two projects and in one whose checkout is gone, among rows on several pages. A listed file keeps its copies, also where it is gone. The evidence ends with its row, but for what a memory cites; a row of another domain stays, and the pass behind it writes nothing. It rejects a pass that acts on one project or one page alone, one that looks at the files, one that waits for a switch, and one that takes cited evidence.
+/// The maintenance pass ends each copy that the user's list does not name, with no session and with memory and the switches on or off: in two projects, one of them archived, and in one whose checkout is gone, among rows on several pages. A listed file keeps its copies, also where it is gone. The evidence ends with its row, but for what a memory cites; a row of another domain stays, and the pass behind it writes nothing. It rejects a pass that acts on one project or one page alone, one that looks at the files, one that waits for a switch, and one that takes cited evidence.
 #[tokio::test]
 async fn a_maintenance_pass_ends_a_document_off_the_list_in_every_project() {
     let (handler, dir, project) = capture_handler(capture_config(true), true).await;
@@ -4737,6 +4737,8 @@ async fn a_maintenance_pass_ends_a_document_off_the_list_in_every_project() {
     publish_under_another_domain(&store, &project, &foreign);
     std::fs::remove_dir_all(&gone).unwrap();
     std::fs::remove_file(other.join("ARCHITECTURE.md")).unwrap();
+    let archived = kernel_routes::ProjectBinding::new(&other);
+    kernel_routes::archive::tests::log_archive(&store, archived.digest(), "archived", 0);
 
     let listed = listed_under(&home);
     let pass = || {
