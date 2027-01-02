@@ -1675,6 +1675,7 @@ fn host_records_gives_no_more_results_than_the_find_carries() {
         (carrying(both, &[], count(2)), false),
         (carrying(both, hosted, count(2)), true),
         (carrying(both, hosted, count(3)), false),
+        (carrying(both, &["memory"], count(0)), false),
         (carrying(all, hosted, none(1)), true),
         (carrying(all, hosted, none(2)), false),
         (carrying(all, &[], none(1)), false),
@@ -1693,6 +1694,15 @@ fn host_records_gives_no_more_results_than_the_find_carries() {
         let lost = on_g(&[3], &sources, vec![json!({"store": "unavailable"}), find]);
         let of_memory = said.contains("\"memory\"") && said.contains("\"count\":2");
         assert!(lost.check().is_err() || loads && !of_memory, "{said}");
+    }
+    // Behind the loss a Find equals an answer that held a result where it carries a candidate, and else no such answer.
+    for (entries, loads) in [(&[][..], false), (hosted, true)] {
+        let mut first = carrying(all, entries, count(1));
+        first["find"]["name"] = json!("first");
+        let again = carrying(all, entries, json!({"equal_to": "first"}));
+        let steps = vec![first, json!({"store": "unavailable"}), again];
+        let checked = on_g(&[3], all, steps).check();
+        assert_eq!(checked.is_ok(), loads, "{entries:?}: {checked:?}");
     }
 }
 

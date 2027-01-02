@@ -1466,8 +1466,8 @@ fn a_write_sent_again_is_held_to_the_version_of_its_new_binding() {
     }
 }
 
-/// A provider that serves versions 1 and 3 and not 2, as the contract allows one to.
-struct WithoutVersion2(ScriptedProvider);
+/// A provider that serves versions 1 and 3 and not 2, as the contract allows one to, and the versions that its refusals list.
+struct WithoutVersion2(ScriptedProvider, &'static [u32]);
 
 impl Provider for WithoutVersion2 {
     fn build_identity(&self) -> String {
@@ -1496,7 +1496,7 @@ impl Provider for WithoutVersion2 {
             told.request.versions.retain(|version| *version != 2);
             return self.0.bind(gateway, &told);
         }
-        let (refusal, versions) = (Refusal::UnsupportedVersion, Some(vec![1, 3]));
+        let (refusal, versions) = (Refusal::UnsupportedVersion, Some(self.1.to_vec()));
         Ok(BindAnswer {
             request_id: Some(sent.request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
@@ -1558,7 +1558,8 @@ fn a_build_of_versions_1_and_3_fails_no_case_for_want_of_version_2() {
             json!({"bound": {}}),
         )
     };
-    let without = || WithoutVersion2(ScriptedProvider::both_versions().with_write());
+    let listing = |lists| WithoutVersion2(ScriptedProvider::both_versions().with_write(), lists);
+    let without = || listing(&[1, 3]);
     let result = |case: Case| run(&mut without(), &[case], "t");
     let sent = || {
         vec![
@@ -1579,6 +1580,19 @@ fn a_build_of_versions_1_and_3_fails_no_case_for_want_of_version_2() {
         assert_eq!(case.check(), Ok(()));
         let report = result(case);
         assert!(report.passed, "{report:?}");
+    }
+    // A list of version 1 alone goes with no answer but `malformed_request`, ahead of it or behind it.
+    for steps in [
+        vec![on_none.clone(), unserved()],
+        vec![unserved(), on_none.clone()],
+    ] {
+        let report = run(&mut listing(&[1]), &[case(steps)], "t");
+        let result = &report.cases[0].result;
+        let words = "both served and not served";
+        assert!(
+            matches!(result, CaseResult::Fail { step: Some(11), reason } if reason.contains(words)),
+            "{result:?}"
+        );
     }
     // Behind an answer that shows no version by itself, the refusal tells which the build lacks.
     let of_version_2 = case([vec![on_none, on("g", 2)], sent()].concat());
