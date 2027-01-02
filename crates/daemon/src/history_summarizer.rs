@@ -3519,16 +3519,11 @@ where
         }
     };
 
-    let known = (request
-        .host_runs
-        .and_then(|host_runs| host_runs.of(request.session_id)))
-    .filter(|run| run.run_id.as_ref() == Some(&producer_run_id));
-    let known = known.as_ref().zip(request.host_runs);
-    let over = || {
-        known.map_or((), |(run, host_runs)| {
-            host_runs.over(request.session_id, run)
-        })
-    };
+    let (host_runs, session_id) = (request.host_runs, request.session_id);
+    let known = host_runs.and_then(|host_runs| host_runs.of(session_id));
+    let known = known.filter(|run| run.run_id.as_ref() == Some(&producer_run_id));
+    let known = known.as_ref().zip(host_runs);
+    let over = || known.map_or((), |(run, host_runs)| host_runs.over(session_id, run));
     let is_over = match state {
         RunState::Terminal => true,
         RunState::Active => false,
@@ -3536,7 +3531,7 @@ where
             *live_run = None;
             // The host looks for a run under its project's path as well, which can be another one now. So a run of this process is ended by its ID, and one whose end is not confirmed holds the next.
             if let Some((run, host_runs)) = known {
-                let _ = host_runs.end(producer, request.session_id, run).await;
+                let _ = host_runs.end(producer, session_id, run).await;
             }
             let failure_backoff_at_ms = completion_failure_backoff_at_ms(
                 request.now_ms,
