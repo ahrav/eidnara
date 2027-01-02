@@ -1865,7 +1865,7 @@ repository.
   seconds, and a request that has waited for a summary does not wait for the daemon. The end of the turn ends the wait,
   as in D79. After a wait in vain no request of the session waits until a pass was applied. While a request waits, the
   look for the boundary has the five seconds of a call and not the shorter time that a pass has otherwise;
-  behind a daemon that gave no answer it has those once the daemon has answered (D136), and each try
+  behind a daemon that gave no answer it has those once the daemon has answered (D144), and each try
   asks for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
   tries. A pass that was sent and got no answer can have been done all the same, and the daemon can follow a run of the
   summarizer since. The next try sends its pass all the same and does not wait for that run: its summary is stored by the
@@ -1906,7 +1906,7 @@ repository.
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`, and "over a slow or a lost daemon" in
   `packages/e2e-tests/tests/whole-history.test.ts`.
 
-### D136. A request does not wait again for a daemon that gave no answer
+### D144. A request does not wait again for a daemon that gave no answer
 
 - State: in force with the pull request that adds this entry. It adds to D84.
 - Choice: behind a start check, a dial or a call that got no answer, a session's request waits a quarter of a second at
