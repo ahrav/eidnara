@@ -61,6 +61,7 @@ pub(crate) const NOTE_WRITE: &str = "note_write";
 /// What the note tool answers there. The plugins print the same sentence for the memory tool's refusal (`MEMORY_STATE_GUIDANCE` in `kernel-client/state.ts`).
 pub(crate) const REFUSED_WRITE: &str = "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.";
 
+const UNREAD: &str = ", so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again";
 const MAX_ENTRIES: usize = 64;
 /// The entry of a list that could not be read. A file cannot hold it.
 const EVERY: &str = "*";
@@ -1096,7 +1097,10 @@ fn is_admissible(entry: &str) -> bool {
 /// The warning on a user's file at `path` whose list cannot be read. The plugins write the same words from their own
 /// read of the file (`takeUnreadTransientTools` in `config/transient-tools.ts`).
 pub(crate) fn unread_line(path: impl std::fmt::Display, cause: &str) -> String {
-    format!(
-        "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
-    )
+    format!("{path}: {cause}{UNREAD}")
+}
+
+/// Whether `warning` is an [`unread_line`].
+pub(crate) fn is_unread_line(warning: &str) -> bool {
+    warning.ends_with(UNREAD)
 }

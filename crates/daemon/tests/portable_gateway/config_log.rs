@@ -45,24 +45,40 @@ async fn texts(daemon: Daemon, state: &str, began: &str) -> Vec<String> {
         .collect()
 }
 
-/// In each of four states the log names the user's file once, however many loads follow, and a refused file's
-/// warnings stand at each load. A line at each Bind fails here.
+/// In each of five states the log names the user's file once, however many loads follow, and a refused file's
+/// warnings stand at each load, but for the one on its list of transient tools, which stands once. A line at each Bind
+/// fails here.
 #[tokio::test]
 async fn the_log_names_the_users_file_and_says_what_follows_for_memory() {
-    for (state, content, said, warnings) in [
-        ("absent", None, "is absent and leaves memory on", 0),
-        ("off", Some(OFF), "was read whole and turns memory off", 0),
+    for (state, content, said, unread_lists, warnings) in [
+        ("absent", None, "is absent and leaves memory on", 0, 0),
+        (
+            "off",
+            Some(OFF),
+            "was read whole and turns memory off",
+            0,
+            0,
+        ),
+        (
+            "a block twice",
+            Some(r#"{ "retention": { "transient_tools": ["vault"] }, "retention": {} }"#),
+            "was read whole and leaves memory on",
+            1,
+            0,
+        ),
         (
             "no object",
             Some("[]"),
             "was not read whole and turns memory off",
-            3,
+            1,
+            2,
         ),
         (
             "cut short",
             Some(r#"{ "memory": { "enabled": "#),
             "was not read whole and turns memory off",
-            4,
+            1,
+            3,
         ),
     ] {
         let began = clock();
@@ -81,9 +97,15 @@ async fn the_log_names_the_users_file_and_says_what_follows_for_memory() {
                 "daemon: the user's configuration file {file} {said}"
             )]
         );
-        assert_eq!(warned.len(), warnings * LOADS, "{state}: {warned:#?}");
         let named = |text: &&String| text.contains(&file.to_string());
-        assert_eq!(warned.iter().any(|text| named(&text)), warnings > 0);
+        assert_eq!(
+            warned.iter().any(|text| named(&text)),
+            unread_lists + warnings > 0
+        );
+        let (lists, others): (Vec<_>, Vec<_>) =
+            (warned.iter()).partition(|text| text.contains("every tool's result is transient"));
+        assert_eq!(lists.len(), unread_lists, "{state}: {warned:#?}");
+        assert_eq!(others.len(), warnings * LOADS, "{state}: {warned:#?}");
     }
 }
 
@@ -183,4 +205,24 @@ fn the_log_names_the_users_file_ahead_of_any_route() {
         assert!((&*began..=&*clock()).contains(&time), "{began}: {line}");
         daemon.shutdown();
     }
+}
+
+/// The line on a list that cannot be read stands once for each state of the file: again where the file was written anew
+/// with the same fault, and where it was repaired and broken again. One line for all, and one at each Bind, fail here.
+#[tokio::test]
+async fn the_log_holds_one_line_on_an_unread_list_for_each_state_of_the_file() {
+    const TWICE: &str = r#"{ "retention": { "transient_tools": ["vault"] }, "retention": {} }"#;
+    let began = clock();
+    let daemon = Daemon::start_beside(Some(TWICE)).await;
+    let file = user_tier(&daemon, daemon.scratch.path());
+    for content in [TWICE, TWICE, ON, TWICE] {
+        std::fs::write(&file, content).unwrap();
+        bind(&daemon, "checkout").await;
+        bind(&daemon, "checkout").await;
+    }
+    let log = texts(daemon, "an unread list", &began).await;
+    let lines = log
+        .iter()
+        .filter(|text| text.contains("/retention stands more than once"));
+    assert_eq!(lines.count(), 4, "{log:#?}");
 }

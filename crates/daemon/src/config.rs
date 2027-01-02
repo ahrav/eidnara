@@ -800,6 +800,8 @@ pub struct ConfigCache {
     merged: Option<MergedConfig>,
     /// The log's line on the user's file, without its time; empty ahead of the first. A read ahead of the one admitted since, and a document that stands in for its missing file, leave it. In the cache the routes' loads share, it is the line last written.
     user_line: String,
+    /// The lines on a list that cannot be read in the last load of a route, which the log has, and the stamp of the user's file that it read.
+    told_list: (Vec<String>, Option<FileStamp>),
     /// The cache of the routes' loads, in the one of the looks that are taken again and again ([`Self::look`]). Those looks leave the line on the user's file to the routes.
     pub(crate) routes: Option<Arc<Mutex<Self>>>,
 }
@@ -1176,9 +1178,20 @@ impl ConfigCache {
         read: &TierReader,
         project_root: &Path,
     ) -> Arc<DaemonConfig> {
-        let (effective, warnings) = Self::load_for_project(cache, read, project_root);
+        let (effective, mut warnings) = Self::load_for_project(cache, read, project_root);
+        (cache.lock().expect("config mutex")).drop_a_told_list(&mut warnings);
         emit_warnings(warnings);
         effective
+    }
+
+    /// Leaves one line on a list that cannot be read for each state of the user's file, where each load of a route brings it again. A file that was written anew, and one that could be read in between, is told of again.
+    fn drop_a_told_list(&mut self, warnings: &mut Vec<String>) {
+        let lines = warnings.iter().filter(|it| transient::is_unread_line(it));
+        let now = (lines.cloned().collect(), self.user.stamp.clone());
+        if self.told_list == now {
+            warnings.retain(|warning| !transient::is_unread_line(warning));
+        }
+        self.told_list = now;
     }
 
     /// [`Self::effective_for_project`] for a look that is taken again and again, also with no session open. It gives its warnings back and writes none: the load of each session does.
