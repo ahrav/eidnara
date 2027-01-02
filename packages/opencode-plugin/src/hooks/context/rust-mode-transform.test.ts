@@ -5436,10 +5436,10 @@ describe("fail-open after an applied pass", () => {
                     {
                         kind: "declined",
                         servedLastApplied: true,
-                        ...(cut ? { isWithoutMemory: true } : {}),
+                        ...(cut ? { isWithoutMemory: true } : { hasMemoryBlock: true }),
                         ...(cut === "unread" ? { isUnread: true } : {}),
                         ...(cut === "named" && count === 6 ? { isLessAgain: true } : {}),
-                        ...(outage === "is silent" ? { noAnswer: "silent" } : {}),
+                        ...(outage === "is silent" ? { noAnswer: true } : {}),
                     },
                 ]);
             }

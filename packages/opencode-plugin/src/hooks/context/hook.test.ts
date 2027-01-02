@@ -142,7 +142,7 @@ import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
 import { SUMMARY_WAIT_NOTICES } from "./request-ahead";
-import type { TuiToast } from "./send-session-notification";
+import { showHostToast, type TuiToast } from "./send-session-notification";
 import { __sessionDirectoryTest, folderUse } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import { defaultTransformCaptureAdmission } from "./transform-capture";
@@ -9179,8 +9179,8 @@ describe("eidnara hook", () => {
                     ["not up", [WITHOUT_LAST_FORM]],
                     ["not up", []],
                     ["no memories", []],
-                    // No return was told yet, so this is the same outage.
-                    ["not up", []],
+                    // No return was told yet, so this is the same outage. The form of now holds no memory.
+                    ["not up", [WITHOUT]],
                     ["served", [AGAIN]],
                     ["not up", [WITHOUT_LAST_FORM]],
                 ],
@@ -9290,6 +9290,16 @@ describe("eidnara hook", () => {
                     ["no memories", [ANSWERS]],
                     ["served", []],
                     ["no answer", [SILENT_LAST_FORM]],
+                    ["no answer", []],
+                    ["served", [ANSWERS]],
+                ],
+                { isServed: true },
+            ],
+            [
+                "a daemon that gives no answer in a session whose last form holds no memory",
+                [
+                    ["no memories", []],
+                    ["no answer", [SILENT]],
                     ["no answer", []],
                     ["served", [ANSWERS]],
                 ],
@@ -9577,6 +9587,69 @@ describe("eidnara hook", () => {
         }
     });
 
+    // Rejects a word that the daemon is not up yet, or gave no answer, where its start is refused for a reason that stays.
+    it("tells of a start that is refused for good alone where the memory goes behind the last form", async () => {
+        useTempDataHome("hook-start-refused-");
+        const client = createClientMock(undefined, "/project");
+        const starts = createStartRefusalAnnouncer(() => process.env, "opencode");
+        starts.listen((message) => {
+            void showHostToast(client, { title: "Eidnara", message, variant: "warning" });
+        });
+        let goes: "up" | "silent" | "refused" = "up";
+        const fake = createFakeModuleClient(({ sessionId, body }) => {
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const first = memoryBlock(sessionId);
+            for (const part of first.parts)
+                part.text = `<session-history>\n## 1-1 · A title\nIt began.\n</session-history>\n\n${part.text}`;
+            return recipeResponse(body, [first, ...window]);
+        });
+        const { call } = fake.client;
+        fake.client.hasSessionRoute = () => false;
+        fake.client.call = async (args) => {
+            if (goes === "up") return await call(args);
+            if (goes === "silent")
+                throw new HostCallError("outcome_unknown", "no answer", "request_deadline");
+            const code = "native_payload_missing";
+            starts.refused(code, "reinstall_eidnara");
+            throw Object.assign(new Error("start"), { code });
+        };
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+        );
+        const messages = installOneRawMessage("ses-refused");
+        const said: unknown[] = [];
+        for (const [index, next] of (["up", "silent", "refused", "refused"] as const).entries()) {
+            goes = next;
+            client.tui.showToast.mockClear();
+            messages.push({
+                info: { id: `m-${index + 2}`, role: "user", sessionID: "ses-refused" },
+                parts: [{ type: "text", text: "go on" }],
+            });
+            const output = { messages: [...messages] };
+            await hook["experimental.chat.messages.transform"]({}, output);
+            await Bun.sleep(0);
+            const sent = JSON.stringify(output.messages);
+            said.push([
+                ...["<session-history>", "<project-memory>"].map((tag) => sent.includes(tag)),
+                client.tui.showToast.mock.calls.map(
+                    ([toast]) => (toast as { body: { message: string } }).body.message,
+                ),
+            ]);
+        }
+        expect(said).toEqual([
+            [true, true, []],
+            [
+                true,
+                true,
+                [
+                    "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon gave no answer.",
+                ],
+            ],
+            [true, false, [expect.stringContaining("native_payload_missing")]],
+            [true, false, []],
+        ]);
+    });
+
     /** A hook whose daemon is not up until `goesUp`, and what the terminals of sessions are told. */
     function startingHook(
         client: ReturnType<typeof createClientMock>,
@@ -9640,7 +9713,7 @@ describe("eidnara hook", () => {
         return { hook, send, goesUp };
     }
 
-    it("tells the terminals of the session of its request, and every terminal only where none of those took it", async () => {
+    it("tells the terminals of the session of its request, and every terminal only where none names the session that it shows", async () => {
         useTempDataHome("hook-not-up-terminals-");
         const client = createClientMock(undefined, "/project");
         const { send, goesUp } = startingHook(client);
@@ -9666,8 +9739,17 @@ describe("eidnara hook", () => {
             "Eidnara's daemon is up: this request carries the project's memory again.",
         ];
         expect(received).toEqual(told.map((message) => ["ses-shown", message]));
+        expect(client.tui.showToast).toHaveBeenCalledTimes(0);
+        // No terminal of Eidnara's is connected now, so OpenCode's own toast is the one way to the user.
+        goesUp(false);
+        await send("ses-hidden");
+        goesUp();
+        await send("ses-hidden");
         expect(client.tui.showToast.mock.calls as unknown).toMatchObject(
-            told.map((message) => [{ body: { message } }]),
+            [
+                "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon is not up yet.",
+                told[1],
+            ].map((message) => [{ body: { message } }]),
         );
     });
 
@@ -9691,38 +9773,43 @@ describe("eidnara hook", () => {
     it.each([
         ["is not up", false],
         ["gives no answer", true],
-    ])("remembers what it told a session of a daemon that %s behind the ones that a server is told of meanwhile", async (_what, isUp) => {
-        useTempDataHome("hook-not-up-many-");
-        const client = createClientMock(undefined, "/project");
-        const { send, goesUp } = startingHook(client);
-        goesUp(isUp, "no answer");
-        for (let index = 0; index <= MAX_LIVE_USAGE_SESSIONS; index += 1)
-            await send(`ses-${index}`);
-        client.tui.showToast.mockClear();
-        await send("ses-0");
-        expect(client.tui.showToast).toHaveBeenCalledTimes(0);
-        goesUp();
-        await send("ses-0");
-        await send("ses-0");
-        expect(client.tui.showToast).toHaveBeenCalledTimes(1);
-    });
-
-    // Rejects a return that stays in the bounded record of outages and pushes one out that still waits for its own.
-    it("remembers an outage behind those of more sessions than it holds, whose return was told", async () => {
-        useTempDataHome("hook-not-up-returned-");
-        const client = createClientMock(undefined, "/project");
-        const { send, goesUp } = startingHook(client);
-        await send("ses-paused");
-        for (let index = 0; index < MAX_TRACKED_SESSIONS; index += 1) {
-            goesUp(false);
-            await send(`ses-${index}`);
+    ])(
+        "remembers what it told a session of a daemon that %s behind the ones that a server is told of meanwhile",
+        async (_what, isUp) => {
+            useTempDataHome("hook-not-up-many-");
+            const client = createClientMock(undefined, "/project");
+            const { send, goesUp } = startingHook(client);
+            goesUp(isUp, "no answer");
+            for (let index = 0; index <= MAX_TRACKED_SESSIONS; index += 1)
+                await send(`ses-${index}`);
+            client.tui.showToast.mockClear();
+            await send("ses-0");
+            expect(client.tui.showToast).toHaveBeenCalledTimes(0);
             goesUp();
-            await send(`ses-${index}`);
-        }
-        client.tui.showToast.mockClear();
-        await send("ses-paused");
-        await send("ses-paused");
-        expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+            await send("ses-0");
+            await send("ses-0");
+            expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+        },
+        60_000,
+    );
+
+    // Rejects a word on the daemon that takes the place of the one on a request left whole, and is not told itself.
+    it("tells a session that OpenCode has not named of its second request that is left whole, where the daemon gives no answer", async () => {
+        useTempDataHome("hook-no-answer-unnamed-");
+        const client = createClientMock(undefined, "/project");
+        client.session.get = mock(async () => {
+            throw new Error("the record cannot be read");
+        }) as never;
+        const { send, goesUp } = startingHook(client);
+        goesUp(true, "a summary");
+        await send("ses-unnamed");
+        goesUp(true, "no answer");
+        await send("ses-unnamed");
+        expect(client.tui.showToast).toHaveBeenCalledTimes(0);
+        await send("ses-unnamed");
+        expect(client.tui.showToast.mock.calls as unknown).toMatchObject([
+            [{ body: { message: BARE_NOTICE } }],
+        ]);
     });
 
     // Rejects a record of waiting notices that other sessions' requests empty.

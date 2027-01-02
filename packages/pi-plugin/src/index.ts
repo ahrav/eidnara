@@ -374,6 +374,10 @@ const PI_NAME_WARNINGS_SHOWN = Symbol.for("eidnara.pi.name-warnings-shown");
 /** As the ones above, for the notice that the user's file names another person than the session goes by. */
 const PI_NEW_NAME_NOTICE_SHOWN = Symbol.for("eidnara.pi.new-name-notice-shown");
 
+/** What a run is told once in a session of a file given beside piped input, while the list names a tool or cannot be read. */
+const PIPED_FILE_KEPT =
+    "`retention.transient_tools` does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep a file out from now on, list `read`, leave the file out of the command, and have the agent read it with that tool.";
+
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
 /**
@@ -1131,8 +1135,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * and any other run's end before it sends.
      */
     const typedOffers = new Map<string, Promise<void>>();
-    /** The project of each session's latest early offer. */
-    const offeredFor = new Map<string, string>();
     function typingOf(sessionId: string, reader: PiBranchReader): SessionTyping {
         let typing = typingBySession.get(sessionId);
         if (!typing) {
@@ -1343,6 +1345,26 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "name notice not shown:", error);
         }
     });
+    const pipedFileNoticed = new Set<string>();
+    // Pi 1.10.0 puts piped input ahead of the files given with it, and the daemon knows a given file at a message's start
+    // alone. Such a run has no interface, and its standard output carries the answer.
+    pi.on("input", ({ text }, ctx) => {
+        try {
+            const at = typeof text === "string" ? text.indexOf('<file name="/') : -1;
+            const isBeside = at > 0 && text.includes("</file>", at) && !ctx.hasUI;
+            const sessionId = sessionIdFromContext(ctx) ?? "";
+            if (!isBeside || pipedFileNoticed.has(sessionId)) return;
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string" || !deps.withholdsResults) return;
+            // A pass goes to the daemon in the home directory too while folding or the reduce tool is on; nothing is kept only where none goes.
+            if (!deps.projectIdentity && !isReduceOffered(deps.config)) return;
+            console.error(`[eidnara] ${PIPED_FILE_KEPT}`);
+            pipedFileNoticed.add(sessionId);
+        } catch {
+            // Nothing of what was thrown is logged: it can quote the message.
+            warn("the notice of a file beside piped input was not shown");
+        }
+    });
 
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");
@@ -1431,8 +1453,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const refusedNotices = new Map<string, string>();
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
     const refusedSessions = new Set<string>();
-    /** Sessions whose latest pass got no answer from a daemon that is there, until their turn ends. */
-    const unansweredSessions = new Set<string>();
     const stateNoticed = new Set<string>();
     // A switch leaves them as they are: a session can go on behind one that was called off. The first two let a session go
     // once it was told of the outage's end.
@@ -1452,7 +1472,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
         taggedSessions.delete(sessionId);
-        unansweredSessions.delete(sessionId);
         // Ahead of the transform, which can wait for the daemon's store. A Pi that is killed during that wait takes with
         // it what it has not sent.
         offerTyped(sessionId, ctx);
@@ -1546,7 +1565,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { outcome } = result;
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
-            if (declined?.noAnswer === "silent") unansweredSessions.add(sessionId);
             const refused = outcome && refusedNotice(outcome, "pi");
             const overLimit = declined?.overLimit && overLimitNotice(declined.overLimit);
             // A request that the user cut off repeats what was refused before it, which can be at another place of the session.
@@ -1568,7 +1586,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 (m) =>
                     m.role === "compactionSummary" &&
                     typeof m.summary === "string" &&
-                    endsInMemory(m.summary),
+                    endsInMemory(m.summary.trimEnd()),
             );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
             const noAnswer = declined?.noAnswer;
@@ -2196,16 +2214,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const added = [...piCaptureMessages(paired, { typed })];
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
             const previous = typedOffers.get(sessionId);
-            // Ahead of the checkpoint of a silent turn it would take what that one is to hand in for an earlier project.
-            const out = turnCheckpoints.get(sessionId);
-            if (out?.isOut && out.root !== scope.projectRoot) return;
-            // While no daemon serves the session, or one that gave a turn no answer still has its checkpoint, each offer can
-            // wait out its time, and a switch and the close wait for them all. The turn's checkpoint reads the entries still
-            // on the branch.
-            if (previous && (out?.isOut || moduleClient.hasSessionRoute?.(sessionId) === false)) {
-                if (!heldBack.has(sessionId)) heldBack.set(sessionId, scope);
-                return;
-            }
+            // While no daemon serves the session each offer waits out its time, and a switch and the close
+            // wait for them all. The turn's checkpoint reads the entries still on the branch.
+            if (previous && moduleClient.hasSessionRoute?.(sessionId) === false) return;
             const offer = (async () => {
                 await previous;
                 try {
@@ -2224,7 +2235,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 }
             })();
             typedOffers.set(sessionId, offer);
-            offeredFor.set(sessionId, scope.projectRoot);
             void offer.then(() => {
                 if (typedOffers.get(sessionId) === offer) typedOffers.delete(sessionId);
             });
@@ -2533,9 +2543,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (sessionId && !turn?.isNext) await typedOffers.get(sessionId);
             // A host can append a user entry while this checkpoint awaits the early offer.
             pairTypedSafely(sessionId, ctx.sessionManager);
-            const now = captureScope(ctx);
-            scope = heldBack.get(sessionId ?? "") ?? now;
-            heldBack.delete(sessionId ?? "");
+            scope = captureScope(ctx);
             if (!scope) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
             const { entries, leaf } = entriesAfter(
@@ -2605,76 +2613,48 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(scope.sessionId, "memory capture drain not scheduled:", error);
         }
     }
-    /** Where a prompt's offer was held back, the project that its turn began in, for the next hand-in: the folder can become
-     * another one by then. */
-    const heldBack = new Map<string, MemoryCaptureScope>();
     /**
      * The checkpoint of each session's latest turn, which never rejects. One runs at a time, and a
-     * later turn of the same project takes the place of one that waits; `isKept` says that the turn behind it was of
-     * another one. `isOut` holds while a checkpoint goes on behind a turn whose pass got no answer, also one ahead of this
-     * turn's, and `root` is empty where those are of more than one project. A compaction can run its own checkpoint beside
-     * them.
+     * later turn takes the place of one that waits. A compaction can run its own checkpoint beside them.
      */
-    const turnCheckpoints = new Map<
-        string,
-        { root: string; isKept: boolean; isOut: boolean; settled: Promise<void> }
-    >();
+    const turnCheckpoints = new Map<string, Promise<void>>();
     /** Each session switch increments `switches` to signal earlier turn checkpoints to stop. */
     let switches = 0;
     async function checkpointTurn(sessionId: string, ctx: ExtensionContext): Promise<void> {
         // With no route on the present connection the daemon does not serve the session, as while it
-        // starts, and one that gave the turn's pass no answer can keep the route. The checkpoint can then
-        // take the time limits of two calls, for which Pi would hold what the user types, so it goes on
-        // behind the turn. Where something is out, or held back, for the folder's earlier project, the turn waits all the
-        // same: a daemon that comes back and takes that refuses what is typed next for the new project.
-        const before = turnCheckpoints.get(sessionId);
-        const now = resolveProjectRootDirectory(ctx.cwd);
-        const root = heldBack.get(sessionId)?.projectRoot ?? now;
-        const offered = typedOffers.has(sessionId) ? offeredFor.get(sessionId) : now;
-        const isMoved = [root, offered, before?.isOut ? before.root : now].some((r) => r !== now);
-        const isSilent = unansweredSessions.delete(sessionId) && !isMoved;
-        const isAwaited = !isSilent && moduleClient.hasSessionRoute?.(sessionId) !== false;
+        // starts. The checkpoint can then take the time limits of two calls, for which Pi would hold
+        // what the user types, so it goes on behind the turn.
+        const isAwaited = moduleClient.hasSessionRoute?.(sessionId) !== false;
         const begunAt = switches;
         const stop = () => isEnding || switches !== begunAt;
-        if (before && before.root !== root) before.isKept = true;
-        const isOut = before?.isOut === true;
-        const own = {
-            root: isOut && before.root !== root ? "" : root,
-            isKept: false,
-            isOut: isSilent || isOut,
-            settled: Promise.resolve(),
-        };
         const run = async () => {
             // Pi's settle drops the typing events, and a turn's waits can outlast its handler.
             pairTypedSafely(sessionId, ctx.sessionManager);
-            const previous = before?.settled;
+            const previous = turnCheckpoints.get(sessionId);
             const isNext = async () => {
                 await previous;
                 await typedOffers.get(sessionId);
                 // A later turn's checkpoint reads the entries still on the branch.
-                return own.isKept || turnCheckpoints.get(sessionId) === own;
+                return turnCheckpoints.get(sessionId) === settled;
             };
             try {
-                // Both waits come ahead of the call, so that one which has yet to call can give way. A turn whose prompt was
-                // held back reads at once too, since the project it takes is not the next turn's.
-                if (!isAwaited || heldBack.has(sessionId))
-                    await checkpointAndDrainMemory(ctx, { stop, isNext });
+                // Both waits come ahead of the call, so that one which has yet to call can give way.
+                if (!isAwaited) await checkpointAndDrainMemory(ctx, { stop, isNext });
                 else if (await isNext()) await checkpointAndDrainMemory(ctx, { stop });
             } finally {
                 // Also a turn with nothing to send settles behind the one before it, which the next turn
                 // waits for through this one.
                 await previous;
-                own.isOut = false;
                 // A refusal of the start that this checkpoint asked for is queued by now. If the session
                 // ends, the next session in the same module instance reports it.
                 if (!isEnding) showPendingStartNotices(ctx);
             }
         };
         const checkpoint = run();
-        own.settled = checkpoint.catch((error) =>
+        const settled = checkpoint.catch((error) =>
             warnFailed(sessionId, "memory checkpoint of a turn failed:", error),
         );
-        turnCheckpoints.set(sessionId, own);
+        turnCheckpoints.set(sessionId, settled);
         if (isAwaited) await checkpoint;
     }
     /** The wait at the end of the run that was stopped last. The end of the session counts it as its own. */
@@ -3127,12 +3107,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
+        pipedFileNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);
         unwrittenNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
-        unansweredSessions.delete(sessionId);
-        offeredFor.delete(sessionId);
         stateNoticed.delete(sessionId);
         unresolvedNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);

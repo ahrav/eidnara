@@ -644,10 +644,10 @@ function errorCodeOf(error: unknown): string | undefined {
     return undefined;
 }
 
-/** Why a call got no answer: `silent` of a daemon that is there, `lost` where the connection went behind the sending. */
-export type NoAnswer = "silent" | "lost";
-/** The codes of a sent call whose connection was lost. */
-const CONNECTION_LOST: ReadonlySet<string> = new Set([
+/** The codes of a sent call whose time ran out, the client's own timer among them, or whose connection was lost. */
+const UNANSWERED: ReadonlySet<string> = new Set([
+    "request_deadline",
+    "deadline_expired",
     "connection_dropped",
     "generation_retired",
     "write_failed",
@@ -656,14 +656,11 @@ const CONNECTION_LOST: ReadonlySet<string> = new Set([
  * Whether the call that failed with `error` got no answer: nothing came back in the time of a call that was sent, its
  * connection was lost, or a start check met a running daemon that did not answer. It holds in the pause behind that too.
  */
-export function noAnswerOf(error: unknown): NoAnswer | undefined {
-    if (!isRecord(error)) return undefined;
-    if (error.code === CONNECTION_BACKOFF_CODE) return noAnswerOf(error.behind);
-    if (error.isUnanswered === true) return "silent";
-    if (!wasSent(error)) return undefined;
-    // The client's own timer gives a sent call the second code, as behind a process that stood still.
-    if (error.code === "request_deadline" || error.code === "deadline_expired") return "silent";
-    return CONNECTION_LOST.has(String(error.code)) ? "lost" : undefined;
+export function gotNoAnswer(error: unknown): boolean {
+    if (!isRecord(error)) return false;
+    if (error.code === CONNECTION_BACKOFF_CODE) return gotNoAnswer(error.behind);
+    if (error.isUnanswered === true) return true;
+    return wasSent(error) && UNANSWERED.has(String(error.code));
 }
 
 /**

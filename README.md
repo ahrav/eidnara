@@ -411,13 +411,15 @@ sessions, and a long session keeps working inside its context window where the h
   `--mode json` gives that notice and not the answer.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
-  serves. In either harness a notice says once for each cause in an outage that a request went out without the project's
-  memory, or in OpenCode on the form sent last, because the daemon was not up yet or gave no answer. Where the memory
-  goes behind that form in the same outage, OpenCode says that too. Another notice says when the daemon is back: behind
-  a daemon that gave no answer at the first request that it serves, and behind one that was not up at the first request
-  that carries the memory again. Where the daemon answers and cannot prepare the request, and a memory of the form's
-  block was taken back, OpenCode says at the second such request in a row that the last two went out in the form that
-  Eidnara prepared last, without the project's memory, and its status shows that until a request is prepared again.
+  serves. In either harness a notice says once for each cause in an outage that a request went out without the
+  project's memory, or in OpenCode on the form sent last, because the daemon was not up yet or gave no answer. Where
+  the memory goes behind that form in the same outage, OpenCode says that too, but not where the daemon's start is
+  refused for a reason that stays: of that a notice of its own tells. Another notice says when the daemon is back:
+  behind a daemon that gave no answer at the first request that it serves, and behind one that was not up at the first
+  request that carries the memory again. Where the daemon answers and cannot prepare the request, and a memory of the
+  form's block was taken back, OpenCode says at the second such request in a row that the last two went out in the
+  form that Eidnara prepared last, without the project's memory, and its status shows that until a request is prepared
+  again.
   A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
   also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
@@ -2570,6 +2572,8 @@ An answer that Eidnara first sees when its result has left the conversation can 
 Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`, and a memory can come from the lines of a file behind about the first 80 KiB of your message. A rule that you type behind a file of more than 16 KiB reaches `eidnara_search` at most, as in any message of that length.
 Of several files that you give to Pi at once Eidnara otherwise keeps the first name alone, and one size for all, and a picture in the same message counts as one of them. An empty file leaves nothing in the message, and its answer is kept. A message that you type in Pi in the form that Pi gives a file is read as a given file: `<file name="/…">` as its first line and a later line that is `</file>` alone, or text behind that opening on the first line and a line that ends with `</file>`. For memory alone that opening is enough in a message of more than about 80 KiB, where no such end is in sight. A message that you type in an editor is read so too where its first line is a path or a URI alone in brackets.
 In OpenCode it keeps a digest of a file that you paste into the prompt or send with `opencode run --attach` and that OpenCode passes on as it is and not as text, such as a picture, a PDF or a recording, and the model's answer to it. Whatever the list names, it keeps what a shell command between backquotes behind `!` in the text of a slash command prints, and what a resource of an MCP server holds that you name with `@` in OpenCode's prompt. It keeps as well what you attach from an editor to a message that opens with a slash.
+While you list a tool, or your list cannot be read, you are told of the shell's output, of the MCP resource and of a file beside Pi's piped input as a rule once in a session each, with what you can do: OpenCode shows a notice in its terminal and writes it to Eidnara's log, and Pi writes it to the error output of the run. A session that goes on in a new process is told again.
+Of a slash command that a skill or a prompt of an MCP server brings, OpenCode's notice looks at the words that you type behind it alone.
 
 While a tool is listed, Eidnara stores no to-do list from the request that carries it (`todo_state.set` answers `ok` and
 stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for
