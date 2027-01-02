@@ -1455,3 +1455,61 @@ cases["v4-daemon-stopped-at-delete"] = { build: "plain", run: async (at) => {
     await host.close();
     return `delete-memory under a stopped daemon: exit ${ran.status} in ${took} s${ran.out ? ` ${ran.out.slice(0, 80)}` : ` (stderr: ${ran.err.slice(0, 200)})`}; 2 s behind SIGCONT a Find holds ${late?.results?.length ?? word(late)} result(s); the same command again: exit ${again.status} ${again.out.slice(0, 60)}; Find: ${after?.results?.length ?? word(after)} result(s); records: ${await morning(at, marker)}`;
 }};
+
+// ---- the daemon is killed while the operator's delete runs, many times: a `done` has to outlast the kill ----
+import { spawn as spawn_async } from "node:child_process";
+function operator_async(at: Case, args: string[]): Promise<{ status: number | null; out: string; err: string }> {
+    return new Promise((done) => {
+        const child = spawn_async(at.bin, args, { env: at.env, stdio: ["ignore", "pipe", "pipe"] });
+        let out = "", err = "";
+        child.stdout!.on("data", (chunk: Buffer) => { out += chunk.toString("utf8"); });
+        child.stderr!.on("data", (chunk: Buffer) => { err += chunk.toString("utf8"); });
+        child.on("exit", (status) => done({ status, out: out.trim(), err: err.trim() }));
+    });
+}
+cases["xk-daemon-killed-inside-delete"] = { build: "plain", run: async (at) => {
+    const rounds = 30;
+    const seen: Record<string, number> = {};
+    let broken = 0;
+    for (let round = 0; round < rounds; round += 1) {
+        const marker = `xk${round}wort`;
+        let host = await evening(at, `host${round}a`);
+        await ready(host, part(marker, `m-${round}`));
+        const work = await host.work();
+        if (work?.outcome === "work") await host.result(work.work_id, scripted(work));
+        await host.offer([{ id: `w-${round}`, by: "user", text: `Keep the ${marker}wait in the shed.` }]);
+        const before = (await host.find(marker))?.results?.length ?? -1;
+        const pids = at.daemonPids();
+        const delay = (round / rounds) * 60;
+        const running = operator_async(at, ["workspace", "delete-memory", "--workspace", "ws-h696", "--operator", "h696"]);
+        await sleep(delay);
+        for (const pid of pids) process.kill(pid, "SIGKILL");
+        const ran = await running;
+        let state = "no line";
+        try { state = JSON.parse(ran.out).state; } catch {}
+        const told = state === "no line" ? (ran.err.match(/delete [a-z ]+(unknown|refused)[^;]*/)?.[0] ?? ran.err.slice(0, 60)) : `state ${state}`;
+        try { host.child.kill("SIGKILL"); } catch {}
+        await sleep(300);
+        at.start();
+        host = await evening(at, `host${round}b`);
+        let after = -1;
+        for (let tries = 0; tries < 20 && after < 0; tries += 1) {
+            const found = await host.find(marker);
+            if (found?.results) after = found.results.length; else await sleep(500);
+        }
+        const waits = await host.work();
+        const waiting_back = waits?.outcome === "work" && holds(waits, `${marker}wait`) === "yes";
+        if (waits?.outcome === "work") await host.outcome(waits.work_id, "cancelled");
+        const kind = `${told}; behind the new start Find holds ${after} (ahead of the delete ${before}); the waiting rule is ${waiting_back ? "handed out" : "not handed out"}`;
+        seen[kind] = (seen[kind] ?? 0) + 1;
+        if (state === "done" && (after !== 0 || waiting_back)) broken += 1;
+        at.note(`ROUND ${round}: kill ${delay.toFixed(0)} ms into the delete: exit ${ran.status}; ${kind}`);
+        const again = at.host(["workspace", "delete-memory", "--workspace", "ws-h696", "--operator", "h696"], 60_000);
+        let again_state = "no line";
+        try { again_state = JSON.parse(again.out).state; } catch {}
+        const final = (await host.find(marker))?.results?.length ?? -1;
+        if (again_state !== "done" || final !== 0) { seen[`the same command again: ${again_state}, Find ${final}`] = (seen[`the same command again: ${again_state}, Find ${final}`] ?? 0) + 1; }
+        await host.close();
+    }
+    return `${rounds} rounds, the daemon killed 0 to 60 ms into the operator's delete-memory: ${JSON.stringify(seen)}; rounds in which the command said done and the deleted rule or the waiting one was there behind the new start: ${broken}`;
+}};
