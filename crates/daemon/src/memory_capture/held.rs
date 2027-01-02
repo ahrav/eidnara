@@ -194,11 +194,13 @@ impl Hold {
         Arc::clone(&self.shown)
     }
 
-    /// Drops what is held for the queues of `project`, those of its principals among them.
-    pub(crate) fn drop_of(&mut self, project: &str) {
+    /// Drops what is held for the queues of `project`, those of its principals among them, where `is_taken` says so of its
+    /// text.
+    pub(crate) fn drop_of(&mut self, project: &str, is_taken: impl Fn(&str) -> bool) {
         self.fragments.retain(|held| {
             let rest = held.queue.project.strip_prefix(project);
             !rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
+                || !is_taken(&held.message.text)
         });
     }
 

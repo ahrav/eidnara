@@ -74,6 +74,9 @@ const REVERT: RowEnd = Call("truncate_history_segments_for_revert");
 /// Removes the new key's own rows, or overwrites its state, for the copy of a prior key's. Of `notes` it takes those of the
 /// projects in which the prior key has a note.
 const DESCENT: RowEnd = Displaced("descend_lineage");
+/// What the erase of one memory runs over the sessions that were served it. It empties or takes the rows named here; out of
+/// the others it cuts the memory's words, and they stand.
+const CUT: RowEnd = Call("cut_sessions");
 const SYNC: RowEnd = Displaced("apply_state_sync_by_route");
 const NEW_SEED: RowEnd = Displaced("authority_begin_prepare");
 const LAPSED: RowEnd = Clock(
@@ -93,7 +96,7 @@ const IDENTITIES: FamilyRows = All("block_identities", Digest("identities"), PAS
 const FRONTIERS: FamilyRows = All("overlay_frontiers", Neither, &[DELETE, DESCENT]);
 /// The row of a result of a tool that the user lists as transient, or of what the model answers to it, holds none of its
 /// words.
-const TAGS: FamilyRows = All("tags", Words, &[DELETE, DESCENT]);
+const TAGS: FamilyRows = All("tags", Words, &[DELETE, DESCENT, CUT]);
 const MARKS: FamilyRows = All("temporal_marks", Words, &[DELETE, DESCENT]);
 const HINTS: FamilyRows = All("user_hints", Words, &[DELETE, DESCENT, SYNC]);
 const NUDGES: FamilyRows = All("channel1_appends", Words, &[DELETE, DESCENT]);
@@ -216,8 +219,9 @@ const SESSION_ROOTS: FamilyRows = All(
 
 /// The answers of the note tool's commands. The delete empties a row and keeps its key, and the clock takes keys that a
 /// delete emptied: an answer that holds words has no age. A bind that finds the key under the project drops the root's.
-const NOTE_ANSWERS: FamilyRows = All(
+const NOTE_ANSWERS: FamilyRows = Kind(
     "facade_mutation_ledger",
+    "the answer of a note's command",
     Words,
     &[
         DELETE,
@@ -225,6 +229,14 @@ const NOTE_ANSWERS: FamilyRows = All(
         Displaced("with_facade_command"),
         Displaced("bind_authority_route"),
     ],
+);
+
+/// The words that an erase has still to cut out of the sessions. The row stays behind that without them.
+const OWED_CUTS: FamilyRows = Kind(
+    "facade_mutation_ledger",
+    "what an erase owes",
+    Words,
+    &[Delivered("settle_cut")],
 );
 
 impl DurableWriteFamily {
@@ -311,6 +323,7 @@ impl DurableWriteFamily {
                         RESET,
                         REVERT,
                         DESCENT,
+                        CUT,
                     ],
                 ),
                 All("chunk_transcript_totals", Neither, &[DELETE]),
@@ -339,6 +352,7 @@ impl DurableWriteFamily {
                         DELETE,
                         RESET,
                         DESCENT,
+                        CUT,
                     ],
                 ),
                 All("history_segment_events", Words, FOLD_ENDS),
@@ -386,6 +400,7 @@ impl DurableWriteFamily {
             ],
             Self::FacadeMutationLedger => &[
                 NOTE_ANSWERS,
+                OWED_CUTS,
                 SESSION_NOTES,
                 PROJECT_NOTES,
                 SEEDED_SESSION_NOTES,
@@ -754,6 +769,7 @@ mod tests {
             .collect();
         let expected = [
             ("cache_state", Some("the switch of capture")),
+            ("facade_mutation_ledger", Some("what an erase owes")),
             ("memory_capture_jobs", Some("the mark of a deletion")),
             ("notes", Some("a project's")),
             ("notes", Some("a project's, seeded")),
@@ -784,7 +800,7 @@ mod tests {
         ];
         let of_themselves: &[&str] =
             &["that some call retires", "of an owner that nothing retires"];
-        let expected: [(&str, &[&str]); 12] = [
+        let expected: [(&str, &[&str]); 13] = [
             ("cache_state", &["a session's", "the switch of capture"]),
             ("candidates", &["an accepted proposal", "any other"]),
             (
@@ -795,6 +811,10 @@ mod tests {
                     "of a candidate",
                     "of the projection",
                 ],
+            ),
+            (
+                "facade_mutation_ledger",
+                &["the answer of a note's command", "what an erase owes"],
             ),
             ("field_scans", &of_owners),
             (

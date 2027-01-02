@@ -8,7 +8,6 @@ use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
 use super::captured::captured_through_a_host;
-use super::cited::ERASE_DOES_NOT_REACH;
 use super::harness::{
     ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, UNRESOLVED, Who,
     assert_missing, attribution, content, ended, found, import, real_build, set,
@@ -680,8 +679,8 @@ fn repeated(again: bool) -> &'static str {
     }
 }
 
-/// Row 1.29. The state of the shown session holds the words until its next pass or its delete, so it sends no pass between
-/// the erase and the look.
+/// Row 1.29. The state of the shown session held the words until its next pass or its delete ahead of issue #1324, so it
+/// sends no pass between the erase and the look.
 async fn shown_session(site: &Site, project: &Path, table: &mut Table) {
     const TOLD: (&str, &str) = ("t-1", "Always log the buoy drift in knots.");
     let open = |id| Session::open(site, project, OPENCODE, id, None);
@@ -696,13 +695,13 @@ async fn shown_session(site: &Site, project: &Path, table: &mut Table) {
     let deleted = teller.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
     let inside = |place: &String| place.starts_with(MEMORY_STORE);
+    assert!(standing(site, TOLD.1).contains(&shown_state()));
     let (left, again) = erased(site, project, "erase-shown", &memory, TOLD.1, inside).await;
-    assert!(left.contains(&shown_state()), "{left:?}");
-    assert!(left.iter().all(inside), "{left:?}");
+    let file = format!("{MEMORY_STORE}: bytes: value");
+    assert!(left.iter().all(|place| *place == file), "{left:?}");
     let deleted = shown.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
     let left = standing(site, TOLD.1);
-    let file = format!("{MEMORY_STORE}: bytes: value");
     assert!(left.iter().all(|place| *place == file), "{left:?}");
     table.same(
         "1.29",
@@ -712,15 +711,15 @@ async fn shown_session(site: &Site, project: &Path, table: &mut Table) {
              that delete the data root is searched for the message{}",
             repeated(again)
         ),
-        "behind the erase's `done` the second session's stored state holds the words, and no place outside the Memory \
-         Store does but the message's file on the fixture daemon; behind its delete no cell of the store holds them",
-        &format!("what an erase leaves to a session that was shown the record: \"{ERASE_DOES_NOT_REACH}\""),
+        "behind the erase's `done` no cell of a store holds the words, the second session's stored state among them, and no \
+         file but the message's own on the fixture daemon; nor does one behind that session's delete",
+        "an erased memory leaves what is stored of a session that was shown it",
     );
 }
 
 /// Row 1.30. The sessions name nobody, since an erase on a route that names nobody does not reach a memory that is kept for
-/// one. Each look passes over every byte of the Memory Store's file, as each of 1.29 does. That is wider than the cited
-/// sentence, which leaves a moved row's gap and a page that an earlier build freed: the bytes of a deleted or rewritten
+/// one. Each look passes over every byte of the Memory Store's file, as each of 1.29 does. That is wider than what the
+/// contract leaves, a moved row's gap and a page that an earlier build freed: the bytes of a deleted or rewritten
 /// row would pass too, and those the `memory-store` crate's own test of a deleted session's bytes holds. The stop
 /// of a real build's daemon takes the site's client, so nothing follows on the site.
 async fn typed_rule(site: &Site, project: &Path, table: &mut Table) {
@@ -736,19 +735,18 @@ async fn typed_rule(site: &Site, project: &Path, table: &mut Table) {
     let memory = site.captured_memory();
     let pass = served.pass().await.to_string();
     assert!(pass.contains(SPOKEN.1), "{pass}");
+    assert!(look().contains(&shown_state()), "ahead of the erase");
     let first = site.plugin_erase(project, "erase-typed", &memory).await;
-    assert_eq!(look(), [shown_state()], "at the first `done`");
-    // While an erase is `pending`, another pass of the daemon can empty the log. This call writes the row of the session's
-    // state, and the rule with it, into the log again, so that the same erase has to empty it ahead of its next `done`.
+    assert_eq!(look(), [""; 0], "at the first `done`");
+    // This call writes the row of the session's state anew.
     let list = json!({"state_json": "[]", "owner_message_id": "m-1"});
     let listed = served.call("todo_state.set", list).await;
     assert_eq!(listed.expect("an answer")["ok"], true);
     let log = format!("{MEMORY_STORE}-wal: bytes: value");
-    assert_eq!(look(), [log.clone(), shown_state()], "ahead of the repeat");
     let repeat = site.plugin_erase(project, "erase-typed", &memory).await;
     let replay = json!({"commit_seq": first["commit_seq"], "replayed": true});
     assert_eq!((first["replayed"].clone(), repeat), (json!(false), replay));
-    assert_eq!(look(), [shown_state()], "at `done`");
+    assert_eq!(look(), [""; 0], "at `done`");
     let pass = served.pass().await.to_string();
     assert!(!pass.contains(SPOKEN.1), "{pass}");
     // The pass writes the page of the state, which can carry the gap of a moved row from the store's file into its log.
@@ -766,10 +764,9 @@ async fn typed_rule(site: &Site, project: &Path, table: &mut Table) {
          it; a plugin's commit erases the memory, and is sent again behind a write to the second session's state; that \
          session then sends its next pass, and a real build's daemon is stopped and started; behind each the data root is \
          searched for the rule",
-        "at each `done` the second session's stored state holds the rule and no log does, and the repeat replays the \
-         erase's one commit; its next pass is not served the \
-         rule, and behind it no cell holds it, nor does a log or a cell behind the start",
-        &format!("the text is gone but for the session's state until its next pass and a moved row's gap: \"{ERASE_DOES_NOT_REACH}\""),
+        "at each `done` no cell and no log holds the rule, and the repeat replays the erase's one commit; the second \
+         session's next pass is not served the rule, and behind it no cell holds it, nor does a log or a cell behind the start",
+        "an erased rule leaves what is stored of the session that typed it and of one that was served it",
     );
 }
 

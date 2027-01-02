@@ -1158,7 +1158,8 @@ async fn a_maintenance_pass_behind_the_reader_leaves_no_word_of_an_erased_memory
 /// An erase that stands can end ahead of its own checkpoint. Here the record of the answered commits refuses a write, or
 /// the record cannot be read behind the commit: the store's readers are held from the commit's wait for the writer on,
 /// until the settlement has waited in vain. The answer is `unavailable`, the words stand, and the maintenance takes them
-/// with no repeat. Rejects a mark that the settlement sets, and one behind a commit that answered alone.
+/// with no repeat. The Memory Store still holds the texts that the erase has to look for in the sessions, which the daemon's
+/// loop or a repeat takes. Rejects a mark that the settlement sets, and one behind a commit that answered alone.
 #[tokio::test]
 async fn a_maintenance_pass_leaves_no_word_of_an_erase_that_ended_ahead_of_its_checkpoint() {
     for (is_settling, reason) in [(false, "store_unavailable"), (true, "store_busy")] {
@@ -1195,6 +1196,10 @@ async fn a_maintenance_pass_leaves_no_word_of_an_erase_that_ended_ahead_of_its_c
         assert_eq!((answer, payload(root, "note")), (unavailable, marker()));
         assert_stands(root, &words);
         pay(&store, 0);
+        let owed = |(file, _): &(String, String)| file.starts_with("eidnara/context/store.db");
+        assert!(places(root, &words).iter().all(owed), "{reason}");
+        let again = send(&daemon, alice, "erase", erase("note")).await;
+        assert_eq!(erased(&again), &done());
         assert_eq!(places(root, &words), BTreeSet::new(), "{reason}");
     }
 }

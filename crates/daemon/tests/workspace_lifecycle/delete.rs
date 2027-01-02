@@ -870,12 +870,12 @@ async fn a_delete_abandons_the_messages_that_wait_with_their_text_and_plan() {
     assert_eq!(rows_holding(&memory, later), []);
 }
 
-/// An erase of one memory takes no message that waits, also not one that holds the memory's words: behind its `done` the
-/// message still counts and its text still stands in its row and in the store's files. The project's delete takes both.
-/// Rejects an erase that takes the queue, or the messages with the erased words or their text, and a delete that leaves
-/// them.
+/// An erase of one memory takes the message that waits and holds the memory's words, which would bring it back: behind its
+/// `done` the message counts as neither waiting nor failed, its text stands in no file, and the same message offered again
+/// is not queued. One with other words still waits, and the project's delete takes it. Rejects an erase that takes the
+/// whole queue, and one that leaves the message or its text.
 #[tokio::test]
-async fn an_erase_leaves_a_waiting_message_that_the_delete_takes() {
+async fn an_erase_takes_the_waiting_message_that_holds_its_words_and_the_delete_the_rest() {
     let daemon = KernelDaemon::start_with(StartOptions {
         harness: "pi".to_owned(),
         ..StartOptions::default()
@@ -887,18 +887,25 @@ async fn an_erase_leaves_a_waiting_message_that_the_delete_takes() {
     materialize(&store);
     let stored = payload(root, "note");
     let said = stored["summary"].as_str().unwrap();
-    let job = capture(&daemon, "m-1", said).await;
+    capture(&daemon, "m-1", said).await;
+    let other = "The harbor light is green.";
+    let job = capture(&daemon, "m-2", other).await;
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
 
     erased_record(&daemon, "note").await;
     assert_eq!(payload(root, "note"), marker());
+    capture(&daemon, "m-1", said).await;
     let waiting = daemon.call(status.clone()).await;
-    assert_eq!(waiting["pending"], 1, "{waiting}");
+    assert_eq!(
+        (&waiting["pending"], &waiting["failed"]),
+        (&json!(1), &json!(0)),
+        "{waiting}"
+    );
+    assert_eq!(holding(root, &[said]), [Vec::<String>::new()]);
     let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
     let text = "SELECT text FROM memory_capture_jobs WHERE job_id=?1";
     let text: String = memory.query_row(text, [&job], |row| row.get(0)).unwrap();
-    assert_eq!(text, said);
-    assert_ne!(holding(root, &[said]), [Vec::<String>::new()]);
+    assert_eq!(text, other);
 
     write(&daemon, "delete", vec![delete()]).await;
     materialize(&store);
@@ -906,7 +913,7 @@ async fn an_erase_leaves_a_waiting_message_that_the_delete_takes() {
     assert_eq!(answer["erase"], done());
     let waiting = daemon.call(status).await;
     assert_eq!(waiting["pending"], 0, "{waiting}");
-    assert_eq!(holding(root, &[said]), [Vec::<String>::new()]);
+    assert_eq!(holding(root, &[other]), [Vec::<String>::new()]);
 }
 
 /// An abandoning write that fails, or that ends well and changes no row, leaves the message, and the call says so though

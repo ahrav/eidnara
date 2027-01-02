@@ -29101,3 +29101,57 @@ pub(super) fn repeating(quote: &str, target: &str) -> Extracted {
         ..classed(quote, "lasting")
     }
 }
+
+/// A pass read the project's memories, an erase of one of them commits, and then the pass writes the block that it composed.
+/// The erase answers once it has cut that block too, and the next turn is served none of it. Rejects an erase that
+/// cuts while the pass is at work, and a pass that says nothing of its work.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_erase_cuts_the_block_that_a_pass_at_work_writes_behind_it() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let rule = state_pnpm(&handler, &project).await;
+    let handler = Arc::new(handler);
+    let (answered, answer) = std::sync::mpsc::channel();
+    let (by, runtime) = (Arc::clone(&handler), tokio::runtime::Handle::current());
+    // The pass stands here between its read of the memories and its write.
+    transform::install_transform_attempt_hook("s2", move || {
+        let erase = json!({"op": "erase_decision", "object_id": rule, "operator_id": "me"});
+        let erase =
+            kernel_route_fixtures::commit_request(&project, "s1", "erase", vec![erase], vec![]);
+        let (host, answered) = (Arc::clone(&by), answered.clone());
+        runtime.spawn(async move {
+            let answer = host.dispatch_value_for_test(test_route(FIRST), erase).await;
+            answered.send(body(answer)).unwrap();
+        });
+        let (kernel, since) = (by.kernel.kernel_store().unwrap(), Instant::now());
+        let stands = || {
+            let rows = kernel.object_states(std::slice::from_ref(&rule)).unwrap().1;
+            rows[0]
+                .as_ref()
+                .unwrap()
+                .object
+                .invalidated_commit_seq
+                .is_none()
+        };
+        while stands() {
+            assert!(
+                since.elapsed() < Duration::from_secs(20),
+                "no erase commits"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    });
+    let served = serve(&handler, SECOND, "s2").await;
+    assert!(project_memory_block(&served).unwrap().contains(PNPM));
+    let answer = answer.recv_timeout(Duration::from_secs(20)).unwrap();
+    // This handler has no data root, so its answer names the search files whatever the cut is.
+    assert_eq!(answer["erase"]["cause"], "search_projection", "{answer}");
+    let soon = Instant::now() + Duration::from_secs(20);
+    assert_eq!(store.owed_cuts(soon).unwrap(), []);
+    let stored = serde_json::to_string(&store.load("s2").unwrap().core).unwrap();
+    assert!(
+        !stored.contains("pnpm") && stored.contains("[redacted:operator]"),
+        "{stored}"
+    );
+    let next = serve(&handler, SECOND, "s2").await;
+    assert_eq!(project_memory_block(&next), None);
+}

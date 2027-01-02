@@ -31,6 +31,8 @@ mod claims;
 mod command;
 #[path = "workspace_lifecycle/delete.rs"]
 mod delete;
+#[path = "workspace_lifecycle/every_copy.rs"]
+mod every_copy;
 #[path = "workspace_lifecycle/evidence.rs"]
 mod evidence;
 #[path = "workspace_lifecycle/export.rs"]

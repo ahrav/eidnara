@@ -194,7 +194,11 @@ pub(super) fn set(
         #[cfg(test)]
         crate::memory_capture::step_for_test(&waiting.held, "read");
         if archive.is_archived() && may_restore {
-            gate = Some(waiting.hold_gate(budget).ok_or(KernelError::Deadline)?);
+            gate = Some(
+                waiting
+                    .hold_gate(&|| budget.is_exhausted())
+                    .ok_or(KernelError::Deadline)?,
+            );
             archive = stored(budget.deadline())?;
         }
         let (Some(act), Some(gate)) = (archive.standing(), &gate) else {

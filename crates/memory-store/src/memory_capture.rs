@@ -121,7 +121,9 @@ const GIVEN_UP_ANSWERS: [u8; 2] = [2, 1];
 const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND NOT (abandoned_at_ms IS NOT NULL AND last_error IN ('dropped_by_user','project_deleted','project_restored','refused_for_principal'))),0) FROM memory_capture_jobs WHERE project=?1";
 /// The act of an operator on a project that abandons sources of its queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OperatorAct {
+pub enum OperatorAct<'a> {
+    /// The erase of one memory takes those that hold one of its texts, a JSON array, since each would bring it back.
+    Erase { texts: &'a str },
     /// The delete of the project's memory takes each source that waits.
     Delete,
     /// The end of an archive takes those that were first queued at the archive's time or later.
@@ -201,7 +203,7 @@ const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 /// whose key is the project's digest, a `:` and the principal's term. No other project's key begins so: each digest has 64
 /// characters, and none of them is a `:`. It reads the rows and no index, which can be damaged and hide one that waits. The
 /// finished rows go within weeks, and the act is an operator's.
-const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs NOT INDEXED WHERE (project=?1 OR substr(project,1,length(?1)+1)=?1||':') AND (?2 IS NULL OR created_at_ms>=?2) AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
+const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs NOT INDEXED WHERE (project=?1 OR substr(project,1,length(?1)+1)=?1||':') AND (?2 IS NULL OR created_at_ms>=?2) AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (?3 IS NULL OR erased_cut(?3,text) IS NOT NULL)";
 const WAITING_JOBS_SQL: &str = "SELECT job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
@@ -2316,7 +2318,7 @@ impl MemoryStore {
 
     /// Called inside the write that clears a captured text, so no truncation between that write and the mark misses it.
     /// Each write that clears one calls this.
-    fn mark_text_cleared(&self) {
+    pub(crate) fn mark_text_cleared(&self) {
         self.memory_capture_text_cleared
             .store(true, Ordering::Relaxed);
     }
@@ -2351,15 +2353,16 @@ impl MemoryStore {
     pub fn abandon_captures_of_project(
         &self,
         project: &str,
-        act: OperatorAct,
+        act: OperatorAct<'_>,
         now_ms: i64,
         deadline: Instant,
         stopped: &dyn Fn() -> bool,
     ) -> Result<bool, MemoryStoreError> {
-        let (first_queued_from, ended) = match act {
-            OperatorAct::Delete => (None, CAPTURE_PROJECT_DELETED),
+        let (first_queued_from, texts, ended) = match act {
+            OperatorAct::Erase { texts } => (None, Some(texts), CAPTURE_PROJECT_DELETED),
+            OperatorAct::Delete => (None, None, CAPTURE_PROJECT_DELETED),
             OperatorAct::Restore { archived_at_ms } => {
-                (Some(archived_at_ms), CAPTURE_PROJECT_RESTORED)
+                (Some(archived_at_ms), None, CAPTURE_PROJECT_RESTORED)
             }
         };
         let _unread = loop {
@@ -2374,7 +2377,9 @@ impl MemoryStore {
         };
         let abandoned = self.abandon_captures(Some(deadline), ended, now_ms, |tx| {
             tx.prepare_cached(PENDING_OF_PROJECT_SQL)?
-                .query_map(params![project, first_queued_from], |row| row.try_into())?
+                .query_map(params![project, first_queued_from, texts], |row| {
+                    row.try_into()
+                })?
                 .collect()
         })?;
         Ok(abandoned > 0)

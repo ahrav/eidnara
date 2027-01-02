@@ -1662,7 +1662,6 @@ impl KernelStore {
 
     /// When commit `commit_seq` was recorded, in writer-clock milliseconds
     /// since the Unix epoch, or `None` for a sequence the log does not hold.
-    #[cfg(feature = "test-support")]
     pub fn commit_recorded_at(&self, commit_seq: i64) -> Result<Option<i64>, KernelError> {
         let reader = self.lock_reader()?;
         reader

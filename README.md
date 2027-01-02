@@ -2101,7 +2101,10 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 `eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>`, with `--directory <directory>` for
 a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
 erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
-and retires the memory.
+and retires the memory. Then it cuts the text out of what Eidnara stored of the project's sessions, open or ended: the
+block that the model was shown, the summaries and the messages. `[redacted:operator]` stands in its place, and an open
+session's next turn sends that. Of a memory kept for one principal it does so in that principal's sessions alone. A
+message that waits to be read for memory and holds the text is dropped whole, so that it does not bring the memory back.
 No command brings it back but an import of a file that holds it, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
@@ -2155,8 +2158,9 @@ node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace eras
 
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
-says that the logs of both stores, the one that holds your memories and the one that holds your sessions, were written
-back behind this run and were empty then, that no search file stands that may have been built before the erase, and
+says that the stored sessions were searched and the text was cut out of them, unless the line holds
+`"session_history":"not_searched"` (below), that the logs of both stores, the one that holds your memories and the one
+that holds your sessions, were written back behind this run and were empty then, that no search file stands that may have been built before the erase, and
 that no copy made for search stands, unless something else in the store holds the same words. With `"state":"pending"`
 it exits 1:
 
@@ -2192,11 +2196,17 @@ it exits 1:
   can hold such a copy, also a review of another project whose memory had the same words. The erase then stays `pending`
   until that review lets go, at the latest seven days behind its proposal; run the same command again then.
 
+- The memory's text is replaced in the store, and with the cause `session_history` what Eidnara stored of the project's
+  sessions may still hold it, as while a turn is at work. Run the same command again after a few seconds. The daemon also
+  goes on with it by itself, about every 30 seconds and behind its next start.
+
 Any other cause means that the text is replaced, and the same command is run again.
 
 The same command, with the same `--key`, `--operator` and `--principal`, does not erase a second time and
 answers anew. A memory that an earlier release erased needs the command once more, and until then the store keeps a
-fingerprint and the length of its text. `joined` lists the object ids of the memories that this one was merged into and
+fingerprint and the length of its text. The answer for such a memory can hold `"session_history":"not_searched"`, and the
+command then says: "This memory was erased by an earlier release. The sessions of this project were not searched, and a
+copy of its text can remain there until you delete them." `joined` lists the object ids of the memories that this one was merged into and
 that were merged into it. Each is another memory, and this erase left its text as it was.
 
 Where the command prints nothing on standard output, standard error says why. A line that says `nothing was written`
@@ -2204,10 +2214,13 @@ is a refusal of this run, and settles nothing of an earlier run whose outcome wa
 erase was applied and not printed, or `outcome unknown`, asks for the same command again. Status 2 is for arguments
 that the command does not take.
 
-An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a page that
-an earlier build freed in the store's file, or a gap that a moved row left there. Nor does it reach a message of yours
-that still waits to be read for memory, which can bring the words back as a new memory: `workspace delete-memory` takes
-those of a project. Until the erase prints `done`, the log of the store that
+An erase finds the memory in the stored sessions by its words, in any case and with any punctuation. It does not reach a
+paraphrase, as where a summary says the same in other words. Nor does it reach a part of the text that is shorter than
+eight words in a row, or than three in four of a text with fewer words and never than four; a text of up to three words
+it takes only where it stands alone between line breaks or punctuation, unless one of them has twelve letters or more.
+And a session that is still open sends what its harness holds again: a summary that is made of it behind the erase can
+hold the words once more. An erase does not reach a note that the agent wrote, a page that
+an earlier build freed in the store's file, or a gap that a moved row left there. Until the erase prints `done`, the log of the store that
 holds your sessions can keep the words, unless the daemon has ended by a stop or Eidnara has deleted a session.
 A source message that the memory cites, which is stored only where source
 capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
@@ -2218,7 +2231,7 @@ start is not refused, but whose requests the daemon refuses, goes on sending the
 words in it, until you close OpenCode or leave that session. While the daemon is away, stopped or still starting, an
 open OpenCode session can do the same until the daemon has answered it once. That holds as well for a rule that you
 corrected or marked, and for the memory of a project that you deleted.
-A session that typed the text or was shown it keeps it in
+A session that typed the text or was shown it can keep a paraphrase of it in
 its stored history; on OpenCode deleting that session with Eidnara's plugin loaded
 and your configuration file in order removes that history, once OpenCode runs with Eidnara on again over the same data
 where it was switched off; on Pi
@@ -2273,7 +2286,8 @@ A memory that is put back so is found by a search as it was before. It stands in
 stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
 principal in a session that names that principal: in one that names none it is kept for the whole project.
 
-A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
+A delete does not search the stored sessions, as an erase of one memory does, so they keep the texts of the deleted
+memories. Nor does it reach what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the references that a host handed in;
 and the text of each message that waited. Of a message that waited it can leave a copy of the text in the
 Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their

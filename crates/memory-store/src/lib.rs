@@ -14,6 +14,8 @@
 #![forbid(unsafe_code, clippy::print_stderr, clippy::print_stdout)]
 
 pub mod contradiction_candidates;
+pub mod erase_cut;
+pub mod erased_words;
 pub mod memory_capture;
 pub mod memory_classifier_ledger;
 pub mod memory_reviewer_jobs;
@@ -8658,6 +8660,8 @@ pub struct MemoryStore {
     /// write that is rolled back leaves it set, which costs one truncation. `MemoryStore::delete_session` does
     /// not set it: its caller hears of a truncation that failed and sends the delete again.
     pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
+    /// The passes that an erase waits for: see [`MemoryStore::begin_pass`].
+    passes: Mutex<erase_cut::Passes>,
     transform_root_prune: TransformRootPrune,
     /// See [`MemoryStore::first_marks`].
     first_marks: AtomicU64,
@@ -9114,6 +9118,12 @@ impl MemoryStore {
                     Ok(input)
                 },
             )?;
+            conn.create_scalar_function(
+                "erased_cut",
+                2,
+                FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+                erase_cut::erased_cut(),
+            )?;
             conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
             ConnectionProfile::apply(conn)
         })?;
@@ -9135,6 +9145,7 @@ impl MemoryStore {
             memory_capture_said_at: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(inherits_a_log),
+            passes: Mutex::default(),
             transform_root_prune: TransformRootPrune::Pruned(0),
             first_marks: AtomicU64::new(0),
             #[cfg(any(test, feature = "test-support"))]

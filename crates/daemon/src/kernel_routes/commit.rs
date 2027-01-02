@@ -1603,11 +1603,18 @@ fn run_and_settle(
         };
         *digest = identity_digest(json!([digest, ordered, operator_id]).to_string().as_bytes());
     }
+    let mut owed = None;
     if let Order::EraseRecord(object_id) = order {
         super::erase::refuse_target(store, &plan.project, object_id, deadline)
             .map_err(CommitFailure::Kernel)?;
+        owed = super::erase::owe_cut(store, waiting, &plan.project, object_id, deadline)
+            .map_err(CommitFailure::Kernel)?;
     }
-    let receipt = run(store, &plan, budget)?;
+    let receipt = run(store, &plan, budget).inspect_err(|_| {
+        if let Some(owed) = &owed {
+            waiting.take_back(store, owed);
+        }
+    })?;
     let project = &plan.project;
     let settled = match order {
         // The commit or receipt is already applied. Settlement observes its existing deadline; a cancel ends its wait for
@@ -1643,6 +1650,15 @@ fn behind_the_commit(error: KernelError) -> KernelError {
 }
 
 impl HandlerCore {
+    pub(crate) fn messages_that_wait(&self) -> super::erase::WaitingMessages {
+        super::erase::WaitingMessages {
+            store: self.store(),
+            gate: Arc::clone(&self.capture_commit_gate),
+            held: Arc::clone(&self.native_capture),
+            routes: Arc::clone(&self.bindings),
+        }
+    }
+
     pub(crate) async fn handle_kernel_commit(
         &self,
         channel: RouteHandle,
@@ -1821,12 +1837,7 @@ impl HandlerCore {
         let shared = budget.shared().clone();
         let data_home = self.memory_reviewer_home();
         let bindings = Arc::clone(&self.bindings);
-        let waiting = super::erase::WaitingMessages {
-            store: self.store(),
-            gate: Arc::clone(&self.capture_commit_gate),
-            held: Arc::clone(&self.native_capture),
-            routes: Arc::clone(&self.bindings),
-        };
+        let waiting = self.messages_that_wait();
         let is_reference = matches!(
             *plan.operations,
             [Operation::ReferReference(_) | Operation::RetireReference(_)]

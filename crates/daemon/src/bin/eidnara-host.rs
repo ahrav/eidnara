@@ -1183,19 +1183,26 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
             let kind = error.kind();
             format!("the erase was applied, and its line was not printed: {kind}")
         })?;
-        Ok(step_behind(&answer))
+        let unsearched = match answer["session_history"] == "not_searched" {
+            true => ERASED_EARLIER,
+            false => "",
+        };
+        Ok((step_behind(&answer), unsearched))
     })();
     let (status, line) = match done {
-        Ok(None) => (0, ERASE_DONE.to_owned()),
-        Ok(Some(step)) => (1, format!("{step}; {ERASE_PENDING}")),
+        Ok((None, unsearched)) => (0, format!("{ERASE_DONE}{unsearched}")),
+        Ok((Some(step), unsearched)) => (1, format!("{step}; {ERASE_PENDING}{unsearched}")),
         Err(line) => (1, line),
     };
     workspace_line(&line);
     status
 }
 
-const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
-const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
+const ERASE_DONE: &str = "the erase is applied; it does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
+const ERASE_PENDING: &str = "the memory's text is replaced in the store, and what the cause names may still hold it; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
+
+/// What follows either where the answer says that no session was searched.
+const ERASED_EARLIER: &str = ". This memory was erased by an earlier release. The sessions of this project were not searched, and a copy of its text can remain there until you delete them.";
 
 /// The operator's next step by the `cause` of an answer that is not `done`; `None` where it is.
 fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
@@ -1203,7 +1210,7 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
         return None;
     }
     Some(match answer["cause"].as_str() {
-        Some("claim_artifacts" | "write_ahead_log") => {
+        Some("claim_artifacts" | "session_history" | "write_ahead_log") => {
             "run the same command again in a few seconds"
         }
         Some("records") => "run the same command again to take what is left",
@@ -4148,6 +4155,7 @@ mod tests {
         for (cause, step) in [
             ("claim_artifacts", soon),
             ("write_ahead_log", soon),
+            ("session_history", soon),
             ("records", "run the same command again to take what is left"),
             (
                 "search_projection",

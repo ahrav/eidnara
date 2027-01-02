@@ -13,12 +13,15 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
+use crate::kernel_routes::erase::WaitingMessages;
 use crate::kernel_routes::{KernelOpenCoordinator, KernelState, erase};
 use crate::memory_capture::{PASS_TRUNCATION_WAIT, truncate_cleared_captures};
 use crate::source_capture;
 
 /// Idle interval between passes when the last slice advanced nothing and the sample landed.
 pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(30);
+/// How long a pass works at most at the cuts that erases owe.
+const CUTS_END_WITHIN: Duration = Duration::from_secs(10 * 60);
 /// Interval after a pass that advanced cleanup or failed to sample, so a backlog drains and a failure is retried without waiting out the idle interval.
 pub const SAMPLE_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 /// A `ready` block older than this reads as unavailable, on the monotonic clock.
@@ -660,6 +663,7 @@ pub(crate) async fn run(
     kernel: Arc<KernelOpenCoordinator>,
     capture: Arc<crate::source_capture::SourceCapture>,
     mut step: CandidateStep,
+    erases: WaitingMessages,
     cancel: CancellationToken,
 ) {
     loop {
@@ -671,12 +675,19 @@ pub(crate) async fn run(
         let last_sampled_at_ms = status.last_sampled_at_ms();
         let store = Arc::clone(&store);
         let probe = cancel.clone();
+        let erases = erases.clone();
         let mut carried = CandidateStep {
             counts: Arc::clone(&step.counts),
             enabled: Arc::clone(&step.enabled),
             sweep: std::mem::take(&mut step.sweep),
         };
         let mut worker = tokio::task::spawn_blocking(move || {
+            // Ahead of the pass, which empties the log behind it.
+            if let Some(kernel) = &kernel_store {
+                let stopped = || probe.is_cancelled();
+                let until = Instant::now() + CUTS_END_WITHIN;
+                erases.pay_cuts(kernel, None, (until, &stopped));
+            }
             let pass = pass_then_sweep(
                 &store,
                 kernel_store.as_deref(),
@@ -1706,6 +1717,7 @@ mod tests {
             Arc::new(KernelOpenCoordinator::new()),
             Arc::default(),
             step,
+            WaitingMessages::default(),
             cancel.clone(),
         ));
         let mut begun = Vec::new();

@@ -1976,7 +1976,7 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
             "1.13": "same",
             "1.2": registered("unauthorized_disclosure"),
             "1.3": "same",
-            "1.30": {"ruled": "stays"},
+            "1.30": "same",
             "1.4": registered("none"),
             "1.5": registered("duplicate_effect"),
             "1.6": registered("unauthorized_disclosure"),
@@ -2161,8 +2161,8 @@ fn a_ruled_probe_reports_same_with_its_sentence() {
         "{one}"
     );
     for name in [
-        "1.29", "1.30", "2.5", "3.3", "4.5", "4.6", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2",
-        "6.3", "6.5", "6.6", "6.7", "6.8",
+        "2.5", "3.3", "4.5", "4.6", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2", "6.3", "6.5", "6.6",
+        "6.7", "6.8",
     ] {
         let registered = failure(|| case(name, |table, name| table.registered(name, "", "", "")));
         assert!(

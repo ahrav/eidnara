@@ -567,10 +567,10 @@ impl RouteBindings {
         of_session.map(|route| Arc::clone(&route.held)).collect()
     }
 
-    /// Drops what each route holds for the queues of `project`.
-    pub(crate) fn drop_held_of(&self, project: &str) {
+    /// Drops what each route holds for the queues of `project`, where `is_taken` says so of its text.
+    pub(crate) fn drop_held_of(&self, project: &str, is_taken: impl Fn(&str) -> bool) {
         for route in self.by_route.values() {
-            memory_capture::lock_hold(&route.held).drop_of(project);
+            memory_capture::lock_hold(&route.held).drop_of(project, &is_taken);
         }
     }
 
@@ -4039,6 +4039,8 @@ struct PassEnv {
     /// settled pass, or on the pass thread when the pass ends any other way.
     receipt: PassReceipt,
     timings: PassTimings,
+    /// Held until the pass's last write, for an erase that waits for what the pass read: [`MemoryStore::begin_pass`].
+    _began: Arc<()>,
     // Fields drop in declaration order, so request-owned bytes go before their charges.
     _held: PassHold,
 }
@@ -4781,6 +4783,7 @@ impl HandlerCore {
         let store_slot = Arc::clone(&self.store);
         let memory_reviewer_status = Arc::clone(&self.memory_reviewer_status);
         let capture_queue_sampler = self.capture_queue_sampler();
+        let mut erases = self.messages_that_wait();
         let verifier_counters = Arc::clone(&self.verifier_counters);
         let source_capture = Arc::clone(&self.source_capture);
         let contradiction_candidates = Arc::clone(&self.contradiction_candidates);
@@ -4838,6 +4841,7 @@ impl HandlerCore {
                     if kernel.background_sampler_enabled() {
                         task_admission.spawn(capture_queue_sampler.run(Arc::clone(&store)));
                     }
+                    erases.store = Some(Arc::clone(&store));
                     task_admission.spawn(memory_reviewer::lifecycle::run(
                         Arc::clone(&memory_reviewer_status),
                         store,
@@ -4848,6 +4852,7 @@ impl HandlerCore {
                             enabled: Arc::clone(&candidates_enabled),
                             sweep: Default::default(),
                         },
+                        erases,
                         cancel.clone(),
                     ));
                     task_admission.spawn(verifier_task::task(
@@ -12057,6 +12062,7 @@ impl HandlerCore {
         // path, and the pass writes its receipt when it ends.
         let receipt = PassReceipt::owed(&store, &parsed.session_id, pass_now);
         let trace_received_ms = 0.0;
+        let began = store.begin_pass();
         // One canonical read per pass: every memory surface of the pass (m0, the
         // m1 revision signal, and a history_summarizer firing this pass triggers), and
         // every attempt the transform makes, composes from the same pinned
@@ -12096,6 +12102,7 @@ impl HandlerCore {
                 project_memory_read_ms,
                 trace_received_ms,
             },
+            _began: began,
             _held: held,
         };
         Ok((

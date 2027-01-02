@@ -249,8 +249,9 @@ impl OwnSession {
 
 /// The rule of turn 1 changes outside the session, or its message is sent again by a step back. The next request holds the
 /// summary's line with the old rule still, and one line that says what became of it, and the two requests behind it are
-/// the same. What the store serves no more is told by no word of it. The other lines of the block stand. Where the message
-/// is sent again, the summary is gone and nothing is said.
+/// the same. What the store serves no more is told by no word of it, and behind an erase the summary's line has the marker
+/// for the rule. The other lines of the block stand. Where the message is sent again, the summary is gone and nothing is
+/// said.
 #[tokio::test(flavor = "current_thread")]
 async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
     let id = OwnSession::id(1);
@@ -286,11 +287,10 @@ async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
         };
         let (lines, changes, summary) = told(&next);
         assert_eq!(changes.join("\n"), expected, "{became}");
-        assert_eq!(
-            summary.contains(&OwnSession::constraint(1)),
-            !is_sent_again,
-            "{became}"
-        );
+        let holds =
+            [&OwnSession::constraint(1), "[redacted:operator]"].map(|it| summary.contains(it));
+        let is_erased = became == "erased";
+        assert_eq!(holds, [!is_sent_again && !is_erased, is_erased], "{became}");
         if !is_sent_again {
             let mut stood = told(&before).0;
             stood.retain(|stood| *stood != line(1));

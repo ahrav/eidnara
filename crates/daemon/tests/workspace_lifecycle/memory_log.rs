@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
 use daemon::kernel_route_fixtures::{intent, route_identity};
+use kernel::ArtifactStorageStep;
 use memory_store::MemoryStore;
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
@@ -22,7 +23,7 @@ use super::scene::*;
 use super::support::applied::applied_messages;
 use super::support::data_files::scan;
 use super::support::direct_host::FixtureProcess;
-use super::support::kernel_daemon::{KernelDaemon, StartOptions};
+use super::support::kernel_daemon::{KernelDaemon, StartOptions, commit_request};
 
 const MEMORY_LOG: &str = "eidnara/context/store.db-wal";
 const PERSON: &str = "alice";
@@ -57,9 +58,10 @@ async fn serve(daemon: &FixtureProcess, project: &Path) {
 }
 
 /// A rule is typed, captured and served to a second session. The command's erase of it is `done` at its first run, so no
-/// connection of the daemon's own holds the Memory Store's log through it, and neither log holds the words then. The one
-/// place under the data root that does is the stored state of the session that was served the rule. It rejects a `done`
-/// that asks nothing of that log.
+/// connection of the daemon's own holds the Memory Store's log through it, and no file holds the words then: not either log,
+/// and not the stored state of the session that was served the rule, which held them ahead. It rejects a `done` that asks
+/// nothing of that log, and one that leaves that state. Where an earlier release made the erase, the repeat is `done` too and
+/// the command says that no session was searched.
 #[tokio::test]
 async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
     let state = tempfile::tempdir().expect("a state root");
@@ -71,6 +73,8 @@ async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
     let logs = [KERNEL_LOG, MEMORY_LOG];
     let ahead = times(&root, logs);
     assert!(ahead.iter().all(|held| *held > 0), "{ahead:?}");
+    let state = format!("{MEMORY_STORE}: cell cache_state.core_state: value");
+    assert!(scan(&root, NEEDLE, &[]).contains(&state));
 
     let sql = "SELECT object_id FROM object_registry WHERE source_id='memory_capture'";
     let rule: String = (kernel(&root).query_row(sql, [], |row| row.get(0))).unwrap();
@@ -78,17 +82,21 @@ async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
     let (status, erase, stderr) = erase_in(&root, &args, &rule);
     assert_eq!((status, erase), (0, done()), "{stderr}");
     assert_eq!(times(&root, logs), [0, 0]);
-    let left = ["bytes", "cell cache_state.core_state"];
-    let left = left.map(|at| format!("{MEMORY_STORE}: {at}: value"));
-    assert_eq!(scan(&root, NEEDLE, &[]), left);
-    let stored = "SELECT session_id FROM cache_state WHERE INSTR(core_state,?1)>0";
+    assert_eq!(scan(&root, NEEDLE, &[]), [""; 0]);
     let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
-    let session: String = (memory.query_row(stored, [NEEDLE], |row| row.get(0))).unwrap();
-    assert_eq!((&*session, times(&root, [MEMORY_STORE])), ("served", [1]));
     // The message that waits is none of the erase's.
     let waits = "SELECT text FROM memory_capture_jobs WHERE message_id='m-2' AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
     let waits = memory.query_row(waits, [], |row| row.get::<_, String>(0));
     assert_eq!(waits.as_deref(), Ok(WAITING));
+
+    // A release without the cut left no row of it.
+    let owed_nothing = "DELETE FROM facade_mutation_ledger WHERE tool='erase_cut'";
+    assert_eq!(memory.execute(owed_nothing, []), Ok(1));
+    let (status, erase, stderr) = erase_in(&root, &args, &rule);
+    let unsearched = json!({"state": "done", "joined": [], "session_history": "not_searched"});
+    assert_eq!((status, erase), (0, unsearched), "{stderr}");
+    let told = " This memory was erased by an earlier release. The sessions of this project were not searched, and a copy of its text can remain there until you delete them.\n";
+    assert!(stderr.ends_with(told), "{stderr}");
     daemon.shutdown();
 }
 
@@ -149,13 +157,11 @@ async fn a_memory_store_log_that_is_held_is_pending_and_the_repeat_settles_it() 
     assert_eq!((count(root, requests), traces(root, &texts).0), (made, 0));
 }
 
-/// Holds the store's own connection in another thread, as a session's pass does, for `held_for` at most, which is counted
-/// from the message of `from` where one comes within that time, and from that time's end where none does. A message to
-/// the sender ends the hold; the receiver then tells whether one did.
+/// Holds the store's own connection in another thread, as a session's pass does, for `held_for` at most. A message to the
+/// sender ends the hold; the receiver then tells whether one did.
 fn pass_over(
     memory: Arc<MemoryStore>,
     held_for: Duration,
-    from: Option<mpsc::Receiver<()>>,
 ) -> (mpsc::Sender<()>, mpsc::Receiver<bool>) {
     let (answered, let_go) = mpsc::channel();
     let (ended, by_the_answer) = mpsc::channel();
@@ -163,7 +169,6 @@ fn pass_over(
     std::thread::spawn(move || {
         let pass = memory.with_conn_for_test(|_| {
             holds.send(()).unwrap();
-            let _ = from.map(|from| from.recv_timeout(held_for));
             Ok(let_go.recv_timeout(held_for).is_ok())
         });
         ended.send(pass.unwrap()).unwrap();
@@ -189,7 +194,7 @@ async fn a_held_kernel_log_leaves_no_text_in_the_memory_stores_log() {
         let reader = kernel(root);
         let snapshot = "BEGIN; SELECT COUNT(*) FROM commit_log";
         reader.execute_batch(snapshot).unwrap();
-        let _pass = pass.map(|held_for| pass_over(daemon.memory_store().unwrap(), held_for, None));
+        let _pass = pass.map(|held_for| pass_over(daemon.memory_store().unwrap(), held_for));
         let held = match deadline_ms {
             None => write(&daemon, "erase", vec![erase("note")]).await,
             Some(within) => write_within(&daemon, "erase", erase("note"), within).await,
@@ -199,44 +204,66 @@ async fn a_held_kernel_log_leaves_no_text_in_the_memory_stores_log() {
     }
 }
 
-/// A pass holds the store's own connection when the call comes to the Memory Store's log. One that ends by itself within
-/// both bounds of the wait leaves the first call `done`. One that outlasts the wait's own bound by four seconds, or the
-/// deadline of a request whose time is spent in the Kernel's checkpoint, leaves it `pending` while the connection is still
-/// taken: the pass ends at the answer. That checkpoint stands between the try at the Memory Store's log and the wait for
-/// it, and the four seconds count from a message of its hook, which has emptied the Kernel's log itself by then: the
-/// call's own checkpoint copies nothing, so the answer has those seconds alone. It rejects a try that gives up at a taken
-/// connection, a wait with no bound, with one of the two alone or of twice its length, and a connection that stayed taken
-/// read as an emptied log.
+/// A pass holds the store's own connection as the call begins: one that ends within the call's deadline leaves it `done`, and
+/// beside one that outlasts that the call is `unavailable` and the memory stands, since what it will owe the sessions could
+/// not be stored ahead of its commit. Or the pass takes the connection behind the cut, as a repeat removes the memory's
+/// artifact, which stands ahead of the log's truncation. One that then outlasts the wait's own bound by four seconds, or the
+/// deadline of a request whose time is spent in the Kernel's checkpoint, leaves the call `pending` while the connection is still
+/// taken: the pass ends at the answer. It rejects a try that gives up at a taken connection, a wait with no bound, with one
+/// of the two alone or of twice its length, and a connection that stayed taken read as an emptied log.
 #[tokio::test]
 async fn an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound() {
-    for (deadline_ms, spent_ahead, from_the_wait, held_for, answer) in [
-        (30_000, false, false, 3, done()),
-        (30_000, false, true, 9, pending("write_ahead_log")),
-        (10_000, true, false, 13, pending("write_ahead_log")),
-    ] {
+    for (deadline_ms, held_for, erased) in [(30_000, 3, true), (2_000, 13, false)] {
         let daemon = start().await;
         write(&daemon, "note", vec![insert("note", "note")]).await;
+        let stood = payload(daemon.data_home(), "note");
         let held_for = Duration::from_secs(held_for);
-        let (at_the_wait, from) = mpsc::channel();
-        let from = from_the_wait.then_some(from);
-        let (answered, by_the_answer) = pass_over(daemon.memory_store().unwrap(), held_for, from);
+        let (answered, by_the_answer) = pass_over(daemon.memory_store().unwrap(), held_for);
+        let mut request = commit_request(daemon.project(), "erase", "erase", vec![erase("note")]);
+        request["deadline_ms"] = json!(deadline_ms);
+        let answer = daemon.call(request).await;
+        let _ = answered.send(());
+        let is_answered = by_the_answer.recv_timeout(Duration::from_secs(20)).unwrap();
+        let stands = payload(daemon.data_home(), "note") == stood;
+        assert_eq!((is_answered, stands), (!erased, !erased), "{answer}");
+        match erased {
+            true => assert_eq!(answer["erase"], done()),
+            false => assert_eq!(answer["state"]["kind"], "unavailable", "{answer}"),
+        }
+    }
+    for (deadline_ms, spent_ahead, held_for) in [(30_000, false, 9), (10_000, true, 13)] {
+        let daemon = start().await;
+        let (store, memory) = (daemon.store(), daemon.memory_store().unwrap());
+        ClaimMaterializer::register(&store, NOW).unwrap();
+        write(&daemon, "note", vec![insert("note", "note")]).await;
+        materialize(&store);
+        let refused = || Some(rustix::io::Errno::NOSPC.raw_os_error());
+        store.on_storage_step_for_test(ArtifactStorageStep::Unlink, refused);
+        let ahead = write(&daemon, "erase", vec![erase("note")]).await;
+        assert_eq!(ahead["erase"], pending("claim_artifacts"));
+        materialize(&store);
+        let held_for = Duration::from_secs(held_for);
         let spent = Instant::now() + Duration::from_millis(deadline_ms + 500);
-        at_the_next_checkpoint(&daemon.store(), move |store| {
-            if from_the_wait {
-                let emptied = store.checkpoint_truncate(Instant::now() + held_for);
-                assert_eq!(emptied, Ok(true), "the hook's own checkpoint");
+        let (taken, pass) = mpsc::channel();
+        let mut memory = Some(memory);
+        store.on_storage_step_for_test(ArtifactStorageStep::Unlink, move || {
+            if let Some(memory) = memory.take() {
+                taken.send(pass_over(memory, held_for)).unwrap();
             }
-            let _ = at_the_wait.send(());
-            if spent_ahead {
-                std::thread::sleep(spent.saturating_duration_since(Instant::now()));
-            }
+            None
         });
+        if spent_ahead {
+            at_the_next_checkpoint(&store, move |_| {
+                std::thread::sleep(spent.saturating_duration_since(Instant::now()));
+            });
+        }
         let first = write_within(&daemon, "erase", erase("note"), deadline_ms).await;
+        let (answered, by_the_answer) = pass.recv().unwrap();
         let _ = answered.send(());
         let by_the_answer = by_the_answer.recv_timeout(Duration::from_secs(20));
         assert_eq!(
             (&first["erase"], by_the_answer),
-            (&answer, Ok(answer != done())),
+            (&pending("write_ahead_log"), Ok(true)),
             "{deadline_ms} ms beside {held_for:?}"
         );
     }
