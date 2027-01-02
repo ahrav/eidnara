@@ -31696,20 +31696,28 @@ mod tests {
         }
     }
 
-    /// A root that was gone at its bind and is a spelling through a link stands for the directory's own project. A
+    /// A root that was gone at its bind and is a spelling through a link, or one that ends with a slash, stands for the
+    /// directory's own project. A
     /// deletion of a session with no lineage takes what a person queued under that name, and one that the directory's own
     /// route sent keeps out what such a root's route hands in later, and what its passes hold. Fails for a route that asks
     /// by its spelling alone, and for one that asks by the directory's name and leaves its person out.
     #[cfg(unix)]
     #[tokio::test]
     async fn a_spelling_of_a_directory_that_is_gone_deletes_and_is_kept_out_by_its_own_name() {
+        for spelling in ["link/app", "real/app/"] {
+            a_gone_spelling_deletes_and_is_kept_out(spelling).await;
+        }
+    }
+
+    #[cfg(unix)]
+    async fn a_gone_spelling_deletes_and_is_kept_out(spelling: &str) {
         let (handler, store, dir, _) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let (real, link) = (dir.path().join("real"), dir.path().join("link"));
         let app = real.join("app");
         std::fs::create_dir_all(&app).unwrap();
         std::os::unix::fs::symlink(&real, &link).unwrap();
-        let spelled = link.join("app");
+        let spelled = dir.path().join(spelling);
         let bound = |root: &Path, session: &str| SessionBinding {
             session: session.to_owned(),
             principal: Some("alice".to_owned()),

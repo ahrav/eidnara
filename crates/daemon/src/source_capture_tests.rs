@@ -2583,11 +2583,16 @@ async fn a_session_delete_ends_at_most_128_descriptors_in_one_commit() {
     assert_eq!(pages, [(128, 256), (2, 4)]);
 }
 
-/// `session.delete` through a link, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under the link's spelling has sources under that as well, and they retire too.
+/// `session.delete` through a link, or by a spelling that ends with a slash, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under that spelling has sources under that as well, and they retire too. It rejects a bind that takes the two spellings of one path for one name: their digests differ.
 #[cfg(unix)]
 #[tokio::test]
-async fn session_delete_through_a_link_to_a_removed_root_retires_what_the_session_captured_there() {
-    for goes_on in [false, true] {
+async fn session_delete_by_another_spelling_of_a_removed_root_retires_what_the_session_captured_there()
+ {
+    let spellings = ["home/{}", "{}/", "{}/.", "/{}"];
+    for (spelling, goes_on) in spellings
+        .into_iter()
+        .flat_map(|at| [(at, false), (at, true)])
+    {
         let (handler, dir, project) = capture_handler(capture_config(true), true).await;
         let store = kernel_store(&handler);
         seed_memories(&store, &project, &[("mem-a", "Rule a.")]);
@@ -2616,20 +2621,23 @@ async fn session_delete_through_a_link_to_a_removed_root_retires_what_the_sessio
 
         std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
         std::fs::remove_dir_all(&project).unwrap();
-        let spelled = dir.path().join("home").join(project.file_name().unwrap());
+        let name = project.file_name().unwrap().to_str().unwrap();
+        let spelled = format!("{}/{}", dir.path().display(), spelling.replace("{}", name));
+        let spelled = PathBuf::from(spelled);
         rebind(&handler, &spelled, capture_config(true));
-        let through_link = digest_of(&spelled);
-        assert_ne!(through_link, named);
+        let by_spelling = digest_of(&spelled);
+        assert_ne!(by_spelling, named, "{spelled:?}");
         if goes_on {
             window.push(opencode_user("msg_u2", 1_700_000_002_000, "and once more"));
             pass(&handler, transform_with(&window, "base-2")).await;
             settle(&handler).await;
         }
-        assert_eq!(owned(&through_link) > 0, goes_on);
+        assert_eq!(owned(&by_spelling) > 0, goes_on, "{spelled:?}");
 
         let deleted = delete_session(&handler, SESSION).await;
         assert_eq!(deleted["ok"], true, "{deleted}");
-        assert_eq!([owned(&named), owned(&through_link)], [0, 0]);
+        let left = [owned(&named), owned(&by_spelling)];
+        assert_eq!(left, [0, 0], "{spelled:?}");
         assert!(deleted_at().is_some(), "the record is marked deleted");
     }
 }

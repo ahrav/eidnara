@@ -124,10 +124,16 @@ pub fn lineage_root(root: impl AsRef<Path>) -> PathBuf {
 }
 
 /// A root as a bind takes it, and the second name that the bind notes: the [`canonical_root`], and where that look finds
-/// no directory the name that [`lineage_root`] states, if it is another. A root that resolves has no second name, whatever
-/// takes its place next, and one that comes back behind that look has its second name still.
+/// no directory the name that [`lineage_root`] states, if it is another. Two spellings of one path are two names, since a
+/// project's digest is of the bytes; a root that holds a `/./` is spelled so on purpose, as one that no directory can
+/// have, and is no spelling of another. A root that resolves has no second name, whatever takes its place next, and one
+/// that comes back behind that look has its second name still.
 pub fn bound_root(root: &Path) -> (PathBuf, Option<PathBuf>) {
-    let named = || beneath_what_stands(root, 40).filter(|named| named != root);
+    let bytes = root.as_os_str().as_encoded_bytes();
+    let is_kept = bytes.windows(3).any(|at| at == b"/./");
+    let is_another =
+        |named: &PathBuf| named != root || !is_kept && named.as_os_str() != root.as_os_str();
+    let named = || beneath_what_stands(root, 40).filter(is_another);
     let gone = |_| (root.to_path_buf(), named());
     resolved(root).map_or_else(gone, |stands| (stands, None))
 }
@@ -26426,6 +26432,33 @@ mod tests {
             assert_eq!(proven("real/own"), Some(true), "{made}");
         }
         assert_eq!(lineage_root(&spelled), at("far/own"));
+    }
+
+    /// A root that is gone and is spelled with a slash behind it, or two within, has its directory's own name as the second
+    /// one, by its bytes. One that is spelled as the directory was has none, and neither has one with a `/./` in it, which
+    /// the gateway gives a workspace without a directory, nor a link, whatever its spelling ends with. Rejects a
+    /// comparison of paths, which takes all of these for one name.
+    #[cfg(unix)]
+    #[test]
+    fn a_bound_root_that_is_gone_has_its_directorys_name_by_the_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(dir.path()).unwrap();
+        let at = |end: &str| PathBuf::from(format!("{}/{end}", real.display()));
+        std::os::unix::fs::symlink(at("target"), at("link")).unwrap();
+        for (spelled, named) in [
+            ("own", None),
+            ("own/", Some("own")),
+            ("own/.", Some("own")),
+            ("/own", Some("own")),
+            ("./own", None),
+            ("link/", None),
+            ("link/.", None),
+        ] {
+            let (root, second) = bound_root(&at(spelled));
+            assert_eq!(root.as_os_str(), at(spelled).as_os_str());
+            let second = second.map(PathBuf::into_os_string);
+            assert_eq!(second, named.map(|name| at(name).into()), "{spelled}");
+        }
     }
 
     #[cfg(unix)]
