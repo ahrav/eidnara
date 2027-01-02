@@ -1123,6 +1123,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * of `/eidnara-aug` that fell out of `own`.
          */
         typed: string[];
+        /** The texts of the newest events of other extensions that a settle dropped ahead of their entries. */
+        sent: string[];
     }
     const MAX_WAITING_INPUTS = 64;
     const MAX_OWN_SENDS = 8;
@@ -1151,6 +1153,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 silenced: 0,
                 spent: [],
                 typed: [],
+                sent: [],
                 nextSeq: 0,
                 readLeaf: reader.getLeafId() ?? undefined,
             };
@@ -1688,6 +1691,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // read, and where one waits, what that event offers: the stated limit of #1477, since
         // a mark at every drop would silence each run behind an input another handler consumed.
         if (started === undefined || ctx.hasPendingMessages()) return;
+        const sent = typing.waiting.filter((input) => input.givenBy && input.seq < started);
+        typing.sent = [...typing.sent, ...sent.map(({ text }) => text)].slice(-MAX_WAITING_INPUTS);
         dropWaiting(typing, (input) => input.seq < started);
         typing.spent = typing.spent.filter((input) => input.seq >= started);
         if (typing.lost !== undefined && typing.lost.seq < started) typing.lost = undefined;
@@ -2106,6 +2111,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         release();
         for (const entry of users) {
             if (offers.has(entry)) continue;
+            // An entry whose event a settle dropped is another extension's, where no typed line had its text.
+            const late = typing.sent.indexOf(storedText(entry));
+            if (late >= 0 && !typing.typed.includes(storedText(entry))) {
+                typing.sent.splice(late, 1);
+                offers.set(entry, { text: null, givenBy: "extension" });
+                continue;
+            }
             const found = candidates(entry);
             // A kept event of the text the entry stores, not later than the entry, may have
             // been the entry's own: the adapter cannot tell, so the entry is offered nothing. So

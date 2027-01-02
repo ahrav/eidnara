@@ -3976,6 +3976,24 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { sent: "Use tabs.", typed: null },
         },
         {
+            row: "10f",
+            order: "an extension's message entered behind a settle that dropped its event, while a template is in its handlers",
+            steps: [
+                typedAt(10, "Summarize the open issues.", "extension"),
+                { start: 11 },
+                SETTLE,
+                typedAt(19, "/review"),
+                { start: 20 },
+                stored("sent", "Summarize the open issues.", 21, 22),
+                CHECKPOINT,
+                stored("t", body("/review"), 23, 24),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { sent: null, t: "/review" },
+            givenBy: ["sent"],
+        },
+        {
             row: "10e",
             order: "an extension's event with the text of a prompt whose event a settle dropped ahead of its entry",
             steps: [
