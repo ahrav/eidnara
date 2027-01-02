@@ -3,7 +3,7 @@
   "provenance": {
     "generator": "hand-built",
     "generator_version": "aged-transform-golden-v1",
-    "reachability": "default-production",
+    "reachability": "explicit-config-only",
     "construction": "hand_built",
     "input_sha256": "39e22524dab2c5eb2f855687f917be45ca56c5f5936bba6e71c9a11b9f267237"
   },

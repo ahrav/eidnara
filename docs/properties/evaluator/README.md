@@ -686,7 +686,7 @@ through `Surface1Stage: Stage` over `SURFACE1_STAGES`):
 - `the_user_hint_pass_leaves_the_wire_response_bytes_unchanged`: a
   `TransformResponse` serializes to the same bytes with no pass, a skipped
   pass, and a decided pass; `Surface1Stage::REACHABILITY` is
-  `default-production` and `ChainStage::REACHABILITY` is `test-only`
+  `explicit-config-only` and `ChainStage::REACHABILITY` is `test-only`
   (`crates/eval-core/tests/ledger.rs`), so the two ledgers' verdicts carry
   distinct labels.
 - Every injection's verdict classifies as `interference` under a held store
@@ -1335,7 +1335,7 @@ Report (`crates/eval-core/tests/report.rs`):
   (`xc-claim-boundary-excludes-scheduler-determinism`): a report built from
   `analyze` over 300 pairs and 606 samples under an approved profile carries
   the four exclusions verbatim, the derived `generated_phase1` class, two
-  established claims, and `default-production` for surface 1; it round-trips;
+  established claims, and `explicit-config-only` for surface 1; it round-trips;
   the indeterminate gate reads one in 602 attempted and the censoring gate
   sixteen, the refusal gate one in 606 declared, each against its ceiling, and
   the arm asymmetry against the family's bound; a table whose every fresh

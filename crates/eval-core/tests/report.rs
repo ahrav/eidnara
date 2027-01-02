@@ -364,7 +364,7 @@ fn a_report_carries_the_claim_boundary_verbatim_and_its_run_gates() {
         ])
     );
     assert_eq!(value["outcome"]["kind"], json!("open"));
-    assert_eq!(report.reachability(), Reachability::DefaultProduction);
+    assert_eq!(report.reachability(), Reachability::ExplicitConfigOnly);
     assert_eq!(parse_report(&value).unwrap(), report);
 
     let ReportOutcome::Open { gated } = &report.outcome else {
@@ -422,10 +422,10 @@ fn a_report_carries_the_claim_boundary_verbatim_and_its_run_gates() {
         // The query route and the packer have no production caller, the
         // label the ledger's `ChainStage` already gives them.
         let expected = match surface {
-            EvaluatedSurface::Surface1 | EvaluatedSurface::Surface3 => {
-                Reachability::DefaultProduction
+            EvaluatedSurface::Surface1 | EvaluatedSurface::Surface2 => {
+                Reachability::ExplicitConfigOnly
             }
-            EvaluatedSurface::Surface2 => Reachability::ExplicitConfigOnly,
+            EvaluatedSurface::Surface3 => Reachability::DefaultProduction,
             EvaluatedSurface::QueryRoute | EvaluatedSurface::Packing => Reachability::TestOnly,
         };
         assert_eq!(reachability_of(surface), expected, "{surface:?}");
@@ -1894,9 +1894,12 @@ fn a_report_refuses_what_its_own_evidence_refutes() {
         (
             "a sample not activated on a default-production surface",
             Box::new(|r| {
+                // A suppressed report carries no baseline that names surface 1.
+                *r = suppressed_report(Suppression::TapRejected);
+                r.surface = EvaluatedSurface::Surface3;
                 r.samples.samples.get_mut("s604").unwrap().terminal =
                     Terminal::Unsupported(eval_core::UnsupportedReason::SurfaceNotActivated {
-                        surface: EvaluatedSurface::Surface1,
+                        surface: EvaluatedSurface::Surface3,
                     });
             }),
             ReportError::SampleAxisDisagrees {
@@ -1918,6 +1921,16 @@ fn a_report_refuses_what_its_own_evidence_refutes() {
         let value = serde_json::to_value(&mutated).unwrap();
         assert_eq!(parse_report(&value), Err(expected), "{name}");
     }
+    // Only a configuration file turns the search hint on, so a sample can find surface 1 not activated.
+    let mut hintless = open_report();
+    hintless.samples.samples.get_mut("s604").unwrap().terminal =
+        Terminal::Unsupported(eval_core::UnsupportedReason::SurfaceNotActivated {
+            surface: EvaluatedSurface::Surface1,
+        });
+    assert_eq!(
+        parse_report(&hintless.serialize().unwrap()).unwrap(),
+        hintless
+    );
     // A run its envelope stopped records a skip under the reading that
     // crossed the bound, and names that reading as its suppression.
     let mut stopped = suppressed_report(Suppression::Envelope {

@@ -551,8 +551,8 @@ a `Filter` receives what the stages before it kept and may drop some.
 `ChainStage` is the activated query route and packer: `Exact`, `Lexical`,
 `Dense` (sources), then `Eligibility`, `Fusion`, `Selection` (revalidation and
 the response cap), and `Packing` (filters), labelled `test-only` through
-`Stage::REACHABILITY`. `Surface1Stage` is the default surface, labelled
-`default-production`: all thirteen stages are filters over the session's
+`Stage::REACHABILITY`. `Surface1Stage` is the search hint, labelled
+`explicit-config-only`: all thirteen stages are filters over the session's
 segments and a required occurrence enters at the tail.
 
 An `Observation` is one production return as values: the stage, a sequence
@@ -709,8 +709,8 @@ undelivered). A forged adapter-side survivor and a mis-mapped identity both
 fail the self-test, and a repeated pass over a frozen decision folds
 `Indeterminate`. Every verdict is also placed in the failure-class table: the
 lost ones classify as `interference`, the clean run as `indeterminate` under a
-cassette. Surface 1 is default production, so these results are labelled
-`default-production`, distinct from the activated chain's `test-only` ones.
+cassette. Surface 1 is on only where a file turns the search hint on, so these results are labelled
+`explicit-config-only`, distinct from the activated chain's `test-only` ones.
 
 ## Failure classes
 
@@ -2057,9 +2057,10 @@ cassette under the campaign namespace.
 `SuiteBReport` (`eval-suite-b-report/v3`; version 2 added `ceilings`,
 version 3 added `prefix_rebill`) carries the run, the approved `profile`
 verbatim and its `profile_digest`, the surface (whose `reachability` is a
-function of it: surfaces 1 and 3 are `default-production`, surface 2 is
+function of it: surface 3 is `default-production`, surfaces 1 and 2 are
 `explicit-config-only`, and the query route and packing are `test-only`, the
-label `ChainStage::REACHABILITY` gives them), the frozen `family`, `claims`,
+label `ChainStage::REACHABILITY` gives them; a build up to `eidnara-2026.12.29`, which
+had the search hint on by default, called surface 1 `default-production`), the frozen `family`, `claims`,
 the `outcome`, the `samples` ledger and its `rates`, per-arm cassette
 `arm_rates`, the injection scores, the envelope, the declared oracle
 `ceilings`, and each paired arm's `prefix_rebill`. The run-gate ceilings,
@@ -2396,8 +2397,8 @@ HistorySummarizer. The arm's daemon is configured to summarize
 (`/history_summarizer/model` and `/history_summarizer/context_limit_tokens`
 in the user config tier the fixture is started under, `Launch::config_home`;
 without that tier the summarizer has no model chain and never fires, so the
-structured policy is explicit-config-only evidence about a default-production
-surface, and the raw arm is that surface as shipped), and
+structured policy needs a setting of its own beside the search hint's, and the raw
+arm is the surface with the hint alone turned on), and
 the same life is lived: the trigger fires by its own rules on the pressure
 the harness reports (at S0 eight times over the aged life: once on projected
 headroom, then in the force band, the last inline in the emergency band on

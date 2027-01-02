@@ -579,7 +579,7 @@ fn an_s0_campaign_on_the_default_surface_publishes_one_gated_report() {
     );
     assert_eq!(
         report.reachability(),
-        eval_core::Reachability::DefaultProduction
+        eval_core::Reachability::ExplicitConfigOnly
     );
     // The trigger fires eight times over the aged life, projected headroom
     // then the force band, folding the older history into twenty-two

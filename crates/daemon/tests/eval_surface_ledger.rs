@@ -356,7 +356,7 @@ fn the_user_hint_pass_leaves_the_wire_response_bytes_unchanged() {
     assert_eq!(serde_json::to_vec(&response).unwrap(), bare);
     assert_eq!(
         <Surface1Stage as eval_core::Stage>::REACHABILITY,
-        eval_core::Reachability::DefaultProduction
+        eval_core::Reachability::ExplicitConfigOnly
     );
 }
 

@@ -39,8 +39,8 @@ pub const PREFIX_REBILL_KEY: &str = "prefix_rebill";
 /// gives them: no production caller.
 pub fn reachability_of(surface: EvaluatedSurface) -> Reachability {
     match surface {
-        EvaluatedSurface::Surface1 | EvaluatedSurface::Surface3 => Reachability::DefaultProduction,
-        EvaluatedSurface::Surface2 => Reachability::ExplicitConfigOnly,
+        EvaluatedSurface::Surface1 | EvaluatedSurface::Surface2 => Reachability::ExplicitConfigOnly,
+        EvaluatedSurface::Surface3 => Reachability::DefaultProduction,
         EvaluatedSurface::QueryRoute | EvaluatedSurface::Packing => Reachability::TestOnly,
     }
 }

@@ -68,7 +68,7 @@ fn the_chain_stages_are_pinned_in_production_order_with_their_kinds() {
     );
     assert_eq!(
         <eval_core::Surface1Stage as Stage>::REACHABILITY,
-        eval_core::Reachability::DefaultProduction
+        eval_core::Reachability::ExplicitConfigOnly
     );
     assert_eq!(
         <eval_core::Surface1Stage as Stage>::ALL,

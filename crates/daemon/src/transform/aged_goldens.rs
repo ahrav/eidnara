@@ -167,7 +167,7 @@ fn aged_golden_provenance_covers_every_case_input() {
     );
     assert_eq!(
         golden.provenance.reachability,
-        eval_core::Reachability::DefaultProduction
+        eval_core::Reachability::ExplicitConfigOnly
     );
     assert_eq!(
         golden.provenance.construction,

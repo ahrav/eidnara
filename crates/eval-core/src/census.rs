@@ -42,16 +42,16 @@ pub const SURFACE1_STAGES: [Surface1Stage; 13] = [
 /// whole list.
 impl Stage for Surface1Stage {
     const ALL: &'static [Self] = &SURFACE1_STAGES;
-    const REACHABILITY: Reachability = Reachability::DefaultProduction;
+    const REACHABILITY: Reachability = Reachability::ExplicitConfigOnly;
 
     fn kind(self) -> StageKind {
         StageKind::Filter
     }
 }
 
-/// The surfaces a paired campaign evaluates. Surfaces 1 and 3 are
-/// default-production; surface 2, the query route, and packing are activated
-/// components. Surface 1's recency bound is `SURFACE1_HINT_BOUNDS.candidates`;
+/// The surfaces a paired campaign evaluates. Surface 3 is
+/// default-production; surfaces 1 and 2, the query route, and packing are
+/// activated components. Surface 1's recency bound is `SURFACE1_HINT_BOUNDS.candidates`;
 /// the others have no production constant and must declare theirs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
