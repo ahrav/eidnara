@@ -1129,12 +1129,16 @@ fn update_native_part(part: &mut Cow<'_, Value>, block: &WireBlock) {
     }
     let part = part.to_mut();
     update_part_from_block(part, block);
-    // A text that stands for reasoning takes its part's place and nothing that the decoder reads as reasoning.
+    // A text that stands for reasoning takes its part's place and nothing that held it. In the metadata each provider has an
+    // object of its own, with the signature or the payload under its own name.
     if was_reasoning && matches!(block.kind(), BlockKind::Text { .. }) {
+        let held = ["thinking", "redacted", "data", "signature"];
         if let Some(fields) = part.as_object_mut() {
-            fields.retain(|key, _| !["thinking", "redacted", "data"].contains(&&**key));
+            fields.retain(|key, _| !held.contains(&&**key));
         }
-        remove_nested_value(part, "metadata", "redacted");
+        if let Some(metadata) = part.get_mut("metadata").and_then(Value::as_object_mut) {
+            metadata.retain(|key, value| !value.is_object() && !held.contains(&&**key));
+        }
     }
 }
 
@@ -2946,6 +2950,61 @@ pub(crate) mod tests {
     #[test]
     fn edits_pair_by_the_plain_rule() {
         super::super::sidecar::tests::edits_pair_by_the_plain_rule(block_matches_meta, |id| id);
+    }
+
+    /// Whichever field holds the payload of reasoning, a text that takes the part's place has none of it, also where the
+    /// block kept the part's metadata. Rejects a cleanup that looks at the top of the part alone, one that knows
+    /// `metadata.redacted` and no provider's own name, and one that takes out metadata that is no provider's.
+    #[test]
+    fn a_text_in_the_place_of_reasoning_holds_nothing_of_its_payload() {
+        for (kind, held) in [
+            (
+                "reasoning",
+                json!({ "text": "", "metadata": { "by": "m", "redacted": "PAYLOAD" } }),
+            ),
+            (
+                "reasoning",
+                json!({ "text": "", "metadata": { "by": "m", "anthropic": { "redactedData": "PAYLOAD" } } }),
+            ),
+            (
+                "reasoning",
+                json!({ "text": "said", "metadata": { "by": "m", "anthropic": { "signature": "PAYLOAD" } } }),
+            ),
+            (
+                "thinking",
+                json!({ "thinking": "PAYLOAD", "signature": "PAYLOAD" }),
+            ),
+            (
+                "reasoning",
+                json!({ "text": "said", "metadata": { "by": "m", "signature": "PAYLOAD" } }),
+            ),
+            ("redacted_thinking", json!({ "data": "PAYLOAD" })),
+            ("redacted_thinking", json!({ "redacted": "PAYLOAD" })),
+        ] {
+            let mut part = json!({ "id": "p", "type": kind, "theirs": "kept" });
+            part.as_object_mut()
+                .unwrap()
+                .extend(held.as_object().unwrap().clone());
+            let decoded = decode_opencode(&[
+                json!({ "info": { "id": "m", "role": "assistant" }, "parts": [part] }),
+            ]);
+            let stripped = || BlockKind::Text {
+                text: String::new(),
+            };
+            for keeps_extras in [false, true] {
+                let mut message = decoded.messages[0].ck.clone();
+                match keeps_extras {
+                    true => *message.content_mut()[0].kind_mut() = stripped(),
+                    false => message.content_mut()[0] = WireBlock::bare(stripped()),
+                }
+                let served = encode_opencode(&[message], &decoded.sidecar, None);
+                let mut text = json!({ "id": "p", "type": "text", "text": "", "theirs": "kept" });
+                if let Some(metadata) = part.get("metadata") {
+                    text["metadata"] = json!({ "by": metadata["by"] });
+                }
+                assert_eq!(served[0]["parts"], json!([text]), "{part} {keeps_extras}");
+            }
+        }
     }
 
     #[test]
