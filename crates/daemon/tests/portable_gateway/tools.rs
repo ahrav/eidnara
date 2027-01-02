@@ -413,6 +413,11 @@ async fn a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
         .collect();
     let expected: Vec<&str> = refused.iter().map(|(_, _, rule)| *rule).collect();
     assert_eq!(faults, expected);
+    // A count of bytes would be of the line that the server made of the call, which no caller holds.
+    let placed = notes(&log)
+        .iter()
+        .any(|note| note["fault"].get("at").is_some());
+    assert!(!placed, "{log}");
 }
 
 /// A line that a caller of the library hands over by itself is held to the bound and to one line as the process's input

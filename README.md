@@ -1332,7 +1332,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   when it stopped: the line's first `at` bytes end at the fault, right behind the value or the name at fault or behind
   the object that lacks a member. `at` stands also on the line of a request of more than 64 KiB, which names no
   member, and on that of a member that the request's table does not list, whose name the log never holds. A value
-  past its bound has an `entry` where it stands in a list, and no `at`.
+  past its bound has an `entry` where it stands in a list, and no `at`. The tool mode gives no `at`: the line that it
+  refuses is one that it made of the call itself.
   On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step that failed. It is no proof
   of the daemon's state; the usual case behind each word is:
   - `discovery_failed`: no daemon runs under this data root, or the root does not resolve: check `XDG_DATA_HOME`, start a

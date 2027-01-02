@@ -1,0 +1,129 @@
+line	depth	fault	lines	refused	the member	entry	its list alone	no member	another member	another entry	no member, and none to name	at in the fault's text	one place left	median places left	most places left	what
+64 KiB or less	0	outer form	672	672	0	0	0	0	0	0	672	0	672	1	1	no_operation 672
+64 KiB or less	1	absent	692	692	692	0	0	0	0	0	0	0	692	1	1	out_of_range 3, missing_member 689
+64 KiB or less	1	another type	1392	1392	1392	0	0	0	0	0	0	0	1392	1	1	wrong_type 1392
+64 KiB or less	1	no integer of its range	1098	1098	1098	0	0	0	0	0	0	0	1098	1	1	out_of_range 338, wrong_type 760
+64 KiB or less	1	null	696	696	696	0	0	0	0	0	0	0	696	1	1	wrong_type 696
+64 KiB or less	1	past its bound	1441	1441	1441	0	0	0	0	0	0	0	1441	1	1	out_of_range 1441
+64 KiB or less	1	unknown member	224	224	0	0	0	224	0	0	0	0	0	8	14	unknown_member 224
+64 KiB or less	1	written twice	696	696	696	0	0	0	0	0	0	0	696	1	1	repeated_member 696
+64 KiB or less	2	another type	256	256	0	0	256	0	0	0	0	0	0	2	4	wrong_type 256
+64 KiB or less	2	no integer of its range	100	100	0	0	100	0	0	0	0	0	0	2	4	wrong_type 80, out_of_range 20
+64 KiB or less	2	null	128	128	0	0	128	0	0	0	0	0	0	2	4	wrong_type 128
+64 KiB or less	2	past its bound	364	364	0	0	364	0	0	0	0	0	0	2	4	out_of_range 364
+
+# lines not refused: 0
+
+# controls: 112
+CONTROL	a00 suite line 1	answered	{"request_id":"m001a00","version":1,"handle":"8cc77aec8ed1900ff8cfeaad97664bb0ad3c204bc246c88e7ca5db3b750cbf51","capabilities":[{"source":"memory","operations":
+CONTROL	a01 suite line 2	answered	{"request_id":"m001a01","refusal":"unsupported_version","versions":[1,2]}
+CONTROL	a02 suite line 3	answered	{"request_id":"m001a02","version":1,"handle":"93df8ff6ed292526ba8f259fc86cfec5c77f910037f847aeed91e5887b233157","capabilities":[{"source":"memory","operations":
+CONTROL	a03 suite line 4	answered	{"request_id":"m001a03","version":1,"handle":"f0c50f88d8408f16d6f597a6b29d1ba2e53c239300c31c7ba690f5b1e7cf86eb","capabilities":[{"source":"memory","operations":
+CONTROL	a04 suite line 5	answered	{"request_id":"m001a04","version":1,"handle":"2a07af896168e2a7b3e77162539cc231e6f59b8c6cd7425cce30f469e58475ca","capabilities":[{"source":"memory","operations":
+CONTROL	a05 suite line 6	answered	{"request_id":"m001a05","version":1,"handle":"29d06a95da62b15a51cb56ddaf755604a8603643e0f7862c0bc99cfff41daff3","capabilities":[{"source":"memory","operations":
+CONTROL	a06 suite line 7	answered	{"request_id":"m001a06","version":1,"handle":"4f0e1db7e16bf7f5fe46327fc6273d14344163476d2bd2874be9cc47ff3ec883","capabilities":[{"source":"memory","operations":
+CONTROL	a07 suite line 8	answered	{"request_id":"m001a07","version":1,"handle":"9ece230bcc9578e29e9ac99fd7bc62ec25b41fd7081b4e683539f8fa5769d3a5","capabilities":[{"source":"memory","operations":
+CONTROL	a08 suite line 9	answered	{"request_id":"m001a08","version":1,"handle":"1ee8b9c6483ba1e746e065910f4a8fe9dffc3215cfc6c223dbd4f36186cb3dc2","capabilities":[{"source":"memory","operations":
+CONTROL	a09 suite line 10	answered	{"request_id":"m001a09","refusal":"unsupported_version","versions":[1,2]}
+CONTROL	a10 suite line 11	answered	{"request_id":"m001a10","version":1,"handle":"05c36fdfebcb276bf02c3d82d1d9840a3e40168eb61e34c1340c2c62155ebe10","capabilities":[{"source":"memory","operations":
+CONTROL	a11 suite line 12	answered	{"request_id":"m001a11","version":1,"handle":"d61e150ed6b07bf6ca28f8a48c044187a6f56a50fb638006669e9065dc461497","capabilities":[{"source":"memory","operations":
+CONTROL	a12 suite line 13	answered	{"request_id":"m001a12","version":1,"handle":"e8f335a4fea98f2cbf93626b8e88b0e116ea7e477662af1541fea9fc840e157b","capabilities":[{"source":"memory","operations":
+CONTROL	a13 suite line 14	answered	{"request_id":"m001a13","refusal":"unsupported_version","versions":[1,2]}
+CONTROL	a14 suite line 15	answered	{"request_id":"m001a14","version":1,"handle":"8994e14287e7d6ad48d819e056656a61b110ef796cc6f7f6558622f21f6d0426","capabilities":[{"source":"memory","operations":
+CONTROL	a15 suite line 16	answered	{"request_id":"m001a15","version":1,"handle":"3a86449dbc0da58e98041206fe187b7119757b033a7d31dbe7ea4e25f221a85a","capabilities":[{"source":"memory","operations":
+CONTROL	a16 suite line 17	answered	{"request_id":"m001a16","version":1,"handle":"8de171b9bae829a37f0b2d8ab527e2f7cb8ac980b6f85f43ede2027fcff1e481","capabilities":[{"source":"memory","operations":
+CONTROL	a17 suite line 18	answered	{"request_id":"m001a17","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a18 suite line 19	answered	{"request_id":"m001a18","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a19 suite line 20	answered	{"request_id":"m001a19","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a20 suite line 21	answered	{"request_id":"m001a20","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a21 suite line 22	answered	{"request_id":"m001a21","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a22 suite line 23	answered	{"request_id":"m001a22","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a23 suite line 24	answered	{"request_id":"m001a23","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a24 suite line 25	answered	{"request_id":"m001a24","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a25 suite line 26	answered	{"request_id":"m001a25","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a26 suite line 27	answered	{"request_id":"m001a26","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a27 suite line 28	answered	{"request_id":"m001a27","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a28 suite line 29	answered	{"request_id":"m001a28","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a29 suite line 30	answered	{"request_id":"m001a29","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a30 suite line 31	answered	{"request_id":"m001a30","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a31 suite line 32	answered	{"request_id":"m001a31","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a32 suite line 33	answered	{"request_id":"m001a32","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a33 suite line 34	answered	{"request_id":"m001a33","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a34 suite line 35	answered	{"request_id":"m001a34","results":[],"sources":[{"source":"elsewhere","outcome":"denied"},{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a35 suite line 36	answered	{"request_id":"m001a35","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a36 suite line 37	answered	{"request_id":"m001a36","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a37 suite line 38	answered	{"request_id":"m001a37","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a38 suite line 39	answered	{"request_id":"m001a38","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a39 suite line 40	answered	{"request_id":"m001a39","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a40 suite line 41	answered	{"request_id":"m001a40","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a41 suite line 42	answered	{"request_id":"m001a41","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a42 suite line 43	answered	{"request_id":"m001a42","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a43 suite line 44	answered	{"request_id":"m001a43","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a44 suite line 45	answered	{"request_id":"m001a44","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a45 suite line 46	answered	{"request_id":"m001a45","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a46 suite line 47	answered	{"request_id":"m001a46","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a47 suite line 48	answered	{"request_id":"m001a47","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a48 suite line 49	answered	{"request_id":"m001a48","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a49 suite line 50	answered	{"request_id":"m001a49","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a50 suite line 51	answered	{"request_id":"m001a50","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a51 suite line 52	answered	{"request_id":"m001a51","results":[],"sources":[{"source":"derived","outcome":"denied"},{"source":"memory","outcome":"complete","freshness":"current"},{"source"
+CONTROL	a52 suite line 53	answered	{"request_id":"m001a52","results":[],"sources":[{"source":"elsewhere","outcome":"denied"}]}
+CONTROL	a53 suite line 54	answered	{"request_id":"m001a53","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a54 suite line 55	answered	{"request_id":"m001a54","results":[],"sources":[{"source":"elsewhere","outcome":"denied"},{"source":"memory","outcome":"complete","freshness":"current"},{"sourc
+CONTROL	a55 suite line 56	answered	{"request_id":"m001a55","results":[],"sources":[{"source":"elsewhere","outcome":"denied"},{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a56 suite line 57	answered	{"request_id":"m001a56","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a57 suite line 58	answered	{"request_id":"m001a57","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a58 suite line 59	answered	{"request_id":"m001a58","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a59 suite line 60	answered	{"request_id":"m001a59","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a60 suite line 61	answered	{"request_id":"m001a60","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a61 suite line 62	answered	{"request_id":"m001a61","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a62 suite line 63	answered	{"request_id":"m001a62","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a63 suite line 64	answered	{"request_id":"m001a63","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a64 suite line 65	answered	{"request_id":"m001a64","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a65 suite line 66	answered	{"request_id":"m001a65","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a66 suite line 67	answered	{"request_id":"m001a66","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a67 suite line 68	answered	{"request_id":"m001a67","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a68 suite line 69	answered	{"request_id":"m001a68","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a69 suite line 70	answered	{"request_id":"m001a69","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+CONTROL	a70 suite line 71	answered	{"request_id":"m001a70","outcome":"denied"}
+CONTROL	a71 suite line 72	answered	{"request_id":"m001a71","outcome":"missing"}
+CONTROL	a72 suite line 73	answered	{"request_id":"m001a72","outcome":"missing"}
+CONTROL	a73 suite line 74	answered	{"request_id":"m001a73","outcome":"missing"}
+CONTROL	a74 suite line 75	answered	{"request_id":"m001a74","outcome":"missing"}
+CONTROL	a75 suite line 76	answered	{"request_id":"m001a75","outcome":"denied"}
+CONTROL	a76 suite line 77	answered	{"request_id":"m001a76","outcome":"denied"}
+CONTROL	a77 suite line 78	answered	{"request_id":"m001a77","outcome":"missing"}
+CONTROL	a78 suite line 79	answered	{"request_id":"m001a78","outcome":"missing"}
+CONTROL	a79 suite line 80	answered	{"request_id":"m001a79","outcome":"missing"}
+CONTROL	a80 suite line 81	answered	{"request_id":"m001a80","outcome":"missing"}
+CONTROL	a81 suite line 82	answered	{"request_id":"m001a81","outcome":"missing"}
+CONTROL	a82 suite line 83	answered	{"request_id":"m001a82","outcome":"missing"}
+CONTROL	a83 suite line 84	answered	{"request_id":"m001a83","outcome":"missing"}
+CONTROL	a84 suite line 85	answered	{"request_id":"m001a84","outcome":"denied"}
+CONTROL	a85 suite line 86	answered	{"request_id":"m001a85","outcome":"missing"}
+CONTROL	a86 suite line 87	answered	{"request_id":"m001a86","outcome":"missing"}
+CONTROL	a87 suite line 88	answered	{"request_id":"m001a87","outcome":"missing"}
+CONTROL	a88 suite line 89	answered	{"request_id":"m001a88","outcome":"missing"}
+CONTROL	a89 suite line 90	answered	{"request_id":"m001a89","outcome":"missing"}
+CONTROL	a90 suite line 91	answered	{"request_id":"m001a90","outcome":"missing"}
+CONTROL	a91 suite line 92	answered	{"request_id":"m001a91","outcome":"missing"}
+CONTROL	a92 suite line 93	answered	{"request_id":"m001a92","outcome":"missing"}
+CONTROL	a93 suite line 94	answered	{"request_id":"m001a93","outcome":"missing"}
+CONTROL	a94 suite line 95	answered	{"request_id":"m001a94","outcome":"missing"}
+CONTROL	a95 suite line 96	answered	{"request_id":"m001a95","outcome":"missing"}
+CONTROL	a96 suite line 97	answered	{"request_id":"m001a96","outcome":"missing"}
+CONTROL	a97 suite line 98	answered	{"request_id":"m001a97","outcome":"missing"}
+CONTROL	a98 suite line 99	answered	{"request_id":"m001a98","outcome":"missing"}
+CONTROL	a99 suite line 100	answered	{"request_id":"m001a99","outcome":"missing"}
+CONTROL	b00 suite line 101	answered	{"request_id":"m001b00","outcome":"missing"}
+CONTROL	b01 suite line 102	answered	{"request_id":"m001b01","outcome":"missing"}
+CONTROL	b02 suite line 103	answered	{"request_id":"m001b02","outcome":"missing"}
+CONTROL	b03 suite line 104	answered	{"request_id":"m001b03","outcome":"missing"}
+CONTROL	b04 suite line 105	answered	{"request_id":"m001b04","outcome":"missing"}
+CONTROL	b05 suite line 106	answered	{"request_id":"m001b05","outcome":"missing"}
+CONTROL	b06 suite line 107	answered	{"request_id":"m001b06","outcome":"missing"}
+CONTROL	b07 suite line 108	answered	{"request_id":"m001b07","outcome":"missing"}
+CONTROL	b08 suite line 109	answered	{"request_id":"m001b08","outcome":"missing"}
+CONTROL	b09 suite line 110	answered	{"request_id":"m001b09","outcome":"missing"}
+CONTROL	b10 suite line 111	answered	{"request_id":"m001b10","outcome":"missing"}
+CONTROL	b11 suite line 112	answered	{"request_id":"m001b11","outcome":"missing"}

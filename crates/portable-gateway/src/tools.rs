@@ -133,12 +133,14 @@ pub async fn serve_tools<D: Daemon>(
                             calls += 1;
                             let request_id = format!("{numbered}-{calls}");
                             let line = call.line(&request_id, &handle, launch.deadline_ms);
-                            let answered = if let Some(fault) = call.unserved() {
+                            let mut answered = if let Some(fault) = call.unserved() {
                                 refused(id_of(&line), fault)?
                             } else {
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await?
                             };
+                            // The line is this mode's own, made of the call: a count of its bytes is of no call.
+                            answered.fault = answered.fault.map(Fault::without_at);
                             let (answered, at) = (worked.insert(answered), received.unix_ms);
                             let ends = gateway.lost();
                             Ok(result(answered, call.tool, call.puts(), at, ends)?)

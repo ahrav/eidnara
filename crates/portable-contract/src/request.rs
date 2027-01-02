@@ -755,6 +755,13 @@ impl Fault {
         Self { entry, ..self }
     }
 
+    /// The fault without its count of bytes, for a provider that built the refused line itself, as a gateway's tool
+    /// mode builds one from a call: the count is of that line, which no caller holds.
+    #[must_use]
+    pub fn without_at(self) -> Self {
+        Self { at: None, ..self }
+    }
+
     /// The fault with the count of bytes that the decode had read where it stopped; a count of 0 is none.
     fn read_to(self, at: usize) -> Self {
         let at = u32::try_from(at).ok().filter(|at| *at > 0);

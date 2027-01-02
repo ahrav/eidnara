@@ -9,7 +9,7 @@ fn main() {
         eprintln!("usage: h714_cross_build LAUNCHER PAYLOAD-DIR DIGEST CASE-DIR DATA-ROOT");
         std::process::exit(2);
     };
-    let env = ["HOME", "XDG_CONFIG_HOME", "PATH", "H714_REC", "H714_HOST"]
+    let env = ["HOME", "XDG_CONFIG_HOME", "PATH", "H714_REC", "H714_HOST", "H714_FILTER", "CLIENT_FILTER_LOG"]
         .into_iter()
         .filter_map(|name| std::env::var_os(name).map(|value| (name.into(), value)))
         .collect();

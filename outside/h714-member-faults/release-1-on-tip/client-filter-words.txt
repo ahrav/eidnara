@@ -1,0 +1,6 @@
+tip     270 client
+tip      20 itself
+tip       3 unavailable
+pinned     270 client
+pinned      20 itself
+pinned       3 unavailable
