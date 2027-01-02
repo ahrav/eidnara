@@ -293,6 +293,13 @@ describe("git predicates", () => {
         expect(complete.events.map((event) => event.observed.sha)).toEqual([tip]);
         expect((await poll(config, complete.scalar)).events).toHaveLength(0);
 
+        // The told tip loses its history and gets it back with no ref moved: it is not told a second time.
+        await git(client, "fetch", "--depth=1", "origin", "main");
+        const short = await poll(config, complete.scalar);
+        expect(short.events).toHaveLength(0);
+        await git(client, "fetch", "--unshallow", "origin");
+        expect((await poll(config, short.scalar)).events).toHaveLength(0);
+
         await git(client, "checkout", "--quiet", "--detach", firstSha);
         const left = await poll(config, complete.scalar);
         expect(left.events).toHaveLength(0);
@@ -419,6 +426,34 @@ describe("git predicates", () => {
             expect((await poll(config)).events.map((event) => event.observed.tag)).toEqual(told);
         },
     );
+
+    // Rejects a walk that reads a directory which the fence closes, where a link among the tags leads into it.
+    test("git_tag_matching refuses a link among the tags that leads into a fenced root", async () => {
+        const { repo } = await createRepository();
+        const home = await temporaryDirectory("fs-observer-home-");
+        const fenced = join(home, ".local", "share", "eidnara", "run", "tags");
+        await mkdir(fenced, { recursive: true });
+        await symlink(fenced, join(repo, ".git", "refs", "tags", "link"));
+        const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" } as const;
+        await expect(poll(config, null, home)).rejects.toMatchObject({ code: "fenced_path" });
+    });
+
+    // Rejects a walk that reads a directory once for each road to it, which a ring of links makes endless, and one
+    // that asks to list a directory whose name Git passes over.
+    test("git_tag_matching reads a linked directory once and passes over what Git passes over", async () => {
+        const { repo } = await createRepository();
+        await git(repo, "tag", "v1");
+        const tags = join(repo, ".git", "refs", "tags");
+        await symlink(".", join(tags, "ring"));
+        const passedOver = [".archive", "closed.lock"].map((name) => join(tags, name));
+        for (const directory of passedOver) await mkdir(directory, { mode: 0o000 });
+        try {
+            const told = await poll({ kind: "git_tag_matching", repo_path: repo, pattern: "v*" });
+            expect(told.events.map((event) => event.observed.tag)).toEqual(["v1"]);
+        } finally {
+            for (const directory of passedOver) await chmod(directory, 0o700);
+        }
+    });
 
     test("git_tag_matching rejects an option-like pattern instead of passing it to git", async () => {
         const { repo } = await createRepository();
