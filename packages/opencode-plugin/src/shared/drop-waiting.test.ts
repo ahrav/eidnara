@@ -9,14 +9,15 @@ import { parseMemoryListArgs } from "./memory-list";
 
 const THROUGH = "812-9f3c5a7e1b2d4068";
 
-/** A daemon in whose queues `here` and `elsewhere` messages wait, and `later` ones once it has counted. */
-function daemon(here: number, elsewhere: number, later = 0) {
+/** A daemon in whose queues `here` and `elsewhere` messages wait, and `later` ones once it has counted. Of what a model has
+ * read `prepared` more wait in the project. */
+function daemon(here: number, elsewhere: number, later = 0, prepared = 0) {
     const sent: DropWaitingBody[] = [];
     const call = async (body: DropWaitingBody) => {
         sent.push(body);
         const answer = body.all
-            ? { count: here + elsewhere, elsewhere: 0 }
-            : { count: here, elsewhere };
+            ? { count: here + elsewhere, elsewhere: 0, prepared }
+            : { count: here, elsewhere, prepared };
         if (body.preview) {
             return {
                 state: "waiting",
@@ -82,7 +83,7 @@ describe("drop-waiting", () => {
         const asked = await answerTo("drop-waiting", { call });
         expect(asked).toEqual({
             kind: "needs_confirmation",
-            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project in Pi ("/work/a") that wait to become memories? A long one counts as several. One that a model gives back or has read before you answer is dropped as well, if it still waits by then. A memory that was saved before the drop stays. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The drop keeps a model from reading them for memory, but for one that a model has or has read already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes',
+            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project in Pi ("/work/a") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. A memory that was saved before the drop stays. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes',
         });
         const everywhere = await answerTo("drop-waiting all", { call });
         expect(everywhere?.text).toContain("Drop 8 messages of all your projects in Pi that wait");
@@ -104,11 +105,11 @@ describe("drop-waiting", () => {
         const dropped = await answerTo("drop-waiting", { call, confirm });
         expect(questions).toEqual([
             "Drop 1 message",
-            'Drop 1 message of this project in Pi ("/work/a") that waits to become a memory? It can be a part of a longer one. One that a model gives back or has read before you answer is dropped as well, if it still waits by then. A memory that was saved before the drop stays. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again. The drop keeps a model from reading it for memory, unless a model has it or has read it already. Where Eidnara manages a session\'s context window, its words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
+            'Drop 1 message of this project in Pi ("/work/a") that waits to be read for memory? It can be a part of a longer one. One that a model gives back before you answer is dropped as well. A memory that was saved before the drop stays. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again. The drop keeps a model from reading it for memory, unless it is at a model already. Where Eidnara manages a session\'s context window, its words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
         ]);
         expect(dropped).toEqual({
             kind: "dropped",
-            text: '## Eidnara Memory: Dropped\n\n1 message of this project in Pi ("/work/a") dropped. It can be a part of a longer one. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again. The drop keeps a model from reading it for memory, unless a model has it or has read it already. Where Eidnara manages a session\'s context window, its words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nA message that was already on its way to a model is not stopped. A memory that was saved before the drop stays. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.',
+            text: '## Eidnara Memory: Dropped\n\n1 message of this project in Pi ("/work/a") dropped. It can be a part of a longer one. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again. The drop keeps a model from reading it for memory, unless it is at a model already. Where Eidnara manages a session\'s context window, its words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nA message that was already on its way to a model is not stopped. A memory that was saved before the drop stays. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.',
         });
         expect(sent).toEqual([
             { all: false, preview: true },
@@ -118,7 +119,7 @@ describe("drop-waiting", () => {
         const nothing = await answerTo("drop-waiting", { call });
         expect(nothing?.kind).toBe("nothing_waits");
         expect(nothing?.text).toContain(
-            'No message of this project in Pi ("/work/a") waits to become a memory.\n\n2 more wait in other projects.',
+            'No message of this project in Pi ("/work/a") waits to be read for memory.\n\n2 more wait in other projects.',
         );
         const rest = await answerTo("drop-waiting all --yes", { call });
         expect(rest?.text).toContain(
@@ -178,11 +179,11 @@ describe("drop-waiting", () => {
             for (const [count, stays] of [
                 [
                     1,
-                    "The drop keeps a model from reading it for memory, unless a model has it or has read it already. Where Eidnara manages a session's context window, its words also stay in that session's stored history in Eidnara's store",
+                    "The drop keeps a model from reading it for memory, unless it is at a model already. Where Eidnara manages a session's context window, its words also stay in that session's stored history in Eidnara's store",
                 ],
                 [
                     4,
-                    "The drop keeps a model from reading them for memory, but for one that a model has or has read already. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store",
+                    "The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store",
                 ],
             ] as const) {
                 const { call } = daemon(count, 0);
@@ -214,14 +215,20 @@ describe("drop-waiting", () => {
 
     it("tells behind a yes that a memory saved meanwhile stays, where the counted message waits no more", async () => {
         for (const [since, none] of [
-            [0, 'No message of this project in Pi ("/work/a") waits to become a memory.'],
+            [0, 'No message of this project in Pi ("/work/a") waits to be read for memory.'],
             [2, "None of the messages that the question counted waits any more."],
         ] as const) {
             const answer = await answerTo("drop-waiting", {
                 call: async ({ preview }) =>
                     preview
-                        ? { state: "waiting", count: 1, elsewhere: 0, through: THROUGH }
-                        : { state: "dropped", count: 0, elsewhere: 0, since },
+                        ? {
+                              state: "waiting",
+                              count: 1,
+                              elsewhere: 0,
+                              prepared: 0,
+                              through: THROUGH,
+                          }
+                        : { state: "dropped", count: 0, elsewhere: 0, prepared: 0, since },
                 confirm: async () => true,
             });
             expect(answer?.kind).toBe("nothing_waits");
@@ -232,13 +239,15 @@ describe("drop-waiting", () => {
     });
 
     it("takes an answer without whole counts for no answer", async () => {
-        const whole = { count: 0, elsewhere: 0, since: 0 };
+        const whole = { count: 0, elsewhere: 0, since: 0, prepared: 0 };
         for (const wrong of [
             { since: undefined },
             { since: -1 },
             { count: -1 },
             { count: 0.5 },
             { elsewhere: 2 ** 53 },
+            { prepared: undefined },
+            { prepared: -1 },
         ]) {
             const dropped = await answerTo(`drop-waiting up-to-${THROUGH} --yes`, {
                 call: async () => ({ state: "dropped", ...whole, ...wrong }),
@@ -256,6 +265,37 @@ describe("drop-waiting", () => {
             });
             expect(counted?.kind).toBe("failed");
             expect(sent).toEqual([{ all: false, preview: true }]);
+        }
+    });
+
+    it("says in the question, in the receipt and where nothing waits which messages a drop leaves", async () => {
+        for (const [prepared, line, says] of [
+            [
+                1,
+                "drop-waiting",
+                "1 message that a model has read already stays, and its memory is still to be saved.",
+            ],
+            [
+                2,
+                "drop-waiting all",
+                "2 messages that a model has read already stay, and their memories are still to be saved.",
+            ],
+        ] as const) {
+            const { call } = daemon(3, 0, 0, prepared);
+            let question = "";
+            const dropped = await answerTo(line, {
+                call,
+                confirm: async (_title, text) => {
+                    question = text;
+                    return true;
+                },
+            });
+            const unasked = await answerTo(line, { call: daemon(3, 0, 0, prepared).call });
+            const nothing = await answerTo(line, { call });
+            const kinds = [dropped, unasked, nothing].map((answer) => answer?.kind);
+            expect(kinds).toEqual(["dropped", "needs_confirmation", "nothing_waits"]);
+            for (const text of [question, dropped?.text, unasked?.text, nothing?.text])
+                expect(text).toContain(`\n\n${says}`);
         }
     });
 
@@ -283,7 +323,7 @@ describe("drop-waiting", () => {
         const unbound = await answerTo("drop-waiting", {
             call: async (body) => {
                 sent.push(body);
-                return { state: "waiting", count: 2, elsewhere: 0 };
+                return { state: "waiting", count: 2, elsewhere: 0, prepared: 0 };
             },
             confirm: async () => true,
         });

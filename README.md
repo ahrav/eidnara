@@ -985,11 +985,11 @@ What a fresh install does:
   look with `eidnara projects`); where none waits, the status says nothing of
   it. It leaves out a message that a model has read and whose memory is not saved yet; `eidnara projects` counts that one
   too. A later session sends it again where saving that memory meets a conflict, and also one whose reading failed, which
-  the count holds: a drop ahead of the change takes both. `/eidnara-memory-mark drop-waiting` drops the messages that wait
-  to become memories, also one that a model has read already and one whose reading by a model failed, and with `all` those
-  of every project of this harness under the same `principal`, or none; it
+  the count holds. `/eidnara-memory-mark drop-waiting` drops what waits unread, also one whose reading by a model failed,
+  and with `all` those of every project of this harness under the same `principal`, or none; it
   asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
-  from reading them for memory, but for one that a model has or has read already. Where Eidnara manages a session's context
+  from reading them for memory, but for one that is at a model already. It says how many messages that a model has read
+  wait for their memories to be saved: these stay. Where Eidnara manages a session's context
   window, the words stay in that session's stored history, until the session is deleted in OpenCode with Eidnara's
   plugin loaded and your configuration file in order, and on Pi until
   you delete the session and run `/eidnara-forget`, or the store is removed.
@@ -1023,7 +1023,8 @@ What a fresh install does:
   that session can offer the messages again. Where
   you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its reviews read what you
   said from the store of sources, which keeps it that long and which a drop leaves as it is, so they can send what you
-  dropped and change a memory by it. The review of one memory that is under way at that moment goes on. A memory that was
+  dropped and change a memory by it. The review of one memory that is under way at that moment goes on. What a model has
+  read already stays. A memory that was
   saved before the drop stays. What is at a model at that moment has been sent, and capture makes no memory of it either. The
   harness still has its sessions: one that you open again sends its history to whatever model you then use. The daemon
   compares the keys when a session opens, for the models that your configuration names at that time. So before you name
@@ -2071,9 +2072,9 @@ where you have none, with that message, so the command typed first takes the wai
 under another `principal`. If nothing of them is to be kept at any opening, set `memory.auto_capture`
 to `false` in your user file before you close that session, and before you open another where it is closed already, and
 set it back once `/eidnara-forget` has answered: that takes the waiting messages of the session too. Or drop them: type
-`/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted,
-as far as it still waits by then, also a message that a model has read already, from every session of this project in
-Pi under the same `principal`, or none, and not what Pi adds as it closes. A memory that was saved before the drop stays.
+`/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted and
+no model has read by then, from every session of this project in Pi under the same `principal`, or none, and not what
+Pi adds as it closes. A memory that was saved before the drop stays.
 A memory review has a switch of its own. To delete what is stored too, close each other
 Pi that still has the session open, and open another session of the same project. Type `/resume` there, choose the
 session, press Ctrl+D and confirm, which deletes it in Pi. Then run `/eidnara-forget`. Where the command `trash` is
@@ -2151,7 +2152,7 @@ status 2 and erases nothing.
 
 For a value that must not be sent again, take the memory's id from the list first. Set `memory.auto_capture` to `false`,
 and where you turned `memory_reviewer.enabled` on, turn it off and leave it off for 30 days, since its reviews read what
-you said. Then drop the messages that wait to become memories, with `/eidnara-memory-mark drop-waiting`, which takes those of
+you said. Then drop the messages that wait to be read, with `/eidnara-memory-mark drop-waiting`, which takes those of
 the project in that harness under the `principal` that you have set, or under none where you have set none. A message
 that waits under another name, or under none where you have set one, stays. End every session that typed the text or was
 shown it, or every session of the project where

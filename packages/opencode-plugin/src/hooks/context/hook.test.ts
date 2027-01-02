@@ -14281,6 +14281,7 @@ describe("eidnara hook", () => {
                     state,
                     count: 2,
                     elsewhere: 0,
+                    prepared: 0,
                     ...(preview ? { through: "1-0000" } : { since: 0 }),
                 };
             });

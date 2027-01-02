@@ -1,8 +1,8 @@
 /**
- * `/eidnara-memory-mark drop-waiting [all] [up-to-…] [--yes]`, which OpenCode and Pi share: it drops the
- * messages that wait to become memories, also one that a model has read already, for a user who is about to change a key
- * or a sign-in. The daemon drops them by the write
- * that a delete of the project makes, so the message is not queued anew where its own session offers it again within 30 days. A fork
+ * `/eidnara-memory-mark drop-waiting [all] [up-to-…] [--yes]`, which OpenCode and Pi share: it drops what the user typed and no
+ * model has read for memory yet, for a user who is about to change a key or a sign-in. What a model has read already stays
+ * until its memory is saved, and the answer says how many such messages wait. The daemon drops a message by the write
+ * that its seven days make, so it is not queued anew where its own session offers it again within 30 days. A fork
  * has another id, and what it offers is new to the daemon. The deletion of the session takes that memory of a drop away as
  * well, and the daemon then passes over what the session said ahead of the deletion. The yes to a question covers what
  * the question counted: the daemon says up to where it counted, and the dialog or the line that is a yes names that.
@@ -91,6 +91,8 @@ interface Waiting {
     through?: string;
     /** Behind a drop: queued since the question, so not dropped. */
     since: number;
+    /** What a model has read already, which the drop leaves. */
+    left: number;
     /** Of what the user has a review on, which reads what they said from another store. */
     reviewOf?: ReviewOf;
 }
@@ -119,13 +121,13 @@ function promise({ count, reviewOf }: Waiting, harness: DropWaitingInput["harnes
                   "Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again.",
                   "it",
                   "its",
-                  "unless a model has it or has read it already",
+                  "unless it is at a model already",
               ]
             : [
                   "Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again.",
                   "them",
                   "their",
-                  "but for one that a model has or has read already",
+                  "but for one that is at a model already",
               ];
     const until =
         harness === "Pi"
@@ -169,7 +171,7 @@ export async function dropWaitingMessages(
         let why = "";
         try {
             const answer = await input.call(body);
-            const { state, count, elsewhere, through, review_of } = answer;
+            const { state, count, elsewhere, prepared: left, through, review_of } = answer;
             // A count says nothing of what came since.
             const since = preview ? 0 : answer.since;
             if (state === "outdated" && !preview) {
@@ -180,11 +182,13 @@ export async function dropWaitingMessages(
             }
             const reviewOf = REVIEWS_OF.find((known) => known === review_of);
             const isAnswered = state === (preview ? "waiting" : "dropped");
-            if (isAnswered && isCount(count) && isCount(elsewhere) && isCount(since)) {
+            const isWhole = isCount(count) && isCount(elsewhere) && isCount(since);
+            if (isAnswered && isWhole && isCount(left)) {
                 return {
                     count,
                     elsewhere,
                     since,
+                    left,
                     ...(reviewOf === undefined ? {} : { reviewOf }),
                     ...(typeof through === "string" ? { through } : {}),
                 };
@@ -206,6 +210,15 @@ export async function dropWaitingMessages(
             `${elsewhere} more ${wait} in other projects. To drop ${them} too, run:\n${line} ${ALL_WORD}`,
         ];
     };
+    // A drop that is silent of these would read as one of all that waits.
+    const stay = ({ left }: Waiting): string[] => {
+        if (left === 0) return [];
+        const [stays, its] =
+            left === 1 ? ["stays", "its memory is"] : ["stay", "their memories are"];
+        return [
+            `${messages(left)} that a model has read already ${stays}, and ${its} still to be saved.`,
+        ];
+    };
     // Who is about to change a key must not take the queue for empty.
     const later = ({ since }: Waiting): string[] => {
         if (since === 0) return [];
@@ -220,8 +233,9 @@ export async function dropWaitingMessages(
         text: [
             "## Eidnara Memory: Nothing Waits",
             (waiting.since === 0
-                ? `No message of ${ofWhich} waits to become a memory.`
+                ? `No message of ${ofWhich} waits to be read for memory.`
                 : "None of the messages that the question counted waits any more.") + behindADrop,
+            ...stay(waiting),
             ...later(waiting),
             ...others(waiting),
         ].join("\n\n"),
@@ -239,12 +253,12 @@ export async function dropWaitingMessages(
         const waiting = await countWaiting();
         if ("kind" in waiting) return waiting;
         if (waiting.count === 0) return nothingWaits(waiting);
-        const [wait, them] =
-            waiting.count === 1
-                ? ["waits to become a memory", "it"]
-                : ["wait to become memories", "them"];
+        const [wait, them] = waiting.count === 1 ? ["waits", "it"] : ["wait", "them"];
         const title = `Drop ${messages(waiting.count)}`;
-        const question = `${title} of ${ofWhich} that ${wait}?${countsParts(waiting.count)} One that a model gives back or has read before you answer is dropped as well, if it still waits by then. ${SAVED_STAYS} ${promise(waiting, input.harness)}`;
+        const question = [
+            `${title} of ${ofWhich} that ${wait} to be read for memory?${countsParts(waiting.count)} One that a model gives back before you answer is dropped as well. ${SAVED_STAYS} ${promise(waiting, input.harness)}`,
+            ...stay(waiting),
+        ].join("\n\n");
         if (input.confirm === undefined) {
             const words = [again, `up-to-${waiting.through}`, MEMORY_MARK_CONFIRM_FLAG];
             return {
@@ -274,6 +288,7 @@ export async function dropWaitingMessages(
         text: [
             "## Eidnara Memory: Dropped",
             `${messages(dropped.count)} of ${ofWhich} dropped.${countsParts(dropped.count)} ${promise(dropped, input.harness)}`,
+            ...stay(dropped),
             ...later(dropped),
             ...others(dropped),
             NO_FENCE,

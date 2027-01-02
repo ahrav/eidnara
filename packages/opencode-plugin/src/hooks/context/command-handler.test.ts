@@ -2264,6 +2264,7 @@ describe("createEidnaraCommandHandler", () => {
                     state: body.preview ? "waiting" : "dropped",
                     count: 2,
                     elsewhere: 1,
+                    prepared: 0,
                     ...(body.preview ? { through: "812-9f3c5a7e1b2d4068" } : { since: 0 }),
                 }),
                 {

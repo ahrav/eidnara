@@ -1475,7 +1475,8 @@ async fn a_persons_source_that_the_kernel_took_in_before_is_extracted_once_more_
 }
 
 /// Alice has three messages in this project, one of them with a frozen plan, and one in another. A drop of every project on
-/// bob's route, and on one that names nobody, neither counts nor takes them, and hers takes all four.
+/// bob's route, and on one that names nobody, neither counts nor takes them, nor says that one with a plan is left. Hers
+/// takes the three that no model has read and leaves the fourth.
 #[tokio::test]
 async fn a_drop_of_every_project_counts_and_takes_the_callers_name_alone() {
     let rig = Rig::new().await;
@@ -1503,21 +1504,28 @@ async fn a_drop_of_every_project_counts_and_takes_the_callers_name_alone() {
         let request = json!({"method": "memory.capture.drop", "session_id": session, "all": all, "preview": preview});
         let (handler, route) = (&rig.handler, test_route(channel));
         let answer = body(handler.handle_memory_capture_drop(route, &request).await);
-        json!([answer["count"], answer["elsewhere"]])
+        json!([answer["count"], answer["elsewhere"], answer["prepared"]])
     };
-    for (route, one, every) in [(ALICE, [3, 1], 4), (BOB, [1, 0], 1), (NOBODY, [1, 0], 1)] {
-        assert_eq!(ask(route, false, true).await, json!(one), "{route:?}");
-        assert_eq!(ask(route, true, true).await, json!([every, 0]), "{route:?}");
+    for (route, one, every) in [
+        (ALICE, [2, 1, 1], [3, 0, 1]),
+        (BOB, [1, 0, 0], [1, 0, 0]),
+        (NOBODY, [1, 0, 0], [1, 0, 0]),
+    ] {
+        let counted = ask(route, false, true).await;
+        assert_eq!(counted, json!(one), "{route:?}");
+        let counted = ask(route, true, true).await;
+        assert_eq!(counted, json!(every), "{route:?}");
     }
-    for (route, taken, left) in [(BOB, 1, 3), (NOBODY, 1, 3), (ALICE, 4, 0)] {
-        assert_eq!(
-            ask(route, true, false).await,
-            json!([taken, 0]),
-            "{route:?}"
-        );
+    for (route, taken, left) in [
+        (BOB, [1, 0, 0], 3),
+        (NOBODY, [1, 0, 0], 3),
+        (ALICE, [3, 0, 1], 1),
+    ] {
+        let dropped = ask(route, true, false).await;
+        assert_eq!(dropped, json!(taken), "{route:?}");
         assert_eq!(rig.status(ALICE)["pending"], left, "{route:?}");
         let planned = rig.stored::<Option<String>>(ALICE, "a1", "prepared_json");
-        assert_eq!(planned.is_some(), route != ALICE, "{route:?}");
+        assert!(planned.is_some(), "{route:?}");
     }
 }
 
@@ -2455,14 +2463,13 @@ async fn a_named_status_counts_the_parts_that_wait_beside_older_sources_that_do_
         job
     };
     let begun_ms = now_ms() - HOUR_MS;
-    // The drop stands ahead of the plans, since it takes a frozen source too.
-    rig.offered_at(NOBODY, "abandoned", begun_ms + 2);
-    let dropped = rig.drops(NOBODY, (false, false), None).await;
-    assert_eq!(dropped["count"], 1, "{dropped}");
     freeze("frozen", begun_ms);
     let completed = freeze("completed", begun_ms + 1);
     let done = rig.store.complete_memory_capture(completed.row(), 1);
     assert!(done.unwrap());
+    rig.offered_at(NOBODY, "abandoned", begun_ms + 2);
+    let dropped = rig.drops(NOBODY, (false, false), None).await;
+    assert_eq!(dropped["count"], 1, "{dropped}");
     let counted = rig.store.memory_capture_status(&project).unwrap();
     let held = (counted.prepared, counted.completed);
     assert_eq!(held, (1, 1));

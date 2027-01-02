@@ -507,8 +507,8 @@ What `main` serves beyond that since 6925c2742, at which cycle 116 closed, each 
     example `live_question` asks again where a record is gone from a full list (#2762).
 - Memory in Pi and OpenCode:
   - A rejected approach that the agent stores again is stored once (#2780).
-  - `/eidnara-memory-mark drop-waiting` also takes a message whose memory is written and not saved yet, so its count can
-    be higher than the one in `/eidnara-status` (#2755).
+  - `/eidnara-memory-mark drop-waiting` says how many messages it leaves that a model has read and whose memories are not
+    saved yet (#1324).
   - A session that names a person lists the files that sessions under that name noted, and no others. The plugins keep a
     log for each data home that a launch names, and `eidnara doctor` prints its path (#2782).
   - With ranked search, an expired rejected approach takes no place in an answer (#2766).

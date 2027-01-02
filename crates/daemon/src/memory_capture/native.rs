@@ -2941,6 +2941,9 @@ impl CaptureWork {
         // stay as it is, so a later statement still names it, and
         // publication judges that link as it judges an extractor's.
         let mut changed: Vec<(usize, String)> = Vec::new();
+        // The sources among these whose plan has not committed. One can be taken out of the queue meanwhile, as by the
+        // deletion of its session, or its plan released.
+        let mut uncommitted: Vec<(usize, CaptureJob)> = Vec::new();
         // A source that gave way on a target freezes after the sources that
         // claim it ([`next_source`]). Where a plan committed in the pass or
         // a source still to freeze claims each such target, it freezes as
@@ -3093,6 +3096,13 @@ impl CaptureWork {
                     .cloned()
                     .collect::<Vec<_>>()
             };
+            uncommitted.retain(|(by, job)| {
+                let is_gone = matches!(self.store.frozen_memory_capture(job.row()), Ok(None));
+                if is_gone {
+                    changed.retain(|(of, _)| of != by);
+                }
+                !is_gone
+            });
             let settled_rows: Vec<String> = (changed.iter().filter(|(by, _)| *by < at))
                 .chain(moved.iter().filter(|(by, _)| *by > at))
                 .map(|(_, row)| row.clone())
@@ -3308,6 +3318,9 @@ impl CaptureWork {
                             super::Published::Held
                         })
                 };
+                if !matches!(published, super::Published::Completed(_)) {
+                    uncommitted.push((at, job));
+                }
                 let rows = held.iter().flat_map(links);
                 match published {
                     super::Published::Completed(seq) => {

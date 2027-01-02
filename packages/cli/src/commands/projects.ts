@@ -34,7 +34,7 @@ const GONE_WAITING =
     "While that directory is gone, no session that you open elsewhere on this machine sends what waits here.";
 /** Only the harnesses that have the command are named with it. */
 const DROP =
-    " `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops the messages that wait to become memories in every project of that harness under the same `principal`, or none.";
+    " `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none.";
 
 function projectLines(project: StoredProject): string[] {
     const { digest, path, directory, memories, waiting } = project;

@@ -31971,7 +31971,7 @@ mod tests {
                 )
             }
         };
-        let dropped = json!({"state":"dropped","count":1,"since":0,"elsewhere":0});
+        let dropped = json!({"state":"dropped","count":1,"since":0,"elsewhere":0,"prepared":0});
 
         let marked = format!("{MARKER}: use port 4321 for staging.");
         capture("staging", &marked).await;
@@ -55375,9 +55375,15 @@ mod tests {
             tool_body(ask(body).await)
         };
         let (answer, _) = counted(true).await;
-        assert_eq!(answer, json!({"state":"waiting","count":3,"elsewhere":0}));
+        assert_eq!(
+            answer,
+            json!({"state":"waiting","count":3,"elsewhere":0,"prepared":0})
+        );
         let (answer, through) = counted(false).await;
-        assert_eq!(answer, json!({"state":"waiting","count":2,"elsewhere":1}));
+        assert_eq!(
+            answer,
+            json!({"state":"waiting","count":2,"elsewhere":1,"prepared":0})
+        );
         // The last sign is of the process that counted.
         let of_another = through.as_str().unwrap();
         let (kept, last) = of_another.split_at(of_another.len() - 1);
@@ -55389,13 +55395,13 @@ mod tests {
         queue(&key, "pi", "m3", 9);
         assert_eq!(
             dropped(false, Some(&through)).await,
-            json!({"state":"dropped","count":2,"since":1,"elsewhere":1}),
+            json!({"state":"dropped","count":2,"since":1,"elsewhere":1,"prepared":0}),
             "the message that came behind the count stays"
         );
         for (count, all) in [(2, true), (0, true)] {
             assert_eq!(
                 dropped(all, None).await,
-                json!({"state":"dropped","count":count,"since":0,"elsewhere":0})
+                json!({"state":"dropped","count":count,"since":0,"elsewhere":0,"prepared":0})
             );
         }
         assert_eq!(waiting().await, None);
@@ -65425,7 +65431,7 @@ mod tests {
                 let answer = handler
                     .handle_memory_capture_drop(test_route(7), &request)
                     .await;
-                let dropped = json!({"state":"dropped","count":1,"since":0,"elsewhere":0});
+                let dropped = json!({"state":"dropped","count":1,"since":0,"elsewhere":0,"prepared":0});
                 assert_eq!(tool_body(answer), dropped);
                 reportln!("{END}");
             });

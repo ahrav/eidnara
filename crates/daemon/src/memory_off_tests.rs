@@ -2154,10 +2154,10 @@ async fn opened(is_open: impl Fn() -> bool) {
 
 /// A route that was bound while the Kernel store was still closed is a route of an archived project once the store is
 /// open. A message that is handed in before is queued, since nothing knows of the archive yet, and it waits: no request
-/// for work hands it out, and the restore abandons it. In another project, which was restored, a message said ahead of the
+/// for work hands it out, not one that waits for the open either, so it holds no frozen plan, and the restore abandons it. In another project, which was restored, a message said ahead of the
 /// restore is queued before the open and passed over behind it. Rejects a load that a later Bind alone meets, one of the
 /// archives that stand alone, behind which a restart reads what was typed under an earlier one, and one that lets the queue
-/// drain under the archive or behind it.
+/// drain under the archive, at the open itself or behind it.
 #[tokio::test]
 async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
     let data = tempfile::tempdir().unwrap();
@@ -2206,7 +2206,14 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
     };
     let early = said_early("u1").await;
     assert_eq!(early["jobs"].as_array().map(Vec::len), Some(1), "{early}");
-    drop(held);
+    let next = async || capture("memory.capture.next", "model", json!("test/model")).await;
+    let opens = async {
+        // The request for work has met the closed store by then, or it comes behind the open; it is handed out nothing.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        drop(held);
+    };
+    let (at_the_open, ()) = tokio::join!(next(), opens);
+    assert_eq!(at_the_open, json!({"state": "disabled"}));
     opened(|| handler.kernel.state() == kernel_routes::KernelState::Ready).await;
     let behind = said_early("u2").await;
     assert_eq!(behind, json!({"state": "accepted", "jobs": []}));
@@ -2217,11 +2224,10 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
         (&behind["known_as_of"], &behind["rows"]),
         (&json!(0), &json!([]))
     );
-    let next = async || capture("memory.capture.next", "model", json!("test/model")).await;
     assert_eq!(next().await, json!({"state": "disabled"}));
     let queue = handler.store().unwrap();
     let waits = queue.memory_capture_status(&capture_key(&project)).unwrap();
-    assert_eq!(waits.pending, 1);
+    assert_eq!((waits.pending, waits.prepared), (1, 0));
     set_archive(&handler, &project, false).await;
     let nothing = json!({"state": "ready", "pending": 0, "completed": 0, "failed": 0});
     assert_eq!(next().await, nothing);
@@ -2420,6 +2426,59 @@ async fn what_waited_before_the_archive_is_kept_until_the_restore() {
     queue(&project, "ses", "u3", later, now_ms());
     set_archive(&handler, &project, false).await;
     assert_eq!(counts().await, [2, 0]);
+}
+
+/// The place of an archive in the order of the queue says what waited ahead of it, and no clock. A message without a plan and
+/// one with a plan were queued ahead of the archive, in its own millisecond or, by a clock that was set back since, an hour
+/// behind it: the restore keeps both. One that was queued behind the archive is abandoned, whatever its clock. Rejects a
+/// restore that goes by the time of a message, and one that takes a frozen plan.
+#[tokio::test]
+async fn a_restore_goes_by_the_order_of_the_queue_and_takes_no_frozen_plan() {
+    const HOUR_MS: i64 = 60 * 60 * 1000;
+    for is_set_back in [false, true] {
+        let (handler, _producer, store, _dir, project) = session_over(Some(WHOLE)).await;
+        let key = capture_key(&project);
+        let queue = |message_id: &str| {
+            let source = CaptureSource {
+                project: &key,
+                harness: "pi",
+                session_id: "ses",
+                message_id,
+                role: "user",
+                text: "Use port 4321 for staging.",
+            };
+            let at_ms = now_ms() + if is_set_back { HOUR_MS } else { 0 };
+            match store.enqueue_memory_capture(source, at_ms).unwrap() {
+                CaptureEnqueue::Accepted { job_id, .. } => job_id,
+                other => panic!("{other:?}"),
+            }
+        };
+        let planned = queue("planned");
+        let row = store.capture_row_for_test(&key, &planned);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        queue("unread");
+        let archived = set_archive(&handler, &project, true).await;
+        let archived_at = archived["archive"]["at_ms"].as_i64().unwrap();
+        queue("behind");
+        let mut clocks = format!("UPDATE memory_capture_jobs SET created_at_ms={archived_at}");
+        if is_set_back {
+            clocks += "-1 WHERE message_id='behind'";
+        }
+        store.execute_tag_sql_for_test(&clocks).unwrap();
+        set_archive(&handler, &project, false).await;
+        let waiting = store
+            .pending_memory_captures(&key, "pi", i64::MAX / 2)
+            .unwrap();
+        let waiting: Vec<_> = (waiting.iter())
+            .map(|job| (job.message_id.as_str(), job.prepared.is_some()))
+            .collect();
+        assert_eq!(
+            waiting,
+            [("planned", true), ("unread", false)],
+            "set back {is_set_back}"
+        );
+    }
 }
 
 /// A daemon starts over an archive that its log holds while the Kernel store is still closed. Until the store opens, a

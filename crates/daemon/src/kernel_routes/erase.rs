@@ -16,7 +16,7 @@ use kernel::{
     is_forgotten_address,
 };
 use memory_store::MemoryStore;
-use memory_store::memory_capture::OperatorAct;
+use memory_store::memory_capture::{LastWaiting, OperatorAct};
 use serde_json::{Value, json};
 
 use super::commit::{DEFAULT_DEADLINE, caller_target, names_bound_project, scoped_object_state};
@@ -384,16 +384,26 @@ impl WaitingMessages {
     }
 
     /// The gate that an enqueue and a publication hold too: a message stands whole ahead of its holder's write or behind
-    /// it. It is taken ahead of the Kernel's writer, as a publication takes it. `None` where the budget ended.
+    /// it. It is taken ahead of the Kernel's writer, as a publication takes it. `None` where `stopped` ended the wait.
     pub(super) fn hold_gate(
         &self,
-        budget: &SharedBudget,
+        stopped: &dyn Fn() -> bool,
     ) -> Option<MutexGuard<'_, DeletedSessions>> {
-        wait_write_gate(&|| budget.is_exhausted(), || match self.gate.try_lock() {
+        wait_write_gate(stopped, || match self.gate.try_lock() {
             Ok(guard) => Some(guard),
             Err(TryLockError::Poisoned(error)) => Some(error.into_inner()),
             Err(TryLockError::WouldBlock) => None,
         })
+    }
+
+    /// The last message of `project` that waits, for a caller that holds the gate. `None` where no store is open or it does
+    /// not answer by `deadline`.
+    pub(super) fn last_of(&self, project: &str, deadline: Instant) -> Option<LastWaiting> {
+        (self
+            .store
+            .as_ref()?
+            .last_waiting_of_project(project, deadline))
+        .ok()
     }
 
     /// Abandons the waiting messages of `project` that `act` names, under the gate that the caller holds. Answers whether it
@@ -421,7 +431,7 @@ impl WaitingMessages {
     fn abandon(&self, project: &str, budget: &SharedBudget) -> Option<(bool, bool)> {
         let store = self.store.as_ref()?;
         let found = {
-            let gate = self.hold_gate(budget)?;
+            let gate = self.hold_gate(&|| budget.is_exhausted())?;
             let routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner);
             routes.drop_held_of(project);
             drop(routes);

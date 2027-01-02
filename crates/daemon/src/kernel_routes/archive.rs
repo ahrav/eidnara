@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use kernel::source_identity::identity_digest;
 use kernel::{CommitIntent, Envelope, KernelError, KernelStore, LoggedCommit};
-use memory_store::memory_capture::OperatorAct;
+use memory_store::memory_capture::{LastWaiting, OperatorAct};
 use serde_json::{Value, json};
 
 use super::erase::WaitingMessages;
@@ -68,6 +68,13 @@ impl Archive {
 
 /// What the daemon's own commits say of each project that has one, by the project's digest.
 pub(crate) type Archives = HashMap<String, Archive>;
+
+/// What the key of an archive ends with: the last message of the project that waited in the queue as the archive was made.
+/// `None` where the archive kept none.
+fn waited_through(archive: &LoggedCommit) -> Option<LastWaiting> {
+    let mut parts = archive.operation_key.split(':').skip(4);
+    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+}
 
 /// The start of the key of each commit that sets the project's state to `state`.
 fn key(digest: &str, state: &str) -> String {
@@ -150,7 +157,8 @@ pub(crate) fn refuse_in_scope(
 /// Sets the project's state, puts what then stands on its bound routes, and answers the reply's `archive` member. It runs
 /// behind the request's commit on each call, a replay among them. A project that has the state already gets no commit, and
 /// a restore of a route that `may_restore` is false for changes nothing: one admitted on an open project can come behind
-/// an archive. The end of an archive first abandons what was queued under it; where that fails, the archive stands.
+/// an archive. An archive keeps its place behind what waits in the queue, if it gets the gate and that store's answer in
+/// half of its time. Its end first abandons what was queued behind that place; where that fails, the archive stands.
 pub(super) fn set(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -164,14 +172,7 @@ pub(super) fn set(
     // Under a key of a call alone, so that no receipt answers for another call's change.
     let mut nonce = [0u8; 16];
     getrandom::getrandom(&mut nonce).map_err(|_| KernelError::Io)?;
-    let operation_key = format!("{}{:032x}", key(digest, state), u128::from_ne_bytes(nonce));
-    let intent = CommitIntent {
-        producer: PRODUCER.to_owned(),
-        request_digest: identity_digest(operation_key.as_bytes()),
-        operation_key: operation_key.clone(),
-        actor: operator_id.to_owned(),
-        cause: "operator's archive or restore of a project".to_owned(),
-    };
+    let mut operation_key = format!("{}{:032x}", key(digest, state), u128::from_ne_bytes(nonce));
     let mut stood = false;
     let stopped = || budget.is_exhausted();
     let stored = |until| {
@@ -188,22 +189,44 @@ pub(super) fn set(
     // nothing is queued meanwhile, each writer that waits for it meets that time, and of two restores the later one reads
     // the project as open and abandons nothing that was queued since. A restore alone ends an archive, so the one that is
     // read here stands until the commit. An open project is left as it is, and asks for neither the gate nor that store.
+    //
+    // An archive holds it from its look at the queue until the routes know of it, so nothing is queued ahead of it behind
+    // that look. One that stands already is left as it is too. A writer can hold the gate or that store for longer than an
+    // archive may wait: behind half of its time it goes on and keeps no place.
     let mut gate = None;
-    if !archived {
+    if archived {
+        if !stored(budget.deadline())?.is_archived() {
+            let now = Instant::now();
+            let until = now + budget.deadline().saturating_duration_since(now) / 2;
+            gate = waiting.hold_gate(&|| stopped() || Instant::now() >= until);
+            if let Some((row, at_ms)) = gate.as_ref().and_then(|_| waiting.last_of(digest, until)) {
+                operation_key = format!("{operation_key}:{row}:{at_ms}");
+            }
+        }
+    } else {
         let mut archive: Archive = stored(budget.deadline())?;
         #[cfg(test)]
         crate::memory_capture::step_for_test(&waiting.held, "read");
         if archive.is_archived() && may_restore {
-            gate = Some(waiting.hold_gate(budget).ok_or(KernelError::Deadline)?);
+            gate = Some(waiting.hold_gate(&stopped).ok_or(KernelError::Deadline)?);
             archive = stored(budget.deadline())?;
         }
         let (Some(act), Some(gate)) = (archive.standing(), &gate) else {
             return Ok(publish(archive));
         };
-        let archived_at_ms = act.recorded_at;
-        let restore = OperatorAct::Restore { archived_at_ms };
+        let restore = OperatorAct::Restore {
+            archived_at_ms: act.recorded_at,
+            waited_through: waited_through(act),
+        };
         (waiting.abandon_by(gate, restore, digest, budget)).ok_or(KernelError::Io)?;
     }
+    let intent = CommitIntent {
+        producer: PRODUCER.to_owned(),
+        request_digest: identity_digest(operation_key.as_bytes()),
+        operation_key: operation_key.clone(),
+        actor: operator_id.to_owned(),
+        cause: "operator's archive or restore of a project".to_owned(),
+    };
     let committed =
         store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
             // The log holds this commit too by now, so what stood is what the others say.
@@ -366,6 +389,88 @@ pub(crate) mod tests {
         assert!(gate.try_lock().is_ok());
         let bindings = bindings.lock().unwrap();
         assert!(bindings.restored_at_ms(project.digest()).is_some());
+    }
+
+    /// An archive keeps its place behind the last message that waits, and holds the gate from that look until the routes know
+    /// of it, so each message that is queued behind the look is queued behind the archive. It keeps none while another holds
+    /// the gate beyond half of its time or where that store is closed, and is made all the same. One of a project that is
+    /// archived already changes nothing. Rejects an archive that takes no gate, one that lets it go ahead of the routes, one
+    /// that keeps another row, or one without the gate, and one that fails where it keeps none.
+    #[test]
+    fn an_archive_keeps_its_place_behind_what_waits() {
+        use memory_store::memory_capture::{CaptureEnqueue, CaptureSource};
+        let dir = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let queue = Arc::new(MemoryStore::open_for_test(dir.path(), "queue"));
+        let [named, held, closed] = ["named", "held", "closed"].map(|name| {
+            let root = dir.path().join(name);
+            std::fs::create_dir(&root).unwrap();
+            ProjectBinding::new(&root)
+        });
+        let offer = |message_id: &str, at_ms: i64| {
+            let source = CaptureSource {
+                project: named.digest(),
+                harness: "pi",
+                session_id: "session",
+                message_id,
+                role: "user",
+                text: "Use port 4321 for staging.",
+            };
+            let queued = queue.enqueue_memory_capture(source, at_ms).unwrap();
+            assert!(matches!(queued, CaptureEnqueue::Accepted { .. }));
+        };
+        offer("first", 12);
+        offer("last", 11);
+        let (bindings, gate) = (Mutex::default(), Arc::<CommitGate>::default());
+        let held_behind = Arc::new(Mutex::new(Vec::new()));
+        let archive = |project: &ProjectBinding, queue: Option<&Arc<MemoryStore>>, within_ms| {
+            let mut held = crate::memory_capture::NativeCaptureState::default();
+            let (looks, seen) = (Arc::clone(&gate), Arc::clone(&held_behind));
+            held.step_for_test = Some(Arc::new(move |_| {
+                seen.lock().unwrap().push(looks.try_lock().is_err());
+            }));
+            let waiting = WaitingMessages {
+                store: queue.cloned(),
+                gate: Arc::clone(&gate),
+                held: Arc::new(Mutex::new(held)),
+                routes: Arc::default(),
+            };
+            let cancel = CancelSignal::observing(CancellationToken::new());
+            let longest = Some(Duration::from_secs(30));
+            let budget = RequestBudget::derive(cancel, Some(within_ms), longest).unwrap();
+            let to = ("operator-1", true, true);
+            set(&store, project, to, &waiting, &bindings, budget.shared())
+        };
+        let place = |project: &ProjectBinding| {
+            let archives = load(&store, project.digest()).unwrap();
+            waited_through(archives[project.digest()].standing().unwrap())
+        };
+        let publishes = gate.lock().unwrap();
+        let beside = archive(&held, Some(&queue), 2_000).unwrap();
+        assert_eq!((&beside["state"], place(&held)), (&json!(ARCHIVED), None));
+        drop(publishes);
+        held_behind.lock().unwrap().clear();
+        assert_eq!(
+            archive(&named, Some(&queue), 30_000).unwrap()["state"],
+            ARCHIVED
+        );
+        assert_eq!(*held_behind.lock().unwrap(), [true]);
+        assert!(gate.try_lock().is_ok());
+        let soon = Instant::now() + Duration::from_secs(60);
+        let last = queue.last_waiting_of_project(named.digest(), soon).unwrap();
+        assert_eq!(last.1, 11);
+        assert_eq!(place(&named), Some(last));
+        offer("behind", 13);
+        let publishes = gate.lock().unwrap();
+        let tip = store.tip().unwrap();
+        assert_eq!(
+            archive(&named, Some(&queue), 30_000).unwrap()["state"],
+            ARCHIVED
+        );
+        assert_eq!((store.tip().unwrap(), place(&named)), (tip, Some(last)));
+        drop(publishes);
+        assert_eq!(archive(&closed, None, 30_000).unwrap()["state"], ARCHIVED);
+        assert_eq!(place(&closed), None);
     }
 
     /// The routes keep the state of the newest commit where an older reading of the log comes behind it, as that of a call

@@ -9518,7 +9518,7 @@ async fn enqueue_with_a_plan(handler: &Handler, store: &MemoryStore, project: &P
     jobs[0].clone()
 }
 
-/// Counts what waits in the project of `s1`, or drops it as the answer to the question that `counted`.
+/// Counts what no model has read in the project of `s1`, or drops it as the answer to the question that `counted`.
 async fn drop_waiting(handler: &Handler, counted: Option<&Value>) -> Value {
     let mut request = json!({"method": "memory.capture.drop", "session_id": "s1", "all": false, "preview": counted.is_none()});
     if let Some(counted) = counted {
@@ -9531,122 +9531,78 @@ async fn drop_waiting(handler: &Handler, counted: Option<&Value>) -> Value {
     )
 }
 
+/// What the session `s2` of the same project is answered where it asks for work.
+async fn next_of_s2(handler: &Handler) -> Value {
+    let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
+    body(
+        handler
+            .handle_native_capture_next(test_route(SECOND), &next)
+            .await,
+    )
+}
+
 /// A person drops what waits: one message that no model has read, and one whose memory a model has already written. The
-/// status counts the first alone, and the count and the drop take both. The drop clears the text and the plan of the
-/// second, and no later claim saves its memory. It rejects a status that counts a written memory, a count or a drop that
-/// passes over a message with a plan, a bound of the count that does, and a drop that clears the text alone.
+/// count is the one of the status, and the drop takes the first alone. Both say that the other one is left, and the next
+/// claim saves its memory. It rejects a count or a drop that takes a message with a plan, and one that takes it and is
+/// silent of it.
 #[tokio::test]
-async fn a_drop_takes_a_message_whose_memory_is_written_and_no_later_claim_saves_it() {
+async fn a_drop_leaves_a_message_whose_memory_is_written_and_says_so() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    // The planned message is the last one that is counted, so the bound of the count hangs on it.
     enqueue(&handler, FIRST, "s1", &[("m2", "user", PNPM)]).await;
     let job = enqueue_with_a_plan(&handler, &store, &project).await;
+    let whole = queue_row(&store, &job);
     let shown = json!({"method": "session.status", "session_id": "s1"});
     let shown = handler.handle_session_status_value(test_route(FIRST), &shown);
     let shown = body(shown.await);
     let counted = drop_waiting(&handler, None).await;
     let dropped = drop_waiting(&handler, Some(&counted)).await;
-    let again = drop_waiting(&handler, Some(&counted)).await;
-    let status = json!({"method": "memory.capture.status", "session_id": "s1"});
-    let status = body(handler.handle_memory_capture_status(test_route(FIRST), &status));
-    let (_, _, _, _, text, plan) = queue_row(&store, &job);
-    let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
-    let next = handler.handle_native_capture_next(test_route(SECOND), &next);
-    let next = body(next.await);
-    let saved = explicit_search(&handler, (THIRD, "s3"), &project).await;
     assert_eq!(
-        json!({
-            "unread": shown["waiting_messages"]["count"],
-            "counted": counted["count"], "dropped": dropped["count"], "dropped again": again["count"],
-            "prepared": status["prepared"], "text": text, "plan": plan, "next": next["state"], "saved": saved,
-        }),
-        json!({
-            "unread": 1,
-            "counted": 2, "dropped": 2, "dropped again": 0,
-            "prepared": 0, "text": "", "plan": null, "next": "ready", "saved": [],
-        })
+        json!([
+            shown["waiting_messages"]["count"],
+            counted["count"],
+            counted["prepared"]
+        ]),
+        json!([1, 1, 1])
     );
-}
-
-/// A drop waits for the capture gate, which a publication holds while it saves a memory, and its wait ends within four
-/// waits of a publication. Where the gate stays held it says that it failed and leaves the message whole. The next drop
-/// takes the message, also behind a panic under the gate. A count waits for no gate. It rejects a drop that takes no gate,
-/// one that gives up at the first look, one that waits without an end, one that a poisoned gate ends, and a count that
-/// takes the gate.
-#[tokio::test]
-async fn a_drop_beside_a_held_capture_gate_fails_and_leaves_the_message_to_the_next_drop() {
-    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    let job = enqueue_with_a_plan(&handler, &store, &project).await;
-    let whole = queue_row(&store, &job);
-    let counted = drop_waiting(&handler, None).await;
-    let gate = hold_capture_gate(&handler);
-    let beside = tokio::time::timeout(memory_capture::COMMIT_WAIT, drop_waiting(&handler, None));
-    assert_eq!(beside.await.expect("a count waits for no gate"), counted);
-    let mut failed = std::pin::pin!(drop_waiting(&handler, Some(&counted)));
-    let at_once = tokio::time::timeout(Duration::from_millis(100), &mut failed).await;
-    assert!(at_once.is_err(), "it waits for the gate: {at_once:?}");
-    let failed = tokio::time::timeout(memory_capture::COMMIT_WAIT * 4, failed).await;
     assert_eq!(
-        failed.expect("the wait for the gate ends"),
-        json!({"state": "store_failed"})
+        dropped,
+        json!({"state": "dropped", "count": 1, "since": 0, "elsewhere": 0, "prepared": 1})
     );
     assert_eq!(queue_row(&store, &job), whole);
-    gate.release();
-    poison(&handler.capture_commit_gate);
-    assert_eq!(drop_waiting(&handler, Some(&counted)).await["count"], 1);
-    let (_, _, _, _, text, plan) = queue_row(&store, &job);
-    assert_eq!((text.as_str(), plan), ("", None));
-}
-
-/// A publication has saved the memory in the Kernel and still holds the capture gate, and a drop waits for it. The drop
-/// takes the gate behind it and counts the message out, whose memory is then saved once. It rejects a drop that reads what
-/// waits ahead of the gate, and one that abandons a message whose publication is under way.
-#[tokio::test]
-async fn a_drop_that_waits_for_a_publication_counts_out_the_message_that_it_saved() {
-    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    let job = enqueue_with_a_plan(&handler, &store, &project).await;
-    let counted = drop_waiting(&handler, None).await;
-    assert_eq!(counted["count"], 1);
-    let (parks, mut parked) = tokio::sync::mpsc::unbounded_channel();
-    let (release, released) = std::sync::mpsc::channel::<()>();
-    let released = Mutex::new(released);
-    let park = move |step: &'static str| {
-        if step == "hold" {
-            parks.send(()).unwrap();
-            // The sender's drop ends the hold.
-            let _ = released.lock().unwrap().recv();
-        }
-    };
-    handler.native_capture.lock().unwrap().step_for_test = Some(Arc::new(park));
-    let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
-    let publishes = handler.handle_native_capture_next(test_route(SECOND), &next);
-    let drops = async {
-        let release = release;
-        parked.recv().await.unwrap();
-        let mut dropped = std::pin::pin!(drop_waiting(&handler, Some(&counted)));
-        let at_once = tokio::time::timeout(Duration::from_millis(100), &mut dropped).await;
-        assert!(at_once.is_err(), "it waits for the gate: {at_once:?}");
-        drop(release);
-        dropped.await
-    };
-    let (published, dropped) = tokio::join!(publishes, drops);
-    assert_eq!(body(published)["state"], "ready");
-    let nothing = json!({"state": "dropped", "count": 0, "since": 0, "elsewhere": 0});
-    assert_eq!(dropped, nothing);
-    assert_eq!(job_outcome(&store, &job), (true, 1, 0, None));
+    assert_eq!(next_of_s2(&handler).await["state"], "ready");
     let saved = explicit_search(&handler, (THIRD, "s3"), &project).await;
     assert_eq!(saved, [(stated(THURSDAY), "visible".to_string())]);
 }
 
+/// A publication holds the capture gate while it saves a memory. A drop of what no model has read waits for none and
+/// succeeds beside it, and so does a count. It rejects an unread message that stays for a gate that another holds.
+#[tokio::test]
+async fn a_held_capture_gate_holds_up_no_drop() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let unread = enqueue(&handler, FIRST, "s1", &[("m2", "user", PNPM)]).await;
+    let job = enqueue_with_a_plan(&handler, &store, &project).await;
+    let whole = queue_row(&store, &job);
+    let gate = hold_capture_gate(&handler);
+    let beside = async {
+        let counted = drop_waiting(&handler, None).await;
+        drop_waiting(&handler, Some(&counted)).await
+    };
+    let beside = tokio::time::timeout(memory_capture::COMMIT_WAIT, beside).await;
+    assert_eq!(beside.expect("it waits for no gate")["count"], 1);
+    gate.release();
+    assert_eq!(queue_row(&store, &unread[0]).4, "");
+    assert_eq!(queue_row(&store, &job), whole);
+}
+
 /// Where the open store refuses the drop's write, or leaves a row as it was without an error, the drop says that it failed,
-/// and the message keeps its text and its plan. It rejects a drop that answers `dropped` for a write that was rolled back,
-/// and one that counts a row that it did not change.
+/// and the message keeps its text. It rejects a drop that answers `dropped` for a write that was rolled back, and one that
+/// counts a row that it did not change.
 #[tokio::test]
 async fn a_drop_that_the_store_refuses_fails_and_leaves_the_message_whole() {
     for refusal in ["ABORT,'refused'", "IGNORE"] {
-        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-        let job = enqueue_with_a_plan(&handler, &store, &project).await;
-        let whole = queue_row(&store, &job);
+        let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+        let jobs = enqueue(&handler, FIRST, "s1", &[("m2", "user", PNPM)]).await;
+        let whole = queue_row(&store, &jobs[0]);
         let counted = drop_waiting(&handler, None).await;
         let trigger = format!(
             "CREATE TRIGGER refuse_drop BEFORE UPDATE OF abandoned_at_ms ON memory_capture_jobs \
@@ -9655,7 +9611,91 @@ async fn a_drop_that_the_store_refuses_fails_and_leaves_the_message_whole() {
         plant_trigger(&store, &trigger);
         let refused = drop_waiting(&handler, Some(&counted)).await;
         assert_eq!(refused, json!({"state": "store_failed"}), "{refusal}");
-        assert_eq!(queue_row(&store, &job), whole, "{refusal}");
+        assert_eq!(queue_row(&store, &jobs[0]), whole, "{refusal}");
+    }
+}
+
+/// A contested rule, and one batch of a correction of it and of a later message of another session that says the rule again.
+/// Returns how the block of the next session shows the rule. The correction ends with its session while its publication
+/// waits for the capture gate, which goes free behind that or, where `is_held`, stays held until the later message is
+/// judged too.
+async fn rule_said_again_behind_an_ended_correction(is_held: bool) -> String {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    // Long enough for the end of the session to come into the publication's wait.
+    waits(&handler, Duration::from_secs(20), Duration::from_secs(3));
+    let stored = [("m0", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let doubted = [("m1", "user", DOUBTED_THURSDAY)];
+    capture(&handler, FIRST, "s1", &doubted, |text, existing| {
+        vec![Extracted {
+            contests: ids_of(existing, &[&stated(THURSDAY)]),
+            ..fact(text)
+        }]
+    })
+    .await;
+    let reading = DaemonConfig {
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            ..Default::default()
+        },
+        ..capture_config()
+    };
+    bind(&handler, SECOND, &project, "s2", reading);
+    let again = format!("{PNPM} {THURSDAY}");
+    let messages = [("m2", "user", TUESDAY), ("m3", "user", again.as_str())];
+    let mut jobs = enqueue(&handler, FIRST, "s1", &messages[..1]).await;
+    jobs.extend(enqueue(&handler, SECOND, "s2", &messages[1..]).await);
+    let read = |message: &str| {
+        if message == again {
+            vec![THURSDAY]
+        } else {
+            Vec::new()
+        }
+    };
+    let gate = std::cell::RefCell::new(None);
+    let drains = drain_read(&handler, SECOND, "s2", &messages, read, |text, existing| {
+        gate.borrow_mut()
+            .get_or_insert_with(|| hold_capture_gate(&handler));
+        if text == TUESDAY {
+            return vec![replacing(
+                TUESDAY,
+                &ids_of(existing, &[&stated(THURSDAY)])[0],
+            )];
+        }
+        vec![fact(PNPM)]
+    });
+    let ends = async {
+        let is_planned = async |job: &str| {
+            while queue_row(&store, job).5.is_none() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        is_planned(&jobs[0]).await;
+        let own = [capture_key(&project)];
+        let ended = store.abandon_captures_of_session("s1", &own, false, now_ms());
+        ended.unwrap();
+        assert_eq!(queue_row(&store, &jobs[0]).5, None);
+        if is_held {
+            is_planned(&jobs[1]).await;
+        }
+        gate.borrow_mut().take().unwrap().release();
+    };
+    tokio::join!(drains, ends);
+    assert_eq!(next_of_s2(&handler).await["state"], "ready");
+    assert!(job_outcome(&store, &jobs[1]).0, "the later message is kept");
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(!block.contains(&stated(TUESDAY)), "{block}");
+    line_of(&block, &stated(THURSDAY)).to_owned()
+}
+
+/// A plan whose source has left the queue ahead of its publication changes no rule, so a later message of its batch that
+/// says the rule again keeps its words, and they settle the contest of the rule. It rejects a batch that holds such a plan
+/// for one that is still to replace the rule: the words are left out as a repeat of a row that goes, and the contest stands.
+#[tokio::test]
+async fn a_correction_that_ended_withholds_no_later_statement_of_its_batch() {
+    for is_held in [false, true] {
+        let line = rule_said_again_behind_an_ended_correction(is_held).await;
+        assert!(!line.contains("; contested "), "held {is_held}: {line}");
     }
 }
 
@@ -27919,16 +27959,6 @@ async fn cut_delete_of_s2(handler: &Handler) {
 /// one that takes the saved memory back.
 #[tokio::test]
 async fn a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned() {
-    assert_a_committed_memory_outlasts_the_end_of_its_source(false).await;
-}
-
-/// The same where a person's drop abandons the source, which the drop counts.
-#[tokio::test]
-async fn a_memory_committed_ahead_of_a_drop_stays_and_its_source_is_abandoned() {
-    assert_a_committed_memory_outlasts_the_end_of_its_source(true).await;
-}
-
-async fn assert_a_committed_memory_outlasts_the_end_of_its_source(is_dropped: bool) {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     let messages = [("m1", "user", PNPM)];
     let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
@@ -27948,16 +27978,7 @@ async fn assert_a_committed_memory_outlasts_the_end_of_its_source(is_dropped: bo
         .execute_tag_sql_for_test("DROP TRIGGER refuse_completion")
         .unwrap();
 
-    if is_dropped {
-        let counted = drop_waiting(&handler, None).await;
-        let dropped = drop_waiting(&handler, Some(&counted)).await;
-        assert_eq!(
-            (&counted["count"], &dropped["count"]),
-            (&json!(1), &json!(1))
-        );
-    } else {
-        cut_delete_of_s2(&handler).await;
-    }
+    cut_delete_of_s2(&handler).await;
     let ended = queue_row(&store, &jobs[0]);
     let state = (ended.2.as_deref(), ended.3.is_some(), &*ended.4, ended.5);
     assert_eq!(state, (Some("dropped_by_user"), true, "", None));
