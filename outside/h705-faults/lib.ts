@@ -104,8 +104,8 @@ export class Scene {
   lied(): string | null { try { return readFileSync(`${this.ctl}/lied`, "utf8"); } catch { return null; } }
   /** Behind the kill: the file whose sync did nothing gets the bytes of its last real sync, none where it had none. */
   putBack(path: string): string {
-    const shadow = `${this.ctl}/shadow/${path.replaceAll("/", "%")}`;
     const before = existsSync(path) ? statSync(path).size : -1;
+    const shadow = before < 0 ? "" : `${this.ctl}/shadow/i-${statSync(path).dev}-${statSync(path).ino}`;
     if (before < 0) return `${path.replace(this.root + "/data/", "")}: gone by name`;
     if (statSync(path).isDirectory()) return `${path.replace(this.root + "/data/", "")}: a directory, its names stand`;
     if (existsSync(shadow)) { spawnSync("cp", ["--", shadow, path]); truncateSync(path, statSync(shadow).size); return `${path.replace(this.root + "/data/", "")}: ${before} -> ${statSync(path).size} bytes (its last real sync)`; }

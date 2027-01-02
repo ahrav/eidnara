@@ -1,11 +1,12 @@
 // The table of the sync walks: one line for each operation and fault, from the rows of walk.ts.
-//   bun summary.ts <rows of the eio cases> <rows of the lie cases and of `first`>
+//   bun summary.ts <rows of the eio cases> <rows of the lie cases and of `first`> [<rows of `stop`>]
 import { readFileSync } from "node:fs";
 const load = (p: string) => readFileSync(p, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const eio = load(process.argv[2]).filter((r) => r.mode === "eio");
 const rest = load(process.argv[3]);
-const rows = [...eio, ...rest.filter((r) => r.mode === "lie" || r.op === "first")];
-const ops = ["put", "correct", "capture", "erase", "start", "first"];
+const stop = process.argv[4] ? load(process.argv[4]) : [];
+const rows = [...eio, ...rest.filter((r) => r.mode === "lie" || r.op === "first"), ...stop];
+const ops = ["put", "correct", "capture", "erase", "start", "first", "stop"];
 const un = (x: any) => !x || /unavailable/.test(x.find1 ?? "") || !!x.bind;
 console.log("| operation | fault | cases | reached | told a success | told no success first | behind the start: as told | behind the start: store refused | told success and not true | an effect twice |");
 console.log("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
@@ -33,6 +34,7 @@ for (const op of ops) for (const mode of ["eio", "lie"]) {
     if (op === "capture") { if ((g.n1 ?? 0) > 1 || (a.n1 ?? 0) > 1) twice++; if (r.success && a.n1 === 0 && (g.n1 ?? 0) === 0) ok = false; }
     if (op === "erase") { if (r.success && (a.n1 > 0 || /^content/.test(a.read1 ?? "") || (a.files1 ?? []).length > 0)) ok = false; }
     if (op === "start") { if (a.n1 !== 1 || !/^content/.test(a.read1 ?? "")) ok = false; }
+    if (op === "stop") { if (a.n1 !== 1 || !/^content/.test(a.read1 ?? "") || !/given out/.test(a.waiting ?? "")) ok = false; }
     if (ok) asTold++; else { untrue++; untrueNames.push(r.name); }
   }
   console.log(`| ${op} | ${mode} | ${rs.length} | ${reached.length} | ${success} | ${noFirst} | ${asTold} | ${refused} | ${untrue}${untrueNames.length ? " (" + untrueNames.join(", ") + ")" : ""} | ${twice} |`);

@@ -8,7 +8,7 @@
 //           "none", and the fault fires at the <ordinal>-th sync call, counted from the first call that saw this id,
 //           of a file under the root whose path ends with <suffix> ("*" is every path)
 //   log     one line for each sync call: time, count, role, pid, call, result, size, path, note
-//   shadow/ a copy of each file under the root as it stood behind its last sync that was really made
+//   shadow/ a copy of each file under the root as it stood behind its last sync that was really made, by its inode
 //   lied    the path of the file whose sync answered well and did nothing
 //
 // eio: the call answers EIO and makes no sync; the file is given the bytes of its shadow, and zeros from the shadow's
@@ -125,10 +125,9 @@ static uint64_t now_ms(void) {
     return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
 }
 
-static void shadow_path(const char *path, char *out, size_t n) {
-    int at = snprintf(out, n, "%s/shadow/", ctl);
-    for (const char *c = path; *c && (size_t)at + 2 < n; c++) out[at++] = *c == '/' ? '%' : *c;
-    out[at] = 0;
+// The copy of a file is named by its device and inode: it stays with a file that is renamed behind its sync.
+static void shadow_path(const struct stat *sb, char *out, size_t n) {
+    snprintf(out, n, "%s/shadow/i-%llu-%llu", ctl, (unsigned long long)sb->st_dev, (unsigned long long)sb->st_ino);
 }
 
 // Copies `from` to `to` whole through a temporary name; returns the bytes copied or -1.
@@ -157,11 +156,11 @@ static long copy_file(const char *from, const char *to) {
 // or -1 where no shadow stands (the file then reads as zeros over its whole length).
 static long take_back(const char *path) {
     char sp[700], buf[1 << 16];
-    shadow_path(path, sp, sizeof sp);
     int out = open(path, O_WRONLY | O_CLOEXEC);
     if (out < 0) return -2;
     struct stat now;
     if (fstat(out, &now) != 0) { close(out); return -2; }
+    shadow_path(&now, sp, sizeof sp);
     long kept = 0;
     int in = open(sp, O_RDONLY | O_CLOEXEC);
     if (in >= 0) {
@@ -290,7 +289,7 @@ static int on_sync(const char *call, int fd, int (*real)(int)) {
     int e = errno;
     if (r == 0 && under && is_reg) {
         char sp[700];
-        shadow_path(path, sp, sizeof sp);
+        shadow_path(&sb, sp, sizeof sp);
         long copied = copy_file(path, sp);
         snprintf(note, sizeof note, "copied=%ld", copied);
     } else if (known && S_ISDIR(sb.st_mode)) {

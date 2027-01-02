@@ -1,6 +1,6 @@
 // The walks of the outside seat h705: one sync call that lies once, for each sync call the daemon makes along one
 // operation. `bun walk.ts record <op>` lists the calls of a run with no fault; `bun walk.ts case <op> <mode> <n>` runs
-// one case and appends its row to $H705_OUT. Operations: put, correct, erase, capture, start. Modes: eio, lie.
+// one case and appends its row to $H705_OUT. Operations: put, correct, erase, capture, start, first, stop. Modes: eio, lie.
 import { Scene, Gateway, bound, put, content, short, sleep } from "./lib.ts";
 import { appendFileSync, rmSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 
@@ -10,6 +10,7 @@ const [kind, op, mode, nth, suffixArg] = process.argv.slice(2);
 const M1 = "quillfen", M2 = "brindlemoor";
 const T1 = `the ${M1} marker lives in harbor one`, T2 = `the ${M2} marker lives in harbor two`;
 const CAP = `Always begin a branch name with the word ${M1}.`;
+const WAIT = "Always name a release after the word harrowgate.";
 const OPS = { operations: ["find", "read", "write", "capture", "infer"] };
 const eraseArgs = (key: string) => ["workspace", "erase-record", "--workspace", "ws", "--key", key, "--operator", "op"];
 const word = (e: { status: number | null; out: string; err: string; timedOut?: boolean }) =>
@@ -39,13 +40,17 @@ type Ctx = { sc: Scene; g: Gateway; key: string; told: string[]; success: boolea
 async function prepare(sc: Scene): Promise<Ctx> {
   const s = sc.start();
   if (s.status !== 0) throw new Error(`start failed: ${s.out} ${s.err}`);
-  const g = await bound(sc, "A", "ws", op === "capture" ? OPS : {});
+  const g = await bound(sc, "A", "ws", op === "capture" || op === "stop" ? OPS : {});
   const ctx: Ctx = { sc, g, key: "", told: [], success: false };
-  if (op === "correct" || op === "erase" || op === "start") {
+  if (op === "correct" || op === "erase" || op === "start" || op === "stop") {
     let w = await g.write("W1", put(T1));
     for (let i = 0; i < 10 && w.outcome !== "written"; i++) { await sleep(300); w = await g.write("W1", put(T1)); }
     if (w.outcome !== "written") throw new Error(`the first put was not written: ${JSON.stringify(w)}`);
     ctx.key = w.key;
+    if (op === "stop") {
+      const o = await g.capture({ offer: { parts: [{ id: "m1", by: "user", text: WAIT }] } });
+      if (o.outcome !== "accepted") throw new Error(`the offer was not accepted: ${JSON.stringify(o)}`);
+    }
   }
   if (op === "capture") {
     const o = await g.capture({ offer: { parts: [{ id: "m1", by: "user", text: CAP }] } });
@@ -105,7 +110,7 @@ const startWord = (s: { status: number | null; out: string; err: string; timedOu
 async function look(sc: Scene, ctx: Ctx, name: string) {
   const res: any = {};
   let g: Gateway;
-  try { g = await bound(sc, name, "ws", { session: `s-${name}`, ...(op === "capture" ? OPS : {}) }); } catch (e) { return { bind: String(e).slice(0, 200), files1: sc.grep(M1), files2: sc.grep(M2) }; }
+  try { g = await bound(sc, name, "ws", op === "stop" ? { session: "s-1", ...OPS } : { session: `s-${name}`, ...(op === "capture" ? OPS : {}) }); } catch (e) { return { bind: String(e).slice(0, 200), files1: sc.grep(M1), files2: sc.grep(M2) }; }
   const again = async (f: () => Promise<any>) => { let a = await f(); for (let i = 0; i < 12 && (a.outcome === "unavailable" || (a.sources ?? []).some((s: any) => s.outcome === "unavailable")); i++) { await sleep(300); a = await f(); } return a; };
   const f1 = await again(() => g.find(M1)), f2 = await again(() => g.find(M2));
   res.find1 = short(f1); res.n1 = (f1.results ?? []).length; res.keys1 = (f1.results ?? []).map((r: any) => `${String(r.key).slice(0, 12)}@${r.revision}`);
@@ -116,6 +121,12 @@ async function look(sc: Scene, ctx: Ctx, name: string) {
     if (op === "correct") res.read2 = short(await again(() => g.read(key, 2)));
   }
   res.files1 = sc.grep(M1); res.files2 = sc.grep(M2);
+  if (op === "stop") {
+    let w: any;
+    for (let k = 0; k < 8; k++) { w = await g.capture({ work: {} }); if (w.outcome === "work" || w.outcome === "idle") break; await sleep(300); }
+    res.waiting = w?.outcome === "work" ? "work: the waiting rule is given out" : `work -> ${short(w)}`;
+    res.filesWaiting = sc.grep("harrowgate").map((p) => p.replace("eidnara/context/", ""));
+  }
   await g.close();
   return res;
 }
@@ -132,7 +143,7 @@ async function once_more(sc: Scene, ctx: Ctx) {
     return res;
   }
   const g = await bound(sc, "C", "ws", { session: "s-C", ...(op === "capture" ? OPS : {}) });
-  if (op === "put" || op === "first") { let a = await g.write("W1", put(T1)); for (let i = 0; i < 8 && a.outcome === "unavailable"; i++) { await sleep(400); a = await g.write("W1", put(T1)); } res.sent = short(a); }
+  if (op === "put" || op === "first" || op === "stop") { let a = await g.write("W1", put(T1)); for (let i = 0; i < 8 && a.outcome === "unavailable"; i++) { await sleep(400); a = await g.write("W1", put(T1)); } res.sent = short(a); }
   if (op === "correct") res.sent = short(await g.write("W2", { correct: { key: ctx.key, revision: 1, content: content(T2) } }));
   if (op === "capture") {
     const o = await g.capture({ offer: { parts: [{ id: "m1", by: "user", text: CAP }] } });
@@ -173,6 +184,11 @@ async function main() {
       const s = await sc.hostAsync(["start", "--payload-dir", `${sc.root}/payload`], mode === "lie" ? 15000 : 60000);
       ctx.told.push(`start -> ${startWord(s)}`);
       ctx.success = s.status === 0;
+    } else if (op === "stop") {
+      await ctx.g.close();
+      const s = await sc.hostAsync(["stop"], mode === "lie" ? 15000 : 60000);
+      ctx.told.push(`stop -> ${startWord(s)}`);
+      ctx.success = s.status === 0;
     } else await operate(ctx, mode === "lie" ? 9000 : 20000);
     if (mode === "lie") { for (let i = 0; i < 40 && sc.lied() === null; i++) await sleep(100); if (sc.lied() !== null) await sleep(250); }
     else await quiet(sc);
@@ -185,7 +201,7 @@ async function main() {
     row.fired = fired ? `${fired.call} ${norm(fired.path)} (${fired.size} bytes; ${fired.note})` : null;
     row.window = window.map((l) => `+${l.ms - (window[0]?.ms ?? 0)}ms ${l.role} ${l.call} ${l.result} ${norm(l.path)} ${l.size}`);
     const stat = () => { const t = sc.host(["status"], { timeoutMs: 15000 }); const j = t.json; return j ? `${j.state}/${j.reason}${(j.checks ?? []).filter((k: any) => k.status !== "pass").map((k: any) => ` ${k.id}:${k.status}/${k.reason}`).join("")}` : `exit ${t.status} ${t.out.trim().slice(0, 120)}`; };
-    if (mode !== "lie") { row.live = await look(sc, ctx, "L"); row.statusLive = stat(); }
+    if (mode !== "lie" && op !== "stop") { row.live = await look(sc, ctx, "L"); row.statusLive = stat(); }
     if (ctx.g) { if (mode === "lie") await ctx.g.kill(); else await ctx.g.close(); }
     await sc.killAndWait();
     if (mode === "lie") { const p = sc.lied(); row.putBack = p ? sc.putBack(p) : "the sync that was to lie was never reached"; }
