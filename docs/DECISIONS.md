@@ -3078,7 +3078,7 @@ serve versions 1 and 2 already.
 - Evidence, by choice. The clock: #1322, #2552 and the tests named. The refused message (#2560), with Section 7.9 of
   `docs/host-wire-protocol.md`:
   `crates/daemon/src/principal_capture_tests.rs#what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_back`
-  and `crates/memory-store/src/memory_capture.rs#an_edit_of_a_refused_message_holds_no_typed_time`. The review (#2206):
+  and `crates/memory-store/src/memory_capture.rs#an_edit_of_a_refused_message_queues_nothing`. The review (#2206):
   `crates/daemon/src/memory_reviewer_switch_tests.rs#a_projects_no_keeps_that_project_alone_out_of_a_pass`,
   `crates/daemon/src/memory_reviewer_switch_tests.rs#a_session_review_that_is_under_way_goes_on_behind_a_projects_no`,
   `crates/daemon/src/memory_reviewer_switch_tests.rs#the_switched_pass_leaves_a_fact_set_job_for_the_owners_record` and
