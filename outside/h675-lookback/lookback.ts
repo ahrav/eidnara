@@ -4,14 +4,15 @@
 //   by number: the record's chain of corrections, the statement records that name it, rows and exported lines
 //              elsewhere that carry one of its ids;
 //              every row, line and file whose text names one of its ids (a writer that carried the number), and
-//              the artifact files that the store's own records tie to a row that was named;
+//              the artifact files that the store's own records tie to a row that was named, and what the Memory
+//              Store holds of a session in a table (its stored prompt state, its messages, its summaries);
 //   by words:  every row, artifact file, exported line and saved file that holds a run of K words of one of the
 //              record's own sentences (letters and digits in lower case, everything else one space);
 //   by a word that came with it (only with --came-with): every other row that holds a word which no row of the
 //              root held before the record's first revision. The mock recall counts this list apart: it named
 //              more wrong places than right ones, and it is kept here only so that the count can be made again.
 // usage: bun lookback.ts (--root <label>=<data root> | --from-file <label>=<exported file>) --key <object id> [--k <words>] [--came-with]
-//            [--other-root <label>=<data root>]... [--file <label>=<exported file>]... [--saved <label>=<json file>]...
+//            [--other-root <label>=<data root>]... [--file <label>=<exported file>]... [--saved <label>=<json file>]... [--text <label>=<any text file>]...
 import { readFileSync } from "node:fs";
 import { grams, readExport, readStore, storeFromExport, words, type Row, type Store } from "./stores.ts";
 
@@ -28,7 +29,7 @@ const labelled = (value: string): [string, string] => [value.slice(0, value.inde
 /** What a captured record's text says of the user's own words: the product puts "User stated: " ahead of them. */
 const own = (text: string) => text.replace(/^User stated: /, "");
 
-export function lookback(home: Store, key: string, k: number, others: Store[], files: [string, string][], saved: [string, string][], byWords = true, cameWithToo = false): { chain: string[]; sentences: number; named: Named[] } {
+export function lookback(home: Store, key: string, k: number, others: Store[], files: [string, string][], saved: [string, string][], byWords = true, cameWithToo = false, extra: { place: string; text: string }[] = []): { chain: string[]; sentences: number; named: Named[] } {
     const byId = new Map(home.rows.map((row) => [row.object_id, row]));
     const start = byId.get(key);
     if (!start) return { chain: [], sentences: 0, named: [] };
@@ -74,6 +75,7 @@ export function lookback(home: Store, key: string, k: number, others: Store[], f
     for (const store of [home, ...others]) {
         for (const row of store.rows) if (!(store === home && numbers.has(row.object_id))) look(placeOf(store, row), store === home ? null : row.object_id, row.text, state(row));
         for (const artifact of store.artifacts) look(`${store.label}:artifact:${artifact.digest}`, null, artifact.text);
+        for (const session of store.sessions ?? []) look(session.place, null, session.text);
     }
     // The store ties an artifact to the row it was published from: what a named row published is named with it.
     for (const store of [home, ...others]) {
@@ -94,6 +96,7 @@ export function lookback(home: Store, key: string, k: number, others: Store[], f
         const entries = JSON.parse(readFileSync(path, "utf8"));
         for (const entry of Array.isArray(entries) ? entries : [entries]) look(`${label}:saved:${entry.key}@${entry.revision}`, entry.key, `${entry.content?.summary ?? ""}\n${entry.content?.rationale ?? ""}`);
     }
+    for (const each of extra) look(each.place, null, each.text);
     return { chain: [...chain], sentences: sources.length, named };
 }
 
@@ -101,6 +104,6 @@ if (import.meta.main) {
     const fromFile = argument("--from-file")[0];
     const [label, root] = labelled(fromFile ?? argument("--root")[0]);
     const k = Number(argument("--k")[0] ?? 8);
-    const result = lookback(fromFile ? storeFromExport(label, root) : readStore(label, root), argument("--key")[0], k, argument("--other-root").map(labelled).map(([name, path]) => readStore(name, path)), argument("--file").map(labelled), argument("--saved").map(labelled), true, process.argv.includes("--came-with"));
+    const result = lookback(fromFile ? storeFromExport(label, root) : readStore(label, root), argument("--key")[0], k, argument("--other-root").map(labelled).map(([name, path]) => readStore(name, path)), argument("--file").map(labelled), argument("--saved").map(labelled), true, process.argv.includes("--came-with"), argument("--text").map(labelled).map(([name, path]) => ({ place: `${name}:file`, text: readFileSync(path, "utf8") })));
     console.log(JSON.stringify({ key: argument("--key")[0], k, chain: result.chain, sentences: result.sentences, named: result.named }, null, 1));
 }

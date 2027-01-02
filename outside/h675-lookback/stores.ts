@@ -3,6 +3,7 @@
 import { Database } from "bun:sqlite";
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { inflateRawSync, inflateSync } from "node:zlib";
 
 export interface Row {
     object_id: string;
@@ -25,7 +26,52 @@ export interface Row {
 }
 
 export interface Artifact { digest: string; text: string }
-export interface Store { label: string; rows: Row[]; artifacts: Artifact[]; /** The artifact digests that the store's own records tie to an object id. */ links: Map<string, string[]> }
+/** What the Memory Store holds of one session in one table, every text column and every inflated column joined. */
+export interface SessionText { place: string; session: string; table: string; text: string }
+export interface Store { label: string; rows: Row[]; artifacts: Artifact[]; /** The artifact digests that the store's own records tie to an object id. */ links: Map<string, string[]>; sessions?: SessionText[] }
+
+function cell(column: string, value: unknown): string {
+    if (typeof value === "string") return value;
+    if (value instanceof Uint8Array) {
+        if (column.endsWith("_deflate")) {
+            for (const inflate of [inflateSync, inflateRawSync]) {
+                try { return inflate(value).toString("utf8"); } catch { /* the other framing is tried next */ }
+            }
+        }
+        return Buffer.from(value).toString("utf8");
+    }
+    return "";
+}
+
+/** The Memory Store of a data root, by session and table. A table with no `session_id` column is not read. */
+export function readMemoryStore(label: string, dataRoot: string): SessionText[] {
+    const file = join(dataRoot, "eidnara/context/store.db");
+    if (!existsSync(file)) return [];
+    const scratch = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "h675-lookback-"));
+    try {
+        copyFileSync(file, join(scratch, "s.db"));
+        if (existsSync(`${file}-wal`)) copyFileSync(`${file}-wal`, join(scratch, "s.db-wal"));
+        const db = new Database(join(scratch, "s.db"));
+        const texts = new Map<string, SessionText>();
+        const tables = db.query("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'").all() as { name: string }[];
+        for (const { name } of tables) {
+            const columns = (db.query(`select name from pragma_table_info('${name}')`).all() as { name: string }[]).map((column) => column.name);
+            if (!columns.includes("session_id")) continue;
+            for (const row of db.query(`select * from "${name}"`).all() as Record<string, unknown>[]) {
+                const session = String(row.session_id);
+                const place = `${label}:session:${session}:${name}`;
+                const joined = columns.filter((column) => column !== "session_id").map((column) => cell(column, row[column])).filter((text) => text !== "").join("\n");
+                const entry = texts.get(place) ?? { place, session, table: name, text: "" };
+                entry.text += `${joined}\n`;
+                texts.set(place, entry);
+            }
+        }
+        db.close();
+        return [...texts.values()];
+    } finally {
+        rmSync(scratch, { recursive: true, force: true });
+    }
+}
 export interface ExportLine { object_id: string; revision: number; text: string; summary: string }
 
 function payloadText(payload: string): { summary: string; rationale: string; text: string; backs: string | null } {
@@ -88,7 +134,7 @@ export function readStore(label: string, dataRoot: string): Store {
                 }
             }
         }
-        return { label, rows, artifacts, links };
+        return { label, rows, artifacts, links, sessions: readMemoryStore(label, dataRoot) };
     } finally {
         rmSync(scratch, { recursive: true, force: true });
     }

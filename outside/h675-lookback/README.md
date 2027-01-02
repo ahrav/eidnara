@@ -12,8 +12,9 @@ holder records what it issued by that number, and a lookback starts at the numbe
 `lookback.ts` asks the same of one memory, by its key: "where does this sentence still stand?" It is read-only.
 
 - **By number**: the record's chain of corrections, the statement record that names it, a row of another data root
-  or a line of an exported file under one of its ids, a row, line or file whose text names one of its ids, and each
-  artifact file that the store's own records tie to a row it named.
+  or a line of an exported file under one of its ids, a row, line or file whose text names one of its ids, each
+  artifact file that the store's own records tie to a row it named, and what the Memory Store holds of a session
+  (its stored prompt state, whose block lines open with the key; its summaries; its messages).
 - **By words**: every row, artifact file, exported line and saved copy that holds a run of K words of one of the
   record's own sentences (letters and digits in lower case, everything else one space). K is a working value; the
   runs give the count for K from 3 to 12.
@@ -50,10 +51,17 @@ of places and no timing.
 | this prototype, by number and by a run of 8 words | 528 | 144 | 0 |
 | this prototype, where the agent wrote the pair it quoted into its rationale | 672 | 0 | 0 |
 
-Behind twelve erases that each answer `done`, 624 of the 672 places still hold what was made of the rules. The 144
-that the prototype misses are the restatements and the paraphrases; only a number that the writer carried reaches
-them. With K below 8 the prototype names rows that share a rule's subject and are made of none (32 wrong at 7, 80 at
+Behind twelve erases that each answer `done`, 624 of the 672 places still hold what was made of the rules. The
+prototype does not name every place: the 144 that it misses are the restatements and the paraphrases and the copies
+of them, and only a number that the writer carried reaches those. With K below 8 the prototype names rows that share a rule's subject and are made of none (32 wrong at 7, 80 at
 6); with K above 8 it misses the eight-word quote. That crossing belongs to this material.
+
+On Pi's road (the repository's hermetic harness: Pi 1.10.0, the built plugin, the fixture daemon, the tests' scripted
+peer; one rule, seven sessions of its project and one of another) the lookback names the sessions that were shown the
+rule or its correction by the key in their stored prompt state: 6 of 6 and none wrong ahead of the erase, 5 of 6 behind
+it, since a session that goes on is rebuilt without the rule and the store then holds no word that it was shown. Nine
+places hold the rule or its correction behind `done` (four stored prompt states, the fold's summary, two typed
+messages, two session files of Pi); the list made ahead of the erase names the nine, a lookback started behind it four.
 
 ## The runs
 
@@ -61,5 +69,7 @@ them. With K below 8 the prototype names rows that share a rule's subject and ar
 `make-payload.ts` (a payload directory of the launcher and its manifest, as the contract release's build has),
 `gw.ts` (the host at a gateway's pipes), `model.ts` (the scripted model), `scenario.ts` (one sentence, given out and
 taken back), `mock-texts.ts`, `mock-setup.ts`, `baseline.ts` and `mock-score.ts` (the mock recall and its count),
-`chart.ts`, `also.ts` and `reoffer.ts` (side runs), `scan.sh` and `tables.sh` (the byte scans). They read the room's
+`chart.ts`, `also.ts` and `reoffer.ts` (side runs), `scan.sh`, `tables.sh` and `scan-dir.sh` (the byte scans),
+`pi-road.ts`, `pi-score.ts` and `pi-check.ts` (Pi's road; run from `packages/e2e-tests` with `TMPDIR` set, Node.js
+24.24 first on the PATH). They read the room's
 path from `H675_ROOM`.
