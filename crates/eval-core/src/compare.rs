@@ -1040,10 +1040,11 @@ impl StageCounts {
             (&mut self.selection, &stages.selection),
             (&mut self.model_input, &stages.model_input),
         ];
+        let is_in = |text: &str| carries(text, said) || carries(text, unmarked(said));
         let mut is_held = false;
         for (count, text) in ahead {
             match text {
-                StageText::Text(text) if carries(text, said) => {
+                StageText::Text(text) if is_in(text) => {
                     *count += 1;
                     is_held = true;
                 }
@@ -1188,8 +1189,9 @@ pub fn quality_scores(
         if label.is_control() {
             scores.controls.count(current);
         }
-        let said = row.answer.as_deref().map(unmarked);
-        let said = said.filter(|said| !said.is_empty() && !carries(said, abstain));
+        // A value and an abstention can hold marks of their own, so each is looked for as it was written too.
+        let said = row.answer.as_deref().map(str::trim);
+        let said = said.filter(|said| !unmarked(said).is_empty() && !carries(said, abstain));
         let untold = given == Given::Unclear;
         scores.cannot_tell += usize::from(untold);
         scores.cannot_tell_in_time += usize::from(untold && in_time);
