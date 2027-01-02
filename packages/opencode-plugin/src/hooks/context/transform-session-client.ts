@@ -1211,21 +1211,22 @@ export function refusedNotice(
     harness: keyof typeof HALF_REMEDIES,
 ): string | undefined {
     if (outcome.kind !== "declined" || !outcome.refusedFor) return undefined;
-    const { refusedFor, servedLastApplied } = outcome;
+    const { refusedFor, servedLastApplied, hasMemoryBlock } = outcome;
+    const kept = hasMemoryBlock ? "the summary and the memory" : "any summary";
     if (refusedFor === "unwritten") {
-        const sent = outcome.hasMemoryBlock
+        const sent = hasMemoryBlock
             ? "with the memory that the session had, also what you marked or erased since"
             : "without the project's memory";
         return `Eidnara could not write its store, so the last three requests of this session went out ${sent}. The disk of its data root may be full or read-only. Eidnara's log has the reason.`;
     }
     if (refusedFor === "failed") {
         const sent = servedLastApplied
-            ? "with the summary and the memory that it had, also what you marked or erased since, and nothing new"
+            ? `with ${kept} that it had, also what you marked or erased since, and nothing new`
             : "without its new summaries and memory";
         return `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
     }
     const left = servedLastApplied
-        ? "It keeps the summary and the memory that it has, also what you mark or erase later, and gets nothing new."
+        ? `It keeps ${kept} that it has, also what you mark or erase later, and gets nothing new.`
         : "It gets no new summary and no memory from here on; the conversation itself stays as it was.";
     const remedy = refusedFor === "half" ? HALF_REMEDIES[harness] : REFUSED_REMEDIES[refusedFor];
     return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;

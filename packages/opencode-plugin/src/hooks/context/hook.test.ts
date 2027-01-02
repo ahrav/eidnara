@@ -9091,13 +9091,10 @@ describe("eidnara hook", () => {
             "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon is not up yet.";
         const ANSWERS =
             "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.";
-        const refusal = (servedLastApplied: boolean) =>
-            refusedNotice(
-                { kind: "declined", servedLastApplied, refusedFor: "form" },
-                "opencode",
-            ) ?? "";
-        const REFUSED = refusal(false);
-        const REFUSED_LAST_FORM = refusal(true);
+        const refused = { kind: "declined", refusedFor: "form" } as const;
+        const REFUSED = refusedNotice({ ...refused, servedLastApplied: false }, "opencode") ?? "";
+        const last = { servedLastApplied: true, hasMemoryBlock: true } as const;
+        const REFUSED_LAST_FORM = refusedNotice({ ...refused, ...last }, "opencode") ?? "";
         const kept = [
             WITHOUT,
             WITHOUT_LAST_FORM,
@@ -14431,6 +14428,23 @@ describe("eidnara hook", () => {
             }
         });
 
+        it("is told of no memory where the last form held none", async () => {
+            for (const [id, m0, kept] of [
+                ["ses-with-memory", whole, "the summary and the memory"],
+                ["ses-without-memory", HISTORY, "any summary"],
+            ] as const) {
+                const { say } = sessionOf(id, createClientMock(), m0);
+                await say();
+                const stands: unknown[] = [];
+                for (const _ of [1, 2, 3]) stands.push((await say(refuses(LOST))).stands);
+                expect(stands).toEqual([
+                    undefined,
+                    undefined,
+                    FAILED.replace("the summary and the memory", kept),
+                ]);
+            }
+        });
+
         // Rejects one record of every cause, and a second notice of one.
         it("is told of the store once, also behind another refusal", async () => {
             const client = createClientMock();
@@ -14619,15 +14633,21 @@ describe("eidnara hook", () => {
     });
 
     it("says of a refused session what it keeps, and what ends it", () => {
-        const said = (refusedFor: "changed" | "large" | "failed", servedLastApplied: boolean) =>
-            refusedNotice({ kind: "declined", servedLastApplied, refusedFor }, "pi");
+        const said = (
+            refusedFor: "changed" | "large" | "failed",
+            servedLastApplied: boolean,
+            memory?: { hasMemoryBlock: true },
+        ) => refusedNotice({ kind: "declined", servedLastApplied, refusedFor, ...memory }, "pi");
         expect(said("changed", false)).toBe(
             "Eidnara can take in nothing more of this session, since another extension of Pi changes what this session sends. It gets no new summary and no memory from here on; the conversation itself stays as it was. Without that extension the session has both again.",
         );
-        expect(said("large", true)).toContain(
+        expect(said("large", true, { hasMemoryBlock: true })).toContain(
             "It keeps the summary and the memory that it has, also what you mark or erase later, and gets nothing new. ",
         );
-        expect(said("failed", true)).toContain(
+        expect(said("large", true)).toContain(
+            "It keeps any summary that it has, also what you mark or erase later, and gets nothing new. ",
+        );
+        expect(said("failed", true, { hasMemoryBlock: true })).toContain(
             "with the summary and the memory that it had, also what you marked or erased since, and nothing new. ",
         );
         expect(said("failed", false)).toContain("without its new summaries and memory");
