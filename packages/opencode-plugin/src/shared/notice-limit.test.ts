@@ -233,19 +233,16 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
                 "/srv/\u001b/eidnara/context",
             ),
         };
-        for (const { refusedFor, servedLastApplied } of casesOf({
+        for (const { refusedFor, servedLastApplied, refusedWith } of casesOf({
             refusedFor: ["half", "form", "large", "changed", "failed", "unwritten"],
             servedLastApplied: [false, true],
+            refusedWith: ["kept", "none", "some"],
         }))
-            texts[`refused for ${refusedFor}, ${servedLastApplied}`] = passes.refusedNotice(
-                {
-                    kind: "declined",
-                    refusedFor,
-                    servedLastApplied,
-                    ...(servedLastApplied ? { hasMemoryBlock: true as const } : {}),
-                },
-                harness,
-            );
+            texts[`refused for ${refusedFor}, ${servedLastApplied}, ${refusedWith}`] =
+                passes.refusedNotice(
+                    { kind: "declined", refusedFor, servedLastApplied, refusedWith },
+                    harness,
+                );
         for (const [name, value] of [
             ...Object.entries(events),
             ...Object.entries(passes),

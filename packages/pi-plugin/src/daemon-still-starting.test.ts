@@ -590,6 +590,39 @@ it("says nothing of a request that has the memory in the fold of an earlier vers
     }
 });
 
+// Rejects "without the project's memory" for requests that have it in the fold of an earlier version.
+it("says of a store that could not be written what memory the requests had in the fold of an earlier version", async () => {
+    const full = (input: Call) => {
+        if (input.method !== "transform") return passes(input);
+        const words = "store: store: storage backend: database or disk is full";
+        throw new HostCallError("terminal", words, "transform_failed");
+    };
+    for (const [memory, sent] of [
+        [
+            "\n\n<project-memory>\nmem-1: Deliver it.\n</project-memory>",
+            "with the memory that the session had, also what you marked or erased since",
+        ],
+        ["", "without the project's memory"],
+    ] as const) {
+        await withDaemon(false, full, async () => {
+            const { session, sessionManager, requests } = await openSession();
+            const kept = sessionManager.appendMessage({
+                role: "user",
+                content: "an earlier prompt",
+                timestamp: 1_000,
+            });
+            const history = "<session-history>\nIt began.\n</session-history>";
+            sessionManager.appendCompaction(`${history}${memory}`, kept, 10);
+            for (const prompt of ["one", "two", "three"]) await session.prompt(prompt);
+            for (const { messages } of requests)
+                expect(JSON.stringify(messages).includes("mem-1")).toBe(memory !== "");
+            expect(notices.filter((notice) => notice.includes("the last three"))).toEqual([
+                `Eidnara could not write its store, so the last three requests of this session went out ${sent}. The disk of its data root may be full or read-only. Eidnara's log has the reason.`,
+            ]);
+        });
+    }
+});
+
 it("a pass that the daemon served goes out, also where a fold of the branch has no text for its summary", async () => {
     const serves = (input: Call) =>
         input.method === "transform" ? servedBody(input.body as Json) : passes(input);

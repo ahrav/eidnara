@@ -1588,7 +1588,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { outcome } = result;
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
-            const refused = outcome && refusedNotice(outcome, "pi");
+            // A fold that an earlier version wrote has the memory of its day in it, and goes out with Pi's own messages. A
+            // summary that is no text has none, as Pi's codec reads it.
+            const hasOldMemory = event.messages.some(
+                (m) =>
+                    m.role === "compactionSummary" &&
+                    typeof m.summary === "string" &&
+                    endsInMemory(m.summary.trimEnd()),
+            );
+            const isUnwritten = declined?.refusedFor === "unwritten";
+            const isKept = isUnwritten && hasOldMemory;
+            const refused =
+                declined &&
+                refusedNotice(isKept ? { ...declined, refusedWith: "kept" } : declined, "pi");
             const overLimit = declined?.overLimit && overLimitNotice(declined.overLimit);
             // A request that the user cut off repeats what was refused before it, which can be at another place of the session.
             if (refused && !ctx.signal?.aborted) {
@@ -1603,14 +1615,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const answersAgain = isSent && noAnswerNoticed.has(sessionId);
             // With no project, or with memory or its block off by the user's own setting, no request lacks it.
             const { enabled, auto_inject } = deps.config.memory;
-            // A fold that an earlier version wrote has the memory of its day in it, and goes out with Pi's own messages. A
-            // summary that is no text has none, as Pi's codec reads it.
-            const hasOldMemory = event.messages.some(
-                (m) =>
-                    m.role === "compactionSummary" &&
-                    typeof m.summary === "string" &&
-                    endsInMemory(m.summary.trimEnd()),
-            );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
             const noAnswer = declined?.noAnswer;
             const lacksMemory = (noAnswer || declined?.isNotUp) && hasMemory && !hasOldMemory;
@@ -1618,7 +1622,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const statedWindow = windowUnderFloor(model?.contextWindow);
             const noWindow =
                 statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
-            const isUnwritten = declined?.refusedFor === "unwritten";
             // Behind a return that was told, the next outage is told anew.
             for (const [isDue, noticed, notice, told] of [
                 [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],

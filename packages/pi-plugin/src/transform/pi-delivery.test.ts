@@ -904,8 +904,9 @@ describe("Pi context handler in compaction-off mode", () => {
         try {
             for (const [words, notice] of [
                 [`${engine} database or disk is full`, UNWRITTEN],
-                [`${engine} disk I/O error`, UNWRITTEN],
                 [`${engine} attempt to write a readonly database`, UNWRITTEN],
+                // The disk can fail a read as well.
+                [`${engine} disk I/O error`, FAILED],
                 [LOST, FAILED],
                 [`${engine} database disk image is malformed`, FAILED],
                 [`${engine} file is not a database`, FAILED],
@@ -942,9 +943,11 @@ describe("Pi context handler in compaction-off mode", () => {
                 const entry = sessionManager.getEntries().at(-1) as unknown as { data?: Json };
                 expect(String(entry.data?.text)).toContain(notice);
                 // Behind a notice of another cause the store is told of too, and each of them once.
-                failure = notice === UNWRITTEN ? LOST : `${engine} disk I/O error`;
+                failure = notice === UNWRITTEN ? LOST : `${engine} database or disk is full`;
                 const both = [notice, notice === UNWRITTEN ? FAILED : UNWRITTEN];
-                for (const told of [[notice], [notice], both, both]) {
+                // A store that could not be written is a failure too, so the count of those goes on.
+                const ahead = notice === UNWRITTEN ? both : [notice];
+                for (const told of [ahead, ahead, both, both]) {
                     await session.prompt("with another cause");
                     expect(notices.filter((said) => said.includes("the last three"))).toEqual(told);
                 }

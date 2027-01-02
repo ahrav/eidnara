@@ -504,7 +504,8 @@ export interface TransformSessionState {
     bare?: { readonly count: number; readonly newestId: string | undefined } | undefined;
     /**
      * How many requests in a row were refused for one cause, the newest message of the last one, and whether they are
-     * enough to tell the user of it.
+     * enough to tell the user of it. A pass that failed and a store that could not be written count together: as the store
+     * alone once that holds for as many as are told of, and as a failure until then.
      */
     refused?:
         | {
@@ -512,6 +513,10 @@ export interface TransformSessionState {
               readonly count: number;
               readonly newest: string;
               readonly isTold: boolean;
+              /** How many of the last ones in a row failed for the store. */
+              readonly unwritten: number;
+              /** What each of the last ones went out with, as many as are told of. */
+              readonly sent: readonly SentWith[];
           }
         | undefined;
     /** Set while such a request waits for its answer. */
@@ -1187,6 +1192,12 @@ const REFUSED_CAUSES = {
 } as const;
 type RefusalCause = keyof typeof REFUSED_CAUSES | "failed" | "unwritten";
 
+/** Whether a refused request went out on the last output, and whether that had the project's memory. */
+interface SentWith {
+    readonly isLast: boolean;
+    readonly hasMemory: boolean;
+}
+
 /** How many requests in a row are refused for a cause before the user is told of it. */
 const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3, unwritten: 3 } as const;
 
@@ -1217,15 +1228,19 @@ export function refusedNotice(
     if (outcome.kind !== "declined" || !outcome.refusedFor) return undefined;
     const { refusedFor, servedLastApplied } = outcome;
     if (refusedFor === "unwritten") {
-        const sent = outcome.hasMemoryBlock
-            ? "with the memory that the session had, also what you marked or erased since"
-            : "without the project's memory";
+        const sent = {
+            kept: "with the memory that the session had, also what you marked or erased since",
+            none: "without the project's memory",
+            some: "some with the memory that the session had, also what you marked or erased since, and some without it",
+        }[outcome.refusedWith ?? "none"];
         return `Eidnara could not write its store, so the last three requests of this session went out ${sent}. The disk of its data root may be full or read-only. Eidnara's log has the reason.`;
     }
     if (refusedFor === "failed") {
-        const sent = servedLastApplied
-            ? "with the summary and the memory that it had, also what you marked or erased since, and nothing new"
-            : "without its new summaries and memory";
+        const sent = {
+            kept: "with the summary and the memory that it had, also what you marked or erased since, and nothing new",
+            none: "without its new summaries and memory",
+            some: "some with the summary and the memory that it had, also what you marked or erased since, and some without",
+        }[outcome.refusedWith ?? "none"];
         return `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
     }
     const left = servedLastApplied
@@ -1247,12 +1262,19 @@ const metBy = (error: unknown): Met | undefined =>
 const NO_WAIT_MENDS: readonly (Met | undefined)[] = ["failed", "full", "refused", undefined];
 
 /**
- * SQLite's own sentence where the daemon's store could not be written: behind the words of the storage crate, for the failure
+ * SQLite's own sentence where the daemon's store could not be used: behind the words of the storage crate, for the failure,
  * or for that of the cleanup behind it. Those words stand ahead of other failures as well, and another message can quote a
  * sentence, as in an id or in the name of a table.
  */
-const STORE_UNWRITTEN =
-    /^(?:\w+: )*storage backend: (?:.*; storage backend: )?(?:database or disk is full|disk I\/O error|attempt to write a readonly database)(?:;|$)/s;
+const STORE_FAULT =
+    /^(?:\w+: )*storage backend: (?:.*; storage backend: )??(database or disk is full|disk I\/O error|attempt to write a readonly database)(?:;|$)/s;
+
+/** What the daemon's store says of a pass that failed. SQLite says of a read, too, that the disk had an error. */
+const storeCause = (said: string): "failed" | "unwritten" | undefined => {
+    const fault = STORE_FAULT.exec(said)?.[1];
+    if (fault === undefined) return undefined;
+    return fault.startsWith("disk") ? "failed" : "unwritten";
+};
 
 /** Why a request was refused, where the next one of its session can be refused for the same. */
 function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
@@ -1269,10 +1291,10 @@ function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined
             return "form";
         // The store or the daemon can fail for another cause as well, and pass by.
         case "transform_failed":
-            return STORE_UNWRITTEN.test(error.message) ? "unwritten" : "failed";
+            return storeCause(error.message) ?? "failed";
         // The read of the project that the pass goes by, ahead of its work.
         case "authority_project_resolution_failed":
-            return STORE_UNWRITTEN.test(error.message) ? "unwritten" : undefined;
+            return storeCause(error.message);
         case "invalid_params":
         case "internal_error":
             return "failed";
@@ -1285,14 +1307,37 @@ function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined
 function refusedOnceMore(
     last: TransformSessionState["refused"],
     cause: RefusalCause,
+    sent: SentWith,
     host: TransformPassSource["host"],
 ): NonNullable<TransformSessionState["refused"]> {
     // A message that the session does not hold has no id, and its place can be the same in each request.
     const newest =
         host.idAt(host.length - 1) ?? host.newestHeld?.() ?? `the message at ${host.length - 1}`;
-    const counted = last?.cause === cause ? last.count : 0;
-    const count = counted + (counted === 0 || last?.newest !== newest ? 1 : 0);
-    return { cause, count, newest, isTold: count >= REFUSALS_TOLD[cause] };
+    const fails = (one?: RefusalCause) => one === "failed" || one === "unwritten";
+    const row = last?.cause === cause || (fails(last?.cause) && fails(cause)) ? last : undefined;
+    const more = !row || row.newest !== newest ? 1 : 0;
+    const count = (row?.count ?? 0) + more;
+    const unwritten = cause === "unwritten" ? (row?.unwritten ?? 0) + more : 0;
+    const isStore = unwritten === count || unwritten >= REFUSALS_TOLD.unwritten;
+    const told = cause === "unwritten" && !isStore ? "failed" : cause;
+    const before = row?.sent.slice(more - REFUSALS_TOLD.failed, more ? undefined : -1) ?? [];
+    return {
+        cause: told,
+        count,
+        newest,
+        isTold: count >= REFUSALS_TOLD[told],
+        unwritten,
+        sent: [...before, sent],
+    };
+}
+
+/** What the last requests of a row went out with, as its notice tells of them. */
+function refusedWith({
+    cause,
+    sent,
+}: NonNullable<TransformSessionState["refused"]>): "kept" | "none" | "some" {
+    const kept = sent.filter((one) => (cause === "unwritten" ? one.hasMemory : one.isLast)).length;
+    return kept === 0 ? "none" : kept === sent.length ? "kept" : "some";
 }
 
 /** Shown once in each outage of a session whose pass was declined with `isNotUp`. */
@@ -1370,6 +1415,8 @@ export type TransformPassOutcome =
           readonly isBareAgain?: true;
           /** The session's requests are refused for this, and the next one will be as well. */
           readonly refusedFor?: RefusalCause;
+          /** What those requests went out with: the last output, or its memory where the store is the cause. */
+          readonly refusedWith?: "kept" | "none" | "some";
           /**
            * The daemon is not up yet, whatever went out. A plugin that says so says neither `overLimit` nor `isBareAgain`
            * of the pass.
@@ -3577,7 +3624,8 @@ export function createTransformSessionClient(
                         ? undefined
                         : sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
                 const last = state.refused;
-                const row = refusedOnceMore(last, half ? "half" : cause, host);
+                const sent = { isLast: servedFrom === "last_applied", hasMemory: servesMemory };
+                const row = refusedOnceMore(last, half ? "half" : cause, sent, host);
                 state.refused = row;
                 if (row.isTold && !(last?.isTold && last.cause === row.cause)) {
                     const what = half
@@ -3587,7 +3635,11 @@ export function createTransformSessionClient(
                 }
             }
             if (state.refused?.isTold && (cause || !isOfSession))
-                deliveries.outcome = { ...deliveries.outcome, refusedFor: state.refused.cause };
+                deliveries.outcome = {
+                    ...deliveries.outcome,
+                    refusedFor: state.refused.cause,
+                    refusedWith: refusedWith(state.refused),
+                };
             finishPass(false);
         }
         return deliveries;

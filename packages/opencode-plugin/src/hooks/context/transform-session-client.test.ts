@@ -168,7 +168,7 @@ describe("a session whose requests are refused", () => {
     const unwritten = () => {
         throw new HostCallError(
             "terminal",
-            "store: store: storage backend: disk I/O error",
+            "store: store: storage backend: database or disk is full",
             "transform_failed",
         );
     };
@@ -220,6 +220,12 @@ describe("a session whose requests are refused", () => {
             [],
         ],
         [
+            "a store that is full and another failure in turn",
+            [unwritten, failure, unwritten, failure, unwritten, unwritten, unwritten],
+            [undefined, undefined, "failed", "failed", "failed", "failed", "unwritten"],
+            [],
+        ],
+        [
             "two causes in turn",
             [shape, failure, shape, failure, shape, failure],
             Array.from({ length: 6 }, () => undefined),
@@ -230,9 +236,40 @@ describe("a session whose requests are refused", () => {
         expect(said.outcomes).toStrictEqual(outcomes);
         const begins = outcomes.filter(
             (outcome, at) =>
-                (outcome === "form" || outcome === "failed") && outcome !== outcomes[at - 1],
+                outcome !== undefined && outcome !== "applied" && outcome !== outcomes[at - 1],
         );
         expect(said.lines).toHaveLength(begins.length);
+    });
+
+    // Rejects words on the last three requests that go by the newest alone.
+    it.each([
+        ["a store that is full", unwritten, "unwritten"],
+        ["another failure", failure, "failed"],
+    ])("says of each of the last three what it went out with: %s", async (_, refuses, refusedFor) => {
+        const host = plainHost(2);
+        const text = "summary\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>";
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [foldReply(null, text), ...Array.from({ length: 7 }, () => refuses)],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const admission = new TransformCaptureAdmission();
+        const outcomes: unknown[] = [];
+        // The array cannot take the last output at the fourth to the sixth request.
+        for (const at of [0, 1, 2, 3, 4, 5, 6, 7]) {
+            host.values.push({ id: `n${at}`, text: "a line" });
+            const admitted = admission.admit("ses");
+            if (!("lease" in admitted)) throw new Error("admission declined");
+            const outcome = await client.run("ses", admitted.lease, {
+                ...source(host),
+                textAhead: (value) => (value as { text: string }).text,
+                publicationRejection: () => (at > 3 && at < 7 ? "no room" : null),
+            });
+            if (outcome.kind === "declined" && outcome.refusedFor)
+                outcomes.push([outcome.refusedFor, outcome.refusedWith]);
+        }
+        const sent = ["kept", "some", "some", "none", "some"];
+        expect(outcomes).toEqual(sent.map((what) => [refusedFor, what]));
     });
 
     // Rejects a refusal that is told for a daemon that is not up, and a count that such a pass sets back.

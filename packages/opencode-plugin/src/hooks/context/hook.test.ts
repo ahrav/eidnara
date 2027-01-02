@@ -14301,7 +14301,12 @@ describe("eidnara hook", () => {
         );
         const said = (refusedFor: "form" | "half" | "failed", servedLastApplied = false) =>
             refusedNotice(
-                { kind: "declined", servedLastApplied, refusedFor },
+                {
+                    kind: "declined",
+                    servedLastApplied,
+                    refusedFor,
+                    refusedWith: servedLastApplied ? "kept" : "none",
+                },
                 "opencode",
             ) as string;
         for (const [sessionID, text, notice, toasts] of [
@@ -14414,18 +14419,16 @@ describe("eidnara hook", () => {
             for (const [at, [failure, notice, code]] of (
                 [
                     [FULL, UNWRITTEN],
-                    [`${engine} disk I/O error`, UNWRITTEN],
                     [`${engine} attempt to write a readonly database`, UNWRITTEN],
                     // The daemon says it with fewer words ahead of it too, and with the failure of a cleanup.
-                    ["store: storage backend: disk I/O error", UNWRITTEN],
+                    ["store: storage backend: database or disk is full", UNWRITTEN],
                     [`${FULL}; storage backend: interrupted`, UNWRITTEN],
-                    [`${engine} interrupted; storage backend: disk I/O error`, UNWRITTEN],
+                    [`${engine} interrupted; storage backend: database or disk is full`, UNWRITTEN],
                     // A read ahead of the pass has a code of its own.
-                    [
-                        "store: storage backend: disk I/O error",
-                        UNWRITTEN,
-                        "authority_project_resolution_failed",
-                    ],
+                    [FULL, UNWRITTEN, "authority_project_resolution_failed"],
+                    // The disk can fail a read as well.
+                    [`${engine} disk I/O error`, FAILED],
+                    [`${engine} disk I/O error`, FAILED, "authority_project_resolution_failed"],
                     [LOST, FAILED],
                     // Every word that stands ahead of the engine's, and another sentence of it.
                     [`${engine} no such table: cache_state`, FAILED],
@@ -14503,7 +14506,7 @@ describe("eidnara hook", () => {
             }
         });
 
-        // Rejects one record of every cause, and a second notice of one.
+        // Rejects one record of every cause, a second notice of one, and a count that a failure for another cause begins anew.
         it("is told of the store once, also behind another refusal", async () => {
             const client = createClientMock();
             const held = screenHeld(client);
@@ -14515,16 +14518,18 @@ describe("eidnara hook", () => {
                 [lost, undefined, []],
                 [lost, undefined, []],
                 [lost, FAILED, [FAILED]],
-                [full, undefined, [FAILED]],
-                [full, undefined, [FAILED]],
+                [full, FAILED, [FAILED]],
+                [full, FAILED, [FAILED]],
                 [full, UNWRITTEN, both],
                 [undefined, undefined, both],
                 [full, undefined, both],
                 [full, undefined, both],
                 [full, UNWRITTEN, both],
-                [lost, undefined, both],
-                [lost, undefined, both],
                 [lost, FAILED, both],
+                [undefined, undefined, both],
+                [full, undefined, both],
+                [lost, undefined, both],
+                [full, FAILED, both],
             ] as const) {
                 expect((await say(failure)).stands).toBe(stands);
                 await held.move(20_000);
@@ -14692,7 +14697,15 @@ describe("eidnara hook", () => {
 
     it("says of a refused session what it keeps, and what ends it", () => {
         const said = (refusedFor: "changed" | "large" | "failed", servedLastApplied: boolean) =>
-            refusedNotice({ kind: "declined", servedLastApplied, refusedFor }, "pi");
+            refusedNotice(
+                {
+                    kind: "declined",
+                    servedLastApplied,
+                    refusedFor,
+                    refusedWith: servedLastApplied ? "kept" : "none",
+                },
+                "pi",
+            );
         expect(said("changed", false)).toBe(
             "Eidnara can take in nothing more of this session, since another extension of Pi changes what this session sends. It gets no new summary and no memory from here on; the conversation itself stays as it was. Without that extension the session has both again.",
         );
