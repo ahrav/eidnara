@@ -57,6 +57,7 @@ use memory_store::memory_capture::{
     BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
     QueuedMessages, ToldGivenUp, queue_project,
 };
+use portable_contract::is_unspaced_letter;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -4818,25 +4819,6 @@ const STATEMENT_ENDS: [char; 5] = ['.', '!', '\u{3002}', '\u{ff61}', '\u{ff01}']
 /// Chinese write them: those of [`STATEMENT_ENDS`] and the fullwidth question
 /// mark, which closes no statement.
 const UNSPACED_ENDS: [char; 4] = ['\u{3002}', '\u{ff61}', '\u{ff01}', '\u{ff1f}'];
-
-/// Whether `ch` is a letter of Japanese or Chinese text, which puts no space
-/// between two words or two sentences: kana, bopomofo, an ideograph, or a mark
-/// that repeats one. Korean writes spaces and is read as other text is.
-fn is_unspaced_letter(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{3005}'..='\u{3007}'
-            | '\u{3040}'..='\u{30ff}'
-            | '\u{3100}'..='\u{312f}'
-            | '\u{31a0}'..='\u{31bf}'
-            | '\u{31f0}'..='\u{31ff}'
-            | '\u{3400}'..='\u{4dbf}'
-            | '\u{4e00}'..='\u{9fff}'
-            | '\u{f900}'..='\u{faff}'
-            | '\u{ff66}'..='\u{ff9f}'
-            | '\u{20000}'..='\u{3ffff}'
-    )
-}
 
 /// Whether text holds a letter or a mark of a script that puts no space between
 /// two sentences.
