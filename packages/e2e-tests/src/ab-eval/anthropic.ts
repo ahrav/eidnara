@@ -1,7 +1,7 @@
 /**
  * The interface `anthropic-messages` at a gateway's door. Behind it the gateway counts, scripts and records in the form of
  * Bedrock's Converse alone: a request is put into that form ahead of all else, and each event of the answer goes back in the
- * harness's own. A block, a tool or a choice of tools that the other form has no place for is refused by its name.
+ * harness's own. A block, a tool or a choice of tools that this takes no part of, as an image, is refused by its name.
  * `thinking` and the beta members of a request are left out, so the model answers without thinking, as in an arm of Pi.
  * So are `top_k` and a word against tool calls side by side, which this form has in no member of its own.
  */
