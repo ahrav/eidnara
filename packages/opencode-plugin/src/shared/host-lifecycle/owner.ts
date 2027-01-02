@@ -53,8 +53,6 @@ const FILE_KEYS = ["path", "type", "size", "mode", "sha256"];
 /** `fatal` rejects invalid UTF-8 as `serde_json::from_slice` does; `ignoreBOM` preserves a byte-order mark so `JSON.parse` rejects it. */
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-export type PayloadTarget = "linux-x64-gnu";
-
 export interface PreparedManagedLaunchTarget {
     kind: "retained-fd";
     fd: number;
@@ -74,7 +72,8 @@ export interface PrepareManagedLaunchTargetOptions {
     dataRoot: string;
     /** Start of the lexical `node_modules` walk; unused once `explicitExternalRoot` is set. */
     declaringParentRoot?: string;
-    target: PayloadTarget;
+    /** The target of a row of the contract's `platforms.supported`. */
+    target: string;
     /** Whether a missing or stale retained bootstrap may be staged from the package; observation never stages. */
     allowStaging: boolean;
     explicitExternalRoot?: string;
@@ -314,15 +313,13 @@ export function currentManifestDigest(packageDir: string): string | undefined {
  * check only: the daemon holds the release files' bytes via `include_str!`,
  * this module holds the parsed contract, so equality is not computable here.
  */
-function verifyPackage(packageDir: string, target: PayloadTarget): VerifiedPayload {
+function verifyPackage(packageDir: string, target: string): VerifiedPayload {
     const packageJson = record(
         readNoFollowJson(join(packageDir, "package.json"), "package.json"),
         "package.json",
     );
-    const payloads: readonly string[] = hostRelease.packages.payloads;
     if (
-        typeof packageJson.name !== "string" ||
-        !payloads.includes(packageJson.name) ||
+        packageJson.name !== payloadPackageFor(target) ||
         packageJson.version !== hostRelease.release.version
     ) {
         fail("payload package identity does not match the release contract");
@@ -385,12 +382,10 @@ function verifyPackage(packageDir: string, target: PayloadTarget): VerifiedPaylo
     };
 }
 
-/** The contract's payload package for a target; package names end in the target triple. */
-function payloadPackageFor(target: PayloadTarget): string {
-    const payloads: readonly string[] = hostRelease.packages.payloads;
-    const name = payloads.find((candidate) => candidate.endsWith(`-${target}`));
-    if (name === undefined) fail(`release contract names no payload package for ${target}`);
-    return name;
+/** The contract's payload package for a target. */
+function payloadPackageFor(target: string): string {
+    const row = hostRelease.platforms.supported.find((platform) => platform.target === target);
+    return row?.package ?? fail(`release contract names no payload package for ${target}`);
 }
 
 /** `runNativeLifecycle` rejects a relative `--payload-dir`; the daemon it spawns runs with `cwd: "/"`. */

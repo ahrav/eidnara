@@ -8,18 +8,8 @@ import {
     resolveLifecycleDataRoot,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
+import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import productionInputs from "../../../../release/production-inputs.lock.json";
-
-/** A release of a harness as the lock writes it. */
-interface LockedRelease {
-    readonly version: string;
-    readonly closure: { readonly sha256: string };
-}
-
-type LockedHarness = LockedRelease & { readonly also_qualified?: readonly LockedRelease[] };
-
-/** Declared, since the type that the compiler reads from the lock has `also_qualified` only while a harness has one. */
-const LOCKED: Readonly<Record<"opencode" | "pi", LockedHarness>> = productionInputs.harnesses;
 
 /**
  * The pinned release of `harness` that the daemon has a copy of from an earlier start, the newest where it has several. A
@@ -31,14 +21,12 @@ export function copiedRelease(
     connectionFile: unknown,
 ): string | undefined {
     if (connectionFile !== undefined) return undefined;
-    const locked = LOCKED[harness];
-    const releases = [locked, ...(locked.also_qualified ?? [])];
+    const closures = lockedHarnessClosures(harness);
     try {
         const copies = join(managedSubtreePath(getDataDir()), "harness-closures");
-        return pinnedReleases(locked)
+        return pinnedReleases(productionInputs.harnesses[harness])
             .filter((version) => {
-                const digest = releases.find((release) => release.version === version)?.closure
-                    .sha256;
+                const digest = closures.find((one) => one.version === version)?.manifest_sha256;
                 if (digest === undefined) return false;
                 const manifest = join(copies, digest, "manifest.json");
                 return lstatSync(manifest, { throwIfNoEntry: false })?.isFile() === true;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import lock from "../../../../release/production-inputs.lock.json";
+import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import { armSpec, keyedToolName } from "./arms";
 import { readOutput } from "./command-arm";
 import { armOf } from "./compare";
@@ -178,7 +178,7 @@ describe("a harness file", () => {
                 expect(fill(file.tools?.name ?? "", { server: "keyed", tool })).toBe(
                     keyedToolName(name, tool),
                 );
-            const pinned = join(root, lock.harnesses[name].closure.manifest_path);
+            const pinned = join(root, lockedHarnessClosures(name)[0]?.manifest_path ?? "");
             expect(file.version).toBe(JSON.parse(readFileSync(pinned, "utf8")).version);
         }
     });
