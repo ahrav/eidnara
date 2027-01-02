@@ -57,8 +57,8 @@ it.each([
     expect(sends(named, provider, id)).toBe(false);
 });
 
-// Pi sends the request all the same behind a handler that throws.
-it("ends the child also where the model cannot be read or the reason cannot be written", () => {
+// Pi sends the request all the same behind a handler that throws. An extension can change the model between two requests.
+it("ends the child at a later request too, and where the model cannot be read or the reason written", () => {
     process.env[NAMED_MODEL_ENV] = "anthropic/claude-opus";
     const { pi, allHandlers } = createCountingPi();
     holdToNamedModel(pi);
@@ -74,7 +74,11 @@ it("ends the child also where the model cannot be read or the reason cannot be w
             throw new Error("Pi replaced this context");
         },
     };
-    const other = { model: { provider: "anthropic", id: "claude-opus-5-5" } };
+    const [named, other] = ["claude-opus", "claude-opus-5-5"].map((id) => ({
+        model: { provider: "anthropic", id },
+    })) as [object, object];
+    handler({}, named);
+    expect(exit).not.toHaveBeenCalled();
     for (const ctx of [other, unreadable, { model: undefined }]) handler({}, ctx);
     expect(exit.mock.calls).toEqual([[86], [86], [86]] as never);
 });
@@ -96,12 +100,12 @@ const LISTED = [
 
 it.each([
     ["a whole title that begins a later one", "anthropic/Claude Opus 5", "anthropic/claude-opus-5"],
-    ["another case", "Anthropic/claude HAIKU 4.5", "anthropic/claude-haiku-4-5-20251001"],
+    ["another case", "Anthropic/claude HAIKU 4.5", "Anthropic/claude-haiku-4-5-20251001"],
     ["a part of a title", "anthropic/Claude Opus", "anthropic/Claude Opus"],
     ["a title of two models", "own/Twice", "own/Twice"],
     ["an id that is another model's title", "own/twice-1", "own/twice-1"],
     ["a title of another provider", "own/Claude Opus 5", "own/Claude Opus 5"],
-    ["an id", "anthropic/claude-opus-5", "anthropic/claude-opus-5"],
+    ["an id", "Anthropic/claude-opus-5", "Anthropic/claude-opus-5"],
 ])("gives the id for a whole title alone: %s", (_what, named, expected) => {
     expect(withIdForTitle(named, { getAll: () => LISTED as never })).toBe(expected);
 });

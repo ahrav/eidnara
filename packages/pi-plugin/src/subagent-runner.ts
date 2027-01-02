@@ -2,7 +2,7 @@ import * as childProcess from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
@@ -86,27 +86,12 @@ function resolvePiInvocation(): PiInvocation {
     return { command: "pi", prefixArgs: [] };
 }
 
+const RUNNER_PATH = fileURLToPath(import.meta.url);
 /**
- * The resolver resolves `subagent-entry.js` relative to this module so spawned Pi processes load the bundled extension.
- * The resolver uses `import.meta.url` so the extension path is independent of the package installation location.
- *
- * Callers must omit `-x` when this returns `undefined`.
- * Subagents without the extension run without Eidnara tools.
+ * The extension of a child, which lies beside this module in the source and in the build. The child is started with it
+ * also where the file is missing: Pi then ends ahead of any request, and a child without it would be held to no model.
  */
-function resolveSubagentEntryPath(): string | undefined {
-    try {
-        // `dirname(fileURLToPath(import.meta.url))` is the runner's directory in Bun source and dist builds.
-        const here = dirname(fileURLToPath(import.meta.url));
-        const candidate = resolvePath(here, "subagent-entry.js");
-        if (existsSync(candidate)) return candidate;
-
-        return undefined;
-    } catch {
-        return undefined;
-    }
-}
-
-const SUBAGENT_ENTRY_PATH = resolveSubagentEntryPath();
+const SUBAGENT_ENTRY_PATH = join(dirname(RUNNER_PATH), `subagent-entry${extname(RUNNER_PATH)}`);
 
 /**
  * The grace period starts after terminal assistant `message_end`.
@@ -1062,7 +1047,6 @@ export function buildArgs(
     // The full Eidnara entry receives `EIDNARA_PI_SUBAGENT=1`.
     // With `EIDNARA_PI_SUBAGENT=1`, the full Eidnara entry returns before registering hooks, tools, or timers.
     // The lean entry does not check `EIDNARA_PI_SUBAGENT`; it registers only subagent-scoped tools.
-    // The runner omits `--extension` when the bundle is absent, so the child lacks Eidnara `eidnara_*` tools.
     //
     // The runner uses `--extension`, not `-e`, because extension-registered flags can conflict with `-e`.
     const subagentEntryPath = opts?.subagentEntryPath ?? SUBAGENT_ENTRY_PATH;

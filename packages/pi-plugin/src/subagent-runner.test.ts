@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -18,6 +19,8 @@ const baseOptions: SubagentRunOptions = {
     systemPrompt: "system guidance",
     userMessage: "summarize this session",
 };
+/** The extension of a child as the source tree has it. The build puts it beside the runner as a `.js`. */
+const OWN_EXTENSION = fileURLToPath(new URL("subagent-entry.ts", import.meta.url));
 const TEST_SYSTEM_PROMPT_PATH = "/tmp/eidnara-pi-system-prompt.txt";
 const TOKEN_PREFIX = ["ghp", "_"].join("");
 const TOKEN = `${TOKEN_PREFIX}${"N".repeat(36)}`;
@@ -214,8 +217,8 @@ describe("subagent-runner pure helpers", () => {
 
     it("builds argv with system prompt and primary model, and without the user's message", () => {
         // Exact argv for the stock Pi host: extension discovery stays enabled (no
-        // `--no-extensions`), the source tree has no `dist/subagent-entry.js` so no
-        // `--extension`/`-x` appears, context_researcher gets its read-only `--tools` allow-list,
+        // `--no-extensions`), the child's own extension is the one beside the runner,
+        // context_researcher gets its read-only `--tools` allow-list,
         // and `--no-context-files` precedes `--tools`.
         expect(
             buildArgsForTest({
@@ -234,6 +237,8 @@ describe("subagent-runner pure helpers", () => {
             "--append-system-prompt",
             "",
             "--no-mcp",
+            "--extension",
+            OWN_EXTENSION,
             "--tools",
             "eidnara_search",
             "--system-prompt",
@@ -2215,6 +2220,8 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             "--append-system-prompt",
             "",
             "--no-mcp",
+            "--extension",
+            OWN_EXTENSION,
             "--tools",
             "eidnara_search",
             "--system-prompt",
@@ -2616,7 +2623,7 @@ describe("PiSubagentRunner spawn lifecycle", () => {
 });
 
 describe("the researcher's child in a real Pi", () => {
-    it("starts none of the user's MCP servers and sends no APPEND_SYSTEM.md", async () => {
+    it("starts none of the user's MCP servers, sends no APPEND_SYSTEM.md, and sends nothing without its own extension", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-researcher-"));
         const agentDir = join(root, "agent");
         const started = join(root, "server-started");
@@ -2668,14 +2675,31 @@ describe("the researcher's child in a real Pi", () => {
             // As an argument Pi would look for a file of that name.
             const userMessage = "@notes.md what stands there?";
             // Pi's CLI is a Node program, as its `engines` says.
-            const result = await new PiSubagentRunner({ piBinary: "node", extraArgs: [cli] }).run({
-                ...baseOptions,
-                userMessage,
-                model: "probe/model",
-                cwd: root,
-                timeoutMs: 30_000,
-            });
-            expect(result).toMatchObject({ ok: false, reason: "model_failed" });
+            const runWith = (extension: string) =>
+                new PiSubagentRunner({
+                    piBinary: "node",
+                    extraArgs: [cli],
+                    // Pi finds no module of the source tree, which has no build.
+                    spawnImpl: ((command: string, args: string[], options: object) => {
+                        const swapped = args.map((arg) =>
+                            arg === OWN_EXTENSION ? extension : arg,
+                        );
+                        return spawn(command, swapped, options);
+                    }) as never,
+                }).run({
+                    ...baseOptions,
+                    userMessage,
+                    model: "probe/model",
+                    cwd: root,
+                    timeoutMs: 30_000,
+                });
+            const missing = await runWith(join(root, "missing.js"));
+            expect(missing).toMatchObject({ ok: false, reason: "non_zero_exit" });
+            expect(existsSync(sent)).toBe(false);
+
+            const own = join(root, "own.js");
+            writeFileSync(own, "export default () => {};");
+            expect(await runWith(own)).toMatchObject({ ok: false, reason: "model_failed" });
             const payload = readFileSync(sent, "utf8");
             expect(payload).toContain(baseOptions.systemPrompt);
             expect(payload).toContain(userMessage);

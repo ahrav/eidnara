@@ -9,6 +9,7 @@ export const ANOTHER_MODEL_STATUS = 86;
 /**
  * The `provider/id` of the one listed model whose whole title `named` gives, and otherwise `named` as it is. Pi itself
  * takes Claude Opus 5.5 for the title "Claude Opus 5". A model with the id `named` fits too, so a title never hides it.
+ * The provider stays as it is written, since the runner maps `openai` to another one and `OpenAI` to none.
  */
 export function withIdForTitle(
     named: string,
@@ -20,7 +21,7 @@ export function withIdForTitle(
         .filter(({ provider, id, name }) =>
             [id, name].some((text) => `${provider}/${text}`.toLowerCase() === wanted),
         );
-    return model && !another ? `${model.provider}/${model.id}` : named;
+    return model && !another ? `${named.slice(0, model.provider.length)}/${model.id}` : named;
 }
 
 /**
