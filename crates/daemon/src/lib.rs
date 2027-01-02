@@ -1175,7 +1175,7 @@ const STATE_SYNC_SEED_REQUIRED_FINAL_FIELDS: [&str; 5] = [
 ];
 /// Assembly reads these from the final batch alone, so an earlier batch that holds the key of one, a `null` among them, is
 /// refused and its seed discarded.
-const STATE_SYNC_SEED_FINAL_ONLY_FIELDS: [&str; 16] = [
+const STATE_SYNC_SEED_FINAL_ONLY_FIELDS: [&str; 17] = [
     "seed_boundary_id",
     "workspace",
     "last_todo_state",
@@ -1186,6 +1186,7 @@ const STATE_SYNC_SEED_FINAL_ONLY_FIELDS: [&str; 16] = [
     "auto_search_hint_skipped",
     "user_hints_replace_session",
     "todo_synthetic_anchor",
+    "answered_calls",
     "emergency_latches",
     "pending_compaction_marker",
     "deferred_execute_state",
@@ -1292,6 +1293,9 @@ struct ModuleStateSyncWire {
     /// None means omitted; Some(None) is an explicit anchor clear.
     #[serde(default, deserialize_with = "deserialize_nullable")]
     todo_synthetic_anchor: Option<Option<TodoSyntheticAnchorSeedWire>>,
+    /// The calls whose results the step answered that made the to-do list, by their digests.
+    #[serde(default, deserialize_with = "transient::read_answered")]
+    answered_calls: BTreeSet<String>,
     #[serde(default)]
     emergency_latches: Option<EmergencyLatchSeedWire>,
     /// None means omitted; Some(None) is an explicit clear.
@@ -8807,17 +8811,16 @@ impl HandlerCore {
             return respond(json!({ "ok": true }));
         }
         // So is one that the call says to answer a result which a pass has withheld.
-        let keys = transient::keeper_keys(&binding.reader());
-        let withheld = store.withheld_among(&keys, None, &answers);
-        match withheld.and_then(|withheld| match withheld.values().all(|repeats| *repeats) {
-            true => store.set_todo_state_by_route(
+        let withheld = transient::answers_withheld(&store, &binding.reader(), &answers);
+        match withheld.and_then(|is_withheld| match is_withheld {
+            true => Ok(TodoStateSetOutcome::Noop),
+            false => store.set_todo_state_by_route(
                 &session_id,
                 &normalized,
                 owner_message_id,
                 &state_hash,
                 route_lineage(&binding.reader()),
             ),
-            false => Ok(TodoStateSetOutcome::Noop),
         }) {
             Ok(TodoStateSetOutcome::Updated { .. }) | Ok(TodoStateSetOutcome::Noop) => {
                 respond(json!({ "ok": true }))
@@ -13641,17 +13644,23 @@ impl HandlerCore {
             }
         };
         // As `todo_state.set` stores none there: what is stored stays. The store sees to a session that has withheld something.
-        let keeps_todo = !binding.config.transient_tools.is_empty();
-        if keeps_todo {
-            parsed.last_todo_state = match store.load_meta(&binding.session) {
-                Ok(meta) => meta.last_todo_state,
-                Err(error) => {
-                    return PreparedOutcome::Error {
-                        code: "store_load_failed".to_string(),
-                        message: error.to_string(),
-                    };
-                }
-            };
+        let answers = transient::answers_withheld(store, &binding.reader(), &parsed.answered_calls);
+        let stored = answers.and_then(|is_withheld| {
+            let keeps = is_withheld || !binding.config.transient_tools.is_empty();
+            keeps.then(|| store.load_meta(&binding.session)).transpose()
+        });
+        let stored = match stored {
+            Ok(stored) => stored,
+            Err(error) => {
+                return PreparedOutcome::Error {
+                    code: "store_load_failed".to_string(),
+                    message: error.to_string(),
+                };
+            }
+        };
+        let keeps_todo = stored.is_some();
+        if let Some(meta) = stored {
+            parsed.last_todo_state = meta.last_todo_state;
         }
         let emergency_latches = parsed.emergency_latches.map(|seed| {
             (
@@ -19737,6 +19746,7 @@ fn assemble_state_sync_seed(
         auto_search_hint_skipped: final_batch.auto_search_hint_skipped,
         user_hints_replace_session: final_batch.user_hints_replace_session,
         todo_synthetic_anchor: final_batch.todo_synthetic_anchor,
+        answered_calls: final_batch.answered_calls,
         emergency_latches: final_batch.emergency_latches,
         pending_compaction_marker: final_batch.pending_compaction_marker,
         deferred_execute_state: final_batch.deferred_execute_state,
@@ -49011,6 +49021,7 @@ mod tests {
             ("auto_search_hint_skipped", &count),
             ("user_hints_replace_session", &json!(false)),
             ("todo_synthetic_anchor", &Value::Null),
+            ("answered_calls", &json!([])),
             ("emergency_latches", &Value::Null),
             ("pending_compaction_marker", &Value::Null),
             ("deferred_execute_state", &Value::Null),

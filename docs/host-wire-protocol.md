@@ -5210,7 +5210,8 @@ stored the list, since the list can be an argument of a transient answer that no
 the request's optional `answered_calls`, of the form that Section 7.9 gives it on a message, names a result that a pass has withheld: those that the step answers which made the list. When the route's tool
 list is nonempty, invalid or unreadable, or a pass of this build has withheld something in the session, `state_sync` uses
 the stored `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears
-the anchor from its `todo_synthetic_anchor`. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
+the anchor from its `todo_synthetic_anchor`. So it does on every route where its optional `answered_calls`, of the same form and
+for the step that made that list, names a result that a pass has withheld. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
 pass that carries `todo_tool_present` as `true`, and whose window goes to the end of the array, reads the list from the
 newest to-do call that stands behind the last rendered segment and in no transient answer.
 

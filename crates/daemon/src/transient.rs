@@ -1024,6 +1024,16 @@ pub(crate) fn read_answered<'de, D: Deserializer<'de>>(
         .collect())
 }
 
+/// Whether a to-do list answers a result that a pass has withheld: `answers` holds the calls that its step says it answers. One that was withheld only because it repeats its call says nothing of the list.
+pub(crate) fn answers_withheld(
+    store: &MemoryStore,
+    reader: &ProjectBinding,
+    answers: &BTreeSet<String>,
+) -> Result<bool, MemoryStoreError> {
+    let withheld = store.withheld_among(&keeper_keys(reader), None, answers)?;
+    Ok(withheld.values().any(|repeats| !repeats))
+}
+
 /// The calls whose results `projection` withholds for a cause that stays, and of each whether that is alone that it repeats an answer's call. A synthetic message has no stored identity, and under a list that cannot be read nobody can tell the cause of what is withheld in it.
 pub(crate) fn withheld_calls(
     projection: &FlatProjection,

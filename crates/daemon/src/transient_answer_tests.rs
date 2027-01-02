@@ -4591,7 +4591,7 @@ fn words_of(store: &MemoryStore, mid: &str) -> Vec<bool> {
 }
 
 /// What a harness hands over of a fork says which results it answers. An answer to one that the first session withheld is not
-/// queued, and its to-do list not stored, ahead of any pass and behind a window that is cut ahead of the answer. Each other one
+/// queued, and its to-do list not stored, by either call that brings one, ahead of any pass and behind a window that is cut ahead of the answer. Each other one
 /// is taken at once: an answer to another call, or to the same call of another tool, and one that names nothing. It rejects a
 /// door that goes by what a pass has shown, and one that holds a new session's words back.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -4618,11 +4618,15 @@ async fn a_hand_in_that_answers_a_withheld_result_is_kept_nowhere() {
         for (name, answers) in offers {
             let case = format!("{name}, {is_cut}");
             let mut message = assistant(&case, "what it said");
-            let mut list = json!({ "method": "todo_state.set", "session_id": SESSION, "owner_message_id": case,
+            let set = json!({ "method": "todo_state.set", "session_id": SESSION, "owner_message_id": case,
                 "state_json": task.to_string() });
+            let sync = json!({ "method": "state_sync", "session_id": SESSION, "shadow_generation": 0,
+                "last_todo_state": task.to_string() });
+            let mut lists = [set, sync];
             if let Some(answers) = answers {
                 message["answered_calls"] = answers.clone();
-                list["answered_calls"] = answers;
+                lists[0]["answered_calls"] = answers.clone();
+                lists[1]["answered_calls"] = answers;
             }
             let is_taken = name != "withheld";
             assert_eq!(
@@ -4630,11 +4634,15 @@ async fn a_hand_in_that_answers_a_withheld_result_is_kept_nowhere() {
                 usize::from(is_taken),
                 "{case}"
             );
-            store.set_todo_state(SESSION, "[]", "none", "none").unwrap();
-            let set = handler.dispatch_value(test_route(7), list).await;
-            assert_eq!(tool_body(set)["ok"], true, "{case}");
-            let kept = store.load(SESSION).unwrap().meta.last_todo_state;
-            assert_eq!(kept.is_some_and(|list| list != "[]"), is_taken, "{case}");
+            for mut list in lists {
+                store.set_todo_state(SESSION, "[]", "none", "none").unwrap();
+                let seq = store.load(SESSION).unwrap().meta.shadow_seq;
+                list["expected_shadow_seq"] = json!(seq);
+                let set = handler.dispatch_value(test_route(7), list).await;
+                assert_eq!(tool_body(set)["ok"], true, "{case}");
+                let kept = store.load(SESSION).unwrap().meta.last_todo_state;
+                assert_eq!(kept.is_some_and(|list| list != "[]"), is_taken, "{case}");
+            }
         }
     }
     assert_eq!(queued(&dir).len(), 6);
