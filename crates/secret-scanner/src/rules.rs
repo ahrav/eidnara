@@ -25,7 +25,7 @@ pub const UPSTREAM_CORPUS_SHA256: &str =
     "5249f06114ae7f48b7f049c1735da373bfbda50e96a95db45488778e45bbfc50";
 /// Expected SHA-256 digest of the embedded conservative overlay document.
 pub const CONSERVATIVE_OVERLAY_SHA256: &str =
-    "9a54b81c1496bba8b423ae80a73329b6f3baeb2db4d19ded324ba9fb249895ef";
+    "cf11555a9aa285978bfaaa7bc60e36f199761b87c43f452f06af0633222fb30f";
 
 const UPSTREAM_BYTES: &[u8] = include_bytes!("../default_rules.yaml");
 const OVERLAY_BYTES: &[u8] = include_bytes!("../conservative_overlay.yaml");
@@ -169,6 +169,8 @@ pub(crate) enum CredentialForm {
     DigitsQuoted,
     BasicAuthorization,
     PrivateKeyBody,
+    /// The value behind a quote that nothing closes: `password="VALUE`.
+    OpenQuoted,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -642,10 +644,11 @@ fn compile_rules_on(
 }
 
 /// The rules this build adds to those of scanner version 11, the build that `Build::Earlier` stands for.
-pub(crate) const RULES_THIS_BUILD_ADDS: [&str; 9] = [
+pub(crate) const RULES_THIS_BUILD_ADDS: [&str; 10] = [
     "magic-value-gitlab-token",
     "magic-value-google-oauth-token",
     "magic-value-npm-token",
+    "magic-value-open-quoted",
     "magic-value-passphrase-assignment",
     "magic-value-passphrase-digits",
     "magic-value-passphrase-field",
@@ -868,7 +871,7 @@ pub(crate) fn compile_rule(
         0
     };
     let code_reference_gate = match declaration.name.as_str() {
-        "magic-keyed-assignment" | "magic-value-pwd-assignment" => {
+        "magic-keyed-assignment" | "magic-value-open-quoted" | "magic-value-pwd-assignment" => {
             Some(CodeReferenceGate::Assignment)
         }
         "generic-api-key" => Some(CodeReferenceGate::GenericApiKey),
@@ -1540,8 +1543,8 @@ mod tests {
                 digest(ScanProfile::Comprehensive),
             ],
             [
-                "36772adf803d62008f027b1ba573b5be7a2c0a3f8bfbf6e122cb5c5479ae83ef",
-                "09fd9242180ffd3cc79ec9cf05a69ea3e0691e7a3a0ced2814548700ecca5326",
+                "5ded2c73fefd550c11e980147b21f1cc06616dde6b732644b4257c95e8fdd3d5",
+                "e1b834441e9715bdf22b275dccde5c34508e4503f909432f459ec2517117afec",
             ]
         );
     }

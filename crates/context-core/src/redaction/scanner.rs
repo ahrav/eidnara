@@ -57,6 +57,7 @@ const KEYED_RULE_IDS: &[&str] = &[
     "magic-value-field",
     "magic-value-digits",
     "magic-value-digits-quoted",
+    "magic-value-open-quoted",
 ];
 
 #[cfg(test)]
@@ -471,7 +472,7 @@ mod tests {
         }
         assert_eq!(
             names.len(),
-            36,
+            37,
             "overlay rule count changed; update the classifier table"
         );
     }

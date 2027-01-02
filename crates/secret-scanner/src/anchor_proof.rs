@@ -306,7 +306,7 @@ fn corpus_digests_match_recorded_proof() {
     );
     assert_eq!(
         crate::rules::CONSERVATIVE_OVERLAY_SHA256,
-        "9a54b81c1496bba8b423ae80a73329b6f3baeb2db4d19ded324ba9fb249895ef"
+        "cf11555a9aa285978bfaaa7bc60e36f199761b87c43f452f06af0633222fb30f"
     );
 }
 

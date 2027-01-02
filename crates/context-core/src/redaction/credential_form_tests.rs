@@ -587,6 +587,82 @@ fn a_name_that_ends_in_password_joined_to_its_prefix_is_a_password_key() {
     }
 }
 
+/// A line that was cut off, or a quote that was left out. The value ends where one without the quote ends.
+#[test]
+fn a_value_behind_a_quote_that_nothing_closes_is_redacted() {
+    for (name, label) in [
+        ("password", "password"),
+        ("token", "token"),
+        ("key", "key"),
+        ("API_KEY", "api_key"),
+    ] {
+        let mark = format!("<REDACTED:{label}>");
+        for value in [issued(), chosen(), ["hunter", "two"].join("-")] {
+            for quote in ["'", "\""] {
+                for (before, after) in [
+                    ("", ""),
+                    ("export ", " and no end"),
+                    ("", "\nThe next line."),
+                    ("", "\u{3000}\u{7d42}"),
+                    ("He said 'so'. ", "; ls"),
+                    ("He said \"so\". ", "&& ls"),
+                    ("{\"run\":\"", "\\"),
+                ] {
+                    let other = if quote == "'" { "\"" } else { "'" };
+                    assert_redacts(
+                        &format!("{before}{name}={quote}{value}{after}"),
+                        &value,
+                        &mark,
+                    );
+                    let more = format!("{name} = {quote}{value}{other} {after}");
+                    assert_redacts(&more, &value, &mark);
+                }
+            }
+        }
+    }
+    // A quote that closes behind it is the end of the value, as ever.
+    let text = format!("password='{}\nIt's so.", chosen());
+    assert_redacts(&text, &format!("{}\nIt", chosen()), "<REDACTED:password>");
+}
+
+/// The quote behind the `=` can be the end of a string, and an apostrophe in a word is no quote there.
+#[test]
+fn a_quote_that_opens_no_value_behind_an_equals_sign_stays_exact() {
+    for text in [
+        "The form is `key=`, and it's old.",
+        "url + \"&token=\"+token",
+        "url + '&token='+token",
+        "$url.\"&token=\".$token",
+        "{\"query\":\"token=\"}",
+        "{\"query\":\"token=\"},{",
+        "for name in [\"key=\"]:",
+        "line.startswith(\"password=\")",
+        "He typed \"password=\".",
+        "token='$TOKEN",
+        "token='${TOKEN}",
+        "token=\"true",
+        "token=\"config.token",
+        "token='",
+        "token=' ",
+    ] {
+        assert_exact(text);
+    }
+    let scanner = &redactor().unwrap().scanner;
+    for name in ["token", "password", "api_key"] {
+        let prose = "NAME = don't\nThe NAME = it's old\nNAME=\"a b\" and NAME='c'";
+        for line in include_str!("ordinary_code.txt")
+            .lines()
+            .chain(prose.lines())
+        {
+            let line = line.replace("NAME", name);
+            let found = scanner.scan(&line).unwrap().findings;
+            let reads_it =
+                |found: &secret_scanner::Finding| found.rule_id == "magic-value-open-quoted";
+            assert!(!found.iter().any(reads_it), "{line}");
+        }
+    }
+}
+
 #[test]
 fn digits_under_a_password_or_secret_key_are_redacted() {
     let digits = digits();

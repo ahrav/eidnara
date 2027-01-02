@@ -34,7 +34,7 @@ URL password | <REDACTED:url_password> | magic-value-url-userinfo
 named value | <REDACTED:key> <REDACTED:token> <REDACTED:password> | generic-api-key magic-keyed-assignment \
     magic-keyed-assignment-double-quoted magic-keyed-assignment-single-quoted magic-keyed-double-quoted \
     magic-keyed-double-single magic-keyed-single-double magic-keyed-single-quoted magic-value-digits \
-    magic-value-digits-quoted magic-value-field magic-value-passphrase-assignment magic-value-passphrase-digits \
+    magic-value-digits-quoted magic-value-field magic-value-open-quoted magic-value-passphrase-assignment magic-value-passphrase-digits \
     magic-value-passphrase-field magic-value-passphrase-quoted magic-value-password-assignment \
     magic-value-pwd-assignment";
 

@@ -2353,6 +2353,27 @@ fn read_word(reader: &mut WordReader<'_>, ends_at_serialized_break: bool) -> Res
     })
 }
 
+/// Reads the value behind a quote that nothing closes, up to where one without the quote ends.
+fn read_open_quoted(reader: &mut WordReader<'_>) -> Result<Option<Word>, Abort> {
+    let (input, start) = (reader.input.as_bytes(), reader.at);
+    let closing = quoted_end(input, start, input[start - 1]);
+    let (Ok(read) | Err(read)) = closing;
+    if read - start > reader.allowance {
+        return Err(Abort::Work);
+    }
+    reader.read += read - start;
+    let end = unquoted_value_end(input, start);
+    let len = reader.input[start..end].find(is_separator);
+    let end = len.map_or(end, |len| start + len);
+    let has_value = closing.is_err() && input.get(start).is_some_and(u8::is_ascii_alphanumeric);
+    Ok(has_value.then_some(Word {
+        start,
+        plain_start: start,
+        end,
+        value_end: end,
+    }))
+}
+
 /// Returns whether the run of the password-assignment pattern ends before `rest`, which
 /// begins at an unpaired position of the word: at `\n`, `\r`, and at a `\u` that the
 /// pattern's alternatives leave unread (`\u000a`, `\u000d`, and a `\u` whose next four
@@ -2744,6 +2765,7 @@ impl CredentialForm {
             }
             Self::BasicAuthorization => return read_basic_credentials(reader),
             Self::PrivateKeyBody => return read_key_body(reader),
+            Self::OpenQuoted => return read_open_quoted(reader),
             Self::OptionValue => (0, true),
             Self::ClientPasswordOption => (MAX_OPTION_BLANKS, true),
             Self::FieldValue | Self::PasswordAssignment | Self::ClientPassword => (0, false),
@@ -2797,7 +2819,7 @@ impl CredentialForm {
                 return matches!(validate_basic_credentials(word), OfflineVerdict::Valid)
                     .then_some(word);
             }
-            Self::PrivateKeyBody => return Some(word),
+            Self::PrivateKeyBody | Self::OpenQuoted => return Some(word),
             _ => {}
         }
         let ValueText {
@@ -2814,9 +2836,11 @@ impl CredentialForm {
         };
         let bare = quote == Quote::Bare;
         let stands_in = |text: &[u8]| match self {
-            Self::Digits | Self::DigitsQuoted | Self::BasicAuthorization | Self::PrivateKeyBody => {
-                false
-            }
+            Self::Digits
+            | Self::DigitsQuoted
+            | Self::BasicAuthorization
+            | Self::PrivateKeyBody
+            | Self::OpenQuoted => false,
             Self::OptionValue => {
                 key.is_some_and(is_negated_switch)
                     || is_count(text, key.is_none_or(ends_in_memorized_secret_word))

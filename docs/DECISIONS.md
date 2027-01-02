@@ -1459,7 +1459,9 @@ repository.
 ### D77. The store masks a passphrase, a passcode and a database's `pwd`
 
 - State: in force with the pull request that adds this entry. Since version 15 of the scanner (#1704) a generated value
-  behind the colon of these names is also read ahead of more text, as the known limits say.
+  behind the colon of these names is also read ahead of more text, as the known limits say. Since version 16 (#1324) a value
+  behind `=` and a quote that nothing closes (`password='…` at a cut) is read up to where one without the quote ends. It
+  has to begin with a letter or a digit, since a sign there is most often what code puts behind the end of a string.
 - Choice: six rules more in the scanner's overlay, and no change to one that stands there. They read `passphrase`,
   `passcode` and `passwd` behind `=`, behind a colon at the end of a line, as an option, in quotes and as digits, and
   `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a connection string (`;Pwd=`).
