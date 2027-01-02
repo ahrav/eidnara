@@ -723,18 +723,19 @@ impl TierConfig {
         }
     }
 
-    /// Whether the file names no list of documents and can hold one all the same: under a key that the schema does not hold, at the top or in `project_docs`, or in a `project_docs` that a second one replaced.
+    /// Whether the file names no list of documents and can hold one all the same: in a block or a list under a key that the schema does not hold, under such a key in `project_docs`, or in a `project_docs` that a second one replaced.
     fn can_hide_a_list(&self) -> bool {
         let Some(file) = &self.value else {
             return false;
         };
-        let mut keys = file.as_object().into_iter().flat_map(serde_json::Map::keys);
-        let is_unknown = |key: &String| !schema_holds(None, key) && !REMOVED_KEYS.contains(&&**key);
+        let mut entries = file.as_object().into_iter().flatten();
+        let second = format!("config file {}: /project_docs ", self.shown);
         file.pointer(ConfigKey::ProjectDocsFiles.pointer())
             .is_none()
-            && (keys.any(is_unknown)
-                || !holds_known_keys_in(file, "project_docs")
-                || (self.repeated_keys.iter()).any(|told| told.contains(": /project_docs ")))
+            && (entries.any(|(key, value)| {
+                (value.is_object() || value.is_array()) && !schema_holds(None, key)
+            }) || !holds_known_keys_in(file, "project_docs")
+                || (self.repeated_keys.iter()).any(|told| told.starts_with(&second)))
     }
 
     /// Whether this read of a tier found no file at `path`, where that is one of the tier's own. Discovery takes the `.json` only where it finds no `.jsonc`.
@@ -1852,15 +1853,6 @@ impl ConfigCache {
         // The user's file as it stands says whether the list can be read. A document that stands in for it adds its tools.
         if user_path.is_some() {
             self.user.lists_tools_in(&mut effective, &mut warnings);
-            let stores = effective.source_capture_enabled || effective.memory_reviewer.enabled;
-            // A composition by the list that stands in would end what the hidden one names.
-            if effective.memory_enabled && stores && self.user.can_hide_a_list() {
-                effective.project_doc_files_refused = true;
-                warnings.push(format!(
-                    "config file {} names no /project_docs/files, and an unknown key or a second project_docs can hide them; no kept document ends for being off the list",
-                    self.user.shown
-                ));
-            }
         }
         // An earlier version stands in for a refused file and does not undo that file's own no.
         if !project_rejections.is_empty() {
@@ -1888,6 +1880,16 @@ impl ConfigCache {
                     ".eidnara/{file} at the root of the checkout that holds the bound project {what}"
                 ));
             }
+        }
+        let stores = effective.source_capture_enabled || effective.memory_reviewer.enabled;
+        // A composition by the list that stands in would end what the hidden one names.
+        if user_path.is_some() && effective.memory_enabled && stores && self.user.can_hide_a_list()
+        {
+            effective.project_doc_files_refused = true;
+            warnings.push(format!(
+                "config file {} names no /project_docs/files, and an unknown key or a second project_docs can hide them; no kept document ends for being off the list",
+                self.user.shown
+            ));
         }
         effective.user_config_path = user_path.map(Path::to_path_buf);
         for tier in [&self.user, &self.project] {
@@ -3862,9 +3864,9 @@ impl<'de> serde::de::Visitor<'de> for TierVisitor {
             }
         }
         let inside = inside.into_iter().flat_map(|(key, keys)| below(key, keys));
-        let own = own
-            .into_iter()
-            .flat_map(|key| below(key, vec![String::new()]));
+        // The bound below leaves out the last ones, and this one can hide the user's list.
+        let first = own.take("project_docs");
+        let own = (first.into_iter().chain(own)).flat_map(|key| below(key, vec![String::new()]));
         let repeated = own.chain(inside).take(TOLD_REPEATS).collect();
         Ok(TierDocument(object.into(), repeated))
     }
@@ -5583,6 +5585,10 @@ mod tests {
             std::fs::write(&user, text.to_string()).unwrap();
             let mut cache = ConfigCache::default();
             let (read, warnings) = cache.effective_with_warnings(Some(&user), dir.path());
+            let path = user.to_string_lossy();
+            let warnings: Vec<String> = (warnings.iter())
+                .map(|line| line.replace(&*path, ""))
+                .collect();
             let told = (warnings.iter()).filter(|line| line.contains("/project_docs/files"));
             let on = memory && capture;
             assert_eq!(
