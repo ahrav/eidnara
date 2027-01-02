@@ -748,6 +748,19 @@ there are no new summaries and no new memories. A notice says so once, with Open
 client `/eidnara-status` names the key. To have both, take the key out.
 
 To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
+
+A workspace or a project that you archived is served again by `eidnara-2026.12.29`, and by each older release that opens
+this store, for as long as it runs on this data root. No command says so. The archive stays in the store and holds again
+once the newer release runs. Where that memory must stay out of use meanwhile, do one of two things before you go back:
+
+- End it with the newer release: `eidnara-host workspace delete-memory`, until it answers `done`, as
+  [Erasing one memory](#erasing-one-memory) says. To keep a file of it, run `workspace export` first. That file can be
+  read into another workspace or under another data root, and not into this workspace again, as
+  [Handing one workspace's memory to another data root](#handing-one-workspaces-memory-to-another-data-root) says.
+- Leave this data root to the newer release and run the older one with another `XDG_DATA_HOME`. It begins there without
+  your memories, and without OpenCode's sessions and sign-in. What Pi can read into memory anew there stands under
+  [Supported harnesses and platform](#supported-harnesses-and-platform).
+
 Before you open the harness, take out of your own file each key that the earlier release does not read. A build does not
 start over a key that it does not know: Eidnara is off in every session there, and a notice or Eidnara's log names the
 key and the file. Take that key out, and start the harness again.
@@ -1884,9 +1897,10 @@ the next opening as well.
 To take one workspace's memory out of use and keep it, archive it: `eidnara-host workspace archive --workspace <id>
 --operator <id>`. Its people are then served as with memory off, but a mark of theirs is refused as well and what they
 type is not read into memory later, and
-`eidnara-host workspace restore` with the same arguments brings back what stood. A message that was typed under an archive
-and is offered again behind the restore, after a restart of the daemon and before its store of archives is open, can still
-be read. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns memory off for every
+`eidnara-host workspace restore` with the same arguments brings back what stood. `eidnara-2026.12.29` and older
+releases know no archive and serve the workspace, as the steps of the way back under [Install](#install) say. A message
+that was typed under an archive and is offered again behind the restore, after a restart of the daemon and before its
+store of archives is open, can still be read. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns memory off for every
 workspace of the data root. An id under which nothing is stored is archived as well, and its first write is then refused until a restore, so read the workspace first with
 `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host mapped, add
 `--directory` with the project's root to `show`, `archive` and `restore` and give any id for `--workspace`: the directory alone then says whose memory is
@@ -2404,9 +2418,10 @@ needs under the other data root, for the workspace and the person that take the 
 those that stand. The delete also takes what still waits here to be read for memory, and the file holds none of it;
 `eidnara projects` counts it.
 
-When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory` and
-then `workspace restore`; until the restore a seeding statement under the id is refused with `admission_policy`, and
-a host's `write` is answered `denied`.
+When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory`,
+since an archive alone does not hold under `eidnara-2026.12.29` or an older release. Then run `workspace restore`; until
+the restore a seeding statement under the id is refused with `admission_policy`, and a host's `write` is answered
+`denied`.
 
 ## Configuration
 
