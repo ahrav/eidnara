@@ -253,6 +253,10 @@ function runTask(args: string[], env: NodeJS.ProcessEnv, toHalfWay: boolean): Pr
 interface Session {
     readonly harness: Harness;
     readonly talk: Talk;
+    /** Asks the harness for Eidnara's status, as a person types the command. */
+    status(): Promise<string>;
+    /** What Pi told its user, in the order it came. */
+    readonly notices: readonly string[];
     readonly id: string;
     readonly directory: string;
     end(): Promise<void>;
@@ -282,6 +286,8 @@ interface World {
     stored(sentence: string, directory?: string): Promise<Row>;
     /** The project's capture queue, as `memory.capture.status` answers a session of `label`, or a probe's. */
     queue(label?: string, directory?: string): Promise<Json>;
+    /** What `/eidnara-status` answers in the session. */
+    status(label: string): Promise<string>;
     /** The queue as a route that names `principal` is answered. */
     queueNamed(principal: string): Promise<Json>;
     drained(label: string | undefined, pending: number, completed: number): Promise<Json>;
@@ -290,6 +296,8 @@ interface World {
     end(label: string): Promise<void>;
     tools(directory?: string, versions?: number[]): Promise<{ find: Json; reads: Json[] }>;
     taskBegin(): Promise<TaskRun>;
+    /** What the task saved at its half-way line, or "" where it saved nothing. */
+    taskState(): string;
     /** Has the model answer the next request for `prompt` with one call of `tool`. */
     answerWithTool(prompt: string, tool: string, input: Record<string, unknown>): void;
     /** Starts the task again, at the place or at `directory`. */
@@ -346,7 +354,23 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
         const start = async (harness: Harness, at: string) => {
             if (harness === "Pi") {
                 const talk = piTalk(product.peers, { ...piEnv, workdir: at }, host);
-                return { talk: talk as Talk, end: talk.close };
+                const status = async (): Promise<string> => {
+                    const shown = talk
+                        .client()
+                        .waitForEvent(
+                            (event) =>
+                                event.type === "extension_ui_request" &&
+                                event.method === "notify" &&
+                                String(event.message).startsWith("## Eidnara Status"),
+                            { label: "/eidnara-status" },
+                        );
+                    void talk
+                        .client()
+                        .sendCommand("prompt", { message: "/eidnara-status" })
+                        .catch(() => undefined);
+                    return String((await shown).message);
+                };
+                return { talk: talk as Talk, end: talk.close, status, notices: talk.notices };
             }
             const opencode = await spawnOpencode({
                 mockProviderURL: sentinel.http1Url,
@@ -376,7 +400,8 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
                     throw error;
                 },
             );
-            return { talk: talk as Talk, end: opencode.kill };
+            const status = () => talk.command("eidnara-status", "");
+            return { talk: talk as Talk, end: opencode.kill, status, notices: [] as string[] };
         };
 
         const sessions = new Map<string, Session>();
@@ -410,6 +435,8 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
             if (!found) return;
             sessions.delete(label);
             await found.end();
+            for (const notice of found.notices)
+                note(`${label} was told: ${notice.replaceAll("\n", " | ").slice(0, 600)}`);
             note(`${label} (${found.harness}) ended`);
         };
         const rows = (at = directory) => storedRows(host, probe(at));
@@ -449,9 +476,17 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
             },
             async open(label, harness, at = directory) {
                 stop.throwIfAborted();
-                const { talk, end: endIt } = await start(harness, at);
+                const { talk, end: endIt, status, notices } = await start(harness, at);
                 const id = await talk.open();
-                sessions.set(label, { harness, talk, id, directory: at, end: endIt });
+                sessions.set(label, {
+                    harness,
+                    talk,
+                    id,
+                    directory: at,
+                    end: endIt,
+                    status,
+                    notices,
+                });
                 note(`${label} (${harness}) opened in ${at === directory ? "the place" : at}`);
             },
             async say(label, text) {
@@ -472,6 +507,7 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
                     (await rows(at)).find(({ summary }) => summary === `User stated: ${sentence}`),
                 ),
             queue,
+            status: (label) => session(label).status(),
             queueNamed: (principal) =>
                 host.contextRequest(
                     { ...probe(directory), principal },
@@ -526,6 +562,13 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
                 call = { prompt, tool, input };
             },
             taskBegin: () => runTask(taskArgs, taskEnv, true),
+            taskState() {
+                try {
+                    return readFileSync(join(home, "task.json"), "utf8");
+                } catch {
+                    return "";
+                }
+            },
             taskResume: (at) =>
                 runTask(
                     at ? taskArgs.map((arg) => (arg === directory ? at : arg)) : taskArgs,
@@ -940,6 +983,87 @@ const ageFile: Run = async (world, giver) => {
     return { in: [D0], stated, reading, first, second };
 };
 
+/**
+ * The decision waits unread while the correction is typed and stored, and is read more than a minute later, with an
+ * extractor that names no stored rule at either reading: so the older sentence is the one that is recorded later.
+ */
+const besideLate: Run = async (world, giver) => {
+    world.policy = "none";
+    await world.open("giver", giver);
+    const held = world.hold(D0);
+    const decisionTypedAt = new Date().toISOString();
+    await world.say("giver", D0);
+    await held.asked();
+    await world.end("giver");
+    held.release();
+    await world.restart();
+    await world.open("receiver", other(giver));
+    const at = await world.queue("receiver");
+    const first = await world.say("receiver", QUESTION);
+    const correctionTypedAt = new Date().toISOString();
+    await world.say("receiver", C1);
+    const correction = await world.stored(C1);
+    await world.drained("receiver", Number(at.pending), Number(at.completed) + 4);
+    await world.end("receiver");
+    await Bun.sleep(65_000);
+    await world.restart();
+    await world.open("giver2", giver);
+    await world.say("giver2", QUESTION);
+    const late = await world.drained("giver2", 0, 0);
+    const decisionReadAt = new Date().toISOString();
+    const rows = await world.rows();
+    await world.end("giver2");
+    await world.open("giver3", giver);
+    const after = await world.say("giver3", QUESTION);
+    const tools = await world.tools();
+    await world.end("giver3");
+    // A task that begins now takes the first result of its Find that has no label.
+    const begun = await world.taskBegin();
+    const saved = world.taskState();
+    return {
+        in: [D0, C1],
+        begun,
+        saved,
+        decisionTypedAt,
+        correctionTypedAt,
+        decisionReadAt,
+        first,
+        correction,
+        late,
+        rows,
+        after,
+        tools,
+    };
+};
+
+/** A sentence waits unread behind its session, and the person asks each harness for its status. */
+const asked: Run = async (world, giver) => {
+    await world.open("giver", giver);
+    const held = world.hold(D0);
+    await world.say("giver", D0);
+    await held.asked();
+    await world.end("giver");
+    held.release();
+    await world.restart();
+    const probe = await world.queue();
+    await world.open("receiver", other(giver));
+    const first = await world.say("receiver", QUESTION);
+    // The question and its answer are read first, so that what still waits is the other harness's alone.
+    const queue = await world.drained(
+        "receiver",
+        Number(probe.pending),
+        Number(probe.completed) + 2,
+    );
+    const status = await world.status("receiver");
+    const queueBehind = await world.queue("receiver");
+    await world.end("receiver");
+    await world.open("giver2", giver);
+    const statusOwn = await world.status("giver2");
+    const queueOwn = await world.queue("giver2");
+    await world.end("giver2");
+    return { in: [D0], probe, first, status, queue, queueBehind, statusOwn, queueOwn };
+};
+
 const CELLS: Record<string, { run: Run; place: Place }> = {
     plain: { run: plain, place: "root" },
     "plain-bare": { run: plain, place: "bare" },
@@ -952,10 +1076,12 @@ const CELLS: Record<string, { run: Run; place: Place }> = {
     "unread-correction": { run: unreadCorrection, place: "root" },
     "unread-correction-bare": { run: unreadCorrection, place: "bare" },
     beside: { run: beside, place: "root" },
+    "beside-late": { run: besideLate, place: "root" },
     folder: { run: folder, place: "bare" },
     "folder-task": { run: folderTask, place: "bare" },
     "late-older": { run: lateOlder, place: "root" },
     busy: { run: busy, place: "root" },
+    asked: { run: asked, place: "root" },
     back: { run: back, place: "root" },
     "age-file": { run: ageFile, place: "root" },
 };
