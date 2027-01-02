@@ -304,7 +304,7 @@ pub(crate) fn stored_terms(
 /// scope's verdict for the duration of one request: a scope with an `entity`
 /// term does so for the principal of that term alone. The decision is the
 /// kernel's [`ProjectScope::names_project`], narrowed by [`Self::id_admits`]: a route and the kernel's own eligibility
-/// judgement disagree about no scope that loads but a principal's that has lost its `entity` term.
+/// judgement disagree about no scope that loads but a principal's whose terms name a reader that its id does not.
 pub(crate) struct ScopeFilter {
     project: ProjectScope,
     reader_id: String,
