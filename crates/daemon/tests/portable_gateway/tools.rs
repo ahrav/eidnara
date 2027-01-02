@@ -1270,9 +1270,9 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word \
     that is searched. This server reads the one workspace that its launch named.";
 
-/// What a Find is told behind its sentence where the answer reports `host_records` as searched.
+/// What a Find is told where its binding allows `host_records`, behind the sentence of `memory` where it asks that too.
 const NONE_SENT: &str = "`host_records` names records that a host sends with a Find, and no call of this server sends \
-    one: none was searched, and `complete` for it says nothing of the host's own records.";
+    one: none was searched, its report says nothing of the host's own records, and a further call searches none either.";
 
 /// The sentence of a refused call: what was wrong, and the act.
 pub(super) fn refused_for(broken: &str) -> String {
@@ -1869,16 +1869,16 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
 /// A launch binds as a plain Bind of its version does, whatever sources it lists: its line in the log lists the plain
 /// gateway's capabilities, and a Find of `memory`, of `host_records` or of both is answered with the plain gateway's line,
 /// under versions 1 and 2. `host_records` reads `complete` with no result, since no call carries a candidate, and the
-/// second block then says that none of a host's records was searched, behind the sentence of `memory`'s report, or of
-/// `denied` where the Find asks no `memory`. Under a launch that leaves the source out it reads `denied` and no block
+/// second block then says that none of a host's records was searched, behind the sentence of `memory`'s report where the
+/// Find asks `memory`, and alone where it does not. Under a launch that leaves the source out it reads `denied` and no block
 /// speaks of it. With a well-formed candidate, which the plain gateway would rank and return, a call is refused. Rejects a
-/// mode that serves `memory` alone, one that reports the source `unavailable` for want of a candidate, and one that leaves
-/// a model with a bare `complete`.
+/// mode that serves `memory` alone, one that reports the source `unavailable` for want of a candidate, one that leaves a
+/// model with a bare `complete`, and one that calls a Find of an allowed source denied.
 #[tokio::test]
 async fn a_launch_that_allows_host_records_searches_it_and_says_that_no_call_sends_one() {
     let daemon = Daemon::start().await;
     place_marker(&daemon);
-    seeded(&daemon, &put("ws-hosted", "one", "a lantern stands")).await;
+    let kept = seeded(&daemon, &put("ws-hosted", "one", "a lantern stands")).await;
     let (hosted, both) = (json!(["host_records"]), json!(["memory", "host_records"]));
     let memory = json!(["memory"]);
     let denied = sentence("denied");
@@ -1893,7 +1893,7 @@ async fn a_launch_that_allows_host_records_searches_it_and_says_that_no_call_sen
                 denied.clone(),
                 searched(&denied),
                 searched(&denied),
-                searched(&denied),
+                NONE_SENT.to_owned(),
             ],
         ),
         (
@@ -1903,7 +1903,7 @@ async fn a_launch_that_allows_host_records_searches_it_and_says_that_no_call_sen
                 found.clone(),
                 searched(&found),
                 searched(&none),
-                searched(&denied),
+                NONE_SENT.to_owned(),
             ],
         ),
         (&memory, "complete", [found.clone(), found, none, denied]),
@@ -1939,23 +1939,25 @@ async fn a_launch_that_allows_host_records_searches_it_and_says_that_no_call_sen
             let behind: Vec<String> = std::iter::once(next.clone()).chain(labels).collect();
             let line = compared(&mut plain, &mut server, id, asked, &behind);
             let answer: Value = serde_json::from_str(&line).expect("an answer");
-            let reports = answer["sources"].as_array().expect("the reports");
-            let reports = reports.iter().map(|it| &it["outcome"]);
-            let of = |source: &Value| {
-                if source == "memory" {
+            let reports = sources.as_array().expect("names").iter().map(|source| {
+                let outcome = if source == "memory" {
                     of_memory
                 } else {
                     of_host
+                };
+                let mut report = json!({"source": source, "outcome": outcome});
+                if outcome == "complete" {
+                    report["freshness"] = json!("current");
                 }
-            };
-            let expected: Vec<&str> = sources.as_array().expect("names").iter().map(of).collect();
-            assert!(
-                reports.eq(expected.iter().copied()),
-                "{version}: {bind}: {line}"
-            );
-            let found = answer["results"].as_array().expect("results").len();
-            assert_eq!(found, usize::from(has_result), "{line}");
-            let served = expected.contains(&"complete");
+                report
+            });
+            let expected: Vec<Value> = reports.collect();
+            assert_eq!(answer["sources"], json!(expected), "{version}: {bind}");
+            let found = answer["results"].as_array().expect("results").iter();
+            let found: Vec<_> = found.map(|it| [&it["source"], &it["key"]]).collect();
+            let own = [&json!("memory"), &kept["object_id"]];
+            assert_eq!(found, Vec::from_iter(has_result.then_some(own)), "{line}");
+            let served = expected.iter().any(|it| it["outcome"] == "complete");
             words.push(if served { "complete" } else { "denied" });
         }
         let record =

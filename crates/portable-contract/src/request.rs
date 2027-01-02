@@ -144,8 +144,8 @@ pub struct FindRequest {
     pub limit: u32,
     pub deadline_ms: u32,
     /// Records of a source the host owns, ranked against the query and kept nowhere. `None`, the absent member, is
-    /// no candidates, as an empty list is: the source reports `complete` with nothing to rank, so a host whose own look-up
-    /// of its records failed leaves the source out of `sources`. A provider refuses a present member, an empty list among
+    /// no candidates, as an empty list is: the source has nothing to rank and reports `complete` where it is searched in
+    /// time, so a host whose own look-up of its records failed names other sources alone or sends no Find. A provider refuses a present member, an empty list among
     /// them, with `malformed_request` where an entry names a source its capabilities do not list with `candidates: true` or
     /// where none of `sources` is listed so; the decoder holds no capabilities and leaves that check to the provider.
     #[serde(

@@ -482,7 +482,7 @@ Each entry is an object:
 
 | Field | Type | Bounds | Required |
 | --- | --- | --- | --- |
-| `source` | string | an alias; neither `memory` nor `host_records`, and no two entries name one | yes |
+| `source` | string | an alias, or `host_references`, which is none and is `denied`; neither `memory` nor `host_records`, and no two entries name one | yes |
 | `workspace` | string | 1 to 256 bytes | yes |
 | `directory` | string | an absolute path of at most 4,096 bytes that starts with `/` and holds no NUL | no |
 | `existing_project` | boolean | `true` maps the workspace and needs `directory`; `false` reads as absent | no |
@@ -676,8 +676,8 @@ a Find of the source finds nothing. A
 source that takes candidates and has no entry in the list answers no results, and an absent `candidates` member is no
 candidates. So `complete` beside either says that the request carried nothing to rank, and not that the host owns no such
 record. No answer tells that the host's own look-up of its records failed: a host that has no candidates for that reason
-can leave the source out of the Find, which then reports nothing of it, and says itself that its records were not
-searched.
+can leave the source out of the Find, which then reports nothing of it, or send no Find where it would ask no other
+source, and says itself that its records were not searched.
 
 The contract defines one such source, `host_records`, one fixed name for every host: a host that keeps several kinds
 of records tells them apart in its keys. A build that serves it lists it in Bind's capabilities with the operation
@@ -2172,8 +2172,8 @@ says so.
   standard output. Its one binding is made at its launch, from the fields of Bind's request that the host gives
   there, and a launch that cannot bind ends the gateway. Each call of its tools is one Find, without
   `candidates`, one Read or, where the launch's binding serves `write`, one `write`, without `refer`, under that binding,
-  and returns that request's answer whole. Where the answer reports `host_records` `complete`, the mode says beside it
-  that no call carries a record of that source and that none was searched. No host stands between a reference and the
+  and returns that request's answer whole. Where the answer reports `host_records` and not as `denied`, the mode says
+  beside it that no call carries a record of that source and that none was searched. No host stands between a reference and the
   tool caller, so the launch's Bind is read as one that does not list `host_references`. What
   this document says of the Bind that a host sends, of a caller's handle and of the lines on standard input and output
   is said of a gateway started otherwise; every rule on Bind's values and on what a Find or a Read answers holds in

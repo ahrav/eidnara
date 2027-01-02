@@ -112,7 +112,7 @@ fn the_document_states_each_bound_with_the_constants_value() {
         // The two rules of an entry's alias, which the decoder's tests in `requests.rs` hold.
         (
             "source",
-            "an alias; neither `memory` nor `host_records`, and no two entries name one".to_owned(),
+            "an alias, or `host_references`, which is none and is `denied`; neither `memory` nor `host_records`, and no two entries name one".to_owned(),
             1,
         ),
         // The rule of an `end`'s source, held there too.

@@ -489,9 +489,14 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
         let word = of_memory.unwrap_or(&answered.outcome);
         next_step(word, !of_results.is_empty()).to_owned()
     };
-    let mut reports = answer["sources"].as_array().into_iter().flatten();
-    if reports.any(|it| it["source"] == HOST_RECORDS_SOURCE && it["outcome"] == "complete") {
-        next.push_str(NONE_SENT);
+    let reports = answer["sources"].as_array().map_or(&[][..], Vec::as_slice);
+    if (reports.iter()).any(|it| it["source"] == HOST_RECORDS_SOURCE && it["outcome"] != "denied") {
+        let asks_memory = reports.iter().any(|it| it["source"] == MEMORY_SOURCE);
+        next = if asks_memory {
+            format!("{next} {NONE_SENT}")
+        } else {
+            NONE_SENT.to_owned()
+        };
     }
     let mut blocks = vec![
         json!({"type": "text", "text": text}),
@@ -525,10 +530,10 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
 const OUTDATED_CONTENT: &str =
     "Use the content as the label's line below says; it is the record at the revision asked for.";
 
-/// What stands behind a Find's sentence where the answer reports `host_records` `complete`, which speaks of the records that
-/// the Find carried: a call carries none.
-const NONE_SENT: &str = " `host_records` names records that a host sends with a Find, and no call of this server sends \
-    one: none was searched, and `complete` for it says nothing of the host's own records.";
+/// What a Find is told where the binding allows `host_records`, behind the sentence of `memory` where it asks that source
+/// too. The report speaks of the records that the Find carried: a call carries none, and so does a further one.
+const NONE_SENT: &str = "`host_records` names records that a host sends with a Find, and no call of this server sends \
+    one: none was searched, its report says nothing of the host's own records, and a further call searches none either.";
 
 /// What a label asks of the caller, the third column of its row of "The caller's action for each word" in
 /// `docs/portable-contract.md`, behind the row's place among the labels. A label without a row reads as `disputed`, as
@@ -719,8 +724,8 @@ fn tools(writes: bool) -> Vec<Value> {
                     )},
                     "sources": {"type": "array", "items": {"type": "string"}, "description": format!(
                         "The sources to search: 1 to {MAX_LIST_ENTRIES} distinct source names, each {fewest_word} to \
-                         {most_word} bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass \
-                         `[\"memory\"]`."
+                         {most_word} bytes of lower-case ASCII letters, digits and `_`. Pass `[\"memory\"]`: no \
+                         call of this server finds a record of another source."
                     )},
                     "limit": {"type": "integer", "description": format!(
                         "The most results to return, {fewest_results} to {most_results}. A number outside that range \
