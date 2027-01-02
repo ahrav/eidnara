@@ -3031,25 +3031,26 @@ fn an_answer_of_an_alias_is_held_to_its_records_where_the_case_states_less() {
     }
 }
 
-/// The answers ahead of a `reach` show whether the build serves version 2, by what a refusal lists or by the version bound
-/// of those offered, and the answer to a `reach` on a gateway with no binding agrees with them.
+/// The answers ahead of a `reach` show whether the build serves version 2 or 3, by what a refusal lists or by the version bound
+/// of those offered, and the answer to a `reach` on a gateway with no binding agrees with them. A binding of version 1
+/// gives a `reach` no other answer than that.
 #[test]
 fn a_reach_answers_as_the_versions_that_the_answers_ahead_of_it_show() {
     let case = |version: Value, bind: Value, expect: Value| {
-        let on = if expect["refused"] == "daemon_busy" {
-            "g"
-        } else {
-            "z"
+        let (on, listed) = match &expect["refused"] {
+            word if word == "daemon_busy" => ("g", "north"),
+            _ => ("z", "memory"),
         };
         let steps = json!([{"workspace": {"name": "a"}}, {"workspace": {"name": "b"}},
             {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": version,
-                "sources": ["north"], "operations": ["reach"], "expect": bind}},
+                "sources": [listed], "operations": ["reach"], "expect": bind}},
             {"reach": {"gateway": on, "sources": [{"source": "north", "workspace": "b"}], "expect": expect}}]);
         serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes")
     };
     let (denied, refused) = (json!("denied"), json!({"refused": "malformed_request"}));
     let unsupported = (json!([9]), json!({"refused": "unsupported_version"}));
-    let open = (json!([1, 2]), json!({"bound": {}}));
+    let open = (json!([1, 2, 3]), json!({"bound": {}}));
+    let of_1_or_2 = (json!([1, 2]), json!({"bound": {}}));
     let planted = |fault, body| {
         let mut provider = Faulty::new(fault);
         provider.planted = Some((true, body));
@@ -3069,7 +3070,7 @@ fn a_reach_answers_as_the_versions_that_the_answers_ahead_of_it_show() {
     );
     let is_busy = json!({"refused": "daemon_busy"});
     let rows: [(Box<dyn Provider>, _, _, _); 7] = [
-        (Box::new(busy), &open, &is_busy, false),
+        (Box::new(busy), &of_1_or_2, &is_busy, false),
         (
             Box::new(ScriptedProvider::both_versions()),
             &unsupported,
@@ -3096,7 +3097,11 @@ fn a_reach_answers_as_the_versions_that_the_answers_ahead_of_it_show() {
         let case = case(versions.clone(), bind.clone(), expect.clone());
         let report = run(&mut *provider, &[case], "t");
         let result = &report.cases[0].result;
-        let shown = |reason: &str| reason.contains("both served and not served");
+        let words = match number {
+            0 => "which its binding does not allow",
+            _ => "both served and not served",
+        };
+        let shown = |reason: &str| reason.contains(words);
         let failed = matches!(result, CaseResult::Fail { step: Some(3), reason } if shown(reason));
         assert!(
             report.passed == passes && failed != passes,
@@ -3166,8 +3171,9 @@ fn the_versions_that_refusals_list_agree_with_every_answer_of_the_case() {
 }
 
 /// Which sources take candidates is the same for every binding of a build: one that takes them for `memory` under
-/// version 1 alone fails at the case's second Bind, whichever version comes first, and one whose versions agree passes. A
-/// Find with candidates on a gateway that holds no binding is held to the same set.
+/// version 1 alone fails at the case's second Bind, whichever version comes first, and one whose versions agree passes. Under
+/// version 2 a build takes them for `host_records` alone, so one that lists them for `memory` fails at its first. A Find with
+/// candidates on a gateway that holds no binding is held to the same set.
 #[test]
 fn a_build_whose_versions_take_candidates_for_other_sources_fails_its_second_bind() {
     let bind = |gateway: &str, version: u32| {
@@ -3195,21 +3201,23 @@ fn a_build_whose_versions_take_candidates_for_other_sources_fails_its_second_bin
     );
     let taken = "with candidates that the build takes is refused";
     let differ = "which sources take candidates is the same for every binding of a build";
-    // The last member is the one version that the run bound: a second Bind that fails adds none.
+    let barred = "`memory` with candidates";
+    // The last members are the step that fails and the one version that the run bound: a Bind that fails adds none.
     let rows = [
-        (on_1, vec![one.clone()], taken, 1),
-        (on_2, vec![two.clone()], taken, 2),
-        (on_1, vec![one.clone(), two.clone()], differ, 1),
-        (on_1, vec![two, one], differ, 2),
+        (on_1, vec![one.clone()], taken, 2, Some(1)),
+        (on_2, vec![two.clone()], barred, 1, None),
+        (on_1, vec![one.clone(), two.clone()], differ, 2, Some(1)),
+        (on_1, vec![two, one], differ, 2, Some(2)),
     ];
-    for (fault, binds, words, bound) in rows {
+    for (fault, binds, words, at, bound) in rows {
         let failing = report(&mut Faulty::new(Some(fault)), &binds);
         let failed = &failing.cases[0].result;
         assert!(
-            matches!(failed, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+            matches!(failed, CaseResult::Fail { step: Some(step), reason } if *step == at && reason.contains(words)),
             "{binds:?}: {failed:?}"
         );
-        assert_eq!(failing.bound_versions, BTreeSet::from([bound]), "{binds:?}");
+        let of_run = failing.bound_versions.iter().copied();
+        assert!(of_run.eq(bound), "{binds:?}: {:?}", failing.bound_versions);
         let passed = report(&mut ScriptedProvider::both_versions(), &binds);
         assert_eq!(passed.cases[0].result, CaseResult::Pass, "{binds:?}");
     }

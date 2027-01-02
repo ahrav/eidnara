@@ -1184,6 +1184,58 @@ fn a_provider_that_lists_a_capability_and_leaves_its_case_unserved_fails_the_run
     );
 }
 
+/// The capabilities of one version are the same for every binding of the build, in whatever case of the run it stands.
+/// Rejects a suite that compares those of one case alone, which passes a provider that lists what each Bind asked for.
+#[test]
+fn two_cases_of_one_run_are_told_the_same_capabilities() {
+    fn hosted() -> Capability {
+        let mut hosted = capability(HOST_RECORDS_SOURCE);
+        (hosted.operations, hosted.candidates) = (vec![Operation::Find], true);
+        hosted
+    }
+    fn always(_bind: usize) -> Vec<Capability> {
+        vec![capability("memory"), hosted()]
+    }
+    fn in_another_order(bind: usize) -> Vec<Capability> {
+        let mut listed = always(bind);
+        listed.rotate_left(bind % 2);
+        listed
+    }
+    fn at_first(bind: usize) -> Vec<Capability> {
+        always(bind).into_iter().take(2 - bind.min(1)).collect()
+    }
+    fn later(bind: usize) -> Vec<Capability> {
+        always(bind).into_iter().take(1 + bind.min(1)).collect()
+    }
+    let case = |name: &str| -> Case {
+        let text =
+            format!(r#"{{"name": "{name}", "steps": [{{"workspace": {{"name": "a"}}}}, {BIND}]}}"#);
+        serde_json::from_str(&text).expect("it decodes")
+    };
+    let cases = [case("one"), case("other")];
+    for listing in [always as stub::Listing, in_another_order] {
+        let report = run(&mut Stub::new(listing), &cases, HOST_REVISION);
+        assert!(report.passed, "{report:?}");
+    }
+    for listing in [at_first as stub::Listing, later] {
+        for case in &cases {
+            let report = run(
+                &mut Stub::new(listing),
+                std::slice::from_ref(case),
+                HOST_REVISION,
+            );
+            assert!(report.passed, "{report:?}");
+        }
+        let report = run(&mut Stub::new(listing), &cases, HOST_REVISION);
+        assert!(!report.passed);
+        let result = &report.cases[1].result;
+        assert!(
+            matches!(result, CaseResult::Fail { step: Some(1), reason } if reason.contains("than the run's first")),
+            "{result:?}"
+        );
+    }
+}
+
 #[test]
 fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_call() {
     let mut stub = Stub::new(|_| vec![]);
@@ -3413,7 +3465,7 @@ fn a_version_that_a_bind_was_bound_at_is_served_whatever_its_step_finds() {
 /// scope break the contract: the case, which needs version 2 behind that Bind, then hides the breach.
 #[test]
 fn a_bind_answer_that_breaks_the_contract_tells_of_no_version_it_passed_by() {
-    let mut needs_2 = bind_alone("[1, 2]");
+    let mut needs_2 = bind_alone("[1, 2, 3]");
     let end = json!({"end": {"gateway": "z", "expect": "denied"}});
     (needs_2.steps).push(serde_json::from_value(end).expect("the step decodes"));
     needs_2.check().expect("the case checks");
@@ -3515,7 +3567,8 @@ fn a_failed_case_stays_failed_where_the_build_serves_its_version_or_no_answer_to
 }
 
 /// Rejects a suite that pairs the entry of the case that lacks a version with what the next case's Bind answer lacked: it
-/// lists the first case for the capability that the second was denied.
+/// lists the first case for the capability that the second was denied. The third case's own Bind answer lists more than the
+/// second's, for which it fails.
 #[test]
 fn a_case_that_lacks_a_version_leaves_the_next_one_paired_with_the_capability_it_was_denied() {
     fn on_the_second_bind(bind: usize) -> Vec<Capability> {
@@ -3544,6 +3597,10 @@ fn a_case_that_lacks_a_version_leaves_the_next_one_paired_with_the_capability_it
         )
     );
     assert_eq!(json!(report.listed_but_not_served), json!([of_derived]));
-    assert_eq!(report.cases[2].result, CaseResult::Pass);
+    let third = &report.cases[2].result;
+    assert!(
+        matches!(third, CaseResult::Fail { step: Some(1), reason } if reason.contains("than the run's first")),
+        "{third:?}"
+    );
     assert!(!report.passed);
 }

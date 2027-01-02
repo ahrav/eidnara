@@ -13,15 +13,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Addition, Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome,
-    EndRequest, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE,
-    HOST_REFERENCES_SOURCE, KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
-    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed,
-    MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest,
-    ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, ResultForm, Retention,
-    Scope, SourceReport, WorkResult, WriteBody, WriteForm, WriteOutcome, WriteRequest,
-    choose_version, decode_answer, decode_request, has_rules_of_2,
+    Addition, Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Capability,
+    CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody, FindRequest,
+    FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, KEY_BYTES,
+    LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES,
+    MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation,
+    PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Request, ResultForm, Retention, Scope, SourceReport, WorkResult,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
+    decode_request, has_rules_of_2,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -31,7 +31,7 @@ use crate::case::{
     EndCall, EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed,
     ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
     WriteExpect, WriteStep, holds_alike, load_set, may_name, named_by, one_report, source_name,
-    takes_form,
+    takes_form, versions_with_rules_of_2,
 };
 use crate::provider::{
     Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
@@ -207,6 +207,8 @@ fn report(
         listed: HashSet::new(),
         lacking: BTreeMap::new(),
         shown: BTreeSet::new(),
+        shows_rules_of_2: false,
+        listings: BTreeMap::new(),
         passed_by: BTreeSet::new(),
         versions_listed: false,
         issued_handles: HashSet::new(),
@@ -287,9 +289,11 @@ struct Run<'p> {
     /// version, and none where the case lacks a version.
     lacking: BTreeMap<usize, Vec<(u32, Needed)>>,
     /// The versions that a Bind was bound at, of those it offered and also where a later check of its step refused the answer,
-    /// or that a refusal listed, and version 2 where the answer to a `reach`, an `end`, a `write` or a `capture` showed it. The
-    /// build serves them, whatever another answer told.
+    /// or that a refusal listed. The build serves them, whatever another answer told.
     shown: BTreeSet<u32>,
+    /// Whether the answer to a `reach`, an `end`, a `write` or a `capture` showed that the build serves a version with the
+    /// rules of version 2. It does not tell which.
+    shows_rules_of_2: bool,
     /// The versions above the bound one that the same Bind offered beside it, which the build then does not serve.
     passed_by: BTreeSet<u32>,
     /// Whether a refusal listed the versions served, so that the build serves no other.
@@ -308,6 +312,8 @@ struct Run<'p> {
     /// Whether a binding listed `capture` of `memory`, for the versions of which [`Addition::Capture`] is one and for the
     /// others.
     captures: HashMap<bool, bool>,
+    /// What `CaseState::listings` holds of a case, of the whole run: each later binding lists alike, in whatever case.
+    listings: BTreeMap<u32, (HashSet<Needed>, HashSet<String>)>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
@@ -333,9 +339,11 @@ struct CaseState {
     behind: HashSet<String>,
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
     served: Option<Vec<u32>>,
-    /// Whether the build serves a version, for each that a binding of the case has shown served or not, and version 2
-    /// where the answer to a `reach`, an `end`, a `write` or a `capture` has.
+    /// Whether the build serves a version, for each that a binding of the case has shown served or not, and each with the
+    /// rules of version 2 where the answer to a `reach` or an `end` has shown them not served.
     versions: BTreeMap<u32, bool>,
+    /// Whether the answer to a `reach`, an `end`, a `write` or a `capture` has shown that the build serves one of these.
+    needs_rules_of_2: bool,
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
     /// Each named `write` as it was sent, with its answer.
@@ -538,6 +546,7 @@ impl Run<'_> {
             finds: HashMap::new(),
             served: None,
             versions: BTreeMap::new(),
+            needs_rules_of_2: false,
             reads: HashMap::new(),
             writes: HashMap::new(),
             references: Vec::new(),
@@ -764,16 +773,21 @@ impl Run<'_> {
         }
     }
 
-    /// An answer other than `malformed_request` shows version 2 served, and `malformed_request` tells nothing. One that a
-    /// provider makes up in the place of a gateway that has ended counts too, which can keep a case failed.
-    fn saw_version_2(&mut self, is_shown: bool) {
-        (self.shown).extend(is_shown.then_some(CONTRACT_VERSION_2));
+    /// An answer other than `malformed_request` shows a version with the rules of version 2 served, and `malformed_request` tells
+    /// nothing. One that a provider makes up in the place of a gateway that has ended counts too, which can keep a case
+    /// failed.
+    fn saw_rules_of_2(&mut self, is_shown: bool) {
+        self.shows_rules_of_2 |= is_shown;
     }
 
-    /// The lowest version of the first set of which the run saw every version unserved and none served.
+    /// The lowest version of the first set of which the run saw every version unserved and none served. Where the run saw one
+    /// with the rules of version 2 served and no Bind told which, each of them may be the one.
     fn unserved_version(&self, sets: &[Vec<u32>]) -> Option<u32> {
         let told = |version: &u32| self.versions_listed || self.passed_by.contains(version);
-        let unserved = |version: &u32| told(version) && !self.shown.contains(version);
+        let is_open = self.shows_rules_of_2 && !self.shown.iter().any(|it| has_rules_of_2(*it));
+        let served =
+            |version: &u32| self.shown.contains(version) || is_open && has_rules_of_2(*version);
+        let unserved = |version: &u32| told(version) && !served(version);
         let set = sets.iter().find(|set| set.iter().all(unserved))?;
         set.iter().min().copied()
     }
@@ -880,19 +894,26 @@ impl Run<'_> {
                 {
                     return Err("the binding lists a capability of no source name".into());
                 }
+                let is_hosted = |c: &Capability| {
+                    c.source != HOST_RECORDS_SOURCE
+                        || c.candidates && c.operations == [Operation::Find]
+                };
+                if !capabilities.iter().all(is_hosted) {
+                    return Err("a binding lists `host_records` without candidates or with another operation than Find".into());
+                }
                 let fits = |c: &Capability| match c.source.as_str() {
-                    HOST_RECORDS_SOURCE => c.candidates && c.operations == [Operation::Find],
+                    HOST_RECORDS_SOURCE => true,
                     HOST_REFERENCES_SOURCE => {
                         use Operation::{Find, Write};
                         named_by(bound, &c.source)
                             && !c.candidates
                             && matches!(c.operations[..], [Find, Write] | [Write, Find])
                     }
-                    source => source == MEMORY_SOURCE,
+                    source => source == MEMORY_SOURCE && !c.candidates,
                 };
                 let of_version_2 = has_rules_of_2(bound);
                 if of_version_2 && !capabilities.iter().all(fits) {
-                    return Err("a binding of version 2 or 3 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`".into());
+                    return Err("a binding of version 2 or 3 lists a name that is an alias of the host's, `memory` with candidates, or `host_references` with candidates or with other operations than Find and `write`".into());
                 }
                 let offered = listed(&capabilities);
                 for Capability {
@@ -981,6 +1002,9 @@ impl Run<'_> {
                 {
                     return Err("which sources take candidates is the same for every binding of a build, and this Bind answer lists others than an earlier one of the case, of another version".into());
                 }
+                let of_run = (self.listings.entry(bound)).or_insert_with(|| listing.clone());
+                let differs = *of_run != listing
+                    || (self.listings.values()).any(|(_, taking)| *taking != listing.1);
                 let needs = state.pending.take().into_iter().flatten();
                 let lacking: Vec<Needed> = needs.filter(|n| !offered.contains(n)).collect();
                 let first = lacking.first().cloned();
@@ -991,6 +1015,9 @@ impl Run<'_> {
                     return Ok(first);
                 }
                 // Behind the needs, since a case that the build does not serve is no failure.
+                if differs {
+                    return Err("the build's capabilities are the same for every binding of one version, and the sources that take candidates for every binding, and this Bind answer lists others than the run's first".into());
+                }
                 for (source, expected) in retention {
                     let Some(listed) = capabilities.iter().find(|c| c.source == *source) else {
                         return Err(format!(
@@ -1023,6 +1050,7 @@ impl Run<'_> {
                     for (version, served) in state.versions.clone() {
                         state.shows_version(version, served)?;
                     }
+                    state.serves_what_it_shows()?;
                 }
                 Ok(None)
             }
@@ -1055,7 +1083,7 @@ impl Run<'_> {
         let extra = Map::new();
         let sent = Sent { request, extra };
         let answer = self.provider.reach(&reach.gateway, &sent).map_err(failed)?;
-        self.saw_version_2(answer.body != ReachBody::Refused { refusal: MALFORMED });
+        self.saw_rules_of_2(answer.body != ReachBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
@@ -1074,10 +1102,16 @@ impl Run<'_> {
         let own = (reach.handle_of.as_ref()).is_none_or(|other| *other == reach.gateway);
         let allows = |grant: &Grant| own && grant.takes(&reach.sources);
         if !malformed && !state.grants.get(&reach.gateway).is_some_and(allows) {
-            // A build of version 1 alone gives `malformed_request` and no other answer.
-            let refusal = Refusal::MalformedRequest;
-            let served = answer.body != ReachBody::Refused { refusal };
-            state.shows_version(CONTRACT_VERSION_2, served)?;
+            // A build of version 1 alone gives `malformed_request` and no other answer, and each later one `denied`.
+            match reach.expect {
+                ReachExpect::Refused(Refusal::MalformedRequest) => state.shows_rules_of_2(false)?,
+                ReachExpect::Denied => state.shows_rules_of_2(true)?,
+                _ => {
+                    return Err(format!(
+                        "it answers {expected:?}, which its binding does not allow"
+                    ));
+                }
+            }
         }
         if reach.expect == ReachExpect::Reached
             && let Some(grant) = state.grants.get_mut(&reach.gateway)
@@ -1098,7 +1132,7 @@ impl Run<'_> {
         let extra = Map::new();
         let sent = Sent { request, extra };
         let answer = self.provider.end(&end.gateway, &sent).map_err(failed)?;
-        self.saw_version_2(answer.body != EndBody::Refused { refusal: MALFORMED });
+        self.saw_rules_of_2(answer.body != EndBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
@@ -1122,7 +1156,7 @@ impl Run<'_> {
             own.end(end.source.as_ref());
         } else if !malformed {
             // Not allowed, so a build of version 2 denied it and one of version 1 alone refused it.
-            state.shows_version(CONTRACT_VERSION_2, end.expect == EndExpect::Denied)?;
+            state.shows_rules_of_2(end.expect == EndExpect::Denied)?;
         }
         Ok(())
     }
@@ -1155,7 +1189,7 @@ impl Run<'_> {
         let extra = Map::new();
         let sent = Sent { request, extra };
         let answer = self.provider.write(gateway, &sent).map_err(failed)?;
-        self.saw_version_2(answer.body != WriteBody::Refused { refusal: MALFORMED });
+        self.saw_rules_of_2(answer.body != WriteBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         let own =
             (state.grants.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway));
@@ -1204,7 +1238,7 @@ impl Run<'_> {
                 "a `write` answers denied exactly where its binding does not allow it".into(),
             );
         }
-        state.shows_version(CONTRACT_VERSION_2, true)?;
+        state.shows_rules_of_2(true)?;
         match write {
             WriteStep::Call(write) => {
                 if let WriteBody::Answered(outcome) = &answer.body {
@@ -1284,7 +1318,7 @@ impl Run<'_> {
         let (answer, malformed) = loop {
             let sent = capture.sent(self.request_id(), handle.clone(), &result);
             let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
-            self.saw_version_2(answer.body != CaptureBody::Refused { refusal: MALFORMED });
+            self.saw_rules_of_2(answer.body != CaptureBody::Refused { refusal: MALFORMED });
             let (id, malformed) = judged(&sent.line());
             let own = (state.grants.get(gateway))
                 .filter(|_| handle_of.is_none_or(|other| other == gateway));
@@ -1346,7 +1380,7 @@ impl Run<'_> {
                     .into(),
             );
         }
-        state.shows_version(CONTRACT_VERSION_2, true)?;
+        state.shows_rules_of_2(true)?;
         let names = state.grants.get(gateway).map(Grant::names);
         let names = names.unwrap_or_default();
         match (&capture.form, answer.body) {
@@ -1627,6 +1661,27 @@ impl CaseState {
             return Err(format!(
                 "the answers of the case show version {version} both served and not served"
             ));
+        }
+        self.serves_what_it_shows()
+    }
+
+    /// Keeps whether an answer shows that the build serves a version with the rules of version 2, as `shows_version` does of
+    /// one version.
+    fn shows_rules_of_2(&mut self, served: bool) -> Result<(), String> {
+        if !served {
+            return versions_with_rules_of_2().try_for_each(|it| self.shows_version(it, false));
+        }
+        self.needs_rules_of_2 = true;
+        self.serves_what_it_shows()
+    }
+
+    fn serves_what_it_shows(&self) -> Result<(), String> {
+        let may_be_served = |version: &u32| {
+            self.versions.get(version) != Some(&false)
+                && (self.served.as_ref()).is_none_or(|list| list.contains(version))
+        };
+        if self.needs_rules_of_2 && !versions_with_rules_of_2().any(|it| may_be_served(&it)) {
+            return Err("the answers of the case show a version with the rules of version 2 both served and not served".into());
         }
         Ok(())
     }

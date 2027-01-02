@@ -5,11 +5,13 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use portable_conformance::{
-    Case, CaseResult, DERIVED_SOURCE, Lacked, Needed, Provider as _, ScriptedProvider, Sent, Step,
-    ThroughClient, run,
+    Case, CaseResult, DERIVED_SOURCE, Lacked, Needed, Opened, Provider, ProviderError,
+    ScriptedProvider, Sent, Statement, Step, StoreState, Stored, ThroughClient, run,
 };
 use portable_contract::{
-    Client, EndRequest, LeasedWork, Operation, ReachRequest, ReachSource, Request, decode_request,
+    BindAnswer, BindBody, BindRequest, Client, EndAnswer, EndRequest, FindAnswer, FindRequest,
+    LeasedWork, Operation, ReachAnswer, ReachRequest, ReachSource, ReadAnswer, ReadRequest,
+    Refusal, Request, WriteAnswer, WriteRequest, decode_request,
 };
 use serde_json::{Map, Value, json};
 
@@ -168,9 +170,9 @@ fn ahead(of: &str) -> Vec<Value> {
             let refused = bind("h", &[4], "find", json!({"refused": "unsupported_version"}));
             return [vec![refused], on(&[2, 4], "find read reach")].concat();
         }
-        "version 1 of 2" => {
+        "version 1 of 3" => {
             let bound = json!({"bound": {"version": 1}});
-            return vec![bind("g", &[1, 2], "find read reach", bound)];
+            return vec![bind("g", &[1, 2, 3], "find read reach", bound)];
         }
         _ => panic!("{of:?}"),
     }
@@ -365,7 +367,12 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
     };
     let mut other = reach("north b", "denied");
     other["reach"]["handle_of"] = "h".into();
-    let unserved = bind("h", &[2], "find", json!({"refused": "unsupported_version"}));
+    let unserved = bind(
+        "h",
+        &[2, 3],
+        "find",
+        json!({"refused": "unsupported_version"}),
+    );
     let both = r#"{"count": 2, "includes": ["in-b", "in-c"], "excludes": ["in-a"]}"#;
     // Bind's words behind the choice of the version show that the build serves one of those offered.
     let mut gone = bind(
@@ -465,7 +472,7 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
         ),
         (
             ("mapped", with_candidate),
-            Some("asks these alone, is refused"),
+            Some("lists candidates of `host_records` alone"),
         ),
         (
             ("undecided, shown", vec![reach("north b", "reached")]),
@@ -486,7 +493,7 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
             Some("one set of versions"),
         ),
         (
-            ("version 1 of 2", vec![reach("north b", "denied")]),
+            ("version 1 of 3", vec![reach("north b", "denied")]),
             Some("one set of versions"),
         ),
         (
@@ -744,11 +751,12 @@ fn a_form_of_a_later_version_is_denied_behind_the_end_of_its_binding() {
     }
 }
 
-/// The answer to a well-formed `end` that no binding allows shows whether the build serves version 2, and `ended` shows
+/// The answer to a well-formed `end` that no binding allows shows whether the build serves version 2 or 3, and `ended` shows
 /// that it does, as the answers to a `reach` do.
 #[test]
 fn an_end_shows_which_versions_the_build_serves() {
-    let unserved = bind("h", &[2], "find", json!({"refused": "unsupported_version"}));
+    let refused = json!({"refused": "unsupported_version"});
+    let unserved = bind("h", &[2, 3], "find", refused);
     let open = bind("g", &[1, 2], "find read end", json!({"bound": {}}));
     for steps in [
         vec![unserved, end("north", "denied")],
@@ -1422,6 +1430,176 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
             (Err(reason), Some(words)) if reason.contains(words) => {}
             (loaded, _) => panic!("row {number}, {refusal:?}: {loaded:?}"),
         }
+    }
+}
+
+/// A `write` of a category of white space alone is `written` under version 2, and sent again on a binding of version 3 it is
+/// malformed, as each such `write` is there. Rejects a loader that asks for the first answer.
+#[test]
+fn a_write_sent_again_is_held_to_the_version_of_its_new_binding() {
+    let of = |category: &str, version: u32, expect: Value| {
+        let written = json!({"written": {"memory": "new"}});
+        let first = named_w(write_of("put", Value::Null, [category, "delta"], written));
+        let mut later = bind("h", &[version], "find write", json!({"bound": {}}));
+        later["bind"]["sources"] = json!(["memory"]);
+        case([ahead("writes"), vec![first, later, again_on("h", expect)]].concat())
+    };
+    let written = || json!({"written": {"memory": "new"}});
+    let refused = || json!({"refused": "malformed_request"});
+    for (category, version, expect, loads) in [
+        (" ", 2, written(), true),
+        (" ", 2, refused(), false),
+        (" ", 3, refused(), true),
+        (" ", 3, written(), false),
+        ("c", 3, written(), true),
+        ("c", 3, refused(), false),
+    ] {
+        let case = of(category, version, expect);
+        let checked = case.check();
+        assert_eq!(
+            checked.is_ok(),
+            loads,
+            "{category:?} at {version}: {checked:?}"
+        );
+        let passed = loads && passes(ScriptedProvider::both_versions().with_write(), case);
+        assert_eq!(passed, loads, "{category:?} at {version}");
+    }
+}
+
+/// A provider that serves versions 1 and 3 and not 2, as the contract allows one to.
+struct WithoutVersion2(ScriptedProvider);
+
+impl Provider for WithoutVersion2 {
+    fn build_identity(&self) -> String {
+        self.0.build_identity()
+    }
+
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        self.0.open(scan_bound)
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        self.0.seed(statement)
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.0.set_store(state)
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError> {
+        let mut told = sent.clone();
+        if told.request.versions != [2] {
+            told.request.versions.retain(|version| *version != 2);
+            return self.0.bind(gateway, &told);
+        }
+        let (refusal, versions) = (Refusal::UnsupportedVersion, Some(vec![1, 3]));
+        Ok(BindAnswer {
+            request_id: Some(sent.request.request_id.clone()),
+            body: BindBody::Refused { refusal, versions },
+        })
+    }
+
+    fn reach(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        self.0.reach(gateway, sent)
+    }
+
+    fn end(&mut self, gateway: &str, sent: &Sent<EndRequest>) -> Result<EndAnswer, ProviderError> {
+        self.0.end(gateway, sent)
+    }
+
+    fn write(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        self.0.write(gateway, sent)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError> {
+        self.0.find(gateway, sent)
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError> {
+        self.0.read(gateway, sent)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.0.close(gateway)
+    }
+}
+
+/// A build may serve version 3 and not 2: the answer to a `reach`, an `end` or a `write` shows one of the two, and the
+/// binding's own version where the binding allows it. So such a build passes a case that says it, and a case of version 2 is
+/// not served on it and does not fail. Rejects a loader and a suite that lay each such answer to version 2.
+#[test]
+fn a_build_of_versions_1_and_3_fails_no_case_for_want_of_version_2() {
+    let unserved = || bind("v", &[2], "find", json!({"refused": "unsupported_version"}));
+    let on = |gateway: &str, version: u32| {
+        bind(
+            gateway,
+            &[version],
+            "find read reach end write",
+            json!({"bound": {}}),
+        )
+    };
+    let without = || WithoutVersion2(ScriptedProvider::both_versions().with_write());
+    let result = |case: Case| run(&mut without(), &[case], "t");
+    let sent = || {
+        vec![
+            reach("north b", "reached"),
+            write("missing"),
+            end("north", "ended"),
+            end("", "ended"),
+        ]
+    };
+    let mut on_none = reach("north b", "denied");
+    on_none["reach"]["gateway"] = json!("none");
+    for steps in [
+        [vec![unserved(), on("g", 3)], sent()].concat(),
+        [vec![on("g", 3)], sent(), vec![unserved()]].concat(),
+        vec![on_none.clone(), unserved()],
+    ] {
+        let case = case(steps);
+        assert_eq!(case.check(), Ok(()));
+        let report = result(case);
+        assert!(report.passed, "{report:?}");
+    }
+    // Behind an answer that shows no version by itself, the refusal tells which the build lacks.
+    let of_version_2 = case([vec![on_none, on("g", 2)], sent()].concat());
+    let report = result(of_version_2);
+    assert_eq!(report.not_served.len(), 1, "{report:?}");
+    // No build passes a case that shows both of them unserved, or a binding of the one that is.
+    let neither = bind(
+        "v",
+        &[2, 3],
+        "find",
+        json!({"refused": "unsupported_version"}),
+    );
+    let mut denied = end("north", "denied");
+    denied["end"]["gateway"] = json!("none");
+    let offered = bind("g", &[1, 2], "find read end", json!({"bound": {}}));
+    for steps in [
+        vec![neither, denied],
+        vec![unserved(), offered, end("north", "ended")],
+    ] {
+        let refused = case(steps).check().expect_err("no one build meets it");
+        assert!(refused.contains("one set of versions"), "{refused}");
     }
 }
 

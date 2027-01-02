@@ -26,9 +26,9 @@ use portable_contract::{
     CorrectForm, Coverage, EndRequest, Fault, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE,
     HOST_REFERENCES_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
     MemoryContent, NAME_BYTES, Operation, PutForm, REJECTED_APPROACH, ReachRequest, ReachSource,
-    ReadRequest, ReferForm, Refusal, Request, ResultForm, Retention, RetireForm, SourceReport,
-    Unsupported, UnsupportedReason, WorkOutcome, WriteForm, WriteRequest, decode_request, expired,
-    has_rules_of_2, query_terms,
+    ReadRequest, ReferForm, Refusal, Request, ResultForm, Retention, RetireForm, SERVED_VERSIONS,
+    SourceReport, Unsupported, UnsupportedReason, WorkOutcome, WriteForm, WriteRequest,
+    decode_request, expired, has_rules_of_2, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -65,6 +65,12 @@ pub(crate) fn of_contract(source: &str) -> bool {
 /// host's. Version 3 alone names `host_references`.
 pub(crate) fn named_by(version: u32, source: &str) -> bool {
     of_contract(source) || Addition::References.is_in(version) && source == HOST_REFERENCES_SOURCE
+}
+
+/// The versions that have the rules of version 2, of those this crate knows. A build may serve any of them and leave the
+/// others out.
+pub(crate) fn versions_with_rules_of_2() -> impl Iterator<Item = u32> {
+    (SERVED_VERSIONS.iter().copied()).filter(|version| has_rules_of_2(*version))
 }
 
 /// Whether the source takes a `write` of the form, where it takes one at all.
@@ -1192,6 +1198,8 @@ struct Declared {
 #[derive(Clone)]
 struct NamedWrite {
     expect: WriteExpect,
+    /// The request with placeholders for its ids and its key, which tells the versions that define its form.
+    request: WriteRequest,
     /// `None` where the binding does not allow it, or it is malformed, or a delete took its memory's workspace since.
     identity: Option<WriteIdentity>,
 }
@@ -1471,10 +1479,18 @@ impl Declared {
         })
     }
 
-    /// Keeps that the build serves no version 2, as a well-formed `reach` or `end` shows that it refuses.
-    fn shows_no_version_2(&mut self) -> Result<(), String> {
-        self.unserved_versions.insert(CONTRACT_VERSION_2);
+    /// Keeps that the build serves no version with the rules of version 2, as a well-formed `reach` or `end` shows that it
+    /// refuses.
+    fn shows_no_rules_of_2(&mut self) -> Result<(), String> {
+        self.unserved_versions.extend(versions_with_rules_of_2());
         self.one_build()
+    }
+
+    /// Whether each build that passes the case serves a version with the rules of version 2.
+    fn shows_rules_of_2(&self) -> bool {
+        let served = |version: &&u32| !self.unserved_versions.contains(version);
+        (self.needed_versions.iter())
+            .any(|among| (among.iter().filter(served)).all(|version| has_rules_of_2(*version)))
     }
 
     /// Holds what joined calls answer together, and adds to what the case needs what `Case::capability` names: the
@@ -1624,29 +1640,36 @@ impl Declared {
                 closed.insert(source);
             }
         }
-        // The sources a Find searches where each answers from the records or a copy of them, and the Find takes no
-        // candidates; none for a Find behind the loss or one that searches no source, whose own rules judge them.
+        // The sources a Find searches where each answers from the records, a copy of them or the Find's candidates of
+        // `host_records`, and the Find carries no others; none for one that searches no source, whose own rules judge it.
         let searched = |member: &Member<FindCall>| {
             let open = |source: &String| {
                 let allowed =
                     member.allows(source, Operation::Find) && !closed.contains(source.as_str());
                 member.call.sources.contains(source) && allowed
             };
-            let copied = |source: &&String| {
-                member.of_records(source) || self.view(member, source) < member.step
+            let counts = |source: &&String| {
+                **source == HOST_RECORDS_SOURCE
+                    || member.of_records(source)
+                    || self.view(member, source) < member.step
             };
             let sources: Vec<&String> = member.call.sources.iter().filter(|s| open(s)).collect();
-            let entries = (member.call.candidates.iter().flatten()).any(|e| open(&e.source));
+            let entries = (member.call.candidates.iter().flatten())
+                .any(|e| e.source != HOST_RECORDS_SOURCE && open(&e.source));
             // How many statements a provider stored of a `result` is its own choice.
             let captured = member.call.expect.user_stated.is_some();
-            let unlimited = member.lost || entries || captured;
-            let counted = !unlimited && !sources.is_empty() && sources.iter().all(copied);
+            let unlimited = entries || captured;
+            let counted = !unlimited && !sources.is_empty() && sources.iter().all(counts);
             counted.then(|| sources.into_iter().cloned().collect::<Vec<String>>())
         };
         // A Find's count is at most its pool, where each source it searches answers from the records or a copy of
-        // them: the memories of each such pool, up to the scan bound, but those its class excludes from `memory`.
+        // them: the memories of each such pool, up to the scan bound, but those its class excludes from `memory`. To
+        // these come its candidates of `host_records`, which no scan reads and no loss of the store takes.
         let capacity = |member: &Member<FindCall>, out: &BTreeSet<&String>| {
             let room = |source: &String| {
+                if source == HOST_RECORDS_SOURCE {
+                    return member.call.hosted();
+                }
                 let pool = self.pool(member, source).into_iter();
                 let pool = pool
                     .filter(|memory| !member.of_records(source) || !out.contains(memory))
@@ -1662,6 +1685,7 @@ impl Declared {
             let most = finds.held[class]
                 .calls
                 .iter()
+                .filter(|m| !m.lost)
                 .filter_map(|m| capacity(m, &out))
                 .min();
             let held = facts.entry(class).or_default();
@@ -1794,8 +1818,8 @@ impl Declared {
                 !(member.lost && reads_store) && open(source)
             };
             let mut entries = member.call.candidates.iter().flatten();
-            let gives =
-                member.call.sources.iter().any(|s| store(s)) || entries.any(|e| open(&e.source));
+            let mut own = (member.call.sources.iter()).filter(|it| *it != HOST_RECORDS_SOURCE);
+            let gives = own.any(|s| store(s)) || entries.any(|e| open(&e.source));
             let memory = joined && (held.only.is_some() || !held.must.is_empty());
             if !(if memory { store(MEMORY_SOURCE) } else { gives }) {
                 return refuse(match member.lost {
@@ -1931,7 +1955,8 @@ impl Declared {
             let calls = classes
                 .iter()
                 .flat_map(|&class| finds.held[class].calls.iter());
-            let mut lists = calls.map(|m| searched(m));
+            let hosted = calls.clone().map(|m| m.call.hosted()).min();
+            let mut lists = calls.map(|m| searched(m).filter(|_| !m.lost));
             let first = lists.next().flatten()?;
             if !lists.all(|list| list.as_ref() == Some(&first)) {
                 return None;
@@ -1940,6 +1965,9 @@ impl Declared {
                 (*source != MEMORY_SOURCE || !out.contains(memory)) && one(classes, source, memory)
             };
             let count = |source: &String| {
+                if source == HOST_RECORDS_SOURCE {
+                    return hosted.unwrap_or(0);
+                }
                 let common = self.memories.iter().filter(|m| held(source, m)).count();
                 self.scan_bound.map_or(common, |bound| common.min(bound))
             };
@@ -2224,14 +2252,15 @@ impl Grant {
 
     /// Whether the binding allows the operation on the source. Under version 2 every source that the contract does not name is
     /// an alias, which a `reach` has to map first. A `write` and a `capture` are allowed under version 2
-    /// alone: a `write` of `memory` or of `host_references`, and a `capture` of `memory`. No Read of `host_references` is
-    /// allowed where the version names it, which version 3 alone does.
+    /// alone: a `write` of `memory` or of `host_references`, and a `capture` of `memory`. No Read of `host_records` is
+    /// allowed, and none of `host_references` where the version names it, which version 3 alone does.
     pub(crate) fn allows(&self, source: &str, operation: Operation) -> bool {
         if matches!(operation, Operation::Write | Operation::Capture) {
             return self.has_rules_of_2() && self.admits_under_version_2(source, operation);
         }
         let of_references = source == HOST_REFERENCES_SOURCE;
-        if of_references && self.names_source(source) && operation == Operation::Read
+        if source == HOST_RECORDS_SOURCE && operation == Operation::Read
+            || of_references && self.names_source(source) && operation == Operation::Read
             || of_references && !self.has_rules_of_2()
         {
             return false;
@@ -2369,25 +2398,40 @@ impl Case {
             ..Declared::default()
         };
         // What the expectations show of the build's versions holds for each step, whatever step shows it.
+        let mut offered: HashMap<&String, &Vec<u32>> = HashMap::new();
         for step in &self.steps {
             let malformed = Refusal::MalformedRequest;
-            let of_version_2 = match step {
-                Step::Reach(reach) => reach.expect != ReachExpect::Refused(malformed),
-                Step::End(end) => end.expect != EndExpect::Refused(malformed),
-                Step::Write(WriteStep::Call(write)) => {
-                    write.expect != WriteExpect::Refused(malformed)
-                }
-                Step::Capture(capture) => capture.expect != CaptureExpect::Refused(malformed),
+            // The gateway of a request of version 2 that the build decodes, and whether its binding allows the request.
+            let decoded = match step {
+                Step::Reach(reach) => (reach.expect != ReachExpect::Refused(malformed))
+                    .then_some((&reach.gateway, reach.expect != ReachExpect::Denied)),
+                Step::End(end) => (end.expect != EndExpect::Refused(malformed))
+                    .then_some((&end.gateway, end.expect != EndExpect::Denied)),
+                Step::Write(WriteStep::Call(write)) => (write.expect
+                    != WriteExpect::Refused(malformed))
+                .then_some((&write.gateway, write.expect != WriteExpect::Denied)),
+                Step::Capture(capture) => (capture.expect != CaptureExpect::Refused(malformed))
+                    .then_some((&capture.gateway, capture.expect != CaptureExpect::Denied)),
                 // The `write` it names was `written`, or the case is refused, and shows the version already.
-                Step::Write(WriteStep::Again(_)) => false,
-                _ => false,
+                Step::Write(WriteStep::Again(_)) => None,
+                Step::Bind(bind) => {
+                    bind.shows(&mut declared);
+                    if matches!(bind.expect, BindExpect::Bound { .. }) {
+                        offered.insert(&bind.gateway, &bind.versions);
+                    }
+                    None
+                }
+                _ => None,
             };
-            let version_2 = vec![CONTRACT_VERSION_2];
-            if of_version_2 && !declared.needed_versions.contains(&version_2) {
-                declared.needed_versions.push(version_2);
-            }
-            if let Step::Bind(bind) = step {
-                bind.shows(&mut declared);
+            let Some((gateway, is_allowed)) = decoded else {
+                continue;
+            };
+            // A version of the binding itself where it allows the request, else any that has the rules.
+            let own = offered.get(gateway).filter(|_| is_allowed);
+            let is_own = |version: &u32| own.is_none_or(|own| own.contains(version));
+            let among: Vec<u32> = versions_with_rules_of_2().filter(is_own).collect();
+            if !among.is_empty() && !declared.needed_versions.contains(&among) {
+                declared.needed_versions.push(among);
             }
         }
         declared.one_build()?;
@@ -2892,6 +2936,14 @@ impl Case {
 }
 
 impl FindCall {
+    /// How many candidates of `host_records` the Find carries. Each is one result at most, and the source gives no other.
+    fn hosted(&self) -> usize {
+        let entries = self.candidates.iter().flatten();
+        entries
+            .filter(|entry| entry.source == HOST_RECORDS_SOURCE)
+            .count()
+    }
+
     /// Whether the query is empty or spaces (U+0020) alone, in which no provider finds a term: the empty query of the
     /// loader's rules and reasons. Of another query with no letter, which marks are terms is the provider's.
     fn wordless(&self) -> bool {
@@ -3191,7 +3243,7 @@ impl ReachCall {
             ));
         }
         if malformed && !allowed {
-            declared.shows_no_version_2()?;
+            declared.shows_no_rules_of_2()?;
         }
         if self.expect == ReachExpect::Reached {
             let grant = declared.bound.get_mut(&self.gateway);
@@ -3257,7 +3309,7 @@ impl EndCall {
             ));
         }
         if malformed {
-            declared.shows_no_version_2()?;
+            declared.shows_no_rules_of_2()?;
         }
         if self.expect == EndExpect::Ended {
             let grant = declared.bound.get_mut(&self.gateway);
@@ -3399,7 +3451,13 @@ impl WriteCall {
         if declared.paused {
             declared.held.insert(name.clone(), self.clone());
         }
-        match names.insert(name.clone(), NamedWrite { expect, identity }) {
+        let request = self.request(format!("{REQUEST_IDS}1"), "h".into(), KeyRef::placeholder);
+        let named = NamedWrite {
+            expect,
+            request,
+            identity,
+        };
+        match names.insert(name.clone(), named) {
             Some(_) => Err(format!("{name:?} is declared twice")),
             None => Ok(()),
         }
@@ -3520,6 +3578,7 @@ impl AgainCall {
         }
         let Some(NamedWrite {
             expect: first @ WriteExpect::Written { .. },
+            request,
             identity: Some(identity),
         }) = declared.named_writes.get(&self.again)
         else {
@@ -3531,6 +3590,13 @@ impl AgainCall {
         declared.stands(&self.gateway)?;
         let may_find_the_loss = declared.unavailable && self.expect == WriteExpect::Unavailable;
         (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
+        let grant = declared.grant(&self.gateway, None);
+        if grant.is_some_and(|grant| grant.is_unfit(|version| request.unfit(version))) {
+            return match self.expect {
+                WriteExpect::Refused(Refusal::MalformedRequest) => Ok(()),
+                _ => Err("the version of the binding does not define the `write` sent again, so it is refused".into()),
+            };
+        }
         let write_id = &identity.write_id;
         let admitted = declared.admitted(&self.gateway, None, MEMORY_SOURCE, write_id)?;
         let met = match admitted {
@@ -3796,11 +3862,18 @@ impl FindExpect {
             return Err("user_stated counts results of a Find of `memory` alone, on a binding of version 2 that allows Read".into());
         }
         let taken = |entries: &Vec<Candidate>| {
-            entries.iter().all(|entry| of_contract(&entry.source))
-                && find.sources.iter().any(|source| of_contract(source))
+            entries.len() == find.hosted()
+                && find
+                    .sources
+                    .iter()
+                    .any(|source| source == HOST_RECORDS_SOURCE)
         };
-        if version_2 && self.expects_results() && !find.candidates.as_ref().is_none_or(taken) {
-            return Err("no capability of version 2 or 3 lists candidates of an alias or of `host_references`, so a Find with candidates of one, or that asks these alone, is refused".into());
+        // Which sources take candidates is one set for the whole build, whatever gateway the Find is on.
+        if declared.shows_rules_of_2()
+            && self.expects_results()
+            && !find.candidates.as_ref().is_none_or(taken)
+        {
+            return Err("a build of version 2 or 3 lists candidates of `host_records` alone, for every binding, so a Find with candidates of another source, or that does not ask it, is refused".into());
         }
         let allowed =
             |source: &str| grant.is_some_and(|grant| grant.allows(source, Operation::Find));
@@ -3839,9 +3912,18 @@ impl FindExpect {
         if self.references.iter().flatten().count() > 0 && !read_of(&HOST_REFERENCES_SOURCE) {
             return Err("a Find that does not search `host_references` finds no reference".into());
         }
-        let mut others = (find.sources.iter()).filter(|it| *it != HOST_REFERENCES_SOURCE);
-        if self.references.is_some() && fewest > distinct && !others.any(|it| read_of(&&**it)) {
-            return Err("a Find that reads `host_references` alone counts its references".into());
+        let hosted = if read_of(&HOST_RECORDS_SOURCE) {
+            find.hosted()
+        } else {
+            0
+        };
+        let named = [HOST_REFERENCES_SOURCE, HOST_RECORDS_SOURCE];
+        let mut others = (find.sources.iter()).filter(|it| !named.contains(&it.as_str()));
+        if self.references.is_some()
+            && fewest > distinct + hosted
+            && !others.any(|it| read_of(&&**it))
+        {
+            return Err("a Find that reads `host_references`, and no other source but `host_records`, counts its references and its candidates at most".into());
         }
         Ok(())
     }
@@ -3981,9 +4063,9 @@ impl FindExpect {
     }
 }
 
-/// Whether a source of the Find can give a result behind the loss of the store: one of no records but `host_references`,
-/// that the binding allows and the case states neither `denied` nor `unavailable`, or such a source, one of records among
-/// them, that an entry of its candidates names.
+/// Whether a source of the Find can give a result behind the loss of the store: one of no records but `host_references` and
+/// `host_records`, that the binding allows and the case states neither `denied` nor `unavailable`, or such a source,
+/// `host_records` and one of records among them, that an entry of its candidates names.
 fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> bool {
     let shut = |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
     let open = |source: &String| {
@@ -3992,11 +4074,12 @@ fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> 
         let allowed = grant.is_some_and(|grant| grant.allows(source, Operation::Find));
         allowed && find.sources.contains(source) && !stated.any(shut)
     };
-    let stored = |source: &str| {
-        source == HOST_REFERENCES_SOURCE || grant.is_some_and(|grant| grant.of_records(source))
+    let gives_none = |source: &str| {
+        [HOST_REFERENCES_SOURCE, HOST_RECORDS_SOURCE].contains(&source)
+            || grant.is_some_and(|grant| grant.of_records(source))
     };
     let mut entries = find.candidates.iter().flatten().map(|entry| &entry.source);
-    (find.sources.iter()).any(|source| !stored(source) && open(source)) || entries.any(open)
+    (find.sources.iter()).any(|source| !gives_none(source) && open(source)) || entries.any(open)
 }
 
 impl Equal<Class<FindExpect, FindCall>> {

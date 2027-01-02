@@ -1167,12 +1167,51 @@ fn a_capability_of_version_2_is_of_a_source_that_the_contract_names() {
         ),
         (Fault::Lists(SOURCE, &[Find, Write], true, reference), false),
         (Fault::Lists(SOURCE, &[Find, Write], false, durable), false),
+        (Fault::Lists("memory", &[Find, Read], false, durable), true),
+        (Fault::Lists("memory", &[Find, Read], true, durable), false),
     ];
     for (listed, passes) in rows {
-        let result = one_result(&mut Faulty::new(listed), &case);
-        let fails = matches!(&result, CaseResult::Fail { step: Some(1), .. });
-        let is_as_said = (result == CaseResult::Pass, fails) == (passes, !passes);
-        assert!(is_as_said, "{listed:?}: {result:?}");
+        binds_as_said(listed, &case, passes);
+    }
+}
+
+/// The case, a workspace and a Bind alone, passes at a provider with the fault, or fails at the Bind.
+fn binds_as_said(listed: Fault, case: &Case, passes: bool) {
+    let result = one_result(&mut Faulty::new(listed), case);
+    let fails = matches!(&result, CaseResult::Fail { step: Some(1), .. });
+    let is_as_said = (result == CaseResult::Pass, fails) == (passes, !passes);
+    assert!(is_as_said, "{listed:?}: {result:?}");
+}
+
+/// A capability of `host_records` lists Find alone and takes candidates, under version 1 as under the later ones, and a build
+/// may leave it out. Rejects a suite that holds a binding of version 2 or 3 alone to it.
+#[test]
+fn a_capability_of_host_records_has_one_form_under_each_version() {
+    use Operation::{Find, Read};
+    for version in [1, 2, 3] {
+        let case = json!({"name": "t", "steps": [{"workspace": {"name": "a"}},
+            {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s",
+                "versions": [version], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}}]});
+        let case = decoded(case);
+        let rows: [(&[Operation], bool, bool); 4] = [
+            (&[Find], true, true),
+            (&[Find], false, false),
+            (&[Find, Read], true, false),
+            (&[Read], false, false),
+        ];
+        for (operations, candidates, passes) in rows {
+            let listed = Fault::Lists("host_records", operations, candidates, None);
+            binds_as_said(listed, &case, passes);
+        }
+        let mut without = ScriptedProvider::memory_only().with_version_3();
+        assert_eq!(one_result(&mut without, &case), CaseResult::Pass);
+        let of = |word: &str| {
+            let read = json!({"read": {"gateway": "g", "source": "host_records", "key": {"latest": "own"},
+                "deadline_ms": 1000, "expect": {"outcome": word}}});
+            on_g(&[version], &["memory", "host_records"], vec![read]).check()
+        };
+        assert_eq!(of("denied"), Ok(()), "version {version}");
+        assert!(of("missing").is_err(), "version {version}");
     }
 }
 
@@ -1605,11 +1644,109 @@ fn the_loader_weighs_the_form_ahead_of_the_version_and_no_write_id_of_a_referenc
     assert!(refused.contains("no answer"), "{refused}");
 }
 
-/// Under version 2 a build may list candidates of `host_records`, and lists none of an alias or of `host_references`.
+/// A Find on `g` of the sources with this many candidates of each name, and the expectation.
+fn carrying(sources: &[&str], entries: &[&str], expect: Value) -> Value {
+    let mut find = find(sources, expect);
+    let entries = (entries.iter().enumerate()).map(|(at, source)| {
+        json!({"source": source, "key": format!("k-{at}"), "revision": 1, "fields": ["delta"]})
+    });
+    find["find"]["candidates"] = entries.collect();
+    find
+}
+
+/// `host_records` gives a result for an entry of the Find's own `candidates` alone, so a count passes neither their number
+/// nor, beside `memory`, that number and the memories of the pool. Rejects a loader that takes the source for one that
+/// gives results by itself, which fails each provider that keeps the contract.
+#[test]
+fn host_records_gives_no_more_results_than_the_find_carries() {
+    let hosted = &["host_records"][..];
+    let both = &["memory", "host_records"][..];
+    let all = &[SOURCE, "host_records"][..];
+    let count = |count: usize| json!({ "count": count });
+    let none = |count: usize| json!({"count": count, "references": []});
+    let rows = [
+        (find(hosted, count(0)), true),
+        (find(hosted, count(1)), false),
+        (carrying(hosted, &[], count(0)), true),
+        (carrying(hosted, &[], count(1)), false),
+        (carrying(hosted, hosted, count(1)), true),
+        (carrying(hosted, hosted, count(2)), false),
+        (carrying(both, &[], count(1)), true),
+        (carrying(both, &[], count(2)), false),
+        (carrying(both, hosted, count(2)), true),
+        (carrying(both, hosted, count(3)), false),
+        (carrying(all, hosted, none(1)), true),
+        (carrying(all, hosted, none(2)), false),
+        (carrying(all, &[], none(1)), false),
+    ];
+    for (find, loads) in rows {
+        let said = find.to_string();
+        let sources = ["memory", "host_records", SOURCE];
+        let case = on_g(&[3], &sources, vec![find.clone()]);
+        let checked = case.check();
+        assert_eq!(checked.is_ok(), loads, "{said}: {checked:?}");
+        if loads {
+            let mut kept = ScriptedProvider::both_versions().with_write();
+            assert_eq!(one_result(&mut kept, &case), CaseResult::Pass, "{said}");
+        }
+        // Behind the loss of the store the candidates are all that a provider may give a result for.
+        let lost = on_g(&[3], &sources, vec![json!({"store": "unavailable"}), find]);
+        let of_memory = said.contains("\"memory\"") && said.contains("\"count\":2");
+        assert!(lost.check().is_err() || loads && !of_memory, "{said}");
+    }
+}
+
+/// Which sources take candidates is one set for the whole build, so a case that shows a later version than the first holds a
+/// Find on each of its gateways to it, one that is bound at version 1 or not bound and one ahead of the Bind too. A case
+/// that leaves the version open, or shows version 1 alone, holds none.
+#[test]
+fn a_case_that_shows_a_later_version_takes_candidates_of_host_records_alone() {
+    let bind = |gateway: &str, versions: &[u32], bound: Value| {
+        json!({"bind": {"gateway": gateway, "workspace": "a", "principal": "p", "host_session": "s",
+            "versions": versions, "sources": ["memory", "notes"], "operations": ["find"], "expect": bound}})
+    };
+    let bound = |version: u32| json!({"bound": {"version": version}});
+    let denied = json!({"count": 0, "sources": [{"source": "notes", "outcome": "denied"}]});
+    let of_notes = |gateway: &str, expect: &Value| {
+        let mut find = carrying(&["notes"], &["notes"], expect.clone());
+        find["find"]["gateway"] = json!(gateway);
+        find
+    };
+    let of = |steps: Vec<Value>| {
+        let mut all = vec![json!({"workspace": {"name": "a"}})];
+        all.extend(steps);
+        decoded(json!({"name": "t", "steps": all})).check()
+    };
+    let refused = json!({"refused": "malformed_request"});
+    for version in [2, 3] {
+        let later = || bind("later", &[version], bound(version));
+        for steps in [
+            vec![later(), of_notes("unbound", &denied)],
+            vec![of_notes("unbound", &denied), later()],
+            vec![
+                later(),
+                bind("first", &[1], bound(1)),
+                of_notes("first", &json!({"count": 1})),
+            ],
+        ] {
+            let refused = of(steps).expect_err("the build takes none of `notes`");
+            assert!(refused.contains("lists candidates of"), "{refused}");
+        }
+        assert_eq!(of(vec![later(), of_notes("unbound", &refused)]), Ok(()));
+    }
+    let first = || bind("first", &[1], bound(1));
+    assert_eq!(of(vec![first(), of_notes("unbound", &denied)]), Ok(()));
+    let mut open = bind("open", &[1, 2], json!({"bound": {}}));
+    open["bind"]["sources"] = json!(["memory"]);
+    assert_eq!(of(vec![open, of_notes("unbound", &denied)]), Ok(()));
+}
+
+/// Under version 2 and version 3 a build lists candidates of `host_records` and of no other source.
 #[test]
 fn a_find_with_candidates_loads_where_a_build_may_take_them() {
     for (source, loads) in [
         ("host_records", true),
+        ("memory", false),
         ("host_team", false),
         (SOURCE, false),
     ] {
