@@ -57,7 +57,9 @@ use crate::tail_hygiene::{
     measure_tail_hygiene, refresh_tail_hygiene_baseline,
 };
 use crate::tool_vocabulary::{is_injected_todo_tool, repeats_its_call};
-use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools, withheld_calls};
+use crate::transient::{
+    TRANSIENT_DIGEST, TransientAnswers, TransientTools, keeper_key, withheld_calls,
+};
 use crate::wire;
 use cache_stability::{CoreState, FrozenUnit, PassInput};
 use context_core::redaction::without_redaction_tokens;
@@ -4466,6 +4468,7 @@ fn apply_additive_only(
     let clear_identities = authority.adopt == Some(false);
     let identities = new_answer_identities(store, req, &meta, &projection)?;
     let withheld_calls = withheld_calls(&projection, &req.transient_tools);
+    let keeper = keeper_key(ctx.memory_project, ctx.memory_reader.as_deref());
     let commit_required = core != loaded.core || meta != loaded.meta || !identities.is_empty();
     let store_commit_started_at = Instant::now();
     let row_version = if commit_required {
@@ -4486,7 +4489,7 @@ fn apply_additive_only(
                 overlays: TransformOverlayBatch {
                     identities: Some(&identities),
                     clear_identities,
-                    withheld_calls: Some((ctx.memory_project, &withheld_calls)),
+                    withheld_calls: Some((&keeper, &withheld_calls)),
                     ..TransformOverlayBatch::default()
                 },
             },
@@ -7149,6 +7152,7 @@ fn apply_once(
         meta.last_committed_pass_at_ms = ctx.now_ms;
     }
     let withheld_calls = withheld_calls(&projection, &req.transient_tools);
+    let keeper = keeper_key(ctx.memory_project, ctx.memory_reader.as_deref());
     let commit_required =
         state_changed || !consumed_drop_ids.is_empty() || !pending_overlays.is_empty();
     // The store assigns tag numbers and timestamps; it takes the mint inputs alone.
@@ -7195,7 +7199,7 @@ fn apply_once(
                     channel1_append: pending_overlays.channel1_append.as_ref(),
                     identities: Some(&window_identities.delta),
                     clear_identities: false,
-                    withheld_calls: Some((ctx.memory_project, &withheld_calls)),
+                    withheld_calls: Some((&keeper, &withheld_calls)),
                     covered_systems: Some(&covered_system_delta),
                     created_at_ms: ctx.now_ms,
                 },

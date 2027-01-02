@@ -3329,7 +3329,7 @@ fn a_window_on_a_route_without_a_list_withholds_nothing() {
             &store,
             &request,
             &meta,
-            ("", BTreeSet::new()),
+            (&[], BTreeSet::new()),
             &transient::native_rows(&request, false),
         )
         .unwrap();
@@ -3409,7 +3409,7 @@ async fn a_handoff_is_charged_nothing_of_a_withheld_summary_of_pis() {
                 &store,
                 &request,
                 &Default::default(),
-                ("", BTreeSet::new()),
+                (&[], BTreeSet::new()),
                 &transient::native_rows(&request, false),
             )
             .unwrap(),

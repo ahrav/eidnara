@@ -184,6 +184,8 @@ struct OfferedMessage {
     tail: String,
     #[serde(default, deserialize_with = "offered_time")]
     created_at_ms: Option<i64>,
+    #[serde(default, deserialize_with = "crate::transient::read_answered")]
+    answers: BTreeSet<String>,
 }
 
 /// What an [`OfferedMessage`] has beside its [`CaptureMessage`].
@@ -191,6 +193,8 @@ struct OfferedBeside {
     lead: String,
     tail: String,
     said_at_ms: Option<i64>,
+    /// The calls whose results the message answers, by their digests.
+    answers: BTreeSet<String>,
 }
 
 impl OfferedMessage {
@@ -217,6 +221,7 @@ impl OfferedMessage {
             lead: self.lead,
             tail: self.tail,
             said_at_ms: self.created_at_ms,
+            answers: self.answers,
         };
         (message, beside)
     }
@@ -2999,6 +3004,14 @@ impl HandlerCore {
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
+            // An answer to a result that a pass has withheld is passed over, whatever the list names now and whether or not a pass has shown the answer.
+            let answers =
+                (offered.iter()).flat_map(|offered| offered.beside.answers.iter().cloned());
+            let keys = crate::transient::keeper_keys(&reader);
+            let Ok(withheld) = store.withheld_among(&keys, None, &answers.collect()) else {
+                return respond(json!({"state":"store_failed","accepted":[]}));
+            };
+            offered.retain(|offered| offered.beside.answers.is_disjoint(&withheld));
             let withholds = !tools.is_empty()
                 || is_anothers
                 || match store.load_meta(&queue.session) {

@@ -10531,26 +10531,31 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
-    /// Which of `calls` some session of `project` has withheld the results of, or `by` has where it names one
-    /// ([`TransformOverlayBatch::withheld_calls`]). One seek for each.
+    /// Which of `calls` some session under one of `keys` has withheld the results of, or `by` has where it names one
+    /// ([`TransformOverlayBatch::withheld_calls`]). One seek for each under each key.
     pub fn withheld_among(
         &self,
-        project: &str,
+        keys: &[String],
         by: Option<&str>,
         calls: &BTreeSet<String>,
     ) -> Result<BTreeSet<String>, MemoryStoreError> {
-        let asked = serde_json::to_string(calls)
-            .map_err(|error| MemoryStoreError::Serde(error.to_string()))?;
+        if calls.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let keys: Vec<_> = (keys.iter())
+            .map(|key| format!("{WITHHELD_CALLS}{key}"))
+            .collect();
+        let asked = [serde_json::to_string(&keys), serde_json::to_string(calls)];
+        let [keys, asked] =
+            asked.map(|list| list.map_err(|error| MemoryStoreError::Serde(error.to_string())));
+        let (keys, asked) = (keys?, asked?);
         Ok(self.inner.with_conn(|conn| {
             conn.prepare_cached(
                 "SELECT value FROM json_each(?2) WHERE EXISTS(SELECT 1 FROM block_identities
-                  WHERE session_id = ?1 AND mid >= value || ':' || ifnull(?3, '')
+                  WHERE session_id IN (SELECT value FROM json_each(?1)) AND mid >= value || ':' || ifnull(?3, '')
                     AND mid < iif(?3 IS NULL, value || ';', value || ':' || ?3 || char(0)))",
             )?
-            .query_map(
-                params![format!("{WITHHELD_CALLS}{project}"), asked, by],
-                |row| row.get(0),
-            )?
+            .query_map(params![keys, asked, by], |row| row.get(0))?
             .collect()
         })?)
     }

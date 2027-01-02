@@ -8774,6 +8774,11 @@ impl HandlerCore {
         let Some(normalized) = crate::injection::normalize_todo_state_json(state_json) else {
             return invalid_params_error("state_json must be a JSON todo array");
         };
+        let answers =
+            (request.get("answers")).map_or(Ok(BTreeSet::new()), transient::read_answered);
+        let Ok(answers) = answers else {
+            return invalid_params_error("todo_state.set carries malformed answers");
+        };
         let state_hash = sha256_hex(normalized.as_bytes());
         let store = match store {
             Some(store) => store,
@@ -8786,13 +8791,19 @@ impl HandlerCore {
         if !binding.config.transient_tools.is_empty() {
             return respond(json!({ "ok": true }));
         }
-        match store.set_todo_state_by_route(
-            &session_id,
-            &normalized,
-            owner_message_id,
-            &state_hash,
-            route_lineage(&binding.reader()),
-        ) {
+        // So is one that the call says to answer a result which a pass has withheld.
+        let keys = transient::keeper_keys(&binding.reader());
+        let withheld = store.withheld_among(&keys, None, &answers);
+        match withheld.and_then(|withheld| match withheld.is_empty() {
+            true => store.set_todo_state_by_route(
+                &session_id,
+                &normalized,
+                owner_message_id,
+                &state_hash,
+                route_lineage(&binding.reader()),
+            ),
+            false => Ok(TodoStateSetOutcome::Noop),
+        }) {
             Ok(TodoStateSetOutcome::Updated { .. }) | Ok(TodoStateSetOutcome::Noop) => {
                 respond(json!({ "ok": true }))
             }
@@ -11530,10 +11541,9 @@ impl HandlerCore {
             parsed.lineage_switched && meta.lineage_descent_edge_id != parsed.descent_edge_id
         };
         let asks = (pass_load.as_ref()).is_ok_and(|meta| meta.end_unseen || descends(meta));
-        let asked = asks.then(|| {
-            let project = binding.kernel_project.digest();
-            transient::withheld_ahead(&store, project, None, parsed.messages.iter())
-        });
+        let keys = transient::keeper_keys(&binding.reader());
+        let asked =
+            asks.then(|| transient::withheld_ahead(&store, &keys, None, parsed.messages.iter()));
         let ahead = match asked.transpose() {
             Ok(ahead) => ahead.unwrap_or_default(),
             Err(error) => return refused(error.to_string()),
@@ -11548,8 +11558,7 @@ impl HandlerCore {
         if withholds && !is_unknown {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
-                let project = binding.kernel_project.digest();
-                TransientAnswers::in_window(&store, &parsed, meta, (project, ahead), &native)
+                TransientAnswers::in_window(&store, &parsed, meta, (&keys, ahead), &native)
                     .map_err(|error| error.to_string())
             });
             parsed.transient_answers = match answers {

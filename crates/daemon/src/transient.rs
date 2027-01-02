@@ -43,6 +43,7 @@ use serde_json::Value;
 use crate::codec;
 use crate::healing::SerializerProfile;
 use crate::injection::{id_digest, is_prompt};
+use crate::kernel_routes::ProjectBinding;
 use crate::memory_capture::execution_id;
 use crate::retained_size::{ARC_ALLOCATION_OVERHEAD_BYTES, btree_map_allocation_bytes};
 use crate::tool_vocabulary::{QUESTION_TOOL, is_injected_todo_tool, repeats_its_call};
@@ -626,7 +627,7 @@ impl TransientAnswers {
         store: &MemoryStore,
         request: &TransformRequest,
         meta: &ModuleMeta,
-        (project, mut ahead): (&str, BTreeSet<String>),
+        (keys, mut ahead): (&[String], BTreeSet<String>),
         native: &[Arc<Value>],
     ) -> Result<Self, MemoryStoreError> {
         let tools = &request.transient_tools;
@@ -662,7 +663,7 @@ impl TransientAnswers {
             .filter(|it| it.ck.meta.synthetic || codec::opencode::is_hashed_key(&it.mid));
         ahead.extend(withheld_ahead(
             store,
-            project,
+            keys,
             Some(&request.session_id),
             unknown,
         )?);
@@ -986,8 +987,49 @@ fn call_digest(block: &WireBlock) -> Option<String> {
     let BlockKind::ToolResult { id, tool_name, .. } = block.kind() else {
         return None;
     };
-    let call = serde_json::to_string(&[execution_id(block, id), tool_name]).ok()?;
-    Some(crate::wire::fingerprint(&call))
+    Some(digest_of_call(execution_id(block, id), tool_name))
+}
+
+fn digest_of_call(id: &str, tool: &str) -> String {
+    let call = serde_json::to_string(&[id, tool]).expect("two strings are serializable");
+    crate::wire::fingerprint(&call)
+}
+
+/// The key of the digests that a pass stores on a route of `project`, by its digest, that names `person`, or nobody.
+pub(crate) fn keeper_key(project: &str, person: Option<&str>) -> String {
+    person.map_or_else(
+        || project.to_owned(),
+        |person| format!("{project}:{person}"),
+    )
+}
+
+/// The keys under which a route asks: those of the calls that its own person withheld, and those of a route that names nobody.
+pub(crate) fn keeper_keys(reader: &ProjectBinding) -> Vec<String> {
+    let keys = [None, reader.principal_term()].map(|person| keeper_key(reader.digest(), person));
+    keys.into_iter()
+        .take(1 + usize::from(reader.principal_term().is_some()))
+        .collect()
+}
+
+/// What a hand-in says that a message of the model's or a to-do list answers: the call of each result, by the id and the tool that the harness gives it (Section 7.21 of `docs/host-wire-protocol.md`). Read into the digests by which the store knows a call.
+pub(crate) fn read_answered<'de, D: Deserializer<'de>>(
+    member: D,
+) -> Result<BTreeSet<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Answered {
+        id: String,
+        tool: String,
+    }
+    let calls = Vec::<Answered>::deserialize(member)?;
+    let is_long = |call: &Answered| call.id.len().max(call.tool.len()) > MAX_ENTRY_BYTES;
+    if calls.len() > MAX_ANSWERED || calls.iter().any(is_long) {
+        return Err(D::Error::custom("answers is beyond its bounds"));
+    }
+    let calls = calls.iter();
+    Ok(calls
+        .map(|call| digest_of_call(&call.id, &call.tool))
+        .collect())
 }
 
 /// The calls whose results `projection` withholds for a cause that stays. A synthetic message has no stored identity, and under a list that cannot be read nobody can tell the cause of what is withheld in it.
@@ -1006,19 +1048,16 @@ pub(crate) fn withheld_calls(
         .collect()
 }
 
-/// The calls in `messages`, of the window of a pass that asks, whose results some session of `project`, by its digest, has withheld, or `by` has where it names one. It asks for nothing where the window has no result. A pass asks until the store has seen the end of its session's array ([`ModuleMeta::end_unseen`]): the first pass of a fork, a clone and an edit does, and so does each later one while its windows are cut.
+/// The calls in `messages`, of the window of a pass that asks, whose results some session under one of `keys` ([`keeper_keys`]) has withheld, or `by` has where it names one. It asks for nothing where the window has no result. A pass asks until the store has seen the end of its session's array ([`ModuleMeta::end_unseen`]): the first pass of a fork, a clone and an edit does, and so does each later one while its windows are cut.
 pub(crate) fn withheld_ahead<'m>(
     store: &MemoryStore,
-    project: &str,
+    keys: &[String],
     by: Option<&str>,
     messages: impl Iterator<Item = &'m Arc<IngressMessage>>,
 ) -> Result<BTreeSet<String>, MemoryStoreError> {
     let blocks = messages.flat_map(|message| message.ck.content());
     let calls: BTreeSet<String> = blocks.filter_map(call_digest).collect();
-    if calls.is_empty() {
-        return Ok(calls);
-    }
-    store.withheld_among(project, by, &calls)
+    store.withheld_among(keys, by, &calls)
 }
 
 /// The native rows of `request`, for the walk and for source capture. Both tell a row of OpenCode by its parts, and one of Pi's has none, so what stands there in a row of Pi is left out.

@@ -4590,6 +4590,110 @@ fn words_of(store: &MemoryStore, mid: &str) -> Vec<bool> {
     words.collect()
 }
 
+/// What a harness hands over of a fork says which results it answers. An answer to one that the first session withheld is not
+/// queued, and its to-do list not stored, ahead of any pass and behind a window that is cut ahead of the answer. Each other one
+/// is taken at once: an answer to another call, or to the same call of another tool, and one that names nothing. It rejects a
+/// door that goes by what a pass has shown, and one that holds a new session's words back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hand_in_that_answers_a_withheld_result_is_kept_nowhere() {
+    let shown = [("m0", "ask"), ("m1", "step, call vault")];
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[]).await;
+    let rows = rows_as(&shown);
+    withheld_first(&handler, &project, &[], &rows).await;
+    let call = |id: &Value, tool: &str| json!([{ "id": id, "tool": tool }]);
+    let id = &rows[1]["parts"][1]["callID"];
+    let task = json!([{ "id": "1", "content": TODO, "status": "in_progress", "priority": "high" }]);
+    for is_cut in [false, true] {
+        if is_cut {
+            let mut cut = shown_as("opencode", &shown[..1]);
+            cut["suffix_follows"] = json!(true);
+            pass(&handler, cut).await;
+        }
+        let offers = [
+            ("withheld", Some(call(id, VAULT))),
+            ("another tool's", Some(call(id, "other"))),
+            ("another call's", Some(call(&json!("c-other"), VAULT))),
+            ("unnamed", None),
+        ];
+        for (name, answers) in offers {
+            let case = format!("{name}, {is_cut}");
+            let mut message = assistant(&case, "what it said");
+            let mut list = json!({ "method": "todo_state.set", "session_id": SESSION, "owner_message_id": case,
+                "state_json": task.to_string() });
+            if let Some(answers) = answers {
+                message["answers"] = answers.clone();
+                list["answers"] = answers;
+            }
+            let is_taken = name != "withheld";
+            assert_eq!(
+                offer(&handler, json!([message])).await,
+                usize::from(is_taken),
+                "{case}"
+            );
+            store.set_todo_state(SESSION, "[]", "none", "none").unwrap();
+            let set = handler.dispatch_value(test_route(7), list).await;
+            assert_eq!(tool_body(set)["ok"], true, "{case}");
+            let kept = store.load(SESSION).unwrap().meta.last_todo_state;
+            assert_eq!(kept.is_some_and(|list| list != "[]"), is_taken, "{case}");
+        }
+    }
+    assert_eq!(queued(&dir).len(), 6);
+    for answers in [
+        json!({}),
+        json!([{ "id": "c" }]),
+        json!([{ "id": "c".repeat(257), "tool": VAULT }]),
+    ] {
+        let mut message = assistant("malformed", "what it said");
+        message["answers"] = answers.clone();
+        let request =
+            json!({ "method": "memory.capture", "session_id": SESSION, "messages": [message] });
+        let refused = handler.handle_memory_capture(test_route(7), &request).await;
+        assert_eq!(error_code(refused), "invalid_params", "{answers}");
+    }
+}
+
+/// What one person withheld changes nothing for another of the same project, in the window and at the hand-in, and what a route
+/// that names nobody withheld holds for both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_one_person_withheld_holds_for_no_other() {
+    for (first, later, is_withheld) in [
+        (Some("her"), Some("her"), true),
+        (Some("her"), Some("him"), false),
+        (Some("her"), None, false),
+        (None, Some("him"), true),
+    ] {
+        let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[]).await;
+        let rows = rows_as(&[
+            ("m0", "ask"),
+            ("m1", "step, call vault"),
+            ("m2", "step, say"),
+        ]);
+        let bind = |session: &str, person: Option<&str>, tools: &[&str]| {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", session);
+            bound.config = keeping(listed(tools));
+            bound.principal = person.map(Into::into);
+            handler.bind_route(test_route(7), bound);
+        };
+        bind("first", first, &[VAULT]);
+        let mut request = request("opencode", &rows, 0, 1_000);
+        request["session_id"] = json!("first");
+        pass(&handler, request.clone()).await;
+        bind(SESSION, later, &[]);
+        let case = format!("{first:?}, {later:?}");
+        let mut message = assistant("said", "what it said");
+        message["answers"] = json!([{ "id": rows[1]["parts"][1]["callID"], "tool": VAULT }]);
+        assert_eq!(
+            offer(&handler, json!([message])).await,
+            usize::from(!is_withheld),
+            "{case}"
+        );
+        request["session_id"] = json!(SESSION);
+        pass(&handler, request).await;
+        assert_eq!(words_of(&store, "m1").last(), Some(&is_withheld), "{case}");
+        assert_eq!(queued(&dir).is_empty(), is_withheld, "{case}");
+    }
+}
+
 /// An answer that the person has made anew, by taking a turn back behind an emptied list, answers a listed result all the same:
 /// where the result was of a question or a to-do list, where a broken file stood between the two lists, and where the window
 /// begins with the call. No window begins with the result alone: such a pass is refused, so nothing is stored of it.

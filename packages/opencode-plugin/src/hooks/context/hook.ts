@@ -79,6 +79,7 @@ import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
 import {
+    callsOf,
     forgetRequest,
     noteRequestBegun,
     noteRequestRead,
@@ -1254,15 +1255,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const since = watermark?.since;
             // Taken ahead of the read, which need not hold an answer that is refused during it.
             const again = readAgainFrom.get(sessionId);
-            const stored =
-                since === undefined || (again !== undefined && again.messageId === undefined)
-                    ? await readTranscript()
-                    : (openCodeMessagesSince(
-                          await readTranscript(CAPTURE_TAIL_MESSAGES),
-                          since,
-                          CAPTURE_TAIL_MESSAGES,
-                          again?.messageId,
-                      ) ?? (await readTranscript()));
+            let transcript: unknown[] = [];
+            let behind: unknown[] | undefined;
+            if (since !== undefined && (again === undefined || again.messageId !== undefined)) {
+                transcript = await readTranscript(CAPTURE_TAIL_MESSAGES);
+                const limit = CAPTURE_TAIL_MESSAGES;
+                behind = openCodeMessagesSince(transcript, since, limit, again?.messageId);
+            }
+            if (behind === undefined) transcript = await readTranscript();
+            const stored = behind ?? transcript;
+            const ahead = transcript.slice(0, transcript.length - stored.length);
             // An offer in hand brings the whole text of its message, while the store can hold that
             // without all of its parts, or not yet. So what is in hand and what follows it are left to
             // their own offers and to the next read.
@@ -1291,6 +1293,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     // they were and with no parent to tell an agent's prompt by, so nothing older than
                     // the session itself is offered.
                     notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt),
+                    ahead,
                     ...captureSources(),
                     unknown: (id, name) => {
                         unknownCommands.set(id, name);
@@ -2336,6 +2339,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             subagentSessions,
             client: deps.client,
             todoStateSet: async ({ sessionId, stateJson, ownerMessageId }) => {
+                // The next request can go out during the waits below.
+                const answers = callsOf(sessionId);
                 await meetSession(sessionId);
                 if (deletedSessions.has(sessionId) || subagentSessions.has(sessionId)) {
                     return undefined;
@@ -2358,6 +2363,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         session_id: sessionId,
                         state_json: stateJson,
                         owner_message_id: ownerMessageId,
+                        ...(answers.length > 0 ? { answers } : {}),
                     },
                 });
             },

@@ -24,6 +24,7 @@ import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
+import { type AnsweredCall, callsAnswered } from "./request-answers";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { waitsForUser } from "./summarizer-failure";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
@@ -43,6 +44,8 @@ export interface CaptureMessage {
      * said ahead of the delete.
      */
     created_at_ms?: number;
+    /** The calls whose results the model answers in it. The daemon keeps no answer to one that a pass has withheld. */
+    answers?: readonly AnsweredCall[];
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
@@ -787,6 +790,14 @@ export function isSummarizerTurnedOff(config: SummarizerConfig): boolean {
 export interface CaptureSourceOptions {
     /** Epoch milliseconds; messages created before this are skipped. Undated messages stay. */
     notBefore?: number;
+    /** What stands ahead of the first message read, back to the last step of the model: the next one can answer a result there. */
+    ahead?: readonly unknown[];
+}
+
+/** What the daemon is told of the results that a message of the model's answers. */
+function answersIn(answered: ReadonlyMap<unknown, readonly AnsweredCall[]>, row: unknown) {
+    const answers = answered.get(row);
+    return answers ? { answers } : {};
 }
 
 export interface PiCaptureSourceOptions extends CaptureSourceOptions {
@@ -858,6 +869,7 @@ export function* piCaptureMessages(
 ): Generator<CaptureMessage> {
     const read = [...entries];
     const records = piTypedRecords(read);
+    const answered = callsAnswered([...(options.ahead ?? []), ...read].map(piMessage));
     for (const value of read) {
         const entry = record(value);
         const message = record(entry?.message);
@@ -882,8 +894,15 @@ export function* piCaptureMessages(
                 : { text: stored };
         // The message's own time ahead of its entry's: the entry of an answer is written at its end.
         const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
-        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said };
+        const answers = answersIn(answered, entry.message);
+        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said, ...answers };
     }
+}
+
+/** The message of Pi's `entry`, where it is one. */
+function piMessage(entry: unknown): unknown {
+    const { type, message } = record(entry) ?? {};
+    return type === "message" ? message : undefined;
 }
 
 /** OpenCode records creation time under `time.created`, `time_created`, or `timeCreated`. */
@@ -908,13 +927,16 @@ export function* openCodeCaptureMessages(
         sessionId?: string;
     } = {},
 ): Generator<CaptureMessage> {
-    for (const value of messages) {
+    const read = [...messages];
+    const answered = callsAnswered([...(options.ahead ?? []), ...read]);
+    for (const value of read) {
         const message = record(value);
         const info = record(message?.info);
         if (!info || typeof info.id !== "string" || !Array.isArray(message?.parts)) continue;
         if (info.role !== "user" && info.role !== "assistant") continue;
         if (info.summary === true) continue;
-        yield* openCodeOwnMessages(info.id, info.role, info, message.parts, options);
+        for (const own of openCodeOwnMessages(info.id, info.role, info, message.parts, options))
+            yield { ...own, ...answersIn(answered, value) };
         if (info.role !== "assistant") continue;
         const sessionId = options.sessionId ?? info.sessionID;
         for (const part of message.parts)

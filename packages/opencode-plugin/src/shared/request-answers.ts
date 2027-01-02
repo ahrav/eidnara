@@ -18,6 +18,12 @@ export interface Answers {
     readonly sessions: readonly string[];
 }
 
+/** The call of one tool result, as the daemon stores the digest of one that a pass withheld (Section 7.21). */
+export interface AnsweredCall {
+    readonly id: string;
+    readonly tool: string;
+}
+
 /** The daemon takes it for a listed tool's name on every route that lists one, as it does where a record names no tool. */
 const UNNAMED = "tool";
 /** The daemon's bounds on the member. */
@@ -29,6 +35,8 @@ const MAX_SAVED = 256;
 type Saved = Map<string, readonly string[]>;
 /** By session, for those whose user lists a tool, until a deletion in OpenCode or the end of the session's runtime in Pi. */
 const kept = new Map<string, { answers?: Answers; saved?: Saved }>();
+/** By session, the calls whose results its newest request answers, whatever the user lists. */
+const calls = new Map<string, readonly AnsweredCall[]>();
 
 const isText = (value: unknown): value is string => typeof value === "string";
 /** The wire takes no half of a surrogate pair. */
@@ -44,6 +52,8 @@ interface Result {
     readonly input: unknown;
     readonly session?: unknown;
     readonly files?: readonly unknown[];
+    /** The id of its call. What the person ran or gave has none. */
+    readonly call?: unknown;
 }
 /** What the model said in one step, or what came between two: `isStep` where the model said something and ended. */
 type Stretch = { readonly isStep: boolean; readonly results: readonly Result[] };
@@ -81,7 +91,8 @@ function ofPi(message: Record<string, unknown>, inputs: Inputs): Stretch {
     const results: Result[] = [];
     if (role === "toolResult") {
         const tools = [message.toolName, ...calledTools(message)];
-        results.push({ tools, input: inputs.get(message.toolCallId) ?? null, files });
+        const call = message.toolCallId;
+        results.push({ tools, input: inputs.get(call) ?? null, files, call });
     } else if (role === "bashExecution" && message.excludeFromContext !== true)
         results.push({ tools: ["bash"], input: null, files });
     else if (role === "user") {
@@ -124,7 +135,7 @@ function ofPart(part: Record<string, unknown>, inputs: Inputs): Result[] {
     const tool = [part.tool, part.toolName, part.name].find(isText);
     const { outputPath, sessionId } = isRecord(state.metadata) ? state.metadata : {};
     const session = tool === "task" ? sessionId : undefined;
-    return [{ tools: [tool], input, session, files: [outputPath] }];
+    return [{ tools: [tool], input, session, files: [outputPath], call: id }];
 }
 
 const SAYS = new Set<unknown>(["text", "reasoning", "tool", "file"]);
@@ -184,12 +195,48 @@ export function noteRequestUnread(sessionId?: string): void {
         noteRequestBegun(id, kept.has(id));
 }
 
+/**
+ * The calls whose results each of `rows` answers, messages of one conversation in their order, and under `undefined` those
+ * that no step has answered yet. A step answers what stands behind the last one that ended. One whose id or tool the row
+ * does not give is left out.
+ */
+export function callsAnswered(rows: Iterable<unknown>): Map<unknown, readonly AnsweredCall[]> {
+    const answered = new Map<unknown, readonly AnsweredCall[]>();
+    let waiting: AnsweredCall[] = [];
+    for (const row of rows) {
+        if (!isRecord(row)) continue;
+        const own: AnsweredCall[] = [];
+        for (const { isStep, results } of stretchesOf(row, new Map())) {
+            if (isStep) own.push(...waiting.splice(0));
+            for (const { call: id, tools } of results)
+                if (isSendable(id) && isSendable(tools[0])) waiting.push({ id, tool: tools[0] });
+        }
+        if (own.length > 0) answered.set(row, own.slice(-MAX_ANSWERED));
+    }
+    return answered.set(undefined, waiting.slice(-MAX_ANSWERED));
+}
+
+/** The end of `rows` from the last message in which a step ended, or all of them. `undefined` for a row of no plain data. */
+function fromLastStep(rows: readonly unknown[]): unknown[] | undefined {
+    const read: unknown[] = [];
+    for (let index = rows.length - 1; index >= 0; index -= 1) {
+        const row = readOwnDataProperty(rows, index);
+        if (!inspectReferenceableMessages([row]).ok || !isRecord(row)) return undefined;
+        read.unshift(row);
+        if (stretchesOf(row, new Map()).some(({ isStep }) => isStep)) break;
+    }
+    return read;
+}
+
 /** The host's array of a request that goes out, whose message at `index` has the id `idAt(index)`. */
 export function noteRequestRead(
     sessionId: string,
     rows: readonly unknown[],
     idAt: (index: number) => unknown,
 ): void {
+    const end = fromLastStep(rows);
+    if (end) calls.set(sessionId, callsAnswered(end).get(undefined) ?? []);
+    else calls.delete(sessionId);
     const last = kept.get(sessionId);
     if (!last) return;
     kept.set(sessionId, {});
@@ -230,6 +277,12 @@ export function answersOf(sessionId: string): Answers | undefined {
     return kept.get(sessionId)?.answers;
 }
 
+/** The calls whose results the step of `sessionId` that is under way answers, for a list that it makes. */
+export function callsOf(sessionId: string): readonly AnsweredCall[] {
+    return calls.get(sessionId) ?? [];
+}
+
 export function forgetRequest(sessionId: string): void {
     kept.delete(sessionId);
+    calls.delete(sessionId);
 }

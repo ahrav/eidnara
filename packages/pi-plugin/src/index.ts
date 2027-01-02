@@ -1889,6 +1889,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
     }
+    /** The entries ahead of `first` on the branch, back to the last step of the model that ended. */
+    function entriesAhead(sessionId: string, reader: PiBranchReader, first: string | undefined) {
+        const branch = branchOf(sessionId);
+        const entries: SessionEntry[] = [];
+        let index = first === undefined ? 0 : (branch.indexOf(first) ?? 0);
+        while ((index -= 1) >= 0) {
+            const entry = reader.getEntry(branch.idAt(index) as string);
+            if (!entry) break;
+            entries.unshift(entry);
+            if (entry.type !== "message" || entry.message.role !== "assistant") continue;
+            if (!/^(error|aborted)$/.test(entry.message.stopReason)) break;
+        }
+        return entries;
+    }
     pi.on("input", (event, ctx) => {
         try {
             const sessionId = sessionIdFromContext(ctx);
@@ -2553,6 +2567,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             let messages: Iterable<CaptureMessage> = piCaptureMessages(left, {
                 notBefore,
                 typed,
+                ahead: entriesAhead(scope.sessionId, ctx.sessionManager, left[0]?.id),
             });
             if (turn?.isLast) {
                 const held = [...messages];
