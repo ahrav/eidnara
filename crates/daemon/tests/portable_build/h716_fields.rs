@@ -56,7 +56,17 @@ struct Gate {
 
 impl Gate {
     fn bound(root: &Path, principal: &str, session: &str, operations: &[&str]) -> Self {
-        let request = json!({"bind": {"request_id": "b-1", "versions": [2], "workspace": WORKSPACE,
+        Self::bound_in(root, WORKSPACE, principal, session, operations)
+    }
+
+    fn bound_in(
+        root: &Path,
+        workspace: &str,
+        principal: &str,
+        session: &str,
+        operations: &[&str],
+    ) -> Self {
+        let request = json!({"bind": {"request_id": "b-1", "versions": [2], "workspace": workspace,
             "principal": principal, "host_session": session, "sources": ["memory", SOURCE],
             "operations": operations}});
         let mut command = Command::new(host_bin());
@@ -913,5 +923,583 @@ fn h716_m_pass_over_many_records() {
         &standing.to_string(),
         &of_finds,
     ]);
+    gate.end();
+}
+
+impl Gate {
+    fn of_capture(root: &Path, session: &str) -> Self {
+        Self::bound(
+            root,
+            PRINCIPAL,
+            session,
+            &["find", "read", "capture", "infer"],
+        )
+    }
+
+    fn capture(&mut self, form: &str, body: Value) -> Value {
+        self.sent += 1;
+        let mut request = json!({"request_id": format!("c-{}", self.sent), "handle": self.handle,
+            "deadline_ms": 5000});
+        request[form] = body;
+        self.process.exchange(&json!({ "capture": request }))
+    }
+
+    fn offer(&mut self, parts: &[(&str, &str, &str)]) -> String {
+        let part = |(id, by, text): &(&str, &str, &str)| json!({"id": id, "by": by, "text": text});
+        let parts: Vec<Value> = parts.iter().map(part).collect();
+        told(&self.capture("offer", json!({ "parts": parts })))
+    }
+
+    /// Asks for work until `idle`, with a model of this file's own in the model's place, which states each message of
+    /// the user whole: the pieces, the messages in them, and each answer to a `result`.
+    fn work_until_idle(&mut self) -> String {
+        let (mut pieces, mut messages, mut results) = (0, 0, Vec::new());
+        for _ in 0..16 {
+            let work = self.capture("work", json!({}));
+            if work["outcome"] != "work" {
+                let results = results.join(",");
+                return format!(
+                    "pieces={pieces}\tmessages={messages}\tresults={results}\tthen={}",
+                    told(&work)
+                );
+            }
+            pieces += 1;
+            let prompt = work["prompt"].as_str().expect("a prompt");
+            let prompt: Value = serde_json::from_str(prompt).expect("a prompt of JSON");
+            let asked = prompt["messages"]
+                .as_array()
+                .expect("the messages to extract from");
+            messages += asked.len();
+            let decision = |message: &Value| {
+                let text = &message["text"];
+                let memory = json!({"category": "CONFIG_VALUES", "content": text, "quote": text, "speaker": "user"});
+                let memories = if message["role"] == "user" {
+                    vec![memory]
+                } else {
+                    Vec::new()
+                };
+                json!({"message_id": message["id"], "memories": memories})
+            };
+            let decisions: Vec<Value> = asked.iter().map(decision).collect();
+            let output = json!({"version": 1, "decisions": decisions}).to_string();
+            let result = json!({"work_id": work["work_id"], "output": output});
+            results.push(told(&self.capture("result", result.clone())));
+            // The same `result` once more, as a host sends it that did not hear the answer.
+            results.push(told(&self.capture("result", result)));
+        }
+        format!("pieces={pieces}\tmessages={messages}\tno idle in 16 asks")
+    }
+
+    /// The count of the records of `memory` that a Find of each word names.
+    fn kept(&mut self, words: &[&str]) -> String {
+        let mut counts = Vec::new();
+        for word in words {
+            self.sent += 1;
+            let request = json!({"find": {"request_id": format!("f-{}", self.sent), "handle": self.handle,
+                "query": word, "sources": ["memory"], "limit": 32, "deadline_ms": 5000}});
+            let answer = self.process.exchange(&request);
+            let results = answer["results"].as_array().cloned().unwrap_or_default();
+            let pair = |result: &Value| {
+                let key = result["key"].as_str().unwrap_or("no-key");
+                format!(
+                    "{}@{}",
+                    &key[key.len().saturating_sub(6)..],
+                    result["revision"]
+                )
+            };
+            let pairs: Vec<String> = results.iter().map(pair).collect();
+            counts.push(format!("{word}={}[{}]", results.len(), pairs.join(" ")));
+        }
+        counts.join(",")
+    }
+}
+
+/// The statement's second clause: what `capture` keeps of the parts that a host hands in, across the same four losses.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_k_capture_keeps_what_a_host_handed_in() {
+    let mut world = World::new();
+    let root = world.root();
+    let said = [
+        (
+            "turn-1",
+            "user",
+            "Always deploy the harbor service from the release branch.",
+        ),
+        (
+            "turn-2",
+            "user",
+            "The ledger export runs at midnight in the Lisbon zone.",
+        ),
+        (
+            "turn-3",
+            "assistant",
+            "Understood, the release branch it is.",
+        ),
+    ];
+    let words = ["harbor", "ledger", "lantern"];
+    let mut gate = Gate::of_capture(&root, "s-1");
+    let step = |name: &str, gate: &mut Gate, offered: String| {
+        let work = gate.work_until_idle();
+        row(&[
+            "K",
+            name,
+            &format!("offer={offered}"),
+            &work,
+            &format!("kept={}", gate.kept(&words)),
+        ]);
+    };
+    let offered = gate.offer(&said);
+    step("first-offer", &mut gate, offered);
+    // A host that restarts with no list of what it offered hands every part in again, under the same session name.
+    let offered = gate.offer(&said);
+    step("all-again-same-session", &mut gate, offered);
+    // One that lost half of its list hands one part in again.
+    let offered = gate.offer(&said[..1]);
+    step("half-again-same-session", &mut gate, offered);
+    gate.end();
+    world.set(StoreState::Restarted);
+    let mut gate = Gate::of_capture(&root, "s-1");
+    let offered = gate.offer(&said);
+    step("all-again-behind-a-restart", &mut gate, offered);
+    // The same words under new ids, as a host numbers them that lost its count of the turns.
+    let renumbered = [
+        ("turn-101", said[0].1, said[0].2),
+        ("turn-102", said[1].1, said[1].2),
+    ];
+    let offered = gate.offer(&renumbered);
+    step("same-text-new-ids", &mut gate, offered);
+    gate.end();
+    // The same parts under a new session name, as a host hands them in that lost the name of its session.
+    let mut gate = Gate::of_capture(&root, "s-2");
+    let offered = gate.offer(&said);
+    step("all-again-new-session", &mut gate, offered);
+    let offered = gate.offer(&[("turn-9", "user", "Keep the lantern room locked after six.")]);
+    step("a-new-part", &mut gate, offered);
+    gate.end();
+}
+
+/// A host whose count fell back and that takes "above every order that it can have sent" at its letter: the top of the
+/// range.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_x_host_that_goes_to_the_top_of_the_range() {
+    let world = World::new();
+    let (_, _) = history(&world);
+    let mut gate = Gate::of_references(&world.root());
+    let top = (1_u64 << 53) - 1;
+    let said = |step: &str, key: &str, order: u64, answer: &Value| {
+        row(&["X", step, key, &order.to_string(), &told(answer)]);
+    };
+    let (old, new) = (words(&[ALL, "topword"]), words(&[ALL, "topnew"]));
+    said(
+        "refer-at-the-top",
+        "k-busy",
+        top,
+        &gate.refer("k-busy", 1, top, &old),
+    );
+    said(
+        "refer-again-equal",
+        "k-busy",
+        top,
+        &gate.refer("k-busy", 1, top, &old),
+    );
+    said(
+        "refer-later-fields",
+        "k-busy",
+        top,
+        &gate.refer("k-busy", 1, top, &new),
+    );
+    said(
+        "refer-above-the-top",
+        "k-busy",
+        top + 1,
+        &gate.refer("k-busy", 1, top + 1, &new),
+    );
+    said(
+        "retire-at-the-top",
+        "k-busy",
+        top,
+        &gate.retire("k-busy", 1, top),
+    );
+    said(
+        "refer-behind-the-retire",
+        "k-busy",
+        top,
+        &gate.refer("k-busy", 1, top, &new),
+    );
+    said(
+        "refer-under-a-new-key",
+        "k-busy-2",
+        1,
+        &gate.refer("k-busy-2", 1, 1, &new),
+    );
+    // A `retire` at the top takes out what stands at any order and moves no order.
+    said(
+        "retire-at-the-top",
+        "k-level",
+        top,
+        &gate.retire("k-level", 1, top),
+    );
+    said(
+        "refer-behind-it",
+        "k-level",
+        1002,
+        &gate.refer("k-level", 1, 1002, &old),
+    );
+    // The same `retire`, sent again or landing late, takes the later hand-in out.
+    said(
+        "retire-at-the-top-again",
+        "k-level",
+        top,
+        &gate.retire("k-level", 1, top),
+    );
+    let (named, _) = gate.find("topword");
+    let named: Vec<&str> = named.iter().map(|(key, _)| key.as_str()).collect();
+    row(&["X", "find-topword", &named.join(",")]);
+    gate.end();
+}
+
+/// Two programs of one host that take their orders from two clocks, the second two seconds behind the first.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_e_two_programs_with_two_clocks() {
+    let world = World::new();
+    let (records, _) = history(&world);
+    let mut gate = Gate::of_references(&world.root());
+    let behind = |by: u64| {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("a clock");
+        u64::try_from(now.as_micros()).expect("a time below 2^64") - by
+    };
+    let said = |step: &str, order: u64, answer: &Value| {
+        row(&["E", step, "k-fields", &order.to_string(), &told(answer)]);
+    };
+    let first = behind(0);
+    said(
+        "first-program",
+        first,
+        &gate.refer("k-fields", 1, first, &records["k-fields"].fields),
+    );
+    let later = words(&[ALL, "laterquay"]);
+    for wait_ms in [0_u64, 1000, 1100] {
+        std::thread::sleep(std::time::Duration::from_millis(wait_ms));
+        let order = behind(2_000_000);
+        let step = format!(
+            "second-program-two-seconds-behind-{}ms-later",
+            first.abs_diff(order + 2_000_000) / 1000
+        );
+        said(&step, order, &gate.refer("k-fields", 1, order, &later));
+    }
+    let (named, _) = gate.find("laterquay");
+    row(&["E", "find-laterquay", &format!("{}", named.len())]);
+    gate.end();
+}
+
+/// A host that dies with a piece of work in its hands: what the next host of the same session name is given, and when.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_l_lease_lost_with_its_host() {
+    let world = World::new();
+    let root = world.root();
+    let said = [(
+        "turn-1",
+        "user",
+        "Always deploy the harbor service from the release branch.",
+    )];
+    let mut gate = Gate::of_capture(&root, "s-1");
+    let offered = gate.offer(&said);
+    let work = gate.capture("work", json!({}));
+    row(&[
+        "L",
+        "first-host",
+        &format!("offer={offered}"),
+        &told(&work),
+        &format!("lease_ms={}", work["lease_ms"]),
+    ]);
+    drop(gate);
+    let mut gate = Gate::of_capture(&root, "s-1");
+    let start = Instant::now();
+    let offered = gate.offer(&said);
+    row(&[
+        "L",
+        "second-host",
+        &format!("offer={offered}"),
+        &format!("kept={}", gate.kept(&["harbor"])),
+    ]);
+    for _ in 0..40 {
+        let work = gate.capture("work", json!({}));
+        let seconds = format!("seconds={:.0}", start.elapsed().as_secs_f64());
+        row(&["L", "second-host-asks", &seconds, &told(&work)]);
+        if work["outcome"] == "work" {
+            // Back into the queue by the answer that a host gives which has no model at hand, and then for good.
+            let back = json!({"work_id": work["work_id"], "outcome": "cancelled"});
+            row(&[
+                "L",
+                "hands-back-cancelled",
+                &told(&gate.capture("result", back)),
+            ]);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(10));
+    }
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let work = gate.work_until_idle();
+    row(&[
+        "L",
+        "second-host-works",
+        &work,
+        &format!("kept={}", gate.kept(&["harbor"])),
+    ]);
+    gate.end();
+}
+
+const CAPTURE: [&str; 4] = ["find", "read", "capture", "infer"];
+
+/// Hands in parts of 32 under the gateway until an `offer` is answered with another word than `accepted`, 40 offers at
+/// most, and asks for no work: the parts that were accepted, and that word.
+fn fill(gate: &mut Gate, name: &str) -> (usize, String) {
+    for offers in 0..40 {
+        let ids: Vec<String> = (0..32).map(|at| format!("{name}-{offers}-{at}")).collect();
+        let texts: Vec<String> = (ids.iter())
+            .map(|id| format!("The quay crew of {id} ties the orphan boat at dusk."))
+            .collect();
+        let parts: Vec<(&str, &str, &str)> = (ids.iter().zip(&texts))
+            .map(|(id, text)| (id.as_str(), "user", text.as_str()))
+            .collect();
+        let answer = gate.offer(&parts);
+        if answer != "accepted" {
+            return (offers * 32, answer);
+        }
+    }
+    (40 * 32, "accepted".to_owned())
+}
+
+/// A host that lost the name of its session with parts that wait: what the parts of the lost name cost the host's next
+/// session, another reader of the workspace, and, at the daemon's bound, a reader of another workspace.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_q_parts_that_wait_under_a_lost_session_name() {
+    let world = World::new();
+    let root = world.root();
+    let one = [(
+        "turn-1",
+        "user",
+        "Always deploy the harbor service from the release branch.",
+    )];
+    let mut lost = Gate::of_capture(&root, "s-lost");
+    let (parts, answer) = fill(&mut lost, "lost");
+    row(&[
+        "Q",
+        "lost-session-fills",
+        &format!("accepted_parts={parts}"),
+        &format!("then={answer}"),
+    ]);
+    drop(lost);
+    let mut next = Gate::of_capture(&root, "s-next");
+    let offered = next.offer(&one);
+    let work = told(&next.capture("work", json!({})));
+    row(&[
+        "Q",
+        "next-session-same-reader",
+        &format!("offer={offered}"),
+        &format!("work={work}"),
+    ]);
+    let offered = next.offer(&one);
+    row(&[
+        "Q",
+        "next-session-offers-again",
+        &format!("offer={offered}"),
+    ]);
+    let mut other = Gate::bound(&root, "reader-2", "s-1", &CAPTURE);
+    let offered = other.offer(&one);
+    let work = other.work_until_idle();
+    row(&[
+        "Q",
+        "another-reader-same-workspace",
+        &format!("offer={offered}"),
+        &work,
+    ]);
+    // Seven more readers of the workspace lose their session names the same way.
+    let mut all = parts;
+    for reader in 3..=9 {
+        let mut gate = Gate::bound(&root, &format!("reader-{reader}"), "s-lost", &CAPTURE);
+        let (parts, answer) = fill(&mut gate, &format!("lost{reader}"));
+        all += parts;
+        let reader = format!("reader-{reader}");
+        row(&[
+            "Q",
+            "another-lost-session",
+            &reader,
+            &format!("accepted_parts={parts}"),
+            &format!("then={answer}"),
+            &format!("all={all}"),
+        ]);
+    }
+    let mut far = Gate::bound_in(&root, "ws-h716-far", "reader-far", "s-1", &CAPTURE);
+    let offered = far.offer(&one);
+    let work = far.work_until_idle();
+    row(&[
+        "Q",
+        "a-reader-of-another-workspace",
+        &format!("offer={offered}"),
+        &work,
+        &format!("kept={}", far.kept(&["harbor"])),
+    ]);
+}
+
+/// Behind one lost session name with a full queue: a restart of the daemon, and what gives the reader room again.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_r_room_again_behind_a_lost_session_name() {
+    let mut world = World::new();
+    let root = world.root();
+    let one = [(
+        "turn-1",
+        "user",
+        "Always deploy the harbor service from the release branch.",
+    )];
+    let mut lost = Gate::of_capture(&root, "s-lost");
+    let (parts, answer) = fill(&mut lost, "lost");
+    row(&[
+        "R",
+        "lost-session-fills",
+        &format!("accepted_parts={parts}"),
+        &format!("then={answer}"),
+    ]);
+    drop(lost);
+    world.set(StoreState::Restarted);
+    let mut next = Gate::of_capture(&root, "s-next");
+    row(&[
+        "R",
+        "next-session-behind-a-restart",
+        &format!("offer={}", next.offer(&one)),
+    ]);
+    // What the reader's own memory still takes meanwhile: an explicit write.
+    let mut writer = Gate::bound(&root, PRINCIPAL, "s-next", &["find", "read", "write"]);
+    let put = json!({"request_id": "w-put", "handle": writer.handle, "source": "memory", "write_id": "h716-put-1",
+        "deadline_ms": 5000, "put": {"content": {"category": "DECISION", "summary": "harbor release branch",
+        "rationale": ""}}});
+    let answer = writer.process.exchange(&json!({ "write": put }));
+    row(&[
+        "R",
+        "explicit-write-meanwhile",
+        answer["outcome"].as_str().unwrap_or("no-word"),
+    ]);
+    // A host that still knows the lost name hands one piece back as `cancelled`, as one does that has no model at hand.
+    let mut back = Gate::of_capture(&root, "s-lost");
+    let work = back.capture("work", json!({}));
+    let cancelled = json!({"work_id": work["work_id"], "outcome": "cancelled"});
+    let result = told(&back.capture("result", cancelled));
+    row(&[
+        "R",
+        "lost-name-cancels-a-piece",
+        &told(&work),
+        &result,
+        &format!("offer-next={}", next.offer(&one)),
+    ]);
+    // It hands one piece back as `refused`.
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let work = back.capture("work", json!({}));
+    let refused = json!({"work_id": work["work_id"], "outcome": "refused"});
+    let result = told(&back.capture("result", refused));
+    row(&[
+        "R",
+        "lost-name-refuses-a-piece",
+        &told(&work),
+        &result,
+        &format!("offer-next={}", next.offer(&one)),
+    ]);
+    // It reads one piece with a model, which here states nothing.
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let work = back.capture("work", json!({}));
+    let prompt: Value =
+        serde_json::from_str(work["prompt"].as_str().unwrap_or("{}")).expect("a prompt");
+    let asked = prompt["messages"].as_array().cloned().unwrap_or_default();
+    let decisions: Vec<Value> = (asked.iter())
+        .map(|message| json!({"message_id": message["id"], "memories": []}))
+        .collect();
+    let output = json!({"version": 1, "decisions": decisions}).to_string();
+    let result = told(&back.capture(
+        "result",
+        json!({"work_id": work["work_id"], "output": output}),
+    ));
+    let read = format!("messages={}", asked.len());
+    row(&[
+        "R",
+        "lost-name-reads-a-piece",
+        &told(&work),
+        &read,
+        &result,
+        &format!("offer-next={}", next.offer(&one)),
+    ]);
+    row(&[
+        "R",
+        "next-session-works",
+        &next.work_until_idle(),
+        &format!("kept={}", next.kept(&["harbor"])),
+    ]);
+}
+
+/// The prototype's rule, on real processes of this build: a host that kept nothing hands in every record that the reader
+/// may read, at its clock's orders, and then the floor at the first of them. Behind it the references are level with the
+/// host's records, with no Find and no `retire`; a late hand-in of the earlier incarnation takes no effect, for a key that
+/// the floor ended, for one that never stood and behind a restart of the daemon; the floor sent again is acknowledged; and
+/// a `retire` of the floor's key takes the floor back. The expected words are the contract's for a key that stands
+/// retired (`missing`) and for a reference that stands above (`changed`), worked from the rule by hand.
+///
+/// Rejects a floor that ends a reference handed in at or above it, one that leaves a reference below it, one that a
+/// restart forgets, and one that answers `missing` for a key whose reference stands.
+#[test]
+fn a_floor_ends_what_a_pass_did_not_hand_in_and_refuses_the_earlier_incarnation() {
+    if std::env::var_os("H716_HOST_BIN").is_some() {
+        return;
+    }
+    let mut world = World::new();
+    let (records, _) = history(&world);
+    let root = world.root();
+    let mut gate = Gate::of_references(&root);
+    let mut count = Count::Clock(0);
+    let first = count.next();
+    let passed = pass(&mut gate, &records, &mut count, &mut List::new());
+    assert!(
+        passed.iter().all(|sent| sent.2.starts_with("written")),
+        "{passed:?}"
+    );
+    assert_eq!(
+        level(&mut gate, &records).0,
+        2,
+        "the deleted and the closed record stand"
+    );
+    assert_eq!(floor(&mut gate, first), (format!("written({FLOOR},0)"), 1));
+    assert_eq!(level(&mut gate, &records).0, 0);
+    let late = words(&[ALL, "lateword"]);
+    assert_eq!(told(&gate.refer("k-deleted", 1, 1010, &late)), "missing");
+    assert_eq!(told(&gate.refer("k-never", 1, 1011, &late)), "missing");
+    assert_eq!(
+        told(&gate.refer("k-level", 1, 1012, &late)),
+        "changed(k-level,1)"
+    );
+    assert_eq!(floor(&mut gate, first), (format!("written({FLOOR},0)"), 1));
+    assert_eq!(floor(&mut gate, first - 1).0, format!("changed({FLOOR},0)"));
+    gate.end();
+    world.set(StoreState::Restarted);
+    let mut gate = Gate::of_references(&root);
+    assert_eq!(told(&gate.refer("k-deleted", 1, 1013, &late)), "missing");
+    assert_eq!(level(&mut gate, &records).0, 0);
+    // At the floor and above it a hand-in takes effect, and the floor's own `retire` takes the floor back.
+    assert_eq!(
+        told(&gate.refer("k-never", 1, first, &late)),
+        "written(k-never,1)"
+    );
+    assert_eq!(
+        told(&gate.retire(FLOOR, 0, first)),
+        format!("written({FLOOR},0)")
+    );
+    assert_eq!(
+        told(&gate.refer("k-deleted", 1, 1014, &late)),
+        "written(k-deleted,1)"
+    );
     gate.end();
 }

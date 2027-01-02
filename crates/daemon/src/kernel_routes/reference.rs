@@ -196,7 +196,7 @@ impl Row {
 /// Prototype of outside seat h716, not for landing: the floor of a reader's references, as a log keeps its low-water
 /// mark. The host that lost its list hands in every record that the reader may read, at orders from a number `X` on, and
 /// then hands in this key at the order `X`: that ends each reference of the principal that was handed in below `X`, and
-/// from then on a `refer` below `X` is answered as for a key that stands retired. The floor is the order of this key's own
+/// from then on a `refer` below `X` that would take effect is answered as for a key that stands retired. The floor is the order of this key's own
 /// row, so it is stored as every reference is, survives a restart as one does, and a `retire` of the key takes it back. The
 /// prototype carries it through the gateway as it stands, as a `refer` with no field; a change for landing would name a
 /// form of its own.
@@ -256,18 +256,12 @@ pub(super) fn refer(
     refused: &mut Option<CommitFailure>,
     overwrote: &mut bool,
 ) -> Result<Answer, KernelError> {
-    if refer.key == FLOOR_KEY {
-        if end_below(envelope, project, refer.order, overwrote)? {
-            // The pair of this answer is not the one sent, which tells it from the answer of a floor that stands above.
-            return Ok(Answer::Stands {
-                revision: refer.revision + 1,
-                order: refer.order,
-            });
-        }
-    } else if let Some(floor) = floor(envelope, project)?
-        && refer.order < floor
-    {
-        return Ok(Answer::Retired { order: floor - 1 });
+    if refer.key == FLOOR_KEY && end_below(envelope, project, refer.order, overwrote)? {
+        // The pair of this answer is not the one sent, which tells it from the answer of a floor that stands above.
+        return Ok(Answer::Stands {
+            revision: refer.revision + 1,
+            order: refer.order,
+        });
     }
     let row = Row::of(project, &refer.key);
     let newest = row.newest(envelope)?;
@@ -293,6 +287,14 @@ pub(super) fn refer(
                 order,
             },
         });
+    }
+    // A hand-in that would take effect below the floor is of an incarnation that is gone. No reference stands under its
+    // key then, since the floor ended each one below it, and the answer is that of a key that stands retired.
+    if refer.key != FLOOR_KEY
+        && let Some(floor) = floor(envelope, project)?
+        && refer.order < floor
+    {
+        return Ok(Answer::Retired { order: floor - 1 });
     }
     ensure_writer_domain(envelope, DOMAIN_ID, DOMAIN_ROW_PREFIX)?;
     let (mut ready, mut domains) = ([false; 2], HashSet::new());
