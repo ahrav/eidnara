@@ -404,7 +404,8 @@ impl Tally {
         let called = &reply["result"];
         let called = called["content"].is_array().then(|| answer_in(called));
         let answer = called.as_ref().unwrap_or(&reply);
-        let refused = [&answer["refusal"], &reply["error"]].map(|member| !member.is_null());
+        // A member that is there counts, whatever its value.
+        let refused = [answer.get("refusal"), reply.get("error")].map(|member| member.is_some());
         assert_eq!(refused, [false; 2], "{question}\n  A: {a}");
         self.asked += 1;
         self.served += usize::from(answer["outcome"] == "content");
@@ -756,6 +757,7 @@ fn an_equal_refusal_fails_and_a_records_text_is_none() {
     for refused in [
         refusal.clone(),
         called(refusal),
+        called(json!({"request_id": "r-1", "refusal": null})),
         json!({"jsonrpc": "2.0", "id": 1, "error": {"code": -32600, "message": "no"}}),
     ] {
         let failed = compared(refused.clone()).expect_err("a refusal is no equal answer");

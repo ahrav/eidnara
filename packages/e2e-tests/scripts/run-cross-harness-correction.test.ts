@@ -534,6 +534,17 @@ describe("the three runs in a scripted world", () => {
             "the write's answer",
         ],
         [
+            "the harness's Find reports another source alone",
+            {
+                tools: (answer, { name, by }) =>
+                    name === "memory_find" && by === "harness"
+                        ? { ...answer, sources: [{ ...answer.sources[0], source: "other" }] }
+                        : answer,
+            },
+            pluginFirst("FAILED at step 3"),
+            "the outcome and the pairs of the harness's Find",
+        ],
+        [
             "the plugin's revision raised the revision and kept the text",
             {
                 tools: (answer, { name, by }) =>

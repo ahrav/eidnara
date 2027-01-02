@@ -88,6 +88,8 @@ describe("the verdict of a run", () => {
         const withSteps = { find: told(FOUND), read: told(CONTENT) };
         expect(verdict(withSteps, {})).toEqual([true, true, true]);
         expect(verdict({}, withSteps)).toEqual([true, false, false]);
+        const relabelled = { find: withSteps.find.replace("inferred", "disputed") };
+        expect(verdict(relabelled, {})).toEqual([true, false, false]);
     });
 
     it.each([

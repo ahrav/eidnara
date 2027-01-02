@@ -128,7 +128,7 @@ function pairsOf(found: Json): Pair[] | undefined {
 }
 
 /** The outcome that a Find's answer reports of `memory`. */
-const outcomeOf = ({ sources }: Json): unknown =>
+const outcomeOf = ({ sources = [] }: Json): unknown =>
     (sources as { source: string; outcome: string }[]).find(({ source }) => source === "memory")
         ?.outcome;
 
@@ -423,7 +423,11 @@ async function walk(plan: Plan, parts: Parts, env: IsolatedEnv, step: Step): Pro
         await inPlugin((session) => reviseByPlugin(session, decision, revision));
         pair = { ...pair, revision: 2 };
         const { find = {}, read, correct } = await inHarness(correctCalls(correction));
-        expectEqual("the pairs of the harness's Find", pairsOf(find), [pair]);
+        expectEqual(
+            "the outcome and the pairs of the harness's Find",
+            [outcomeOf(find), pairsOf(find)],
+            ["complete", [pair]],
+        );
         // A build that raises the revision and keeps the text fails here.
         expectEqual(
             "the harness's Read at revision 2",
