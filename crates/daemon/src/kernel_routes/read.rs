@@ -547,7 +547,8 @@ struct Page {
     /// page alone: a matching page is truncated where it answers a next position.
     truncated: bool,
     /// On a matching page, where the decisions of its domain stand that the surface served at `known_as_of` and whose text
-    /// was overwritten since, ahead of the walk's test of it or of the page's read of it; none on every other page.
+    /// was overwritten since, ahead of the walk's test of it or of the page's read of it, or that a stricter class of their
+    /// evidence has hidden since; none on every other page.
     overtaken: BTreeSet<Place>,
 }
 
@@ -1213,15 +1214,36 @@ fn matching_page(
     let page_budget = MAX_READ_ROW_BYTES as u64;
     // The serving view says which of the overwritten decisions this route was served, so one that is hidden from it is not
     // counted. A text that is lost behind the walk shows in the read that gives it.
-    let overtaken = RefCell::new(BTreeSet::new());
-    let mut rest = &walk.erased[..];
-    while !rest.is_empty() {
-        let taken = batch_len(rest, COUNTED_PER_STATEMENT, page_budget);
-        let (asked, later) = rest.split_at(taken);
-        rest = later;
-        let served = visible(&ids_of(asked))?.rows;
-        overtaken.borrow_mut().extend(served.iter().map(place_of));
-    }
+    let served_among = |mut rest: &[MatchingCandidate]| {
+        let mut places = BTreeSet::new();
+        while !rest.is_empty() {
+            let taken = batch_len(rest, COUNTED_PER_STATEMENT, page_budget);
+            let (asked, later) = rest.split_at(taken);
+            rest = later;
+            places.extend(visible(&ids_of(asked))?.rows.iter().map(place_of));
+        }
+        Ok::<_, KernelError>(places)
+    };
+    let overtaken = RefCell::new(served_among(&walk.erased)?);
+    // A matching decision that the class of its evidence has hidden since `requested` is no row of a page. One whose text
+    // the page carries is not counted.
+    let note_hidden = |rows: &PageRows| {
+        if walk.candidates.is_empty() {
+            return Ok(());
+        }
+        let classed = store.decisions_classed_since(&matching.domain_id, requested, budget)?;
+        let is_classed = |it: &&MatchingCandidate| classed.contains(&it.object_id);
+        let classed: Vec<_> = (walk.candidates.iter().filter(is_classed).cloned()).collect();
+        let mut stand = served_among(&classed)?;
+        stand.extend(rows.iter().map(|(row, _)| place_of(row)));
+        let places = classed
+            .into_iter()
+            .map(|it| (Reverse(it.created_commit_seq), it.object_id));
+        overtaken
+            .borrow_mut()
+            .extend(places.filter(|place| !stand.contains(place)));
+        Ok::<_, KernelError>(())
+    };
     let by_id = |ids: &[String], caps: (usize, usize), keeps_first_row: bool| {
         let response = read_visible_page(
             store,
@@ -1251,6 +1273,7 @@ fn matching_page(
         false => ranked_rows(matching, &walk.candidates, &listed, matched, visible, by_id)?,
     };
     if let Some((rows, count)) = ranked {
+        note_hidden(&rows)?;
         let page = Page {
             known_as_of: requested,
             tip: walk.tip,
@@ -1301,6 +1324,7 @@ fn matching_page(
             break Some(ReadCursor::of(row));
         }
     };
+    note_hidden(&rows)?;
     let page = Page {
         known_as_of: requested,
         tip: walk.tip,
@@ -4935,6 +4959,89 @@ mod tests {
                 Ok(String::new())
             });
             erased.unwrap();
+        }
+    }
+
+    /// A matching page counts a decision of its query that evidence has hidden since its commit, whose class turned `secret`
+    /// behind it, ranked or not. It counts none for a query that the decision does not match, none at the commit that hid it,
+    /// and none whose text it carries: where the class lands as the page reads its texts, the page has the row. It rejects a
+    /// page that looks only where it ranks, or only where it does not, and a count of each decision on such evidence.
+    #[test]
+    fn a_matching_page_counts_the_decisions_that_a_stricter_class_hid_beneath_it() {
+        use crate::kernel_route_fixtures::{
+            DOMAIN, MEMORY_DOMAIN, ensure_domain, ensure_route_scope, ingest_request, intent,
+            memory_decision_spec, verify_decision,
+        };
+        use kernel::Sensitivity::{Normal, Secret};
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = Arc::new(KernelStore::open(directory.path()).unwrap());
+        let project = ProjectBinding::new(directory.path());
+        let ingest = |store: &KernelStore, id: &str, class| {
+            let request = ingest_request(id, id.as_bytes(), class);
+            store.ingest_artifact(request).unwrap().evidence_id
+        };
+        let domain = store.commit(intent("domain"), |envelope| {
+            ensure_domain(envelope, DOMAIN)?;
+            ensure_domain(envelope, MEMORY_DOMAIN)?;
+            Ok(String::new())
+        });
+        domain.unwrap();
+        for id in ["one", "two", "three", "four", "five"] {
+            let cited = ingest(&store, id, Normal);
+            let written = store.commit(intent(&format!("write-{id}")), |envelope| {
+                let (_, scope) = ensure_route_scope(envelope, directory.path())?;
+                envelope.insert_decision(kernel::DecisionSpec {
+                    evidence_id: Some(cited),
+                    ..memory_decision_spec(id, &scope, "PROJECT_RULES", "harbor")
+                })?;
+                verify_decision(envelope, id)?;
+                Ok(String::new())
+            });
+            written.unwrap();
+        }
+        let read = |as_of, query: &str, top| {
+            let matching = Matching {
+                top,
+                ..Matching::new(query, MEMORY_DOMAIN, MAX_READ_ROWS)
+            };
+            let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
+            let surface = Surface::ExplicitSearch;
+            let (page, ..) = matching_page(
+                &store,
+                &project,
+                surface,
+                Some(as_of),
+                None,
+                &matching,
+                &lists,
+                &budget,
+            )
+            .unwrap();
+            let ids = page
+                .rows
+                .iter()
+                .map(|(row, _)| row.object.object_id.as_str());
+            (ids.collect::<Vec<_>>().join(" "), page.overtaken.len())
+        };
+        for (top, hidden, carried, left) in [
+            (None, "three", "five", "five four two one"),
+            (Some(1), "two", "four", "four"),
+        ] {
+            let noted = store.tip().unwrap();
+            ingest(&store, hidden, Secret);
+            assert_eq!(read(noted, "harbor", top), (left.to_owned(), 1), "{hidden}");
+            assert_eq!(read(noted, "pier", top), (String::new(), 0), "{hidden}");
+            let tip = store.tip().unwrap();
+            assert_eq!(read(tip, "harbor", top), (left.to_owned(), 0), "{hidden}");
+
+            let (writer, id) = (Arc::clone(&store), carried);
+            canonical_memory::cut_read_for_test("texts", move || {
+                let request = ingest_request(id, id.as_bytes(), Secret);
+                writer.ingest_artifact(request).unwrap();
+            });
+            assert_eq!(read(tip, "harbor", top), (left.to_owned(), 0), "{carried}");
+            assert!(store.tip().unwrap() > tip, "{carried}");
         }
     }
 

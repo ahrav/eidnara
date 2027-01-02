@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use sha2::Digest as _;
 use tokio::sync::Notify;
 
-use super::bytes_in_common::Workspace;
+use super::bytes_in_common::{NORMAL, SECRET, SENSITIVE, Workspace};
 use super::find::find_request;
 use super::label::disposition;
 use super::memory_off::{OFF, ON, checkout, switch_memory, user_tier};
@@ -938,6 +938,49 @@ async fn a_find_says_that_a_memory_lost_its_text_beneath_it() {
             let told = (report["outcome"].as_str(), report["gap"].as_str());
             assert_eq!(told, (Some(outcome), gap), "{query}, {lands}");
         }
+    }
+}
+
+/// The contract's one state, where the class of what a memory rests on turns stricter between the references' page, which
+/// set the state, and the memory's, and another memory is written behind it. At `secret` the memory is hidden, and the
+/// source is `partial` with `read_interrupted`. At `sensitive` it is served still. What another workspace says of the same
+/// bytes changes nothing, and neither does a second word of the class that had hidden the memory ahead of the Find. Rejects
+/// a Find that says `complete` with neither memory, and one that goes by any change of a class.
+#[tokio::test]
+async fn a_find_says_that_a_stricter_class_hid_a_memory_beneath_it() {
+    let whole = (Some("complete"), None);
+    let torn = (Some("partial"), Some("read_interrupted"));
+    let bytes = b"what it rests on";
+    for (what, ahead, lands, in_another, keys, report) in [
+        ("secret", NORMAL, SECRET, false, vec![], torn),
+        ("sensitive", NORMAL, SENSITIVE, false, vec!["held"], whole),
+        ("elsewhere", NORMAL, SECRET, true, vec!["held"], whole),
+        ("hidden already", SECRET, SECRET, false, vec![], whole),
+    ] {
+        let daemon = Daemon::start().await;
+        let space = Workspace::new(&daemon, WORKSPACE).await;
+        let theirs = Workspace::new(&daemon, "ws-beta").await;
+        let writer = Writer::bound(&daemon, "p-1", "s-other").await;
+        pair_of(&writer.write("first", put("of another matter")).await);
+        space.hold("held", bytes, NORMAL).await;
+        if ahead == SECRET {
+            space.ingest("ahead", bytes, ahead).await;
+        }
+        let seam = Paged::of(&daemon, PAGE_2, Loss::Nothing);
+        let waits = Arc::clone(&seam.waits);
+        let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+        let host = Host::of(gateway, "s-1").await;
+        let landing = async {
+            let at = if in_another { &theirs } else { &space };
+            at.ingest("again", bytes, lands).await;
+            pair_of(&writer.write("late", put("a late heron")).await);
+        };
+        let find = host.find(json!({"sources": ["memory", SOURCE], "query": "heron"}));
+        let answer = meanwhile(find, &waits, landing).await;
+        assert_eq!(keys_of(&answer), keys, "{what}");
+        let told = &answer["sources"][0];
+        let told = (told["outcome"].as_str(), told["gap"].as_str());
+        assert_eq!(told, report, "{what}");
     }
 }
 

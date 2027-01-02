@@ -6,7 +6,8 @@ use std::collections::HashSet;
 use serde::Deserialize;
 
 use super::{DecisionAttribution, DecisionPayload, ObservationPayload};
-use crate::envelope::erased_sql;
+use crate::admission::SUPPORT_EVENT_KIND;
+use crate::envelope::{SnapshotReader, erased_sql};
 use crate::{CachedSql, KernelError, KernelStore, Sensitivity};
 
 /// Decision visible at a requested commit sequence.
@@ -443,6 +444,55 @@ impl KernelStore {
             rows.map_err(crate::map_sqlite)
         })
         .map(|(_, erased)| erased)
+    }
+
+    /// The decisions of `domain_id`, of any project and live or not, that rest on evidence which a commit behind `requested`
+    /// classed `secret` and which was of another class at `requested`: the evidence that the decision cites, that supports
+    /// it, or that stands behind an observation which admitted it or its lineage. Such a class hides a decision from every
+    /// surface but the audit's. A caller asks the serving view whether one is hidden: an admission since can have left the
+    /// evidence behind. The class that an ingest gives evidence of no live row has no change event, so it is not told.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::Deadline`] where the budget ends first, [`KernelError::FutureSnapshot`] where `requested` exceeds the
+    /// tip, and else the SQLite classification of a read that fails.
+    pub fn decisions_classed_since(
+        &self,
+        domain_id: &str,
+        requested: i64,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<HashSet<String>, KernelError> {
+        let sql = format!(
+            "WITH classed(evidence_id) AS MATERIALIZED (
+                 SELECT e.evidence_id FROM change_event c
+                 CROSS JOIN evidence_meta e ON e.object_id=c.object_id
+                 CROSS JOIN object_registry r ON r.object_id=c.object_id
+                 WHERE c.commit_seq>?1 AND c.change_kind='classify'
+                   AND e.sensitivity_class='secret' AND r.sensitivity_class<>'secret'
+                   AND NOT EXISTS(SELECT 1 FROM change_event p
+                       WHERE p.object_id=c.object_id AND p.commit_seq<=?1 AND p.change_kind='classify'
+                         AND json_extract(CAST(p.payload AS TEXT),'$.audit.sensitivity')='secret'))
+             SELECT o.object_id FROM (
+                 SELECT d.object_id FROM classed CROSS JOIN decisions d USING(evidence_id)
+                 UNION SELECT d.object_id FROM classed CROSS JOIN decision_events v USING(evidence_id)
+                     CROSS JOIN decisions d USING(decision_id)
+                     WHERE v.event_kind='{SUPPORT_EVENT_KIND}' AND v.commit_seq<=?1
+                 UNION SELECT n.object_id FROM classed CROSS JOIN observations t USING(evidence_id)
+                     CROSS JOIN admission_decisions a ON a.trigger_object_id=t.object_id
+                     CROSS JOIN object_registry n ON n.source_kind=a.source_kind
+                        AND n.source_id=a.source_id AND n.source_revision=a.source_revision
+             ) CROSS JOIN object_registry o USING(object_id)
+             WHERE o.domain_id=?2 AND o.object_kind='decision'"
+        );
+        let read = |tx: &Transaction<'_>, _| {
+            let mut statement = tx.prepare_cached(&sql).map_err(crate::map_sqlite)?;
+            let rows =
+                statement.query_map(rusqlite::params![requested, domain_id], |row| row.get(0));
+            let ids = rows.and_then(Iterator::collect);
+            ids.map_err(crate::map_sqlite)
+        };
+        self.read_snapshot_with(requested, SnapshotReader::Limited(budget), read)
+            .map(|(_, ids)| ids)
     }
 
     /// The decisions of `domain_id` under the scope `scope_id` that a commit after `after` and up to `through` created,

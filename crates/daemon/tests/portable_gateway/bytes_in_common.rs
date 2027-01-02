@@ -42,7 +42,7 @@ type State = (Class, String, (Cells, Vec<Value>));
 type Class = (&'static str, &'static str);
 
 pub(super) const NORMAL: Class = ("normal", "remote_allowed");
-const SENSITIVE: Class = ("sensitive", "remote_allowed");
+pub(super) const SENSITIVE: Class = ("sensitive", "remote_allowed");
 pub(super) const SECRET: Class = ("secret", "remote_allowed");
 const LOCAL_ONLY: Class = ("normal", "local_only");
 

@@ -6881,6 +6881,84 @@ fn a_projects_class_restricts_what_its_record_rests_on_today() {
     }
 }
 
+/// A decision is told where evidence that it cites, that supports it, or that stands behind an observation that admitted it
+/// or its lineage was classed `secret` behind the commit asked about, and not where it turned `sensitive`, for another
+/// domain, or at the tip. So it is at the commit that made the evidence `sensitive`, whose change event is no word of
+/// `secret`. Evidence that was `secret` at the commit is not told where its class changed since in what a provider may be
+/// given. It rejects a look at the cited evidence alone, and one that goes by the change event of any class.
+#[test]
+fn a_decision_is_told_whose_evidence_was_classed_secret_behind_a_commit() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    let project = ProjectScope::new(&"1".repeat(64)).unwrap();
+    seed_record_domain(&store);
+    let roads = ["cited", "support", "trigger", "lineage"];
+    for key in [&roads[..], &["calm"]].concat() {
+        ingest_evidence(&store, key, "domain", Sensitivity::Normal);
+    }
+    for road in roads {
+        let cited = if road == "cited" { "cited" } else { "calm" };
+        let written = store.commit(intent(&format!("record-{road}")), |envelope| {
+            let cited = Some(format!("{cited}-evidence"));
+            insert_record(envelope, road, project_term(&project), cited)?;
+            if road == "support" {
+                let event = kernel::DecisionEventSpec {
+                    event_kind: "memory_reviewer_support".to_string(),
+                    payload: kernel::DecisionEventPayload {
+                        summary: "supported".to_string(),
+                    },
+                    evidence_id: Some("support-evidence".to_string()),
+                    recorded_at: 1,
+                };
+                envelope.append_decision_event("decision-support", event)?;
+            }
+            Ok(String::new())
+        });
+        written.unwrap();
+    }
+    let db = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+    for road in ["trigger", "lineage"] {
+        let set = format!(
+            "UPDATE observations SET evidence_id='{road}-evidence' WHERE object_id='observation-{road}'"
+        );
+        assert_eq!(db.execute(&set, []), Ok(1), "{road}");
+    }
+    let mut admitted = subject_request("trigger", EventKind::CodeObserved);
+    admitted.event.trigger_object_id = Some("observation-trigger".to_string());
+    admit_as(&store, "admit-trigger", admitted);
+    stage_in_run(&store, "sibling", "sibling", "source-lineage");
+    let mut observed = request("sibling");
+    observed.event.trigger_object_id = Some("observation-lineage".to_string());
+    admit_as(&store, "admit-lineage", observed);
+
+    let budget = kernel::applicability::EvalBudget::unbounded();
+    let told = |domain: &str, at| {
+        let told = store.decisions_classed_since(domain, at, &budget);
+        let mut told = Vec::from_iter(told.unwrap());
+        told.sort();
+        told
+    };
+    for road in roads {
+        let pinned = store.tip().unwrap();
+        ingest_evidence(&store, road, "domain", Sensitivity::Sensitive);
+        let sensitive = store.tip().unwrap();
+        assert_eq!(told("domain", pinned), [""; 0], "{road}, sensitive");
+        ingest_evidence(&store, road, "domain", Sensitivity::Secret);
+        assert!(!served_ids(&store).contains(road), "{road}");
+        for at in [pinned, sensitive] {
+            assert_eq!(told("domain", at), [road], "{road}");
+            assert_eq!(told("another", at), [""; 0], "{road}, another domain");
+        }
+        let hidden = store.tip().unwrap();
+        assert_eq!(told("domain", hidden), [""; 0], "{road}, at the tip");
+        let mut local = evidence_request(road, "domain", Sensitivity::Secret);
+        local.provider_egress = ProviderEgress::LocalOnly;
+        store.ingest_artifact(local).unwrap();
+        assert!(store.tip().unwrap() > hidden);
+        assert_eq!(told("domain", hidden), [""; 0], "{road}, hidden already");
+    }
+}
+
 /// An admission by an observation records the class that the subject's own project has given the bytes behind it, whose
 /// row it need not be. So a later event that names no observation does not serve the record. Where another project gave
 /// the bytes that class, the record is served. It rejects an admission that reads the class of the evidence's row alone.

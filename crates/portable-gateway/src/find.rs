@@ -207,7 +207,8 @@ pub(crate) struct Page {
     #[serde(default)]
     ranked_at_most: Option<u64>,
     /// How many records that the surface served at the page's state lost their text since, ahead of their test or of their
-    /// read. Nothing tells whether one held a term of the query.
+    /// read, or were hidden since by a stricter class of their evidence. Nothing tells whether one of the first kind held a
+    /// term of the query.
     #[serde(default)]
     overtaken: u64,
 }
