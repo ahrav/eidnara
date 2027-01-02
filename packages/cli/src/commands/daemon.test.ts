@@ -9,6 +9,7 @@ import {
     HostLifecyclePolicy,
     type LifecycleCommand,
 } from "@eidnara/opencode/shared/host-lifecycle";
+import { WIRE_DIGEST } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
 import * as hostContract from "@eidnara/opencode/shared/host-lifecycle/contract";
 import {
     newStoreNotice,
@@ -1432,5 +1433,67 @@ describe("daemon command contract", () => {
         expect(h.stderr).toEqual([
             "Daemon start failed before a lifecycle result could be formed.",
         ]);
+    });
+});
+
+describe("an install directory that holds packages of two builds", () => {
+    // The state: the payload package is of one build and the CLI of another, as where two of the five paths in
+    // `package.json` still name the old release. The payload's own program starts its daemon and passes it, and the
+    // result names that daemon's wire word, which is not this package's. The wrong implementation that these cases
+    // reject reports such a start as `running (started)` with status 0 and leaves `status` to say `incompatible_daemon`
+    // with `eidnara daemon restart` as the act, which starts the same daemon again.
+    const otherWire = "0".repeat(64);
+    const started = (command: LifecycleCommand, wire: string = otherWire) =>
+        result(command, {
+            ...(command === "start" && { reason: "started" as const }),
+            versions: { ...result(command).versions, wire },
+        });
+
+    test.each([
+        "start",
+        "restart",
+    ] as const)("%s fails and names the two builds behind a daemon of another wire word", async (command) => {
+        const h = harness(started);
+
+        expect(await runDaemonCommand([command], h.dependencies)).toBe(1);
+
+        const said = h.stdout.join("\n");
+        expect(said).toStartWith(`Daemon ${command}: running (incompatible_daemon)`);
+        expect(said).toContain("the packages in the directory are of two builds");
+        expect(said).toContain("`eidnara daemon restart` does not help");
+        expect(said).not.toContain("It can be from before an upgrade");
+        expect(said).not.toContain("was of another Eidnara build");
+    });
+
+    test("the JSON of such a start says that it failed and to install again", async () => {
+        const h = harness(started);
+
+        expect(await runDaemonCommand(["start", "--json"], h.dependencies)).toBe(1);
+
+        expect(JSON.parse(h.stdout.join(""))).toMatchObject({
+            ok: false,
+            state: "running",
+            reason: "incompatible_daemon",
+            remediation: "reinstall_eidnara",
+        });
+    });
+
+    test("a start whose daemon has this package's wire word stays a success", async () => {
+        const h = harness((command) => started(command, WIRE_DIGEST));
+
+        expect(await runDaemonCommand(["start"], h.dependencies)).toBe(0);
+        expect(h.stdout.join("\n")).toStartWith("Daemon start: running (started)");
+    });
+
+    test("a start that found a daemon of another wire word running is left to the status", async () => {
+        const h = harness((command) =>
+            result(command, {
+                reason: "already_running",
+                versions: { ...result(command).versions, wire: otherWire },
+            }),
+        );
+
+        expect(await runDaemonCommand(["start"], h.dependencies)).toBe(0);
+        expect(h.stdout.join("\n")).not.toContain("two builds");
     });
 });

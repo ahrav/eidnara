@@ -341,7 +341,12 @@ refused, each request that meets the refusal goes out without the project's
 rules, and can still have the summaries that it was last sent, until the
 OpenCode that serves it is closed; with `opencode attach` that is the server.
 Close every OpenCode and Pi, install the same Eidnara release for both
-harnesses, run `eidnara daemon stop`, and open the harness again. For an otherwise
+harnesses, run `eidnara daemon stop`, and open the harness again. Where
+`eidnara daemon start` or `restart` has itself started a daemon of another wire
+document than the CLI's own, the packages in the install directory are of two
+builds: the command answers `incompatible_daemon` with `reinstall_eidnara` and
+status 1, leaves that daemon running, and says to install the five packages of
+one release. For an otherwise
 admissible native `start` that names no payload digest, a different production
 inputs lock prevents a runner from being added but does not refuse the join.
 

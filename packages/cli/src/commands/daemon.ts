@@ -12,6 +12,7 @@ import {
     resolveLifecycleDataRoot,
     sensitiveRootsFor,
 } from "@eidnara/opencode/shared/host-lifecycle";
+import { evaluateWire } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
 import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/contract";
 import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
 import {
@@ -45,6 +46,17 @@ export function buildSuffix(): string {
 
 /** Bounds redacted version text so a peer cannot flood the terminal or the JSON result. */
 const MAX_VERSION_TEXT_LEN = 128;
+
+/**
+ * What a `start` or a `restart` says where the daemon that it has just started from this install's own payload names
+ * another wire word than this package's, for which `status` answers `incompatible_daemon`. Such a daemon is not "from
+ * before an upgrade": the packages in the install directory are of two builds, and no restart ends that.
+ */
+export const TWO_BUILDS_INSTALLED =
+    "This command started the daemon that this install directory holds, and the `eidnara` of the same directory does " +
+    "not take that daemon for its own: the packages in the directory are of two builds. `eidnara daemon restart` " +
+    "does not help. Load all five packages of one release, have `package.json` name all five, remove `node_modules` " +
+    "and `package-lock.json`, run `npm install`, and then run `eidnara daemon stop`.";
 
 interface DaemonPolicy {
     start(): Promise<DaemonResultV1>;
@@ -344,6 +356,8 @@ export function renderDaemonHuman(
     result: DaemonResultV1,
     obstacle?: string,
     dataRoot?: string,
+    /** The daemon is one that this command started from this install: the words for one from before an upgrade do not fit. */
+    startedHere = false,
 ): string {
     // Without the daemon's own report nothing vouches for `healthy`.
     const reason =
@@ -356,7 +370,7 @@ export function renderDaemonHuman(
     if (dataRoot !== undefined) lines.push(`Data root: ${dataRoot}`);
     // A restart with a damaged package gives the same state and reason, and leaves the running daemon in service.
     const unconfirmed =
-        result.command !== "restart" && !result.ok
+        !startedHere && result.command !== "restart" && !result.ok
             ? unconfirmedDaemon(result.state, result.reason)
             : undefined;
     const known = unconfirmed ?? obstacle;
@@ -424,6 +438,7 @@ export async function runDaemonCommand(
     let obstacle: string | undefined;
     let kept: DaemonResultV1 | undefined;
     let replaced: DaemonResultV1 | undefined;
+    let twoBuilds = false;
     try {
         const policy = dependencies.createPolicy(dependencies.env, parsed.action);
         if (parsed.action === "restart") {
@@ -431,6 +446,22 @@ export async function runDaemonCommand(
             kept = lostBedrock(replaced, dependencies.env);
         }
         result = kept ?? (await invoke(policy, parsed.action));
+        const startedHere =
+            !kept &&
+            result.ok &&
+            ((parsed.action === "start" && result.reason === "started") ||
+                (parsed.action === "restart" && result.effects?.start_committed === true));
+        // The started daemon's own wire word stands in the start's result; the same word is what `status` judges by.
+        const wire = result.versions.wire;
+        if (startedHere && typeof wire === "string" && !evaluateWire(wire).ok) {
+            result = {
+                ...result,
+                ok: false,
+                reason: "incompatible_daemon",
+                remediation: "reinstall_eidnara",
+            };
+            twoBuilds = true;
+        }
         if (!parsed.json) {
             // Only the policy's own refusal has this state. The launcher gives the reason for other causes too and does not
             // say which, and a restart that is not made was refused by none of them.
@@ -463,7 +494,14 @@ export async function runDaemonCommand(
         const root =
             parsed.action === "status" ? resolveLifecycleDataRoot(dependencies.env) : undefined;
         const dataRoot = root?.ok ? shownFilePath(root.root, Number.POSITIVE_INFINITY) : undefined;
-        const lines = [renderDaemonHuman(redacted, obstacle, dataRoot)];
+        const lines = [
+            renderDaemonHuman(
+                redacted,
+                twoBuilds ? TWO_BUILDS_INSTALLED : obstacle,
+                dataRoot,
+                twoBuilds,
+            ),
+        ];
         if (kept) {
             lines.push(
                 "The daemon was not restarted: a restart takes this terminal's environment, and the daemon's address for " +
