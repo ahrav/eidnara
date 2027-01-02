@@ -159,7 +159,7 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
          and principal alone (elsewhere it is a new write), or report that its outcome is unknown.",
         "Repeat so too a denied `correct` or `retire` still wanted, once an archive ends or, on a new launch, once memory is on.",
         "For `write_id_reused`, this call wrote nothing: send it under a fresh one only where another write holds this \
-         `write_id` and no try of this one is open under any other; repeat an open try under its own.",
+         `write_id` and no try of this one was written or is open; repeat an open try under its own.",
         "A record written with this tool is found by a search of memory; Pi and OpenCode give it no line of its own in a \
          session's memory, but a line on the user's own statement can quote it where the two disagree. Pi and OpenCode \
          give their sessions, without a search, what a user typed there; this tool writes nothing of that kind.",
