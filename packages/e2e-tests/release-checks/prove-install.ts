@@ -43,7 +43,9 @@ const USAGE = `usage: node prove-install.mjs --release TAG|DIRECTORY [options]
   --pi VERSION             Pi by npm (default: 1.11.0)
   --harness pi,opencode    which of the two (default: both)
   --pi-runner yes|no       the answer to setup's question on a Pi for the daemon's own calls (default: yes)
-  --real-model MODEL       a real model of Amazon Bedrock, with the AWS variables of this shell
+  --real-model MODEL       a real model of Amazon Bedrock, as amazon-bedrock/NAME, with the AWS keys and the proxy of
+                           this shell. Nothing of them is printed. The long session of each harness sends about two
+                           million input tokens
   --home DIRECTORY         the home to make (default: a new one under TMPDIR), or one that an earlier run left: then it is
                            an update, and the run asks for all that the earlier one had stored
   --memory-from DIRECTORY  take the memory of another home along by the README's steps: what an earlier run left there, of
@@ -106,12 +108,14 @@ const given =
 mkdirSync(given, { recursive: true, mode: 0o700 });
 const homeDir = realpathSync(given);
 const registry = new Registry();
+/** What a person with a real account and a company's proxy has in her shell. */
+const REAL_ENV = /^(AWS_.*|HTTPS_PROXY|NO_PROXY|NODE_EXTRA_CA_CERTS)$/;
+const realEnv = Object.entries(process.env).flatMap(([name, value]) =>
+    value !== undefined && REAL_ENV.test(name) ? [[name, value] as const] : [],
+);
 const home = new Home(homeDir, () => ({
     NPM_CONFIG_REGISTRY: registry.url,
-    ...((model?.env ??
-        Object.fromEntries(
-            Object.entries(process.env).filter(([name]) => name.startsWith("AWS_")),
-        )) as Record<string, string>),
+    ...(model === undefined ? Object.fromEntries(realEnv) : model.env),
 }));
 const leftFile = join(homeDir, "left.json");
 const left = existsSync(leftFile)
@@ -269,9 +273,13 @@ async function installPackages(): Promise<void> {
 /** Nobody has published a name of Eidnara's in the public registry, so whoever did it first would be installed. */
 async function askedNames(): Promise<void> {
     const names = [...registry.names].sort();
-    report.note(`${names.length} packages were asked for: ${names.join(", ")}`);
+    writeFileSync(join(homeDir, "asked-names.txt"), `${names.join("\n")}\n`);
+    report.note(`npm asked for ${names.length} packages, which asked-names.txt in the home lists`);
     const own = names.filter((name) => name.startsWith("@eidnara"));
-    if (own.length > 0) throw new Red(`the public registry was asked for ${own.join(", ")}`);
+    if (own.length > 0)
+        throw new Red(
+            `the public registry was asked for ${own.join(", ")}, where nobody has published it`,
+        );
 }
 
 // A harness, and what a person does in it.

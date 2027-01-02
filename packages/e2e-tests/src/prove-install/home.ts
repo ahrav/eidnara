@@ -5,6 +5,7 @@ import {
     mkdirSync,
     readdirSync,
     readFileSync,
+    rmSync,
     symlinkSync,
     writeFileSync,
 } from "node:fs";
@@ -45,7 +46,9 @@ export class Home {
         for (const from of SYSTEM)
             for (const name of existsSync(from) ? readdirSync(from) : [])
                 if (HIDDEN.test(name)) found.add(name);
-        if (found.size > 0 && !existsSync(bin)) {
+        // A home that comes from another machine has the links of that one.
+        rmSync(bin, { recursive: true, force: true });
+        if (found.size > 0) {
             mkdirSync(bin);
             for (const from of SYSTEM)
                 for (const name of existsSync(from) ? readdirSync(from) : [])
