@@ -1503,11 +1503,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 model,
                 turn: ctx.signal,
                 // A quit has Pi stop the run first and end the session right behind the wait of that run's `agent_end`,
-                // which a checkpoint can hold: that stop is the quit's. The answer is timed from the end of that wait.
-                endsBehindStop: () =>
-                    pause(endWait.forMs, stopWaited.signal)
-                        .then(() => pause(STOP_TO_END_MS, turnsOver.signal))
-                        .then(() => isEnding),
+                // which a checkpoint can hold: that stop is the quit's. The answer is timed from the end of that wait, which
+                // has its own time once it has begun; where none begins in that time, from there.
+                endsBehindStop: async () => {
+                    await pause(endWait.forMs, stopWaited.signal);
+                    if (isTurnEnding) await pause(endWait.forMs, stopWaited.signal);
+                    await pause(STOP_TO_END_MS, turnsOver.signal);
+                    return isEnding;
+                },
                 waits: (wait) => {
                     // Pi throws on a context it has replaced; the pass goes on without the notice.
                     try {
@@ -2631,6 +2634,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     let stopWait: { began: number; ended: number } | undefined;
     /** Aborted as that wait ends, and made anew: a stop that asks whether the session ends behind it waits for that. */
     let stopWaited = new AbortController();
+    /** Whether that wait is under way. */
+    let isTurnEnding = false;
     /** Waits for `checkpoint`, once the run is stopped for `endWait.forMs` at most. The checkpoint goes on by itself. */
     async function untilOverdue(checkpoint: Promise<unknown>, run?: AbortSignal): Promise<void> {
         const wait = { began: 0, ended: 0 };
@@ -2638,6 +2643,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         let timer: ReturnType<typeof setTimeout> | undefined;
         const begin = () => {
             wait.began = performance.now();
+            isTurnEnding = true;
             timer = setTimeout(overdue.resolve, endWait.forMs);
         };
         if (run?.aborted) begin();
@@ -2650,6 +2656,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             wait.ended = performance.now();
             if (run?.aborted) {
                 stopWait = wait;
+                isTurnEnding = false;
                 stopWaited.abort();
                 stopWaited = new AbortController();
             }

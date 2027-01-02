@@ -6435,26 +6435,28 @@ impl HandlerCore {
 
     /// Whether this process follows a run of the session whose summary can still be stored: one that it
     /// began, or one of an earlier process that it has taken up. That of a wrapup cannot once a later pass
-    /// has begun, and there is nothing to wait for then.
-    fn follows_history_summarizer_run(&self, session_id: &str) -> bool {
+    /// has begun, and there is nothing to wait for then. With it the name of that run, where this process began it.
+    fn followed_history_summarizer_run(&self, session_id: &str) -> Option<Option<Arc<str>>> {
         let live = self
             .live_history_summarizer_sessions
             .lock()
             .expect("live history_summarizer mutex")
             .get(session_id)
-            .map(|run| run.wrapup_generation);
+            .map(|run| (run.wrapup_generation, Arc::clone(&run.token)));
         match live {
-            Some(None) => true,
-            Some(Some(generation)) => self
+            Some((None, name)) => Some(Some(name)),
+            Some((Some(generation), name)) => self
                 .transform_snapshots
                 .lock()
                 .expect("transform snapshots mutex")
-                .ready_generation_matches(session_id, generation),
+                .ready_generation_matches(session_id, generation)
+                .then_some(Some(name)),
             None => self
                 .reattaching_sessions
                 .lock()
                 .expect("reattach mutex")
-                .contains_key(session_id),
+                .contains_key(session_id)
+                .then_some(None),
         }
     }
 
@@ -6579,13 +6581,6 @@ impl HandlerCore {
             .map(|(_, completion)| completion)
     }
 
-    /// The name of the session's live run, for `session.status`.
-    fn live_run_name(&self, session_id: &str) -> Option<String> {
-        let live = self.live_history_summarizer_sessions.lock();
-        let live = live.expect("live history_summarizer mutex");
-        live.get(session_id).map(|run| run.token.to_string())
-    }
-
     /// The token of the session's live run and the wait for its end, both of one run.
     fn live_history_summarizer_run(
         &self,
@@ -6620,6 +6615,8 @@ impl HandlerCore {
         session_id: &str,
         wrapup_generation: Option<u64>,
     ) -> LiveHistorySummarizerSessionClaim {
+        // Minted ahead of the lock: a name that cannot be made ends this claim and no other one.
+        let token = run_name();
         let mut live = self
             .live_history_summarizer_sessions
             .lock()
@@ -6630,7 +6627,6 @@ impl HandlerCore {
                 Box::pin(entry.completion.clone().notified_owned()),
             );
         }
-        let token = run_name();
         let completion = Arc::new(Notify::new());
         let cancel = CancellationToken::new();
         let stopped = CancellationToken::new();
@@ -9667,6 +9663,9 @@ impl HandlerCore {
             500,
         );
         let wrapup_active = wrapup_latch.map(|(_, rounds)| rounds);
+        // The stored phase stands behind a crash too, so it does not say this. A run of a session with no stored row is one that a delete has overtaken: its summary can be stored nowhere.
+        let followed = self.followed_history_summarizer_run(&session_id);
+        let followed = followed.filter(|_| loaded.row_version.is_some());
         let mut response = json!({
             "ok": true,
             "summary": summary,
@@ -9687,10 +9686,10 @@ impl HandlerCore {
                 "recent_firings": loaded.meta.history_summarizer.without_refused_answers().recent_firings,
                 "counters": loaded.meta.history_summarizer.counters,
                 "pending_eligibility": loaded.meta.history_summarizer.pending_eligibility,
-                // The stored phase stands behind a crash too, so it does not say this. A run of a session with no stored row is one that a delete has overtaken: its summary can be stored nowhere.
-                "run_alive": loaded.row_version.is_some() && self.follows_history_summarizer_run(&session_id),
-                // For a request that waits from one of these answers to the next: the run that its stop is to name.
-                "run": self.live_run_name(&session_id),
+                "run_alive": followed.is_some(),
+                // For a request that waits from one of these answers to the next: the run that its stop is to name, of the
+                // same look.
+                "run": followed.flatten().as_deref(),
             },
             // `last_divergence` distinguishes a fresh bust from stable status reads.
             "pass_trace": pass_trace,
@@ -9775,6 +9774,10 @@ impl HandlerCore {
             }
             if self.summarizer_failures.last_gave_way(&session_id) {
                 summarizer["gave_way"] = json!(true);
+            }
+            // The models above are then of a run before the last one, which failed none.
+            if history_summarizer::last_run_was_stopped(&loaded.meta.history_summarizer) {
+                summarizer["stopped"] = json!(true);
             }
         }
         if let Some(owner) = self.lifecycle_owner() {
@@ -60470,9 +60473,15 @@ mod tests {
         status_of("session.summary.cancel", json!("ses"))
     }
 
+    /// The name of the live run of `session`, as the run holds it.
+    fn live_run_name(handler: &Handler, session: &str) -> Option<String> {
+        let live = handler.live_history_summarizer_sessions.lock().unwrap();
+        live.get(session).map(|run| run.token.to_string())
+    }
+
     /// The answer to a stop of `ses` that names the session's live run, by the name that the pass's answer gave for it.
     async fn stopped_ses(handler: &Handler) -> Value {
-        stopped_run(handler, &json!(handler.live_run_name("ses"))).await
+        stopped_run(handler, &json!(live_run_name(handler, "ses"))).await
     }
 
     async fn stopped_run(handler: &Handler, run: &Value) -> Value {
@@ -60481,11 +60490,13 @@ mod tests {
         call_dispatch_request_on_channel(handler, 7, stop).await
     }
 
-    /// The answer to a stop of `ses`, whose live run `held` keeps from its end until the stop has reached it.
+    /// The answer to a stop of `ses` by the name `run`, as a pass's answer gave it. `held` keeps the session's live run from
+    /// its end until the stop has reached it.
     async fn stopped_ses_while(
         handler: &Handler,
         producer: &ProducerState,
         held: &std::sync::atomic::AtomicBool,
+        named: &Value,
     ) -> Value {
         let live = &handler.live_history_summarizer_sessions;
         let run = live
@@ -60500,7 +60511,7 @@ mod tests {
             held.store(false, Ordering::SeqCst);
             producer.notify.notify_waiters();
         };
-        tokio::join!(stopped_ses(handler), let_go).0
+        tokio::join!(stopped_run(handler, named), let_go).0
     }
 
     /// The person stops the request that waits for a summary. Its run is cancelled at the runner wherever it stands with
@@ -60553,10 +60564,12 @@ mod tests {
             let mut beside = live.lock().unwrap().get("ses").cloned().unwrap();
             (beside.retired, beside.stopped) = Default::default();
             live.lock().unwrap().insert("other".into(), beside.clone());
-            let stopped = stopped_ses_while(&handler, &producer, &producer.block_start).await;
+            let block = &producer.block_start;
+            let stopped = stopped_ses_while(&handler, &producer, block, named).await;
             assert_eq!(stopped, json!({ "ok": true, "cancelled": true }), "{held}");
             let looked = tool_body(handler.dispatch_value(test_route(7), status).await);
-            assert_eq!(looked["history_summarizer"]["run"], json!(null), "{held}");
+            let gone = looked["history_summarizer"].get("run");
+            assert_eq!(gone, Some(&json!(null)), "{looked}");
             let told = [&beside.stopped, &beside.retired, &beside.cancel];
             assert!(told.iter().all(|token| !token.is_cancelled()), "{held}");
             assert_eq!(
@@ -60606,39 +60619,59 @@ mod tests {
         }
     }
 
-    /// A run that its person stopped is one more of the runs in a row that ended without a summary. Behind seven
-    /// failed runs it is the eighth: the pass behind the stop says that the session keeps failing, and the model that
-    /// the last failed run names stands. It rejects a stop that leaves the count as it was, and one that ends the row.
+    /// A run that its person stopped is one more of the runs in a row that ended without a summary, and it failed no
+    /// model. Behind seven failed runs it is the eighth, and behind eight that failed for what the harness has told it is
+    /// one that did not: the pass behind the stop says that the session keeps failing, and the status says that the
+    /// last run was stopped, so that the model which it names is of a run before it. It rejects a stop that leaves the
+    /// count as it was, one that begins the row anew, one that takes the models of the last failed run out of the status,
+    /// and one behind which those models stand for the last run.
     #[tokio::test(flavor = "current_thread")]
     async fn a_stopped_run_counts_among_the_runs_that_keep_failing() {
         use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
-        let producer = Arc::new(ProducerState::default());
-        let (handler, store, _dir, _project) =
-            handler_with_store(Arc::clone(&producer), default_test_config());
-        producer.block_output.store(true, Ordering::SeqCst);
-        let loaded = store.load("ses").unwrap();
-        let mut meta = loaded.meta;
-        let failed = ModelFailure::new("test/model", ModelFailureCause::Unavailable);
-        meta.history_summarizer.model_failures = Some(ModelFailures {
-            model_chain_digest: history_summarizer::model_chain_digest(&["test/model".to_string()]),
-            models: vec![failed.clone()],
-            runs: 7,
-            unexplained: false,
-        });
-        store
-            .commit("ses", loaded.row_version, &loaded.core, &meta)
-            .unwrap();
-        let fired = call_transform(&handler, big_messages()).await;
-        let seventh = &fired["history_summarizer"]["keeps_failing"];
-        assert_eq!(*seventh, json!(false), "{fired}");
-        wait_for_count(&producer.await_outputs, 1).await;
-        assert_eq!(stopped_ses(&handler).await["cancelled"], json!(true));
-        let row = store.load("ses").unwrap().meta.history_summarizer;
-        let counted = row.model_failures.expect("the row of failed runs stands");
-        assert_eq!((counted.runs, counted.models), (8, vec![failed]));
-        let next = call_transform(&handler, big_messages()).await;
-        let eighth = &next["history_summarizer"]["keeps_failing"];
-        assert_eq!(*eighth, json!(true), "{next}");
+        for (runs, cause) in [
+            (7, ModelFailureCause::Unavailable),
+            (8, ModelFailureCause::CredentialMissing),
+        ] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            producer.block_output.store(true, Ordering::SeqCst);
+            let loaded = store.load("ses").unwrap();
+            let mut meta = loaded.meta;
+            let chain = ["test/model".to_string()];
+            meta.history_summarizer.model_failures = Some(ModelFailures {
+                model_chain_digest: history_summarizer::model_chain_digest(&chain),
+                models: vec![ModelFailure::new("test/model", cause)],
+                runs,
+                unexplained: false,
+            });
+            store
+                .commit("ses", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            let fired = call_transform(&handler, big_messages()).await;
+            let before = &fired["history_summarizer"];
+            assert_eq!(before["fired"], json!(true), "{runs}: {fired}");
+            assert_eq!(before["keeps_failing"], json!(false), "{runs}: {fired}");
+            wait_for_count(&producer.await_outputs, 1).await;
+            let stopped = stopped_run(&handler, &before["run"]).await;
+            assert_eq!(stopped["cancelled"], json!(true), "{runs}");
+            let row = store.load("ses").unwrap().meta.history_summarizer;
+            let counted = row.model_failures.expect("the row of runs stands");
+            assert_eq!((counted.runs, counted.models.len()), (runs + 1, 1));
+            let status = json!({ "method": "session.status", "session_id": "ses" });
+            let looked = tool_body(handler.dispatch_value(test_route(7), status).await);
+            // The model that the status names is of a run before the last one, and the status says so.
+            let says = &looked["history_summarizer"];
+            let named = (&says["model_failures"][0]["model"], &says["stopped"]);
+            assert_eq!(
+                named,
+                (&json!("test/model"), &json!(true)),
+                "{runs}: {looked}"
+            );
+            let next = call_transform(&handler, big_messages()).await;
+            let behind = &next["history_summarizer"]["keeps_failing"];
+            assert_eq!(*behind, json!(true), "{runs}: {next}");
+        }
     }
 
     /// The answer to a stop waits for the end of the run, and for the bound at most. A runner that answers its cancel
@@ -60683,9 +60716,10 @@ mod tests {
         producer.block_close.store(true, Ordering::SeqCst);
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
-        call_transform(&handler, big_messages()).await;
+        let fired = call_transform(&handler, big_messages()).await;
+        let named = &fired["history_summarizer"]["run"];
         wait_for_count(&producer.closes, 1).await;
-        let stopped = stopped_ses_while(&handler, &producer, &producer.block_close).await;
+        let stopped = stopped_ses_while(&handler, &producer, &producer.block_close, named).await;
         assert_eq!(stopped, json!({ "ok": true, "cancelled": true }));
         assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
         assert!(producer.cancels.lock().unwrap().is_empty());
@@ -60789,7 +60823,7 @@ mod tests {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir) = held_firing(&producer).await;
         let stop_of = |session: Value| status_of("session.summary.cancel", session);
-        let named = json!(handler.live_run_name("ses"));
+        let named = json!(live_run_name(&handler, "ses"));
         assert!(named.is_string());
         for (request, route, code) in [
             (
@@ -62455,7 +62489,7 @@ mod tests {
             window.producer.block_cancel.store(true, Ordering::SeqCst);
             let stop = || {
                 let mut stop = status_of("session.summary.cancel", json!(session));
-                stop["run"] = json!(window.handler.live_run_name(session));
+                stop["run"] = json!(live_run_name(&window.handler, session));
                 call_dispatch_request_on_channel(&window.handler, FullWindow::CHANNEL, stop)
             };
             assert_eq!(stop().await["cancelled"], json!(true), "{session}");
@@ -62474,7 +62508,7 @@ mod tests {
             }
             let next = next.await;
             assert_eq!(next["history_summarizer"]["no_fire"], "busy", "{next}");
-            let met = json!(window.handler.live_run_name(session));
+            let met = json!(live_run_name(&window.handler, session));
             assert!(
                 met.is_string() && next["history_summarizer"]["run"] == met,
                 "{next}"
@@ -63861,7 +63895,13 @@ mod tests {
     async fn is_run_alive(handler: &Handler) -> Value {
         let status = json!({ "method": "session.status", "session_id": "ses" });
         let answer = tool_body(handler.dispatch_value(test_route(7), status).await);
-        answer["history_summarizer"]["run_alive"].clone()
+        let says = &answer["history_summarizer"];
+        // The status names a run only while it says that one is alive.
+        assert!(
+            says["run"].is_null() || says["run_alive"] == json!(true),
+            "{says}"
+        );
+        says["run_alive"].clone()
     }
 
     /// The summary of a run that an earlier process began is stored by the fences of the store alone, like that

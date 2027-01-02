@@ -2316,17 +2316,25 @@ describe("a request that would pass the model's limit", () => {
 
     // The daemon names its live run in each look. Where the run that the pass named has ended and another has the
     // session's place, the request goes on waiting, for that one. It rejects a stop by the name of the pass's answer,
-    // which would end nothing while the request's wait was ended.
+    // which would end nothing while the request's wait was ended. A look that says that the run has no name, as one that the
+    // daemon follows again has none, takes the pass's name away: nothing is sent, and the harness is asked nothing.
     it("stops the run that has the session's place, where that is another one since the last look", async () => {
-        const host = edgeHost(LIMIT - 200);
-        const replaced: Reply = () => {
-            setTimeout(() => turn.abort(), 0);
-            return { ok: true, history_summarizer: { run_alive: true, run: "run-9" } };
-        };
-        const long = { forMs: 1_200_000, everyMs: 600_000, lastMs: 0 };
-        const { send, turn, asked } = edge(host, [whole(BUSY)], [replaced], long);
-        expect((await send()).kind).toBe("declined");
-        expect(asked()).toEqual(["pass", "look", "stop ses run-9"]);
+        for (const [run, stops] of [
+            ["run-9", ["stop ses run-9"]],
+            [null, []],
+        ] as const) {
+            const host = edgeHost(LIMIT - 200);
+            const replaced: Reply = () => {
+                setTimeout(() => turn.abort(), 0);
+                return { ok: true, history_summarizer: { run_alive: true, run } };
+            };
+            const long = { forMs: 1_200_000, everyMs: 600_000, lastMs: 0 };
+            const { send, turn, asked } = edge(host, [whole(BUSY)], [replaced], long);
+            const endsBehindStop = mock(async () => false);
+            expect((await send({ endsBehindStop })).kind).toBe("declined");
+            expect(asked()).toEqual(["pass", "look", ...stops]);
+            expect(endsBehindStop).toHaveBeenCalledTimes(stops.length);
+        }
     });
 
     it("sends no stop for a subagent's request that the user stops, since that waits for no run", async () => {

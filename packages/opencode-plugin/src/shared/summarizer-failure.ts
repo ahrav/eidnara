@@ -80,6 +80,9 @@ const TRIES_SHORTER = `${TRIES_AGAIN}, with a shorter part where it can`;
 const GAVE_WAY =
     "The last try to summarize this session gave way to a newer request before it asked a model, so nothing failed. " +
     "The next request can start it again, and after three such tries in a row one goes on.";
+const STOPPED =
+    "The last try to summarize this session was stopped by you, with the request that waited for it, so it failed no " +
+    "model. The next request that needs the summary has it made anew.";
 
 interface Words {
     readonly short: (model: string) => string;
@@ -403,7 +406,8 @@ function byPlace(position: number, cause: string): NamedFailure {
  * The daemon reports the failures of a session's last run until a model gives a usable answer or a pass reads another
  * model chain. The next try can be under way by then, so the text speaks of the last one. It leaves out each model of
  * `refused`, of which {@link refusedModelNotices} says more. A `gave_way` of `true` says that the last try asked no
- * model, so a failure beside it is of one before it. `moved` has the addresses that the harness calls providers at
+ * model, so a failure beside it is of one before it, and a `stopped` of `true` that its user stopped it, which fails no
+ * model either. `moved` has the addresses that the harness calls providers at
  * and that the daemon has answered it does not call. While these are not known the daemon asks no model for the
  * session, whatever the last try gave, and neither does it where the first model's provider is there as {@link NO_KEY}.
  * `isNamedDaemon` says that `host.connection_file` names the daemon.
@@ -437,11 +441,13 @@ export function summarizerNotice(
         const short = `No summaries: the daemon has no key for ${keyless}`;
         return { short, text, first: text, unasked: true };
     }
-    const { model_failures, gave_way } =
+    const { model_failures, gave_way, stopped } =
         typeof status === "object" && status !== null
-            ? (status as { model_failures?: unknown; gave_way?: unknown })
+            ? (status as { model_failures?: unknown; gave_way?: unknown; stopped?: unknown })
             : {};
-    const asked = gave_way === true ? " that asked a model" : "";
+    const aside = gave_way === true ? GAVE_WAY : stopped === true ? STOPPED : undefined;
+    const asked =
+        aside === GAVE_WAY ? " that asked a model" : aside ? " that you did not stop" : "";
     const failed = notice(
         parseFailures(model_failures)
             .filter(({ model }) => !refused?.models.some(({ named }) => named === model))
@@ -449,12 +455,12 @@ export function summarizerNotice(
         host,
         `The last try to summarize this session${asked} failed.`,
     );
-    if (gave_way !== true) return failed;
-    if (failed === undefined) return { text: GAVE_WAY, first: GAVE_WAY };
+    if (aside === undefined) return failed;
+    if (failed === undefined) return { text: aside, first: aside };
     return {
         ...failed,
-        text: `${failed.text} ${GAVE_WAY}`,
-        first: `${failed.first} ${GAVE_WAY}`,
+        text: `${failed.text} ${aside}`,
+        first: `${failed.first} ${aside}`,
     };
 }
 

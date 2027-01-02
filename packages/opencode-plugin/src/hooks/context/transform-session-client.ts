@@ -2307,10 +2307,10 @@ export function createTransformSessionClient(
                     if (isAlive === undefined) return "unknown";
                     if (!isAlive) return "ended";
                     // Another run can have the session's place since the last look. The request goes on waiting, for that
-                    // one, and so its stop names that one.
+                    // one, and so its stop names that one, or nothing where the daemon says that it has no name.
                     const { run } = (status as { history_summarizer: { run?: unknown } })
                         .history_summarizer;
-                    if (typeof run === "string") awaited = run;
+                    if (run !== undefined) awaited = typeof run === "string" ? run : undefined;
                     await pause(summaryWait.everyMs, wait);
                 }
             } catch (error) {

@@ -101,6 +101,28 @@ describe("summarizerNotice", () => {
         expect(both?.short).toStartWith("Last summary failed: ");
     });
 
+    // A run that its user stopped failed no model, so what the status names beside it is of a run before it. It rejects
+    // a notice that gives that failure for the last try's.
+    it("says that the last try was stopped by its user, and what failed before it", () => {
+        const stopped =
+            "The last try to summarize this session was stopped by you, with the request that waited for it, so it " +
+            "failed no model. The next request that needs the summary has it made anew.";
+        expect(summarizerNotice({ stopped: true }, "Pi")).toEqual({
+            text: stopped,
+            first: stopped,
+        });
+        for (const told of [false, 1, "true", null]) {
+            expect(summarizerNotice({ stopped: told }, "Pi")).toBeUndefined();
+        }
+        const status = failed(["openai/gpt-6", "unavailable"]);
+        const alone = summarizerNotice(status, "Pi");
+        const both = summarizerNotice({ ...status, stopped: true }, "Pi");
+        const lead = "The last try to summarize this session";
+        const said = `${alone?.text} ${stopped}`;
+        const text = said.replace(`${lead} failed.`, `${lead} that you did not stop failed.`);
+        expect(both).toEqual({ short: alone?.short, text, first: text });
+    });
+
     it("names the model, the reason and the step for a key", () => {
         const refused =
             "The last try to summarize this session failed. The call to `openai/gpt-6` was not authorized: the provider " +

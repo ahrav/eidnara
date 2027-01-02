@@ -100,7 +100,7 @@ pub(crate) fn unexplained_pause_ms(
     longer.min(crate::history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS)
 }
 
-/// Whether at least as many runs in a row ended without a summary as a chunk has before a placeholder can take its place, whatever the cause was: up to there each run tries something else. A user is told of it once. A placeholder does not end the row, and a run that gave way or that a restart cut is none of it; one that its person stopped is one of them, and fails no model. It is `false` where every model of the chain failed for what the harness has told already.
+/// Whether at least as many runs in a row ended without a summary as a chunk has before a placeholder can take its place, whatever the cause was: up to there each run tries something else. A user is told of it once. A placeholder does not end the row, and a run that gave way or that a restart cut is none of it; one that its person stopped is one of them, and fails no model. It is `false` where every model of the chain failed for what the harness has told already and no stop has ended a run since.
 pub(crate) fn keeps_failing(
     summarizer: &HistorySummarizerDurableState,
     model_chain: &[String],
@@ -109,11 +109,20 @@ pub(crate) fn keeps_failing(
         ended.runs >= crate::history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES
             && ended.model_chain_digest == model_chain_digest(model_chain)
             && (ended.models.is_empty()
+                || last_run_was_stopped(summarizer)
                 || ended
                     .models
                     .iter()
                     .any(|model| !model.cause.is_told_at_the_route()))
     })
+}
+
+/// Whether the last run of the session that ended without a summary is one that its person stopped, by the words that its
+/// end left in the row. The models that the row names are then those of a run before it.
+pub(crate) fn last_run_was_stopped(summarizer: &HistorySummarizerDurableState) -> bool {
+    let stopped = HistorySummarizerStateError::Stopped.to_string();
+    let told = summarizer.last_failure.as_deref();
+    told.is_some_and(|told| told.starts_with(&stopped))
 }
 
 /// The failed firings in a row behind which [`unexplained_pause_ms`] adds nothing yet.
@@ -2585,8 +2594,10 @@ where
     } else {
         AbandonClass::CallerFenceRejected
     };
-    // A run that its person stopped is one more of the runs in a row that ended without a summary (`keeps_failing`).
-    let stopped_under = is_stopped.then(|| model_chain_digest(request.model_chain));
+    // A run that its person stopped is one more of the runs in a row that ended without a summary (`keeps_failing`),
+    // unless the daemon's own placeholder stood in for the model.
+    let counts = is_stopped && answered_by_a_model(awaiting);
+    let stopped_under = counts.then(|| model_chain_digest(request.model_chain));
     let written = publish_predicate(awaiting).and_then(|predicate| {
         Ok(
             store.abandon_history_summarizer_run_if_matching_with_publish_failure(
@@ -2733,6 +2744,10 @@ where
             let mut unrested = loaded.meta.history_summarizer.clone();
             close_and_log(producer, id).await;
             if unrested.failure_backoff_at_ms.take().is_some() {
+                // A stop behind a model of this run that failed: the run counts with that failure, as where it ends there.
+                let is_stopped = request.stopped.is_some_and(CancellationToken::is_cancelled);
+                let counts = is_stopped && !model_failures.models.is_empty();
+                let unrested = with_model_failures(&unrested, &model_failures, counts);
                 persist_history_summarizer_state_if_unmoved(store, id, &loaded, unrested)?;
             }
             return Err(retirement_refusal(&request).into());
@@ -7208,6 +7223,49 @@ mod tests {
         let row = store.load("ses").unwrap().meta.history_summarizer;
         let rests = (row.state, row.failure_backoff_at_ms);
         assert_eq!(rests, (HistorySummarizerPhase::Idle, None), "{told}");
+    }
+
+    /// The person stops the request that waited while the attempt of the run's first model is closed. That model
+    /// failed, so the run is one of the runs in a row that ended without a summary, with that model named, as where
+    /// the run ends with the failure. It rejects a stop between two models that leaves the run out of the count.
+    #[tokio::test]
+    async fn a_firing_that_is_stopped_between_two_models_counts_with_the_model_that_failed() {
+        use crate::history_summarizer_producer::{
+            HistorySummarizerCallFailure, HistorySummarizerSendOutcome,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_prior_history_segment(&store);
+        let chunk = history_summarizer_chunk();
+        let prior = prior_ranges();
+        let models = vec!["prov/model-a".to_owned(), "prov/model-b".to_owned()];
+        let not_sent = HistorySummarizerCallFailure::untagged(
+            HistorySummarizerSendOutcome::NotSent,
+            "provider_unavailable",
+            "transient rate_limit, retry later",
+        );
+        let mut producer = ScriptedProducer::default()
+            .with_start(Err(HistorySummarizerProducerError::Call(not_sent)))
+            .with_start(Ok(run_handle("run-2")));
+        let stopped = CancellationToken::new();
+        let retired = stopped.child_token();
+        let stops = stopped.clone();
+        producer.on_close_attempt = Some(Box::new(move || stops.cancel()));
+        let mut request = fire_request(&store, "placeholder prompt", &models, &chunk, &prior);
+        (request.retired, request.stopped) = (Some(&retired), Some(&stopped));
+        let ended = run_history_summarizer_firing(&mut producer, request).await;
+        let told = ended.unwrap_err().to_string();
+        assert!(
+            told.ends_with("stopped with the request that waited for it"),
+            "{told}"
+        );
+        assert_eq!(producer.observed_starts.len(), 1);
+        let row = store.load("ses").unwrap().meta.history_summarizer;
+        let rests = (row.state, row.failure_backoff_at_ms);
+        assert_eq!(rests, (HistorySummarizerPhase::Idle, None));
+        let counted = row.model_failures.expect("the run counts");
+        let named: Vec<&str> = counted.models.iter().map(|failed| &*failed.model).collect();
+        assert_eq!((counted.runs, named), (1, vec!["prov/model-a"]));
     }
 
     #[tokio::test]

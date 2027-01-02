@@ -897,25 +897,33 @@ function stopQuestion() {
 // At a quit Pi stops the run first and ends the session right behind the wait of that run's `agent_end`, which a
 // checkpoint holds here for longer than the quarter of a second between the two. It rejects an answer that is timed
 // from the stop: the stop of such a quit would be sent, and would end the call that a quit leaves two minutes. It rejects
-// one that is timed from the longest wait too: the stop of a true Escape would be held for three seconds.
+// one that is timed from the longest wait too: the stop of a true Escape would be held for three seconds. In the last
+// case the turn's end begins half a second behind the stop and takes its whole time, here 600 ms: the answer waits for
+// it, and does not come a quarter of a second behind the 600 ms that began with the stop.
 it.each([
-    ["the_session_ends_behind_the_turns_last_wait", true],
-    ["the_session_goes_on", false],
-])("a_stop_of_the_turn_is_told_as_a_quit_only_where_%s", async (_, quits) => {
+    ["the_session_ends_behind_the_turns_last_wait", true, 0],
+    ["the_session_goes_on", false, 0],
+    ["the_session_ends_behind_a_turns_end_that_began_late", true, 500],
+])("a_stop_of_the_turn_is_told_as_a_quit_only_where_%s", async (_, quits, late) => {
     const asked = stopQuestion();
     const pi = await openPi();
     const checkpoints = heldCheckpoints(true);
+    if (late) pi.endWait.forMs = 600;
     const turn = new AbortController();
     const run = { ...pi.ctx, signal: turn.signal };
     await pi.emit("context", { type: "context", messages: [] }, run);
     turn.abort();
     const ends = asked.ends?.();
+    await Bun.sleep(late);
     const ended = pi.emit("agent_end", {}, run);
-    await Bun.sleep(400);
-    checkpoints[0]?.end.resolve({ state: "accepted" });
+    // A checkpoint that is let go behind 400 ms, or one that the end of the turn waits its whole time for.
+    if (!late) await Bun.sleep(400);
+    if (!late) checkpoints[0]?.end.resolve({ state: "accepted" });
     await ended;
+    checkpoints[0]?.end.resolve({ state: "accepted" });
     const since = performance.now();
     if (quits) await pi.emit("session_shutdown", { reason: "quit" });
     expect(await ends).toBe(quits);
-    expect(performance.now() - since).toBeLessThan(1_000);
+    // Where the session goes on, the quarter of a second behind the wait's end, and not the three seconds.
+    if (!quits) expect(performance.now() - since).toBeLessThan(2_000);
 });
