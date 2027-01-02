@@ -20,7 +20,8 @@ use std::time::{Duration, Instant};
 use portable_conformance::{
     CaptureExpect, Case, CaseReport, CaseResult, Opened, Provider, ProviderError, ScriptedProvider,
     Sent, SentCapture, Statement, Step, StoreState, Stored, ThroughClient, ThroughProgram,
-    Variation, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    Variation, comparison, fixtures_dir, fixtures_version_2_dir, fixtures_version_3_dir,
+    load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CaptureAnswer, CaptureBody, CaptureOutcome, Client,
@@ -198,7 +199,7 @@ fn a_program_that_changes_a_member_of_a_leased_piece_fails_the_step_that_asked_f
         "capture-work-of-another-binding",
     ];
     let case = |file: &&str| -> Case {
-        let text = std::fs::read(fixtures_version_2_dir().join(format!("{file}.json")));
+        let text = std::fs::read(fixtures_version_3_dir().join(format!("{file}.json")));
         serde_json::from_slice(&text.expect("the case file")).expect("a case")
     };
     let cases: Vec<Case> = files.iter().map(case).collect();
@@ -660,10 +661,10 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 }
 
 /// The scripted provider, which fails every Find and Read, a Bind on the gateway [`UNBOUND`] and a close of the gateway
-/// [`UNCLOSED`] with [`FAILED`], binds the gateway [`AT_3`] at version 3, waits its second field for a Bind's answer
+/// [`UNCLOSED`] with [`FAILED`], binds the gateway [`AT_4`] at version 4, waits its second field for a Bind's answer
 /// and twice that for work, lists in its third each Bind, each request of version 2, each close and each restart of the store it takes, and holds
 /// each other request and a Bind on the gateway [`HELD`] for its fourth before it answers. It holds the first Find, or
-/// Bind on [`AT_3`], until its fifth, where one is given, takes a message. The list, the last call first, stands as what
+/// Bind on [`AT_4`], until its fifth, where one is given, takes a message. The list, the last call first, stands as what
 /// it passed over too. What it answered in a gateway's place it counts from [`ANSWERED`] on, three for each entry of the list.
 /// On the gateway [`LEASING`] it answers each `capture` itself, with a piece whose `work_id` is the list's length.
 struct Failing(
@@ -693,7 +694,7 @@ const ANSWERED: usize = 5;
 const UNBOUND: &str = "a gateway whose Bind the provider fails";
 const HELD: &str = "a gateway whose Bind the provider holds";
 const UNCLOSED: &str = "a gateway whose close the provider fails";
-const AT_3: &str = "a gateway whose Bind the provider binds at version 3";
+const AT_4: &str = "a gateway whose Bind the provider binds at version 4";
 const LEASING: &str = "a gateway whose every `capture` the provider answers with a new piece";
 
 impl Provider for Failing {
@@ -741,11 +742,11 @@ impl Provider for Failing {
             std::thread::sleep(self.3);
         }
         let mut answer = self.0.bind(gateway, request)?;
-        if gateway == AT_3 {
+        if gateway == AT_4 {
             let gate = self.4.take();
             gate.map(|gate| gate.recv_timeout(Duration::from_secs(30)));
             if let BindBody::Bound { version, .. } = &mut answer.body {
-                *version = 3;
+                *version = 4;
             }
         }
         Ok(answer)
@@ -1747,25 +1748,25 @@ fn leaves(id: &str) -> Vec<OsString> {
         .to_vec()
 }
 
-/// A Bind at a version past 2, which no far end carries, fails in the far end's own name, a failure of the wrapped
+/// A Bind at a version past 3, which no far end carries, fails in the far end's own name, a failure of the wrapped
 /// provider in the provider's and one of the program in the program's. The far end's opening stands first too where the
 /// program answered the Bind itself and its end shows the failure. Rejects one opening for all three, and a suite that
 /// puts the provider's ahead of the far end's.
 #[test]
 fn a_binding_that_the_far_end_cannot_carry_fails_in_the_far_end_s_own_name() {
-    let past = "it carries the contract up to version 2, and the provider bound version 3";
+    let past = "it carries the contract up to version 3, and the provider bound version 4";
     let wait = Duration::from_secs(120);
     let missing =
         "the program failed: the client's program: No such file or directory (os error 2)";
     for (gateway, program, expected) in [
-        (AT_3, "env", &*format!("the suite's far end failed: {past}")),
+        (AT_4, "env", &*format!("the suite's far end failed: {past}")),
         (UNBOUND, "env", &format!("the provider failed: {FAILED}")),
-        (AT_3, "/missing", missing),
+        (AT_4, "/missing", missing),
     ] {
         let case = json!({"name": "a bind", "steps": [
             {"workspace": {"name": "a"}},
             {"bind": {"gateway": gateway, "workspace": "a", "principal": "p", "host_session": "s",
-                "versions": [1, 3], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}}
+                "versions": [1, 4], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}}
         ]});
         let case = serde_json::from_value(case).expect("a case");
         let (results, ..) = through("past", vec![program.into()], wait, &[case]);
@@ -1779,13 +1780,13 @@ fn a_binding_that_the_far_end_cannot_carry_fails_in_the_far_end_s_own_name() {
     holding.4 = Some(gate);
     let mut provider = ThroughProgram::new(holding, leaves("b-1"), Vec::new(), scratch.clone());
     let mut offering = a_bind();
-    offering.request.versions = vec![1, 3];
-    let own = provider.bind(AT_3, &offering);
+    offering.request.versions = vec![1, 4];
+    let own = provider.bind(AT_4, &offering);
     own.expect("the program's own answer");
     answered.send(()).expect("the provider holds the Bind");
     let failure = provider.into_inner().err();
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
-    let left = format!("the program of the gateway {AT_3:?}, which its case left open: ");
+    let left = format!("the program of the gateway {AT_4:?}, which its case left open: ");
     let said = format!("the suite's far end failed: {left}{past}");
     assert_eq!(failure, Some(ProviderError(said)));
 }

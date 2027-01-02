@@ -739,6 +739,8 @@ earlier store; where the baselines differ, the earlier build refuses the store t
 copies of what was said that the later build deletes in the background are read by no session, and that they are gone
 keeps no earlier build of an equal baseline from opening the store.
 
+A host of the portable contract that hands in parts by `capture` offers version 3 in its Bind: under version 2 a
+`capture` is `denied`, as the release `eidnara-2026.12.29` answered it.
 Where a host of the portable contract handed in references on a build of the default branch under version 2 of the
 contract, it offers version 3 in its Bind to find and retire them: under version 2 `host_references` is a name of the
 host's own again, as in the release `eidnara-2026.12.29`.
@@ -1557,9 +1559,8 @@ it to a provider which records a bounded scan reads; the cases with a scan bound
 write first, a correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
-`fixtures_version_2_dir()` names that directory, and those of what version 3 adds, the source `host_references` and the
-time at which the user said a statement, in
-`fixtures-version-3` beside it, which `fixtures_version_3_dir()` names; the crates at the tag `contract-release-1` hold neither. No contract
+`fixtures_version_2_dir()` names that directory, and those of what version 3 adds and of `capture`, which a
+build of this source serves from version 3 on, in `fixtures-version-3` beside it, which `fixtures_version_3_dir()` names; the crates at the tag `contract-release-1` hold neither. No contract
 release names these cases yet: version 2 is a draft until one publishes it, and its cases are run on a build of the same
 commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
 `eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
@@ -1571,7 +1572,7 @@ result: a report's `program`, and in the crates of a tag whose report has no suc
 scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
 runs them on a build of the default branch, whose gateway binds versions 2 and 3 and serves `write`, and which leaves the
-cases that need `select`, `summarize` or `edit` not served; they are part of no run against the pinned build
+cases that need `select`, `summarize` or `edit`, and those of version 2 that need `capture`, not served; they are part of no run against the pinned build
 of release 1, which binds version 1 alone. The count of 6 in the block above is the tag's: the crates of the default branch
 hold more cases that the pinned build does not serve, so the block fails there at its last line. Such a run compares
 `report.not_served` with the manifest's `not_served` of the same checkout, as
@@ -1588,9 +1589,18 @@ providers of this checkout do that themselves, and a provider of your own that c
 `cargo test --locked -p portable-conformance --test version_2` runs the cases on the scripted provider. On x86-64 Linux
 with glibc, `cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it`
 runs them on a build of the checkout; on other targets `portable_build` holds no test. Each holds the report in
-its own checks and prints none. The cases of version 3 bind that version, which
-`the_cases_of_versions_2_and_3_pass_on_a_real_build_at_version_3` of the same target runs on a build, and have a
-further test, `--test references` of the first crate, which runs each on a provider with one planted fault.
+its own checks and prints none. The cases in `fixtures-version-3` bind version 3, and
+`the_cases_of_versions_2_and_3_pass_on_a_real_build_at_version_3` of the same target runs them on a build. Those of
+`host_references` have a further test, `--test references` of the first crate, which runs each on a provider with one
+planted fault.
+
+What a build of the default branch serves under each version that a host's Bind can offer:
+
+| Version | Sources, each with its operations | Further operations of `memory` | Requests that no capability lists |
+| --- | --- | --- | --- |
+| 1 | `memory` with Find and Read, `host_records` with Find | none: the capability names `write`, and a `write` is `denied` | none |
+| 2 | those, and each alias that a `reach` maps, with Find and Read | `write` | `reach`, `end` |
+| 3 | those, and `host_references` with Find and `write` | `write`, `capture` | `reach`, `end` |
 
 A host that hands in references to records of its own offers version 3 in its Bind. It finds them by the words of the fields it handed in and never by a
 word of a record's body, which Eidnara does not hold; it fetches the record through its own access before it shows one.

@@ -346,7 +346,7 @@ pub struct Part {
     pub id: String,
     pub by: Author,
     pub text: String,
-    /// The source of the binding that the text comes from; with none the part is kept as content of `memory` is, but that a
+    /// The source of the binding that the text comes from, which version 3 defines; with none the part is kept as content of `memory` is, but that a
     /// provider refuses one of `assistant` on a binding that has answered `reached`. Where a part of `assistant` or of `tool`
     /// gives or restates text that the host session read through an alias, or the host cannot rule that out, the host names
     /// that alias or leaves the part out, under every binding of that session and behind an `end` of the alias too. A
@@ -574,7 +574,8 @@ pub struct Malformed {
 ///   `candidates: true`, before it weighs the handle;
 /// - each [`Request::Reach`], [`Request::End`], [`Request::Write`] and [`Request::Capture`], where it serves version 1
 ///   alone; where it serves version 2 too, one on a version 1 binding is `denied`;
-/// - a [`Request::Write`] that does not fit the version of its binding, by [`WriteRequest::unfit`];
+/// - a [`Request::Write`] or a [`Request::Capture`] that does not fit the version of its binding, by
+///   [`WriteRequest::unfit`] and [`CaptureRequest::unfit`];
 /// - a `reach` two of whose source names reach one memory, behind the checks that answer `denied`, as
 ///   [`ReachRequest`] states.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
@@ -683,7 +684,8 @@ pub enum Rule {
     /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read`, `reach`, `end`,
     /// `write` or `capture`, whose value is an object.
     NoOperation,
-    /// An object holds a member its table does not list.
+    /// An object holds a member its table does not list, or, which a provider finds behind the decoder, a part of an
+    /// `offer` holds a `source` under version 1 or 2.
     UnknownMember,
     /// An object lacks a member its table requires.
     MissingMember,
@@ -695,8 +697,9 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
     /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
-    /// more than one, a `write` whose `category` is white space alone, a `retire` with an `order` of
-    /// another source than `host_references`, or, behind the decoder, one of that source with none under version 3,
+    /// more than one, a `retire` with an `order` of
+    /// another source than `host_references`, or, behind the decoder, one of that source with none and a `write` whose
+    /// `category` is white space alone under version 3,
     /// a `result` that holds neither `output` nor `outcome`
     /// or both, or an `outcome` that is no word of the contract,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
@@ -1088,11 +1091,20 @@ impl WriteRequest {
 impl WriteRequest {
     /// The fault of a decoded `write` that holds what a binding of `version` does not define, or lacks what it asks for, which
     /// a provider refuses with `malformed_request`: each member that is an [`Addition`] of a later version, and where
-    /// `version` has the references a `retire` of [`HOST_REFERENCES_SOURCE`] without `order`.
+    /// `version` has the rule a `retire` of [`HOST_REFERENCES_SOURCE`] without `order` and a `category` of white space alone.
     #[must_use]
     pub fn unfit(&self, version: u32) -> Option<Fault> {
         let has_references = Addition::References.is_in(version);
+        let is_blank = |content: &MemoryContent| {
+            Addition::CategoryOfText.is_in(version) && content.category.trim().is_empty()
+        };
         match &self.form {
+            WriteForm::Put(put) if is_blank(&put.content) => {
+                Some(Fault::of(Rule::OutOfRange, Some("put")))
+            }
+            WriteForm::Correct(correct) if is_blank(&correct.content) => {
+                Some(Fault::of(Rule::OutOfRange, Some("correct")))
+            }
             WriteForm::Refer(_) if !has_references => Some(Fault::REFER_NOT_SERVED),
             WriteForm::Retire(retire) => {
                 let takes_order = has_references && self.source == HOST_REFERENCES_SOURCE;
@@ -1150,6 +1162,18 @@ impl WriteForm {
 }
 
 impl CaptureRequest {
+    /// The fault of a decoded `capture` that holds what a binding of `version` does not define, which a provider refuses with
+    /// `malformed_request`: each member that is an [`Addition`] of a later version.
+    #[must_use]
+    pub fn unfit(&self, version: u32) -> Option<Fault> {
+        let CaptureForm::Offer(OfferForm { parts }) = &self.form else {
+            return None;
+        };
+        let names_source = parts.iter().any(|part| part.source.is_some());
+        (names_source && !Addition::PartSource.is_in(version))
+            .then_some(Fault::of(Rule::UnknownMember, None))
+    }
+
     fn out_of_range(&self) -> Option<&'static str> {
         if !bytes_within(&self.handle, HANDLE_BYTES) {
             Some("handle")
@@ -1197,12 +1221,10 @@ impl CaptureForm {
     }
 }
 
-/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty, and a category is more than white
-/// space.
+/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty.
 fn content_ok(content: &MemoryContent) -> bool {
     let texts = [&content.category, &content.summary, &content.rationale];
     bytes_within(&content.category, WRITE_CATEGORY_BYTES)
-        && !content.category.trim().is_empty()
         && !content.summary.is_empty()
         && texts.into_iter().map(String::len).sum::<usize>() <= MAX_WRITE_CONTENT_BYTES
 }

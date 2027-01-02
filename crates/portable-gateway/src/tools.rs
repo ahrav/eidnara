@@ -15,9 +15,10 @@ use std::io::{self, Write};
 use std::time::Duration;
 
 use portable_contract::{
-    DEADLINE_MS, Fault, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES,
-    MAX_QUERY_BYTES, MAX_REVISION, MAX_WRITE_CONTENT_BYTES, Operation, Refusal, WORD_BYTES,
-    WRITE_CATEGORY_BYTES, WRITE_ID_BYTES, decode_request_or_fault,
+    CONTRACT_VERSION_3, DEADLINE_MS, Fault, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_LINE_BYTES,
+    MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, MAX_WRITE_CONTENT_BYTES, Operation, Refusal,
+    WORD_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES, WriteForm, decode_request,
+    decode_request_or_fault,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -72,7 +73,8 @@ impl ToolLaunch {
 /// - a call's `request_id` is the mode's, `call-<n>` (`tool-<n>` where the launch's id begins with `call-`), and never
 ///   the message's id, and a call that gives one of its own has none;
 /// - the fault of a Find with one member `candidates` that is not `null`, and of a `write` with one member `refer` that
-///   is not, is `not_served`, whatever else is wrong with it;
+///   is not, is `not_served`, whatever else is wrong with it, and a `write` whose `category` is white space alone is refused
+///   under version 2 too;
 /// - an `initialize` line names the revision `offered`, `null` where the client gives nothing in a revision's form, and
 ///   the one `served`.
 ///
@@ -129,7 +131,8 @@ pub async fn serve_tools<D: Daemon>(
                             calls += 1;
                             let request_id = format!("{numbered}-{calls}");
                             let line = call.line(&request_id, &handle, launch.deadline_ms);
-                            let answered = if let Some(fault) = call.unserved() {
+                            let fault = call.unserved().or_else(|| blank_category(&line));
+                            let answered = if let Some(fault) = fault {
                                 refused(id_of(&line), fault)?
                             } else {
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
@@ -343,6 +346,16 @@ fn id_of(line: &str) -> Option<String> {
         Ok(request) => Some(request.request_id().to_owned()),
         Err((refused, _)) => refused.request_id,
     }
+}
+
+/// The fault of a `put` or a `correct` whose `category` is white space alone, which version 3 refuses: the tool takes none
+/// under a launch of version 2 either, as its listing says.
+fn blank_category(line: &str) -> Option<Fault> {
+    let Ok(portable_contract::Request::Write(request)) = decode_request(line.as_bytes()) else {
+        return None;
+    };
+    let has_content = matches!(request.form, WriteForm::Put(_) | WriteForm::Correct(_));
+    request.unfit(CONTRACT_VERSION_3).filter(|_| has_content)
 }
 
 /// One of the mode's tools.

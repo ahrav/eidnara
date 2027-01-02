@@ -1641,6 +1641,7 @@ fn a_lapse_ends_the_one_lease_that_stands_where_no_gateway_is_bound() {
 #[test]
 fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
     let refused = json!({"refused": "unsupported_use"});
+    let malformed = json!({"refused": "malformed_request"});
     let lost = json!({"store": "unavailable"});
     let [accepted, denied, unavailable] = ["accepted", "denied", "unavailable"].map(Value::from);
     let every = "memory host_records north host_references";
@@ -1677,9 +1678,10 @@ fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
     ];
     let of = |version: u32| rows.into_iter().map(move |row| (version, row));
     for (version, (listed, words, sources, is_lost, answer)) in of(2).chain(of(3)) {
-        let is_alias = version == 2 && sources == "host_references";
-        let answer = if is_alias { &denied } else { answer };
-        for word in [&accepted, &denied, &refused, &unavailable] {
+        // Version 2 defines no `source` of a part, whatever it names and whatever the binding allows.
+        let holds_source = version == 2 && !sources.is_empty();
+        let answer = if holds_source { &malformed } else { answer };
+        for word in [&accepted, &denied, &refused, &unavailable, &malformed] {
             let mut bind = bind("g", &[version], words, json!({"bound": {}}));
             bind["bind"]["sources"] = listed.split(' ').collect();
             let mut offer = offer(word.clone());
