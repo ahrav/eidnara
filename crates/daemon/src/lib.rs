@@ -11504,8 +11504,7 @@ impl HandlerCore {
         let withholds = !parsed.transient_tools.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
         // A state that does not decode is refused by the transform, with its own code. It can hide that an answer is awaited, so no source and no fact is made of the window beside that.
-        let is_unknown = parsed.transient_tools.is_empty()
-            && matches!(pass_load, Err(MemoryStoreError::Serde(_)));
+        let is_unknown = matches!(pass_load, Err(MemoryStoreError::Serde(_)));
         if withholds && !is_unknown {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
