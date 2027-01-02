@@ -18,6 +18,7 @@ import { pathToFileURL } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
+import { holdUnreadList } from "../../shared/fold-authority-status";
 import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
 import { anyRelease } from "../../shared/harness-closure-fit";
 import {
@@ -69,7 +70,6 @@ import {
     buildManagedStartupEnvelope,
     configureManagedDemandStart,
     configurePrincipal,
-    configureUnreadList,
     createHostModuleClient,
     createLazyManagedDemandStart,
     HostModuleTransport,
@@ -608,7 +608,8 @@ describe("the connection of one process", () => {
 
     // Rejects a transport that hands a request in ahead of the question or behind another file, one that takes a file that is not
     // named for its own, one that compares the two paths as text, one that takes a daemon that is still starting for one
-    // with another file, and one that asks where the list can be read.
+    // with another file, one that asks where the list can be read, one that asks by the conversation's own session, whose
+    // status a daemon refuses that knows it by another root, and one that begins no pause behind a refusal.
     test("where the list of transient tools cannot be read, a route stands only to a daemon that goes by the same user's file", async () => {
         const home = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-list-")));
         const link = `${home}-link`;
@@ -626,6 +627,7 @@ describe("the connection of one process", () => {
             summary: `fold authority native; user config ${path}; session s (last active never): 0`,
         });
         const starting = new HostCallError("terminal", "the store opens", "store_unavailable");
+        const unresolved = new HostCallError("terminal", "another root", "session_unresolved");
         try {
             for (const [unread, answers, outcome] of [
                 [undefined, [], ["call"]],
@@ -655,9 +657,14 @@ describe("the connection of one process", () => {
                     const left = [...answers] as unknown[];
                     const closed: unknown[] = [];
                     const { client } = servingClient({
-                        request: async (_route: unknown, body: { method: string }) => {
+                        request: async (
+                            _route: unknown,
+                            body: { method: string; session_id?: string },
+                        ) => {
                             if (body.method !== "session.status") return seen.push("call");
                             seen.push("status");
+                            if (!body.session_id?.startsWith("eidnara-user-file:"))
+                                throw unresolved;
                             const answer = left.shift();
                             if (answer instanceof Error) throw answer;
                             return answer;
@@ -666,11 +673,16 @@ describe("the connection of one process", () => {
                     });
                     bring(asClient(client), asClient(client));
                     const { demandStart } = startCheck();
-                    demandStart.reportOtherUserFile = (told, theirs) => {
-                        expect(told).toBe(line);
-                        seen.push(theirs);
-                    };
-                    configureUnreadList(unread);
+                    const { reportOtherUserFile } = createLazyManagedDemandStart({
+                        declaringModuleUrl: import.meta.url,
+                        parentPackageName: "@eidnara/opencode",
+                        onOtherUserFile: (told, theirs) => {
+                            expect(told).toBe(line);
+                            seen.push(theirs);
+                        },
+                    });
+                    demandStart.reportOtherUserFile = reportOtherUserFile;
+                    holdUnreadList(unread);
                     const opened = transport(demandStart);
                     const call = () =>
                         opened.call({
@@ -685,14 +697,19 @@ describe("the connection of one process", () => {
                     else {
                         const code = "transient_tools_unread";
                         await expect(call()).rejects.toMatchObject({ code });
+                        const pause = "EIDNARA_HOST_CONNECTION_BACKOFF";
+                        const again = await call().catch((error: unknown) => error);
+                        expect(again).toMatchObject({ code: pause });
+                        expect(answersLater(again)).toBe("failed");
                     }
                     expect(seen).toEqual([...outcome]);
-                    const refusals = outcome.filter((what) => what === "status").length;
-                    expect(closed).toHaveLength(goes ? Math.max(0, refusals - 1) : 1);
+                    // Each question closes its own route, and each refusal the one of the session beside it.
+                    const questions = outcome.filter((what) => what === "status").length;
+                    expect(closed).toHaveLength(goes ? Math.max(0, questions * 2 - 1) : 2);
                 });
             }
         } finally {
-            configureUnreadList(undefined);
+            holdUnreadList(undefined);
             if (origXdg === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = origXdg;
             rmSync(link);

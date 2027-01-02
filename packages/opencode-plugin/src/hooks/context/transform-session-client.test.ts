@@ -4042,6 +4042,7 @@ describe("a request that the daemon does not answer", () => {
     it("ends the wait at once where the daemon cannot start, and says that", async () => {
         for (const [code, end] of [
             ["incompatible_daemon", "failed"],
+            ["transient_tools_unread", "failed"],
             ["data_dir_insecure", "failed"],
             ["storage_unavailable", "failed"],
             ["connections_full", "full"],

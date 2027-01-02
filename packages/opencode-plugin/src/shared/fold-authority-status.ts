@@ -10,6 +10,7 @@ import {
 import { shownFilePath } from "../config/schema/eidnara";
 import { followParents } from "../config/variable";
 import { physicalIdentityPath } from "../features/context/project-identity";
+import { configureUnreadList } from "../hooks/context/module-transport";
 import { BoundedSessionMap } from "./bounded-session-map";
 import { type ConflictWarning, formatConflictShort, warningTextPrefix } from "./conflict-detector";
 import { markdownCodeSpan } from "./markdown-code-span";
@@ -196,10 +197,16 @@ function configRoot(path: string): string {
     return physicalIdentityPath(root) ?? root;
 }
 
-/** Whether the daemon goes by the user's file of this process: the two lie in one directory, however each is spelled, or are links to one file. A path that is not known is another one. */
-export function isOneUserConfig(theirs: string | undefined, own: string | undefined): boolean {
+/** Where the loader's `line` says that the user's list of transient tools cannot be read, has the transport ask each daemon whether it goes by the same user's file. That is one in the same directory, however each is spelled, or a link to the same file. One that is not named is another one. */
+export function holdUnreadList(line: string | undefined): void {
     const file = (path: string) => physicalIdentityPath(path) ?? path;
-    return !!theirs && !!own && [configRoot, file].some((of) => of(theirs) === of(own));
+    const otherFile = (summary: unknown) => {
+        const { userConfigPath: path } = parseDaemonFoldAuthority(summary);
+        const own = resolveEidnaraUserConfigPath();
+        const isOwn = !!path && !!own && [configRoot, file].some((of) => of(path) === of(own));
+        return isOwn ? undefined : { path };
+    };
+    configureUnreadList(line === undefined ? undefined : { line, otherFile });
 }
 
 function pendingStep(reason: string): string {

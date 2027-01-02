@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:te
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
 import * as statusCommand from "./commands/eidnara-status";
@@ -191,10 +192,17 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
         expect(bare(lines.join("\n"))).not.toMatch(/transient_tools|protected_tags/);
         write({ retention: { transient_tools: "read" } });
         const later = newCheckout();
+        const held = spyOn(moduleTransport, "configureUnreadList");
         expect(onList(await start())).toEqual([]);
+        expect(held).not.toHaveBeenCalled();
+        const line = unreadList(userFile, NO_ARRAY);
         expect(onList(await start({ cwd: later }))).toEqual([
-            [`Eidnara config warning: ${unreadList(userFile, NO_ARRAY)}`, "warning"],
+            [`Eidnara config warning: ${line}`, "warning"],
         ]);
+        // What the person is told there the transport holds to.
+        expect(held.mock.calls).toEqual([[expect.objectContaining({ line })]]);
+        held.mockRestore();
+        moduleTransport.configureUnreadList(undefined);
         expect((await status(later)).member).toBe(unreadList("eidnara.jsonc", NO_ARRAY));
         expect((await status(checkout)).member).toBeFalsy();
     });

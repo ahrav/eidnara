@@ -1,11 +1,9 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
-import { resolveEidnaraUserConfigPath } from "../../config/config-paths";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import type { CaptureQueue } from "../../shared/capture-queue";
 import { getDataDir } from "../../shared/data-path";
-import { isOneUserConfig, parseDaemonFoldAuthority } from "../../shared/fold-authority-status";
 import { getHarness } from "../../shared/harness";
 import {
     AdmissionClass,
@@ -213,7 +211,12 @@ export interface LazyManagedDemandStartOptions {
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
 let configuredPerson: NamedPerson | undefined;
-let unreadList: string | undefined;
+/** The loader's line on a list of transient tools that cannot be read, and what a daemon's status says of another user's file. */
+export interface UnreadList {
+    line: string;
+    otherFile: (summary: unknown) => { path: string | undefined } | undefined;
+}
+let unreadList: UnreadList | undefined;
 
 /** The providers that a route claims as called elsewhere: those in `addresses`, and each one while these are not known. */
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
@@ -534,9 +537,9 @@ export function configurePrincipal(person: NamedPerson | undefined): void {
     configuredPerson = person;
 }
 
-/** Gives the loader's line on the user's list of transient tools, where that cannot be read, for each route that this process opens from now on. */
-export function configureUnreadList(line: string | undefined): void {
-    unreadList = line;
+/** Says that the user's list of transient tools cannot be read, for each route that this process opens from now on. */
+export function configureUnreadList(list: UnreadList | undefined): void {
+    unreadList = list;
 }
 
 function errorChainSome(
@@ -714,6 +717,7 @@ export function answersLater(error: unknown): Later | undefined {
         if (isPersistentStartRefusal(code)) return "failed";
         return remediationForReason(code) === "wait_and_retry" ? "starting" : "absent";
     }
+    if (code === OTHER_USER_FILE_CODE) return "failed";
     const said = error instanceof Error ? error.message : "";
     if (DAEMON_FULL.test(said)) return "full";
     return PASSING.has(code) ||
@@ -1735,9 +1739,11 @@ export class HostModuleTransport {
                     assertWanted();
                 }
             }
-            const opened = { ...connection, route, routeKey, projectRoot, person };
             try {
-                await this.assertOneUserFile(opened, sessionId, budget);
+                const own = { ...identity, session: `eidnara-user-file:${crypto.randomUUID()}` };
+                const asking = { ...checked, sendBy: budget };
+                if (unreadList)
+                    await this.assertOneUserFile(client, target, own, asking, unreadList);
                 assertWanted();
             } catch (error) {
                 // The next opening waits for this one's end, and so for the close: until it is written, or half a second.
@@ -1752,7 +1758,7 @@ export class HostModuleTransport {
                 person,
             });
             this.reportAnswer(client, route, shown.addresses);
-            return opened;
+            return { ...connection, route, routeKey, projectRoot, person };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
         const promise = routeOpening.promise;
@@ -2335,21 +2341,27 @@ export class HostModuleTransport {
 
     /**
      * Where the list of transient tools cannot be read in this process's user file, refuses a new route to a daemon that goes
-     * by another one. By its own file that daemon would keep the results that the loader's line says nobody keeps. Nothing was handed in by then: the status is the first request on the route. A daemon that gives no status yet
-     * says nothing of its file, so the call fails and the next one asks again.
+     * by another one. By its own file that daemon would keep the results that the loader's line says nobody keeps. Nothing
+     * of the session was handed in by then. The daemon is asked on a route and a session of its
+     * own: it refuses the status of a conversation that it knows by another root, whose requests it serves all the same. A
+     * daemon that gives no status yet says nothing of its file, so the call fails and the next one asks again.
      */
-    private async assertOneUserFile(opened: EnsuredRoute, session_id: string, budget: Deadline) {
-        const line = unreadList;
-        if (line === undefined) return;
-        const body = { method: "session.status", session_id };
-        const status = await this.requestUntil(opened, body, budget, undefined);
-        const summary = isRecord(status) ? status.summary : undefined;
-        const theirs = parseDaemonFoldAuthority(summary).userConfigPath;
-        if (isOneUserConfig(theirs, resolveEidnaraUserConfigPath())) return;
-        this.demandStart?.reportOtherUserFile?.(line, theirs);
-        throw Object.assign(new Error("no route stands: the daemon goes by another user's file"), {
-            code: OTHER_USER_FILE_CODE,
-        });
+    private async assertOneUserFile(
+        client: HostClient,
+        target: RouteTarget,
+        own: BindIdentity,
+        sending: { expectedDaemonId?: Uint8Array; sendBy: Deadline },
+        list: UnreadList,
+    ): Promise<void> {
+        const route = await client.routeOpen(target, own, sending);
+        const body = { method: "session.status", session_id: own.session };
+        const asked = client.request(route, body, sending);
+        const status = await asked.finally(() => void closedSoon(client.closeRoute(route)));
+        const other = list.otherFile(isRecord(status) ? status.summary : undefined);
+        if (!other) return;
+        this.demandStart?.reportOtherUserFile?.(list.line, other.path);
+        const error = new Error("no route stands: the daemon goes by another user's file");
+        throw Object.assign(error, { code: OTHER_USER_FILE_CODE });
     }
 
     /** The connection that this transport holds now, whose client is `client`. */

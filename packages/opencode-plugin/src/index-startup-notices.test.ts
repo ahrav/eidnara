@@ -1312,6 +1312,29 @@ describe("automatic startup notices", () => {
         }
     });
 
+    // Rejects a plugin that hears nothing of such a daemon, and one that lets the notice go at the daemon's next good start,
+    // which comes ahead of each call.
+    test("a daemon that goes by another user's file is told of to the first TUI hello, also behind a good start", async () => {
+        realRpcServer = true;
+        const policySpy = realLazyStartOver(() => ({ result: STARTED, storage: "ready" }));
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const demandStart = configuredDemandStart();
+            demandStart.reportOtherUserFile?.("/own: /retention is not an object, so", "/theirs");
+            const demand = { origin: "managed-default" as const, capability: "context" as const };
+            expect((await demandStart(demand)).ok).toBe(true);
+            const first = await tui(directory, "ses_A");
+            const [told, ...others] = toasts(first.notifications);
+            expect(others).toEqual([]);
+            expect(told?.message).toContain("the daemon goes by another file");
+            expect(told?.message).toContain("Repair your file, then restart OpenCode.");
+        } finally {
+            policySpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
+
     test("a terminal that names a session has what waits read, once, and one that names none does not", async () => {
         realRpcServer = true;
         writeFileSync(

@@ -495,7 +495,8 @@ describe("Pi start notice delivery order", () => {
             const line = expect.stringContaining(
                 `${file}: /retention/transient_tools is not an array`,
             );
-            expect(unreadListSpy.mock.calls.flat()).toEqual([undefined, undefined, line, line]);
+            const list = expect.objectContaining({ line });
+            expect(unreadListSpy.mock.calls.flat()).toEqual([undefined, undefined, list, list]);
         } finally {
             principalSpy.mockRestore();
             unreadListSpy.mockRestore();
@@ -557,6 +558,9 @@ describe("Pi start notice delivery order", () => {
                 ).rejects.toMatchObject({ code: "data_dir_insecure" });
             }
             expect(notify).toHaveBeenCalledTimes(1);
+            demandStart.reportOtherUserFile?.("/own: /retention is not an object, so", "/theirs");
+            expect(notify.mock.calls[1]?.[0]).toContain("Repair your file, then restart Pi.");
+            notify.mock.calls.pop();
             expect(notify.mock.calls[0]?.[0]).toContain("data_dir_insecure");
             expect(notify.mock.calls[0]?.[0]).toContain("Suggested fix: secure data directory.");
             expect(notify.mock.calls[0]?.[0]).toContain(

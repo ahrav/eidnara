@@ -30,7 +30,6 @@ import {
 import {
     configureManagedDemandStart,
     configurePrincipal,
-    configureUnreadList,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
@@ -59,7 +58,11 @@ import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
-import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
+import {
+    holdUnreadList,
+    pluginFoldAuthority,
+    publishOnChange,
+} from "./shared/fold-authority-status";
 import { closeProcessHostClients } from "./shared/host-client/owner";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
@@ -90,6 +93,8 @@ const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode")
  * answered before. The next answer to a route takes it back. A start that ran out of its time does not say so.
  */
 let isWithoutDaemon = false;
+/** Whether that word was on a daemon that goes by another user's file. It runs well, so a good start of it ends nothing. */
+let isOfOtherFile = false;
 /** A notice that no terminal was there to take. Any instance hands it to the first one that says hello. */
 let heldRefusal: { toast: TuiToast; saysNoDaemon: boolean; isOfGoodStart: boolean } | undefined;
 /** Whether a terminal has taken the newest notice that this process gets no daemon. A daemon that serves takes it back. */
@@ -115,7 +120,7 @@ const lazyDemandStart = createLazyManagedDemandStart({
         startRefusals.foreignDaemon();
     },
     onOtherUserFile: (...told) => {
-        isWithoutDaemon = true;
+        isWithoutDaemon = isOfOtherFile = true;
         startRefusals.otherUserFile(...told);
     },
     onAbsentConnectionFile: (file) => {
@@ -126,7 +131,7 @@ const lazyDemandStart = createLazyManagedDemandStart({
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
     const result = await lazyDemandStart(request);
-    if (result.ok && result.storage !== "unavailable") endRefusal();
+    if (result.ok && result.storage !== "unavailable" && !isOfOtherFile) endRefusal();
     return result;
 };
 Object.assign(managedDemandStart, lazyDemandStart);
@@ -260,7 +265,9 @@ const server: Plugin = async (ctx) => {
     const read = loadedPluginConfig.sources.userConfig;
     if (read !== "project-file-io-error" && read !== "project-file-parse-error")
         configurePrincipal(loadedPluginConfig.person);
-    configureUnreadList(loadedPluginConfig.unreadTransientTools);
+    // It holds until OpenCode is started again, as the line says, also where a later instance reads a repaired file.
+    const unreadList = loadedPluginConfig.unreadTransientTools;
+    if (unreadList) holdUnreadList(unreadList);
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,
@@ -363,7 +370,7 @@ const server: Plugin = async (ctx) => {
                 moved,
                 named,
             );
-            isWithoutDaemon = false;
+            isWithoutDaemon = isOfOtherFile = false;
             endRefusal();
             // Without the addresses the route claims no credential that the daemon has.
             isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);

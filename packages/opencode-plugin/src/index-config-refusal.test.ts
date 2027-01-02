@@ -147,9 +147,16 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             const beside = await server({ directory, client: fakeClient().client });
             await disposeInstance(beside, directory);
             expect(principalSpy).toHaveBeenCalledTimes(2);
-            // Each of those two gives its transport the line on the list, which cannot be read either.
-            const line = expect.stringContaining(`${userFile}: `);
-            expect(unreadListSpy.mock.calls.flat()).toEqual([undefined, undefined, line, line]);
+            // Each of those two gives the transport the line on the list, which cannot be read either. One that reads the file
+            // repaired takes it from no instance that runs.
+            writeConfig(userFile, {});
+            const repaired = await server({ directory, client: fakeClient().client });
+            await disposeInstance(repaired, directory);
+            const list = expect.objectContaining({
+                line: expect.stringContaining(`${userFile}: `),
+            });
+            expect(unreadListSpy.mock.calls.flat()).toEqual([list, list]);
+            principalSpy.mock.calls.pop();
 
             // So does a refused instance.
             const configPath = writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), {
