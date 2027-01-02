@@ -270,8 +270,8 @@ describe("daemon command contract", () => {
             expect(first).toBe(`Daemon ${command}: running (started)`);
             expect(second).toBe(
                 `Eidnara found no store at ${scratch}/${root}/eidnara/context and begins a new, empty one. If you had memory ` +
-                    "here before, its disk may not be mounted, or `XDG_DATA_HOME` is not set here as it was then: close every " +
-                    `harness and run ${stops}. Once it says \`Daemon stop: stopped\`, mount the disk or set the variable, and ` +
+                    "here before, its disk may not be mounted, or `XDG_DATA_HOME` is not set as it was then: close every " +
+                    `harness and run ${stops}. Once it says \`Daemon stop: stopped (stopped)\`, mount the disk or set the variable, and ` +
                     "open the harness again. What was saved until then stays in the new store.",
             );
             expect(rest.join("\n")).not.toContain("store");

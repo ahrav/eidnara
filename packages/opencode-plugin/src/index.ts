@@ -99,21 +99,24 @@ function endRefusal(): void {
     isRefusalShown = false;
     if (!heldRefusal?.isOfGoodStart) heldRefusal = undefined;
 }
-/** The notice of a new store until it has had its time on a screen. No later start tells of that store. */
+/** The notice of a new store until it has had its time on the screen. No later start tells of that store. */
 let newStoreToast: TuiToast | undefined;
-/** Whether a terminal has it, and no other start notice has taken its place since. */
-let isNewStoreShown = false;
 /**
- * Tells it by `show` at its turn, and at a later one again where another start notice took its place. The process owns the
- * turns, since the instance that hears of a start can end ahead of them.
+ * Until when it has the screen, by `performance.now()`. -1 while no terminal has had it, 0 where another start notice cut that
+ * time off, behind which it comes once more, and 1 when it has.
+ */
+let newStoreUntil = -1;
+/**
+ * Tells it by `show` at its turn, and once more behind a start notice that cut it off. The process owns the turns, since the
+ * instance that hears of a start can end ahead of them.
  */
 function tellNewStore(show: (toast: TuiToast) => boolean): void {
-    if (newStoreToast === undefined) return;
     const tell = (): boolean => {
-        // The screen is free again, so what stood there had its time.
-        if (isNewStoreShown) newStoreToast = undefined;
-        isNewStoreShown = newStoreToast !== undefined && show(newStoreToast);
-        return isNewStoreShown;
+        // It was shown, and nothing cut it off since.
+        if (newStoreUntil > 0) newStoreToast = undefined;
+        if (newStoreToast === undefined || !show(newStoreToast)) return false;
+        newStoreUntil = newStoreUntil < 0 ? performance.now() + LONG_NOTICE_DURATION_MS : 1;
+        return true;
     };
     const turn = { isAhead: true, holds: () => true };
     void inTurn(startRefusals, turn, tell).then((isShown) => isShown && tellNewStore(show));
@@ -272,10 +275,10 @@ const server: Plugin = async (ctx) => {
         const isOfGoodStart = networkNoticeTitle(notice) !== undefined;
         // It does not wait: a later one says more, and nothing works meanwhile.
         const isShown = showLong(toast);
-        if (isShown) isNewStoreShown = false;
+        if (isShown && performance.now() < newStoreUntil) newStoreUntil = 0;
         if (saysNoDaemon) isRefusalShown = isShown;
-        // A start that only ran out of its time says less than the refusal that waits.
-        else if (!isShown && !isOfGoodStart && heldRefusal?.saysNoDaemon) return;
+        // A start that only ran out of its time says less than what waits, and the notice of a good start comes once.
+        else if (!isShown && !isOfGoodStart && heldRefusal !== undefined) return;
         heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart };
     });
     const pluginConfig = loadedPluginConfig.config;
@@ -458,8 +461,10 @@ const server: Plugin = async (ctx) => {
             if (heldRefusal !== undefined && show(heldRefusal.toast)) {
                 isRefusalShown ||= heldRefusal.saysNoDaemon;
                 heldRefusal = undefined;
+                if (performance.now() < newStoreUntil) newStoreUntil = 0;
             }
-            tellNewStore(show);
+            // To each terminal: the others can have had it cut off too.
+            tellNewStore(showLong);
             tellRoutes(show);
         });
 

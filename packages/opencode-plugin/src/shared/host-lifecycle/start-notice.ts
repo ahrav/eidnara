@@ -224,10 +224,12 @@ export const newStoreNotice = (directory: string, limit = 512): string => {
             : `\`XDG_DATA_HOME=${shellQuote(root)} eidnara daemon stop\``;
     const about = (shown: string): string =>
         `${NEW_STORE_LEAD}${shown} and begins a new, empty one. If you had memory here before, its disk may not be mounted, or ` +
-        `\`XDG_DATA_HOME\` is not set here as it was then: close every harness and run ${stop}. Once it says ` +
-        "`Daemon stop: stopped`, mount the disk or set the variable, and open the harness again. What was saved until then " +
+        `\`XDG_DATA_HOME\` is not set as it was then: close every harness and run ${stop}. Once it says ` +
+        "`Daemon stop: stopped (stopped)`, mount the disk or set the variable, and open the harness again. What was saved until then " +
         "stays in the new store.";
-    return about(shownFilePath(directory, limit - about("…").length));
+    const room = limit - about("").length;
+    const shown = shownFilePath(directory, room);
+    return about(shown.length > room ? shownFilePath(directory, room - 1) : shown);
 };
 
 /** The title of a {@link newStoreNotice}, with which Eidnara is not off, or `undefined` of another notice. */
