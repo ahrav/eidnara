@@ -204,7 +204,9 @@ async function evaluatePredicate(
                 !isAfter &&
                 currentSha !== baseSha &&
                 previous?.state === currentSha &&
-                (await gitMayHideDescent(pathAtUse, baseSha, currentSha));
+                ((await gitMayHideDescent(pathAtUse, baseSha, currentSha)) ||
+                    // A fetch can have brought the history behind the first question.
+                    (await gitIsAncestor(pathAtUse, baseSha, currentSha)));
             return {
                 state: isAfter || hidden ? currentSha : null,
                 occurrence,
@@ -401,18 +403,17 @@ async function git(
 }
 
 /** A shallow repository can hide that `base` is an ancestor of `tip` only behind a commit at which it cuts the history
- *  of `tip`, and not behind one from which `base` descends. Such a commit is a root to Git, and its object has parents. */
+ *  of `tip`, and not behind one from which `base` descends. Such a commit is a root to Git, and its object has parents,
+ *  which the raw form of the listing gives. That form indents each line of a message. */
 async function gitMayHideDescent(
     pathAtUse: () => Promise<string>,
     base: string,
     tip: string,
 ): Promise<boolean> {
-    const roots = await git(pathAtUse, ["rev-list", "--max-parents=0", tip, `^${base}`]);
-    for (const root of roots.split("\n").filter(Boolean)) {
-        const [header] = (await git(pathAtUse, ["cat-file", "commit", root])).split("\n\n", 1);
-        if (header?.includes("\nparent ")) return true;
-    }
-    return false;
+    const isShallow = await git(pathAtUse, ["rev-parse", "--is-shallow-repository"]);
+    if (isShallow !== "true") return false;
+    const roots = ["rev-list", "--max-parents=0", "--pretty=raw", tip, `^${base}`, "--"];
+    return /^tree .*\nparent /m.test(await git(pathAtUse, roots));
 }
 
 /** Ends the poll where a directory of the loose tags, read as Git reads them, cannot be listed: Git says nothing. */
@@ -420,19 +421,22 @@ async function requireListableTags(pathAtUse: (below?: string) => Promise<string
     // A character of a path is one byte here, so that a name which is no text stays what it is.
     const asked = ["rev-parse", "--show-ref-format", "--git-path", "refs/tags"];
     const [format, ...root] = (await git(pathAtUse, asked, "latin1")).split("\n");
-    // Git reads no directory for the tags of such a repository.
-    if (format === "reftable") return;
     const repoPath = Buffer.from(await pathAtUse()).toString("latin1");
-    const pending = [{ path: resolve(repoPath, root.join("\n")), links: 0 }];
-    let entries = 0;
+    // Git comes to the tags by the listing of the directory above them. Its names do not count: `tags` sets the count to 0.
+    const refs = resolve(repoPath, root.join("\n"), "..");
+    const pending = [{ path: refs, links: 0 }];
+    let entries = -1;
     for (let next = pending.pop(); next; next = pending.pop()) {
         try {
             const directory = await pathAtUse(next.path);
+            // Git reads no directory for the tags of such a repository.
+            if (format === "reftable") return;
             const links = next.links + (directory === next.path ? 0 : 1);
             // The system follows no more links in one path, so a ring of links ends here for Git too.
             if (links > MAX_SYMLINK_HOPS) continue;
             const bytes = Buffer.from(directory, "latin1");
             for await (const entry of await opendir(bytes, { encoding: "latin1" })) {
+                if (next.path === refs && entry.name !== "tags") continue;
                 // Git passes over these names among its loose refs, so they count for nothing here.
                 if (entry.name.startsWith(".") || entry.name.endsWith(".lock")) continue;
                 if (++entries > LOOSE_TAG_ENTRIES_MAX) throw new Error("too many entries");

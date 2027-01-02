@@ -32,17 +32,17 @@ export async function resolveAndFenceProviderPath(
     return canonical;
 }
 
-/** Resolves and fences an existing path byte for byte, since a name in it may be no text: each character of `path`, and
- *  of the result, is one byte. */
+/** Resolves and fences an existing absolute path. Each character of `path`, and of the result, is one byte, since a name
+ *  in it may be no text. The fence compares text, so that two names that read alike are both closed. */
 export async function resolveAndFenceBytes(
     path: string,
     options: ResolveProviderPathOptions,
 ): Promise<string> {
     const { dataDirectory } = await resolveFenceRoots(path, options);
     const canonical = await realpath(Buffer.from(path, "latin1"), "latin1");
-    if (isFencedPath(canonical, Buffer.from(dataDirectory).toString("latin1"))) {
-        const shown = Buffer.from(canonical, "latin1");
-        throw new ProviderError("fenced_path", `Refusing fenced path: ${shown}`);
+    const text = Buffer.from(canonical, "latin1").toString();
+    if (isFencedPath(text, dataDirectory)) {
+        throw new ProviderError("fenced_path", `Refusing fenced path: ${text}`);
     }
     return canonical;
 }
