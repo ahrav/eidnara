@@ -62,6 +62,13 @@ interface Typed {
     shown: string[];
 }
 
+/** How Claude Code 2.1.358 begins the message with the summary of what it compacted. */
+const CLAUDE_COMPACTED = "This session is being continued from a previous conversation";
+
+/** Whether the text is a harness's summary, which stands under the user's name, can quote a prompt and is none of the user's. */
+const isSummary = (text: string) =>
+    [PI_COMPACTED, CLAUDE_COMPACTED].some((begins) => text.startsWith(begins));
+
 /** The words of a text, which a request that quotes, escapes or wraps it holds all the same. */
 const worded = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
@@ -78,7 +85,8 @@ function typedIn({ messages = [] }: ConverseBody): string[] {
     const texts = blocks.map(({ text }) => (typeof text === "string" ? text : ""));
     return texts.flatMap((text) => {
         const transcript = /<(new_messages|conversation)>\n([\s\S]*)<\/\1>/.exec(text)?.[2];
-        if (transcript === undefined) return text.includes(CLAUDE_COMPACTS) ? [] : [text];
+        if (transcript === undefined)
+            return text.includes(CLAUDE_COMPACTS) || isSummary(text) ? [] : [text];
         // `[3-4] U: «s5»a message / «s6»another`, and `[User]: a message`.
         const said = transcript.split(/^(?=\[[\w -]+\](?: [A-Z]+)?: )/m);
         const own = said.filter((line) => /^\[(?:[\d-]+\] U|User\]): /.test(line));
@@ -295,15 +303,18 @@ export function turnStart(messages: Messages): number {
 }
 
 /**
- * The index of the newest user message that holds `prompt`, or -1; the results of an earlier turn can stand beside it. Pi
- * puts its summary of what it compacted into a user message, which can quote the prompt and is none of the user's.
+ * The index of the newest user message that holds `prompt`, or -1; the results of an earlier turn can stand beside it. One
+ * that holds it on lines of its own goes first: a harness's own text behind it can hold a short one, as "token" holds "ok".
  */
 export function promptAt(messages: Messages, prompt = ""): number {
     const typed = (content: Messages[number]["content"]) =>
-        blockText(content.filter(({ text }) => !String(text ?? "").startsWith(PI_COMPACTED)));
-    return messages
-        .map((m) => prompt !== "" && m.role === "user" && typed(m.content).includes(prompt))
-        .lastIndexOf(true);
+        blockText(content.filter(({ text }) => !isSummary(String(text ?? ""))));
+    const last = (holds: (text: string) => boolean) =>
+        messages
+            .map((m) => prompt !== "" && m.role === "user" && holds(typed(m.content)))
+            .lastIndexOf(true);
+    const alone = last((text) => `\n${text}\n`.includes(`\n${prompt}\n`));
+    return alone < 0 ? last((text) => text.includes(prompt)) : alone;
 }
 
 /** The tool calls a request holds behind the message at `start`. */

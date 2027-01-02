@@ -1261,6 +1261,11 @@ describe("what a request offers and what its turn did", () => {
                     await send(listed(`[1-2] U: «s1»${long} / «s2»ok`));
                     await send(pi(`[User]: ${prompt}`, `[User]: ${long}`));
                     await send(claude(prompt, "ok"));
+                    // A summary that Claude Code goes on from quotes what was typed, and is none of it.
+                    const before =
+                        "This session is being continued from a previous conversation that ran out.";
+                    await send(claude(prompt));
+                    await send(claude(`${before}\n${long}`));
                     expect(heard.slice(1).map(({ record: of }) => [of.caller, of.madeFor])).toEqual(
                         [
                             ["history_summarizer", undefined],
@@ -1269,6 +1274,8 @@ describe("what a request offers and what its turn did", () => {
                             ["history_summarizer", "0:0"],
                             ["native_compaction", "0:2"],
                             ["native_compaction", "0:0"],
+                            ["native_compaction", undefined],
+                            ["native_compaction", undefined],
                         ],
                     );
                 },
