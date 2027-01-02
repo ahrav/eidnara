@@ -24,8 +24,11 @@ the list's entry and by a count of bytes, and holds no byte of the line.
 - `runs/tip-19c5d9cf37/`: the gateway of the default branch's tip of 13:21 UTC, built by the README's Install block
   (`eidnara-host` sha256 `7713c10d...2c0e`).
 - `runs/pinned-release-1/`: the pinned build of release 1.
-- `runs/prototype/`: the gateway of this branch's prototype commit (`eidnara-host` sha256 `4d65d175...a074`).
-- `cost/`: what a refused line of 64,557 bytes costs each gateway, read off its own log (`cost.sh`, `cost.tsv`).
+- `runs/prototype/`: the gateway of this branch's prototype, at its third commit (`eidnara-host` sha256 `82acc2dc...61de`); the builds of
+  its first two commits answer and log each line the same.
+- `cost/`: what a refused line costs each gateway, read off its own log (`cost.sh`): `cost.tsv` and `cost-big.tsv` for the
+  prototype's first commit, which went over a Find's candidates a second time for the entry's place, and
+  `cost-one-pass.tsv` for its third, which takes the place out of the one pass.
 - `compare-tip-prototype.tsv`, made by `compare.awk` from two score tables.
 - `release-1-on-tip/`: the base of the run: release 1's reference client on the tip's gateway and on the pinned one,
   the tag's 37 case files on the tip's gateway as the tag's crate stands and with a client's reading, the runner and

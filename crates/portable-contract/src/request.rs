@@ -620,8 +620,7 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
     }
     let request = serde_json::from_slice::<Request>(line).map_err(Refused::Undecoded)?;
     // The bounds come first, since they bound the comparison below.
-    if let Some(member) = request.out_of_range() {
-        let entry = request.entry_out_of_range(member);
+    if let Some((member, entry)) = request.out_of_range() {
         return Err(Refused::OutOfRange(member, entry));
     }
     // The derive also reads a struct from a JSON array, so the request must encode back to the line's value,
@@ -987,50 +986,47 @@ impl Request {
         self.out_of_range().is_none()
     }
 
-    /// The first member, in its table's order, whose value lies outside its bounds.
-    fn out_of_range(&self) -> Option<&'static str> {
+    /// The first member, in its table's order, whose value lies outside its bounds and, where that member is a list
+    /// that one entry puts out of its range, the place of the first such entry, counted from 0, for a fault's `entry`.
+    fn out_of_range(&self) -> Option<(&'static str, Option<u32>)> {
         if !bytes_within(self.request_id(), REQUEST_ID_BYTES) {
-            return Some("request_id");
+            return Some(("request_id", None));
         }
-        match self {
+        let member = match self {
             Self::Bind(bind) => bind.out_of_range(),
-            Self::Find(find) => find.out_of_range(),
+            // A Find's candidates are many and are weighed once: the Find gives the entry itself.
+            Self::Find(find) => return find.out_of_range(),
             Self::Read(read) => read.out_of_range(),
             Self::Reach(reach) => reach.out_of_range(),
             Self::End(end) => end.out_of_range(),
             Self::Write(write) => write.out_of_range(),
             Self::Capture(capture) => capture.out_of_range(),
-        }
+        }?;
+        Some((member, self.entry_out_of_range(member)))
     }
 
-    /// For a fault's `entry`: the place, counted from 0, of the first entry that puts the list `member`, which
-    /// [`Self::out_of_range`] named, out of its range. `None` for a member that is no list of a request's table, and for
+    /// The place, counted from 0, of the first entry that puts the list `member` of a Bind or of a `reach` out of its
+    /// range: a list of at most 16 entries, gone over a second time. `None` for a member that is no such list, and for
     /// a list that its count of entries puts out of its range.
     fn entry_out_of_range(&self, member: &str) -> Option<u32> {
         let word_out = |word: &String| !word_ok(word);
-        let place = match (self, member) {
+        place(match (self, member) {
             (Self::Bind(bind), "versions") => first_out(&bind.versions, |version| *version == 0),
             (Self::Bind(bind), "sources") => first_out(&bind.sources, word_out),
             (Self::Bind(bind), "operations") => first_out(&bind.operations, word_out),
-            (Self::Find(find), "sources") => first_out(&find.sources, word_out),
-            (Self::Find(find), "candidates") => {
-                let mut seen = HashSet::new();
-                let candidates = find.candidates.as_deref()?;
-                candidates.iter().position(|candidate| {
-                    !(candidate.in_range()
-                        && find.sources.contains(&candidate.source)
-                        && seen.insert((&candidate.source, &candidate.key)))
-                })
-            }
             (Self::Reach(reach), "sources") => {
                 let mut named = HashSet::new();
                 (reach.sources.iter())
                     .position(|entry| !(entry.in_range() && named.insert(&entry.source)))
             }
             _ => None,
-        };
-        place.and_then(|place| u32::try_from(place).ok())
+        })
     }
+}
+
+/// A place in a list as a fault holds it.
+fn place(at: Option<usize>) -> Option<u32> {
+    at.and_then(|at| u32::try_from(at).ok())
 }
 
 /// The place of the first of `items` that `out` holds out of its range or that repeats one ahead of it.
@@ -1081,30 +1077,35 @@ fn mapping_out_of_range(directory: Option<&str>, existing_project: bool) -> Opti
 }
 
 impl FindRequest {
-    fn out_of_range(&self) -> Option<&'static str> {
-        let candidates_ok = |candidates: &[Candidate]| {
+    /// As [`Request::out_of_range`], with the place of the first entry that puts `sources` or `candidates` out of its
+    /// range: the candidates are gone over once.
+    fn out_of_range(&self) -> Option<(&'static str, Option<u32>)> {
+        // The place of the first candidate that is out of its range, names a source the Find does not ask or repeats
+        // the source and key of one ahead of it; the outer `None` for candidates that are within their range.
+        let candidates_out = |candidates: &[Candidate]| {
             let mut seen = HashSet::new();
-            candidates.len() <= MAX_CANDIDATES
-                && candidates.iter().all(|candidate| {
-                    candidate.in_range()
-                        && self.sources.contains(&candidate.source)
-                        && seen.insert((&candidate.source, &candidate.key))
-                })
+            let first = candidates.iter().position(|candidate| {
+                !(candidate.in_range()
+                    && self.sources.contains(&candidate.source)
+                    && seen.insert((&candidate.source, &candidate.key)))
+            });
+            (candidates.len() > MAX_CANDIDATES || first.is_some()).then_some(first)
         };
+        let member = |member| Some((member, None));
         if !bytes_within(&self.handle, HANDLE_BYTES) {
-            Some("handle")
+            member("handle")
         } else if self.query.len() > MAX_QUERY_BYTES {
-            Some("query")
+            member("query")
         } else if !words_ok(&self.sources) {
-            Some("sources")
+            let first = first_out(&self.sources, |word| !word_ok(word));
+            Some(("sources", place(first)))
         } else if !(LIMIT.0..=LIMIT.1).contains(&self.limit) {
-            Some("limit")
+            member("limit")
         } else if !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms) {
-            Some("deadline_ms")
-        } else if !self.candidates.as_deref().is_none_or(candidates_ok) {
-            Some("candidates")
+            member("deadline_ms")
         } else {
-            None
+            let first = self.candidates.as_deref().and_then(candidates_out)?;
+            Some(("candidates", place(first)))
         }
     }
 }

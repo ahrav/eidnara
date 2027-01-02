@@ -44,9 +44,9 @@ over 64 KiB	4	null	6	6	0	0	0	6	0	0	0	6	6	1	1	wrong_type 6
 # lines not refused: 0
 
 # controls: 9
-CONTROL	RBI reference client Bind	answered	{"request_id":"m001RBI","version":1,"handle":"1fe55f304be559415e9da39e0f7067abc6921dcc876965ade0b1feeb103d8660","capabilities":[{"source":"memory","operations":
-CONTROL	MBI mapped Bind by the table	answered	{"request_id":"m001MBI","version":1,"handle":"86df8edf9e115bea3504b82241335d8fdfc8501983f7bad203a4b6655137ee9e","capabilities":[{"source":"memory","operations":
-CONTROL	SBI suite Bind with a directory	answered	{"request_id":"m001SBI","version":1,"handle":"b61bac493a4e294554164b5e08892ec6daffe935e490bc589e58f77dec1bf7d5","capabilities":[{"source":"memory","operations":
+CONTROL	RBI reference client Bind	answered	{"request_id":"m001RBI","version":1,"handle":"cbd9a07d87b7750577df274c80dca42ff421afa3f454a0e180535ad1fd15931f","capabilities":[{"source":"memory","operations":
+CONTROL	MBI mapped Bind by the table	answered	{"request_id":"m001MBI","version":1,"handle":"ac53c72fd68ac5ffec1a9c0e8147f865ae6614fd1ec27161b5a00de3c6855094","capabilities":[{"source":"memory","operations":
+CONTROL	SBI suite Bind with a directory	answered	{"request_id":"m001SBI","version":1,"handle":"923085e4fc4b85e815e785876c60473d345ae080eb083e59e1262057299aff4a","capabilities":[{"source":"memory","operations":
 CONTROL	RFI reference client Find	answered	{"request_id":"m001RFI","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
 CONTROL	RRE reference client Read	answered	{"request_id":"m001RRE","outcome":"missing"}
 CONTROL	CFI Find with two candidates	answered	{"request_id":"m001CFI","results":[{"source":"host_records","key":"rec-1","revision":3},{"source":"host_records","key":"rec-2","revision":0}],"sources":[{"sourc
