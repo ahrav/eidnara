@@ -36,9 +36,10 @@
 //! key, or whose key, revision or text is out of the contract's bounds, is not sent, and the word is then `partial`
 //! too. Where the service denies her at any request, the host's word is `denied`, and where it gives no usable answer
 //! within 5,000 ms, `unavailable`, and it is asked nothing more. An answer of more than 1,024 records or over 8 MiB is
-//! no usable one, and a line on standard error names the bound. Where she is denied or the service fails behind a Find,
-//! all her records are gone from its list, and the next Find goes without them. The line holds what the last Find gave,
-//! which a memory written in between can change.
+//! no usable one, and a line on standard error names the bound. Where she is denied or the service fails behind a
+//! Find, the example sends one Find more, without the records, so that they leave no gap in the list. It is beside the two
+//! above, so a run sends four at the most. The line holds what the last Find gave, which a memory written in between can
+//! change.
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where a memory changes at every
 //! Read. But for the usage, each line of the example's on standard error, beside the gateway's log, is `live_question: `
@@ -79,6 +80,7 @@ const ASKS_AGAIN: u32 = 2;
 
 /// What the service gave, or the outcome word for the source where it gave nothing: `denied` or `unavailable`.
 type Given<T> = Result<T, Coverage>;
+type Gone = HashSet<(String, u64)>;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -149,17 +151,17 @@ impl<'a> Question<'a> {
 
     fn run(&self) -> Result<(), Fault> {
         let access = self.ask::<()>("access", None);
-        let given = access.and_then(|()| self.records(&[]));
+        let given = access.and_then(|()| self.records(&HashSet::new()));
         let (mut client, handle) = self.bound(given.is_ok())?;
-        let line = self.answered(&mut client, &handle, given, ASKS_AGAIN, vec![]);
+        let line = self.answered(&mut client, &handle, given, ASKS_AGAIN, HashSet::new());
         let unwritten = |_| "the result was not written";
         let printed = line.and_then(|line| writeln!(stdout(), "{line}").map_err(unwritten));
         let _ = client.close(EXIT_WAIT);
         printed
     }
 
-    /// Her records as the service gives them now, less those that are no candidates and those that it said are `gone`.
-    fn records(&self, gone: &[String]) -> Given<Records> {
+    /// Her records as the service gives them now, less those that are no candidates and the pairs that it said are `gone`.
+    fn records(&self, gone: &Gone) -> Given<Records> {
         let fetched_at_ms = now_ms();
         let mut given: Records = self.ask("records", None)?;
         let count = given.records.len();
@@ -175,7 +177,7 @@ impl<'a> Question<'a> {
                 && keys.insert(record.key.clone())
         });
         given.all &= given.records.len() == count;
-        given.records.retain(|record| !gone.contains(&record.key));
+        (given.records).retain(|record| !gone.contains(&(record.key.clone(), record.revision)));
         given.fetched_at_ms = fetched_at_ms;
         Ok(given)
     }
@@ -247,7 +249,7 @@ impl<'a> Question<'a> {
         handle: &str,
         given: Given<Records>,
         again: u32,
-        mut gone: Vec<String>,
+        mut gone: Gone,
     ) -> Result<String, Fault> {
         let candidate = |record: Record| Candidate {
             source: HOST_RECORDS_SOURCE.to_owned(),
@@ -255,7 +257,7 @@ impl<'a> Question<'a> {
             revision: record.revision,
             fields: vec![record.text],
         };
-        let mut closed = given.as_ref().err().copied();
+        let closed = given.as_ref().err().copied();
         let of_all = |given: &Records| (given.all, given.fetched_at_ms);
         let (all, fetched_at_ms) = given.as_ref().map_or((false, None), of_all);
         let records = given.ok().map(|given| given.records.into_iter());
@@ -286,8 +288,6 @@ impl<'a> Question<'a> {
         for ranked in results {
             let now = if of_memory(&ranked) {
                 read(client, handle, ranked)?
-            } else if closed.is_some() {
-                None
             } else {
                 match self.ask::<Option<Record>>("record", Some(&ranked.key)) {
                     Ok(Some(now)) if now.key == ranked.key => Some(json!({
@@ -296,14 +296,15 @@ impl<'a> Question<'a> {
                         "text": now.text,
                     })),
                     Ok(None) => {
-                        gone.push(ranked.key);
+                        gone.insert((ranked.key, ranked.revision));
                         None
                     }
-                    // No record of hers is shown any more, and the service rests.
+                    // The list was cut with her records in it, so the memories that they displaced would tell of them.
+                    // The next Find carries none, and an answer that names one all the same ends the run above, so the
+                    // service rests.
                     ended => {
-                        closed = Some(ended.err().unwrap_or(Coverage::Unavailable));
-                        shown.retain(|shown: &Value| shown["source"] != HOST_RECORDS_SOURCE);
-                        None
+                        let ended = Err(ended.err().unwrap_or(Coverage::Unavailable));
+                        return self.answered(client, handle, ended, again, gone);
                     }
                 }
             };

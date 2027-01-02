@@ -750,7 +750,7 @@ describe("eidnara_search through the fused route", () => {
 
     // Fails a search that answers "No results found" here, with a live memory ranked behind the warning.
     it("gives a warning that expired between the ranking and its read no result place", async () => {
-        const { kernel, run } = harness();
+        const { kernel, transport, run } = harness();
         kernel.seedDecision({
             object_id: id(1),
             decision_kind: "REJECTED_APPROACH",
@@ -767,19 +767,41 @@ describe("eidnara_search through the fused route", () => {
         if (execution.status !== "complete") throw new Error(execution.text);
         expect(execution.prePack.map((result) => result.objectId)).toEqual([id(2)]);
         expect(execution.text).toStartWith('Found 1 result for "anything":');
-        // What was read ahead of the warning stands where the read for its place fails.
-        kernel.seedDecision({ object_id: id(3), decision_kind: "NAMING", summary: "First." });
+        // What was read ahead of the warning stands where the read for its place fails. That memory is contested, which one read more asks about.
+        kernel.seedDecision({
+            object_id: id(3),
+            decision_kind: "NAMING",
+            summary: "First.",
+            source_id: "memory_capture",
+            rationale: JSON.stringify({ contested_by: { memory: id(4), stated_seq: 1 } }),
+        });
         kernel.routeReply = () => fused([3, 1, 2].map((n) => ({ object: id(n) })));
         const reply = kernel.reply.bind(kernel);
+        let [failure, connection] = ["busy", "first"];
+        Object.assign(transport, { connectionIdentity: () => connection });
         kernel.reply = (call) => {
             const asked = (call.body as { object_ids?: string[] }).object_ids;
-            if (asked?.[0] === id(2)) throw new LaneFullError();
-            return reply(call);
+            if (asked?.[0] !== id(2)) return reply(call);
+            if (failure === "moved") {
+                // The answer is read at a later store state than the first batch was.
+                kernel.seedDecision({ object_id: id(5), decision_kind: "NAMING", summary: "New." });
+                return reply({ ...call, body: { ...(call.body as object), as_of: null } });
+            }
+            if (failure === "replaced") connection += "+";
+            throw new LaneFullError();
         };
-        const short = await run({ query: "anything", limit: 2 });
-        if (short.status !== "complete") throw new Error(short.text);
-        expect(short.prePack.map((result) => result.objectId)).toEqual([id(3)]);
-        expect(short.text).toContain("could not be read, so this list can be short.");
+        const asked = async () => {
+            transport.calls.length = 0;
+            const { status, text } = await run({ query: "anything", limit: 2 });
+            const reads = transport.calls.filter(({ method }) => method === "kernel.read");
+            return [status, text.includes("so this list can be short."), reads.length];
+        };
+        expect(await asked()).toEqual(["complete", true, 3]);
+        // Behind another store state or connection the search is refused, and the contesting memory is not asked for.
+        failure = "moved";
+        expect(await asked()).toEqual(["invalid", false, 2]);
+        failure = "replaced";
+        expect(await asked()).toEqual(["invalid", false, 4]);
     });
 
     it("gives a ranked memory whose row is present a place, whatever became of it", async () => {

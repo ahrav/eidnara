@@ -629,8 +629,8 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
         ("gone each time", &[(32, "complete", Gone), (32, "complete", Expired), (32, "complete", Gone)], 31, [hole; 2]),
         ("changed each time", &[(32, "complete", Changed); 3], 32, [hole; 2]),
         ("a record gone each time", &[(32, "complete", Taken); 3], 31, [hole; 2]),
-        ("no answer behind the last list", &[(32, "complete", Gone), (32, "complete", Gone), (32, "complete", Closed)], 31, [hole, "unavailable"]),
-        ("no answer of a record", &[(32, "complete", Closed), (32, "complete", Gone), (32, "complete", Gone)], 31, [hole, "unavailable"]),
+        ("no answer behind the third list", &[(32, "complete", Gone), (32, "complete", Gone), (32, "complete", Closed), (32, "complete", Stays)], 32, ["complete", "unavailable"]),
+        ("no answer behind the first list", &[(32, "complete", Closed), (32, "complete", Gone), (32, "complete", Gone), (32, "complete", Gone)], 31, [hole, "unavailable"]),
         ("a gap of the gateway's", &[(32, "partial", Gone); 3], 31, ["partial read_interrupted", hole]),
         ("one left out of 32", &[(31, "partial", Gone), (32, "complete", Stays)], 32, whole),
         ("the memories lost behind the cut", &[(1, "unavailable", Taken); 3], 0, ["unavailable", hole]),
@@ -644,15 +644,20 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
         held.readers.insert("ada", vec![TIDE, BUOY, CRANE, EBB]);
         let closes = lists.iter().any(|list| matches!(list.2, Closed));
         held.closes_at = closes.then_some("record");
-        // A record that a second reading finds gone still stands among hers. Of the others one ends behind each fetch.
+        // A record that a second reading finds gone still stands among hers, and the first is back at another revision behind
+        // the second fetch. Of the others one ends behind each fetch.
         held.raw = Some(("record", r#"{"given":null}"#));
         held.change = Some(("records", |held| {
             held.records.remove(CRANE);
-            held.change = Some(("records", |held| drop(held.records.remove(BUOY))));
+            held.change = Some(("records", |held| {
+                held.records.remove(BUOY);
+                held.put(TIDE, 4, "harbor tide");
+            }));
         }));
         let service = Service::start(held);
-        let mut answers = vec![];
-        for (&(length, word, fate), sent) in lists.iter().zip([(TIDE, 3), (BUOY, 2), (EBB, 1)]) {
+        let (mut answers, mut of_records) = (vec![], "complete");
+        let sent = [(TIDE, 3), (BUOY, 2), (EBB, 1), (EBB, 1)];
+        for (&(length, word, fate), sent) in lists.iter().zip(sent) {
             let ranked = |at| match at == 0 && matches!(fate, Taken | Closed) {
                 true => json!({"source": "host_records", "key": sent.0, "revision": sent.1}),
                 false => json!({"source": "memory", "key": format!("m{at}"), "revision": 1}),
@@ -660,7 +665,7 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
             // The client reads a gap beside `partial` alone, and a freshness beside `complete` too.
             answers.push(json!({"results": (0..length).map(ranked).collect::<Vec<_>>(), "sources": [
                 {"source": "memory", "outcome": word, "gap": "read_interrupted", "freshness": "current"},
-                {"source": "host_records", "outcome": "complete", "freshness": "current"},
+                {"source": "host_records", "outcome": of_records, "freshness": "current"},
             ]}));
             let content = |expires_at: u64| {
                 let labels =
@@ -672,7 +677,11 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
             let stays = content(100_000_000_000_000);
             let changed = json!({"outcome": "changed", "key": "n", "revision": 1});
             match fate {
-                Taken | Closed => {}
+                Closed => {
+                    of_records = "unavailable";
+                    continue;
+                }
+                Taken => {}
                 Stays => answers.push(stays.clone()),
                 Gone => answers.push(json!({"outcome": "missing"})),
                 Expired => answers.push(content(1)),
@@ -690,9 +699,13 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
             "{row}"
         );
         let is_taken = matches!(lists[0].2, Taken);
-        assert!(with(BUOY) <= 2 && (with(TIDE) == 1 || !is_taken), "{row}");
+        assert!(
+            with(BUOY) <= 2 && (with(TIDE) == lists.len() - 1 || !is_taken),
+            "{row}"
+        );
         let results = printed[0]["results"].as_array().expect("results");
-        assert_eq!(results.len(), shown, "{row}");
+        let of_memory = results.iter().filter(|it| it["source"] == "memory").count();
+        assert_eq!([results.len(), of_memory], [shown; 2], "{row}");
         let told = [0, 1].map(|at| {
             let report = &printed[0]["sources"][at];
             let told = [&report["outcome"], &report["gap"]].into_iter();
