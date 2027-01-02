@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d534a892ad5d8564f1f5721ee0833110375507a537e6f85e1d9a5dd56325deb7 # shrinks to generated = [([[Narrative(9)], [Status(Constraint, 0)], []], [Lift, None])]

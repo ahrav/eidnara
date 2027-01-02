@@ -3202,6 +3202,10 @@ pub struct Claim {
     pub value: String,
     pub ordinal: i64,
     pub anchor: Option<String>,
+    /// What the user said around `value` in the cited message. `None` where `value` stands in no text that the user
+    /// typed, and in a row of an earlier build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
 }
 
 /// The range and anchors of one stored history_segment, without its text.
@@ -6167,11 +6171,12 @@ fn prepare_history_segment(
     Ok(prepared)
 }
 
-/// Scans each claim's key, value, and anchor as a field of its own, never the
-/// JSON blob, redacting rather than rejecting so a claim never fails its
-/// segment's write; drops an anchor the redacted trimmed `p1` no longer
-/// contains, so a stored anchor always lies inside the stored `p1`; and drops
-/// a claim whose key the scanner rewrites or whose `key = value` pair it flags.
+/// Scans each claim's key, value, anchor, and the user's words as a field of its
+/// own, never the JSON blob, redacting rather than rejecting so a claim never
+/// fails its segment's write; drops an anchor the redacted trimmed `p1` no longer
+/// contains, so a stored anchor always lies inside the stored `p1`; drops a
+/// claim whose key the scanner rewrites or whose `key = value` pair it flags;
+/// and drops the user's words where it flags them behind the key.
 fn prepare_claims(
     claims: &[Claim],
     p1: &str,
@@ -6199,11 +6204,21 @@ fn prepare_claims(
         if scan("claim_pair", &pair)? != pair {
             continue;
         }
+        let mut said = (claim.said.as_deref())
+            .map(|said| scan("claim_said", said))
+            .transpose()?;
+        if let Some(words) = &said {
+            let pair = format!("{key} = {words}");
+            if scan("claim_pair", &pair)? != pair {
+                said = None;
+            }
+        }
         prepared.push(Claim {
             key,
             value,
             ordinal: claim.ordinal,
             anchor,
+            said,
         });
     }
     Ok(prepared)
@@ -34650,6 +34665,7 @@ mod tests {
             value: value.into(),
             ordinal,
             anchor: anchor.map(Into::into),
+            said: None,
         }
     }
 

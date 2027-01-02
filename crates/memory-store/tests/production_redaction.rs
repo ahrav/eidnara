@@ -231,6 +231,7 @@ fn active_scan_audit_expires_with_its_session_note_owner() {
                     value: "5432".to_string(),
                     ordinal: 1,
                     anchor: Some("5432".to_string()),
+                    said: None,
                 }],
                 ..StoredHistorySegment::default()
             }],
@@ -2024,6 +2025,7 @@ fn history_segment_content_redacts_and_new_message_identities_reject() {
             value,
             ordinal: 1,
             anchor: Some(anchor),
+            said: None,
         })
         // A key that makes its `key = value` pair a secret assignment is dropped, and so is a
         // key the scanner rewrites.
@@ -2033,12 +2035,14 @@ fn history_segment_content_redacts_and_new_message_identities_reject() {
                 value: "abc".to_string(),
                 ordinal: 1,
                 anchor: None,
+                said: None,
             },
             Claim {
                 key: format!("auth.{}", secret("key-secret")),
                 value: "5432".to_string(),
                 ordinal: 1,
                 anchor: None,
+                said: None,
             },
         ])
         .collect(),

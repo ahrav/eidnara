@@ -892,6 +892,12 @@ fn memory_disable_due(meta: &ModuleMeta, ctx: &ProducerContext<'_>) -> bool {
         && (!meta.memory_disabled || meta.project_memory.is_some())
 }
 
+/// The text of the m0 that the session is served, empty for one that has none.
+fn m0_in_force(core: &CoreState) -> &str {
+    let m0 = core.frozen_units.iter().find(|unit| unit.key == "m0");
+    m0.map_or("", |unit| &unit.frozen_payload)
+}
+
 /// Whether what is stored of a session proves that passes served it as the user's own: an m1, or a
 /// history that stands for messages. An m0 without either and without an inventory proves nothing:
 /// an earlier build stored a subagent's block so.
@@ -4328,6 +4334,7 @@ fn apply_additive_only(
                 ctx.note_project_path,
                 &req.session_id,
                 &additive_meta,
+                m0_in_force(&core),
                 meta.expiry_cutoff_ms,
                 ctx.temporal_awareness,
                 m1_row_cap_for(req.geometry.as_ref()),
@@ -6379,6 +6386,7 @@ fn apply_once(
                     ctx.note_project_path,
                     &req.session_id,
                     &meta,
+                    m0_in_force(&core),
                     meta.expiry_cutoff_ms,
                     ctx.temporal_awareness,
                     m1_row_cap_for(req.geometry.as_ref()),
@@ -25474,6 +25482,7 @@ pub(crate) mod tests {
             value: value.into(),
             ordinal,
             anchor: Some(anchor.into()),
+            said: None,
         };
         let s0 = StoredHistorySegment {
             claims: vec![claim("5432", 1, "listens on 5432")],
@@ -34191,6 +34200,7 @@ pub(crate) mod tests {
                             "git:proj",
                             "ses",
                             &meta,
+                            "",
                             0,
                             true,
                             crate::m1_compose::DEFAULT_M1_ROW_CAP,
@@ -34231,6 +34241,7 @@ pub(crate) mod tests {
                         "git:proj",
                         "ses",
                         &loaded.meta,
+                        "",
                         0,
                         true,
                         crate::m1_compose::DEFAULT_M1_ROW_CAP,

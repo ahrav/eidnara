@@ -12,6 +12,7 @@ use crate::decay_render::{
     MarkerForm, PRECEDENCE_SENTENCE, correction_marker, corrections_line, guarded_body,
     live_claims, render_rows,
 };
+use crate::history_open_items::{rules_in, rules_of, shown_value};
 use crate::injection::ArrayView;
 use crate::memory_render::{M1_PLACEHOLDER, assemble_m1, render_new_history_segments};
 use crate::served_text::served;
@@ -266,22 +267,28 @@ pub(crate) fn notes(m1: &str) -> std::borrow::Cow<'_, str> {
 
 /// The `<memory-updates>` block for rows that m1 serves before the next HARD: the precedence
 /// sentence and one entry per claim on those rows, in `(sequence, idx)` order, each naming its
-/// key's live value among `segments`, and a lift its own. Empty when the rows carry no claims.
-fn render_memory_updates(segments: &[StoredHistorySegment]) -> String {
-    let live = live_claims(segments);
+/// key's live value among `segments`. Under the key of a rule that `baseline`, the m0 in force, or
+/// one of the rows states, each claim names what the user said in its own message, and one without
+/// words of hers has no entry. Empty when the rows carry no claims.
+fn render_memory_updates(segments: &[StoredHistorySegment], baseline: &str) -> String {
+    let mut rules = rules_of(segments);
+    rules.extend(rules_in(baseline));
+    let live = live_claims(segments, &rules);
     let entries: Vec<String> = segments
         .iter()
         .flat_map(|segment| &segment.claims)
-        .map(|claim| {
-            let is_lift = crate::history_open_items::lifts(claim);
-            let (_, current) = live[claim.key.as_str()];
-            let current = if is_lift { claim } else { current };
-            correction_marker(
+        .filter_map(|claim| {
+            let (_, current, value) = live.get(claim.key.as_str())?;
+            let (value, ordinal) = match rules.contains(claim.key.as_str()) {
+                true => (shown_value(claim, &rules)?, claim.ordinal),
+                false => (value.clone(), current.ordinal),
+            };
+            Some(correction_marker(
                 MarkerForm::Entry,
                 &claim.key,
-                &current.value,
-                current.ordinal,
-            )
+                &value,
+                ordinal,
+            ))
         })
         .collect();
     if entries.is_empty() {
@@ -293,7 +300,8 @@ fn render_memory_updates(segments: &[StoredHistorySegment]) -> String {
     )
 }
 
-/// Composes new history_segments and newly claimed notes.
+/// Composes new history_segments and newly claimed notes for the model that is served `baseline`, the
+/// m0 in force.
 ///
 /// Renders up to `row_cap` of the newest history_segments above the folded sequence, oldest
 /// first; [`M1Composition::body`] is `None` when more exist. Store failures return as-is.
@@ -302,6 +310,7 @@ pub fn compose_m1(
     note_project_path: &str,
     session_id: &str,
     meta: &ModuleMeta,
+    baseline: &str,
     now_ms: i64,
     temporal_awareness: bool,
     row_cap: usize,
@@ -309,7 +318,7 @@ pub fn compose_m1(
     let above =
         store.load_history_segments_above(session_id, meta.folded_history_segment_seq, row_cap)?;
     let rendered_history_segments = render_rows(&above.history_segments, temporal_awareness);
-    let memory_updates = render_memory_updates(&above.history_segments);
+    let memory_updates = render_memory_updates(&above.history_segments, baseline);
     let history_segment_refs = rendered_history_segments.iter().collect::<Vec<_>>();
     let new_history_segments_block = render_new_history_segments(&history_segment_refs);
     let new_coverage = above
@@ -374,30 +383,53 @@ mod tests {
         assert_eq!(digest(Some(0)), 16_678_026_218_380_975_601);
     }
 
-    /// Her lift and a later one of the key, which can be a tool's: each is told with its own words. An entry with the
-    /// key's newest value for each of them tells the later words twice and hers not at all.
+    /// Two words of the user's under the key of a rule and a later claim that has none, as one that cites a tool's output:
+    /// each of hers is told as her words, and the other is not told. So too where the frozen baseline alone states the
+    /// rule, where a row tells a lift of it, and where an earlier build stored the claims. The key of no rule has its newest
+    /// value. A build that reads any claim as the value of a rule fails the first four rows, one that asks the new rows
+    /// alone for the rules the second, and one that tells each claim so the last.
     #[test]
-    fn each_lift_of_a_key_is_told_with_its_own_words() {
-        let claim = |ordinal: i64, is_lift: bool| memory_store::Claim {
+    fn the_updates_tell_a_rule_by_the_users_words_alone() {
+        let claim = |ordinal: i64, said: Option<&str>| memory_store::Claim {
             key: "policy.fixes".into(),
-            value: format!("words {ordinal}"),
+            value: format!("value {ordinal}"),
             ordinal,
-            anchor: is_lift.then(|| format!("Lifted (policy.fixes): As said in {ordinal}.")),
+            anchor: None,
+            said: said.map(str::to_owned),
         };
-        let row = |sequence, claims| StoredHistorySegment {
+        let lifted = |ordinal| memory_store::Claim {
+            anchor: Some("Lifted (policy.fixes): Each bug is fixed.".into()),
+            ..claim(ordinal, None)
+        };
+        let row = |sequence, p1: &str, claims: &[memory_store::Claim]| StoredHistorySegment {
             sequence,
-            claims,
+            p1: Some(p1.into()),
+            claims: claims.to_vec(),
             ..StoredHistorySegment::default()
         };
-        let told = "\n[corrections: policy.fixes = words 5 @5; policy.fixes = words 7 @7; \
-                    policy.fixes = words 9 @9]\n";
-        for newest_is_lift in [true, false] {
+        const RULE: &str = "Constraint (policy.fixes): No bug fixes.";
+        const LIFT: &str = "Unconfirmed lift (policy.fixes): Each bug is fixed.";
+        let hers = [claim(5, Some("wait")), claim(7, Some("go on"))];
+        let words = "\n[corrections: policy.fixes = later, the user said: \"wait\" @5; \
+                     policy.fixes = later, the user said: \"go on\" @7]\n";
+        let fragments = words
+            .replace("wait", "…value 5…")
+            .replace("go on", "…value 7…");
+        let values = "\n[corrections: policy.fixes = value 9 @9; policy.fixes = value 9 @9; \
+                      policy.fixes = value 9 @9]\n";
+        for (p1, baseline, claims, told) in [
+            (RULE, "", &hers, words),
+            ("The work goes on.", RULE, &hers, words),
+            (LIFT, "", &hers, words),
+            (RULE, "", &[lifted(5), lifted(7)], &*fragments),
+            ("The work goes on.", "", &hers, values),
+        ] {
             let rows = [
-                row(1, vec![claim(5, true), claim(7, true)]),
-                row(2, vec![claim(9, newest_is_lift)]),
+                row(1, p1, claims),
+                row(2, "The tool was read.", &[claim(9, None)]),
             ];
-            let updates = render_memory_updates(&rows);
-            assert!(updates.contains(told), "{updates}");
+            let updates = render_memory_updates(&rows, baseline);
+            assert!(updates.contains(told), "{p1}: {updates}");
         }
     }
 

@@ -85,6 +85,7 @@ impl SyntheticHistory {
                     value: format!("v{distance}-{i}"),
                     ordinal: end,
                     anchor: anchor.clone(),
+                    said: None,
                 }
             })
             .collect()

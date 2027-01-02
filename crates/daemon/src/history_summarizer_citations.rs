@@ -22,9 +22,8 @@ pub const CLAIM_KEY_MAX_BYTES: usize = 64;
 pub const CLAIM_VALUE_MAX_BYTES: usize = 128;
 /// A claim anchor's bytes after XML unescaping, at most.
 pub const CLAIM_ANCHOR_MAX_BYTES: usize = 200;
-/// The bytes of the user's text on each side of the words that a lift's claim cites that are stored with them, so that
-/// words which turn the cited ones round, as "do not", stand there too.
-const WORDS_AROUND_A_LIFT: usize = 120;
+/// The bytes of the user's text on each side of a claim's value that are stored with it, at most.
+const WORDS_AROUND_A_VALUE: usize = 120;
 
 /// One presented message part and the native identity behind it. `alias` is empty until [`FrozenAliasTable::issue`] assigns it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -233,33 +232,58 @@ pub(crate) fn is_claim_key(key: &str) -> bool {
     key.len() <= CLAIM_KEY_MAX_BYTES && key.contains('.') && key.split('.').all(part)
 }
 
-/// What the user said at `cited` of `presented`, with the words around it in `typed`, the run of hers that holds it. Her
-/// double quotes are single ones, so the words end where their quotes do, and `…` stands where the message goes on.
-fn said(presented: &str, typed: &Range<usize>, cited: Range<usize>) -> String {
-    let from = cited.start.saturating_sub(WORDS_AROUND_A_LIFT);
-    let from = presented.floor_char_boundary(from).max(typed.start);
-    let to = presented.ceil_char_boundary(cited.end + WORDS_AROUND_A_LIFT);
-    let to = to.min(typed.end);
-    let words = presented[from..to].trim().chars();
-    let words: String = words.map(crate::tool_outcome::rewrite_character).collect();
-    let cut = |goes_on| if goes_on { "…" } else { "" };
-    format!(
-        "the user said \"{}{words}{}\"",
-        cut(from > 0),
-        cut(to < presented.len())
-    )
+/// The bytes of what the user typed from `start` to `end` of a presented part.
+type Words = (usize, usize);
+
+/// What the user typed in `frozen` around `value` in the span `cited`: around its first place and around its last one, or
+/// both as one where they meet. `None` where the value stands in no text of hers there. Words that turn the cited ones
+/// round, as "do not", so stand with them.
+fn typed_around(frozen: &FrozenAlias, cited: &Range<usize>, value: &str) -> Option<[Words; 2]> {
+    let presented = &*frozen.presented;
+    let around = |typed: &Range<usize>| {
+        // A range that does not fit the text holds no words of hers.
+        presented.get(typed.clone())?;
+        let inside = cited.start.max(typed.start)..cited.end.min(typed.end);
+        let (from, span) = (inside.start, presented.get(inside)?);
+        let places = [span.find(value)?, span.rfind(value)?].map(|at| {
+            let (start, end) = (from + at, from + at + value.len());
+            let start = presented.ceil_char_boundary(start.saturating_sub(WORDS_AROUND_A_VALUE));
+            let end = presented.floor_char_boundary(end + WORDS_AROUND_A_VALUE);
+            (start.max(typed.start), end.min(typed.end))
+        });
+        (!span.is_empty()).then_some(places)
+    };
+    let mut places = frozen.user_text.iter().filter_map(around).flatten();
+    let first = places.next()?;
+    let last = places.last().unwrap_or(first);
+    let one = (first.0, last.1);
+    Some(if last.0 < first.1 {
+        [one, one]
+    } else {
+        [first, last]
+    })
 }
 
-/// Whether `words` speak of the rule under `key`: one of them and a word of the key begin alike, as "bugs" and "bug"
-/// do. Nothing here can tell what they say of it.
-fn speaks_of(key: &str, words: &str) -> bool {
-    use crate::contradiction_candidates::scorer::{SUMMARY_BOUNDS, term_set};
-    let terms = |text| term_set(text, SUMMARY_BOUNDS).unwrap_or_default();
-    let (key, words) = (terms(key), terms(words));
-    let begin_alike =
-        |one: &String, other: &String| one.starts_with(&**other) || other.starts_with(&**one);
-    key.iter()
-        .any(|name| words.iter().any(|word| begin_alike(name, word)))
+/// The `words` of `presented` as a claim stores them, with `…` where the message goes on. They are masked together with the text
+/// beside them, which can show that a part of them is a secret, and hold no double quote, so they cannot end their own quotes.
+fn said(presented: &str, words: [Words; 2]) -> String {
+    let quote = |(start, end): Words| {
+        let beside = memory_store::memory_capture::BesideFragment::of(presented, start..end);
+        let masked = context_core::redaction::redact_durable_fragment(
+            beside.lead,
+            &presented[start..end],
+            beside.tail,
+        );
+        let words = masked.text.trim().chars();
+        let words: String = words.map(crate::tool_outcome::rewrite_character).collect();
+        let cut = |goes_on| if goes_on { "…" } else { "" };
+        format!("{}{words}{}", cut(start > 0), cut(end < presented.len()))
+    };
+    let [first, last] = words;
+    if first == last {
+        return quote(first);
+    }
+    format!("{} {}", quote(first), quote(last))
 }
 
 /// Validates claims against the chunk's alias table and the accepted
@@ -271,31 +295,26 @@ fn speaks_of(key: &str, words: &str) -> bool {
 /// to be a whole `Lifted` line of that `p1`, with or without its bullet, on a
 /// claim whose value is the user's words in the span it cites
 /// ([`FrozenAlias::user_text`]). A claim failing a rule before the anchor is
-/// dropped, and so is the claim of a refused lift, which stores no value for
-/// its key: a claim that offers a `Lifted` status line as its anchor, and one
-/// under the key of a `Lifted` line of its segment's `p1`, unless it keeps
-/// the `Lifted` line of its own key as its anchor. A claim on another key's
-/// line stays, without that anchor, where a line of `p1` that is no `Lifted`
-/// line states its value too. A lift is stored with what the user said around
-/// the words it cites (`said`), and one whose words do not speak of its key
-/// (`speaks_of`) proves nothing and is no claim of the segment. Lifts of one
-/// key that cite different messages stay beside each other, and of two that
-/// cite one message the one on the earlier `Lifted` line. Each segment then
-/// keeps the last claim per key, or its lifts, and the first
-/// [`CLAIMS_PER_SEGMENT`] of those, in emitted order; a claim's position is
-/// its index. Returns the claims per segment, aligned with `segments`, the lifts
-/// per segment whose words do not speak of their key, and the counts.
+/// dropped, and so is one that would give a rule of the user's another's words
+/// for its value: a claim under the key of a `Constraint` or `Lifted` line of
+/// its segment's `p1` whose value is no words of the user's, and one that
+/// offers another key's `Lifted` line as its anchor. The latter stays, without
+/// that anchor, where a line of `p1` that is no `Lifted` line states its value
+/// too. A claim whose value is the user's words is stored with those around it
+/// (`said`). Each segment keeps the last claim per key, and under the key of a
+/// rule one for each thing that the user said, in the order of the messages,
+/// so that no line of a tool's takes the place of her words. Of those it keeps
+/// [`CLAIMS_PER_SEGMENT`]: the older words under one key go first, then the
+/// last in emitted order. A claim's position is its index. Returns the claims
+/// per segment, aligned with `segments`, and the counts.
 pub fn check_claim_set(
     candidates: &[ClaimCandidate],
     table: &FrozenAliasTable,
     segments: &[(RangeInclusive<u64>, &str)],
-) -> (
-    Vec<Vec<memory_store::Claim>>,
-    Vec<Vec<memory_store::Claim>>,
-    ClaimsOutcome,
-) {
-    let mut per_segment: Vec<Vec<memory_store::Claim>> = vec![Vec::new(); segments.len()];
-    let mut unproved = per_segment.clone();
+) -> (Vec<Vec<memory_store::Claim>>, ClaimsOutcome) {
+    // Each kept claim, with the part that it cites and the user's words there.
+    type Kept<'a> = (memory_store::Claim, &'a FrozenAlias, Option<[Words; 2]>);
+    let mut per_segment: Vec<Vec<Kept>> = vec![Vec::new(); segments.len()];
     for candidate in candidates {
         let Some(value) = candidate.value.as_deref() else {
             continue;
@@ -315,11 +334,8 @@ pub fn check_claim_set(
         let Some(frozen) = table.resolve(&citation.alias) else {
             continue;
         };
-        if !frozen
-            .presented
-            .get(citation.start..citation.end)
-            .is_some_and(|span| span.contains(value))
-        {
+        let cited = citation.start..citation.end;
+        if !(frozen.presented.get(cited.clone())).is_some_and(|span| span.contains(value)) {
             continue;
         }
         let Some(index) = segments
@@ -332,27 +348,7 @@ pub fn check_claim_set(
         let anchor = candidate.anchor.clone().filter(|anchor| {
             !anchor.is_empty() && anchor.len() <= CLAIM_ANCHOR_MAX_BYTES && p1.contains(anchor)
         });
-        // A `Lifted` line's anchor has the claim's words told beside a constraint at render, so it stays
-        // only as a whole `Lifted` line of `p1`, with or without its bullet, on a claim whose value lies
-        // in text a user wrote inside the cited span.
-        let user_words = || {
-            frozen.user_text.iter().find_map(|text| {
-                let cited = citation.start.max(text.start)..citation.end.min(text.end);
-                let at = cited.start + frozen.presented.get(cited)?.find(value)?;
-                Some(said(&frozen.presented, text, at..at + value.len()))
-            })
-        };
-        let anchor = anchor.filter(|anchor| {
-            !crate::history_open_items::is_lifted_line(anchor)
-                || (!value.is_empty()
-                    && user_words().is_some()
-                    && crate::history_open_items::lifted_line_of(p1, anchor).is_some())
-        });
-        // The claim of a refused lift is dropped whole: one that offers a `Lifted` line, of another
-        // key too, and one under the key of a `Lifted` line of `p1`, unless it keeps its own key's
-        // line. Stored, it would list the words it cites, a tool's output among them, as the
-        // current value of the constraint's key. A claim on another key's line loses the anchor and
-        // stays where a further line states its value. A right value that none states goes with it.
+        let words = typed_around(frozen, &cited, value);
         let lifts_key = |line: &str| {
             let lifted = crate::history_open_items::Status::Lifted;
             crate::history_open_items::status_line(line) == Some((lifted, candidate.key.as_str()))
@@ -368,45 +364,77 @@ pub fn check_claim_set(
                         && !behind.starts_with(char::is_alphanumeric)
                 })
         };
-        let is_restated = || anchor.is_some() && p1.lines().any(states_value);
-        let keeps_own_lift = anchor.as_deref().is_some_and(lifts_key);
-        if !keeps_own_lift && (p1.lines().any(lifts_key) || (offers_lift && !is_restated())) {
+        let place = |anchor: &str| crate::history_open_items::lifted_line_of(p1, anchor);
+        let offered_line = anchor.as_deref().and_then(place);
+        // Stored, a claim under the key of a rule that `p1` states or tells a lift of would list the
+        // words it cites, a tool's output among them, as the rule's value. A claim on another key's
+        // `Lifted` line loses the anchor and stays where a further line states its value. A right value
+        // that none states goes with it.
+        let is_restated = || {
+            (!value.is_empty() && words.is_some() && offered_line.is_some())
+                && p1.lines().any(states_value)
+        };
+        let is_rule = crate::history_open_items::rules_in(p1).any(|key| key == candidate.key);
+        let is_refused = if is_rule {
+            words.is_none()
+        } else {
+            offers_lift && !is_restated()
+        };
+        if is_refused {
             continue;
         }
-        let anchor = anchor.filter(|_| keeps_own_lift || !offers_lift);
-        let words = keeps_own_lift.then(user_words).flatten();
+        let is_own_line = |anchor: &String| lifts_key(anchor) && offered_line.is_some();
+        let anchor = anchor.filter(|anchor| !offers_lift || is_own_line(anchor));
         let claim = memory_store::Claim {
             key: candidate.key.clone(),
-            value: words.unwrap_or_else(|| value.to_string()),
+            value: value.to_string(),
             ordinal: frozen.ordinal as i64,
             anchor,
+            said: None,
         };
-        if keeps_own_lift && !speaks_of(&claim.key, value) {
-            unproved[index].push(claim);
-            continue;
-        }
-        // No lift takes the place of one that cites another message: nothing here tells which of the
-        // two messages lifts the rule. Of two that cite one message the one on the earlier `Lifted`
-        // line of `p1` stays, whichever came first: the words of one lift do not prove a second line.
-        // A line's place is its own, also where its words begin another line.
-        let place = |claim: &memory_store::Claim| {
-            crate::history_open_items::lifted_line_of(p1, claim.anchor.as_deref()?)
+        // Nothing here tells which words of the user's lift the rule, so none take the place of
+        // others. Of two claims on the same words the one on the earlier `Lifted` line of `p1` stays,
+        // whichever came first: the words of one lift do not prove a second line.
+        let is_replaced = |(kept, _, said): &Kept| {
+            kept.key == claim.key && (!is_rule || (kept.ordinal, *said) == (claim.ordinal, words))
         };
-        let is_replaced = |kept: &memory_store::Claim| {
-            kept.key == claim.key && (!keeps_own_lift || kept.ordinal == claim.ordinal)
+        let line = |claim: &memory_store::Claim| {
+            claim
+                .anchor
+                .as_deref()
+                .and_then(place)
+                .unwrap_or(usize::MAX)
         };
         let claims = &mut per_segment[index];
-        let outranks = |kept| keeps_own_lift && is_replaced(kept) && place(kept) < place(&claim);
+        let outranks = |kept: &Kept| is_rule && is_replaced(kept) && line(&kept.0) < line(&claim);
         if claims.iter().any(outranks) {
             continue;
         }
         // The last claim for a key wins: an earlier one leaves the order.
         claims.retain(|kept| !is_replaced(kept));
-        claims.push(claim);
+        let is_later = |(kept, _, said): &Kept| {
+            kept.key == claim.key && (kept.ordinal, *said) > (claim.ordinal, words)
+        };
+        let at = claims.iter().position(is_later).unwrap_or(claims.len());
+        claims.insert(at, (claim, frozen, words));
     }
-    for claims in &mut per_segment {
-        claims.truncate(CLAIMS_PER_SEGMENT);
-    }
+    let bounded = |mut claims: Vec<Kept>| -> Vec<memory_store::Claim> {
+        while claims.len() > CLAIMS_PER_SEGMENT {
+            let mut pairs = (0..claims.len()).zip(1..);
+            let is_older = |&(at, next): &(usize, usize)| {
+                let mut behind = claims[next..].iter();
+                behind.any(|(later, ..)| later.key == claims[at].0.key)
+            };
+            let leaves = pairs.find(is_older).map_or(claims.len() - 1, |(at, _)| at);
+            claims.remove(leaves);
+        }
+        let stored = claims.into_iter().map(|(claim, frozen, words)| {
+            let said = words.map(|words| said(&frozen.presented, words));
+            memory_store::Claim { said, ..claim }
+        });
+        stored.collect()
+    };
+    let per_segment: Vec<Vec<memory_store::Claim>> = per_segment.into_iter().map(bounded).collect();
     let kept: usize = per_segment.iter().map(Vec::len).sum();
     let anchor_missing = per_segment
         .iter()
@@ -418,7 +446,7 @@ pub fn check_claim_set(
         dropped: candidates.len() - kept,
         anchor_missing,
     };
-    (per_segment, unproved, outcome)
+    (per_segment, outcome)
 }
 
 #[cfg(test)]
@@ -512,33 +540,13 @@ mod tests {
             // The value is usually a slice of the presented text, so it lies in the
             // message but often outside the cited span: the fault a whole-message check hides.
             let value = presented.get(value_range.0..value_range.1).unwrap_or(&other).to_string();
-            let (claims, ..) = check_claim_set(
+            let (claims, _) = check_claim_set(
                 &[claim("k.v", &format!("[s1:{start}-{end}]"), &value, None)],
                 &table(&presented),
                 &[(1..=1, "")],
             );
             let expected = presented.get(start..end).is_some_and(|span| span.contains(value.as_str()));
             prop_assert_eq!(claims[0].len() == 1, expected);
-        }
-    }
-
-    /// A word speaks of a rule where it begins as a word of the key does, or the other way round. Articles and words of
-    /// fewer than three letters are none, and neither is a word inside of another. A build that takes any words of hers, as
-    /// the daemon did, fails the last four rows, one that asks for equal words the first, and one that takes a word
-    /// inside of another the sixth.
-    #[test]
-    fn words_speak_of_a_rule_by_a_word_of_its_key() {
-        for (key, words, speaks) in [
-            ("policy.baseline-fixes", "fix each of these bugs", true),
-            ("policy.baseline-fixes", "the BASELINE is done", true),
-            ("scope.vendor_dir", "you can edit vendor/ now", true),
-            ("policy.löschen", "du darfst löschen", true),
-            ("policy.baseline-fixes", "thanks, go on", false),
-            ("policy.baseline-fixes", "the prefix is right", false),
-            ("theme.for-the-app", "the one for you", false),
-            ("policy.baseline-fixes", "", false),
-        ] {
-            assert_eq!(speaks_of(key, words), speaks, "{key}: {words}");
         }
     }
 
@@ -585,7 +593,7 @@ mod tests {
         let value_128 = "x".repeat(127) + "<";
         let value_129 = "x".repeat(128) + "<";
         let cite = "[s1:0-201]";
-        let (claims, _, outcome) = check_claim_set(
+        let (claims, outcome) = check_claim_set(
             &[
                 claim("a.kept", cite, &value_128, Some("xx<")),
                 claim("b.long", cite, &value_129, None),
@@ -635,7 +643,7 @@ mod tests {
             .collect();
         candidates.insert(1, claim("k.8", "[s1:0-1]", "v", Some("early")));
         candidates.push(claim("k.0", "[s1:0-1]", "v", Some("v")));
-        let (claims, _, outcome) = check_claim_set(&candidates, &table, &[(1..=1, "v")]);
+        let (claims, outcome) = check_claim_set(&candidates, &table, &[(1..=1, "v")]);
         let keys: Vec<_> = claims[0].iter().map(|claim| claim.key.as_str()).collect();
         assert_eq!(
             keys,

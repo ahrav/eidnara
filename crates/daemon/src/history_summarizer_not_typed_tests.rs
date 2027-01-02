@@ -374,7 +374,6 @@ fn an_attached_file_has_its_mark_beside_a_plugins_notice() {
             "[Category+Skill Reminder]\nUse the skill.",
             "[Category+Skill Reminder] Use the skill.",
         ),
-        ("<system-reminder>Plan only.</system-reminder>", ""),
     ] {
         let prompt = json!({ "type": "text", "text": notice });
         let file = noted(
@@ -386,8 +385,7 @@ fn an_attached_file_has_its_mark_beside_a_plugins_notice() {
             (json!([prompt, file]), [shown, marked]),
             (json!([file, prompt]), [marked, shown]),
         ] {
-            let texts: Vec<&str> = line.into_iter().filter(|text| !text.is_empty()).collect();
-            let line = format!("[1] U: «s1»{}", texts.join(" / "));
+            let line = format!("[1] U: «s1»{}", line.join(" / "));
             assert_eq!(chunk(opencode(vec![parts]), &[]).text, line);
         }
     }
@@ -547,6 +545,13 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
             opencode(vec![json!([
                 noted("[https://example.com/issue/1]\nFix this.", json!({ "eidnara-attachment": true })),
                 { "type": "text", "text": " \n" },
+                { "type": "text", "text": "<SYSTEM-REMINDER>Plan only.</SYSTEM-REMINDER>" },
+            ])]),
+            "[1] U: «s1»[https://example.com/issue/1] Fix this.",
+        ),
+        (
+            opencode(vec![json!([
+                noted("[https://example.com/issue/1]\nFix this.", json!({ "eidnara-attachment": true })),
                 { "type": "text", "text": "Hidden.", "ignored": null },
             ])]),
             "[1] U: «s1»[https://example.com/issue/1] Fix this. / [not typed: \"Hidden.\"]",

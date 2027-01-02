@@ -3837,7 +3837,7 @@ fn abandon_matching_run_with_detail(
 mod handoff_tests;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn record_fault(
@@ -6781,7 +6781,7 @@ mod tests {
             .expect("the failure is recorded")
     }
 
-    fn checksummed_github_token() -> String {
+    pub(crate) fn checksummed_github_token() -> String {
         const DIGITS: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
         let body: String = (0..30)
             .map(|index| char::from(DIGITS[(index * 37 + 11) % DIGITS.len()]))
@@ -10542,6 +10542,7 @@ mod tests {
                 value: "presented".into(),
                 ordinal: 4,
                 anchor: Some("arc".into()),
+                said: None,
             }]
         );
         assert!(

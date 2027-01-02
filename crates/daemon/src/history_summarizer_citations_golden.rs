@@ -688,6 +688,7 @@ fn stored_claim(key: &str, value: &str, ordinal: i64, anchor: Option<&str>) -> m
         value: value.into(),
         ordinal,
         anchor: anchor.map(Into::into),
+        said: None,
     }
 }
 
@@ -817,7 +818,11 @@ fn claims_attach_to_the_accepted_segment_their_cite_names() {
     assert_eq!(
         validated.history_segments[1].claims,
         [
-            stored_claim("part.second", "second part", 3, None),
+            // The user typed the cited part, and the model and a tool's call the others.
+            memory_store::Claim {
+                said: Some("…second part".into()),
+                ..stored_claim("part.second", "second part", 3, None)
+            },
             stored_claim("un.escaped", "read(src/lib.rs)", 2, None),
         ]
     );

@@ -10,7 +10,7 @@
 //! When the budget guard does not run, `estimate_tokens` does not affect the output.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use context_core::decay::{Tier, compute_budget_pressure, rendered_tier};
@@ -77,6 +77,9 @@ pub struct Correction {
     pub key: String,
     pub live_value: String,
     pub live_ordinal: i64,
+    /// Whether the entry is what the user said behind the constraint of `key`: it stands on the footer of each text that
+    /// states the constraint, and on no other.
+    pub is_beside_rule: bool,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -89,11 +92,13 @@ thread_local! {
     pub static ANCHOR_SEARCHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Each key's live claim among `segments`: the claim with the greatest `(sequence, idx)`.
-pub(crate) fn live_claims(
-    segments: &[StoredHistorySegment],
-) -> BTreeMap<&str, ((i64, usize), &Claim)> {
-    let mut live: BTreeMap<&str, ((i64, usize), &Claim)> = BTreeMap::new();
+/// Each key's live claim among `segments`: the claim with the greatest `(sequence, idx)` of those that have a
+/// value under the `rules` (`crate::history_open_items::shown_value`), with that value.
+pub(crate) fn live_claims<'a>(
+    segments: &'a [StoredHistorySegment],
+    rules: &BTreeSet<&str>,
+) -> BTreeMap<&'a str, ((i64, usize), &'a Claim, Cow<'a, str>)> {
+    let mut live: BTreeMap<&str, ((i64, usize), &Claim, Cow<str>)> = BTreeMap::new();
     for segment in segments {
         for (idx, claim) in segment.claims.iter().enumerate() {
             #[cfg(any(test, feature = "test-support"))]
@@ -101,17 +106,20 @@ pub(crate) fn live_claims(
             let at = (segment.sequence, idx);
             if live
                 .get(claim.key.as_str())
-                .is_none_or(|(latest, _)| *latest < at)
+                .is_none_or(|(latest, ..)| *latest < at)
+                && let Some(value) = crate::history_open_items::shown_value(claim, rules)
             {
-                live.insert(&claim.key, (at, claim));
+                live.insert(&claim.key, (at, claim, value));
             }
         }
     }
     live
 }
 
-/// The superseded claims of each row, aligned with `segments`, in claim order: every claim that is not its key's live claim, carrying
-/// the live claim's value and ordinal. A lift is none: no later claim writes over its line (`crate::history_open_items`).
+/// The superseded claims of each row, aligned with `segments`, in claim order: every claim
+/// that is not its key's live claim, carrying the live claim's value and ordinal. Under the key of
+/// a rule of the user's only claims with words of hers count
+/// (`crate::history_open_items::shown_value`).
 pub fn corrections_for(segments: &[StoredHistorySegment]) -> Vec<Vec<Correction>> {
     corrections_where(segments, |_| true)
 }
@@ -122,7 +130,8 @@ fn corrections_where(
     segments: &[StoredHistorySegment],
     wanted: impl Fn(&StoredHistorySegment) -> bool,
 ) -> Vec<Vec<Correction>> {
-    let live = live_claims(segments);
+    let rules = crate::history_open_items::rules_of(segments);
+    let live = live_claims(segments, &rules);
     let mut splices: BTreeMap<&str, bool> = BTreeMap::new();
     segments
         .iter()
@@ -135,21 +144,23 @@ fn corrections_where(
                 .iter()
                 .enumerate()
                 .filter_map(|(idx, claim)| {
-                    let (at, current) = live[claim.key.as_str()];
-                    if at == (segment.sequence, idx) || crate::history_open_items::lifts(claim) {
+                    let (at, current, value) = live.get(claim.key.as_str())?;
+                    if *at == (segment.sequence, idx) {
                         return None;
                     }
-                    let splices = *splices
-                        .entry(claim.key.as_str())
-                        .or_insert_with(|| splice_passes_scanner(&claim.key, current));
+                    crate::history_open_items::shown_value(claim, &rules)?;
+                    let splices = *splices.entry(claim.key.as_str()).or_insert_with(|| {
+                        splice_passes_scanner(&claim.key, value, current.ordinal)
+                    });
                     // Two spans can hide different secrets behind one mark, so a span with a mark is no place.
                     let is_place =
                         |anchor: &String| splices && !contains_redaction_token(&served(anchor));
                     Some(Correction {
                         anchor: claim.anchor.clone().filter(is_place),
                         key: claim.key.clone(),
-                        live_value: current.value.clone(),
+                        live_value: value.to_string(),
                         live_ordinal: current.ordinal,
+                        is_beside_rule: false,
                     })
                 })
                 .collect()
@@ -157,8 +168,8 @@ fn corrections_where(
         .collect()
 }
 
-fn splice_passes_scanner(key: &str, live: &Claim) -> bool {
-    let marker = correction_marker(MarkerForm::Splice, key, &live.value, live.ordinal);
+fn splice_passes_scanner(key: &str, value: &str, ordinal: i64) -> bool {
+    let marker = correction_marker(MarkerForm::Splice, key, value, ordinal);
     redact_durable_text(&escape_xml_content(&marker))
         .detections
         .is_empty()
@@ -271,7 +282,13 @@ pub(crate) fn corrections_line(entries: &[String]) -> String {
 /// footers, and two spliced hits never overlap: each would need the greater degree. Splices
 /// run from the highest offset down, each at its offset in `body`. The footer renders even for
 /// an empty body, and with no corrections a `body` that holds no marker form is returned borrowed.
+/// What the user said beside a constraint is left out of a `body` that does not state the constraint.
 pub fn apply_corrections<'a>(body: &'a str, corrections: &[Correction]) -> Cow<'a, str> {
+    let stands = |correction: &&Correction| {
+        let states = |key| crate::history_open_items::states_constraint(body, key);
+        !correction.is_beside_rule || states(&served(&correction.key))
+    };
+    let corrections: Vec<&Correction> = corrections.iter().filter(stands).collect();
     if corrections.is_empty() {
         return without_marks(body);
     }
@@ -305,9 +322,9 @@ pub fn apply_corrections<'a>(body: &'a str, corrections: &[Correction]) -> Cow<'
         .collect();
     let mut kept: Vec<(Range<usize>, &Correction)> = hits
         .iter()
-        .zip(corrections)
+        .zip(&corrections)
         .zip(&spliced)
-        .filter_map(|((hit, correction), &spliced)| {
+        .filter_map(|((hit, &correction), &spliced)| {
             hit.clone().filter(|_| spliced).map(|hit| (hit, correction))
         })
         .collect();
@@ -1773,6 +1790,7 @@ mod tests {
                             key: c.key.clone(),
                             live_value: c.value.clone(),
                             live_ordinal: c.ordinal,
+                            is_beside_rule: false,
                         })
                         .collect(),
                 })
@@ -1962,6 +1980,7 @@ mod tests {
             key: key.into(),
             live_value: value.into(),
             live_ordinal: ordinal,
+            is_beside_rule: false,
         }
     }
 
@@ -1971,6 +1990,7 @@ mod tests {
             value: value.into(),
             ordinal,
             anchor: Some(format!("{key} is {value}")),
+            said: None,
         }
     }
 
@@ -2208,6 +2228,7 @@ mod tests {
             key: key.into(),
             live_value: value.into(),
             live_ordinal: ordinal,
+            is_beside_rule: false,
         };
         assert_eq!(
             corrections,
@@ -2389,6 +2410,7 @@ mod tests {
                                 key: c.key.clone(),
                                 live_value: live.value.clone(),
                                 live_ordinal: live.ordinal,
+                                is_beside_rule: false,
                             })
                         })
                         .collect()
@@ -2497,12 +2519,14 @@ mod tests {
                         value: "5432".into(),
                         ordinal: 1,
                         anchor: Some("the port is 5432".into()),
+                        said: None,
                     },
                     Claim {
                         key: "ui.mode".into(),
                         value: "fast".into(),
                         ordinal: 2,
                         anchor: Some("gone".into()),
+                        said: None,
                     },
                 ],
                 ..Default::default()
@@ -2520,12 +2544,14 @@ mod tests {
                         value: "6543".into(),
                         ordinal: 3,
                         anchor: None,
+                        said: None,
                     },
                     Claim {
                         key: "ui.mode".into(),
                         value: String::new(),
                         ordinal: 4,
                         anchor: None,
+                        said: None,
                     },
                 ],
                 ..Default::default()

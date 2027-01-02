@@ -1576,6 +1576,7 @@ mod bounded_read_tests {
             "git:proj",
             SESSION,
             &meta,
+            "",
             0,
             true,
             crate::m1_compose::DEFAULT_M1_ROW_CAP,
@@ -2019,9 +2020,9 @@ mod bounded_read_tests {
             all.iter()
                 .all(|row| row.legacy == 0 || row.claims.is_empty())
         );
-        let store_live = live_claims(&all);
+        let store_live = live_claims(&all, &Default::default());
         let holds = |rows: &[StoredHistorySegment]| {
-            let live = live_claims(rows);
+            let live = live_claims(rows, &Default::default());
             rows.iter()
                 .flat_map(|row| &row.claims)
                 .all(|claim| live[claim.key.as_str()] == store_live[claim.key.as_str()])
@@ -2158,6 +2159,7 @@ mod correction_compose_tests {
             value: value.into(),
             ordinal,
             anchor: Some(anchor.into()),
+            said: None,
         }
     }
 
@@ -2215,6 +2217,7 @@ mod correction_compose_tests {
             "git:proj",
             SESSION,
             &meta,
+            "",
             0,
             true,
             DEFAULT_M1_ROW_CAP,
