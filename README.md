@@ -2162,7 +2162,8 @@ shown it, or every session of the project where
 you cannot tell, and open none of them again: such a session sends what it holds again with its next turn. Then erase,
 and erase a rule that a session review replaced by its own id, since it is a memory of its own. A rejected memory is no
 longer listed, and its id still erases it. The erase takes the memory, each correction of it and the rule that each
-correction replaced out together and brings none of them back. A restatement of the old rule that a correction retired
+correction replaced out together and brings none of them back. So it does with a plan that a newer plan replaced, which
+the list shows as ended under an id of its own: by that id too the erase takes the older plan and the newer one. A restatement of the old rule that a correction retired
 beside it is not reached and keeps its text until it is erased by its own id; the same holds for a memory that the agent
 wrote with the memory tool and that a correction replaced. No list shows such a row today; where the key may stand
 in one, [delete the project's memory](#deleting-one-projects-memory). A file that `workspace export` wrote before the

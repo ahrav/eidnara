@@ -26,7 +26,7 @@ use crate::attestation_verifier::attest::Identity;
 use crate::claim_sources::{CLAIM_CONSUMER, PUBLISHED_OBJECTS, published_ids};
 use crate::harness_sources::{retire_descriptors, retire_uncited_evidence};
 use crate::memory_capture::{
-    CommitGate, DeletedSessions, STATEMENT_DOMAIN_ID, approving_statement,
+    CommitGate, DeletedSessions, STATEMENT_DOMAIN_ID, approving_statement, id_beside,
 };
 use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
@@ -53,7 +53,8 @@ const CLAIMED_DECISIONS: usize = COMMIT_OBJECTS / PUBLISHED_OBJECTS;
 struct Record {
     /// Oldest first; each passed the bound project's scope test.
     revisions: Vec<ObjectRow>,
-    /// The other decisions under the record's own scope that hold a revision's text: the statement records on whose
+    /// The chain of each row that stands beside a revision ([`id_beside`]), with what stands here for it, and
+    /// the other decisions under the record's own scope that hold a revision's text: the statement records on whose
     /// approval one was admitted, and the verifier's attestations of one. A statement record under another scope that the
     /// route reads, as the workspace's behind a principal's memory, is none: another record may rest on it.
     copies: Vec<ObjectRow>,
@@ -136,6 +137,34 @@ impl Record {
         object_id: &str,
     ) -> Result<Self, KernelError> {
         let named = target(envelope, filter, object_id)?.object;
+        let mut record = Self::chain(envelope, filter, named)?;
+        // The row of a plan's ended words and the plan that a newer one replaced are one record, whichever is named.
+        let ids = |rows: &[ObjectRow]| rows.iter().map(|row| row.object_id.clone()).collect();
+        let mut open: Vec<String> = ids(&record.revisions);
+        let mut seen: HashSet<String> = open.iter().cloned().collect();
+        while let Some(id) = open.pop() {
+            let Some(beside) = id_beside(&id) else {
+                continue;
+            };
+            let row = envelope.object_state(&beside)?;
+            if let Some(row) = row.filter(|_| !seen.contains(&beside)) {
+                let other = Self::chain(envelope, filter, row.object)?;
+                open.extend::<Vec<_>>(ids(&other.revisions));
+                seen.extend(open.iter().cloned());
+                record.copies.extend(other.revisions);
+                record.copies.extend(other.copies);
+                record.joined.extend(other.joined);
+            }
+        }
+        Ok(record)
+    }
+
+    /// The record of the chain that `named` belongs to.
+    fn chain(
+        envelope: &Envelope<'_>,
+        filter: &mut ScopeFilter,
+        named: ObjectRow,
+    ) -> Result<Self, KernelError> {
         let named = (named.object_id, named.created_commit_seq);
         let mut next = first_id(envelope, filter, named)?;
         if next.is_none() {

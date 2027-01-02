@@ -4734,9 +4734,9 @@ async fn ended_work_in_progress_is_told_in_neither_member() {
         let refused = capture_counter(&handler, "decisions_approval_refused");
         assert_eq!(refused, u64::from(is_refused), "{approval}");
         let rows = memory_rows(&handler, &project);
-        let ended = rows.iter().find(|row| row.1 == stated(RETRY_PLAN));
-        let ended = ended.map(|row| row.3["ended_by"].is_object());
-        assert_eq!(ended, Some(true), "{approval} {rows:?}");
+        let row = |text: &str| rows.iter().find(|row| row.1 == stated(text)).unwrap();
+        let end = json!({"memory": row(messages[0].2).0, "session": "says"});
+        assert_eq!(row(RETRY_PLAN).3["ended_by"], end, "{approval}");
         assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{approval}");
     }
 }
@@ -4746,7 +4746,7 @@ async fn ended_work_in_progress_is_told_in_neither_member() {
 #[tokio::test]
 async fn a_newer_plan_that_replaces_two_live_plans_is_told_of_neither() {
     let newer = "Put the retry budget in the server config instead.";
-    let (handler, _store, _dir, _project) = two_sessions().await;
+    let (handler, _store, _dir, project) = two_sessions().await;
     state_two_plans(&handler).await;
     let messages = [("m3", "user", newer)];
     enqueue(&handler, 32, "says", &messages).await;
@@ -4768,6 +4768,14 @@ async fn a_newer_plan_that_replaces_two_live_plans_is_told_of_neither() {
     ];
     expected.sort();
     assert_eq!(rows, expected);
+    let end = json!({"memory": memory_id(&handler, &project, &stated(newer)), "session": "says"});
+    for plan in [RETRY_PLAN, IMPORTER_PLAN] {
+        assert_eq!(
+            stored_row(&handler, &project, &stated(plan)).2["ended_by"],
+            end,
+            "{plan}"
+        );
+    }
     assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
 }
 
@@ -10671,6 +10679,15 @@ fn work_lines(block: &str) -> Vec<&str> {
     work.lines().skip(1).collect()
 }
 
+/// The plan `text`, which replaces the plan of the offered row `older` where there is one.
+pub(super) fn plan_replacing(text: &str, older: Option<&Value>) -> Extracted {
+    let id = older.map(|row| row["id"].as_str().unwrap().to_owned());
+    Extracted {
+        replaces: id.into_iter().collect(),
+        ..classed(text, "current_work")
+    }
+}
+
 /// What a message that states `rule` again and doubts it gives: the repeat, and the passing remark `doubt` against it.
 pub(super) fn repeated_and_doubted(rule: &str, doubt: &str, existing: &[Value]) -> Vec<Extracted> {
     let named = ids_of(existing, &[&stated(rule)]);
@@ -10686,7 +10703,7 @@ pub(super) fn repeated_and_doubted(rule: &str, doubt: &str, existing: &[Value]) 
 }
 
 /// The id of the memory on explicit search whose summary is `summary`.
-fn memory_id(handler: &Handler, project: &Path, summary: &str) -> String {
+pub(super) fn memory_id(handler: &Handler, project: &Path, summary: &str) -> String {
     let rows = memory_rows(handler, project);
     rows.iter()
         .find(|row| row.1 == summary)
@@ -12316,21 +12333,156 @@ async fn state_two_plans(handler: &Handler) {
     }
 }
 
+/// An erase takes the words of a plan that a newer plan replaced out of every row of the store, whether it names the
+/// plan by the id that it had while it was live, by the id of the row that keeps its ended words, or by the newer plan's:
+/// the plan's own rows, the statement record of each, the kept row, and the newer plan with them, which is a correction
+/// of it, also where a third plan replaced that and its words are kept too. A further plan that the newer one named is a
+/// memory of its own and goes by either of its own two ids. A plan of
+/// the same words that the user stated later stands. A second run of each erase finds the same rows. An erase that
+/// follows the chain alone answers that it is done while a search still gives the words.
+#[tokio::test]
+async fn an_erase_takes_the_words_of_a_replaced_plan_out_of_every_row() {
+    let newer = "Put the retry budget in the server config instead.";
+    let newest = "Put the retry budget in the environment instead.";
+    let doubt = "The retry budget of the client config was dropped last week.";
+    for named in ["saved", "contested", "ended", "newer", "newest"] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        state_two_plans(&handler).await;
+        let plans = [RETRY_PLAN, IMPORTER_PLAN];
+        let saved = plans.map(|plan| memory_id(&handler, &project, &stated(plan)));
+        let messages = [("m3", "assistant", doubt)];
+        capture(&handler, SECOND, "s2", &messages, |_, existing| {
+            vec![Extracted {
+                contests: ids_of(existing, &[RETRY_PLAN]),
+                ..fact(doubt)
+            }]
+        })
+        .await;
+        let contested = memory_id(&handler, &project, &stated(RETRY_PLAN));
+        let messages = [("m4", "user", newer)];
+        capture(&handler, SECOND, "s2", &messages, |_, existing| {
+            vec![Extracted {
+                replaces: ids_of(existing, &plans),
+                ..classed(newer, "current_work")
+            }]
+        })
+        .await;
+        let ended = plans.map(|plan| memory_id(&handler, &project, &stated(plan)));
+        let saved_newer = memory_id(&handler, &project, &stated(newer));
+        let messages = [("m6", "user", newest)];
+        capture(&handler, SECOND, "s2", &messages, |_, existing| {
+            let older = existing.iter().find(|row| row["content"] == stated(newer));
+            vec![plan_replacing(newest, older)]
+        })
+        .await;
+        let ended_newer = memory_id(&handler, &project, &stated(newer));
+        let last = memory_id(&handler, &project, &stated(newest));
+        let messages = [("m5", "user", RETRY_PLAN)];
+        capture(&handler, FIRST, "s1", &messages, |_, _| {
+            vec![classed(RETRY_PLAN, "current_work")]
+        })
+        .await;
+        let again = memory_rows(&handler, &project);
+        let again = again
+            .iter()
+            .find(|row| row.1 == stated(RETRY_PLAN) && row.3.get("ended_by").is_none())
+            .expect("the plan is stated again");
+        let (first, second) = match named {
+            "saved" => (&saved[0], &saved[1]),
+            "contested" => (&contested, &saved[1]),
+            "ended" => (&ended[0], &ended[1]),
+            "newer" => (&ended_newer, &ended[1]),
+            _ => (&last, &ended[1]),
+        };
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let texts = |ids: &[&String]| {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let read = kernel.preview(until, |preview| {
+                ids.iter()
+                    .map(|id| preview.decision_content(id))
+                    .collect::<Result<Vec<_>, _>>()
+            });
+            let rows = read.unwrap().1.into_iter();
+            rows.map(|row| String::from_utf8(row.stored_payload).unwrap())
+                .collect::<Vec<_>>()
+        };
+        let record = |id: &String| id.replacen("mem_", "stm_", 1);
+        let of_first = [
+            &saved[0],
+            &contested,
+            &record(&saved[0]),
+            &ended[0],
+            &saved_newer,
+            &record(&saved_newer),
+            &ended_newer,
+            &last,
+        ]
+        .map(Clone::clone);
+        let of_second = [&saved[1], &record(&saved[1]), &ended[1]].map(Clone::clone);
+        for (key, id, rows, words) in [
+            ("first", first, of_first.as_slice(), "retry budget"),
+            ("first again", first, of_first.as_slice(), "retry budget"),
+            ("second", second, of_second.as_slice(), "importer"),
+        ] {
+            let operation =
+                json!({"op": "erase_decision", "object_id": id, "operator_id": "operator"});
+            let answer = commit_operation(&handler, &project, key, operation).await;
+            assert_eq!(
+                answer["state"]["kind"], "available",
+                "{named}, {key}: {answer}"
+            );
+            for text in texts(&rows.iter().collect::<Vec<_>>()) {
+                assert!(!text.contains(words), "{named}, {key}: {text}");
+            }
+            if key != "second" {
+                assert!(
+                    texts(&[&ended[1]])[0].contains("importer"),
+                    "{named}, {key}"
+                );
+            }
+        }
+        assert!(texts(&[&again.0])[0].contains("retry budget"), "{named}");
+        let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                (
+                    format!("Assistant reported: {doubt}"),
+                    "labeled".to_string()
+                ),
+                (stated(RETRY_PLAN), "visible".to_string()),
+            ],
+            "{named}"
+        );
+    }
+}
+
 /// A host saved the ids of two plans, and an agent's report then contested the
 /// first, which wrote its row anew. An approved newer plan replaces both. The
 /// chain of each saved id, and of the first plan's later row, names the row that
 /// keeps the plan's words: the first plan's leads to the newer plan, and the
 /// second's ends at its own row, live no more. No chain names one for the newer
-/// plan, for a kept row, for a corrected rule, or for a plan that a remark ended,
-/// whose chain leads to its words. A daemon that finds the words by the row that
+/// plan, for a kept row, also once that is live no more, for a corrected rule, for
+/// an agent's report that the first plan replaced and whose words are others, or
+/// for a plan that a remark ended, whose chain leads to its words. A daemon that finds the words by the row that
 /// was replaced alone names none for the id that was saved ahead of the contest.
 #[tokio::test]
 async fn the_chain_of_a_replaced_plan_names_the_row_of_its_words() {
     let echo = "The retry budget of the client config was dropped last week.";
     let newer = "Put the retry budget in the server config instead.";
     let done = "The retry budget is in the server config now.";
+    let report = "The plan is to drop the retry budget from the client config.";
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-    state_two_plans(&handler).await;
+    let messages = [("m0", "assistant", report)];
+    capture(&handler, FIRST, "s1", &messages, |_, _| vec![fact(report)]).await;
+    let reported = memory_id(&handler, &project, &format!("Assistant reported: {report}"));
+    let messages = [("m1", "user", RETRY_PLAN), ("m2", "user", IMPORTER_PLAN)];
+    capture(&handler, FIRST, "s1", &messages, |plan, existing| {
+        let older = existing.iter().filter(|_| plan == RETRY_PLAN);
+        vec![plan_replacing(plan, older.last())]
+    })
+    .await;
     let messages = [("m3", "user", PNPM)];
     capture(&handler, FIRST, "s1", &messages, |_, _| vec![fact(PNPM)]).await;
     let plans = [RETRY_PLAN, IMPORTER_PLAN];
@@ -12361,7 +12513,7 @@ async fn the_chain_of_a_replaced_plan_names_the_row_of_its_words() {
     let kept = plans.map(|plan| memory_id(&handler, &project, &stated(plan)));
     let head = memory_id(&handler, &project, &stated(newer));
     let asked = [
-        &first, &contested, &second, &head, &kept[0], &kept[1], &rule,
+        &first, &contested, &second, &head, &kept[0], &kept[1], &rule, &reported,
     ];
     let chains = chain_entries_of(&handler, &project, &asked.map(String::as_str)).await;
     let said: Vec<_> = (chains.as_array().unwrap().iter())
@@ -12382,6 +12534,7 @@ async fn the_chain_of_a_replaced_plan_names_the_row_of_its_words() {
             (of_first, None),
             (of_second, None),
             (Some(&*corrected), None),
+            (Some(&*head), None),
         ],
         "{chains}"
     );
@@ -12406,6 +12559,27 @@ async fn the_chain_of_a_replaced_plan_names_the_row_of_its_words() {
         (&json!(ended), &json!(kept[0])),
         "{chains}"
     );
+
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let intent = kernel::CommitIntent {
+        producer: "test".to_owned(),
+        operation_key: "retire".to_owned(),
+        request_digest: "0".repeat(64),
+        actor: "test".to_owned(),
+        cause: "the kept row is taken back".to_owned(),
+    };
+    let retired = kernel.commit(intent, |envelope| {
+        envelope.retire_decision(&kept[0])?;
+        Ok(String::new())
+    });
+    retired.unwrap();
+    let chains = chain_entries_of(&handler, &project, &[&kept[0], &first]).await;
+    assert_eq!(
+        (&chains[0]["head_live"], chains[0].get("ended_copy")),
+        (&json!(false), None),
+        "{chains}"
+    );
+    assert_eq!(chains[1]["ended_copy"], json!(kept[0]), "{chains}");
 }
 
 /// A newer plan that also contests a rule is frozen as an instruction for
@@ -12463,7 +12637,8 @@ async fn a_newer_plan_that_contests_a_rule_ends_the_older_plan() {
 /// for what speaks against the newer plan: the report is a memory of its own,
 /// and the block quotes it, as the assistant's, beside the newer plan. A
 /// daemon that offers the copy has the block quote the user's own older plan
-/// with no word that it ended.
+/// with no word that it ended. A review that names the copy records no contest
+/// either, and a contest through it that stands all the same is on no line.
 #[tokio::test]
 async fn a_plan_that_a_newer_plan_ended_is_offered_to_no_later_extraction() {
     let echo = "As planned, the retry budget moves into the client config.";
@@ -12498,6 +12673,35 @@ async fn a_plan_that_a_newer_plan_ended_is_offered_to_no_later_extraction() {
     let report = memory_id(&handler, &project, &format!("Assistant reported: {echo}"));
     let line = line_of(&block, newer);
     assert!(line.contains(&format!("by {report}: ")), "{block}");
+    assert!(!block.contains(RETRY_PLAN), "{block}");
+
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    let ended = memory_id(&handler, &project, &stated(RETRY_PLAN));
+    let live = memory_id(&handler, &project, &stated(newer));
+    for is_checked in [true, false] {
+        let rows =
+            kernel.decisions_for_objects_as_of(std::slice::from_ref(&live), kernel.tip().unwrap());
+        let statement = rows.unwrap().remove(0);
+        let write = match is_checked {
+            true => memory_capture::contest_reviewed_statement,
+            false => memory_capture::contest_statement_unchecked,
+        };
+        let intent = kernel::CommitIntent {
+            producer: "test".to_owned(),
+            operation_key: format!("contest-{is_checked}"),
+            request_digest: "0".repeat(64),
+            actor: "test".to_owned(),
+            cause: "a contest through the ended plan".to_owned(),
+        };
+        let written = kernel.commit(intent, |envelope| {
+            write(envelope, &binding, &statement, &ended, now_ms()).map(Option::unwrap_or_default)
+        });
+        assert_eq!(written.unwrap().result.is_empty(), is_checked);
+    }
+    bind(&handler, 31, &project, "later", capture_config());
+    let block = project_memory_block(&serve(&handler, 31, "later").await).unwrap();
+    assert!(!line_of(&block, newer).contains("contested"), "{block}");
     assert!(!block.contains(RETRY_PLAN), "{block}");
 }
 
@@ -23930,7 +24134,7 @@ async fn a_statement_follows_where_the_contest_through_it_is_not_recorded() {
     let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
     assert_eq!(day["contested_by"]["memory"], doubted, "{day}");
     // The correction waits on, so the repeat of this message is recorded.
-    set_retry_at(&store, &[jobs[0].as_str()], now_ms() + 60_000);
+    set_retry_at(&store, &[jobs[0].as_str()], now_ms() + 120_000);
     let jobs = enqueue(&handler, SECOND, "s2", &messages[2..]).await;
     drain(&handler, SECOND, "s2", &messages[2..], |_, existing| {
         let id = |s: &str| ids_of(existing, &[&stated(s)]);

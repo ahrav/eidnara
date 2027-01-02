@@ -3032,11 +3032,14 @@ serve versions 1 and 2 already.
   longer for the eleven of the run's own limit. How soon a harness that was started again, or whose connection was
   lost, asks the daemon again was not measured. Its choice on a newer plan goes further since #1324: the newer plan still
   supersedes the plan that it names, and retires a further one, and the words of each such live plan whose link it keeps
-  stay in explicit search in a row of their own, as ended by the newer plan, since no surface had them otherwise. The
-  chain of the older plan's id leads to the newer plan and names that row, so that neither way is lost to whoever saved
-  the id. A
-  search that returns such a row names what ended it; the plugins' own scan ranks it last among results of one score,
-  and the daemon's ranked route keeps its order. No later extraction is offered it.
+  stay in explicit search in a record of their own, as ended by the newer plan, since no surface had them otherwise. The
+  two are tied by their ids alone: the record's id is the plan's with its digits in the turned order. A relation that is
+  derived from the words or from a commit number was built first and dropped: two plans of the same words met in one id,
+  an import gave other numbers, and an erase took the one and left the other. By the relation the chain's answer for
+  either plan's id names the record, a Read of a further plan's key comes to it, an import keeps the two together, and an
+  erase by an id of either takes both, the newer plan with them where that superseded the plan. No later extraction is
+  offered the record, and no contest quotes it. A search that returns it names what ended it; among results of one score
+  that are not marked stale the plugins' own scan ranks it last, and the daemon's ranked route keeps its order.
 - Choice, beyond D24 and D135:
   - **The tree keeps no test whose only result is a time that it prints,** unless a check runs it or a record names it.
     By D24 ten timing probes left and seven stay, each named by a record under `docs/properties/`; four more

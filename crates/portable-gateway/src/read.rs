@@ -143,7 +143,8 @@ struct Head {
     caution: Option<Label>,
 }
 
-/// One chain lookup of `key`; `None` where Read answers `unavailable`: the lookup failed or outlasted the
+/// One chain lookup of `key`, and one more where its head is live no more and the daemon names the row that keeps the words
+/// of a plan which a newer one ended: of that row's id, whose record the key then leads to. `None` where Read answers `unavailable`: the lookup failed or outlasted the
 /// budget, the daemon was lost, the key's walk passed a bound of the lookup, or the answer holds a state the
 /// gateway does not know.
 async fn resolve<D: Daemon>(
@@ -152,29 +153,38 @@ async fn resolve<D: Daemon>(
     budget: &Budget<'_>,
     key: &str,
 ) -> Option<Resolved> {
-    let mut chains = lookup(daemon, source, budget, &[key], true).await.ok()??;
-    match chains.pop()? {
-        Chain::Resolved {
-            head_id,
-            head_first_id,
-            head_revision,
-            head_live: true,
-            head_hidden: false,
-            caution,
-            ..
-        } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len())
-            && u64::try_from(head_revision).is_ok_and(|revision| revision <= MAX_REVISION) =>
-        {
-            Some(Resolved::Head(Head {
-                id: head_id,
-                current_key: head_first_id,
-                revision: head_revision,
+    let mut key = key.to_owned();
+    for is_named in [true, false] {
+        let mut chains = lookup(daemon, source, budget, &[&key], true).await.ok()??;
+        match chains.pop()? {
+            Chain::Resolved {
+                head_id,
+                head_first_id,
+                head_revision,
+                head_live: true,
+                head_hidden: false,
                 caution,
-            }))
+                ..
+            } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len())
+                && u64::try_from(head_revision).is_ok_and(|revision| revision <= MAX_REVISION) =>
+            {
+                return Some(Resolved::Head(Head {
+                    id: head_id,
+                    current_key: head_first_id,
+                    revision: head_revision,
+                    caution,
+                }));
+            }
+            Chain::Resolved {
+                head_live: false,
+                ended_copy: Some(copy),
+                ..
+            } if is_named => key = copy,
+            Chain::Unresolved | Chain::Unknown => return None,
+            Chain::Resolved { .. } | Chain::Absent => break,
         }
-        Chain::Unresolved | Chain::Unknown => None,
-        Chain::Resolved { .. } | Chain::Absent => Some(Resolved::Missing),
     }
+    Some(Resolved::Missing)
 }
 
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not

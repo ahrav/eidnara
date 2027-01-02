@@ -568,6 +568,10 @@ pub(crate) enum Chain {
         /// as the contract crate decodes one.
         #[serde(default)]
         caution: Option<Label>,
+        /// The row that keeps the words of the id asked for, a plan of the user's that a newer plan ended; Read goes on from
+        /// there where the head is live no more.
+        #[serde(default)]
+        ended_copy: Option<String>,
     },
     /// The walk passed a bound of the lookup; the request's row total depends on the ids asked beside the id.
     Unresolved,

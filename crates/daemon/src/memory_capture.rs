@@ -6292,7 +6292,8 @@ fn select_existing_memories(
             let id = &row.object.object_id;
             row.object.sensitivity == kernel::Sensitivity::Normal
                 && MEMORY_CATEGORY_ORDER.contains(&decision.decision_kind.as_str())
-                && !is_kept_plan(&row.object, decision)
+                // The ended words of a plan that a newer one replaced, which alone begin a record of their own.
+                && !(row.object.source_revision == 1 && has_ended(decision))
                 && served_or_none(id).is_some_and(|served| served == id.as_str())
         })
         .map(|(row, decision)| (row, decision, served(&decision.payload.summary)))
@@ -6815,29 +6816,45 @@ pub(crate) fn cited_block(decision: &kernel::DecisionRow, evidence: &str) -> Opt
     Some((message, blocks.get(at)?.as_u64()?))
 }
 
-/// The id of the copy that is kept of `plan` once a newer plan replaces it ([`Rewrite::Replaced`]), `None` for what is no
-/// work in progress. `created` is the commit of the plan's row. Each row of one plan gives the same id: a contest and a
-/// repeat write the row anew, and leave its words and the commit that first recorded it.
-pub(crate) fn kept_plan_id(plan: &kernel::DecisionContent, created: i64) -> Option<String> {
-    use sha2::{Digest, Sha256};
-    let text: kernel::DecisionPayload = serde_json::from_slice(&plan.stored_payload).ok()?;
-    let record: Value = serde_json::from_str(&text.rationale).ok()?;
-    let stated = [&record["contested_by"]["stated_seq"], &record["stated_seq"]];
-    let stated = stated
-        .into_iter()
-        .find_map(Value::as_i64)
-        .unwrap_or(created);
-    let seed = format!("{stated}:{}:{}:ended", plan.decision_kind, text.summary);
-    let id = format!("mem_{:x}", Sha256::digest(seed.as_bytes()));
-    (record["lifetime"] == "current_work").then(|| id[..36].to_owned())
+/// The id of the row that stands beside the memory `id`, whose digits are its own in the turned order: for the last row of a
+/// plan that a newer plan replaced the row of its ended words ([`Rewrite::Replaced`]), and for that row the plan's. So
+/// each leads to the other with no text, also behind an erase of both. An import gives both new ids by the same rule
+/// (`crates/portable-gateway/src/import.rs`).
+///
+/// Two memories meet by it only where the digests behind their ids are each other's turn, and the commit then finds the id
+/// taken and writes nothing ([`refuse_occupied_successor`]). `None` for an id that is its own turn, as one in 2^64 is, so
+/// that such a plan leaves its words under an id that leads nowhere, and for an id that capture did not write.
+pub(crate) fn id_beside(id: &str) -> Option<String> {
+    let digits = id.strip_prefix("mem_")?;
+    let turned = format!("mem_{}", digits.chars().rev().collect::<String>());
+    Some(turned).filter(|turned| turned != id)
 }
 
-/// Whether the row is the copy that is kept of a plan which a newer one replaced ([`Rewrite::Replaced`]). No row stands
-/// before it, as one does before each other copy of work that ended.
-fn is_kept_plan(object: &kernel::ObjectRow, decision: &kernel::DecisionRow) -> bool {
-    object.source_revision == 1
-        && decision.payload.rationale.contains("\"ended_by\"")
-        && states_current_work(decision)
+/// Whether `rationale` is the record of work in progress that ended ([`End`]).
+fn is_ended(rationale: &str) -> bool {
+    rationale.contains("ended_by")
+        && serde_json::from_str::<Value>(rationale).is_ok_and(|record| {
+            record["ended_by"].is_object() && record["lifetime"] == "current_work"
+        })
+}
+
+/// The same of a stored memory. It contests nothing: a contest shows its words in the block, and no automatic surface
+/// serves them.
+pub(crate) fn has_ended(decision: &kernel::DecisionRow) -> bool {
+    is_ended(&decision.payload.rationale)
+}
+
+/// Whether `kept` is the row of the ended words of `plan` ([`Rewrite::Replaced`]), as this build gives the two out.
+pub(crate) fn keeps_words_of(
+    kept: &kernel::DecisionContent,
+    plan: &kernel::DecisionContent,
+) -> bool {
+    let text = |row: &kernel::DecisionContent| {
+        serde_json::from_slice::<kernel::DecisionPayload>(&row.stored_payload).ok()
+    };
+    (text(kept).zip(text(plan))).is_some_and(|(kept, plan)| {
+        is_ended(&kept.rationale) && served(&kept.summary) == served(&plan.summary)
+    })
 }
 
 /// Whether `decision` records work the user left in progress.
@@ -6914,7 +6931,8 @@ enum Rewrite {
     /// The superseding row records `End` in its `ended_by` rationale field,
     /// is admitted without approval, and the statement record is retired.
     Ended(End),
-    /// The same copy as a row of its own, for work whose row the newer plan that ended it supersedes or retires.
+    /// The same copy as a row of its own, for work whose row the newer plan that ended it supersedes or retires. Its id is
+    /// the one beside that row's ([`id_beside`]).
     Replaced(End),
     /// The superseding row records `Change` in its `changed_by` rationale
     /// field, is admitted without approval, and the statement record is
@@ -7067,12 +7085,9 @@ fn rewrite_statement(
             }
         }
     }
-    let mut id = format!("mem_{:x}", Sha256::digest(seed.as_bytes()));
-    if is_beside {
-        let plan = envelope.decision_content(&statement.object_id)?;
-        id = kept_plan_id(&plan, statement.created_commit_seq).unwrap_or(id);
-    }
-    let id = &id[..36];
+    let id = format!("mem_{:x}", Sha256::digest(seed.as_bytes()));
+    let beside = id_beside(&statement.object_id).filter(|_| is_beside);
+    let id = beside.as_deref().unwrap_or(&id[..36]);
     refuse_occupied_successor(envelope, id)?;
     write_row(
         envelope,
@@ -7191,9 +7206,9 @@ pub(crate) fn contest_reviewed_statement(
     // every session's block, so a pasted block contests no statement,
     // whichever caller names it. The read includes this commit's writes, so
     // the sentence change detection records in the commit that contests with
-    // it is judged by its own decision kind.
+    // it is judged by its own decision kind. Work that ended contests none either.
     let observation = envelope.decisions_for_objects_in_commit(&[later.to_owned()])?;
-    if !matches!(observation.as_slice(), [row] if !is_pasted_text(row))
+    if !matches!(observation.as_slice(), [row] if !is_pasted_text(row) && !has_ended(row))
         || envelope.contest_observation_marked(later)?
     {
         return Ok(None);
@@ -7642,7 +7657,7 @@ pub(crate) fn record_reviewed_sentence(
     Ok(id)
 }
 
-/// One memory's contests, held until the plan's other writes are done.
+/// One memory's contests, held until the plan's replacements, retirements and settlements are done.
 struct PendingContest<'a> {
     targets: &'a [String],
     /// The contesting memory's id.
@@ -7692,12 +7707,17 @@ fn contest_statements(
         Ok::<_, kernel::KernelError>(())
     };
     let mut observed = HashSet::new();
-    // A target that is passed over makes no contest wait.
-    let mut remaining: Vec<(&PendingContest<'_>, &String)> = pending
-        .iter()
-        .flat_map(|contest| contest.targets.iter().map(move |target| (contest, target)))
-        .filter(|(_, target)| !passed_over.contains(target.as_str()))
-        .collect();
+    // A target that is passed over makes no contest wait, and neither does a
+    // contest that records nothing: one through a marked observation, whose row
+    // no repeat and no contest writes anew, or one of the observation itself.
+    let mut remaining: Vec<(&PendingContest<'_>, &String)> = Vec::new();
+    for contest in pending {
+        if !envelope.contest_observation_marked(&contest.observation)? {
+            let targets = contest.targets.iter();
+            let open = |it: &&String| !passed_over.contains(*it) && **it != contest.observation;
+            remaining.extend(targets.filter(open).map(|target| (contest, target)));
+        }
+    }
     let mut contested = HashSet::new();
     // A statement one contest targets and another names as its observation
     // is rewritten before the contest that names it, so that contest
@@ -7720,10 +7740,9 @@ fn contest_statements(
             .map(|(_, target)| target.as_str())
             .filter(|target| rewritable(target))
             .collect();
-        let (ready, blocked): (Vec<_>, Vec<_>) =
-            remaining.into_iter().partition(|(contest, target)| {
-                contest.observation == **target || !waiting.contains(contest.observation.as_str())
-            });
+        let (ready, blocked): (Vec<_>, Vec<_>) = remaining
+            .into_iter()
+            .partition(|(contest, _)| !waiting.contains(contest.observation.as_str()));
         if ready.is_empty() {
             // Every remaining contest names a statement another will
             // rewrite, so some name each other in a ring. A contest whose
@@ -7755,15 +7774,10 @@ fn contest_statements(
             if contested.contains(target.as_str()) {
                 continue;
             }
-            if contest.observation != *target {
-                record_repeat(envelope, &mut renamed, &contest.observation)?;
-            }
+            record_repeat(envelope, &mut renamed, &contest.observation)?;
             let observation = renamed
                 .get(&contest.observation)
                 .unwrap_or(&contest.observation);
-            if envelope.contest_observation_marked(observation)? {
-                continue;
-            }
             contested.insert(target.as_str());
             let revision =
                 checked_capture_target(envelope, plan.project, plan.output, target, false)?;
@@ -8299,7 +8313,7 @@ fn repeated(
     Ok(answers.into_iter().flatten().min())
 }
 
-const MAX_STATEMENT_REWRITES: usize = 16;
+pub(crate) const MAX_STATEMENT_REWRITES: usize = 16;
 
 pub(crate) enum Successor {
     Live(String),
