@@ -384,7 +384,7 @@ under a heading that says that no model has sorted them yet and that they can ho
 ## What is asked for, and what stands
 
 The request behind the portable memory interface asks for results in six groups. For each group this says what a user
-has on `main` at 451186dbc, read on 2027-01-02, and what is still missing. A pull request or an issue that is named
+has on `main` at a3441e1eb, read on 2027-01-02, and what is still missing. A pull request or an issue that is named
 behind a gap was open then. The README has the limits in full.
 
 - **Product and contract.**
@@ -425,15 +425,14 @@ behind a gap was open then. The README has the limits in full.
     in what its session said and run the model that reads it, on its own account.
   - Missing: such a host has run here as a script of the tests alone, and a run with somebody else's host waits (#2126).
     The plugin does not load in OpenCode 2, and neither setup nor the doctor says so (#2380). A time limit that you set
-    for a provider in OpenCode does not hold for Eidnara's summaries (#2792). A harness that hands its model only the
-    structured form of a tool's result leaves out Eidnara's sentence on what to do next (#2803).
+    for a provider in OpenCode does not hold for Eidnara's summaries (#2792).
 - **Lifecycle.**
   - Today: the release page has packages for Linux on x86-64, and setup, the doctor and the notices at a start say what
     is wrong and what helps. A memory can be erased, and a workspace's archived, restored, deleted, or written to a file
     and read elsewhere. The README says how to turn Eidnara off, take it out, update it and go back.
   - Missing: the packages are not on the npm registry. A store that another build made may not open, and nothing
-    converts it. A store that cannot be written is told as failed requests and not as a full disk (#2783). Behind a
-    daemon that runs and does not answer, a request can wait about two seconds again and again (#2818).
+    converts it. Behind a daemon that runs and does not answer, a request can wait about two seconds again and again
+    (#2818).
 - **Evaluation.**
   - Today: one command asks the same questions of a harness alone, with a plain keyed search and with Eidnara. The
     report of two runs of 42 questions is published. Eidnara gave 39 and then 38 right answers, the harness alone 27 and
@@ -449,7 +448,7 @@ behind a gap was open then. The README has the limits in full.
 A harness that can start a program and speak its lines, or that calls tools over the Model Context Protocol in the
 revision that the gateway serves (`2025-11-25`, on standard input and output), can reach Eidnara's memory through a
 versioned public contract, `docs/portable-contract.md`. This section was brought up to date on 2027-01-02 with
-`main` at 451186dbc (D24, D135, D136, D138, D140, D141, D143, D145). The newest cycle of the campaign whose every ticket
+`main` at a3441e1eb (D24, D135, D136, D138, D140, D141, D143, D145). The newest cycle of the campaign whose every ticket
 has landed was then 112.
 
 What stands:
@@ -632,6 +631,10 @@ What `main` serves beyond that since a5dcd7c42, where the list above ends, each 
   - The example `resumed_task` sends again what met no ready daemon or store, and ends with the cause where its state
     file shows that the first start named another directory or data root (#2805). `reference_writer` says behind a
     `denied` that the write of an earlier start may stand (#2808).
+  - A `correct` of a record that has had 65,000 corrections is refused with `record_protected` and writes nothing. Past
+    65,536 it had been answered `written`, and no caller could then read the record (#2835).
+  - A result of the gateway's tool mode holds the sentences on what to do next in each of its two forms, and the
+    handshake says when to search (#2803).
   - The contract's document says how long an `end` can wait on the deadlines of the lines ahead of it in this build, and
     what has no bound (#2829).
   - Where 437 to 512 people have records of their own in a project, the daemon no longer keeps a list of their scopes,
@@ -657,6 +660,8 @@ What `main` serves beyond that since a5dcd7c42, where the list above ends, each 
     The README says how to turn Eidnara on again (#2806).
   - The README's install line puts Eidnara's directory last on the `PATH`, so the commands of other packages in it no
     longer stand in the place of your own (#2830).
+  - Where the store cannot be written, Pi and OpenCode say so at the third failed request in a row, and that the disk
+    may be full or read-only. OpenCode then sends no project memory that may be stale (#2783).
   - A store grows more slowly: the Kernel's change log keeps no second copy of an ordinary change (#2824).
 - Retention:
   - Words that an erase or a delete took, or that a session let go with its next turn, leave the log of the store of the
@@ -669,7 +674,7 @@ What `main` serves beyond that since a5dcd7c42, where the list above ends, each 
   - In `@eidnara/fs-observer`, a commit is told once its history has been fetched, and a poll of tags ends with an error
     where Git's list is not whole (#2802).
   - Inside the daemon a model run belongs to the person whose route began it. No plugin and no gateway opens such a
-    route today (#2819). Tests alone: #2815.
+    route today (#2819). Tests alone: #2815 and #2833.
 
 What is in work: Eidnara on Linux ARM64 with glibc, as it runs on x86-64 (#2832); and the last roads by which two
 projects or two people of one data root can meet, #2582 among them. The support matrix stands in the README since #2358,

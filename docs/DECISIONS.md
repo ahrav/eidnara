@@ -2438,6 +2438,11 @@ serve versions 1 and 2 already.
 - What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
   the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
   binds, names a workspace or seeds.
+- The result's form: a client may hand its model one form of a result alone, the text blocks or `structuredContent`, so
+  each holds the answer whole with the sentence on the next step and the labels' lines. They stand as one member more,
+  `next_steps`, in `structuredContent` and in the first block's JSON alike, and as blocks of their own. To leave
+  `structuredContent` out was shorter; it stays, since a released page promises it as the same JSON as the first block,
+  and a client that reads it alone would lose the answer.
 - Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
   harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
   user can read the workspace, the principal, the session and the directory from the process list, unless the host hides
@@ -3512,11 +3517,11 @@ serve versions 1 and 2 already.
 
 ### D145. What the portable memory interface campaign decided behind D143, on 2 January 2027
 
-- State: in force. Written on 2027-01-02 with `main` at 451186dbc, from the pull requests that landed since a5dcd7c42,
+- State: in force. Written on 2027-01-02 with `main` at a3441e1eb, from the pull requests that landed since a5dcd7c42,
   where D143 was read. The campaign runs on. #2810 brought D84 and D115 up to date itself, on a daemon that gives no
-  answer, and #2824 wrote D141. Neither is repeated here. A sentence each of D140 (by #2815) and of two choices of D143
-  (by #2804 and #2812) is turned in its place. The number is 145 since an open pull request writes a D144, and a branch
-  a D142.
+  answer, #2803 added to D100, on the form of a tool's result, and #2824 wrote D141. None is repeated here. A sentence
+  each of D140 (by #2815) and of two choices of D143 (by #2804 and #2812) is turned in its place. The number is 145
+  since an open pull request writes a D144, and a branch a D142.
 - Choice, each with its reason and its evidence:
   - **A rule typed right behind a file in Pi stays out of the project-memory block (#2821).** The README of the release
     `eidnara-2026.12.29` says that such a rule reaches `eidnara_search` at most, and whoever put one there to keep it
