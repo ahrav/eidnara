@@ -10711,7 +10711,13 @@ describe("eidnara hook", () => {
                     send: ({ payload }) => received.push(payload as { message: string }),
                 });
                 __blankScreenForTest();
-                await use("ses-grows-shown", "m-1", 65_000).finally(disconnect);
+                try {
+                    await use("ses-grows-shown", "m-1", 65_000);
+                    __blankScreenForTest();
+                    await use("ses-grows-shown", "m-2", 90_000);
+                } finally {
+                    disconnect();
+                }
                 expect(received.map(({ message }) => message)).toEqual([
                     notice("this", "now", file),
                 ]);

@@ -1988,10 +1988,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             !refusals.isRefused(sessionId) &&
             (isCompactionOff() || foldsNothing(sessionId) || cannotSummarize(sessionId));
         const used = contextUsageMap.get(sessionId);
-        const isTold = [uncompactedNoticed, uncompactedNoticedElsewhere].some((m) =>
-            m.has(sessionId),
-        );
-        if (!used || isTold || subagentSessions.has(sessionId) || !holds()) return;
+        if (!used || uncompactedNoticed.has(sessionId)) return;
+        if (subagentSessions.has(sessionId) || !holds()) return;
         const { percentage, inputTokens } = used.usage;
         const key = used.model && resolveModelKey(used.model.providerID, used.model.modelID);
         const threshold = resolveExecuteThreshold(
