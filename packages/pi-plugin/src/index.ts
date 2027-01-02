@@ -306,12 +306,21 @@ function announceConfigRefusal(
                 `${refusal} ${ctx.mode === "rpc" ? PI_RESTART_RETRY : PI_RELOAD_RETRY}`,
                 "warning",
             );
+            sayUnreadListOnce(ctx, error.unreadTransientTools);
         } else if (firstFactoryRun && (ctx.mode === "print" || ctx.mode === "json")) {
             // stdout carries print output and the JSON event stream.
             reported = true;
             console.error(`[eidnara] ${refusal} ${PI_RERUN_RETRY}`);
         }
     });
+}
+
+/** `line`, where the user's list of transient tools cannot be read, in the first session of the process that can show it. */
+function sayUnreadListOnce(ctx: Pick<ExtensionContext, "ui">, line: string | undefined): void {
+    const shown = globalThis as Record<symbol, unknown>;
+    if (line === undefined || shown[PI_UNREAD_LIST_NOTICE_SHOWN] === true) return;
+    ctx.ui.notify(`Eidnara config warning: ${line}`, "warning");
+    shown[PI_UNREAD_LIST_NOTICE_SHOWN] = true;
 }
 
 const configRefusal = (error: RefusedConfigError) => `Eidnara is off: ${error.message}`;
@@ -898,6 +907,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return resolveProjectDepsForDir(ctx.cwd);
     }
 
+    function unreadListOf(ctx: { cwd: string }): string | undefined {
+        try {
+            return resolveCurrentProjectDeps(ctx).unreadTransientTools?.shown;
+        } catch (error) {
+            if (error instanceof RefusedConfigError) return error.unreadTransientTools;
+            throw error;
+        }
+    }
+
     /** The project of `ctx`, or what the start says of a root whose file it refuses, for a status that names the state. */
     function resolveProjectDepsOrRefusal(ctx: { cwd: string }): ResolvedPiProjectDeps | string {
         try {
@@ -1310,13 +1328,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     });
     pi.on("session_start", (_event, ctx) => {
-        const shown = globalThis as Record<symbol, unknown>;
-        if (!ctx.hasUI || shown[PI_UNREAD_LIST_NOTICE_SHOWN] === true) return;
+        if (!ctx.hasUI) return;
         try {
-            const unread = resolveCurrentProjectDeps(ctx).unreadTransientTools?.shown;
-            if (unread === undefined) return;
-            ctx.ui.notify(`Eidnara config warning: ${unread}`, "warning");
-            shown[PI_UNREAD_LIST_NOTICE_SHOWN] = true;
+            sayUnreadListOnce(ctx, unreadListOf(ctx));
         } catch (error) {
             warnFailed(readableSessionId(ctx), "transient tools notice not shown:", error);
         }

@@ -3313,7 +3313,13 @@ describe("transient-tools fixture", () => {
             withHome(home);
             const path = writeUserConfig(home, row.user);
             if (row.plugins_refuse) {
-                expect(() => loadPiConfigDetailed({ cwd }), row.name).toThrow(/transient_tool/);
+                const line = fixture.line.replace("{path}", path);
+                expect(() => loadPiConfigDetailed({ cwd }), row.name).toThrow(
+                    expect.objectContaining({
+                        message: expect.stringContaining("Unknown Eidnara configuration key"),
+                        unreadTransientTools: line.replace("{cause}", row.cause ?? ""),
+                    }),
+                );
                 continue;
             }
             const { config, warnings, withholdsResults } = loadPiConfigDetailed({ cwd });

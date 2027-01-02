@@ -5,5 +5,6 @@ export function openCodeConfigRefusalNotice(error: RefusedConfigError): string {
 }
 
 export function openCodeConfigFileNotice(error: RefusedConfigError): string {
-    return `${error.message} The next OpenCode start leaves Eidnara off while the file holds it; restart OpenCode after fixing the file.`;
+    const refusal = `${error.message} The next OpenCode start leaves Eidnara off while the file holds it; restart OpenCode after fixing the file.`;
+    return [refusal, error.unreadTransientTools ?? []].flat().join("\n\n");
 }

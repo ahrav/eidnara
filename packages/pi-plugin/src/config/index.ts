@@ -50,6 +50,7 @@ import {
     parseEidnaraConfig,
     refuseUnusablePrincipal,
     shownFilePath,
+    withUnreadList,
     writesPrincipal,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
@@ -538,7 +539,6 @@ function combinedOutcome(args: {
 export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConfigResultDetailed {
     const cwd = opts.cwd ?? process.cwd();
     const loadedFiles: LoadedConfigFile[] = [];
-    const warnings: string[] = [];
 
     const projectPath = findTierFile(eidnaraProjectConfigBasePath(cwd));
     if (projectPath) {
@@ -571,7 +571,18 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             loadOutcome: "project-file-io-error",
             unreadTransientTools: takeUnreadTransientTools("user", fault.file, undefined, {}),
         });
+    const user = loadedFiles.find(({ scope }) => scope === "user");
+    return withUnreadList(user?.unreadTransientTools, () =>
+        mergeLoadedFiles(opts, loadedFiles, fault),
+    );
+}
 
+function mergeLoadedFiles(
+    opts: LoadPiConfigOptions,
+    loadedFiles: LoadedConfigFile[],
+    fault: ReturnType<typeof homeFault>,
+): LoadPiConfigResultDetailed {
+    const warnings: string[] = [];
     let rawConfig: Record<string, unknown> = {};
     const mergeFiles = [...loadedFiles].sort((a, b) => {
         if (a.scope === b.scope) return 0;

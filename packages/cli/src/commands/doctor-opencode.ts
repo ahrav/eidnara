@@ -25,7 +25,7 @@ import {
     screenUserTier,
 } from "@eidnara/opencode/config/fold-authority";
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
-import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
+import { RefusedConfigError, shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
 import { triedMessagesText } from "@eidnara/opencode/shared/capture-queue";
 import {
@@ -647,7 +647,9 @@ export async function runDoctor(
             fail(
                 `Could not load Eidnara config: ${err instanceof Error ? err.message : String(err)}`,
             );
-            // The load that failed gave no warning.
+            // The load that failed gave no other warning.
+            if (err instanceof RefusedConfigError && err.unreadTransientTools)
+                warn(`[user config] ${err.unreadTransientTools}`);
             if (fault) warn(fault.sentence);
         }
     }

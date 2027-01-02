@@ -1053,7 +1053,20 @@ const MAX_SHOWN_SEGMENT_CHARS = 48;
 const MAX_SHOWN_FILE_PATH_CHARS = 256;
 
 /** A configuration file with which Eidnara stays off in the harness. The message fits on one line and says what to correct. */
-export class RefusedConfigError extends Error {}
+export class RefusedConfigError extends Error {
+    /** The loader's line on the user's list of transient tools, where that cannot be read either. */
+    unreadTransientTools?: string;
+}
+
+/** What `load` gives. Where it refuses the configuration the daemon still goes by the user's file, so the refusal takes `line` along, the loader's on the user's list. */
+export function withUnreadList<T>(line: string | undefined, load: () => T): T {
+    try {
+        return load();
+    } catch (error) {
+        if (error instanceof RefusedConfigError) error.unreadTransientTools = line;
+        throw error;
+    }
+}
 
 /** The user file sets a `principal` that no route takes. With the name left out, the statements would be the project's. */
 export class UnusablePrincipalError extends RefusedConfigError {

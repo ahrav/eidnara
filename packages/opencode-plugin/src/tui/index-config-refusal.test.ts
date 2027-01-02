@@ -243,6 +243,21 @@ describe("TUI entry with a config file that holds an unknown key", () => {
         expect(liveEndpoint.mock.calls).toEqual([[sub]]);
     });
 
+    // Rejects a dialog that leaves the user's list out where the refusal is of the project's file.
+    test("says beside the refusal that the user's list of transient tools cannot be read", async () => {
+        const refused = writeProjectConfig(directory, { future_feature_flag: true });
+        const user = writeUserConfig(
+            '{ "retention": { "transient_tools": ["bash"] }, "retention": {} }',
+        );
+        const fake = fakeApi({ directory });
+
+        await plugin.tui(fake.api as never, undefined, undefined as never);
+
+        expect(fake.alerts.map(({ message }) => message)).toEqual([
+            `${fileNotice("future_feature_flag", refused)}\n\n${user}: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`,
+        ]);
+    });
+
     test("an admitted server that answers for the directory keeps the sidebar and commands", async () => {
         const configPath = writeProjectConfig(directory, { future_feature_flag: true });
         liveEndpoint.mockImplementation(async () => true);

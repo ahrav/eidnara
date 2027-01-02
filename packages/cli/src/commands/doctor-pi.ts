@@ -18,7 +18,7 @@ import {
     SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
-import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
+import { RefusedConfigError, shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { triedMessagesText } from "@eidnara/opencode/shared/capture-queue";
 import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
@@ -502,7 +502,9 @@ async function runHealthChecks(options: {
             "fail",
             `Pi Eidnara config does not load: ${refusal instanceof Error ? refusal.message : String(refusal)}`,
         );
-        // The load that failed gave no warning.
+        // The load that failed gave no other warning.
+        if (refusal instanceof RefusedConfigError && refusal.unreadTransientTools)
+            add(results, "warn", `[user config] ${refusal.unreadTransientTools}`);
         if (fault) add(results, "warn", fault.sentence);
     } else if (loadedConfig.warnings.length > 0) {
         for (const warning of loadedConfig.warnings.slice(0, 4)) add(results, "warn", warning);

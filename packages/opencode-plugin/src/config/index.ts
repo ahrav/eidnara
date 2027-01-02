@@ -55,6 +55,7 @@ import {
     shownFilePath,
     UnknownConfigKeyError,
     unknownConfigKeyGroups,
+    withUnreadList,
     writesPrincipal,
 } from "./schema/eidnara";
 import {
@@ -647,9 +648,17 @@ function loadUserTier(): LoadedConfigFileDetailed | null {
 }
 
 export function inspectPluginConfig(directory: string): LoadResultDetailed {
-    const projectPath = findTierFile(eidnaraProjectConfigBasePath(directory));
-
     const userLoaded = loadUserTier();
+    return withUnreadList(userLoaded?.unreadTransientTools, () =>
+        loadOverUserTier(directory, userLoaded),
+    );
+}
+
+function loadOverUserTier(
+    directory: string,
+    userLoaded: LoadedConfigFileDetailed | null,
+): LoadResultDetailed {
+    const projectPath = findTierFile(eidnaraProjectConfigBasePath(directory));
     const projectLoaded =
         projectPath === undefined ? null : loadConfigFileDetailed(projectPath, "project");
     const optOutTiers = [userLoaded, projectLoaded].flatMap(optOutTierOf);

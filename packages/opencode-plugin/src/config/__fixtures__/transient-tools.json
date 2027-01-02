@@ -5,7 +5,7 @@
         "The daemon takes the results of each tool in `transient` as transient and those of each tool in `kept` as any other.",
         "With a `cause` the list cannot be read, and the results of every tool are transient. The daemon and each loader then give one warning, first, that ends with `line`, with the file's path for {path} and the cause for {cause}, and no other one names the key.",
         "`others` names the other keys, at the top of the file, whose own warning says that only the last one counts; a row without it has none. A reader looks at eight keys that stand twice and no more, and `retention` is one of the eight where it is among them.",
-        "`plugins_refuse` marks a file that the plugins refuse for a key that the schema does not hold, so no session of theirs starts over it.",
+        "`plugins_refuse` marks a file that the plugins refuse for a key that the schema does not hold, so no session of theirs starts over it. The refusal holds `line` beside its own words.",
         "Each loader reads with MADE_UP_TOOL=bash in its environment, since a plugin replaces a token that the daemon does not."
     ],
     "line": "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again",
@@ -197,6 +197,12 @@
             "name": "another key in the block",
             "user": "{\"retention\": {\"transient_tool\": [\"vault\"]}}",
             "cause": "/retention holds a key that the schema does not hold",
+            "plugins_refuse": true
+        },
+        {
+            "name": "the block twice, beside a key that the schema does not hold",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{},\"no_such_key\":1}",
+            "cause": "/retention stands more than once",
             "plugins_refuse": true
         },
         {

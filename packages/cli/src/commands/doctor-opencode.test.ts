@@ -718,15 +718,20 @@ describe("doctor OpenCode conflict repair", () => {
             await runDoctor({ force: true });
             expect(successes.filter((m) => m.includes("parses as valid JSONC"))).toHaveLength(1);
             expect(warns.filter((m) => m.includes("tool's result is transient"))).toHaveLength(1);
-            writeFileSync(
-                eidnaraConfig,
-                '{ "retention": { "transient_tools": ["bash"] }, "retention": {} }',
-            );
-            for (const lines of [errors, successes, warns]) lines.length = 0;
-            await runDoctor({});
-            expect(warns.filter((m) => m.includes("retention"))).toEqual([
-                unreadList(eidnaraConfig, "/retention stands more than once"),
-            ]);
+            // The line stands beside a refusal of the configuration too.
+            for (const beside of ["", ', "no_such_key": 1']) {
+                writeFileSync(
+                    eidnaraConfig,
+                    `{ "retention": { "transient_tools": ["bash"] }, "retention": {}${beside} }`,
+                );
+                for (const lines of [errors, successes, warns]) lines.length = 0;
+                await runDoctor({});
+                const refusals = errors.filter((m) => m.includes("Could not load Eidnara config"));
+                expect(refusals).toHaveLength(beside === "" ? 0 : 1);
+                expect(warns.filter((m) => m.includes("retention"))).toEqual([
+                    unreadList(eidnaraConfig, "/retention stands more than once"),
+                ]);
+            }
         } finally {
             warnSpy.mockRestore();
             restore();

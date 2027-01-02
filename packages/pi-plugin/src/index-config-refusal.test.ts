@@ -168,6 +168,32 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         expect(sessionStart(refused.handlers, UI)).toEqual([]);
     }, 15_000);
 
+    // Rejects a refusal that leaves the line out, and one that says it again in the next session or in a print run.
+    it("says beside the refusal that the list of transient tools cannot be read, once in a process", async () => {
+        const configPath = writeConfig(userConfigPath(isolateXdgEnv()), {});
+        writeFileSync(
+            configPath,
+            '{ "no_such_key": 1, "retention": { "transient_tools": ["bash"] }, "retention": {} }',
+        );
+        const line = `Eidnara config warning: ${configPath}: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`;
+        const off = `${refusalText("no_such_key", configPath)} ${RELOAD}`;
+        __test.resetUnreadListNotice();
+        try {
+            const child = await refusedFactory();
+            expect(sessionStart(child.handlers, CHILD)).toEqual([]);
+            const refused = await refusedFactory();
+            expect(sessionStart(refused.handlers, UI)).toEqual([
+                [off, "warning"],
+                [line, "warning"],
+            ]);
+            expect(sessionStart(refused.handlers, UI)).toEqual([]);
+            const again = await refusedFactory();
+            expect(sessionStart(again.handlers, UI)).toEqual([[off, "warning"]]);
+        } finally {
+            __test.resetUnreadListNotice();
+        }
+    });
+
     it("stays off and says so for a user file whose principal no route takes", async () => {
         const configPath = writeConfig(userConfigPath(isolateXdgEnv()), { principal: 7 });
         const refused = await refusedFactory();

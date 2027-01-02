@@ -1110,12 +1110,19 @@ describe("Pi doctor", () => {
             await runDoctor(baseOptions(root, cwd, prompts));
             expect(prompts.messages.filter((m) => m.includes("retention"))).toEqual([...lines]);
         }
-        writeFileSync(user, '{ "retention": { "transient_tools": ["bash"] }, "retention": {} }');
-        const prompts = new MockPrompts();
-        await runDoctor(baseOptions(root, cwd, prompts));
-        expect(prompts.messages.filter((m) => m.includes("retention"))).toEqual([
-            `warn:WARN ${unreadList(user, "/retention stands more than once")}`,
-        ]);
+        // The line stands beside a refusal of the configuration too.
+        for (const beside of ["", ', "no_such_key": 1']) {
+            writeFileSync(
+                user,
+                `{ "retention": { "transient_tools": ["bash"] }, "retention": {}${beside} }`,
+            );
+            const prompts = new MockPrompts();
+            const { output } = await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
+            expect(output.includes("Pi Eidnara config does not load: Unknown")).toBe(beside !== "");
+            expect(prompts.messages.filter((m) => m.includes("retention"))).toEqual([
+                `warn:WARN ${unreadList(user, "/retention stands more than once")}`,
+            ]);
+        }
     });
 
     it("an_unread_json_beside_a_jsonc_is_a_warning_of_the_doctor", async () => {

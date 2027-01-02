@@ -2857,7 +2857,13 @@ describe("transient-tools fixture", () => {
         for (const row of fixture.rows) {
             const load = () => loadDetailedWithTierFiles({ "eidnara.jsonc": row.user }, {});
             if (row.plugins_refuse) {
-                expect(load, row.name).toThrow(/transient_tool/);
+                const line = fixture.line.replace("{cause}", row.cause ?? "").split("{path}")[1];
+                expect(load, row.name).toThrow(
+                    expect.objectContaining({
+                        message: expect.stringContaining("Unknown Eidnara configuration key"),
+                        unreadTransientTools: expect.stringContaining(`/eidnara.jsonc${line}`),
+                    }),
+                );
                 continue;
             }
             const { config, withholdsResults } = load();
