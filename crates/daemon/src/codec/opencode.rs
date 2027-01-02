@@ -220,8 +220,9 @@ fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
 /// what an editor attached. An address that holds the content is no name.
 fn what_was_read(part: &Value, text: &str) -> std::ops::Range<usize> {
     let is_attached = |_: &usize| can_be_an_attachment(part.get("metadata"));
-    let holds_it = (text.get(..6)).is_some_and(|ahead| ahead.eq_ignore_ascii_case("[data:"));
-    let name = text.find('\n').filter(|_| !holds_it);
+    let name = text
+        .find('\n')
+        .filter(|_| crate::wire::address_ahead(text) == 0);
     (name.filter(is_attached)).map_or(0, |end| end + 1)..text.len()
 }
 
@@ -1797,23 +1798,39 @@ pub(crate) mod tests {
         }
     }
 
-    /// The line above what an editor attached is its name, unless it holds the content itself.
+    /// The line above what an editor attached is its name, unless it holds the content itself. Then it goes, and the size is that of
+    /// what stands below it.
     #[test]
     fn the_name_of_an_attachment_is_kept_and_no_address_that_holds_it() {
-        let part = |record: Value| json!({ "metadata": { "eidnara-attachment": record } });
-        for (name, from) in [
-            ("[/w/a:4]\n", 9),
-            ("[https://example.com/a]\n", 24),
-            ("[data:text/plain;base64,dGVu]\n", 0),
-            ("[DATA:,ten]\n", 0),
-            ("[/é b]\n", 8),
+        for (text, shown) in [
+            ("[/w/a:4]\nten", "[/w/a:4]\n[output withheld; bytes=3]"),
+            (
+                "[https://example.com/a]\nten",
+                "[https://example.com/a]\n[output withheld; bytes=3]",
+            ),
+            (
+                "[data:text/plain;base64,dGVu]\nten",
+                "[output withheld; bytes=3]",
+            ),
+            (
+                "[data:text/plain;base64,dGVu]\n",
+                "[output withheld; bytes=0]",
+            ),
+            ("[DATA:,ten]\nten", "[output withheld; bytes=3]"),
+            ("[/é] b]\nten", "[/é] b]\n[output withheld; bytes=3]"),
+            ("[/w/a]\n", "[/w/a]\n"),
         ] {
-            let text = format!("{name}ten");
-            for record in [json!(true), json!("unsure")] {
-                let read = what_was_read(&part(record), &text);
-                assert_eq!(read, from..text.len(), "{name}");
-            }
-            assert_eq!(what_was_read(&part(json!("yes")), &text), 0..text.len());
+            let told = json!({ "eidnara-attachment": "unsure" });
+            let part = json!({ "type": "text", "text": text, "metadata": told });
+            let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [part] });
+            assert_eq!(
+                without_given_files(&row).unwrap()["parts"][0]["text"],
+                shown
+            );
+            let message = decode_opencode(&[row]).messages.remove(0);
+            let block = &message.ck.content()[0];
+            let cut = crate::wire::with_its_size(text, block.given_file.as_deref().unwrap());
+            assert_eq!(cut.as_deref(), Some(shown));
         }
     }
 
