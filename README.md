@@ -2840,13 +2840,14 @@ dialog, and where the terminal has too few rows for it, the status stands in the
 In OpenCode, Eidnara keeps what these two kinds of calls took in a session of its own under yours, named
 `eidnara-usage: what Eidnara's readings and summaries took`. Your session's own total does not hold them, and
 OpenCode's list of sessions does not show the entry. It stands among your session's subagents, and `opencode stats`
-counts it in its totals, though not in its table by model. A reading counts with the cost and the tokens that
-OpenCode has for it, when it is made or at the end of your session's next turn, and a summary at the base price that
-OpenCode lists for the model, with no cost where it lists none. Nothing is kept while the daemon does not answer for
-your session, for a reading whose own session OpenCode could not delete, which `opencode stats` then counts by
-itself, or for a summary whose model the daemon's count does not name; a reading that is not kept when OpenCode ends
-stays out. Deleting your session deletes the entry, and a fork begins one of its own. OpenCode documents no way for a
-plugin to add to its accounting; where a release refuses the entry, `opencode stats` leaves these calls out, and
+counts it in its totals, though not in its table by model. A reading counts for the session whose turn or opening had
+it made, also where the message is from another session of the project, with the cost and the tokens that OpenCode has
+for it, when it is made or at the end of that session's next turn. A summary counts at the base price that OpenCode
+lists for the model, and with no cost where it lists none. Nothing is kept while the daemon does not answer for your
+session, for a reading whose own session OpenCode could not delete, which `opencode stats` then counts by itself, or
+for a summary whose model the daemon's count does not name; a reading that is not kept when OpenCode ends stays out.
+Deleting your session deletes the entry, and a fork begins one of its own. OpenCode documents no way for a plugin to
+add to its accounting; where a release refuses the entry, `opencode stats` leaves these calls out, and
 `/eidnara-status` still counts them.
 
 A sorting and a reading of your messages for memory go on when you press your harness's stop key. A message is read for

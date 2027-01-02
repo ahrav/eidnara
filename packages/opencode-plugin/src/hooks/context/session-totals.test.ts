@@ -4,6 +4,7 @@ import * as logger from "../../shared/logger";
 import { createSessionTotals, type Readings } from "./session-totals";
 
 const S = "ses_one";
+const TITLE = "eidnara-usage: what Eidnara's readings and summaries took";
 const SINCE = Date.UTC(2027, 0, 1, 17);
 const reasonOf = (model: string, session = S, since = "2027-01-01T17:00:00.000Z") =>
     `eidnara_summary, session ${session}, counted since ${since}, ${model}`;
@@ -14,17 +15,10 @@ const tokensOf = ([input, output, reasoning, read, write]: number[]) => ({
     cache: { read, write },
 });
 /** A `summary` row of `session.status`, as the wire has one for each model. */
-const row = (model: string | undefined, [input, output, cache_read, cache_write]: number[]) => ({
-    kind: "summary",
-    calls: 2,
-    unreported: 0,
-    refused: 0,
-    model,
-    input,
-    output,
-    cache_read,
-    cache_write,
-});
+const row = (model: string | undefined, [input, output, cache_read, cache_write]: number[]) => {
+    const counted = { kind: "summary", calls: 2, unreported: 0, refused: 0 };
+    return { ...counted, model, input, output, cache_read, cache_write };
+};
 /** USD for a million tokens, as OpenCode lists them. `other/unlisted` has no entry, and `other/odd` no price that is an amount. */
 const PROVIDERS = [
     null,
@@ -51,8 +45,8 @@ function openCode() {
     const store = {
         sessions,
         status: new Map<string, unknown>(),
-        /** OpenCode refuses each part. */
-        refuses: false,
+        /** OpenCode refuses each part, or each message that no model answers. */
+        refuses: false as boolean | "message",
         /** OpenCode's list of providers; an error where there is none. */
         prices: PROVIDERS as unknown,
         /** How often the daemon was asked for a session's status. */
@@ -109,8 +103,8 @@ function openCode() {
         },
         prompt: async ({ path, body }: Asked) => {
             // A call to a model is none that the totals may make.
-            if ((body as { noReply?: boolean }).noReply !== true || !sessions.has(path.id))
-                return refused;
+            const isOwn = (body as { noReply?: boolean }).noReply === true && sessions.has(path.id);
+            if (!isOwn || store.refuses === "message") return refused;
             store.sent.push("message");
             return answered({ info: { id: store.say(path.id) }, parts: [] });
         },
@@ -125,10 +119,10 @@ function openCode() {
                 store.sent.push("part");
                 await store.midWrite?.();
                 const { id: part, sessionID, messageID } = body;
-                // OpenCode takes no part whose own names differ from those of its place, and none without its message.
+                // OpenCode takes no part whose own names differ from those of its place. 1.15.0 takes one on a message
+                // that is none.
                 const isNamed = [sessionID, messageID, part].join() === Object.values(path).join();
-                if (store.refuses || !isNamed || messages.get(path.messageID) !== path.sessionID)
-                    return refused;
+                if (store.refuses === true || !isNamed) return refused;
                 parts.set(path.partID, body);
                 return answered(body);
             },
@@ -176,7 +170,8 @@ const GROWN = { ...SUMMED, cost: 0.132, tokens: tokensOf([12_500, 5_100, 0, 30_0
 describe("OpenCode's own accounting of what Eidnara's calls took", () => {
     // Rejects a part on a message of the person's session, one part for all figures, a price of another model's, a cost
     // of the reading that is worked out anew, output that loses the reasoning of a reading, a row that is added without
-    // a model, a whole count or a start, and a child that the plugin does not know for its own by its name.
+    // a model, a whole count or a start, a price from another model where OpenCode lists none or one that is no amount
+    // of at least zero, and a child that the plugin does not know for its own by its name and its id.
     it("keeps a reading and two summaries by two models in a child of the session, each with its own figures", async () => {
         const { store, plugin } = openCode();
         const totals = plugin();
@@ -184,7 +179,8 @@ describe("OpenCode's own accounting of what Eidnara's calls took", () => {
         const broken = { ...row("other/org/haiku", [9, 9, 9, 9]), input: 1.5 };
         const undated = { ...row("other/org/haiku", [9, 9, 9, 9]), since_ms: "then" };
         const named = [row("priced/sonnet", SONNET), row("other/org/haiku", [400, 100, 0, 0])];
-        store.status.set(S, usage(nameless, broken, undated, ...named));
+        const unpriced = [row("other/unlisted", [800, 90, 70, 60]), row("other/odd", [5, 6, 7, 8])];
+        store.status.set(S, usage(nameless, broken, undated, ...named, ...unpriced));
         totals.reading(S, READING);
         await totals.idle(S);
         // 400 and 500 micro-USD.
@@ -193,7 +189,13 @@ describe("OpenCode's own accounting of what Eidnara's calls took", () => {
             cost: 0.0009,
             tokens: tokensOf([400, 100, 0, 0, 0]),
         };
-        expect(store.figures(S)).toEqual([READ, SUMMED, haiku]);
+        // `other/unlisted` has no price and `other/odd` none that is an amount: their tokens count at no cost.
+        const unlisted = { cost: 0, tokens: tokensOf([800, 90, 0, 70, 60]) };
+        const free = [
+            { reason: reasonOf("other/unlisted"), ...unlisted },
+            { reason: reasonOf("other/odd"), cost: 0, tokens: tokensOf([5, 6, 0, 7, 8]) },
+        ];
+        expect(store.figures(S)).toEqual([READ, SUMMED, haiku, ...free]);
         expect(store.own(S)).toEqual([]);
         expect(store.children(S).map(({ title }) => title?.slice(0, 8))).toEqual(["eidnara-"]);
         expect(new Set(store.known)).toEqual(new Set(store.children(S).map((child) => child.id)));
@@ -260,7 +262,9 @@ describe("OpenCode's own accounting of what Eidnara's calls took", () => {
         await terminal.idle(S);
         expect(store.sent).toEqual([]);
         own.reading(S, READING);
-        await own.idle(S);
+        // No turn's end follows: the reading begins its own write.
+        for (let turns = 0; store.figures(S).length === 0 && turns < 1_000; turns += 1)
+            await Promise.resolve();
         const twice = { ...READ, cost: 0.005574, tokens: tokensOf([1_400, 50, 10, 80, 120]) };
         expect(store.figures(S)).toEqual([twice]);
         readings.delete(S);
@@ -319,21 +323,26 @@ describe("OpenCode's own accounting of what Eidnara's calls took", () => {
     });
 
     // Rejects a line in the log for each refusal, a refusal that the session's event hears of as an error, a count
-    // that a refusal drops, and a child that is made anew for each try.
+    // that a refusal drops, a child that is made anew for each try, a part that is sent with no message of the child's
+    // to stand on, and a child under a session that is gone: OpenCode makes one all the same.
     it("logs a refused write once a session, and keeps the count when OpenCode takes the part", async () => {
         const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
         try {
             const { store, plugin } = openCode();
             const totals = plugin();
-            store.refuses = true;
+            store.refuses = "message";
             totals.reading(S, READING);
             await totals.idle(S);
+            store.refuses = true;
             await totals.idle(S);
             expect(store.figures(S)).toEqual([]);
             expect(warn.mock.calls.map(([session]) => session)).toEqual([S]);
             store.refuses = false;
             await totals.idle(S);
             expect(store.figures(S)).toEqual([READ]);
+            store.sessions.delete(S);
+            totals.reading(S, READING);
+            await totals.idle(S);
             expect(store.sent.filter((what) => what !== "part")).toEqual(["session", "message"]);
         } finally {
             warn.mockRestore();
@@ -344,10 +353,9 @@ describe("OpenCode's own accounting of what Eidnara's calls took", () => {
     // that is taken for the one of the figures, and a child without its message that gets no part.
     it("keeps the first of two children of its name, deletes the other, and leaves a child of another kind alone", async () => {
         const { store, plugin } = openCode();
-        const title = "eidnara-usage: what Eidnara's readings and summaries took";
         const other = store.create({ parentID: S, title: "eidnara-context_researcher" });
-        const first = store.create({ parentID: S, title });
-        const second = store.create({ parentID: S, title });
+        const first = store.create({ parentID: S, title: TITLE });
+        const second = store.create({ parentID: S, title: TITLE });
         store.say(second);
         store.status.set(S, usage(row("priced/sonnet", SONNET)));
         await plugin().idle(S);
@@ -360,27 +368,13 @@ describe("OpenCode's own accounting of what Eidnara's calls took", () => {
     // the same instant: the figures would stand in both.
     it("writes once more to a child with a smaller id that came meanwhile, and deletes its own", async () => {
         const { store, plugin } = openCode();
-        const title = "eidnara-usage: what Eidnara's readings and summaries took";
         store.status.set(S, usage(row("priced/sonnet", SONNET)));
         store.midWrite = () => {
             store.midWrite = undefined;
-            store.sessions.set("ses_0000", { parentID: S, title });
+            store.sessions.set("ses_0000", { parentID: S, title: TITLE });
         };
         await plugin().idle(S);
         expect(store.children(S).map((child) => child.id)).toEqual(["ses_0000"]);
         expect(store.own("ses_0000").map(({ reason }) => reason)).toEqual([SUMMED.reason]);
-    });
-
-    // Rejects a sum that takes a price from another model where OpenCode lists none, and a price that is no amount of
-    // at least zero.
-    it("keeps a count at no cost for a model that OpenCode lists no price of", async () => {
-        const { store, plugin } = openCode();
-        const rows = [row("other/unlisted", [800, 90, 70, 60]), row("other/odd", [5, 6, 7, 8])];
-        store.status.set(S, usage(...rows));
-        await plugin().idle(S);
-        expect(store.figures(S)).toEqual([
-            { reason: reasonOf("other/unlisted"), cost: 0, tokens: tokensOf([800, 90, 0, 70, 60]) },
-            { reason: reasonOf("other/odd"), cost: 0, tokens: tokensOf([5, 6, 0, 7, 8]) },
-        ]);
     });
 });

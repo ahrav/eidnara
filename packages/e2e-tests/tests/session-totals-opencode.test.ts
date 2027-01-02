@@ -39,7 +39,7 @@ describe.skipIf(!rustPrereqs.ok)("OpenCode's own accounting of a session's readi
         await h?.dispose();
     });
 
-    /** The requests of readings that the provider has answered, once the daemon holds no message of `session` that waits for one. */
+    /** How many readings the provider has answered, once the daemon holds no message of `session` that waits for one. */
     const readingsAtRest = async (session: string) => {
         const identity = { project_root: h.env.workdir, harness: "opencode", session };
         const asked = { method: "memory.capture.status", session_id: session };
@@ -48,7 +48,7 @@ describe.skipIf(!rustPrereqs.ok)("OpenCode's own accounting of a session's readi
             .requests()
             .filter(({ body }) => JSON.stringify(body.system ?? "").includes("Extract durable"));
         const isAtRest = pending === 0 && readings.every((one) => one.responseCompletedAt);
-        return isAtRest && readings.length > 0 ? readings : undefined;
+        return isAtRest ? readings.length : undefined;
     };
 
     // Rejects a plugin that never writes the figures, one that writes them into the session's own total, one that
@@ -57,49 +57,34 @@ describe.skipIf(!rustPrereqs.ok)("OpenCode's own accounting of a session's readi
     it("holds what the readings behind two turns took in one child of the session, whose own total stays at its turns", async () => {
         const session = await h.createSession();
         const db = new Database(join(h.env.dataDir, "opencode", "opencode.db"), { readonly: true });
-        const children = () =>
-            db.query("SELECT id, title FROM session WHERE parent_id = ?").all(session) as {
-                id: string;
-                title: string;
-            }[];
-        const row = (id: string) => db.query(`SELECT ${TOTALS} FROM session WHERE id = ?`).get(id);
-        const times = (count: number) => ({
-            input: count * USAGE.input_tokens,
-            output: count * USAGE.output_tokens,
-        });
+        const all = (sql: string, id = "") => db.query(sql).all(id) as Record<string, string>[];
+        const children = () => all("SELECT id, title FROM session WHERE parent_id = ?", session);
+        const row = (id?: string): unknown =>
+            all(`SELECT ${TOTALS} FROM session WHERE id = ?`, id)[0];
+        const { input_tokens: input, output_tokens: output } = USAGE;
+        const times = (n: number) => ({ input: n * input, output: n * output });
         try {
             for (const [turn, prompt] of [
                 "Use port 4321 for the staging deploys.",
                 "Go on.",
             ].entries()) {
                 await h.sendPrompt(session, prompt);
-                const read = await waitFor(
-                    "the readings behind the turn",
-                    async () => {
-                        const readings = await readingsAtRest(session);
-                        const [child] = children();
-                        const isKept =
-                            JSON.stringify(row(child?.id ?? "")) ===
-                            JSON.stringify(times(readings?.length ?? 0));
-                        return isKept ? readings : undefined;
-                    },
-                    90_000,
-                    () => h.diagnosticLog(),
+                const kept = async () => {
+                    const readings = (await readingsAtRest(session)) ?? 0;
+                    const held = JSON.stringify(row(children()[0]?.id));
+                    return held === JSON.stringify(times(readings)) ? readings : undefined;
+                };
+                const read = await waitFor("the readings in the child", kept, 90_000, () =>
+                    h.diagnosticLog(),
                 );
-                expect(children().map(({ title }) => title.slice(0, 14))).toEqual([
-                    "eidnara-usage:",
-                ]);
+                const titles = children().map(({ title }) => title?.slice(0, 14));
+                expect(titles).toEqual(["eidnara-usage:"]);
                 expect(row(session)).toEqual(times(turn + 1));
-                expect(read.length).toBeGreaterThan(turn);
+                expect(read).toBeGreaterThan(turn);
             }
-            const [child] = children();
-            const parts = db
-                .query("SELECT data FROM part WHERE session_id = ?")
-                .all(child?.id ?? "") as { data: string }[];
-            const kept = parts
-                .map(({ data }) => JSON.parse(data))
-                .filter(({ type }) => type === "step-finish");
-            expect(kept.map(({ reason }) => reason)).toEqual(["eidnara_extraction"]);
+            const parts = all("SELECT data FROM part WHERE session_id = ?", children()[0]?.id);
+            const reasons = parts.map(({ data }) => JSON.parse(data ?? "{}").reason);
+            expect(reasons.filter(Boolean)).toEqual(["eidnara_extraction"]);
             // No model was asked for the child's message, and no reading was made of it.
             const sent = h.mock.requests().map(({ body }) => JSON.stringify(body));
             expect(sent.filter((body) => body.includes("stands under"))).toEqual([]);

@@ -106,8 +106,11 @@ export function createSessionTotals(deps: {
         const counted = JSON.stringify([readings, [...account.rows]]);
         if (counted === account.kept || (!readings && account.rows.size === 0)) return true;
         const directory = await deps.directory(sessionId);
-        // Two processes can each have made a child in one instant. Both then keep the one with the smaller id.
-        const [first, ...others] = (await holders(sessionId, directory)) ?? [];
+        // Two processes can each have made a child in one instant. Both then keep the one with the smaller id. Where the
+        // children cannot be read the session can be gone, and OpenCode would make a child under it all the same.
+        const known = await holders(sessionId, directory);
+        if (!known) return false;
+        const [first, ...others] = known;
         for (const other of others)
             await read(session().delete({ path: { id: other }, query: { directory } }));
         const born = { body: { parentID: sessionId, title: TITLE }, query: { directory } };
@@ -120,6 +123,7 @@ export function createSessionTotals(deps: {
         const [held] = Array.isArray(said) ? said : [];
         const one = held ?? (await read(session().prompt({ ...within, body: text })));
         const ids = { sessionID: child, messageID: idOf(isRecord(one) ? one.info : undefined) };
+        if (typeof ids.messageID !== "string") return false;
         /** Whether the part that counts `name` holds `figure` now. */
         const put = async (name: string, reason: string, figure: Figure): Promise<boolean> => {
             const [cost, input, output, reasoning, cached, stored] = figure;
@@ -137,8 +141,7 @@ export function createSessionTotals(deps: {
             return false;
         const listed = await read(deps.client.config.providers({ query: { directory } }));
         // Without OpenCode's list no summary has its price yet: each waits for the next write.
-        const prices =
-            isRecord(listed) && Array.isArray(listed.providers) ? listed.providers : undefined;
+        const prices = isRecord(listed) && Array.isArray(listed.providers) && listed.providers;
         for (const [reason, { model, counts }] of prices ? account.rows : []) {
             const [provider, ...name] = model.split("/");
             const found = (prices as Listed).find((one) => one?.id === provider);
@@ -157,7 +160,7 @@ export function createSessionTotals(deps: {
         // Another process can have made a child with a smaller id meanwhile: then one more write goes to that one.
         const now = await holders(sessionId, directory);
         account.kept = prices && now?.[0] === child ? counted : undefined;
-        account.isDue ||= now !== undefined && now[0] !== child;
+        account.isDue ||= (now?.[0] ?? child) < child;
         return true;
     };
     const totals = {
@@ -175,7 +178,8 @@ export function createSessionTotals(deps: {
             const account = accountOf(sessionId);
             account.isDue = true;
             account.writing ??= (async () => {
-                while (account.isDue) {
+                // Three at the most, whatever OpenCode answers: the next turn's end begins anew.
+                for (let tries = 0; account.isDue && tries < 3; tries += 1) {
                     account.isDue = false;
                     if (await write(sessionId).catch(() => false)) continue;
                     if (!account.isLogged) sessionLog.warn(sessionId, TOLD);

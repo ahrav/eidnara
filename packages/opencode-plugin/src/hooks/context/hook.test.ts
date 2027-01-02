@@ -8486,6 +8486,57 @@ describe("eidnara hook", () => {
         });
     });
 
+    // Rejects a turn's end that does not reach OpenCode's accounting, and a child session of the plugin's own that is
+    // known by its name alone: no event of OpenCode names this one here, and a pass of it must still go nowhere.
+    it("keeps a session's summaries in a child at the turn's end, and sends the daemon no pass of that child", async () => {
+        useTempDataHome("hook-totals-");
+        const counts = { input: 5, output: 1, cache_read: 0, cache_write: 0 };
+        const row = {
+            kind: "summary",
+            model: "a/b",
+            calls: 1,
+            unreported: 0,
+            refused: 0,
+            ...counts,
+        };
+        const status = { model_usage: { since_ms: 1, session: [row] } };
+        const fake = createFakeModuleClient(({ method, body }) =>
+            method === "session.status" ? status : recipeResponse(body, []),
+        );
+        let isRouted = false;
+        fake.client.hasSessionRoute = () => isRouted;
+        const patch = mock(async (_sent: { body: Record<string, unknown> }) => ({ data: {} }));
+        const client = createClientMock(undefined, "/project");
+        Object.assign(client.session, {
+            children: async () => ({ data: [] }),
+            create: async () => ({ data: { id: "ses-usage" } }),
+            prompt: async () => ({ data: { info: { id: "m-usage" } } }),
+            _client: { patch },
+        });
+        Object.assign(client, { config: { providers: async () => ({ data: { providers: [] } }) } });
+        const memory = { enabled: false, injection_budget_tokens: 0 };
+        const config = { ...createDeps().config, memory };
+        const deps = createDeps({ config, client, rustModeModuleClient: fake.client });
+        const hook = requireHook(createEidnaraHook(deps));
+        const idle = { event: { type: "session.idle", properties: { sessionID: "ses-own" } } };
+        await hook.event(idle);
+        await Bun.sleep(10);
+        // A session without a route asks the daemon nothing, and so starts none.
+        expect(fake.calls).toEqual([]);
+        isRouted = true;
+        await hook.event(idle);
+        for (let tries = 0; patch.mock.calls.length === 0 && tries < 500; tries += 1)
+            await Bun.sleep(2);
+        const { sessionID, messageID, reason, tokens } = patch.mock.calls[0]?.[0].body ?? {};
+        const start = "1970-01-01T00:00:00.001Z";
+        expect(reason).toBe(`eidnara_summary, session ses-own, counted since ${start}, a/b`);
+        expect([sessionID, messageID]).toEqual(["ses-usage", "m-usage"]);
+        expect(tokens).toEqual({ input: 5, output: 1, reasoning: 0, cache: { read: 0, write: 0 } });
+        const messages = installOneRawMessage("ses-usage");
+        await hook["experimental.chat.messages.transform"]({}, { messages });
+        expect(fake.calls.map((call) => call.method)).not.toContain("transform");
+    });
+
     for (const entry of ["hook", "wrapper"] as const) {
         it.each([
             "info",
