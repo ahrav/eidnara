@@ -2,6 +2,7 @@
 // real daemon that reads that file. It rejects a plugin that gives its messages the time of the offer, or none, and a plugin
 // or a daemon that holds an open session to a no that the file says no longer.
 import { beforeAll, describe, expect, it } from "bun:test";
+import { waitFor } from "../src/harness-primitives";
 import { userEidnaraConfigPath } from "../src/opencode-runner/spawn";
 import {
     answerTo,
@@ -76,7 +77,10 @@ describe.skipIf(!prereqs.ok)("an OpenCode session and the person's own file", ()
                 const settings = await sayYes(file);
                 await say(SECOND);
                 await queueBehind(SECOND, h.env.dataDir, log);
-                expect(log()).toContain("Eidnara takes what you say into memory again.");
+                // The line can come behind the queue's rows, and the tail of the log can be past it by then.
+                const notice = "Eidnara takes what you say into memory again.";
+                const isTold = () => (h.diagnosticLog().includes(notice) ? true : undefined);
+                await waitFor(notice, isTold, 30_000, log);
                 await h.restart({ eidnaraConfig: settings });
                 await say(THIRD);
                 await queueBehind(THIRD, h.env.dataDir, log);

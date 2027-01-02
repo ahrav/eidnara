@@ -2833,8 +2833,8 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             expect(await registered().refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", written));
         });
 
-        // Rejects a refusal that goes by the load alone where the hook's gate has lifted a project's no, one that lifts it for a session of another project, of a folder other than its route's or of none that OpenCode named, and one that lifts the user's own.
-        test("a project's no is over once its file no longer says it, and the user's own stands", async () => {
+        // Rejects a refusal that goes by the load alone where the hook's gate has lifted a project's no, one that lifts it for a session of another project, of a folder other than its route's or of none that OpenCode named, and one that holds the user's own for the life of the server.
+        test("a no to capture is over once its file no longer says it, a project's and the user's own", async () => {
             const own = shownFilePath(writeCapture("project"));
             const { refused } = registered();
             const cause = `memory.auto_capture = false in the project's file ${own}`;
@@ -2863,8 +2863,10 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             const mine = `memory.auto_capture = false in your own file ${shownFilePath(writeCapture("user"))}`;
             writeCapture("project", { auto_capture: true });
             const users = registered();
-            writeCapture("user", { auto_capture: true });
             expect(await users.refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", mine));
+            // What is typed from then on is read, so a typed sentence is a way again.
+            writeCapture("user", { auto_capture: true });
+            expect(await users.refused(revise)).toBe(ONE_RULE("mem_a"));
         });
 
         // Rejects an entry file that hands the registry another folder than the one it loaded, or another record of the sessions' folders than the hook's.

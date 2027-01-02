@@ -99,8 +99,13 @@ export function shareOwnFile(configDir: string, dataDir: string): void {
  * Changes `file` to yes where it says no, and answers the settings for the next start of the harness, whose runner then
  * finds the text that it would write. The daemon counts a change of the file until 20 ms behind its stamp, and a second
  * more where the file system keeps whole seconds.
+ *
+ * The end of a turn has the daemon look at the file once more. A change within a few milliseconds of that look has a stamp
+ * that is no later than the no it found, since the kernel's clock for stamps is a coarse one, and the daemon then reads from
+ * its next look on. So the change waits until that look is over, as a person's does.
  */
 export async function sayYes(file: string): Promise<typeof YES> {
+    await Bun.sleep(1_000);
     say(file, YES);
     const isOver = () => (Date.now() > statSync(file).ctimeMs + 1_020 ? true : undefined);
     await waitFor("a time behind the change of the file", isOver, 10_000, () => file);
