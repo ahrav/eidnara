@@ -86,6 +86,7 @@ import {
     type DaemonStorageObservation,
     harnessStorageCheck,
     observeDaemonStorage,
+    platformLine,
 } from "./daemon";
 
 type CheckStatus = "pass" | "warn" | "fail" | "info";
@@ -386,6 +387,7 @@ async function runHealthChecks(options: {
 
     const release = standaloneVersion(self) !== null ? `v${self}` : "version unknown";
     add(results, "info", `Eidnara for Pi CLI ${release}${buildSuffix()}`);
+    add(results, "info", platformLine());
 
     let packages: unknown[] = [];
     if (!hasPiAgentDir()) {

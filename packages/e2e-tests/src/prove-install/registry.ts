@@ -16,6 +16,8 @@ export class Registry {
         });
     });
 
+    constructor(private readonly heard: (name: string) => void = () => undefined) {}
+
     async start(): Promise<void> {
         await new Promise<void>((resolve) => this.server.listen(0, "127.0.0.1", resolve));
     }
@@ -30,7 +32,10 @@ export class Registry {
     private async handOn(question: IncomingMessage, answer: ServerResponse): Promise<void> {
         const path = question.url ?? "/";
         const name = packageIn(path);
-        if (name !== undefined) this.names.add(name);
+        if (name !== undefined && !this.names.has(name)) {
+            this.names.add(name);
+            this.heard(name);
+        }
         const chunks: Buffer[] = [];
         for await (const chunk of question) chunks.push(chunk as Buffer);
         const headers = new Headers();

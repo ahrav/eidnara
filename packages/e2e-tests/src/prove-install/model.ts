@@ -36,16 +36,19 @@ const asRule = ({ rule }: Taught): Rule => ({ typed: rule, quote: rule, stated: 
 export const chapterFile = (n: number): string => `notes/chapter-${String(n).padStart(2, "0")}.md`;
 export const dockOf = (harness: HarnessKey, n: number): number =>
     (harness === "pi" ? 7000 : 8000) + n * 37;
+/** The town of a chapter's depot. No other chapter has it, so a search for it finds that chapter's part of a summary alone. */
+export const townOf = (n: number): string =>
+    `${["Raven", "Alder", "Birch", "Heron", "Otter"][n % 5]}${["moor", "ford", "wick", "holt", "mere", "dale", "gate"][n % 7]}`;
 export const readChapter = (n: number): string =>
     `Read ${chapterFile(n)} and tell me where the depot of chapter ${n} is.`;
 export const depotAnswer = (n: number, dock: number): string =>
-    `In chapter ${n} the depot is at dock ${dock}.`;
+    `In chapter ${n} the depot is in ${townOf(n)} at dock ${dock}.`;
 export const searchFor = (words: string): string => `Search Eidnara for: ${words}`;
 
 /** What the script answers Pi where Pi summarizes a session by itself. */
 const PIS_OWN = "Pi's own summary of the day so far.";
 const depotsIn = (text: string): string =>
-    [...new Set(text.match(/In chapter \d+ the depot is at dock \d+\./g) ?? [])].join(" ");
+    [...new Set(text.match(/In chapter \d+ the depot is in \w+ at dock \d+\./g) ?? [])].join(" ");
 
 const READS: Record<HarnessKey, string> = { pi: "path", opencode: "filePath" };
 
@@ -100,7 +103,7 @@ export class ScriptedModel {
     private answer(typed: string, request: CapturedBedrockRequest): string | ToolCall {
         const result = request.toolResults.at(-1);
         if (result !== undefined) {
-            const depot = /The depot of chapter (\d+) is at dock (\d+)\./.exec(result.text);
+            const depot = /The depot of chapter (\d+) is in \w+ at dock (\d+)\./.exec(result.text);
             if (result.id?.startsWith("search"))
                 return `The search brought:\n${result.text.slice(0, 1_500)}`;
             if (depot !== null) return depotAnswer(Number(depot[1]), Number(depot[2]));

@@ -93,6 +93,7 @@ import {
     type DaemonStorageObservation,
     harnessStorageCheck,
     observeDaemonStorage,
+    platformLine,
 } from "./daemon";
 import {
     goesOnWithCopy,
@@ -556,6 +557,7 @@ export async function runDoctor(
     }
 
     log.info(`Eidnara CLI v${getSelfVersion()}${buildSuffix()}`);
+    log.info(platformLine());
 
     // A UID without a passwd entry and no `HOME` has no user-level paths; the
     // project-level checks below still run against `cwd`.

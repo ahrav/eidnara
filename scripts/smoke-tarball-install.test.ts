@@ -22,10 +22,10 @@ function sha256(text: string): string {
 describe("README's install", () => {
     const readme = readFileSync(join(import.meta.dir, "..", "README.md"), "utf8");
 
-    test("names the five tarballs by the directory that takes the place of T", () => {
+    test("names four tarballs and one of each platform by the directory that takes the place of T", () => {
         const { dependencies, overrides } = JSON.parse(readmeInstall(readme, "/packs").manifest);
         const paths = Object.values({ ...dependencies, ...overrides });
-        expect(paths).toHaveLength(5);
+        expect(paths).toHaveLength(6);
         for (const path of paths) expect(path).toStartWith("file:/packs/eidnara-");
     });
 

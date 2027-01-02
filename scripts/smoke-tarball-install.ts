@@ -542,6 +542,59 @@ export function readmeInstall(
     return { manifest: manifest.replaceAll("file:T/", `file:${packsDir}/`), command };
 }
 
+/** The README's `package.json` of `eidnara-2026.12.29`. A user who updates keeps the one that she has. */
+const LAST_MANIFEST = {
+    name: "eidnara-install",
+    private: true,
+    dependencies: {
+        "@eidnara/cli": "file:T/eidnara-cli-0.1.0.tgz",
+        "@eidnara/pi": "file:T/eidnara-pi-0.1.0.tgz",
+        "@eidnara/opencode": "file:T/eidnara-opencode-0.1.0.tgz",
+    },
+    overrides: {
+        "@eidnara/shm-native": "file:T/eidnara-shm-native-0.1.0.tgz",
+        "@eidnara/host-linux-x64-gnu": "file:T/eidnara-host-linux-x64-gnu-0.1.0.tgz",
+    },
+};
+const REGISTRY = join(rootDir, "packages/e2e-tests/src/prove-install/registry-process.ts");
+
+/**
+ * Installs `manifest` by `command` in `project`, with a registry of this check's in the place of npm's. Whoever published
+ * a name of Eidnara's in the public one would have a package of his installed, so npm may ask for none.
+ */
+function installAskingNoOwnName(
+    what: string,
+    command: string,
+    options: { project: string; manifest: string; env: Record<string, string>; umask?: string },
+): void {
+    const { project, manifest, env, umask } = options;
+    const file = join(tmpRoot, "asked-names");
+    rmSync(file, { force: true });
+    const registry = Bun.spawn(["bun", REGISTRY, file], { stdout: "inherit", stderr: "inherit" });
+    try {
+        const started = Date.now();
+        while (!existsSync(file) && Date.now() - started < DEFAULT_TIMEOUT_MS) Bun.sleepSync(50);
+        writeFileSync(join(project, "package.json"), manifest);
+        const [url = ""] = readFileSync(file, "utf8").split("\n");
+        const install = run(["sh", "-c", command], {
+            cwd: project,
+            env: { ...env, NPM_CONFIG_REGISTRY: url },
+            umask,
+            timeoutMs: 600_000,
+        });
+        assert(install.code === 0, what, describe(install));
+        const names = readFileSync(file, "utf8").split("\n").slice(1, -1);
+        const own = names.filter((name) => name.startsWith("@eidnara"));
+        assert(
+            names.length > 0 && own.length === 0,
+            `${what} asks the registry for ${names.length} names and for none of Eidnara's`,
+            own.join(", "),
+        );
+    } finally {
+        registry.kill();
+    }
+}
+
 /** A daemon whose stop nobody confirmed can still use its files, so the scratch root stays then. */
 let keepRoot = process.argv.includes("--keep");
 
@@ -632,15 +685,7 @@ function checkReadmeInstall(packsDir: string, umask: "022" | "002"): void {
         readFileSync(join(rootDir, "README.md"), "utf8"),
         packsDir,
     );
-    writeFileSync(join(project, "package.json"), manifest);
-    // With an empty npm cache and stand-in tarballs, npm's audit added about 90 seconds to this install.
-    const install = run(["sh", "-c", command], {
-        cwd: project,
-        env: { ...env, npm_config_audit: "false" },
-        umask,
-        timeoutMs: 600_000,
-    });
-    assert(install.code === 0, `README's install under umask ${umask}`, describe(install));
+    installAskingNoOwnName(`README's install under umask ${umask}`, command, { project, manifest, env, umask });
     const cli = join(project, "node_modules", ".bin", "eidnara");
     let stopped = false;
     try {
@@ -904,6 +949,20 @@ function main(): void {
             `      uid ${process.getuid?.()}, gid ${process.getgid?.()}, umask ${process.umask().toString(8)}`,
         );
         for (const umask of ["022", "002"] as const) checkReadmeInstall(packsDir, umask);
+        if (OWN_PLATFORM.named_by_packages) {
+            const last = join(tmpRoot, "last-project");
+            mkdirSync(last);
+            installAskingNoOwnName(
+                "an update over the package.json of the release before",
+                readmeInstall(readFileSync(join(rootDir, "README.md"), "utf8"), packsDir).command,
+                {
+                    project: last,
+                    manifest: JSON.stringify(LAST_MANIFEST).replaceAll("file:T/", `file:${packsDir}/`),
+                    env: scratchEnv(),
+                },
+            );
+            rmSync(last, { recursive: true, force: true });
+        }
 
         const fileDeps = Object.fromEntries(
             Object.entries(tarballs).map(([name, path]) => [

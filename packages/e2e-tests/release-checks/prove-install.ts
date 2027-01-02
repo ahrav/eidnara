@@ -25,10 +25,11 @@ import {
     ScriptedModel,
     searchFor,
     TAUGHT,
+    townOf,
     WINDOW,
 } from "../src/prove-install/model";
 import { type Answer, answerQuestions } from "../src/prove-install/questions";
-import { type Readme, readReadme, tarballsOf } from "../src/prove-install/readme";
+import { LOOK, type Readme, readReadme, tarballsOf } from "../src/prove-install/readme";
 import { Registry } from "../src/prove-install/registry";
 import { Red, Report } from "../src/prove-install/report";
 import { sleep, type Terminal } from "../src/prove-install/terminal";
@@ -92,6 +93,7 @@ const MACHINE = `linux-${ARCH}-gnu`;
 const START_MS = 300_000;
 const TURN_MS = 180_000;
 const READ_MS = 120_000;
+const DAEMON_MS = 60_000;
 /** Each chapter that the model reads is this long, near the most that one call of a harness's `read` gives. */
 const CHAPTER_BYTES = 46_000;
 const MOST_CHAPTERS = 22;
@@ -134,15 +136,22 @@ const report = new Report(
 );
 const modelRef = options["real-model"] ?? `amazon-bedrock/${SCRIPTED_MODEL}`;
 
-const must = (came: Came, what: string): Came => {
-    if (came.status !== 0) throw new Red(`${what} ended with ${came.status ?? "no status"}`);
-    return came;
-};
+/** The lines of an output that say what is wrong, and the last one where none does. */
+function faultsIn(output: string): string {
+    const lines = output.split("\n").map((line) => line.replace(/^[^\w$]+/, "").trim());
+    const faults = lines.filter(
+        (line) =>
+            /\bFAIL(ED)?\b(?! \d)|^npm error|^Error/.test(line) && !line.startsWith("Summary"),
+    );
+    return (faults.length > 0 ? faults : lines.filter((line) => line !== "").slice(-1)).join("\n");
+}
 
 async function type(command: string, what: string, cwd?: string): Promise<Came> {
     const came = await home.run(command, cwd);
     report.command(command, came);
-    return must(came, what);
+    if (came.status !== 0)
+        throw new Red(`${what} ended with ${came.status ?? "no status"}: ${faultsIn(came.output)}`);
+    return came;
 }
 
 // The machine and the files.
@@ -197,11 +206,7 @@ async function takeFiles(): Promise<void> {
                 `the README's package.json asks for ${file}, and it is not in ${tarballs}`,
             );
     }
-    const { output } = await type(
-        "sha256sum -c --ignore-missing SHA256SUMS",
-        "the check of the files",
-        tarballs,
-    );
+    const { output } = await type(readme.check, "the check of the files", tarballs);
     const unproved = files.find((file) => !output.split("\n").includes(`${file}: OK`));
     if (unproved !== undefined) throw new Red(`SHA256SUMS does not vouch for ${unproved}`);
 }
@@ -242,6 +247,12 @@ async function installPackages(): Promise<void> {
         `wrote ${join(home.install, "package.json")} as the README has it, with T as ${tarballs}`,
     );
     await type(readme.install, "npm install", home.install);
+    const { output } = await type(LOOK, "ls", home.install);
+    const wanted = ["cli", `host-${MACHINE}`, "opencode", "pi", "shm-native"];
+    if (output.split("\n").join(" ") !== wanted.join(" "))
+        throw new Red(
+            `npm installed ${output.split("\n").join(", ")}, and not ${wanted.join(", ")}`,
+        );
     home.addToProfile("Eidnara", readme.onPath.replaceAll("$PWD", home.install));
     report.note(`put into the shell's profile: ${readme.onPath.replaceAll("$PWD", home.install)}`);
     const found = await type("command -v eidnara && eidnara --version", "eidnara");
@@ -470,7 +481,7 @@ function writeProject(of: Harness): void {
         const lines = [
             `# Chapter ${n}`,
             "",
-            `The depot of chapter ${n} is at dock ${dockOf(of.key, n)}.`,
+            `The depot of chapter ${n} is in ${townOf(n)} at dock ${dockOf(of.key, n)}.`,
             "",
         ];
         for (let at = 1, size = 0; size < CHAPTER_BYTES; at += 1) {
@@ -509,6 +520,9 @@ async function setUp(of: Harness): Promise<void> {
         );
         for (const { question, answer } of talk.asked)
             report.note(`asked: ${question}\n   answered: ${answer || "Enter"}`);
+        const missed = talk.screen.split("\n").find((line) => line.includes("did not come:"));
+        if (missed !== undefined)
+            throw new Red(`setup fetched no Pi: ${missed.replace(/^\W+/, "")}`);
         if (talk.status !== 0) throw new Red(`${command} ended with ${talk.status ?? "no status"}`);
     }
 }
@@ -589,8 +603,38 @@ async function search(
     asBefore(of, what, line);
 }
 
+/** What a person is told where something does not work: by the harness, and by doctor's lines that do not pass. */
+async function toldOf(of: Harness, session: Session): Promise<string> {
+    const { output } = await home.run(`eidnara doctor --harness ${of.key}`, of.project);
+    const doctor = output
+        .split("\n")
+        .filter(
+            (line) =>
+                /\b(?:FAIL|WARN) |memory\.enabled.*false|false.*memory\.enabled/.test(line) &&
+                !/Summary/.test(line),
+        );
+    const lines = [
+        ...session.notices().map((notice) => `${of.name} says: ${notice}`),
+        ...doctor.map((line) => `doctor says: ${line.replace(/^\W+/, "")}`),
+    ];
+    return lines.join("\n") || "neither the harness nor doctor says why";
+}
+
+/** The first message of a session starts the daemon. */
+async function seeDaemonRun(of: Harness, session: Session): Promise<void> {
+    const began = Date.now();
+    for (let said = ""; !said.includes("running (healthy)"); await sleep(1_000)) {
+        if (Date.now() - began > DAEMON_MS)
+            throw new Red(
+                `no daemon runs behind a session's first message: ${said}\n${await toldOf(of, session)}`,
+            );
+        said = (await home.run(readme.status)).output.split("\n", 1)[0] ?? "";
+    }
+    report.note("the daemon runs");
+}
+
 /** Waits until what was typed is in memory: by the count that `eidnara projects` shows, and for a release without it by the model. */
-async function readForMemory(of: Harness, rule: string): Promise<void> {
+async function readForMemory(of: Harness, session: Session, rule: string): Promise<void> {
     const began = Date.now();
     const hasCount = (await home.run("eidnara --help")).output.includes("eidnara projects");
     for (let came = ""; ; await sleep(1_000)) {
@@ -610,7 +654,9 @@ async function readForMemory(of: Harness, rule: string): Promise<void> {
             break;
         }
         if (Date.now() - began > READ_MS)
-            throw new Red(`the rule was not taken into memory in ${READ_MS / 1_000} s:\n${came}`);
+            throw new Red(
+                `the rule was not taken into memory in ${READ_MS / 1_000} s: ${came}\n${await toldOf(of, session)}`,
+            );
     }
     report.note(`the rule was in memory ${((Date.now() - began) / 1_000).toFixed(1)} s later`);
 }
@@ -689,6 +735,7 @@ async function steps(of: Harness): Promise<void> {
                     "kept",
                     async (session) => {
                         await session.ask("Good morning.", "I am ready", undefined, START_MS);
+                        await seeDaemonRun(of, session);
                         await askForRule(of, session);
                         await search(of, session, "memory", words, rule);
                         if (goesOn && learned[of.key]?.folded !== undefined)
@@ -696,7 +743,7 @@ async function steps(of: Harness): Promise<void> {
                                 of,
                                 session,
                                 "folded",
-                                FOLDED,
+                                townOf(1),
                                 `dock ${dockOf(of.key, 1)}`,
                             );
                     },
@@ -712,8 +759,9 @@ async function steps(of: Harness): Promise<void> {
             async () => {
                 await inSession(of, "first", async (session) => {
                     await session.ask("Good morning.", "I am ready", undefined, START_MS);
+                    await seeDaemonRun(of, session);
                     await session.ask(rule, "I keep to that");
-                    await readForMemory(of, rule);
+                    await readForMemory(of, session, rule);
                 });
             },
         );
@@ -736,7 +784,7 @@ async function steps(of: Harness): Promise<void> {
                 await readUntilSummarized(of, session);
                 await search(of, session, "memory", words, rule);
                 if (!hasNoRunner || of.key !== "pi")
-                    await search(of, session, "folded", FOLDED, `dock ${dockOf(of.key, 1)}`);
+                    await search(of, session, "folded", townOf(1), `dock ${dockOf(of.key, 1)}`);
                 await askForRule(of, session);
             });
         },
@@ -750,9 +798,6 @@ async function steps(of: Harness): Promise<void> {
             throw new Red("no daemon runs behind a session");
     });
 }
-
-/** Words of the summary of chapter 1. */
-const FOLDED = "depot of chapter 1 dock";
 
 /** The README's steps 3 of an update and of a move: the stop, and the status that has to follow. */
 async function stopDaemon(): Promise<void> {

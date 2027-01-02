@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ReadmeError, readReadme, tarballsOf } from "./readme";
+import hostRelease from "../../../../release/host-release.json";
+import { LOOK, ReadmeError, readReadme, tarballsOf } from "./readme";
 
 const README = readFileSync(join(import.meta.dir, "../../../../README.md"), "utf8");
 
@@ -15,7 +16,8 @@ describe("the README's Install, as the proof types it", () => {
     it("gives each command as a person reads it", () => {
         const { manifest, ...commands } = readReadme(README);
         expect(commands).toEqual({
-            install: "npm install",
+            check: "sha256sum -c --ignore-missing SHA256SUMS",
+            install: "npm install --no-audit",
             onPath: 'export PATH="$PATH:$PWD/node_modules/.bin"',
             pi: [
                 'pi install "$PWD/node_modules/@eidnara/pi"',
@@ -27,7 +29,27 @@ describe("the README's Install, as the proof types it", () => {
             status: "eidnara daemon status",
             removes: ["node_modules", "package-lock.json"],
         });
-        expect([...tarballsOf(manifest).keys()]).toContain("@eidnara/host-linux-x64-gnu");
+        expect(README).toContain(`\`${LOOK}\``);
+        expect([...tarballsOf(manifest).keys()].sort()).toEqual([
+            "@eidnara/cli",
+            "@eidnara/host-linux-arm64-gnu",
+            "@eidnara/host-linux-x64-gnu",
+            "@eidnara/opencode",
+            "@eidnara/pi",
+            "@eidnara/shm-native",
+        ]);
+    });
+
+    it.each(hostRelease.platforms.supported)("has the row and the tarball of $target", (row) => {
+        const { manifest } = readReadme(README);
+        const { optionalDependencies, overrides } = JSON.parse(manifest);
+        const tarball = `file:T/eidnara-${row.package.slice("@eidnara/".length)}-0.1.0.tgz`;
+        expect(optionalDependencies[row.package]).toBe(tarball);
+        expect(overrides[row.package]).toBe(tarball);
+        const machine = row.native_target.slice("linux-".length);
+        expect(README).toContain(
+            `| \`${row.target}\` | \`${machine}\` | ${row.kernel_min} or newer | ${row.glibc_min} or newer | \`${row.package}\` |`,
+        );
     });
 
     // Each of these would be typed, or passed over, by a proof that takes a block's lines as they come.

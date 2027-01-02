@@ -3,7 +3,11 @@
  * that are known here are taken: another one, one more or one less is an error that names it, and nothing of it is run.
  */
 
+import { Red } from "./report";
+
 export interface Readme {
+    /** The check of the loaded files. The README of `eidnara-2026.12.29` names none: that release's own page does. */
+    readonly check: string;
     /** The `package.json` of the install directory, with `T` for the directory of the tarballs. */
     readonly manifest: string;
     /** `npm install`. */
@@ -21,11 +25,16 @@ export interface Readme {
 }
 
 /** The README does not say what this proof knows, so a person who reads it would type something else. */
-export class ReadmeError extends Error {}
+export class ReadmeError extends Red {}
 
 const FENCED = /^```(\w*)\n([\s\S]*?)^```$/gm;
 const PACKAGE = /^@eidnara\/[a-z\d-]+$/;
 const TARBALL = /^file:T\/(eidnara-[a-z\d.-]+\.tgz)$/;
+
+const CHECK = "sha256sum -c --ignore-missing SHA256SUMS";
+/** The look at what npm installed. The README of `eidnara-2026.12.29` does not name it. */
+export const LOOK = "ls node_modules/@eidnara";
+const exactly = (line: string): RegExp => new RegExp(`^${line.replace(/[.$]/g, "\\$&")}$`);
 
 const INSTALL = [
     // Without the option npm's audit asks the public registry for `@eidnara/opencode`, as up to eidnara-2026.12.29.
@@ -85,8 +94,17 @@ function manifestOf(lines: string[]): string {
             `the README's package.json is no JSON: ${error instanceof Error ? error.message : error}`,
         );
     }
-    const { name: _name, private: _private, dependencies, overrides, ...more } = manifest;
-    const packages = Object.entries({ ...(dependencies as object), ...(overrides as object) });
+    const {
+        name: _name,
+        private: _private,
+        dependencies,
+        optionalDependencies,
+        overrides,
+        ...more
+    } = manifest;
+    const packages = [dependencies, optionalDependencies, overrides].flatMap((each) =>
+        Object.entries(each ?? {}),
+    );
     const other =
         Object.keys(more)[0] ??
         packages.find(([name, from]) => !PACKAGE.test(name) || !TARBALL.test(String(from)))?.[0];
@@ -113,7 +131,13 @@ export function readReadme(readme: string): Readme {
     const removes = /remove `(node_modules)` and `(package-lock\.json)`/.exec(prose);
     if (removes === null)
         throw new ReadmeError('the section "Install" does not say what an update removes first');
+    const hasCheck = [...section.matchAll(FENCED)].some(([, , body]) =>
+        body?.includes("SHA256SUMS"),
+    );
     return {
+        check: hasCheck
+            ? (asKnown(block(section, "bash", "SHA256SUMS"), [exactly(CHECK)])[0] as string)
+            : CHECK,
         manifest: manifestOf(block(section, "json", '"overrides"')),
         install: install as string,
         onPath: onPath as string,
@@ -130,14 +154,13 @@ export function readReadme(readme: string): Readme {
 
 /** The tarballs that the manifest names, by package. */
 export const tarballsOf = (manifest: string): Map<string, string> => {
-    const { dependencies, overrides } = JSON.parse(manifest) as Record<
+    const { dependencies, optionalDependencies, overrides } = JSON.parse(manifest) as Record<
         string,
         Record<string, string>
     >;
     return new Map(
-        Object.entries({ ...dependencies, ...overrides }).map(([name, from]) => [
-            name,
-            (TARBALL.exec(from) as RegExpExecArray)[1] as string,
-        ]),
+        Object.entries({ ...dependencies, ...optionalDependencies, ...overrides }).map(
+            ([name, from]) => [name, (TARBALL.exec(from) as RegExpExecArray)[1] as string],
+        ),
     );
 };
