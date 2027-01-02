@@ -298,7 +298,7 @@
     "id": "eidnara-host-release",
     "version": "0.1.0"
   },
-  "release_contract_sha256": "0a8fb00b80a91ee0e2a7a98816d04c456bde1f7ee52657fd85fac15262d8d83c",
+  "release_contract_sha256": "d18901cf8f5978fe47294cb98af6cab0e55dd715ef67bf448165fb65cad25e0d",
   "rust_runtime": {
     "fastembed": "6.0.0",
     "ort": "2.0.0-rc.13",
@@ -320,7 +320,7 @@
       "disable-linking"
     ]
   },
-  "schema": "eidnara.host-production-inputs-lock/v1",
+  "schema": "eidnara.host-production-inputs-lock/v2",
   "unqualified": [
     "oracle: offline semantic-oracle evidence not yet recorded against real locked ORT/model bytes"
   ]

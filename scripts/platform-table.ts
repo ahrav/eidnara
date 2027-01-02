@@ -1,14 +1,16 @@
 /**
  * The supported platforms for the scripts of this repository: `platforms.supported` of `release/host-release.json`.
  *
- * `bun scripts/platform-table.ts` writes the part of the table that `@eidnara/shm-native` ships. With `--host` it writes
- * nothing, and fails on a machine that is none of them.
+ * `bun scripts/platform-table.ts` writes what is made from the table: the part that `@eidnara/shm-native` ships, and the two
+ * lists that the contract's schema promises beside it. With `--host` it writes nothing, and fails on a machine that is none
+ * of them.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..");
-export const ADDON_TABLE = "packages/shm-native/platforms.ts";
+export const CONTRACT = "release/host-release.json";
+export const ADDON_SOURCE = "packages/shm-native/index.ts";
 
 export interface Platform {
     target: string;
@@ -23,6 +25,7 @@ export interface Platform {
      * them from files makes npm ask its registry for a name that no file is given for, and that name is nobody's there.
      */
     named_by_packages: boolean;
+    local_embeddings: string;
     /** What the addon's `buildTarget()` reports. */
     native_target: string;
     /** The triple that Rust builds for. */
@@ -30,7 +33,7 @@ export interface Platform {
 }
 
 export const PLATFORMS: readonly Platform[] = JSON.parse(
-    readFileSync(join(ROOT, "release/host-release.json"), "utf8"),
+    readFileSync(join(ROOT, CONTRACT), "utf8"),
 ).platforms.supported;
 
 /** The row of the machine that this runs on. An artifact that is built here links its C library, so that counts too. */
@@ -46,7 +49,7 @@ export const OWN_PLATFORM: Platform = hostPlatform() ?? (PLATFORMS[0] as Platfor
 
 export const packageDir = (platform: Platform): string => `packages/${platform.package.slice("@eidnara/".length)}`;
 
-/** The text of {@link ADDON_TABLE}. */
+/** The part of {@link ADDON_SOURCE} that is written from the table, which an installed package cannot reach. */
 export function addonTable(platforms: readonly Platform[] = PLATFORMS): string {
     const rows = platforms.map(
         (row) => `    "${row.os}-${row.cpu}": {
@@ -55,14 +58,31 @@ export function addonTable(platforms: readonly Platform[] = PLATFORMS): string {
         nativeTarget: "${row.native_target}",
     },\n`,
     );
-    return `// Written by \`bun scripts/platform-table.ts\` from \`platforms.supported\` of \`release/host-release.json\`, which an
-// installed package cannot reach. \`scripts/platform-table.test.ts\` fails where the two differ.
-export const PLATFORM_PACKAGES = {\n${rows.join("")}} as const;\n`;
+    return `const PLATFORM_PACKAGES = {\n${rows.join("")}} as const;\n`;
+}
+
+/** The payload packages and the targets with local embeddings, which `release-info` has under these names. */
+export const contractLists = () => ({
+    payloads: PLATFORMS.map((row) => row.package),
+    embeddings: PLATFORMS.filter((row) => row.local_embeddings === "certified_cpu").map(({ target }) => target),
+});
+
+function rewrite(path: string, change: (text: string) => string): void {
+    const file = join(ROOT, path);
+    writeFileSync(file, change(readFileSync(file, "utf8")));
 }
 
 if (import.meta.main) {
-    if (process.argv[2] !== "--host") writeFileSync(join(ROOT, ADDON_TABLE), addonTable());
-    else if (hostPlatform() === undefined) {
+    if (process.argv[2] !== "--host") {
+        const { payloads, embeddings } = contractLists();
+        rewrite(CONTRACT, (text) => {
+            const contract = JSON.parse(text);
+            contract.packages.payloads = payloads;
+            contract.model_lane.platforms = embeddings;
+            return `${JSON.stringify(contract, null, 2)}\n`;
+        });
+        rewrite(ADDON_SOURCE, (text) => text.replace(/^const PLATFORM_PACKAGES = \{[\s\S]*?\} as const;\n/m, () => addonTable()));
+    } else if (hostPlatform() === undefined) {
         const known = PLATFORMS.map(({ target }) => target).join(", ");
         console.error(`${process.platform} ${process.arch} is no supported platform of Eidnara: ${known}`);
         process.exit(1);

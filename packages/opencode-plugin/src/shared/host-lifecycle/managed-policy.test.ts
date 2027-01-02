@@ -468,7 +468,7 @@ describe("managed payload discovery", () => {
                 join(
                     external,
                     "node_modules",
-                    ...hostRelease.platforms.supported[0].package.split("/"),
+                    ...(platformOf("linux", "x64")?.package ?? "").split("/"),
                 ),
                 {
                     recursive: true,
