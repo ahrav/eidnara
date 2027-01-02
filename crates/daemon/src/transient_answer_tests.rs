@@ -1053,9 +1053,10 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
 
 /// Each window under either scope, with the blocks that are withheld, worked by hand from the rule: under `"session"` each
 /// step of the model and each tool result behind the first transient result, and under `"answer"` the first answer
-/// alone. What the person types, a command that she ran with its output, and a summary of the harness's own are kept
-/// under either. A walk that ends the wait with the first answer gives the first column for both, and one that takes
-/// the scope for the list's own gives the second for both.
+/// alone. What the person types and a command that she ran with its output are kept under either. Of a summary of
+/// the harness's own the walk marks no block: its caller names the row, which is withheld whole. A walk that ends the
+/// wait with the first answer gives the first column for both, and one that takes the scope for the list's own gives
+/// the second for both.
 #[test]
 fn under_the_scope_of_the_session_the_wait_does_not_end() {
     // The case; its harness; the window; what `"answer"` withholds; what `"session"` withholds.
@@ -1213,7 +1214,7 @@ fn a_wait_of_the_sessions_scope_goes_on_at_a_later_pass() {
             "m3#0 m3#1 m3#2 m3#3",
         ),
         (
-            "the harness made a summary of its own, which is kept",
+            "the harness made a summary of its own, which ends no wait",
             "opencode",
             "ask | summary | ask | step, say | ask | step, say",
             stored(&[]),

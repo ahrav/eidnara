@@ -3457,9 +3457,7 @@ Under `"session"` the first answer does not end the wait. Behind the first trans
 the model is a transient answer, whatever it answers, and each tool result is a transient result, whether or not the
 list names its tool. Every other message goes as under `"answer"`: one under the role `user`, the task that opens a
 subagent's session among them, a Pi row of the role `custom`, which an extension adds, a command that the user ran with
-its output,
-a summary of the harness's own,
-and what the user types into `question`. Where a window holds no transient result, the wait that the last committed
+its output, and what the user types into `question`. Where a window holds no transient result, the wait that the last committed
 pass stored goes on behind the message that ended that pass's window. Where the window does not hold that message, it
 goes on behind the last message of which the daemon holds a stored row, and where it holds none, at the window's
 beginning. So neither a fold, nor the harness's own compaction, nor a turn that the user took back ends the wait. Of the
