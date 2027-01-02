@@ -694,38 +694,54 @@ fn artifact_byte_length_agrees_with_read_artifact_on_liveness() {
 }
 
 /// Only a damaged database holds a length below zero. It rejects an answer of 0, which a caller takes for a small
-/// text, and one of no length, which a caller takes for a changed source. The 0 of an empty text stays a size.
+/// text, and one of no length, which a caller takes for a changed source. It asks over -1 and over the least length
+/// that a row holds, which rejects a refusal of -1 alone. The 0 of an empty text stays a size, and the damaged row of
+/// an ended capture is no reference, as every ended one: that rejects a length that is judged ahead of liveness.
 #[test]
 fn a_stored_length_below_zero_is_no_size() {
     let root = tempfile::tempdir().unwrap();
     let store = KernelStore::open(root.path()).unwrap();
     seed_domain(&store);
     let handle = ingest(&store, "length", b"eight by");
-    let edited = inspect(root.path()).execute(
-        "UPDATE evidence_meta SET byte_length=-1 WHERE evidence_id=?1",
-        [&handle.evidence_id],
-    );
-    assert_eq!(edited.unwrap(), 1);
-    assert_eq!(
-        store.artifact_byte_length(&handle).unwrap_err().kind(),
-        ArtifactErrorKind::ReferenceUnavailable
-    );
+    for below_zero in [-1, i64::MIN] {
+        let edited = inspect(root.path()).execute(
+            "UPDATE evidence_meta SET byte_length=?2 WHERE evidence_id=?1",
+            params![&handle.evidence_id, below_zero],
+        );
+        assert_eq!(edited.unwrap(), 1);
+        let kind = store
+            .artifact_byte_length(&handle)
+            .map_err(|error| error.kind());
+        let unavailable = Err(ArtifactErrorKind::ReferenceUnavailable);
+        assert_eq!(kind, unavailable, "a stored length of {below_zero}");
+    }
     let empty = ingest(&store, "empty", b"");
     assert_eq!(store.artifact_byte_length(&empty).unwrap(), Some(0));
+    let ended = store.commit(intent("ends"), |envelope| {
+        envelope.retire_evidence("object-length")?;
+        Ok(String::new())
+    });
+    ended.unwrap();
+    assert_eq!(store.artifact_byte_length(&handle).unwrap(), None);
 }
 
-/// `has_live_evidence` ends at the first live capture of a digest, behind an ended one that sorts ahead of it. It
-/// rejects a read of the id of each live capture, and one that looks at the first row alone. Over the ended capture
-/// alone it answers that none is live, which rejects a read that does not ask for liveness.
+/// `has_live_evidence` ends at the first live capture of a digest, with an ended one on each side of the live ones in
+/// the order of the read, which is that of their evidence ids. It rejects a read of the id of each live capture, and
+/// one that judges by the first row or by the last alone. Over the ended captures alone it answers that none is live,
+/// beside a live capture of other bytes: that rejects a read that does not ask for liveness, and one that names no
+/// digest.
 #[test]
 fn a_look_under_live_evidence_costs_the_same_however_many_captures_hold_the_bytes() {
     let steps = |captures: usize| {
         let root = tempfile::tempdir().unwrap();
         let store = KernelStore::open(root.path()).unwrap();
         seed_domain(&store);
+        ingest(&store, "elsewhere", b"another text");
         let mut digest = ingest(&store, "ended", b"one text").digest;
+        ingest(&store, "past", b"one text");
         let retired = store.commit(intent("retire"), |envelope| {
             envelope.retire_evidence("object-ended")?;
+            envelope.retire_evidence("object-past")?;
             Ok(String::new())
         });
         retired.unwrap();
@@ -746,7 +762,7 @@ fn a_look_under_live_evidence_costs_the_same_however_many_captures_hold_the_byte
     };
     let (one, many) = (steps(1), steps(200));
     assert!(
-        many <= one + one / 4,
+        0 < one && many <= one + one / 4,
         "a look over 200 live captures took {many} SQLite steps; over 1, {one}"
     );
 }
