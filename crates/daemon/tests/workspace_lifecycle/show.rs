@@ -737,3 +737,67 @@ async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
     counted(0);
     daemon.shutdown();
 }
+
+/// What each act says to a folder's path, given as `--workspace` with no directory.
+const A_PATH: &str = "--workspace holds the path of a folder, which is no workspace's id: for a project give the folder with --directory, and any id with --workspace";
+
+/// A project with six memories stands in a checkout. `eidnara projects` lists a project that a harness worked in by its
+/// path, and that path typed as `--workspace` with no directory is a usage error of each of the seven acts: status 2 and
+/// a line that repeats no value. Behind them every row of both stores, every file's name and the export's directory
+/// stand as before. A path under which no folder stands is an id as before and reads zeros, and beside `--directory` the
+/// same path is any id: the six are counted under their folder.
+///
+/// Rejects an act that reads the path as the id of a host's workspace and answers for that one with status 0, as a
+/// `show` that read zeros, an archive that printed `archived` and a delete that printed `done` while the six stood and
+/// were served; a refusal that one of the acts lacks; a refusal of every id that begins with a slash; and a refusal of
+/// the path beside its own directory.
+#[tokio::test]
+async fn each_act_refuses_a_folders_path_as_the_workspace_and_the_six_memories_stand() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let [scratch, out] = [(); 2].map(|()| tempfile::tempdir().expect("a scratch directory"));
+    let [checkout, _] = checkout_in(scratch.path());
+    let to = out.path().join("file");
+    let [directory, to] = [&checkout, &to].map(|path| path.to_str().unwrap());
+    let daemon = start(&root);
+    let run = |act: &str, args: &[&str]| ended(workspace_command(&root, act, args));
+    let rules = (0..6).map(|at| format!("rule{at}"));
+    put(
+        &daemon,
+        &checkout,
+        "rules",
+        rules.map(|id| insert(&id, &id)).collect(),
+    )
+    .await;
+    let before = stored(&root);
+    let acts = [
+        ("show", vec![]),
+        ("archive", vec!["--operator", "o"]),
+        ("restore", vec!["--operator", "o"]),
+        ("delete-memory", vec!["--operator", "o"]),
+        ("erase-record", vec!["--operator", "o", "--key", "rule0"]),
+        ("export", vec!["--operator", "o", "--to", to]),
+        ("import", vec!["--operator", "o", "--from", to]),
+    ];
+    for (act, further) in &acts {
+        let (status, stdout, stderr) =
+            run(act, &[&["--workspace", directory], &further[..]].concat());
+        assert_eq!((status, stdout.as_str()), (2, ""), "{act}: {stderr}");
+        let said = format!("eidnara-host: {A_PATH}\nusage: eidnara-host <command>\n");
+        assert!(stderr.starts_with(&said), "{act}: {stderr}");
+        assert!(!stderr.contains(directory), "{act}: {stderr}");
+    }
+    assert_eq!(stored(&root), before);
+    assert_eq!(std::fs::read_dir(out.path()).unwrap().count(), 0);
+    let absent = format!("{directory}/no-folder-here");
+    let (status, stdout, stderr) = run("show", &["--workspace", &absent]);
+    assert_eq!((status, stdout.as_str()), (0, NOTHING), "{stderr}");
+    let beside = ["--workspace", directory, "--directory", directory];
+    let six = format!(
+        "{{\"memories\":6,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{},\"project\":{}}}\n",
+        json!(checkout),
+        json!(listed_name(&checkout))
+    );
+    assert_eq!(show_in(&root, &beside), shown(&six));
+    daemon.shutdown();
+}
