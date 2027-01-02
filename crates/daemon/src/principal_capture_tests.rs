@@ -2882,3 +2882,31 @@ async fn a_later_pass_under_no_name_writes_the_failed_command_of_a_named_one() {
         assert_eq!(rig.page(BOB).await.len(), held, "{route:?}");
     }
 }
+
+/// What is typed with no name set is the project's, and no session is told that its own user stated it: the line says that a
+/// user did, to a session with no name, to each named one and to the summarizer alike. What a person typed under a name
+/// reads to that person as before. Rejects a line of the project that claims the reader's own user as its speaker.
+#[tokio::test]
+async fn words_typed_with_no_name_are_told_as_those_of_a_user_who_is_not_named() {
+    let rig = Rig::new().await;
+    let typed = ("m1", "user", THURSDAY);
+    rig.state(NOBODY, typed, |_| classed(THURSDAY, "lasting"))
+        .await;
+    rig.state(ALICE, ("m2", "user", RULE), |_| classed(RULE, "lasting"))
+        .await;
+    for reader in [NOBODY_LATER, ALICE_LATER, BOB_LATER] {
+        // The block as it is sent: the other tests read it by [`as_stored`].
+        let answer = serve(&rig.handler, reader.0, reader.1).await;
+        let block = delivered_block(&answer).unwrap();
+        assert!(
+            block.contains(&format!("A user stated: {THURSDAY}")),
+            "{reader:?}: {block}"
+        );
+        assert!(
+            !block.contains(&format!("User stated: {THURSDAY}")),
+            "{reader:?}: {block}"
+        );
+        let own = format!("(for this user alone) {}", stated(RULE));
+        assert_eq!(block.contains(&own), reader == ALICE_LATER, "{block}");
+    }
+}

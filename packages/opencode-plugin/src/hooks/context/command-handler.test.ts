@@ -1582,7 +1582,7 @@ describe("createEidnaraCommandHandler", () => {
                 "",
                 "The memory, as the list shows it:",
                 `- ${RULE}`,
-                "  block: User stated: Always run clippy.",
+                "  block: A user stated: Always run clippy.",
                 "",
                 `mark_stale on ${RULE} changes what is served (active -> stale):`,
                 "- auto_inject: visible -> hidden",
@@ -1599,7 +1599,7 @@ describe("createEidnaraCommandHandler", () => {
                 transport.person = person;
                 if (scopeId !== undefined) kernel.scopeIds.set(RULE, scopeId);
                 expect(await answer(`mark_stale ${RULE}`)).toBe(
-                    `${asked.replace("  block:", `  block${owner}:`)}${reach}`,
+                    `${asked.replace("  block: A user", `  block${owner}: ${owner === ", yours" ? "User" : "A user"}`)}${reach}`,
                 );
                 expect(kernel.receipts.size).toBe(0);
                 const read = Array.from({ length: reads }, () => "kernel.read");
@@ -1722,7 +1722,7 @@ describe("createEidnaraCommandHandler", () => {
                 __setAnswerWaitForTests(20);
                 const { answer, showToast } = marked();
                 // The request has the text at once, also while a terminal can still name the session.
-                expect(await answer("list")).toContain("User stated: Always run clippy.");
+                expect(await answer("list")).toContain("A user stated: Always run clippy.");
                 expect(showToast).toHaveBeenCalledTimes(waited ? 0 : 1);
                 await Bun.sleep(60);
                 expect(showToast).toHaveBeenCalledTimes(1);
@@ -1759,7 +1759,7 @@ describe("createEidnaraCommandHandler", () => {
                 "1 memory of /repo/project, page 1 of 1.",
                 "",
                 `- ${RULE}`,
-                "  block: User stated: Always run clippy.",
+                "  block: A user stated: Always run clippy.",
                 "",
                 '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
                 "The block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.",
@@ -1772,7 +1772,7 @@ describe("createEidnaraCommandHandler", () => {
             ].join("\n");
             const asked = expect.stringMatching(
                 new RegExp(
-                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\nOr, from a shell in this project's directory:\\nopencode run --command eidnara-memory-mark -- explicit_reject ${RULE} --yes\\n\\nThe memory, as the list shows it:\\n- ${RULE}\\n  block: User stated: Always run clippy\\.\\n\\nexplicit_reject on [\\s\\S]*\\n\\nThis cannot be taken back: the memory has no valid approval, so no mark brings it back\\.$`,
+                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\nOr, from a shell in this project's directory:\\nopencode run --command eidnara-memory-mark -- explicit_reject ${RULE} --yes\\n\\nThe memory, as the list shows it:\\n- ${RULE}\\n  block: A user stated: Always run clippy\\.\\n\\nexplicit_reject on [\\s\\S]*\\n\\nThis cannot be taken back: the memory has no valid approval, so no mark brings it back\\.$`,
                 ),
             );
             const final = expect.stringContaining(
@@ -2172,7 +2172,7 @@ describe("createEidnaraCommandHandler", () => {
             const { answer, kernel } = marked();
             const listed = await answer("");
             expect(listed).toContain("1 memory of /repo/project");
-            expect(listed).toContain(`- ${RULE}\n  block: User stated: Always run clippy.`);
+            expect(listed).toContain(`- ${RULE}\n  block: A user stated: Always run clippy.`);
             // An id that no word of a command line can hold is listed in the form the mark takes.
             const odd = "note one: 100%";
             kernel.seedDecision({
@@ -2186,19 +2186,19 @@ describe("createEidnaraCommandHandler", () => {
             expect(id).toBe("--id=note%20one%3A%20100%25");
             // The question ahead of its mark reads it by the id that is stored, and shows the same line.
             expect(await answer(`mark_stale ${id}`)).toContain(
-                `\nThe memory, as the list shows it:\n- ${id}\n  block: User stated: Use tabs.\n`,
+                `\nThe memory, as the list shows it:\n- ${id}\n  block: A user stated: Use tabs.\n`,
             );
             expect(await answer(`mark_stale ${id} --yes`)).toContain("active -> stale");
             expect(kernel.objects.get(odd)?.disposition).toBe("stale");
             expect(await answer("list tabs")).toContain(
-                `- ${id}\n  stale, not in block: User stated: Use tabs.`,
+                `- ${id}\n  stale, not in block: A user stated: Use tabs.`,
             );
             // So does the question ahead of a mark on the rule that is stale by now, and it writes nothing.
             const receipts = kernel.receipts.size;
             const asked = await answer(`explicit_reject ${id}`);
             expect(asked).toContain("Confirmation Needed");
             expect(asked).toContain(
-                `\nThe memory, as the list shows it:\n- ${id}\n  stale, not in block: User stated: Use tabs.\n`,
+                `\nThe memory, as the list shows it:\n- ${id}\n  stale, not in block: A user stated: Use tabs.\n`,
             );
             expect(kernel.objects.get(odd)?.disposition).toBe("stale");
             expect(kernel.receipts.size).toBe(receipts);
@@ -2219,7 +2219,7 @@ describe("createEidnaraCommandHandler", () => {
             const { answer, kernel, scopes } = marked(SOURCE);
             const shown = await answer(`show ${RULE}`);
             expect(shown).toStartWith(
-                `Eidnara Memory\n\n- ${RULE}\n  block: User stated: Always run clippy.\n\nSource, `,
+                `Eidnara Memory\n\n- ${RULE}\n  block: A user stated: Always run clippy.\n\nSource, `,
             );
             for (const said of ["session: ses-source", "message: msg-source", '"Always run'])
                 expect(shown).toContain(said);
@@ -2513,7 +2513,9 @@ describe("createEidnaraCommandHandler", () => {
                 });
                 const listing = h.run(COMMAND, "ses-mark", "list");
                 if (endsAt === 0) {
-                    expect(await answerOf(listing)).toContain("  block, contested: User stated: ");
+                    expect(await answerOf(listing)).toContain(
+                        "  block, contested: A user stated: ",
+                    );
                 } else {
                     await expectSentinel(listing, COMMAND);
                 }
@@ -2567,7 +2569,7 @@ describe("createEidnaraCommandHandler", () => {
             const marking = h.run(COMMAND, "ses-mark", `mark_stale ${RULE}`);
             if (endsAt === 0) {
                 const asked = await answerOf(marking);
-                expect(asked).toContain("  block, contested: User stated: ");
+                expect(asked).toContain("  block, contested: A user stated: ");
                 expect(asked).toContain(
                     `\n  contested by ${observed}: "Assistant reported: The limit is 500."\n`,
                 );

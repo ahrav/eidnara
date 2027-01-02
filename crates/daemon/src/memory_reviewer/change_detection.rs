@@ -4257,7 +4257,7 @@ mod tests {
         }
 
         let frame = crate::memory_render::delivered_memory_frame();
-        let tight = crate::token_cache::cached_estimate_tokens(frame) as f64 + 353.0;
+        let tight = crate::token_cache::cached_estimate_tokens(frame) as f64 + 368.0;
         let numbered = reviewed(tight, true, "pi");
         let by_id = reviewed(tight, true, "claude-code");
         assert_eq!(ids(&reviewed(tight, true, "opencode")), ids(&numbered));

@@ -4433,6 +4433,15 @@ pub(crate) fn after_label<'a>(summary: &'a str, label: &str) -> Option<&'a str> 
     summary.strip_prefix(label)?.strip_prefix(": ")
 }
 
+/// `text`, a record of the project, as a line tells it: no name is kept with words that open with [`USER_STATED`], so they can
+/// be another person's than the reader's, and they read as those of a user.
+pub(crate) fn of_a_user(text: &str) -> std::borrow::Cow<'_, str> {
+    match after_label(text, USER_STATED) {
+        Some(stated) => format!("A user stated: {stated}").into(),
+        None => text.into(),
+    }
+}
+
 /// The text after the `User stated: ` label of a summary that opens with
 /// it.
 fn after_user_label(summary: &str) -> Option<&str> {

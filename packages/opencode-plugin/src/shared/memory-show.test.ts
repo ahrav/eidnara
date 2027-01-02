@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { ALICE } from "../testing/named-person";
-import { KernelClient } from "./kernel-client";
+import { ALICE, aliceScopeId } from "../testing/named-person";
+import { memoryResultFromRow } from "../tools/eidnara-search/kernel-memory-search";
+import { isAvailable, KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
 import { renderMemoryList } from "./memory-list";
@@ -72,10 +73,10 @@ describe("the source", () => {
         expect(await h.show(id(1))).toBe(
             [
                 `- ${id(1)}`,
-                "  block: User stated: Always run clippy.",
+                "  block: A user stated: Always run clippy.",
                 "",
                 "Source, as the stored line names it:",
-                "  who spoke: the user",
+                "  who spoke: a user with no name set",
                 "  session: ses-source",
                 "  message: msg-source",
                 '  quoted sentence: "Always run clippy."',
@@ -176,37 +177,37 @@ describe("the source", () => {
         [
             "a sentence whose text keeps the blanks at its edges",
             { quote: " Always run clippy.\t" },
-            "  who spoke: the user",
+            "  who spoke: a user with no name set",
             "User stated:  Always run clippy.\t",
         ],
         [
             "a sentence whose text the memory tool trimmed at its end",
             { quote: " Always run clippy.\n\ufeff" },
-            "  who spoke: the user",
+            "  who spoke: a user with no name set",
             "User stated:  Always run clippy.",
         ],
         [
             "a sentence with blanks inside, behind which capture stored a line of a failure",
             { quote: "The build\tof  job 7 fails:" },
-            "  who spoke: the user",
+            "  who spoke: a user with no name set",
             "User stated: The build\tof  job 7 fails:\nerror: linker not found",
         ],
         [
             "a sentence that ends in blanks, behind which capture stored a line of a failure",
             { quote: "The build of job 7 fails: \ufeff" },
-            "  who spoke: the user",
+            "  who spoke: a user with no name set",
             "User stated: The build of job 7 fails: \ufeff\nerror: linker not found",
         ],
         [
             "a quotation in which capture masked a value",
             { quote: "Push as <REDACTED:password>." },
-            "  who spoke: the user",
+            "  who spoke: a user with no name set",
             "User stated: Push as made-up-name.",
         ],
         [
             "a text in which the store masked a value",
             { quote: "Push as made-up-name." },
-            "  who spoke: the user",
+            "  who spoke: a user with no name set",
             "User stated: Push as <GITHUB_PAT_REDACTED>.",
         ],
     ])("of %s", async (_kind, line, expected, summary = "User stated: Always run clippy.") => {
@@ -222,7 +223,7 @@ describe("the source", () => {
         const h = harness();
         h.capture(1, { quote: undefined }, { decision_kind: "PASTED_TEXT", labeled: true });
         const shown = (await h.show(id(1))).split("\n");
-        expect(shown).toContain("  who spoke: the user");
+        expect(shown).toContain("  who spoke: a user with no name set");
         expect(shown).toContain("  no quoted sentence (a pasted block)");
     });
 
@@ -241,7 +242,7 @@ describe("the source", () => {
         // The words mark a report at the start of a memory's text alone.
         const typed = "Check each line that begins Assistant reported: in the log.";
         h.capture(2, { quote: typed }, { summary: `User stated: ${typed}` });
-        expect((await h.show(id(2))).split("\n")).toContain("  who spoke: the user");
+        expect((await h.show(id(2))).split("\n")).toContain("  who spoke: a user with no name set");
         // An agent can have written the label too, over a part of what capture recorded.
         h.capture(3, { quote: `${quote}\nUse no blanks.` }, { summary, labeled: true });
         const rewritten = await h.show(id(3));
@@ -386,7 +387,7 @@ describe("the block", () => {
             [8, `${cannot} ended. ${later}: ${said}`],
             [
                 9,
-                `${cannot} ended. The later memory is ${id(91)}: "User stated: The import is done."`,
+                `${cannot} ended. The later memory is ${id(91)}: "A user stated: The import is done."`,
             ],
             [10, NOT_APPROVED],
             [31, `${cannot} it was typed before the rule ${id(1)} that stands.`],
@@ -402,7 +403,7 @@ describe("the block", () => {
             [18, `${cannot} you marked it stale, and it was replaced by ${id(90)}.`],
             [
                 19,
-                `${cannot} no longer applies. The later memory is ${id(92)}: "User stated: It is done."`,
+                `${cannot} no longer applies. The later memory is ${id(92)}: "A user stated: It is done."`,
             ],
             [
                 20,
@@ -690,9 +691,40 @@ test("the id of a rule that a typed correction replaced leads to the source of t
         `${id(1)} is an earlier version of ${id(2)}; this answer is for the newest.`,
     );
     expect(newest.join("\n")).toBe(await h.show(id(2)));
-    expect(newest).toContain("  who spoke: the user");
+    expect(newest).toContain("  who spoke: a user with no name set");
     expect(newest).toContain("  session: ses-later");
     expect(newest).toContain(`  quoted sentence: "${typed.quote}"`);
+});
+
+// Rejects a door that gives the project's words as those of the reader's own user, one that says it of a person's own words,
+// and one that changes what the agent wrote into a note.
+test("words of the project are told as a user's, and those of the person who reads as the user's", async () => {
+    const h = harness();
+    h.capture(1);
+    h.capture(2);
+    h.seed(3, { source_id: "eidnara_memory", labeled: true });
+    h.kernel.scopeIds.set(id(2), aliceScopeId(PROJECT));
+    h.transport.person = ALICE;
+    const spoke = async (n: number) => /^ {2}who spoke: (.*)$/m.exec(await h.show(id(n)))?.[1];
+    expect(await Promise.all([1, 2, 3].map(spoke))).toEqual([
+        "a user with no name set",
+        "the user",
+        undefined,
+    ]);
+    const read = await h.client.read({ surface: "explicit_search", gated: false });
+    if (!isAvailable(read)) throw new Error("no read");
+    const rows = [1, 2, 3].map((n) => read.rows.find((row) => row.object.object_id === id(n)));
+    const told = rows.map((row) => row && memoryResultFromRow(row, 0, "exact"));
+    expect(told.map((result) => result?.source === "memory" && result.content)).toEqual([
+        "A user stated: Always run clippy.",
+        "User stated: Always run clippy.",
+        "User stated: Always run clippy.",
+    ]);
+    for (const [n, line] of [
+        [1, "block, the project's: A user stated: Always run clippy."],
+        [2, "block, yours: User stated: Always run clippy."],
+    ] as const)
+        expect(await h.list(id(n))).toContain(`- ${id(n)}\n  ${line}\n`);
 });
 
 test("an answer that a second daemon can have had a part in is read once more", async () => {
@@ -762,7 +794,7 @@ test("a memory older than the rows that the list reads is shown by its id", asyn
     h.capture(2);
     h.kernel.readRowCap = 1;
     expect(await h.list(id(1))).toEndWith("Older rows were not read, so there may be one.");
-    expect(await h.show(id(1))).toStartWith(`- ${id(1)}\n  block: User stated: `);
+    expect(await h.show(id(1))).toStartWith(`- ${id(1)}\n  block: A user stated: `);
 });
 
 test("an id that the list's read does not serve is answered as the list answers it", async () => {

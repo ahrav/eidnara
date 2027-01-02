@@ -320,7 +320,7 @@ const BLOCK_CLOSE: &str = "</project-memory>";
 const RECORD_SENTENCE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.";
 
 /// The last line of a block that this build composes.
-const BLOCK_LAST_LINE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
+const BLOCK_LAST_LINE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. No name is kept with what `A user stated`: it can be another person's than this user's. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
 
 /// The tokens of a served block that [`delivered_block`] returned: the
 /// count of the delivered bytes through the block's closing tag.
@@ -331,10 +331,22 @@ fn block_tokens(block: &str) -> f64 {
 
 /// The served block's text before its closing tag: the view of
 /// [`delivered_block`] that the assertions about a block's lines and its
-/// last line read.
+/// last line read, [`as_stored`].
 fn project_memory_block(response: &Value) -> Option<String> {
     let block = delivered_block(response)?;
-    Some(block[..block.len() - BLOCK_CLOSE.len()].to_owned())
+    Some(as_stored(&block[..block.len() - BLOCK_CLOSE.len()]))
+}
+
+/// `block` with the words of a statement of the project behind the label that the store has: each such line of a block, and
+/// each quotation of one in a mark, says that a user stated it. None may say that its reader's user did, but in words that
+/// were typed so. A quotation beside a person's own lines, or of a rule that the session stated, can be the person's.
+pub(super) fn as_stored(block: &str) -> String {
+    let told = block.replace("stated: User stated: ", "");
+    assert!(!told.contains(": User stated: "), "{block}");
+    let has_own = ["for this user alone", "<CHANGED_SINCE_STATED"].map(|mark| block.contains(mark));
+    let has_own = has_own.contains(&true);
+    assert!(has_own || !told.contains("\"User stated: "), "{block}");
+    block.replace("A user stated: ", "User stated: ")
 }
 
 async fn explicit_search(
@@ -368,6 +380,11 @@ async fn explicit_search(
 
 fn stated(quote: &str) -> String {
     format!("User stated: {quote}")
+}
+
+/// [`stated`] as a block that is sent says it of the project's.
+fn by_a_user(quote: &str) -> String {
+    format!(": A user stated: {quote}")
 }
 
 /// The stored text of a quotation of a user message whose settled speaker is
@@ -551,7 +568,7 @@ async fn a_session_with_the_agents_drops_alone_gets_its_block_and_documents_as_a
             request["serializer_profile"] = json!("opencode-aisdk");
             let response = call_transform_request_on_channel(&handler, channel, request).await;
             assert_eq!(response["status"], "ok", "{response}");
-            response["native_messages"].to_string()
+            as_stored(&response["native_messages"].to_string())
         };
         state(FIRST, "s1", THURSDAY).await;
         let first = served(THIRD, "s3", false).await;
@@ -5896,7 +5913,7 @@ async fn hundreds_of_statements_across_projects_are_all_approved_and_delivered_w
             block_tokens(&block) <= config.memory_budget_tokens,
             "{subject}: {block}"
         );
-        let delivered = block.matches("User stated: ").count();
+        let delivered = block.matches(": A user stated: ").count();
         assert!(
             delivered > 64,
             "{subject}: the default budget delivers more statements than one lineage holds, got {delivered}"
@@ -10718,7 +10735,7 @@ async fn work_in_progress_reaches_the_next_session_in_its_own_section() {
     let work = block_element(&block, "CURRENT_WORK").expect("the plan's section renders");
     assert!(
         work.starts_with(
-            "<CURRENT_WORK note=\"Work the user left open in earlier sessions, newest first, which no later statement of the user ended. It sets no standing rule and may be finished already: check the repository before resuming it.\">\n"
+            "<CURRENT_WORK note=\"Work a user left open in earlier sessions, newest first, which no later statement of a user ended. It sets no standing rule and may be finished already: check the repository before resuming it.\">\n"
         ),
         "{work}"
     );
@@ -12919,8 +12936,8 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_beside_the_lasting_state
             .map(|element| element.lines().skip(1).map(str::to_owned).collect())
             .unwrap_or_default()
     };
-    const MORE_STATEMENTS: &str = "further statements of the user";
-    const MORE_WORK: &str = "further work the user left open";
+    const MORE_STATEMENTS: &str = "further statements of users";
+    const MORE_WORK: &str = "further work a user left open";
 
     let block = delivered_block(&serve(&handler, SECOND, "s2").await)
         .expect("a later session carries the block");
@@ -12934,7 +12951,7 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_beside_the_lasting_state
     assert_eq!(block_element(&control, "CURRENT_WORK"), None, "{control}");
     assert_eq!(block_element(&control, "ALSO_IN_MEMORY"), None, "{control}");
     for (_, rule) in &rules {
-        assert!(control.contains(&stated(rule)), "{rule}: {control}");
+        assert!(control.contains(&by_a_user(rule)), "{rule}: {control}");
     }
     assert_eq!(lasting_sections(&block), control);
     // The section's share counts the delivered element through the line
@@ -12975,7 +12992,7 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_beside_the_lasting_state
     assert_eq!(block_element(&control, "CURRENT_WORK"), None, "{control}");
     assert_eq!(block_element(&control, "ALSO_IN_MEMORY"), None, "{control}");
     for (_, rule) in rules.iter().chain(&more_rules) {
-        assert!(control.contains(&stated(rule)), "{rule}: {control}");
+        assert!(control.contains(&by_a_user(rule)), "{rule}: {control}");
     }
     let left_over = config.memory_budget_tokens - block_tokens(&control);
     // The room is counted on the rendered block, which the trim's per-line
@@ -13017,7 +13034,7 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_beside_the_lasting_state
     let kept = more_rules
         .iter()
         .chain(&extra_rules)
-        .filter(|(_, rule)| control.contains(&stated(rule)))
+        .filter(|(_, rule)| control.contains(&by_a_user(rule)))
         .count();
     assert!(
         kept < more_rules.len() + extra_rules.len(),
@@ -13028,14 +13045,14 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_beside_the_lasting_state
     assert!(
         extra_rules
             .iter()
-            .any(|(_, rule)| control.contains(&stated(rule))),
+            .any(|(_, rule)| control.contains(&by_a_user(rule))),
         "the newest statements are served: {control}"
     );
     assert!(
         rules
             .iter()
             .chain(&more_rules)
-            .any(|(_, rule)| !control.contains(&stated(rule))),
+            .any(|(_, rule)| !control.contains(&by_a_user(rule))),
         "the newest statements displace older ones: {control}"
     );
     assert_eq!(lasting_sections(&full), lasting_sections(&control));
@@ -25595,7 +25612,7 @@ async fn a_request_whose_file_and_rule_disagree_says_to_tell_the_user() {
     let typed = typed["content"][0]["kind"]["text"].as_str().unwrap();
     assert!(typed.contains(&paste), "{served}");
     let block = delivered_block(&served).expect("the statement is delivered");
-    assert!(block.contains(&stated(PNPM)), "{block}");
+    assert!(block.contains(&by_a_user(PNPM)), "{block}");
     assert!(
         block.ends_with(&format!("\n{BLOCK_LAST_LINE}\n</project-memory>")),
         "{block}"
@@ -25646,7 +25663,7 @@ async fn a_block_of_an_earlier_build_is_replayed_until_it_is_composed_again() {
     )
     .await;
     let block = delivered_block(&serve(&handler, SECOND, "s2").await).unwrap();
-    assert!(block.contains(&stated(THURSDAY)), "{block}");
+    assert!(block.contains(&by_a_user(THURSDAY)), "{block}");
     assert!(
         block.ends_with(&format!("\n{BLOCK_LAST_LINE}\n</project-memory>")),
         "{block}"
@@ -25722,15 +25739,15 @@ fn the_budget_oracle_counts_the_decoded_bytes_of_the_delivered_block() {
         });
         serde_json::from_slice(&serde_json::to_vec(&wire).unwrap()).unwrap()
     };
-    let row = "mem_1: User stated: Keep `docs\\notes\\a.md` as written;\tretry limit 3.\r";
+    let row = "mem_1: A user stated: Keep `docs\\notes\\a.md` as written;\tretry limit 3.\r";
     let expected = block(row);
     let response = served(&expected);
 
     let delivered = delivered_block(&response).expect("the m0 holds the block");
     assert_eq!(delivered, expected);
     assert_eq!(
-        project_memory_block(&response).as_deref(),
-        expected.strip_suffix(BLOCK_CLOSE)
+        project_memory_block(&response),
+        expected.strip_suffix(BLOCK_CLOSE).map(as_stored)
     );
     let budget = tokens(&expected);
     assert_eq!(block_tokens(&delivered), budget);

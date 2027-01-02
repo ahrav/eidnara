@@ -15,6 +15,7 @@ import {
     type MemoryChange,
     memoryResultFromRow,
     resolveContests,
+    shownSummary,
     typedStatementSeq,
 } from "../tools/eidnara-search/kernel-memory-search";
 import { earlierVersionText, newestVersions } from "./earlier-version";
@@ -211,7 +212,7 @@ export function countMemories(
 
 /** What a line of the list says of a row, and all that words are looked for in beside its id. */
 function listedText(row: ReadRow): string {
-    const summary = row.decision?.payload.summary ?? "";
+    const summary = shownSummary(row);
     if (row.decision?.decision_kind !== ANTI_MEMORY_CATEGORY) return summary;
     const result = memoryResultFromRow(row, 0, "exact");
     return result.source === "anti_memory"

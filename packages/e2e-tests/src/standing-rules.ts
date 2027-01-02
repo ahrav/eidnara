@@ -42,8 +42,15 @@ export const CORRECTION = plainRule("Name every log file with the prefix kx43.")
 export const scriptedCaptures = (rules: readonly Rule[]): ScriptedCapture[] =>
     rules.map(({ quote }) => ({ category: "PROJECT_RULES", quote }));
 
-/** The line that a block shows for a rule that the user stated. */
+/** What memory holds of a rule that the user stated. */
 export const shownAs = (rule: Rule): string => `User stated: ${rule.stated ?? rule.quote}`;
+
+/** What a surface shows of `stored`, a statement of the project: no name is kept with it, so a user stated it. */
+export const ofAUser = (stored: string): string =>
+    stored.replace(/^User stated: /, "A user stated: ");
+
+/** A text of a block with each statement as memory holds it. An earlier release shows them so itself. */
+const asStored = (text: string): string => text.replaceAll("A user stated: ", "User stated: ");
 
 /** One harness with the product in it, and the peer that answers its session. */
 export interface Talk {
@@ -69,11 +76,11 @@ export function memoryBlock(request: Pick<CapturedBedrockRequest, "request">): s
 /**
  * The rows of the section on rules in that block, each without the handle ahead of it and the minute that stands behind
  * the handle where the block lists a file. A rule counts there alone and whole: under work in progress, or named beside
- * another row, it would no longer hold.
+ * another row, it would no longer hold. A statement stands here as memory holds it ({@link shownAs}).
  */
 export function standingRules(request: CapturedBedrockRequest): string[] {
     const section = /<PROJECT_RULES(?: [^>]*)?>\n([\s\S]*?)\n<\/PROJECT_RULES>/.exec(
-        memoryBlock(request),
+        asStored(memoryBlock(request)),
     )?.[1];
     // A row goes on in the lines below it that are indented.
     return (section ?? "")
@@ -248,13 +255,13 @@ export function changedRules(request: CapturedBedrockRequest): string[] {
     const element = /<CHANGED_SINCE_STATED [^>]*>\n([\s\S]*?)\n<\/CHANGED_SINCE_STATED>/.exec(
         memoryBlock(request),
     )?.[1];
-    return element?.split("\n") ?? [];
+    return element ? asStored(element).split("\n") : [];
 }
 
 /** The line that tells of the correction, with the ids of both rules as the block of `folded` and that of `told` have them. */
 export function correctionLine(folded: CapturedBedrockRequest, told: CapturedBedrockRequest) {
     const id = (request: CapturedBedrockRequest, rule: Rule) =>
-        memoryBlock(request)
+        asStored(memoryBlock(request))
             .split("\n")
             .find((line) => line.endsWith(`: ${shownAs(rule)}`))
             ?.split(":")[0];

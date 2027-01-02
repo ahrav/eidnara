@@ -3067,18 +3067,25 @@ project, is refused as `invalid_input` (an operation that reaches its target loo
 another project, as for an absent one), and so is a `kernel.artifact.ingest.begin` whose artifact's object id is one of
 those ids, or whose artifact names the domain or the source kind `block_order_judge`. The search projection publishes
 none of the records, and a `kernel.read` page returns them with `domain_id` `block-order`. A block's last line, before
-its closing tag, is fixed and holds two sentences. The first says that the lines above it are a partial record of the
+its closing tag, is fixed and holds three sentences. The first says that the lines above it are a partial record of the
 project's sessions, that they hold what was said or recorded there, and that conventions kept in the repository's files
-stay in those files. The second says that where a line above and a file of the project disagree, neither outranks the
+stay in those files. The second says that no name is kept with what `A user stated` (below), which can be another
+person's than this user's. The third says that where a line above and a file of the project disagree, neither outranks the
 other, and asks the model to tell the user of the disagreement before it acts on either. The line is charged to the
 budget with the block's tags. The summarizer's prompt carries a block of the facts its read selected (below) and no such
-line. A session replays the m0 an earlier build composed, whose last line can hold the first sentence alone, until its
-next recomposition, and a block that recomposition composes ends with the line.
+line. A session replays the m0 an earlier build composed, whose last line can lack the second sentence or both of the
+later ones, until its next recomposition, and a block that recomposition composes ends with the line.
 A line of a fact or of work in progress opens with its
 handle (the fact's id or its number in the block), then any contest, replacement or recorded-time mark, then a colon and
 a space. For a fact or work in progress kept for the route's principal alone, the daemon puts `(for this user alone)`
 and a space before the text after the colon; the words in parentheses are no part of the stored text, and the budget
-charges them. A line of `CHANGED_SINCE_STATED` is no line of a fact, and neither of these two sentences speaks of it.
+charges them. Where the text of one kept for the project opens with `User stated: `, the line says `A user stated: ` in
+its place, since no name is kept with a statement of the project and its speaker need not be the reader's user. What a
+contest's mark or a line of `CHANGED_SINCE_STATED` quotes of such a fact says so too, and so do the plugins' search,
+list and reads by id. The stored text, what `kernel.read` answers, the request of a memory review and the digest by which
+a block proves a line keep the label as it is stored, so a block that an earlier build composed stands until it is
+composed anew. A line of `CHANGED_SINCE_STATED` is no line of a fact: neither the handle nor `(for this user alone)`
+opens it.
 A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
@@ -3283,19 +3290,19 @@ read serves lists no file and so carries no such time. The daemon's clock dates 
 commit, so two machines whose clocks disagree can order a record and a commit made within that disagreement the other
 way. The element is charged first, to an eighth of `memory.injection_budget_tokens`: it holds the longest leading run of
 the lines that fits that share with its tags, the other facts are then selected against the rest of the budget, and the
-element is absent when no line fits. Its `note` says that a message of the user named the files, that the agent read
+element is absent when no line fits. Its `note` says that a message of a user named the files, that the agent read
 them or named them in a command it ran, that the paths are relative to the project root, that each file existed when the
 block was composed, that memory holds none of their content, that a line ends with when the file last changed, which is
 its last commit's time or, marked on disk, its modification time, which a checkout also sets, that a time in brackets
-behind a `User stated` line's handle is when it was recorded, at or after the user made it, and what the times order: a
+behind a stated line's handle is when it was recorded, at or after it was made, and what the times order: a
 statement made after a file's last change is newer than the file, and a file committed after a statement was recorded is
 newer than the statement in the lines changed since then. A pass that re-renders m0 composes the element anew; a pass
 that serves the m0 of an earlier pass serves that pass's list. The block the summarizer's prompt carries holds no
 `NAMED_FILES` element: a summarizer that fires on a pass whose read serves it holds the facts that read selected beside
 the element, and a summarizer read that no pass read serves, the wrapup's among them, selects the facts with no share of
 the budget set aside for files. Live work in progress renders after the categories in one element,
-`<CURRENT_WORK note="...">`, whose `note` states that its lines are work the user left open in earlier sessions that no
-later statement of the user ended, that they set no standing rule, and that the repository shows whether one is
+`<CURRENT_WORK note="...">`, whose `note` states that its lines are work a user left open in earlier sessions that no
+later statement of a user ended, that they set no standing rule, and that the repository shows whether one is
 finished; its lines are newest first by the commit that first recorded each statement, so a contest, which supersedes
 the fact it marks, leaves a statement's place among the statements of other commits that the read returned as it was;
 statements of one commit are in fact-id order, which follows the fact's current id. A contested line of it is rendered
@@ -3320,8 +3327,8 @@ rules above, the eighth and the quarter taken of it, and the element follows the
 but for `CHANGED_SINCE_STATED`, so the element is paid for inside `memory.injection_budget_tokens`. Its `note` states
 that the memory holds entries the
 block leaves out for room and that `eidnara_search` returns them. The element holds the line
-`further statements of the user` when the second selection left out one of the other facts and the line
-`further work the user left open` when it left out work in progress, in that order. A line of it carries no id: it names
+`further statements of users` when the second selection left out one of the other facts and the line
+`further work a user left open` when it left out work in progress, in that order. A line of it carries no id: it names
 no stored object and is no handle of `eidnara_memory`. A second selection that admits no file, no fact, and no work in
 progress delivers the block selected against the whole budget, which carries no element. A second selection that leaves
 out none of the other facts and no work in progress is delivered as selected and carries no element; it arises only when

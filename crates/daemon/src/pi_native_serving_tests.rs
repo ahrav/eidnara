@@ -4,6 +4,7 @@
 use super::fold_authority_handler_tests::{
     assert_native_state, bind_with, native_config, restarted,
 };
+use super::memory_auto_delivery_tests::as_stored;
 use super::*;
 
 const SYNTHETIC_ID_PREFIX: &str = "eidnara:synthetic:";
@@ -1149,8 +1150,8 @@ impl NativeMemory {
 
     async fn m0(&self) -> (Value, String) {
         let response = self.pass().await;
-        let m0 = synthetic_texts(&response["native_messages"])[0].clone();
-        (response, m0)
+        let m0 = &synthetic_texts(&response["native_messages"])[0];
+        (response.clone(), as_stored(m0))
     }
 }
 
@@ -1520,9 +1521,11 @@ async fn contested(report: &str, statement: &str) -> NativeMemory {
 
 /// The block of the summarizer's request with `rows`.
 fn summarizers(rows: &[canonical_memory::CanonicalMemory]) -> String {
-    crate::history_summarizer_prompt::render_history_summarizer_memory_block_with(
-        rows,
-        memory_render::RowHandle::ObjectId,
+    as_stored(
+        &crate::history_summarizer_prompt::render_history_summarizer_memory_block_with(
+            rows,
+            memory_render::RowHandle::ObjectId,
+        ),
     )
 }
 
@@ -1627,7 +1630,11 @@ async fn a_contest_whose_quote_would_mask_its_statement_names_its_memory_alone()
             let shown = format!(
                 "{mark}: User stated: {statement}\nmem-tag: Tag it \"v1\", don't wait.\n</PROJECT_RULES>"
             );
-            for block in [&served, &stored.unwrap().frozen_payload, &shown_there] {
+            for block in [
+                &served,
+                &as_stored(&stored.unwrap().frozen_payload),
+                &shown_there,
+            ] {
                 let (_, rows) = block.split_once("\nmem-stated (stated ").unwrap();
                 assert!(rows.contains(&shown), "{case}: {block}");
                 assert_eq!(
@@ -2582,8 +2589,9 @@ async fn a_restore_that_moves_a_marks_words_into_the_text_keeps_native_pi_m0() {
         write(&restored, &scope, after);
         let (_backups, backup) = backup_of(&restored);
         s.kernel.restore(&backup).unwrap();
-        let lines: Vec<String> = (s.read().iter())
-            .map(memory_render::render_memory_line)
+        let lines = s.read();
+        let lines: Vec<String> = (lines.iter())
+            .map(|row| as_stored(&memory_render::render_memory_line(row)))
             .collect();
         assert_eq!(lines, [fresh.as_str()]);
         let held = s.pass().await;
@@ -2960,7 +2968,7 @@ impl OwnSession {
         let output = pass["native_messages"].as_array().unwrap();
         let is_own = |row: &Value| !codec::pi::is_reserved_id(codec::pi::row_id(row).unwrap());
         let (lead, own) = output.split_at(output.iter().position(is_own).unwrap());
-        [lead, own].map(|rows| texts("pi", &json!(rows)).concat().concat())
+        [lead, own].map(|rows| as_stored(&texts("pi", &json!(rows)).concat().concat()))
     }
 
     /// Whether the rule of turn `turn` stands in the block of the memory, and whether it stands in the session's own messages.
@@ -3123,7 +3131,9 @@ async fn an_own_statement_in_the_block_takes_no_minute_where_a_listed_file_dates
         },
         None,
     );
-    let block = memory_render::render_delivered_memory_block(block.unwrap().rows());
+    let block = as_stored(&memory_render::render_delivered_memory_block(
+        block.unwrap().rows(),
+    ));
     assert!(block.contains("docs/release-notes.md"), "{block}");
     let of = |turn: usize| {
         let text = format!(": User stated: {}", OwnSession::rule(turn));
@@ -3925,7 +3935,7 @@ async fn the_ids_that_a_numbered_block_cannot_serve_are_among_those_without_room
 #[tokio::test(flavor = "current_thread")]
 async fn the_log_tells_a_composition_once_with_what_it_left_out_and_why() {
     let config = DaemonConfig {
-        memory_budget_tokens: 200.0,
+        memory_budget_tokens: 225.0,
         ..native_config_with_a_live_chain()
     };
     let mut s = OwnSession(NativeMemory::new(config).await);
@@ -4060,7 +4070,7 @@ async fn own_statements_that_m0_has_no_room_for_are_told_as_left_out_for_room() 
 /// where it was the only one and the block has none of them.
 #[tokio::test(flavor = "current_thread")]
 async fn an_own_statement_past_its_quarter_is_told_as_left_out_for_room() {
-    let mut s = OwnSession::with_budget(120.0).await;
+    let mut s = OwnSession::with_budget(145.0).await;
     canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
     s.state(201, json!({ "session": "another", "message": "m1" }));
     for turn in 1..=4 {
@@ -4091,7 +4101,7 @@ async fn the_line_of_a_block_has_ids_and_counts_and_no_other_word() {
         principal: Some("Alice Example".to_owned()),
         session: session.to_owned(),
         config: DaemonConfig {
-            memory_budget_tokens: 100.0,
+            memory_budget_tokens: 125.0,
             ..default_test_config()
         },
         ..s.bound.clone()
@@ -4149,7 +4159,7 @@ async fn a_composition_is_told_once_to_each_reader_of_a_session_id() {
 #[tokio::test(flavor = "current_thread")]
 async fn a_line_names_no_entry_of_another_reader() {
     let config = DaemonConfig {
-        memory_budget_tokens: 100.0,
+        memory_budget_tokens: 125.0,
         ..native_config_with_a_live_chain()
     };
     let s = NativeMemory::new(config.clone()).await;

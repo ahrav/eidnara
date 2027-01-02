@@ -221,7 +221,7 @@ sessions, and a long session keeps working inside its context window where the h
   same project as `eidnara_search`. What it writes there is kept for search or, in a session that names you, for you
   alone, and its answer says which. It refuses a text
   that opens with `User stated: `, `Relayed text: `, `Assistant reported: ` or `From a user message: `, the words that memory capture puts ahead of
-  what was said in a session. Its `archive` hides a memory from every list, search and read for good: no action of the
+  what was said in a session, or with `A user stated: `, as a statement with no name is shown. Its `archive` hides a memory from every list, search and read for good: no action of the
   tool brings it back, and the text stays stored until you erase it. A memory that it stores again in the same category and the same words, also in a later turn, is not stored twice: the answer names the one that stands. That holds for a rejected approach (`REJECTED_APPROACH`) as well, which is the same memory where each of its fields is the same: an expiry that the tool gave is not compared, so the one that stands keeps its own, and where that is sooner than this call would have got, the answer tells it and, where a revise can do it, how to give the memory the later one; an expiry that the agent stated is compared, so the same fields with another one are stored as another memory, though a stored one that falls on a midnight in UTC and is no later than the tool would give now reads as one that the tool gave; and one that is past its expiry does not count. A memory whose words hold a value that Eidnara masks is stored again at each new call, since what a mask stands for is not compared. A note kept for one person does not count for a memory that is stored for the project, a memory marked stale or disputed does not count as the one that stands, and where the project's memories could not all be read the new one is stored and the answer says so. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
   approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. A memory that
@@ -574,6 +574,7 @@ login uses the store of that login. Two people under one login have one store wh
 that names one daemon. Eidnara tells them apart only by a `principal` that each sets ([Configuration](#configuration)).
 
 Where neither sets one, they are one user to Eidnara: a rule that either states for a project is given to both,
+as what `A user stated`, which says that no name is kept with it and not which of the two it was,
 and the model that reads the messages of one is sent the stored rules of the other to compare.
 `/eidnara-memory-mark drop-waiting all` then drops what waits of both, where both work in the harness that you type it
 in, and `eidnara-host workspace delete-memory` takes a project's memories whoever stated them, with a name or without.
@@ -2454,7 +2455,9 @@ the file changes nothing by itself. A session goes by the name that the harness 
 behind `/reload` in Pi, or behind a restart of the daemon or a changed provider key in either; `/eidnara-status` says
 which name its captures go by, and the list of `/eidnara-memory-mark` says which name the memory commands read as. With
 no name set then, new captures of a new session belong to the project as before. In the memory block the line of a
-statement that is kept for you says `(for this user alone)` behind its id or its number. A name keeps your statements
+statement that is kept for you says `(for this user alone)` behind its id or its number. The line of a statement of the
+project says `A user stated`, there and in the agent's search, and the block says that no name is kept with it and that it
+can be another person's. A name keeps your statements
 from other people only. A statement captured with no name set belongs to the project, and any of its sessions, named or
 not, can be given it: to be kept apart, each person sets a name before a
 first session in the project, or each uses a data root of their own.
@@ -2465,7 +2468,8 @@ mark on one of the project's says before you confirm that it holds for all of th
 memory is, neither says it, and a mark can still hold for all of them. To share one rule with another named person,
 take the name out of your file, run `/reload` in Pi or restart OpenCode's server, and state the rule in a new session
 whose `/eidnara-status` says `Name: none`. Keep that session open until `/eidnara-memory-mark list` shows the rule: every
-line that you type there is the project's, and no name is kept with it. Your own copy stands beside it in a session under
+line that you type there is the project's, and no name is kept with it, so each other person's agent reads that a user
+stated it, and not who. Your own copy stands beside it in a session under
 your name, where the list says `yours`: `/eidnara-memory-mark mark_stale <object_id>` with its id takes it out of the
 memory block, and the list goes on showing it. Or have the agent write it with
 `eidnara_memory` for the project, which keeps your name with it and keeps it for search alone; a note that it had kept

@@ -915,7 +915,7 @@ mod trim_memories_tests {
     #[test]
     fn a_budget_without_room_for_the_whole_closing_line_admits_no_row() {
         let tokens = crate::token_cache::cached_estimate_tokens;
-        let first = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.";
+        let first = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. No name is kept with what `A user stated`: it can be another person's than this user's.";
         let second = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
         let frame = |line: &str| tokens(&format!("<project-memory>\n{line}\n</project-memory>"));
         let rows = [CanonicalMemory {
@@ -2696,7 +2696,7 @@ mod charged_text_tests {
         }
         for (opening, closing) in [
             (
-                "<CURRENT_WORK note=\"Work the user left open",
+                "<CURRENT_WORK note=\"Work a user left open",
                 "</CURRENT_WORK>\n",
             ),
             (

@@ -509,7 +509,7 @@ async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
         .to_string();
     let store = daemon.store();
     const SHORT: &str = "mem-short: Keep the public contract.";
-    const ELEMENT: &str = r"\nfurther statements of the user\n</ALSO_IN_MEMORY>\n";
+    const ELEMENT: &str = r"\nfurther statements of users\n</ALSO_IN_MEMORY>\n";
     // The block of a served response, as it reads in the JSON text of the
     // applied messages, and that block split around its `ALSO_IN_MEMORY`
     // element.

@@ -12,6 +12,7 @@ import {
     contestMemoryId,
     isCaptureRow,
     type MemorySearchResult,
+    shownSummary,
 } from "../tools/eidnara-search/kernel-memory-search";
 import { type KernelClient, type ReadRow, unavailable } from "./kernel-client";
 import {
@@ -29,6 +30,7 @@ import {
     unreadList,
 } from "./memory-list";
 import { markableId } from "./memory-mark-command";
+import { keptFor } from "./named-person";
 
 const NOT_RECORDED = "not recorded";
 const MARKS_UNREAD = "Whether it is marked stale or disputed could not be read.";
@@ -84,7 +86,9 @@ function sourceLines(row: ReadRow): string[] {
     // On a memory of the assistant's message the member can stand and means nothing (host wire protocol, section 7.9).
     const speaker = text.startsWith("Assistant reported: ")
         ? "the assistant (by capture's label)"
-        : (SPEAKER.get(line.speaker) ?? NOT_RECORDED);
+        : line.speaker === "user" && keptFor(row) !== "person"
+          ? "a user with no name set"
+          : (SPEAKER.get(line.speaker) ?? NOT_RECORDED);
     // An agent can keep or drop the label that tells a report apart, and a row of an earlier build can hold one that an agent wrote, so the quotation of a rewritten text has no speaker either.
     const opening = isRewritten(text, line.quote)
         ? [
@@ -129,7 +133,7 @@ async function blockSentence(
         if (later === undefined) return state;
         const { row: stated } = await readMemoryRow(client, later, signal);
         const quote = stated && captureRecordOf(stated)?.quote;
-        const text = typeof quote === "string" ? quote : stated?.decision?.payload.summary;
+        const text = typeof quote === "string" ? quote : stated && shownSummary(stated);
         const sentence = text === undefined ? "." : `: ${quoted(text)}`;
         return `${state} The later memory is ${markableId(later)}${sentence}`;
     }

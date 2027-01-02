@@ -268,8 +268,8 @@ fn sorted<const N: usize>(mut statements: [String; N]) -> [String; N] {
     statements
 }
 
-const MORE_STATEMENTS: &str = "further statements of the user";
-const MORE_WORK: &str = "further work the user left open";
+const MORE_STATEMENTS: &str = "further statements of users";
+const MORE_WORK: &str = "further work a user left open";
 
 fn facts_and_element(rows: &[CanonicalMemory]) -> (Vec<String>, Vec<String>) {
     let (element, facts): (Vec<_>, Vec<_>) = rows

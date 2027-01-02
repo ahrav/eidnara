@@ -952,10 +952,12 @@ pub(crate) type MayJoin<'a> = dyn Fn(bool, &str) -> bool + 'a;
 const OWN_STATEMENTS_SHARE: f64 = 0.25;
 
 /// What the first fit of a session's own statements may take. That fit charges the frame to their share; the frame's
-/// sentence on a disagreement comes on top, so it takes none of their room.
+/// sentences on a name that is not kept and on a disagreement come on top, so they take none of their room, and so does
+/// the article that a line has ahead of the stored label.
 fn own_statements_budget(budget: f64) -> f64 {
-    let sentence = crate::memory_render::DISAGREEMENT_SENTENCE;
-    budget * OWN_STATEMENTS_SHARE + crate::token_cache::cached_estimate_tokens(sentence) as f64
+    use crate::memory_render::{DISAGREEMENT_SENTENCE, NO_NAME_SENTENCE};
+    let sentences = format!("{NO_NAME_SENTENCE} {DISAGREEMENT_SENTENCE} A");
+    budget * OWN_STATEMENTS_SHARE + crate::token_cache::cached_estimate_tokens(&sentences) as f64
 }
 
 /// How long the look for a session's own statements goes on, with the reads of what it finds. Where the look fails, those
@@ -1164,7 +1166,7 @@ pub(crate) fn with_own_statements(
 const TAKEN_OUT: &str = "taken out: ";
 
 /// What a look found of statements: the change of each, and the texts that their lines may quote, by the ids.
-type Found = (Vec<Became>, std::collections::HashMap<String, String>);
+type Found = (Vec<Became>, std::collections::HashMap<String, Quotable>);
 
 /// The lines that tell of `ids`, which the store serves no more, by what was `found` of the first of them, and the ids that
 /// stay kept: both in the order of `ids`, and [`MAX_CHANGES_TOLD`] at most. One of which nothing was found keeps its line
@@ -1176,7 +1178,9 @@ fn told_changes(
 ) -> (Vec<CanonicalMemory>, Vec<String>) {
     let shown_id = |id: &str| contest_id(&served(id)).into_owned();
     let quote = |lead: &str, id: &str| {
-        let text = texts.get(id).map(|text| contest_excerpt(&served(text)));
+        let text = texts
+            .get(id)
+            .map(|text| contest_excerpt(&served(&text.told())));
         text.map_or_else(String::new, |text| format!("{lead}{text}"))
     };
     let (mut told, mut kept) = (Vec::new(), Vec::new());
@@ -1270,7 +1274,7 @@ fn changes_of(
             let content = &row.content;
             let line = content.strip_prefix(PRINCIPAL_MARK).unwrap_or(content);
             let mut marked = texts.iter().filter(|(id, _)| ids.contains(id));
-            marked.any(|(_, text)| line.starts_with(&*served(text)))
+            marked.any(|(_, marked)| line.starts_with(&*served(&marked.text)))
         };
         let alike = block.rows.iter().filter(opens);
         let alike: Vec<_> = alike.map(|row| row.object_id.clone()).collect();
@@ -1286,7 +1290,8 @@ fn changes_of(
     };
     for (id, change) in ids.iter().zip(&mut changes) {
         let text = texts.get(id);
-        let is_restated = text.is_some_and(|text| alike.values().any(|own| own == text));
+        let is_restated =
+            text.is_some_and(|marked| alike.values().any(|own| own.text == marked.text));
         if is_restated && matches!(change, Became::Marked(_)) {
             *change = Became::Restated;
         }
@@ -1958,7 +1963,7 @@ fn show_contests(
     let observations = quotable_observations(store, project, as_of, &ids, budget, false)?;
     let observation = |mark: &Marked| {
         let contest = mark.contest.as_ref()?;
-        observations.get(&contest.memory).map(String::as_str)
+        observations.get(&contest.memory).map(Quotable::told)
     };
     let seqs: Vec<i64> = marked
         .iter()
@@ -1973,7 +1978,8 @@ fn show_contests(
         let Some(decision) = response.decisions.get_mut(&mark.statement) else {
             continue;
         };
-        let line = line_mark(&decision.payload.summary, &mark, observation(&mark), &times);
+        let quoted = observation(&mark);
+        let line = line_mark(&decision.payload.summary, &mark, quoted.as_deref(), &times);
         if let Some(line) = line {
             let summary = &mut decision.payload.summary;
             let quotes = observation(&mark).map_or("", |_| "\"'");
@@ -1986,6 +1992,22 @@ fn show_contests(
     Ok(())
 }
 
+/// A text that a line may quote, and whether its record is kept for the reader alone.
+struct Quotable {
+    text: String,
+    is_own: bool,
+}
+
+impl Quotable {
+    /// The text as the quotation has it.
+    fn told(&self) -> std::borrow::Cow<'_, str> {
+        match self.is_own {
+            true => (&*self.text).into(),
+            false => crate::memory_capture::of_a_user(&self.text),
+        }
+    }
+}
+
 /// The quotable observations among `ids` at commit `as_of`: live memory decisions of normal
 /// sensitivity, neither hidden nor pasted blocks, and stale or disputed ones only `with_marked`.
 fn quotable_observations(
@@ -1995,7 +2017,7 @@ fn quotable_observations(
     ids: &[String],
     budget: Option<&EvalBudget>,
     with_marked: bool,
-) -> Result<std::collections::HashMap<String, String>, kernel::KernelError> {
+) -> Result<std::collections::HashMap<String, Quotable>, kernel::KernelError> {
     let mut observations = std::collections::HashMap::new();
     let mut labeled = Vec::new();
     for (row, decision) in
@@ -2016,7 +2038,8 @@ fn quotable_observations(
             }
             let whole = with_marked.then(|| crate::memory_capture::with_lead(&decision));
             let text = whole.flatten().unwrap_or(decision.payload.summary);
-            observations.insert(decision.object_id, text);
+            let is_own = decision.attribution.applies_to.is_some();
+            observations.insert(decision.object_id, Quotable { text, is_own });
         }
     }
     // Explicit search can still serve a marked observation. Withhold its quote using the same
@@ -2993,7 +3016,7 @@ mod tests {
         );
 
         let frame = crate::memory_render::delivered_memory_frame();
-        let tight = crate::token_cache::cached_estimate_tokens(frame) as f64 + 353.0;
+        let tight = crate::token_cache::cached_estimate_tokens(frame) as f64 + 368.0;
         let tight_by_id = read(tight, RowHandle::ObjectId);
         let tight_numbered = read(tight, RowHandle::Number);
         assert!(
@@ -3013,10 +3036,7 @@ mod tests {
             tight_numbered.rows(),
             RowHandle::Number,
         );
-        assert!(
-            block.contains("\nfurther statements of the user\n"),
-            "{block}"
-        );
+        assert!(block.contains("\nfurther statements of users\n"), "{block}");
         assert!(
             crate::token_cache::cached_estimate_tokens(&block) as f64 <= tight,
             "{block}"
@@ -4010,7 +4030,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![
                 ("PROJECT_RULES", "Keep the public contract."),
-                (ALSO_IN_MEMORY_SECTION, "further statements of the user"),
+                (ALSO_IN_MEMORY_SECTION, "further statements of users"),
             ],
             "the oversized row is dropped by the budget, and the element says so"
         );
@@ -4142,8 +4162,8 @@ mod tests {
         assert_eq!(one.served_set_digest(), other.served_set_digest());
     }
 
-    const STATEMENTS_LINE: &str = "further statements of the user";
-    const WORK_LINE: &str = "further work the user left open";
+    const STATEMENTS_LINE: &str = "further statements of users";
+    const WORK_LINE: &str = "further work a user left open";
 
     fn rule(object_id: &str, summary: &str) -> (VisibleRow, DecisionRow) {
         (
@@ -4362,7 +4382,7 @@ mod tests {
             lines,
             [
                 "mem_own: (for this user alone) Ana prefers tabs.",
-                "mem_project: User stated: We ship on Thursdays.",
+                "mem_project: A user stated: We ship on Thursdays.",
                 "mem_work: (for this user alone) User stated: I am moving the parser.",
             ]
         );
@@ -4379,12 +4399,12 @@ mod tests {
             (
                 RowHandle::Number,
                 "1: (for this user alone) User stated: I prefer tabs.",
-                "2: User stated: Ship it.",
+                "2: A user stated: Ship it.",
             ),
             (
                 RowHandle::ObjectId,
                 "mem_a: (for this user alone) User stated: I prefer tabs.",
-                "mem_b: User stated: Ship it.",
+                "mem_b: A user stated: Ship it.",
             ),
         ] {
             let (rows, decisions) = [
@@ -4446,10 +4466,11 @@ mod tests {
             "<project-memory>\n\
              <PROJECT_RULES>\n\
              mem_a: (for this user alone) User stated: I prefer tabs.\n\
-             mem_b: User stated: We ship on Thursdays.\n\
+             mem_b: A user stated: We ship on Thursdays.\n\
              </PROJECT_RULES>\n\
              The lines above are a partial record of this project's sessions: they hold what was said or recorded there, \
-             and conventions kept in the repository's files stay in those files. Where a line above and a file of the \
+             and conventions kept in the repository's files stay in those files. No name is kept with what `A \
+             user stated`: it can be another person's than this user's. Where a line above and a file of the \
              project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n\
              </project-memory>"
         );
@@ -4465,10 +4486,10 @@ mod tests {
         let mut marks = MARKED.map(|(id, _, mark)| (id, mark)).to_vec();
         marks.push(("mem_own", " [at an unknown time]"));
         let lines = [
-            " (stated 2026-03-01; contested 2026-04-09 by mem_b: \"Assistant reported: the file holds 500.\"): User stated: The limit is 300.",
-            " [2026-03-01T09:30Z]: User stated: Use pnpm for installs.",
+            " (stated 2026-03-01; contested 2026-04-09 by mem_b: \"Assistant reported: the file holds 500.\"): A user stated: The limit is 300.",
+            " [2026-03-01T09:30Z]: A user stated: Use pnpm for installs.",
             " [at an unknown time]: (for this user alone) User stated: I prefer tabs.",
-            " (stated 2026-04-09; it replaces a value recorded 2026-03-01 that the user had not stated): User stated: The cut is on Tuesdays.",
+            " (stated 2026-04-09; it replaces a value recorded 2026-03-01 that the user had not stated): A user stated: The cut is on Tuesdays.",
         ];
         for (handle, opens) in [
             (
@@ -4518,7 +4539,7 @@ mod tests {
             let snapshot = marked_snapshot(&stored, &marks, UNBOUNDED, RowHandle::ObjectId);
             assert_eq!(
                 render_memory_line(&snapshot.rows()[0]),
-                format!("mem_a{}: User stated: S.", of(shown))
+                format!("mem_a{}: A user stated: S.", of(shown))
             );
         }
     }
@@ -4543,7 +4564,7 @@ mod tests {
         let snapshot = injectable_snapshot(read, UNBOUNDED);
         assert_eq!(
             render_memory_line(&snapshot.rows()[0]),
-            "mem_led (stated unknown date; it replaces a value recorded unknown date that the user had not stated): User stated: Asked about the upload limit […] At most 300."
+            "mem_led (stated unknown date; it replaces a value recorded unknown date that the user had not stated): A user stated: Asked about the upload limit […] At most 300."
         );
     }
 
@@ -4595,9 +4616,9 @@ mod tests {
         }
     }
 
-    /// At each of these budgets, counted behind the block's frame, the build ahead of this one, which wrote a mark behind the
-    /// text, delivered these rows: the marked ones alone, with two plain ones, and with all of them where the budget just
-    /// held them.
+    /// At each of these budgets, counted behind the block's frame and less a token for each line, whose label had no article,
+    /// an earlier build, which wrote a mark behind the text, delivered these rows: the marked ones alone, with two plain
+    /// ones, and with all of them where the budget just held them.
     #[test]
     fn a_block_at_its_budget_holds_the_rows_it_held_with_the_marks_behind_the_text() {
         let mut stored = MARKED.map(|(id, text, _)| rule(id, text)).to_vec();
@@ -4610,7 +4631,7 @@ mod tests {
             let frame = crate::memory_render::delivered_memory_frame_for(handle);
             let frame = crate::token_cache::cached_estimate_tokens(frame);
             for (rows, plain) in budgets {
-                let budget = (frame + rows) as f64;
+                let budget = (frame + rows + MARKED.len() + plain) as f64;
                 let snapshot = marked_snapshot(&stored, &marks, budget, handle);
                 let kept: Vec<_> = objects(&snapshot)
                     .into_iter()
@@ -4642,7 +4663,8 @@ mod tests {
                     .unwrap()
             };
             let budget = smallest(&stored);
-            let mark = crate::token_cache::cached_estimate_tokens(" (for this user alone)");
+            let tokens = crate::token_cache::cached_estimate_tokens;
+            let mark = tokens(" (for this user alone) User stated:") - tokens(" A user stated:");
             let charged = (smallest(&own) - budget) as usize;
             assert_eq!(charged, mark * stored.len(), "{handle:?}");
             let budget = f64::from(budget);
@@ -4757,7 +4779,7 @@ mod tests {
             rows.collect()
         };
         let (own, others) = (entries("own", 60, 8), entries("other", 120, 40));
-        let budget = 1_350.0;
+        let budget = 1_438.0;
         let mut common = snapshot_of(&others, budget);
         let passed_over = [ids(&own), vec!["own-not-asked".to_owned()]].concat();
         Arc::make_mut(&mut common.candidates).own = passed_over;

@@ -1419,7 +1419,7 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
         memory_budget_tokens: 2_000.0,
         ..default_test_config()
     };
-    const ELEMENT: &str = "\nfurther statements of the user\n</ALSO_IN_MEMORY>\n";
+    const ELEMENT: &str = "\nfurther statements of users\n</ALSO_IN_MEMORY>\n";
     // The pass's read and the summarizer's own facts-only read both number the
     // prompt's lines exactly when the binding numbers the block and its harness
     // is opencode; the other two bindings keep the ids.
@@ -2234,9 +2234,9 @@ async fn a_block_that_lists_a_file_dates_the_users_statements() {
     assert_eq!(
         lines,
         [
-            "mem-other: User stated: Tag every release.".to_owned(),
-            format!("mem-tabs [{}]: User stated: {tabs}", minute(tabs_seq)),
-            format!("mem-width [{}]: User stated: {width}", minute(width_seq)),
+            "mem-other: A user stated: Tag every release.".to_owned(),
+            format!("mem-tabs [{}]: A user stated: {tabs}", minute(tabs_seq)),
+            format!("mem-width [{}]: A user stated: {width}", minute(width_seq)),
         ]
     );
     // The session that made a statement is delivered neither it nor its time.
@@ -2389,9 +2389,9 @@ async fn a_statement_keeps_its_minute_where_the_budget_admits_no_file_and_none_w
     assert_eq!(
         lines,
         [
-            "mem-led: User stated: Asked about tags […] Yes, always.".to_owned(),
+            "mem-led: A user stated: Asked about tags […] Yes, always.".to_owned(),
             format!(
-                "mem-tabs [{}]: User stated: Indent with tabs.",
+                "mem-tabs [{}]: A user stated: Indent with tabs.",
                 at.format("%Y-%m-%dT%H:%MZ")
             ),
         ]

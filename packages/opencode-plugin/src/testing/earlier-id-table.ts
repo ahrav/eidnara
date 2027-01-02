@@ -66,6 +66,8 @@ export const captured = (summary: string, more: object = {}): Head => ({
 });
 
 export const STATED = "User stated: Run clippy with --locked.";
+/** What each door says of it: no name is kept with a memory of the project. */
+const SHOWN = "A user stated: Run clippy with --locked.";
 /** A correction that a person typed. */
 export const TYPED: Head = captured(STATED);
 export const replacedBy = (old: string, later: string): string =>
@@ -202,15 +204,15 @@ const NEWEST_ANSWERS: Answers = {
 
 const RECORD =
     '{"source":"memory_capture","session":"s1","message":"m1","model":"test/model","quote":"Run clippy with --locked.","lifetime":"lasting","speaker":"user"}';
-const BY_CAPTURE = `- ${NEWEST}\n  block: ${STATED}`;
+const BY_CAPTURE = `- ${NEWEST}\n  block: ${SHOWN}`;
 
 /** The answers for `TYPED`: each door but the mark's says of it what it says of any newest version. */
 const TYPED_ANSWERS: Answers = {
     list: `Eidnara Memory\n\n${SENTENCE}\n${BY_CAPTURE}`,
-    show: `Eidnara Memory\n\n${SENTENCE}\n${BY_CAPTURE}\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: s1\n  message: m1\n  quoted sentence: "Run clippy with --locked."\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
+    show: `Eidnara Memory\n\n${SENTENCE}\n${BY_CAPTURE}\n\nSource, as the stored line names it:\n  who spoke: a user with no name set\n  session: s1\n  message: m1\n  quoted sentence: "Run clippy with --locked."\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
     mark: `Eidnara Memory: Not Applied\n\n${REPLACED}\n${BY_CAPTURE}\n\n${AS_WELL}\n/eidnara-memory-mark mark_stale ${NEWEST}`,
-    search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES match=exact\n  ${STATED}\n  ${RECORD}`,
-    get: `{"action":"get","knownAsOf":3,"memories":[{"objectId":"${NEWEST}","category":"PROJECT_RULES","content":"${STATED}","rationale":${JSON.stringify(RECORD)},"labeled":false,"sensitivity":"normal","knownAsOf":3}],"notes":["${SENTENCE}"],"missingObjectIds":[]}`,
+    search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES match=exact\n  ${SHOWN}\n  ${RECORD}`,
+    get: `{"action":"get","knownAsOf":3,"memories":[{"objectId":"${NEWEST}","category":"PROJECT_RULES","content":"${SHOWN}","rationale":${JSON.stringify(RECORD)},"labeled":false,"sensitivity":"normal","knownAsOf":3}],"notes":["${SENTENCE}"],"missingObjectIds":[]}`,
 };
 
 const NOT_LISTED = `Eidnara Memory\n\nNo memory of ${PROJECT} has "${EARLIER}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`;

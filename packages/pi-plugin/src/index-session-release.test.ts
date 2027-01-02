@@ -241,7 +241,7 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
                 mode: "json",
             });
             const { text } = answered.mock.calls[0]?.[1] as { text: string };
-            expect(text).toContain("block: User stated: Always run clippy.");
+            expect(text).toContain("block: A user stated: Always run clippy.");
             expect(text.includes("while memory.auto_inject.enabled is on.")).toBe(given);
             expect(text.includes("no session is given it now")).toBe(!given);
         } finally {

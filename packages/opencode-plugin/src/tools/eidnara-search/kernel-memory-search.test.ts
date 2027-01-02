@@ -417,7 +417,7 @@ describe("searchKernelMemoryRows captured rules", () => {
             [5, 1, "lexical"],
         ]);
         expect(searchKernelMemoryRows({ rows, query: "relayed", limit: 10 })).toMatchObject([
-            { objectId: id(4), content: `User stated: ${own}`, rationale: stored },
+            { objectId: id(4), content: `A user stated: ${own}`, rationale: stored },
         ]);
     });
 
@@ -741,7 +741,7 @@ describe("a contested statement in explicit search", () => {
         await resolveContests({ client: fromRows(rows).client, results: hits, rows, asOf: null });
         const packed = packSearchResults("gateway client limit", hits, "/repo");
         expect(packed.text).toContain(
-            `  ${statement}\n  ${rationale}\nContested by ${OBJECT_B}: ${JSON.stringify(observation)}`,
+            `  A ${statement.replace("User", "user")}\n  ${rationale}\nContested by ${OBJECT_B}: ${JSON.stringify(observation)}`,
         );
         expect(packed.text.match(/Contested by /g)).toHaveLength(1);
         expect(rationale).not.toContain("500");
@@ -774,7 +774,7 @@ describe("a contested statement in explicit search", () => {
                 });
                 expect(packSearchResults("q", [hit], "/repo").text.split("\n").slice(2)).toEqual([
                     `[1] [memory] score=1.00 id=${OBJECT_A} category=CONFIG_VALUES match=exact${tag}`,
-                    `  ${statement}`,
+                    `  A ${statement.replace("User", "user")}`,
                     `  ${rationale}`,
                     ...contest,
                 ]);

@@ -198,8 +198,9 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
             '\nThis session reads as "bob": 0 of them are kept under that name, 2 for the project.\n',
         );
         const [, id] =
-            /^- (\S+)\n {2}block, the project's: User stated: Always run the linter/m.exec(list) ??
-            [];
+            /^- (\S+)\n {2}block, the project's: A user stated: Always run the linter/m.exec(
+                list,
+            ) ?? [];
         expect(id).toBeDefined();
         expect(list).toContain(
             '\n"the project\'s": kept for every session of this project, whatever name it has. A mark changes it for all of them.\n',

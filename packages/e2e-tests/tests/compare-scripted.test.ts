@@ -717,7 +717,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             const searched = textOf(lived[3]?.selection);
             expect(searched.startsWith(`${block}\n`)).toBe(true);
             const found = searched.slice(block.length);
-            expect(found).toContain(`User stated: ${SAID.port}`);
+            expect(found).toContain(`A user stated: ${SAID.port}`);
             // The answer repeats the query in quotation marks behind `for`, which the call's own input does not.
             expect(textOf(lived[3]?.model_input)).toContain(`for "${ASKED_FOR}"`);
             for (const word of ["zq17", "score=", "[memory]", "memory_capture"]) {
@@ -1246,7 +1246,7 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
             const stages = await memoryStages(armOf("eidnara", lived), "0:0", 0, PROMPT);
             for (const stage of [stages.retrieval, stages.selection]) {
                 const { text: held } = stage as { text: string };
-                expect(held).toContain(`User stated: Indent with tabs.\n${quote}`);
+                expect(held).toContain(`A user stated: Indent with tabs.\n${quote}`);
                 for (const word of ["true", "memory_capture", "stands_alone", "msg_invented"])
                     expect(held).not.toContain(word);
             }

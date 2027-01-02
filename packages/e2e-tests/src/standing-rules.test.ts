@@ -10,6 +10,7 @@ import {
     foldHeading,
     laterSession,
     memoryBlock,
+    ofAUser,
     RULE,
     requestsFor,
     shownAs,
@@ -494,14 +495,16 @@ describe("storedAndLeftOut", () => {
             stands_alone: true,
         };
         const { lead: _, ...plain } = record;
-        const long = (word: string, times = 190) => `User stated: ${`${word} `.repeat(times)}end.`;
+        // The answer shows the article of "A user stated" too, so each text here leaves two bytes of a bound to it.
+        const long = (word: string, times = 190) =>
+            `User stated: ${`${word} `.repeat(times).slice(2)}end.`;
         const end = "… [truncated] (eidnara_memory get mem_a reads more of it)";
-        const cut = (text: string) => text.slice(0, 1024 - Buffer.byteLength(end)).trim();
+        const cut = (text: string) => text.slice(0, 1022 - Buffer.byteLength(end)).trim();
         // The product cuts a text at 1024 bytes: here behind a line that is no record's, and here in a text with none.
         // Each line end of a text counts three bytes in an answer, so with these lines ahead of it a text that was cut is of the bound's length also without the words at its end.
         const steps = "of it\n".repeat(30);
         const parts = `User stated: Its parts are\n${steps}{"retries":\n30111} ${"part ".repeat(200)}`;
-        const own = `User stated: Send ${"w".repeat(966)}\n{"retries":30111} to the ledger.`;
+        const own = `User stated: Send ${"w".repeat(964)}\n{"retries":30111} to the ledger.`;
         const payload = `User stated: Send this payload:\n${steps}{"retries":30111,"note":"${"n".repeat(1100)}"}`;
         const reviewed = {
             lifetime: "lasting",
@@ -513,18 +516,18 @@ describe("storedAndLeftOut", () => {
         };
         const escaped = JSON.stringify({ ...record, lead: 'For "tabs":' });
         const anchors = `User stated: Send\n${steps}{"anchors":[30111],"meta":{"lifetime":"x"},"note":"${"n".repeat(1100)}"}`;
-        const begun = `User stated: A record begins ${"w".repeat(948)}\n{"anchor":"head_unavailable","citation":`;
+        const begun = `User stated: A record begins ${"w".repeat(946)}\n{"anchor":"head_unavailable","citation":`;
         const two = `User stated: The record was\n${steps}{"anchor":"x",\n"note":"${"n".repeat(1100)}`;
-        const lines = ["User stated: one", "two", "three", "four", "w".repeat(757)];
+        const lines = ["User stated: one", "two", "three", "four", "w".repeat(755)];
         // A session review can put one of three members ahead of the others in a record that it rewrites.
         const rewritten = ["changed_by", "contested_by", "ended_by"].map(
             (member): [ReturnType<typeof captured>, string] => {
-                const summary = `User stated: ${member} ${"w".repeat(830 - member.length)}`;
+                const summary = `User stated: ${member} ${"w".repeat(828 - member.length)}`;
                 const json = JSON.stringify({ [member]: { memory: "mem_b" }, ...reviewed });
                 return [captured(summary, json), `${summary}\nIndent with tabs, always.`];
             },
         );
-        // Each result of the search, and what the stages hold of it.
+        // Each result of the search, and what the stages hold of it, under the label that the store has.
         const cases: [ReturnType<typeof captured>, string][] = [
             [
                 captured("User stated: Indent with tabs.", JSON.stringify(record)),
@@ -571,12 +574,12 @@ describe("storedAndLeftOut", () => {
                 captured('User stated: The payload is\n{"retries":30111,"source":"ledger"}', ""),
                 'User stated: The payload is\n{"retries":30111,"source":"ledger"}',
             ],
-            // This text is whole, of 1017 bytes, and the answer shows it with the bound's 1024.
+            // This text is whole, of 1017 bytes with the article, and the answer shows it with the bound's 1024.
             [captured(own, ""), own],
             // A memory's own line of JSON that runs past the bound is no record of capture, and stays as it is shown.
             [captured(payload, ""), cut(payload)],
             [captured(anchors, ""), cut(anchors)],
-            // So does a line that opens as a record does: in a whole text of 1018 bytes, and ahead of another line.
+            // So does a line that opens as a record does: in a whole text of 1018 bytes with the article, and ahead of another line.
             [captured(begun, ""), begun],
             [captured(two, ""), cut(two)],
             [captured(parts, ""), cut(parts)],
@@ -594,10 +597,10 @@ describe("storedAndLeftOut", () => {
             // The cut falls ahead of a character of four bytes, so this text has three bytes fewer than the bound.
             [
                 captured(
-                    `User stated: ${"w".repeat(888)}`,
+                    `User stated: ${"w".repeat(886)}`,
                     JSON.stringify({ ...plain, quote: "😀".repeat(40) }),
                 ),
-                `User stated: ${"w".repeat(888)}`,
+                `User stated: ${"w".repeat(886)}`,
             ],
         ];
         // The search packs its results under a budget, so the cases stand in three answers.
@@ -613,7 +616,7 @@ describe("storedAndLeftOut", () => {
         const text = answers.map((answer) => answer.text).join("\n\n");
         // The product stands each line two spaces in, and writes a line end inside a text as a line break.
         expect(text).toContain('"quote":"Indent\n  with tabs.",');
-        expect(text).toContain(`\n  ${own.replace("\n", "\n  ")}\n\n[`);
+        expect(text).toContain(`\n  ${ofAUser(own).replace("\n", "\n  ")}\n\n[`);
         // Four answers hold the record cut: inside its quotation behind its lead, ahead of both, and twice behind both.
         const opens = '{"anchor":"head_unavailable","citation":"descriptor_not_found",';
         expect(text).toContain(`word end.\n  ${opens}"lead":"For \\"tabs\\":","message":`);
@@ -642,7 +645,9 @@ describe("storedAndLeftOut", () => {
         ];
         const arm = armOf({ ...PAGE, block_left_out: [] }, { messages });
         const { retrieval, selection } = await memoryStages(arm, "0:0", 0, "An invented prompt.");
-        expect(retrieval).toEqual({ text: ["", ...cases.map(([, held]) => held)].join("\n") });
+        expect(retrieval).toEqual({
+            text: ["", ...cases.map(([, held]) => ofAUser(held))].join("\n"),
+        });
         expect(selection).toEqual(retrieval);
     });
 

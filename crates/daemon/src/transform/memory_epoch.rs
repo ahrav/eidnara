@@ -687,7 +687,7 @@ fn an_oversized_inventory_holds_no_epoch_and_rebuilds_no_steady_pass() {
 fn another_reader_takes_the_hard_also_where_its_read_shows_every_line_of_m0() {
     for profile in NATIVE {
         let mut s = Session::new(profile, false);
-        let cut = "further statements of the user";
+        let cut = "further statements of users";
         for reader in [Some("principal:hers"), Some("principal:his"), None] {
             s.ctx.memory_reader = reader.map(str::to_owned);
             // Her read alone was cut, by rows of hers, and its block says so.

@@ -2,6 +2,7 @@
 
 use crate::canonical_memory::CanonicalMemory;
 use crate::decay_render::{DecayRenderHistorySegment, TokenCount, render_decayed_counted};
+use crate::memory_capture::of_a_user;
 use std::cmp::Ordering;
 
 /// `<session-history>` is never omitted so the provider prompt-cache retains a stable breakpoint.
@@ -85,7 +86,7 @@ pub(crate) fn is_positive_memory_category(category: &str) -> bool {
 
 pub(crate) const CURRENT_WORK_SECTION: &str = "CURRENT_WORK";
 
-const CURRENT_WORK_NOTE: &str = "Work the user left open in earlier sessions, newest first, which no later statement of the user ended. It sets no standing rule and may be finished already: check the repository before resuming it.";
+const CURRENT_WORK_NOTE: &str = "Work a user left open in earlier sessions, newest first, which no later statement of a user ended. It sets no standing rule and may be finished already: check the repository before resuming it.";
 
 pub(crate) const UNREAD_DOCS_SECTION: &str = "CHANGED_DOCS";
 
@@ -93,7 +94,7 @@ const UNREAD_DOCS_NOTE: &str = "Documents committed after this project began. Th
 
 pub(crate) const NAMED_FILES_SECTION: &str = "NAMED_FILES";
 
-const NAMED_FILES_NOTE: &str = "Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A time in brackets behind a User stated line's handle is when it was recorded, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.";
+const NAMED_FILES_NOTE: &str = "Files of this project that a message of a user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A time in brackets behind a stated line's handle is when it was recorded, at or after it was made. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.";
 
 /// The element that says what the block leaves out for room: one line for
 /// the user's statements and one for the work the user left open, each
@@ -104,9 +105,9 @@ pub(crate) const ALSO_IN_MEMORY_SECTION: &str = "ALSO_IN_MEMORY";
 const ALSO_IN_MEMORY_NOTE: &str =
     "Entries this memory holds that the block leaves out for room. `eidnara_search` returns them.";
 
-const MORE_STATEMENTS_LINE: &str = "further statements of the user";
+const MORE_STATEMENTS_LINE: &str = "further statements of users";
 
-const MORE_WORK_LINE: &str = "further work the user left open";
+const MORE_WORK_LINE: &str = "further work a user left open";
 
 /// The rows of the [`ALSO_IN_MEMORY_SECTION`] element for a block that
 /// left out `statements`, lasting rows, or `work`, rows of work in
@@ -303,8 +304,13 @@ fn push_handled_line(out: &mut String, memory: &CanonicalMemory, handle: LineHan
         push_escaped_xml_content(out, &memory.mark);
         out.push_str(": ");
     }
+    // The line of a record that is kept for its reader alone opens with the words that say so, and keeps its label.
+    let content = match memory_line_content(memory) {
+        content if line_carries_handle(&memory.category) => of_a_user(content),
+        content => content.into(),
+    };
     // `<project-memory>` continuation lines must remain indented because m0 byte accounting and the prompt cache depend on its line structure.
-    for (i, line) in memory_line_content(memory).split('\n').enumerate() {
+    for (i, line) in content.split('\n').enumerate() {
         if i > 0 {
             out.push_str("\n  ");
         }
@@ -448,15 +454,19 @@ fn render_block_of(
 
 /// The last line of a delivered `<project-memory>` block, before its closing
 /// tag.
-pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
+pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. No name is kept with what `A user stated`: it can be another person's than this user's. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
 
-/// The second sentence of that line, which both notes hold.
+/// The second sentence of that line, which both notes hold: what the words of [`of_a_user`] leave unsaid.
+pub(crate) const NO_NAME_SENTENCE: &str =
+    "No name is kept with what `A user stated`: it can be another person's than this user's.";
+
+/// The third sentence of that line, which both notes hold.
 pub(crate) const DISAGREEMENT_SENTENCE: &str = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
 
 /// The note of a delivered block whose lines open with their numbers
 /// ([`RowHandle::Number`]): [`PROJECT_MEMORY_NOTE`] and a sentence that says
 /// a number is no memory id and where an entry's id is.
-pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
+pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. No name is kept with what `A user stated`: it can be another person's than this user's. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
 
 /// The note a delivered block ends with under `handle`.
 pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {
@@ -1001,14 +1011,14 @@ mod tests {
             row("mem_2", CURRENT_WORK_SECTION, "an open request"),
             row("nfu_1", NAMED_FILES_SECTION, "tools/check.sh (used less)"),
         ];
-        let note = "Files of this project that a message of the user named in an earlier \
+        let note = "Files of this project that a message of a user named in an earlier \
                     session and the agent then read or named in a command it ran, most used \
                     first. Paths are relative to the project root, and each file existed when \
                     this block was composed. This memory holds none of their content: open a \
                     file for what it says. A line here ends with when the file last changed: \
                     its last commit's time or, marked on disk, its modification time, which a \
-                    checkout also sets. A time in brackets behind a User stated line's handle \
-                    is when it was recorded, at or after the user made it. A \
+                    checkout also sets. A time in brackets behind a stated line's handle \
+                    is when it was recorded, at or after it was made. A \
                     statement made after a file's last change is newer than that file, and a \
                     file committed after a statement was recorded is newer than the statement \
                     in the lines changed since then.";
@@ -1049,9 +1059,10 @@ mod tests {
         }];
         let note = "The lines above are a partial record of this project's sessions: \
                     they hold what was said or recorded there, and conventions kept in the \
-                    repository's files stay in those files. Where a line above and a file of \
-                    the project disagree, neither outranks the other: tell the user of the \
-                    disagreement before you act on either.";
+                    repository's files stay in those files. No name is kept with what `A user \
+                    stated`: it can be another person's than this user's. Where a line above \
+                    and a file of the project disagree, neither outranks the other: tell the \
+                    user of the disagreement before you act on either.";
         let delivered = render_delivered_memory_block(&rows);
         assert_eq!(
             delivered,
@@ -1110,7 +1121,8 @@ mod tests {
             !PROJECT_MEMORY_NOTE.contains(['<', '>', '&', '\n']),
             "the note renders as written on one line"
         );
-        assert!(PROJECT_MEMORY_NOTE.ends_with(DISAGREEMENT_SENTENCE));
+        let last = format!(" {NO_NAME_SENTENCE} {DISAGREEMENT_SENTENCE}");
+        assert!(PROJECT_MEMORY_NOTE.ends_with(&last));
     }
 
     #[test]
@@ -1136,12 +1148,12 @@ mod tests {
         let note = "Entries this memory holds that the block leaves out for room. \
                     `eidnara_search` returns them.";
         for (statements, work, lines) in [
-            (true, false, "further statements of the user\n"),
-            (false, true, "further work the user left open\n"),
+            (true, false, "further statements of users\n"),
+            (false, true, "further work a user left open\n"),
             (
                 true,
                 true,
-                "further statements of the user\nfurther work the user left open\n",
+                "further statements of users\nfurther work a user left open\n",
             ),
         ] {
             let mut rows = also_in_memory_rows(statements, work);
@@ -1165,7 +1177,7 @@ mod tests {
             render_delivered_memory_block(&rows),
             format!(
                 "<project-memory>\n<PROJECT_RULES>\nmem_5: a project rule\n</PROJECT_RULES>\n\
-                 <ALSO_IN_MEMORY note=\"{note}\">\nfurther work the user left open\n\
+                 <ALSO_IN_MEMORY note=\"{note}\">\nfurther work a user left open\n\
                  </ALSO_IN_MEMORY>\n{PROJECT_MEMORY_NOTE}\n</project-memory>"
             ),
             "with no work in progress delivered, the element follows the facts"
@@ -1466,7 +1478,7 @@ mod tests {
             let expected = format!(
                 "<project-memory>\n<PROJECT_RULES>\n{first}: a project rule\n</PROJECT_RULES>\n\
                  <ALSO_IN_MEMORY note=\"Entries this memory holds that the block leaves out for \
-                 room. `eidnara_search` returns them.\">\nfurther statements of the user\n\
+                 room. `eidnara_search` returns them.\">\nfurther statements of users\n\
                  </ALSO_IN_MEMORY>\n<CHANGED_SINCE_STATED note=\"Rules stated in this session that \
                  changed since; a summary above may still state them.\">\n\
                  mem_1: replaced by mem_2; the new rule: \"Name it &lt;b&gt; &amp; \\\"c\\\", not \

@@ -321,7 +321,7 @@ describe.skipIf(!prereqs.ok)("a Pi session whose daemon ends and comes back", ()
         const { block, daemons } = await laterSessionBlock(false);
         expect(daemons[0]).toBeNumber();
         expect(new Set(daemons).size).toBe(1);
-        expect(block).toContain(`User stated: ${BEHIND}`);
+        expect(block).toContain(`A user stated: ${BEHIND}`);
         expect(block).not.toContain(WHILE_AWAY);
     }, 600_000);
 
@@ -329,7 +329,7 @@ describe.skipIf(!prereqs.ok)("a Pi session whose daemon ends and comes back", ()
     it("gives the next session the last statement where the daemon was away for the second", async () => {
         const { block, daemons } = await laterSessionBlock(true);
         expectAway(daemons);
-        expect(block).toContain(`User stated: ${BEHIND}`);
+        expect(block).toContain(`A user stated: ${BEHIND}`);
         expect(block).not.toContain(WHILE_AWAY);
     }, 600_000);
 });

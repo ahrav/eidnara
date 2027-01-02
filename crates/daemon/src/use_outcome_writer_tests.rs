@@ -1134,7 +1134,7 @@ async fn an_emergency_pass_records_the_set_that_its_answer_has_and_no_other() {
         "{emergency}"
     );
     let text = emergency.to_string();
-    assert!(text.contains(&format!("User stated: {RULE}")), "{text}");
+    assert!(text.contains(&format!("A user stated: {RULE}")), "{text}");
     let records = served(&handler, &project);
     let sets: Vec<_> = (records.iter())
         .map(|record| record.decision_object_ids.join(" "))
@@ -1424,7 +1424,7 @@ async fn a_block_that_gains_the_also_in_memory_element_replays_its_serve() {
     seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
     // The served messages as JSON text, where a line break reads `\n`.
     let block = |response: &Value| serde_json::to_string(&response["messages"]).unwrap();
-    const ELEMENT: &str = r"\nfurther statements of the user\n</ALSO_IN_MEMORY>\n";
+    const ELEMENT: &str = r"\nfurther statements of users\n</ALSO_IN_MEMORY>\n";
 
     let first = call_transform(&handler, vec![ck("m1", 1, "hello")]).await;
     assert_eq!(first["action"], "HARD", "{first}");

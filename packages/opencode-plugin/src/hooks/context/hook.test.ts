@@ -15016,7 +15016,7 @@ describe("eidnara hook", () => {
                     { parts: [{ type: "text", text: "" }] },
                 ),
             );
-            expect(answer).toContain("block: User stated: Always run clippy.");
+            expect(answer).toContain("block: A user stated: Always run clippy.");
             expect(answer.includes("while memory.auto_inject.enabled is on.")).toBe(given);
             expect(answer.includes("no session is given it now")).toBe(!given);
         } finally {

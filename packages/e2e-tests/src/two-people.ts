@@ -15,7 +15,7 @@ import { awaitStore, untagged } from "./pi-runner/rust-fixture";
 import { noteFixtureRoot, removeFixtureRoot } from "./rust-runner/fixture-root";
 import { buildDirectHostFixture, HermeticHostStack } from "./rust-runner/hermetic-host";
 import { git } from "./source-corpus/materialize";
-import { memoryBlock, standingRules, storedRows } from "./standing-rules";
+import { memoryBlock, ofAUser, standingRules, storedRows } from "./standing-rules";
 import {
     awaitCapture,
     captureConfig,
@@ -131,7 +131,8 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
         const request = conversation(session.mock, before);
         // `standingRules` reads `request` alone.
         const rules = standingRules({ request } as CapturedBedrockRequest).sort();
-        const isFileListed = memoryBlock({ request }).includes(FILE);
+        const block = memoryBlock({ request });
+        const isFileListed = block.includes(FILE);
         // A route of each person is bound for the ids and closed. Behind them the route that the daemon bound last was
         // the first person's, whoever reads.
         const rows = await storedRows(host, second.identity);
@@ -150,7 +151,7 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
         const textOf = (id: string) => memories.find(({ objectId }) => objectId === id)?.content;
         const got = ids.map((id) => (missingObjectIds.includes(id) ? [] : [textOf(id)]));
         await read();
-        return { rules, isFileListed, hits, listed, got };
+        return { rules, block, isFileListed, hits, listed, got };
     };
     const fresh = await givenTo(second);
     await second.type(said(HELD.second));
@@ -220,11 +221,15 @@ export function itKeepsEachPersonsWords(
     // project. The one of the file rejects a daemon that keeps its record for the project.
     for (const person of ["first", "second", "new", "unnamed"] as const) {
         const { own, others } = READERS[person];
-        const given = TEXTS.map((text) => (others.includes(text) ? [] : [text]));
+        const shown = (text: string) =>
+            (own as readonly string[]).includes(text) ? text : ofAUser(text);
+        const given = TEXTS.map((text) => (others.includes(text) ? [] : [shown(text)]));
 
         it(`gives the ${person} person's block the rule that person typed and the project's`, () => {
             const kept = own.map((rule) => `(for this user alone) ${rule}`);
             expect(run[person].rules).toEqual([...kept, HELD.nameless]);
+            // Rejects a block that gives the words that somebody typed with no name as those of its reader's user.
+            expect(run[person].block).toContain(`: ${ofAUser(HELD.nameless)}`);
         });
 
         if (name === "pi")

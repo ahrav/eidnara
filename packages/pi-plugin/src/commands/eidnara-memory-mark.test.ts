@@ -462,7 +462,7 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(asked).toStartWith(
                 "## Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_rule --yes\n",
             );
-            expect(asked).toContain("- mem_rule\n  block: User stated: Always run clippy.");
+            expect(asked).toContain("- mem_rule\n  block: A user stated: Always run clippy.");
             expect(h.kernel.receipts.size).toBe(0);
             expect(await printed("mark_stale mem_rule --yes")).toStartWith(
                 "## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block",
@@ -579,7 +579,7 @@ describe("Pi /eidnara-memory-mark", () => {
                     source_id: "memory_capture",
                 });
                 expect((await h.run(`list ${object_id}`)).text).toContain(
-                    `- ${object_id}\n  not in block: User stated: Use tabs.\n`,
+                    `- ${object_id}\n  not in block: A user stated: Use tabs.\n`,
                 );
                 const marked = await h.run(`explicit_reject ${object_id} --yes`);
                 expect(marked.text).toContain(`by explicit_reject on ${object_id}\n`);
@@ -625,11 +625,11 @@ describe("Pi /eidnara-memory-mark", () => {
         const listed = await h.run("");
         expect(listed.level).toBe("info");
         expect(listed.text).toContain(`1 memory of ${PROJECT}`);
-        expect(listed.text).toContain("- mem_rule\n  block: User stated: Always run clippy.");
+        expect(listed.text).toContain("- mem_rule\n  block: A user stated: Always run clippy.");
         await h.run("mark_stale mem_rule");
         const after = await h.run("list clippy");
         expect(after.text).toContain(
-            "- mem_rule\n  stale, not in block: User stated: Always run clippy.",
+            "- mem_rule\n  stale, not in block: A user stated: Always run clippy.",
         );
         for (const { text } of [listed, after]) expect(text).not.toContain("mem_foreign");
 
@@ -651,7 +651,7 @@ describe("Pi /eidnara-memory-mark", () => {
         const receipts = h.kernel.receipts.size;
         await h.run("explicit_reject mem_rule");
         expect(h.confirmations.at(-1)?.message).toContain(
-            "- mem_rule\n  stale, not in block: User stated: Always run clippy.\n",
+            "- mem_rule\n  stale, not in block: A user stated: Always run clippy.\n",
         );
         expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("stale");
         expect(h.kernel.receipts.size).toBe(receipts);
@@ -667,7 +667,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 labeled: false,
                 source_id: "memory_capture",
             });
-            const row = "- mem_rule\n  block: User stated: Always run clippy.";
+            const row = "- mem_rule\n  block: A user stated: Always run clippy.";
             const listed = await h.run("list", mode === "tui" || mode === "rpc");
             if (mode === "rpc") {
                 expect(h.notified).toEqual([[expect.stringContaining(row), "info"]]);
@@ -721,10 +721,10 @@ describe("Pi /eidnara-memory-mark", () => {
                 "## Eidnara Memory",
                 "",
                 "- mem_rule",
-                "  block: User stated: Always run clippy.",
+                "  block: A user stated: Always run clippy.",
                 "",
                 "Source, as the stored line names it:",
-                "  who spoke: the user",
+                "  who spoke: a user with no name set",
                 "  session: ses-source",
                 "  message: msg-source",
                 '  quoted sentence: "Always run clippy."',
@@ -926,7 +926,7 @@ describe("Pi /eidnara-memory-mark", () => {
         await h.run("mark_stale mem_rule");
         await h.run("stale");
         expect(h.notified).toEqual([
-            [expect.stringContaining("- mem_rule\n  block: User stated: Always"), "info"],
+            [expect.stringContaining("- mem_rule\n  block: A user stated: Always"), "info"],
             [expect.stringContaining("active -> stale"), "info"],
             [expect.stringContaining("mem_rule is stale already"), "info"],
             [expect.stringContaining("Invalid Arguments"), "error"],

@@ -23,7 +23,7 @@ import {
     findToolResultText,
     publishedToolName,
 } from "./scripted-tool-call";
-import { memoryBlock, standingRules, storedStatements } from "./standing-rules";
+import { memoryBlock, ofAUser, standingRules, storedStatements } from "./standing-rules";
 
 /** Each ends in a token of its own, which the later session searches for. */
 const SENTENCES = {
@@ -320,7 +320,7 @@ export function itTellsWhoSaidIt(run: () => RoadsRun): void {
         expect(run().stored.get(userStated("typed"))).toBe("visible");
         expect(run().rules).toContain(userStated("typed"));
         expect(occurrences(run().block, tokenOf("typed"))).toBe(1);
-        expect(run().hits.get("typed")).toEqual([userStated("typed")]);
+        expect(run().hits.get("typed")).toEqual([ofAUser(userStated("typed"))]);
     });
 
     // Rejects a rule on duplicates that holds the user's words back behind the same words by another road, and a
@@ -340,7 +340,7 @@ export function itTellsWhoSaidIt(run: () => RoadsRun): void {
             expect(rules).toContain(userStated(road));
             expect(occurrences(block, tokenOf(road))).toBe(1);
             const found = [...(hits.get(road) ?? [])];
-            expect(found.sort()).toEqual([HELD_FIRST[road], userStated(road)].sort());
+            expect(found.sort()).toEqual([HELD_FIRST[road], ofAUser(userStated(road))].sort());
         });
 
     // Rejects a memory tool that takes a text under capture's label.

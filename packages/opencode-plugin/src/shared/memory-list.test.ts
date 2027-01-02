@@ -104,6 +104,9 @@ function harness(enabled = true, projectRoot = PROJECT) {
     return { kernel, transport, client, time, capture, byTool, answer, list };
 }
 
+/** A statement of the project as the list shows it: no name is kept with it. */
+const shown = (text: string): string => text.replace(/^User stated: /, "A user stated: ");
+
 describe("countMemories", () => {
     test("counts apart what no new session begins with, as the list marks it", async () => {
         const { kernel, capture, list } = harness();
@@ -289,7 +292,7 @@ describe("listedMemory", () => {
         });
         const page = await pages(h, 2);
         expect(ids(page)).toHaveLength(4);
-        expect(page).toContain("  block, contested: User stated: The limit is 300.");
+        expect(page).toContain("  block, contested: A user stated: The limit is 300.");
         for (const listed of ids(page)) {
             h.transport.calls.length = 0;
             const lines = await listedMemory(h.client, listed as string);
@@ -406,11 +409,11 @@ describe("renderMemoryList", () => {
                 "4 memories of /repo/project, page 1 of 2.",
                 "",
                 `- ${id(2)}`,
-                "  block, open work: User stated: Port the billing tests.",
+                "  block, open work: A user stated: Port the billing tests.",
                 `- ${id(1)}`,
-                "  block: User stated: Always run clippy.",
+                "  block: A user stated: Always run clippy.",
                 `- ${id(4)}`,
-                "  not in block, replaced: User stated: Cut releases on Thursdays.",
+                "  not in block, replaced: A user stated: Cut releases on Thursdays.",
                 "",
                 "Next page:",
                 "/eidnara-memory-mark list 02",
@@ -426,7 +429,7 @@ describe("renderMemoryList", () => {
             ].join("\n"),
         );
         expect(await h.list("list 2")).toContain(
-            `\n\n- ${id(3)}\n  not in block, ended: User stated: Fix the importer.\n\n`,
+            `\n\n- ${id(3)}\n  not in block, ended: A user stated: Fix the importer.\n\n`,
         );
     });
 
@@ -448,9 +451,9 @@ describe("renderMemoryList", () => {
             [
                 "",
                 `- ${id(6)}`,
-                "  block: User stated: Name branches by ticket.",
+                "  block: A user stated: Name branches by ticket.",
                 `- ${id(5)}`,
-                "  block: User stated: Sign each commit.",
+                "  block: A user stated: Sign each commit.",
                 `- ${id(4)}`,
                 "  block, yours: User stated: Wrap lines at 80 columns.",
                 "",
@@ -464,7 +467,7 @@ describe("renderMemoryList", () => {
                 `- ${id(2)}`,
                 "  block, yours: User stated: Indent with tabs.",
                 `- ${id(1)}`,
-                "  block, the project's: User stated: Pin the toolchain to version seven.",
+                "  block, the project's: A user stated: Pin the toolchain to version seven.",
                 `- ${id(3)}`,
                 "  not in block, the project's: Deploy on Fridays only.",
                 "",
@@ -522,7 +525,7 @@ describe("renderMemoryList", () => {
         ]) {
             h.kernel.scopeIds.set(id(6), other);
             const page = await h.list("list 1");
-            expect(page, other).toContain(`- ${id(6)}\n  block: User stated: Name`);
+            expect(page, other).toContain(`- ${id(6)}\n  block: A user stated: Name`);
             expect(page, other).toContain('"alice": 2 of them are kept under that name, 2 for the');
         }
         // The counts are of what the line above them counts: each memory, whatever the page, or those that hold a word.
@@ -612,7 +615,7 @@ describe("renderMemoryList", () => {
             h.capture(n, "User stated: Cut releases on Thursdays.", true, {
                 changed_by: { effect: "replaced", session: "s2", message: "m2", memory },
             });
-            const row = `- ${id(n)}\n  not in block, replaced by ${shown}: User stated: Cut releases on Thursdays.`;
+            const row = `- ${id(n)}\n  not in block, replaced by ${shown}: A user stated: Cut releases on Thursdays.`;
             h.transport.calls.length = 0;
             expect(await h.list()).toContain(`\n${row}\n`);
             expect(await listedMemory(h.client, id(n))).toBe(row);
@@ -626,7 +629,7 @@ describe("renderMemoryList", () => {
         const h = harness();
         const late = (named: string) => ({ lifetime: "request", typed_before: named });
         const row = (n: number, rule?: number) => {
-            const said = `- ${id(n)}\n  not in block: User stated: Use port 4321.`;
+            const said = `- ${id(n)}\n  not in block: A user stated: Use port 4321.`;
             if (rule === undefined) return said;
             return `${said}\n  kept for search: typed before the rule ${id(rule)} that stands`;
         };
@@ -769,7 +772,7 @@ describe("renderMemoryList", () => {
             ),
             source_id: "memory_capture",
         });
-        const row = `- ${id(1)}\n  not in block, replaced by ${id(9)}: User stated: Cut releases on Thursdays.`;
+        const row = `- ${id(1)}\n  not in block, replaced by ${id(9)}: A user stated: Cut releases on Thursdays.`;
         expect(await listedMemory(h.client, id(1))).toBe(row);
         expect(await h.list()).toContain(`\n${row}\n`);
     });
@@ -791,7 +794,7 @@ describe("renderMemoryList", () => {
         h.capture(1, "User stated: Cut releases on Thursdays.", true, {
             changed_by: { effect, session: "s2", message: "m2", memory },
         });
-        const row = `- ${id(1)}\n  not in block, ${state}: User stated: Cut releases on Thursdays.`;
+        const row = `- ${id(1)}\n  not in block, ${state}: A user stated: Cut releases on Thursdays.`;
         expect(await listedMemory(h.client, id(1))).toBe(row);
         expect(await h.list()).toContain(`\n${row}\n`);
         // Neither asks for the memory that the record names.
@@ -821,7 +824,8 @@ describe("renderMemoryList", () => {
             source_id: "memory_capture",
             ...fields,
         });
-        const row = `- ${id(1)}\n  ${state}: User stated: Cut releases on Thursdays.`;
+        const by = state.includes("memory tool") ? "User" : "A user";
+        const row = `- ${id(1)}\n  ${state}: ${by} stated: Cut releases on Thursdays.`;
         expect(await listedMemory(h.client, id(1))).toBe(row);
         expect(await h.list()).toContain(`\n${row}\n`);
     });
@@ -914,7 +918,7 @@ describe("renderMemoryList", () => {
                 expect(await h.list()).not.toContain("This checkout was made");
                 h.capture(1, "User stated: Always run clippy.", false);
                 for (const page of [await h.list(), await h.list("list clippy")]) {
-                    const rows = "  block: User stated: Always run clippy.\n\n";
+                    const rows = "  block: A user stated: Always run clippy.\n\n";
                     expect(page).toContain(
                         [rows, ...behind.map((line) => `${line}\n`), '"block": '].join(""),
                     );
@@ -976,7 +980,7 @@ describe("renderMemoryList", () => {
         );
         expect(ids(page)).toEqual([id(3), id(1), id(2)]);
         expect(page).toContain(`- ${id(1)}\n  block: `);
-        expect(page).toContain(`- ${id(2)}\n  no room in block: User stated: Name`);
+        expect(page).toContain(`- ${id(2)}\n  no room in block: A user stated: Name`);
         expect(page).toContain(
             '"no room in block": it can enter the block and finds no room there',
         );
@@ -1016,7 +1020,7 @@ describe("renderMemoryList", () => {
             "4 memories of /repo/project. 1 of the 4 finds no room in the block.\n\n- ",
         );
         expect(ids(all)).toEqual([3, 1, 2, 4].map(id));
-        expect(all).toContain(`- ${id(2)}\n  no room in block: User stated: Name`);
+        expect(all).toContain(`- ${id(2)}\n  no room in block: A user stated: Name`);
         expect(all).not.toContain(BUDGET);
         expect(all).toContain('"no room in block": it can enter the block and finds no room there');
         expect(await list("list stated")).toContain(
@@ -1046,7 +1050,7 @@ describe("renderMemoryList", () => {
             [undefined, "block", [CANNOT_TELL]],
         ] as const) {
             kernel.blockLeftOut = blockLeftOut && [...blockLeftOut];
-            const row = `- ${id(2)}\n  ${place}: User stated: Use tabs.`;
+            const row = `- ${id(2)}\n  ${place}: A user stated: Use tabs.`;
             for (const text of [await list(), await list(`list ${id(1)}`)]) {
                 expect(text).toContain(row);
                 const said = [legend, CANNOT_TELL].filter((line) => text.includes(line));
@@ -1061,7 +1065,7 @@ describe("renderMemoryList", () => {
             },
         });
         const moved = await list(`list ${id(1)}`);
-        expect(moved).toContain(`- ${id(2)}\n  block: User stated: Use tabs.`);
+        expect(moved).toContain(`- ${id(2)}\n  block: A user stated: Use tabs.`);
         expect([legend, CANNOT_TELL].map((line) => moved.includes(line))).toEqual([false, true]);
     });
 
@@ -1224,17 +1228,17 @@ describe("renderMemoryList", () => {
             h.capture(1, "User stated: Always run clippy.", false);
             const page = (await h.list()).split("\n");
             expect(page[0]).toBe(`1 memory of ${tree.linked}, page 1 of 1.`);
-            const row = page.indexOf("  block: User stated: Always run clippy.");
+            const row = page.indexOf("  block: A user stated: Always run clippy.");
             expect(page.slice(row + 1, row + 3)).toEqual(["", OWN_PROJECT_SENTENCE]);
             expect(await h.list("list clippy")).toContain(
-                `  block: User stated: Always run clippy.\n\n${OWN_PROJECT_SENTENCE}\n`,
+                `  block: A user stated: Always run clippy.\n\n${OWN_PROJECT_SENTENCE}\n`,
             );
             expect(await h.list("list tabs")).toBe(
                 `No memory of ${tree.linked} has "tabs". A rejected memory is not listed, and one that a correction replaced can be missing as well.`,
             );
             for (let n = 2; n <= 6; n++) h.capture(n, `User stated: Rule ${n}.`, false);
             expect(await h.list()).toContain(
-                `  block: User stated: Rule 4.\n\n${OWN_PROJECT_SENTENCE}\n${youngCheckoutSentence("today")}\nNext page:\n`,
+                `  block: A user stated: Rule 4.\n\n${OWN_PROJECT_SENTENCE}\n${youngCheckoutSentence("today")}\nNext page:\n`,
             );
             for (const root of [tree.first, tree.plain]) {
                 const other = harness(true, root);
@@ -1321,9 +1325,9 @@ describe("renderMemoryList", () => {
         });
         const page = await h.list();
         expect(page).toContain(
-            `  block, contested: User stated: The limit is 300.\n  contested by ${id(1)}: "Assistant reported: The limit is 500."\n- `,
+            `  block, contested: A user stated: The limit is 300.\n  contested by ${id(1)}: "Assistant reported: The limit is 500."\n- `,
         );
-        expect(page).toContain("  block: User stated: The port is 80.\n- ");
+        expect(page).toContain("  block: A user stated: The port is 80.\n- ");
         expect(page.split("\n").filter((line) => line === WAYS_OUT)).toHaveLength(1);
         expect(await h.list("list port")).not.toContain("contested");
     });
@@ -1351,7 +1355,7 @@ describe("renderMemoryList", () => {
         // The first 240 characters, 41 of them ahead of the words.
         const words = "word ".repeat(80).slice(0, 240 - 41);
         const start = 'Assistant reported: \\u202eThe limit is \\"500\\". ';
-        const row = `- ${id(2)}\n  block, contested: User stated: The limit is 300.\n  contested by --id=limit%20note: "${start}${words}…"`;
+        const row = `- ${id(2)}\n  block, contested: A user stated: The limit is 300.\n  contested by --id=limit%20note: "${start}${words}…"`;
         expect(await h.list()).toContain(`${row}\n`);
         // So does the confirmation of a mark, and each answer to the id of an earlier version.
         expect(await listedMemory(h.client, id(2))).toBe(row);
@@ -1383,12 +1387,12 @@ describe("renderMemoryList", () => {
             [
                 "",
                 `- ${id(5)}`,
-                "  stale, not in block: User stated: Use tabs.",
+                "  stale, not in block: A user stated: Use tabs.",
                 `- ${id(4)}`,
-                "  not in block, contested: User stated: The port is 80.",
+                "  not in block, contested: A user stated: The port is 80.",
                 `  contested by ${id(2)}: "Assistant reported: The port is 90."`,
                 `- ${id(3)}`,
-                "  not in block, contested: User stated: The limit is 300.",
+                "  not in block, contested: A user stated: The limit is 300.",
                 `  contested by ${id(1)}: "Assistant reported: The limit is 500."`,
                 "",
             ].join("\n"),
@@ -1423,7 +1427,7 @@ describe("renderMemoryList", () => {
             h.capture(2, RULE, false, { contested_by: { memory: id(1), stated_seq: 1 } });
             const before = await h.list();
             expect(before).toContain(
-                `  block, contested: ${RULE}\n  contested by ${id(1)}: ${JSON.stringify(other)}\n`,
+                `  block, contested: ${shown(RULE)}\n  contested by ${id(1)}: ${JSON.stringify(shown(other))}\n`,
             );
             expect(before).toContain(`\n${WAYS_OUT}\n`);
             const marked = await h.client.commit({
@@ -1436,7 +1440,7 @@ describe("renderMemoryList", () => {
             expect(marked.state.kind).toBe("available");
             // The rule stands in the block as before, and the page holds no word of a contest.
             const after = await h.list();
-            expect(after).toContain(`- ${id(2)}\n  block: ${RULE}\n`);
+            expect(after).toContain(`- ${id(2)}\n  block: ${shown(RULE)}\n`);
             expect(after).not.toContain("contested");
         }
     });
@@ -1466,10 +1470,10 @@ describe("renderMemoryList", () => {
                 expect(h.transport.calls[at]?.body).toMatchObject({ ids: [id(1)] });
             const place = disposition === "stale" ? "stale, not in block" : "not in block";
             expect(page).toContain(`  ${place}: Assistant reported: The limit is 500.`);
-            expect(page).toContain("  block: User stated: The limit is 300.");
+            expect(page).toContain("  block: A user stated: The limit is 300.");
             expect(page).not.toContain('"contested":');
             expect(await listedMemory(h.client, id(2))).toBe(
-                `- ${id(2)}\n  block: User stated: The limit is 300.`,
+                `- ${id(2)}\n  block: A user stated: The limit is 300.`,
             );
         });
     }
@@ -1501,7 +1505,9 @@ describe("renderMemoryList", () => {
             const snapshot = h.kernel.tip;
             const label = unread ? "may be contested" : "contested";
             const page = await h.list();
-            expect(page.split("\n")).toContain(`  block, ${label}: User stated: The limit is 300.`);
+            expect(page.split("\n")).toContain(
+                `  block, ${label}: A user stated: The limit is 300.`,
+            );
             expect(page.includes('"contested":')).toBe(!unread);
             const told = `\n  contested by ${id(1)}: "Assistant reported: The limit is 500."\n`;
             expect(page.includes(told)).toBe(!unread);
@@ -1734,7 +1740,7 @@ describe("renderMemoryList", () => {
         const text = `User stated: First line.\n\nSecond\u001b[31m line. ${"word ".repeat(80)}`;
         h.capture(1, text, false);
         const row = (await h.list()).split("\n").find((line) => line.startsWith("  block")) ?? "";
-        expect(row).toStartWith("  block: User stated: First line. Second\\u001b[31m line. word");
+        expect(row).toStartWith("  block: A user stated: First line. Second\\u001b[31m line. word");
         expect(row).toEndWith("…");
         expect(row.length).toBeLessThanOrEqual("  block: ".length + 91);
     });
@@ -1787,7 +1793,7 @@ describe("renderMemoryList", () => {
                 contested_by: { memory: id(1), stated_seq: 1 },
             });
             expect(await h.list()).toContain(
-                `  block, contested: User stated: Ship ${FAMILY} on Monday.\n  contested by ${id(1)}: "Assistant reported: Ship ${FAMILY} \\u202eon Friday."\n`,
+                `  block, contested: A user stated: Ship ${FAMILY} on Monday.\n  contested by ${id(1)}: "Assistant reported: Ship ${FAMILY} \\u202eon Friday."\n`,
             );
         });
     });
@@ -2162,7 +2168,7 @@ describe("renderMemoryList", () => {
             // A word that a later message set stands without the advice to state the rule again, which stores nothing there.
             off.capture(5, "User stated: Rule 5.", true, { changed_by: WHOLE_CHANGE });
             const changed = await off.list("list 5 rule");
-            expect(changed).toContain("  not in block, replaced: User stated: Rule 5.\n");
+            expect(changed).toContain("  not in block, replaced: A user stated: Rule 5.\n");
             expect(changed).not.toContain("state the rule again");
             off.kernel.objects.delete(id(5));
 
@@ -2205,7 +2211,7 @@ describe("renderMemoryList", () => {
                 `${FIRST} The 2 memories listed here are given to no session.\n`,
             );
             expect(page).toContain(", yours: User stated: Rule 2.");
-            expect(page).toContain(", the project's: User stated: Rule 1.");
+            expect(page).toContain(", the project's: A user stated: Rule 1.");
             expect(await projectMemoryReach(off.client, id(1))).toBe(ALICE_REACH);
             expect(await projectMemoryReach(off.client, id(2))).toBeUndefined();
             const asked = [1, 2].map((n) => ({ ...LIST_READ, object_ids: [id(n)] }));
@@ -2219,7 +2225,7 @@ describe("renderMemoryList", () => {
                 contested_by: { memory: id(1), stated_seq: 1 },
             });
             off.kernel.readRowCap = 1;
-            const line = "  block, may be contested: User stated: The limit is 300.";
+            const line = "  block, may be contested: A user stated: The limit is 300.";
             expect((await off.list()).split("\n")).toContain(line);
             const contesting = { ...LIST_READ, object_ids: [id(1)] };
             expect(reads(off)).toEqual([LIST_READ, contesting]);
@@ -2260,7 +2266,7 @@ describe("renderMemoryList", () => {
             for (const args of ["list", "list --all"]) {
                 const [first, ...rest] = (await off.list(args)).split("\n");
                 expect(first).toBe(`${FIRST} The 2 memories listed here are given to no session.`);
-                expect(rest).toContain("  no room in block: User stated: Rule 1.");
+                expect(rest).toContain("  no room in block: A user stated: Rule 1.");
                 expect(rest.filter((line) => /stale.* state it /.test(line))).toEqual([]);
                 // Of the lines with memory on, the two legends of the block alone are left out.
                 const others = (await on.list(args)).split("\n");
@@ -2317,7 +2323,7 @@ describe("a rule marked stale", () => {
         h.transport.calls.length = 0;
         const page = await h.list();
         const first = [
-            `- ${id(9)}\n  block: User stated: Keep commits small.`,
+            `- ${id(9)}\n  block: A user stated: Keep commits small.`,
             `- ${id(4)}\n  not in block (written with the memory tool; a search finds it): ${RULE}`,
             `- ${id(3)}\n  stale, not in block: ${RULE}`,
         ];
@@ -2331,8 +2337,8 @@ describe("a rule marked stale", () => {
         expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
         expect(h.transport.calls[1]?.body).toMatchObject({ ids: [4, 3].map(id) });
         const second = [
-            `- ${id(2)}\n  not in block: ${RULE}`,
-            `- ${id(1)}\n  stale, not in block: ${RULE}`,
+            `- ${id(2)}\n  not in block: ${shown(RULE)}`,
+            `- ${id(1)}\n  stale, not in block: ${shown(RULE)}`,
         ];
         expect(await h.list("list 2")).toContain(`\n\n${second.join("\n")}\n\n`);
         for (const [at, row] of [...first, ...second].entries())
@@ -2364,7 +2370,7 @@ describe("a rule marked stale", () => {
                 }
                 return answer;
             };
-            const row = `- ${id(1)}\n  not in block: ${RULE}`;
+            const row = `- ${id(1)}\n  not in block: ${shown(RULE)}`;
             daemon.isGoing = true;
             // A mark's question names the id alone then.
             expect(await listedMemory(h.client, id(1))).toBeUndefined();
@@ -2411,10 +2417,10 @@ describe("a rule marked stale", () => {
         ] as const) {
             const rule = h.capture(n, `User stated: Rule ${n}.`, true, rationale);
             expect(await listedMemory(h.client, id(n))).toBe(
-                `- ${id(n)}\n  not in block, ${state}: User stated: Rule ${n}.${state.endsWith("contested") ? contestedBy : ""}`,
+                `- ${id(n)}\n  not in block, ${state}: A user stated: Rule ${n}.${state.endsWith("contested") ? contestedBy : ""}`,
             );
             rule.disposition = "stale";
-            const line = `- ${id(n)}\n  stale, not in block: User stated: Rule ${n}.`;
+            const line = `- ${id(n)}\n  stale, not in block: A user stated: Rule ${n}.`;
             h.transport.calls.length = 0;
             expect(await listedMemory(h.client, id(n))).toBe(line);
             const page = await h.list(`list ${id(n)}`);
@@ -2453,12 +2459,14 @@ describe("a rule marked stale", () => {
                 ? { state: { kind: "unavailable", reason: "store_unavailable" } }
                 : call(request);
         const page = await h.list();
-        const rows = [2, 1].map((n) => `- ${id(n)}\n  not in block: ${RULE}`);
+        const rows = [2, 1].map((n) => `- ${id(n)}\n  not in block: ${shown(RULE)}`);
         expect(page).toContain(`\n\n${rows.join("\n")}\n\n`);
         expect(page.split("\n").filter((line) => line === UNREAD)).toHaveLength(1);
         expect(page).not.toContain("stale,");
         expect(page).not.toContain(LEGEND);
-        expect(await listedMemory(h.client, id(1))).toBe(`- ${id(1)}\n  not in block: ${RULE}`);
+        expect(await listedMemory(h.client, id(1))).toBe(
+            `- ${id(1)}\n  not in block: ${shown(RULE)}`,
+        );
     });
 });
 
@@ -2509,7 +2517,7 @@ describe("list --all", () => {
             expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.read"]);
         }
         expect(answers[1]).toBe(
-            `${id(1)} is an earlier version of ${id(2)}; this answer is for the newest.\n- ${id(2)}\n  block: User stated: Use spaces.`,
+            `${id(1)} is an earlier version of ${id(2)}; this answer is for the newest.\n- ${id(2)}\n  block: A user stated: Use spaces.`,
         );
         expect(answers[0]).toBe(answers[1] as string);
     });
@@ -2543,8 +2551,8 @@ describe("list --all", () => {
         expect(ids(all)).toHaveLength(66);
         expect(chained(h)).toEqual([64, 2]);
         expect(all.match(/^ {2}stale, not in block: /gm)).toHaveLength(65);
-        expect(all).toContain(`- ${id(2)}\n  not in block: User stated: Rule 2.\n`);
-        expect(all).toContain(`- ${id(1)}\n  stale, not in block: User stated: Rule 1.\n`);
+        expect(all).toContain(`- ${id(2)}\n  not in block: A user stated: Rule 2.\n`);
+        expect(all).toContain(`- ${id(1)}\n  stale, not in block: A user stated: Rule 1.\n`);
 
         expect(all.split("\n")).toContain(
             '"stale": you marked it so. To have it back, state the rule again.',
@@ -2594,7 +2602,7 @@ describe("list --all", () => {
         const all = await h.list("list --all sheets");
         expect(contests(all)).toEqual([rules(170, 101), []]);
         expect(all).toContain(
-            `- ${id(170)}\n  block, contested: User stated: 70 sheets.\n  contested by ${id(70)}: "Assistant reported: 70 pages."\n`,
+            `- ${id(170)}\n  block, contested: A user stated: 70 sheets.\n  contested by ${id(70)}: "Assistant reported: 70 pages."\n`,
         );
         expect(ids(all)).toHaveLength(70);
         expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.chain"]);
@@ -2608,7 +2616,7 @@ describe("list --all", () => {
         const all = await h.list("list --all");
         expect(contests(all)).toEqual([rules(169, 102), []]);
         for (const n of [1, 70])
-            expect(all).toContain(`- ${id(100 + n)}\n  block: User stated: ${n} sheets.\n`);
+            expect(all).toContain(`- ${id(100 + n)}\n  block: A user stated: ${n} sheets.\n`);
     });
 
     test("spends one deadline on the marks of the rows and on what contests them, and a part of it on each question", async () => {
@@ -2733,7 +2741,7 @@ describe("the footer", () => {
                 rationale: JSON.stringify({ changed_by: WHOLE_CHANGE }),
             });
             const lines = async () => (await h.list(args)).split("\n").slice(2);
-            const row = "  not in block, replaced: User stated: Cut releases on Thursdays.";
+            const row = "  not in block, replaced: A user stated: Cut releases on Thursdays.";
             expect(await lines()).toEqual([row, LATER]);
             const reply = h.kernel.reply.bind(h.kernel);
             h.kernel.reply = (call) =>
@@ -2744,7 +2752,7 @@ describe("the footer", () => {
             h.kernel.reply = reply;
             head.disposition = "stale";
             expect(await lines()).toEqual([
-                "  stale, not in block: User stated: Cut releases on Thursdays.",
+                "  stale, not in block: A user stated: Cut releases on Thursdays.",
             ]);
         }
     });
@@ -2757,7 +2765,7 @@ describe("the footer", () => {
         for (const n of [2, 3, 4])
             h.capture(n, `User stated: Port ${n}.`, false, { lifetime: "current_work" });
         const first = await h.list();
-        expect(first).toContain("  block, open work: User stated: Port 4.\n");
+        expect(first).toContain("  block, open work: A user stated: Port 4.\n");
         expect(first).not.toContain(LATER);
         expect((await h.list("list 2")).split("\n")).toContain(LATER);
     });

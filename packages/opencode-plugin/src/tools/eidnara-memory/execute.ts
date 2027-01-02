@@ -50,6 +50,8 @@ import {
     isCaptureRow,
     PASTED_LABEL,
     readObjectRowsChunked,
+    SHOWN_LABEL,
+    shownSummary,
 } from "../eidnara-search/kernel-memory-search";
 import { executeCandidates } from "./candidates";
 import {
@@ -83,7 +85,7 @@ function uniqueIds(ids: readonly string[] | undefined): string[] {
 function memoryView(row: ReadRow): Record<string, unknown> {
     const decision = row.decision;
     const category = decision?.decision_kind ?? row.object.object_kind;
-    const content = decision?.payload.summary ?? "";
+    const content = shownSummary(row);
     let antiMemory: AntiMemoryPayload | undefined;
     if (category === ANTI_MEMORY_CATEGORY) {
         try {
@@ -1007,7 +1009,7 @@ async function unservedText(
         const earlier = `${id} is an earlier version of ${newestId}, which`;
         if (stands)
             return `${earlier} already reads as this call asks: the change stands, and nothing was written.`;
-        const words = boundedText(row.decision?.payload.summary ?? "", MAX_RENDER_FIELD_BYTES);
+        const words = boundedText(shownSummary(row), MAX_RENDER_FIELD_BYTES);
         const now = `${earlier} now reads: ${words}. Nothing was written.`;
         const isKeptCapture = row.labeled && isCaptureRow(row);
         // A create can write for the whole project, so a memory that one person alone is given gets no advice to store its words again.
@@ -1033,7 +1035,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     // A later session's search prints a stored text as it stands, so the agent's own text under one of capture's labels would read as that speaker's words, or as a block that the user pasted. The check takes the content that the call states: a revise that states none keeps its predecessor's text, which can be one that capture wrote. `reason` and `evidence` are not checked, although the search prints them behind the text.
     if (action === "create" || action === "revise" || action === "merge") {
         const head = input.args.content?.trimStart();
-        const label = (head?.match(CAPTURE_LABEL) ?? head?.match(PASTED_LABEL))?.[0].trimEnd();
+        const labels = [CAPTURE_LABEL, PASTED_LABEL, SHOWN_LABEL];
+        const label = labels
+            .map((of) => head?.match(of)?.[0])
+            .find(Boolean)
+            ?.trimEnd();
         if (label !== undefined) {
             throw new MemoryInputError(
                 `content cannot open with "${label}": memory capture puts those words ahead of what was said in a session, and a later session would read your text as that speaker's words. Nothing was written. State the fact in your own words; a rule of the user's is the user's to state, in a message of their own.`,

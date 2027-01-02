@@ -286,6 +286,9 @@ async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
         };
         let (lines, changes, summary) = told(&next);
         assert_eq!(changes.join("\n"), expected, "{became}");
+        // As it is sent, the quotation says that a user stated it.
+        let is_quoted = next.to_string().contains("\\\"A user stated: ");
+        assert_eq!(is_quoted, expected.contains("User stated"), "{became}");
         assert_eq!(
             summary.contains(&OwnSession::constraint(1)),
             !is_sent_again,
@@ -583,7 +586,12 @@ async fn a_session_under_no_name_is_told_nothing_of_a_persons_rule() {
     assert!(told(&folded).0.contains(&hers), "{folded}");
     s.mark(1, MarkStale);
     let stale = [format!("mem-own-1: marked stale: \"{}\"", stored(1))];
-    assert_eq!(changes(&s.pass().await), stale);
+    let told_her = s.pass().await;
+    assert_eq!(changes(&told_her), stale);
+    assert!(
+        !told_her.to_string().contains("\\\"A user stated: "),
+        "{told_her}"
+    );
     bind(&mut s, None);
     for _ in 0..2 {
         let other = s.pass().await;
@@ -740,7 +748,7 @@ async fn a_long_rule_is_quoted_in_part() {
     s.store("mem-long", 1, OwnSession::said_in(1), &"ab ".repeat(200));
     s.mark_as("mem-long", MarkStale);
     let told = format!(
-        "mem-long: marked stale: \"User stated: {}ab\u{2026}\"",
+        "mem-long: marked stale: \"User stated: {}\u{2026}\"",
         "ab ".repeat(75)
     );
     assert_eq!(lines_of(&look(&s, &["mem-long".to_owned()], &[])), [told]);
@@ -790,7 +798,7 @@ fn look(
 }
 
 /// The content of the lines of the changed rules in `read`. They deliver no object.
-fn lines_of(read: &canonical_memory::CanonicalMemorySnapshot) -> Vec<&str> {
+fn lines_of(read: &canonical_memory::CanonicalMemorySnapshot) -> Vec<String> {
     let is_change =
         |row: &&canonical_memory::CanonicalMemory| row.category == "CHANGED_SINCE_STATED";
     let changed: Vec<_> = read.rows().iter().filter(is_change).collect();
@@ -800,7 +808,7 @@ fn lines_of(read: &canonical_memory::CanonicalMemorySnapshot) -> Vec<&str> {
             .iter()
             .all(|row| !served.contains(&row.object_id.as_str()))
     );
-    changed.iter().map(|row| row.content.as_str()).collect()
+    changed.iter().map(|row| as_stored(&row.content)).collect()
 }
 
 /// Where each rule of the session stands, the pass asks for no chain. With one that changed it does.

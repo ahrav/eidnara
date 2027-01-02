@@ -654,8 +654,8 @@ mod tests {
             block,
             "<project-memory>\n<PROJECT_RULES>\nmem_1: Use pnpm for installs.\n</PROJECT_RULES>\n\
              <ALSO_IN_MEMORY note=\"Entries this memory holds that the block leaves out for \
-             room. `eidnara_search` returns them.\">\nfurther statements of the user\n\
-             further work the user left open\n</ALSO_IN_MEMORY>\n</project-memory>"
+             room. `eidnara_search` returns them.\">\nfurther statements of users\n\
+             further work a user left open\n</ALSO_IN_MEMORY>\n</project-memory>"
         );
         let prompt = build_history_segment_agent_prompt(&HistorySegmentPromptInputs {
             seed_examples: "",

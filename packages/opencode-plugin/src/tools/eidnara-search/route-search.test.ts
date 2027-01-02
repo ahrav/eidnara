@@ -1222,7 +1222,7 @@ describe("eidnara_search through the fused route", () => {
                         : fused([{ object: id(1) }]);
                 const execution = await run({ query: "gateway clients" });
                 if (execution.status !== "complete") throw new Error(execution.text);
-                expect(execution.text).toContain(statement);
+                expect(execution.text).toContain(`A ${statement.replace("User", "user")}`);
                 expect(execution.text.includes(excerpt)).toBe(disposition === "active");
             }
         }
@@ -1324,7 +1324,7 @@ describe("eidnara_search through the fused route", () => {
                 expect(header).not.toContain("lifetime=");
                 expect(header).not.toContain(" source=");
                 expect(body).toEqual([
-                    "  User stated: The nightly import stops.",
+                    "  A user stated: The nightly import stops.",
                     `Evidence: ${evidence}`,
                 ]);
                 // The list of memories takes its marks from these members of the same result.
@@ -1473,7 +1473,7 @@ describe("eidnara_search through the fused route", () => {
             const linesOf = (n: number) =>
                 blocks.find(([header]) => header?.includes(` id=${id(n)} `))?.slice(1);
             expect(linesOf(1)).toEqual(
-                ["User stated: The gateway admits at most 300 clients.", ...shown].map(
+                ["A user stated: The gateway admits at most 300 clients.", ...shown].map(
                     (line) => `  ${line}`,
                 ),
             );

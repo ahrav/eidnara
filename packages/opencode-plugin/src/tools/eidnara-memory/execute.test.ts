@@ -902,6 +902,7 @@ describe("executeEidnaraMemory", () => {
     describe("a content that opens with a label of capture's", () => {
         const LABELS = [
             "User stated:",
+            "A user stated:",
             "Relayed text:",
             "Assistant reported:",
             "From a user message:",
