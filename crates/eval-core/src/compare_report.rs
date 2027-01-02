@@ -713,6 +713,9 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
     if scores.iter().any(|at| at.latency.censored > 0) {
         text += &format!("\n{A_STOPPED_TASK}\n");
     }
+    if scores.iter().any(|at| at.quality.background_inputs > 0) {
+        text += &format!("\n{A_BACKGROUND_INPUT}\n");
+    }
     for Cell { asked, arms, .. } in cells.iter().filter(|cell| !cell.arms.is_empty()) {
         text += &format!("\n### {}, {}\n\n", plain(&asked.harness), flat(asked.age));
         let arms: Vec<Value> = arms.iter().map(scores_of).collect();
@@ -723,8 +726,16 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
         text += &row("means");
         text += &table_row(vec!["---".to_string(); arms.len() + 1]);
         let named = arms[0].as_object().into_iter().flat_map(|arm| arm.keys());
-        let scores = named
-            .filter(|name| !["harness", "age", "means", "unseen_inputs"].contains(&name.as_str()));
+        let scores = named.filter(|name| {
+            ![
+                "harness",
+                "age",
+                "means",
+                "unseen_inputs",
+                "background_inputs",
+            ]
+            .contains(&name.as_str())
+        });
         text.extend(scores.map(|name| row(name)));
     }
     text += "\n### Fault cases\n\n";
@@ -764,8 +775,14 @@ fn scores_of((record, scores): &Arm) -> Value {
     let share = |tally: Tally| format!("{}/{}", tally.numerator, tally.denominator);
     let missed = share(quality.missed_evidence);
     written["correctness"] = json!(share(quality.correctness));
-    written["missed_evidence"] =
-        json!(format!("{missed}, unseen_inputs {}", quality.unseen_inputs));
+    let background = match quality.background_inputs {
+        0 => String::new(),
+        count => format!(", background_inputs {count}"),
+    };
+    written["missed_evidence"] = json!(format!(
+        "{missed}, unseen_inputs {}{background}",
+        quality.unseen_inputs
+    ));
     written["stale_answers"] = json!(share(quality.stale_answers));
     written["latency"] = json!(latency_text(&scores.latency));
     written["calls_missing_a_figure"] = json!({ "harness": harness, "product": product });
@@ -1013,6 +1030,13 @@ measure of work done.";
 const A_STOPPED_TASK: &str = "A task with no answer is not correct and is not stale. A stopped task is not correct, \
 and is stale by the answer that its row holds. Its own duplicate actions, calls and tokens are of what it did until \
 the stop; those of its arm hold the later tasks too.";
+
+/// Behind [`WHAT_NO_SCORE_COUNTS`] where the harness alone held a needed value of an earlier session.
+const A_BACKGROUND_INPUT: &str = "`background_inputs` counts, among the tasks whose evidence an earlier session \
+stated and whose model input holds the needed value, those whose value the input of the harness alone holds too. That \
+arm has no memory, so the word stood in the request whatever memory gave. Such a task does not show that evidence \
+reached the model: the share of `missed_evidence` lies between the share printed and that share with these tasks \
+added, and a bound is judged on that range.";
 
 const LIMITS: &str = "\n## Limits\n
 - A capture read sees the asking project alone, so a missed value whose rule is stored under another root counts as lost \

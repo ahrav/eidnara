@@ -1,0 +1,43 @@
+{
+  "invented": true,
+  "schema": "eval-compare-labels/v1",
+  "workflow": "h672-blank",
+  "tasks": {
+    "t-listed-found": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "7412",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "t-listed-not-found": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "8123",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "t-plain-found": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "51200",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "t-plain-not-found": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "30377",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    }
+  }
+}

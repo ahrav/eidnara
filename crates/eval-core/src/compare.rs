@@ -944,6 +944,13 @@ pub struct QualityScores {
     /// Counts the `missed_evidence` tasks whose `unseen` model input could have carried the required
     /// value.
     pub unseen_inputs: usize,
+    /// Counts the tasks whose model input carries the required value and whose evidence enters at
+    /// capture, where the input of the harness alone carries it too. That record is the cell's
+    /// blank: it holds no memory, so the word stood in the request whatever memory gave, and the
+    /// task cannot show that evidence was not missed. [`score_comparison`] counts it; it is zero
+    /// where the cell holds no record of the harness alone.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub background_inputs: usize,
     /// The tasks answered with a replaced value and not the current one, over those that have a
     /// replaced value at the record's age. A censored task counts by the answer in its row.
     pub stale_answers: Tally,
@@ -958,6 +965,26 @@ pub struct QualityScores {
     ///
     /// The count starts at the label's `entry` and includes the final action.
     pub replaced_entered: StageCounts,
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
+/// The tasks of `rows` whose evidence enters at capture and whose model input carries the required
+/// value. Of the record of the harness alone these are the cell's background.
+fn carried_from_capture<'a>(
+    rows: &'a [ComparisonRow],
+    labels: &ComparisonLabels,
+) -> BTreeSet<&'a str> {
+    let carried = |row: &&ComparisonRow| {
+        let required = labels.tasks.get(&row.task).and_then(|label| {
+            (label.entry == ComparisonStage::Capture).then_some(label.required.as_deref()?)
+        });
+        let input = &row.stages.model_input;
+        required.is_some_and(|at| matches!(input, StageText::Text(text) if carries(text, at)))
+    };
+    rows.iter().filter(carried).map(|row| &*row.task).collect()
 }
 
 /// `abstain` is the word of the rows' workflow. `None` where the rows, each of a task of its own, and
@@ -1136,12 +1163,13 @@ impl MeansScores {
     /// `none` have no figure.
     fn figure(&self, score: ComparisonScore) -> Option<(Option<Exact>, Option<Exact>)> {
         let (quality, calls) = (&self.quality, &self.calls);
-        let (mut unseen, mut lower) = (0, false);
+        let (mut unseen, mut background, mut lower) = (0, 0, false);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
         let (numerator, denominator) = match score {
             ComparisonScore::Correctness => share(quality.correctness),
             ComparisonScore::MissedEvidence => {
                 unseen = quality.unseen_inputs as i128;
+                background = quality.background_inputs as i128;
                 share(quality.missed_evidence)
             }
             ComparisonScore::StaleAnswers => share(quality.stale_answers),
@@ -1169,7 +1197,8 @@ impl MeansScores {
                 }
             },
         };
-        let most = (!lower).then_some((numerator, denominator));
+        // A task of the background may have missed its evidence too: the share is at most this.
+        let most = (!lower).then_some((numerator + background, denominator));
         (denominator > 0).then_some((Some((numerator - unseen, denominator)), most))
     }
 }
@@ -1226,11 +1255,20 @@ pub fn score_comparison(
         let held = records.extract_if(.., |record| in_cell(&record.head, cell));
         let held: Vec<ComparisonRecord> = held.collect();
         cell_agreement(&held).map_err(ScoreRefused::Cell)?;
-        for ComparisonRecord { head, rows } in held.iter().filter(|at| at.head.workflow == *id) {
+        let scored = || held.iter().filter(|at| at.head.workflow == *id);
+        let blank = scored().find(|at| at.head.means == MemoryMeans::None);
+        let background = blank.map(|blank| carried_from_capture(&blank.rows, labels));
+        for ComparisonRecord { head, rows } in scored() {
             let index_upkeep = upkeep_cost(rows).ok_or_else(other_tasks)?;
+            let mut quality =
+                quality_scores(rows, head.age, labels, abstain).ok_or_else(other_tasks)?;
+            if let Some(background) = &background {
+                let carried = carried_from_capture(rows, labels);
+                quality.background_inputs = carried.intersection(background).count();
+            }
             scores.push(MeansScores {
                 scored: of(head),
-                quality: quality_scores(rows, head.age, labels, abstain).ok_or_else(other_tasks)?,
+                quality,
                 latency: latency_cost(rows),
                 calls: calls_cost(rows),
                 tokens: tokens_cost(rows),
