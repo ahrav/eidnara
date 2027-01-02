@@ -225,8 +225,8 @@ fn method_acts() -> Vec<Value> {
 }
 
 /// Alice's first accepted pass stands between bob's question and his act, at each step of his request that a hook marks.
-/// Each act is refused as one that asks behind her pass, and leaves each row and what the process holds as her pass left
-/// them. It rejects the build ahead of #2454, which serves each of them, a compare that the status alone makes, one compare
+/// Each act is refused, and leaves each row and what the process holds as her pass left them. His next request is
+/// answered by a session of his own. It rejects the build ahead of #2454, which serves each of them, a compare that the status alone makes, one compare
 /// for all at the end of the question, one ahead of the reads that an act answers or writes by, a wrap-up that compares ahead
 /// of its early answers alone, and a note that counts as settled by a bind of its project's authority that bound nothing.
 #[tokio::test(flavor = "current_thread")]
@@ -274,7 +274,12 @@ async fn an_act_is_refused_where_her_first_pass_stands_behind_its_question() {
         assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{step} {act}");
         assert!(held(&handler, &store) == behind, "{step} {act}");
         assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
-        assert_eq!(answer_on(&handler, HIS, act).await, ANOTHER_ROOTS_SESSION);
+        if act["arguments"]["memory_project"].is_string() {
+            // The bind of its authority moves the notes of the whole project, whoever binds it.
+            assert_ne!(answer_on(&handler, HIS, act).await, ANOTHER_ROOTS_SESSION);
+        } else {
+            assert_apart(&handler, &store, HIS, act).await;
+        }
     }
 }
 
@@ -526,10 +531,7 @@ async fn a_descent_copies_nothing_of_a_conversation_marked_behind_its_question()
         let behind = behind.lock().unwrap().take().expect("the hook ran");
         assert!(rows_of_each_table(&store) == behind);
         assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
-        assert_eq!(
-            answer_on(&handler, his, descent).await,
-            ANOTHER_ROOTS_SESSION
-        );
+        assert_apart(&handler, &store, his, descent).await;
         let hers = accepted_pass(&handler, hers, onto_its_own(descent_from_ses())).await;
         assert_eq!(hers["lineage_descent_disposition"], "descended");
     }
@@ -738,13 +740,13 @@ async fn a_facade_call_acts_on_no_store_that_opened_behind_its_question() {
         );
         assert!(handler.store().is_some(), "the hook ran");
         assert_eq!(rows_of_each_table(&store), before, "{call}");
-        assert_eq!(answer_on(&handler, HIS, call).await, ANOTHER_ROOTS_SESSION);
+        assert_apart(&handler, &store, HIS, call).await;
     }
 }
 
 /// The root's row stands under a name that is a link by now. Where the link has changed ahead of bob's question, the route
 /// at the directory that it left is given no proof, her own there too, and the one at the directory that it names serves
-/// her. Alice's mark refuses bob at both, also the discovery, which no root refuses. It rejects a read that goes by the
+/// her. Alice's mark keeps bob from it at both, also from its discovery, which no root refuses. It rejects a read that goes by the
 /// link's spelling, and one that gives the marks of the route's root alone.
 #[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
@@ -757,7 +759,7 @@ async fn a_link_changed_ahead_of_the_question_takes_the_proof_and_leaves_the_mar
     for root in [&left, &named] {
         for request in [boundary_of_ses(), status_with_segments()] {
             let handler = restarted_with_persons(&store, root);
-            assert_refused_to(&handler, &store, HIS, request).await;
+            assert_apart(&handler, &store, HIS, request).await;
         }
     }
     let at_the_left = restarted_with_persons(&store, &left);
@@ -1219,6 +1221,11 @@ async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_
         let trace = store.load_pass_trace("ses").unwrap().unwrap();
         assert_eq!(trace.receive_count, 1, "{case}");
         let stands = held(&handler, &store);
+        if maker.is_some() {
+            // Another person's session has no say on the next request.
+            assert_apart(&handler, &store, OTHER, status_with_segments()).await;
+            continue;
+        }
         for act in [status_with_segments(), delete_ses()] {
             assert_eq!(answer_on(&handler, OTHER, act).await, ANOTHER_ROOTS_SESSION);
         }
@@ -1744,13 +1751,20 @@ async fn a_wrapup_answers_as_for_no_session_behind_her_delete() {
 fn a_note_keeps_no_anchor_of_a_session_deleted_behind_its_read() {
     runtime_with_a_small_pool().block_on(async {
         let (handler, store, _dir, _root) = persons_over_an_empty_store();
-        leave_at(&handler, FACADE_ASKED, her_first_pass(&handler));
+        let release = Arc::new(Mutex::new(None));
+        let (pass, held) = (her_first_pass(&handler), Arc::clone(&release));
+        leave_at(&handler, FACADE_ASKED, move || {
+            pass();
+            *held.lock().unwrap() = Some(hold_the_pool());
+        });
         let act = facade_call("eidnara_note", note_write());
         let mut call = Box::pin(answer_on(&handler, HIS, act));
-        let release = hold_the_pool();
         let mut idle = std::task::Context::from_waker(std::task::Waker::noop());
-        let polled = call.as_mut().poll(&mut idle);
-        assert!(polled.is_pending(), "{polled:?}");
+        while release.lock().unwrap().is_none() {
+            let polled = call.as_mut().poll(&mut idle);
+            assert!(polled.is_pending(), "{polled:?}");
+            tokio::task::yield_now().await;
+        }
         assert!(
             store
                 .load("ses")
@@ -1760,7 +1774,7 @@ fn a_note_keeps_no_anchor_of_a_session_deleted_behind_its_read() {
                 .is_some()
         );
         her_delete(&handler);
-        drop(release);
+        drop(release.lock().unwrap().take());
         let answer = call.await;
         assert!(answer.contains("Saved session note"), "{answer}");
         assert_eq!(store.first_marks(), 2, "the hook ran");
@@ -2318,7 +2332,7 @@ async fn a_wrapup_tells_nothing_of_a_window_that_another_projects_pass_left_with
 
 /// Her delete has taken the rows and waits for the recomp claim that the test holds, so the process still holds the proof and
 /// the marks of the session that is gone. Alice makes the session anew there, and the second person, who had the first session
-/// too, is given nothing of it, by a status and by a page of anchors. Of two projects her own call is refused there as well,
+/// too, is given nothing of it, by a status and by a page of anchors: both are of a session of his own. Of two projects her own call is refused there as well,
 /// since the other's old root still stands, so that case makes no session anew: it shows that the other project's old proof
 /// serves no status. It rejects a proof, and a mark of his own, that serve behind the rows they stood for.
 #[tokio::test(flavor = "current_thread")]
@@ -2357,7 +2371,9 @@ async fn the_proof_of_a_session_serves_nobody_while_its_delete_waits() {
         drop(held);
         assert!(deletes.join().unwrap().contains("\"ok\":true"));
         assert_eq!(anew != ANOTHER_ROOTS_SESSION, is_of_persons, "{anew}");
-        assert_eq!(status, ANOTHER_ROOTS_SESSION);
-        assert_eq!(page == ANOTHER_ROOTS_SESSION, is_of_persons, "{page}");
+        assert_eq!(status == ANOTHER_ROOTS_SESSION, !is_of_persons, "{status}");
+        let of_his = handler.facade_binding(test_route(HIS)).unwrap().session != "ses";
+        assert_eq!(of_his, is_of_persons);
+        assert_eq!(page, r#"{"anchors":[]}"#);
     }
 }

@@ -684,16 +684,20 @@ async fn a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root(
     }
 }
 
-/// A refused delete that is sent again is refused ahead of any change for as long as the rule refuses it, and served once
-/// the route's own root has lineage, or the route's person a mark of theirs on whatever root, beside the other rows that
-/// refused it. Fails for a rule by which the other root's row or the other person's mark alone decides.
+/// A delete that the root refuses is refused ahead of any change each time that it is sent, and served once the route's own
+/// root has lineage beside the other row. Another person's is one of a session of her own each time, and of the session
+/// itself once a mark of hers stands there, on whatever root, beside the other person's. Fails for a rule by which the other root's row or the other person's mark alone decides.
 #[tokio::test(flavor = "current_thread")]
 async fn a_refused_deletes_repeat_goes_by_what_stands_then() {
     for (made_by, deleting) in [(NOBODYS, NOBODYS_ELSEWHERE), (HIS, HERS)] {
         let (handler, store, dir, root) = session_made_by(made_by, default_test_config()).await;
         let second = bind_elsewhere(&handler, dir.path(), &default_test_config());
         for _ in 0..2 {
-            assert_refused_to(&handler, &store, deleting, delete_ses()).await;
+            if deleting == HERS {
+                assert_apart(&handler, &store, deleting, delete_ses()).await;
+            } else {
+                assert_refused_to(&handler, &store, deleting, delete_ses()).await;
+            }
         }
         if deleting == HERS {
             store_mark(&store, &second, ALICES_TERM);
@@ -855,7 +859,7 @@ async fn pass_with_a_source(handler: &Handler) {
 }
 
 /// A delete that nothing overtakes goes by the lineage rule's answer alone, which the two reads change nothing of: of a session with no lineage; of one whose
-/// root's row is gone and whose mark is left, but for another person's route, which the lineage rule refuses; of one whose
+/// root's row is gone and whose mark is left, but for another person's route, whose session is another one; of one whose
 /// root and mark stand under an earlier spelling
 /// of the directory, also beside another person's mark under today's; and of one whose directory was gone at the route's
 /// bind, whose root and mark stand under the directory's own name. Fails for a mark that is read as another root, and for a
@@ -886,7 +890,7 @@ async fn a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone()
         let mark_alone = |store: &MemoryStore, root: &Path| drop_lineage_rows(store, Some(root));
         let (handler, store, _dir) = at_a_restart(&mark_alone).await;
         if route == HIS {
-            assert_refused_to(&handler, &store, route, delete_ses()).await;
+            assert_apart(&handler, &store, route, delete_ses()).await;
             continue;
         }
         assert_served(&handler, &store, route, "a mark alone").await;

@@ -303,7 +303,7 @@ impl HandlerCore {
     /// Queues what is held for the session of a pass and what the pass has `shown`, or an earlier one where it did not commit, to be no transient answer, on each route of the same list and person. A fragment that the queue has no room for, or that comes while the user's file says nothing, waits for the next pass.
     pub(crate) fn queue_shown_fragments(&self, binding: &SessionBinding, shown: Option<Shown>) {
         let shown = shown.map(Arc::new);
-        let session = binding.session.clone();
+        let session = binding.harness_session().to_owned();
         let is_on = capture_enabled(binding);
         let mut ready = Vec::new();
         {

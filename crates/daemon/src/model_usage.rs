@@ -315,7 +315,7 @@ impl ModelUsage {
     }
 
     fn prepare_session(&self, project: &str, harness: &str, session: &str) -> Option<PendingCall> {
-        if session.len() > MAX_ROUTE_SESSION_BYTES
+        if memory_store::harness_session(session).0.len() > MAX_ROUTE_SESSION_BYTES
             || project
                 .len()
                 .saturating_add(harness.len())
@@ -373,7 +373,7 @@ impl ModelUsage {
                 if kept == session && projects.contains(project))
         };
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if session.len() <= MAX_ROUTE_SESSION_BYTES {
+        if memory_store::harness_session(session).0.len() <= MAX_ROUTE_SESSION_BYTES {
             // Nobody asks this list for a deletion by its number.
             state.forgotten.insert(session, 0, projects.clone());
         }

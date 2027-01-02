@@ -1546,6 +1546,32 @@ async fn a_session_with_a_retained_source_under_another_name_or_none_is_a_mismat
     assert_eq!(rig.status(BOB)["pending"], 0);
 }
 
+/// Bob deletes his own session of an id that alice has used. What he typed in it, which bears no time, is not taken afterwards,
+/// and what she types in hers is. Fails for a gate that looks for the harness's id alone, and for one that keeps her out too.
+#[tokio::test]
+async fn a_deletion_of_a_persons_own_session_keeps_that_persons_messages_out_alone() {
+    let rig = Rig::new().await;
+    let his = (41, ALICE.1, Some("bob"));
+    rig.open(his);
+    for route in [ALICE, his] {
+        rig.block(route).await;
+    }
+    let sends = async |route: Route, mut request: Value| {
+        request["session_id"] = json!(route.1);
+        let route = test_route(route.0);
+        body(rig.handler.dispatch_value_for_test(route, request).await)
+    };
+    let deleted = sends(his, json!({ "method": "session.delete" })).await;
+    assert_eq!(deleted["ok"], true);
+    let typed = json!([{ "id": "m1", "role": "user", "text": RULE }]);
+    for (route, jobs) in [(his, 0), (ALICE, 1)] {
+        let offer = json!({ "method": "memory.capture", "messages": typed });
+        let answer = sends(route, offer).await;
+        assert_eq!(answer["state"], "accepted", "{route:?}");
+        assert_eq!(answer["jobs"].as_array().unwrap().len(), jobs, "{route:?}");
+    }
+}
+
 /// A refused request names what was taken ahead of its first refusal, whatever the store says of a message behind that:
 /// one that it holds already, or one at which it fails. What stands behind that one leaves its record all the same.
 /// Where the store fails at the first refusal itself, the answer says so, and the request offered again leaves its records.

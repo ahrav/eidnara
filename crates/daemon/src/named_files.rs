@@ -150,6 +150,8 @@ enum FirstReader {
     Nobody,
     /// The session held the message ahead of the first pass with it that this process knows of.
     Unknown,
+    /// So did another session of the id, and no pass says whose the message is.
+    Another,
 }
 
 impl FirstReader {
@@ -161,7 +163,7 @@ impl FirstReader {
 
 /// A message of the user.
 struct Met {
-    /// A digest of the session's id and the message's, and one of its text.
+    /// A digest of the harness's id of the session and the message's id, and one of its text.
     message: u64,
     text: u64,
     by: FirstReader,
@@ -205,6 +207,7 @@ impl NamedFileMemo {
     }
 
     fn delete_session(&mut self, session: &str) {
+        let session = memory_store::harness_session(session).0;
         self.deletes += 1;
         self.sessions.retain(|owner, _| owner.1 != session);
         self.order.retain(|owner| owner.1 != session);
@@ -779,14 +782,14 @@ impl NamedFiles {
     }
 
     /// The first reader of `message` of `session`, which a pass of `reader` shows, and whether that pass is the first with
-    /// it. Where no pass that this process knows of has shown it, its first reader is `reader`, unless the store
-    /// `is_holding` it already.
+    /// it. Where no pass that this process knows of has shown it, its first reader is `reader`, unless the store has `held`
+    /// it already.
     fn first_reader(
         &self,
         session: &str,
         message: &crate::wire::IngressMessage,
         reader: &ProjectBinding,
-        is_holding: impl FnOnce() -> bool,
+        held: impl FnOnce() -> Option<FirstReader>,
     ) -> (FirstReader, bool) {
         let blocks = message.ck.content().iter();
         let texts = blocks.filter_map(|block| match block.kind() {
@@ -807,11 +810,10 @@ impl NamedFiles {
         if let Some(known) = known(&mut self.memo()) {
             return known;
         }
-        let is_new = !is_holding();
-        let by = match is_new {
-            true => FirstReader::of(reader),
-            false => FirstReader::Unknown,
-        };
+        if let Some(held) = held() {
+            return (held, false);
+        }
+        let by = FirstReader::of(reader);
         let mut memo = self.memo();
         // Another pass can have shown it since.
         if let Some(known) = known(&mut memo) {
@@ -825,7 +827,7 @@ impl NamedFiles {
             text,
             by: by.clone(),
         });
-        (by, is_new)
+        (by, true)
     }
 
     /// Writes the record that `session` used `path` as a row of another
@@ -991,13 +993,17 @@ impl HandlerCore {
         let opener = users.next()?;
         // Ahead of each return below: the pass that shows the message first shows no call behind it, and a message is its
         // first reader's also where that reader's own route records none.
-        let (reader, session) = (binding.reader(), &binding.session);
+        let (reader, session) = (binding.reader(), binding.harness_session());
         let meets = |index: usize| {
             let message = &request.messages[index];
-            // A store that does not say is no proof that the message is new.
-            let held = || (self.store()?.holds_message(session, &message.mid)).ok();
-            let is_holding = || held().unwrap_or(true);
-            (self.named_files).first_reader(session, message, &reader, is_holding)
+            let holding = || (self.store()?.sessions_with_message(session, &message.mid)).ok();
+            let held = || match holding() {
+                Some(names) if names.is_empty() => None,
+                Some(names) if names.iter().eq([&binding.session]) => Some(FirstReader::Unknown),
+                // A store that does not say is no proof that the message is new.
+                _ => Some(FirstReader::Another),
+            };
+            (self.named_files).first_reader(session, message, &reader, held)
         };
         let (met_by, mut is_new) = meets(opener);
         // A pass can show several new messages, and one that fails leaves the store none of them.
@@ -1042,7 +1048,9 @@ impl HandlerCore {
         let bindings = self.bindings.lock().expect("bindings mutex");
         bindings.values().any(|bound| {
             let person = &bound.principal;
-            bound.session == binding.session && person.is_some() && *person != binding.principal
+            bound.harness_session() == binding.harness_session()
+                && person.is_some()
+                && *person != binding.principal
         })
     }
 
@@ -1061,13 +1069,17 @@ impl HandlerCore {
         observed: &Observed,
         used_ms: i64,
     ) {
-        let (reader, session) = (binding.reader(), binding.session.clone());
+        let (reader, kept) = (binding.reader(), binding.session.clone());
+        let session = binding.harness_session();
         let is_the_first = observed.met_by == FirstReader::of(&reader);
-        let is_anothers = matches!(observed.met_by, FirstReader::Person(_));
+        let is_anothers = matches!(
+            observed.met_by,
+            FirstReader::Person(_) | FirstReader::Another
+        );
         if !is_the_first && (is_anothers || self.is_open_for_another(binding)) {
             return;
         }
-        let Some(record) = self.named_files.keep(&reader, &session, observed, used_ms) else {
+        let Some(record) = self.named_files.keep(&reader, session, observed, used_ms) else {
             return;
         };
         let kernel = Arc::clone(&self.kernel);
@@ -1081,7 +1093,7 @@ impl HandlerCore {
         let store = self.store();
         // No mark of another person. A store that does not say is a no.
         let is_readers = move || {
-            let marks = || store?.session_lineage(&session, []).ok();
+            let marks = || store?.session_lineage(&kept, []).ok();
             is_the_first
                 || marks().is_some_and(|(_, marks)| {
                     let person = reader.principal_term();
@@ -2224,7 +2236,8 @@ mod bounds_tests {
         let meets = |session: &str, mid: &str, reader: &ProjectBinding, is_held: bool| {
             let mut message = user("said");
             message.mid = mid.to_owned();
-            files.first_reader(session, &message, reader, || is_held)
+            let held = || is_held.then_some(FirstReader::Unknown);
+            files.first_reader(session, &message, reader, held)
         };
         let of_hers = FirstReader::of(&hers);
         assert_eq!(meets("s", "m", &hers, false), (of_hers.clone(), true));
@@ -2234,6 +2247,7 @@ mod bounds_tests {
         assert_eq!(meets("s", "m", &project, true), (of_hers, false));
         let unknown = (FirstReader::Unknown, false);
         assert_eq!(meets("another", "m", &project, true), unknown);
+        meets("another", "n", &project, false);
         assert_eq!(files.memo().met.len(), MAX_MET);
         assert_eq!(meets("s", "m", &project, true), unknown);
     }

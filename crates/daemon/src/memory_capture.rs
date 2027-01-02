@@ -3204,7 +3204,7 @@ impl HandlerCore {
             return Some("off");
         }
         let project = capture_project(binding);
-        if store.refuses_capture_of(&binding.session, &project).ok()? {
+        if (store.refuses_capture_of(binding.harness_session(), &project)).ok()? {
             return Some("refused");
         }
         match looked? {
@@ -3255,7 +3255,12 @@ impl HandlerCore {
         operation: &str,
         extra_fields: &[&str],
     ) -> Result<(String, SessionBinding), PreparedOutcome> {
-        self.closed_binding(channel, request, operation, extra_fields, "memory capture")
+        let bound =
+            self.closed_binding(channel, request, operation, extra_fields, "memory capture")?;
+        let mut binding = bound.1;
+        // The queue goes by the harness's id, for a person's own session of the id too.
+        binding.session = binding.harness_session().to_owned();
+        Ok((binding.session.clone(), binding))
     }
 
     /// The session and binding of a routed management request whose body is closed: the routed envelope, `extra_fields`, and a `project_root` the route accepts. `subject` names the method family in a refusal.

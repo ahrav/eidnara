@@ -981,14 +981,18 @@ pub(crate) struct DeletedCaptures {
 /// of the same project that name nobody, which the route's person can have queued ahead of their name.
 /// These alone are the route's own rows, whichever others it takes. The call stands ahead of the session's sweep, which
 /// takes the lineage. [`MemoryStore::abandon_captures_of_session`] and [`MemoryStore::delete_session_of`] both ask it.
+/// The rows stand under the harness's id. So of an [`super::own_session`] it is those of `own` alone: each other row of the
+/// id can be of the session that has the id for its name.
 pub(crate) fn captures_of_deletion(
     tx: &GuardedConn<'_>,
     session_id: &str,
     own: &[String],
     is_proven: bool,
 ) -> rusqlite::Result<DeletedCaptures> {
+    let (session_id, reader) = super::harness_session(session_id);
+    let is_proven = is_proven && reader.is_none();
     let is_own = |(queue, ..): &(String, String, bool)| {
-        (own.iter()).any(|key| queue == key || queue == queue_project(key))
+        (own.iter()).any(|key| queue == key || (reader.is_none() && queue == queue_project(key)))
     };
     let mut rows: Vec<_> = tx
         .prepare_cached(&format!("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?
@@ -1040,6 +1044,7 @@ fn mark_job_id(key: &str, session_id: &str) -> String {
 /// deletion took rows of it. A mark is an abandoned row with no text, which no status counts as failed and which the prune
 /// of those rows ends. A second deletion moves its time and adds no row, and a clock that was set back in between does not
 /// move it back; a time that is no integer gives way to the deletion's own. A session whose id the scan reads as a secret gets none, as an enqueue takes nothing of it.
+/// A deletion of an [`super::own_session`] lays its marks for the harness's id under the name of its route alone.
 pub(crate) fn lay_marks(
     tx: &GuardedConn<'_>,
     session_id: &str,
@@ -1047,11 +1052,12 @@ pub(crate) fn lay_marks(
     projects: &BTreeSet<String>,
     now_ms: i64,
 ) -> rusqlite::Result<()> {
+    let (session_id, reader) = super::harness_session(session_id);
     if !redact_durable_text(session_id).detections.is_empty() {
         return Ok(());
     }
     let names = own.iter().map(|key| &key[queue_project(key).len()..]);
-    for name in names.chain([""]) {
+    for name in names.chain(reader.is_none().then_some("")) {
         for key in projects.iter().map(|project| format!("{project}{name}")) {
             let laid = tx.execute_cached(
                 "INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms) VALUES (?1,?2,'none',?3,'','user','',?4,?5,?5) ON CONFLICT(job_id) DO UPDATE SET created_at_ms=max(created_at_ms,excluded.created_at_ms),abandoned_at_ms=iif(typeof(abandoned_at_ms)='integer',max(abandoned_at_ms,excluded.abandoned_at_ms),excluded.abandoned_at_ms)",
@@ -8919,6 +8925,28 @@ mod tests {
             .map(|key| (key, 5));
         assert_eq!(marks_of(&store), Vec::from_iter(marked));
         assert_eq!(store.session_deleted_at("session", &[bobs]).unwrap(), None);
+    }
+
+    /// Bob's delete of a session of his own takes his queue's rows of the id in its project and marks that queue alone: the
+    /// rows of alice's, of nobody's and of his own in another project can be of other sessions of the id. Fails for a
+    /// deletion that reads the rows of nobody's queue as his, for a proof that takes every queue, and for a mark under nobody.
+    #[test]
+    fn a_deletion_of_a_persons_own_session_takes_and_marks_that_persons_queue_alone() {
+        let [here, there] = ["a", "b"].map(|digit| digit.repeat(64));
+        let of = |project: &str, digit: &str| format!("{project}:principal:{}", digit.repeat(64));
+        let (hers, his, his_there) = (of(&here, "1"), of(&here, "2"), of(&there, "2"));
+        let held = [&here, &hers, &his, &his_there].map(|key| (&**key, true));
+        let (_dir, store) = session_of(&["/here", "/there"], &held);
+        let own = crate::own_session("session", &his);
+        let asked = AskedLineage {
+            is_proven: true,
+            is_marked: true,
+        };
+        let queues = [his.clone()];
+        let deleted = store.delete_session_of(&own, "/notes", &queues, asked, BTreeSet::new(), 5);
+        assert_eq!(deleted.unwrap().unwrap().rows, 1);
+        assert_eq!(marks_of(&store), [(his.clone(), 5)]);
+        assert_eq!(queues_of(&store), [here, hers, his, his_there]);
     }
 
     /// The deletion of a session that the queue holds nothing of leaves a mark all the same. One that the store rolls back

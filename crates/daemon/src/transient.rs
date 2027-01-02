@@ -30,7 +30,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
+use memory_store::{
+    BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta, harness_session, own_session,
+};
 use serde_json::Value;
 
 use crate::codec;
@@ -636,6 +638,10 @@ impl TransientAnswers {
         let native = request.native_messages.as_deref().unwrap_or_default();
         // A state that cannot be read counts as one that waits.
         let waits = |session: &str| store.load_transient_wait(session).unwrap_or(true);
+        // A session that a tool ran is named by the harness's id, and can be the person's own one of that id.
+        let own = harness_session(&request.session_id).1;
+        let waits =
+            |id: &str| waits(id) || own.is_some_and(|reader| waits(&own_session(id, reader)));
         // Each walk of the pass is told the same of one session.
         let asked = std::cell::RefCell::new(BTreeMap::new());
         let waits =

@@ -17,7 +17,10 @@ const PROJECT_BYTES: usize = size_of::<Box<str>>() + 64;
 /// The ids of a full set, each as long as a route's session can be and with as many projects as an entry names, and the
 /// queue's slots.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
-    * (MAX_ROUTE_SESSION_BYTES + size_of::<Deletion>() + MAX_DELETED_PROJECTS * PROJECT_BYTES))
+    * (MAX_ROUTE_SESSION_BYTES
+        + memory_store::OWN_SESSION_BYTES
+        + size_of::<Deletion>()
+        + MAX_DELETED_PROJECTS * PROJECT_BYTES))
     as u64;
 
 /// The capture commit gate. `session.delete` holds it while it deletes the session's rows, a user's drop while it takes
@@ -96,7 +99,12 @@ impl DeletedSessions {
         session: &str,
         queues: &[String],
     ) -> Result<impl Fn(Option<i64>) -> bool + use<'gate>, MemoryStoreError> {
-        let is_deleted = self.contains_in(session, queues);
+        // A person's own session of the id was deleted under its name.
+        let mut owns = queues
+            .iter()
+            .map(|key| memory_store::own_session(session, key));
+        let is_deleted =
+            self.contains_in(session, queues) || owns.any(|own| self.contains_in(&own, queues));
         let marked_ms = store.session_deleted_at(session, queues)?;
         let is_kept_out = move |said| marked_ms >= Some(said);
         Ok(move |said_at_ms: Option<i64>| said_at_ms.map_or(is_deleted, is_kept_out))
@@ -199,14 +207,16 @@ mod tests {
         assert!(!deleted.deleted_since("a", 4));
     }
 
-    /// 4,096 entries, each of an id of 256 bytes, a slot of 48 and four projects of a pointer pair and 64 bytes:
-    /// 4,096 x (256 + 48 + 4 x 80).
+    /// 4,096 entries, each of the name of a person's own session of an id of 256 bytes, which is 142 longer, a slot of 48 and
+    /// four projects of a pointer pair and 64 bytes: 4,096 x (256 + 142 + 48 + 4 x 80).
     #[test]
     fn a_full_set_of_the_longest_ids_stays_within_its_declared_bytes() {
         let mut deleted = DeletedSessions::default();
         let projects = ["a", "b", "c", "d"].map(|digit| digit.repeat(64));
         for index in 0..5000 {
             let session = format!("{index:0>MAX_ROUTE_SESSION_BYTES$}");
+            let reader = format!("{0}:principal:{0}", projects[0]);
+            let session = memory_store::own_session(&session, &reader);
             deleted.insert(&session, index, projects.clone().into());
         }
         let named = deleted.0.iter().flat_map(|entry| {
@@ -222,6 +232,6 @@ mod tests {
         let ids: usize = deleted.0.iter().map(|entry| entry.session.capacity()).sum();
         let held = ids + names + deleted.0.capacity() * size_of::<Deletion>();
         assert!(held as u64 <= RETAINED_BYTES_BOUND, "{held}");
-        assert_eq!(RETAINED_BYTES_BOUND, 2_555_904);
+        assert_eq!(RETAINED_BYTES_BOUND, 3_137_536);
     }
 }
