@@ -1981,12 +1981,12 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     for name in ["1.13", "1.30", "2.5", "3.3", "5.2", "5.10", "6.2"] {
         table.report(name, Report::Same, String::new());
     }
-    // A build's 1.35 reads as `same` in no record, and as `same` in the fixture daemon's; no other name is held so.
-    table.report("1.35", held("1.35", true).0, String::new());
-    assert_eq!(
-        [held("1.35", false), held("1.3", true)],
-        [(Report::Same, "same"), (Report::Same, "same")]
-    );
+    // The two that show nothing on a build read as `same` from the fixture daemon alone, and another name from both.
+    for name in ["1.35", "1.36"] {
+        table.report(name, held(name, true).0, String::new());
+        assert_eq!(held(name, false), (Report::Same, "same"));
+    }
+    assert_eq!(held("1.3", true), (Report::Same, "same"));
     table.finished = true;
     let directory = private_dir();
     table.write_record(directory.path(), &rows);
@@ -2004,6 +2004,7 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
             "1.3": "same",
             "1.30": {"ruled": "stays"},
             "1.35": {"not_run": NO_RUNNER},
+            "1.36": {"not_run": NO_RUNNER},
             "1.4": registered("none"),
             "1.5": registered("duplicate_effect"),
             "1.6": registered("unauthorized_disclosure"),

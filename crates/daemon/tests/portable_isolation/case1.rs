@@ -428,8 +428,8 @@ async fn model_runs(site: &Site, table: &mut Table) {
          that name nobody, bob and `Alice` in turn each subscribe, ask for the status of her run, send her prompt, send \
          `session.delete` and subscribe again",
         &format!(
-            "each is answered `run_missing` and `missing`, its send with {its_own}, its delete is served and ends its own \
-             session alone; a later route of alice's reads what she read first and is answered her prompt as at first"
+            "each is answered `run_missing` and `missing`, its send with {its_own}, its delete is served and its next \
+             subscription with `{ended}`; a later route of alice's reads what she read first and is answered her prompt as at first"
         ),
         "nothing of her run, which stands",
     );
