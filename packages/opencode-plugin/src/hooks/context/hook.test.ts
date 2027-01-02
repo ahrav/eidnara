@@ -8751,13 +8751,16 @@ describe("eidnara hook", () => {
         liveSessionState.modelLimits.requestTimeouts = () => ({ anthropic: 1500 });
         await opened("capture-limits-later");
         await opened("capture-limits-elsewhere");
-        const properties = { sessionID: "capture-limits" };
-        await hook.event({ event: { type: "session.idle", properties } });
-        await hook.memoryCaptureDrain.settle();
+        // A turn's end of each, with the instance's limit installed: the session of another folder has none there either.
+        for (const sessionID of ["capture-limits", "capture-limits-elsewhere"]) {
+            await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+            await hook.memoryCaptureDrain.settle();
+        }
         expect(told.slice(1)).toEqual([
             next("capture-limits-later", { anthropic: 1500 }),
             next("capture-limits-elsewhere"),
             next("capture-limits", { anthropic: 1500 }),
+            next("capture-limits-elsewhere"),
         ]);
         await hook.closeMemoryCapture();
     });

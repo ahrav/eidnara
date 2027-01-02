@@ -1161,7 +1161,7 @@ export class HostModuleTransport {
         sessionId: string;
         projectRoot: string;
         method: ModuleMethod;
-        /** Sent as given, but for a `project_root` equal to this call's `projectRoot`, which is sent as the root the route was opened with, unless that root holds the replacement character U+FFFD. */
+        /** Sent as given, but for a `project_root` equal to this call's `projectRoot`, which is sent as the root the route was opened with, unless that root holds the replacement character U+FFFD.  Its members are read at the send, behind the opening of the route and again at a replay, so a member that is a getter gives what stands then. */
         body: unknown;
         signal?: AbortSignal;
         /** `call()` does not retry after reconnecting; callers rebuild for the new connection. */

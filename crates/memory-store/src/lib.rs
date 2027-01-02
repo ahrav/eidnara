@@ -793,7 +793,7 @@ pub struct HistorySummarizerChunkRetry {
     /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text. One that the harness's limit on a request ended is such a firing and adds no failure.
     #[serde(default)]
     pub overruns: u32,
-    /// Of `overruns`, the firings that a harness's limit on a request to one provider ended, by that provider's place among those that the daemon calls: the limit in milliseconds, and how many. A pass that brings another limit for that provider forgets them. The others ended at the daemon's own limit and stay.
+    /// Of `overruns`, the firings that a harness's limit on a request to one provider ended, by that provider's place in the host's list of those that the daemon calls, whose order this field goes by: the limit in milliseconds, and how many. A pass that brings another limit for that provider forgets them. The others, which ended at the daemon's own limit or at the host's, stay.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held_short: Option<[Option<(u32, u8)>; 4]>,
     #[serde(default)]

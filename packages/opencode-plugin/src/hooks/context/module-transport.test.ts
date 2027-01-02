@@ -388,7 +388,9 @@ describe("the connection of one process", () => {
             const opened = transport();
             await flushMemoryCapture(opened, scope, noWork);
             await flushMemoryCapture(opened, scope, noWork);
-            const next = { method: "memory.capture.next", session_id: "s", project_root: tmpdir() };
+            // The transport sends the root by its physical path.
+            const project_root = realpathSync(tmpdir());
+            const next = { method: "memory.capture.next", session_id: "s", project_root };
             expect(sent).toEqual([{ ...next, provider_timeouts_ms: { openai: 30_000 } }, next]);
         });
     });
