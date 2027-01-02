@@ -3861,19 +3861,34 @@ async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
     }
 }
 
-/// Where the session that a correction was said in has no route any more, the next session of its queue that somebody sees
-/// is told of it, apart from what is its own, and once: of a memory that was replaced, with its start, and of a rule that
-/// was left standing. While that session has a route in the queue nobody else is told, and a run that nobody sees, another
-/// harness and another name are told nothing. A session of the same id in another project holds nothing back. The session
-/// itself is told as ever once it is open again, since the harness of the other one can be too old to know the member. An
-/// answer to the session of the correction alone, as of the build before, fails here, and so does one under the members
-/// that tell of the caller's own words.
+/// Where the session that a statement was made in has no route any more, the next session of its queue that somebody sees
+/// is told of it, apart from what is its own, and once: of a memory that was replaced, with its start, of a rule that
+/// was left standing, and of a rejected one that was stated again, with the start of the repeat. While that session has a
+/// route in the queue nobody else is told, and a run that nobody sees, another harness and another name are told nothing.
+/// A session of the same id in another project holds nothing back. The session itself is told as ever once it is open
+/// again, since the harness of the other one can be too old to know the member. An answer to the session of the statement
+/// alone fails here, for the repeat that of the build before, and so does one under the members that tell of the caller's
+/// own words.
 #[tokio::test]
-async fn what_a_closed_sessions_correction_did_is_told_to_the_next_session() {
-    for (message, is_replaced) in [(TUESDAY, true), (LISTED_ALONE, false)] {
+async fn what_a_closed_session_left_to_be_told_is_told_to_the_next_session() {
+    for (message, member) in [
+        (TUESDAY, "replaced"),
+        (LISTED_ALONE, "not_replaced"),
+        (THURSDAY, "rejected_repeats"),
+    ] {
         let (handler, _store, _dir, project) = two_sessions().await;
         let rule = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
-        correct(&handler, "m2", message, (TUESDAY, &[THURSDAY])).await;
+        if member == "rejected_repeats" {
+            mark(&handler, &project, &rule, "explicit_reject").await;
+            let messages = [("m2", "user", message)];
+            enqueue(&handler, 32, "says", &messages).await;
+            drain(&handler, 33, "works", &messages, |_, _| {
+                vec![classed(message, "lasting")]
+            })
+            .await;
+        } else {
+            correct(&handler, "m2", message, (TUESDAY, &[THURSDAY])).await;
+        }
         for (channel, harness, principal) in [(35, "opencode", None), (36, "pi", Some("alice"))] {
             let binding = SessionBinding {
                 config: capture_config(),
@@ -3885,6 +3900,7 @@ async fn what_a_closed_sessions_correction_did_is_told_to_the_next_session() {
         let asks = async |channel, session, more: Value| {
             let answer = end_of_drain(&handler, channel, session, more).await;
             assert_eq!(members_of(&answer), UNTOLD, "{answer}");
+            assert_eq!(answer.get("rejected_repeats"), None, "{answer}");
             answer.get("earlier").cloned()
         };
         assert_eq!(asks(33, "works", json!({})).await, None);
@@ -3895,10 +3911,14 @@ async fn what_a_closed_sessions_correction_did_is_told_to_the_next_session() {
         for channel in [35, 36] {
             assert_eq!(asks(channel, "other", json!({})).await, None);
         }
-        let told = match is_replaced {
-            true => json!({"replaced": [rule], "replaced_starts": {rule.as_str(): THURSDAY}}),
-            false => json!({"not_replaced": [rule]}),
+        let mut told = json!({member: [rule]});
+        let starts = match member {
+            "replaced" => "replaced_starts",
+            _ => "rejected_repeat_starts",
         };
+        if member != "not_replaced" {
+            told[starts] = json!({rule.as_str(): THURSDAY});
+        }
         assert_eq!(
             asks(33, "works", json!({})).await,
             Some(told.clone()),

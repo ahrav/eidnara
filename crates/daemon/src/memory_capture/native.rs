@@ -176,8 +176,8 @@ impl NativeCaptureState {
 
     /// `answer`, which ends a drain of `session`, with the memories the session is
     /// to be told of. They are given once, and once before that to a
-    /// caller that `is_unattended`: what its log has is still for the user's terminal. What a correction of a session
-    /// without a route did stands apart, in `earlier`, once and for a caller that somebody sees. It waits on for that
+    /// caller that `is_unattended`: what its log has is still for the user's terminal. What is left of a session
+    /// without a route stands apart, in `earlier`, once and for a caller that somebody sees. It waits on for that
     /// session, since the caller's harness can be of a build that does not know the member.
     ///
     /// `looked` is what [`CaptureWork::look_at_left`] found. A rule left standing goes by the row that it stands under
@@ -411,8 +411,7 @@ struct HeldId {
 impl HeldId {
     /// Whether it is told to `session`: its own, or the next of its queue where its own is not among the `open` ones.
     fn is_due(&self, key: &LeaseKey, session: &str, open: &HashSet<String>) -> bool {
-        let is_left = self.member != "rejected_repeats" && !open.contains(&self.session);
-        self.key == *key && (self.session == session || is_left)
+        self.key == *key && (self.session == session || !open.contains(&self.session))
     }
 
     fn is_of(&self, other: &Self) -> bool {

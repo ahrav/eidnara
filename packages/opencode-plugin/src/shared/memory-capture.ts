@@ -1835,8 +1835,13 @@ export async function flushMemoryCapture(
             // `stale` counts as `pending` for the drain and names no memories.
             const names = state === "ready" || state === "pending";
             if (!names || signal?.aborted) return outcome;
-            const repeats = namedMemories(response, "rejected_repeats");
-            const starts = startsIn(response, "rejected_repeat_starts", repeats);
+            const answers = [response, record(response)?.earlier];
+            const repeats = [
+                ...new Set(answers.flatMap((answer) => namedMemories(answer, "rejected_repeats"))),
+            ];
+            const starts = new Map(
+                answers.flatMap((it) => [...startsIn(it, "rejected_repeat_starts", repeats)]),
+            );
             if (repeats.length > 0) onRepeats?.(repeats, answered.isUnattended, starts);
             const told = correctionNotice(response);
             if (told.notice) onCorrection?.(told, answered.isUnattended);

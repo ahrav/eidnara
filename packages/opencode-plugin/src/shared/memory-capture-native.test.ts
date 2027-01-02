@@ -555,12 +555,17 @@ async function tick(): Promise<void> {
 
 describe("memory capture drain", () => {
     it("hands the rejected memories a drain's end names to the hook, with the session that asked", async () => {
-        const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const [first, second, third] = ["a", "b", "c"].map((digit) => `mem_${digit.repeat(32)}`);
         const answers = [
             {
                 state: "ready",
                 rejected_repeats: [first, "mem_short", 7, second, first],
                 rejected_repeat_starts: { [first]: "Use tabs", [second]: 7, mem_short: "Use" },
+                // What a session that is closed by now stated again, once more or for the first time.
+                earlier: {
+                    rejected_repeats: [first, third],
+                    rejected_repeat_starts: { [third]: "Cut releases" },
+                },
             },
             {
                 state: "pending",
@@ -596,7 +601,14 @@ describe("memory capture drain", () => {
         }
         expect(failed).toEqual([]);
         expect(repeats).toEqual([
-            ["first", [first, second], [[first, "Use tabs"]]],
+            [
+                "first",
+                [first, second, third],
+                [
+                    [first, "Use tabs"],
+                    [third, "Cut releases"],
+                ],
+            ],
             [
                 "second",
                 [second, first],
