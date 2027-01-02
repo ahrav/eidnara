@@ -44,6 +44,7 @@ const WORKSPACE: &str = "ws-cut";
 const ARCHIVED: &str = "ws-cut-archived";
 const DELETED: &str = "ws-cut-deleted";
 const RUN_ROLE: &str = "a_daemon_takes_deletions_and_ends";
+const KILLED_RUN_ROLE: &str = "a_daemon_takes_deletions_and_is_killed";
 const CHECK_ROLE: &str = "a_daemon_starts_behind_a_cut_with_deletions";
 
 /// Each memory of the run by its name: the word a Find asks for, and its text.
@@ -140,6 +141,42 @@ impl Daemon {
     fn start(payload: &Payload) -> (Self, Value) {
         let directory = payload.0.path().to_str().expect("a path of text");
         (Self, said(&["start", "--payload-dir", directory]))
+    }
+}
+
+impl Daemon {
+    /// Ends the round: by `stop`, or, where `killed`, by SIGKILL of the process that the lifecycle record names, as a
+    /// daemon that is ended with its work under way. Returns the line the run is answered.
+    fn end(self, killed: bool) -> &'static str {
+        if !killed {
+            let stopped = said(&["stop"]);
+            assert_eq!(stopped["reason"], "stopped", "the stop: {stopped}");
+            drop(self);
+            return "stopped";
+        }
+        let record = std::fs::read(data_root().join("eidnara/run/host-lifecycle.json"))
+            .expect("the lifecycle record");
+        let record: Value = serde_json::from_slice(&record).expect("the lifecycle record is JSON");
+        let pid = i32::try_from(record["pid"].as_u64().expect("a pid")).expect("a pid");
+        let pid = Pid::from_raw(pid).expect("a pid");
+        let process = pidfd_open(pid, PidfdFlags::empty()).expect("the daemon's process");
+        let root = data_root();
+        let root = root.to_str().expect("a path of text");
+        assert!(
+            serves_below(pid, root),
+            "the record names no daemon of this root"
+        );
+        pidfd_send_signal(&process, Signal::KILL).expect("the daemon takes the signal");
+        let began = Instant::now();
+        while serves_below(pid, root) {
+            assert!(
+                began.elapsed() < Duration::from_secs(10),
+                "the daemon outlived SIGKILL"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::mem::forget(self);
+        "killed"
     }
 }
 
@@ -364,6 +401,19 @@ fn files_holding(directory: &Path, word: &str) -> Vec<String> {
 #[test]
 #[ignore = "child role; the parent test launches it"]
 fn a_daemon_takes_deletions_and_ends() {
+    the_run(false);
+}
+
+/// The same run with each of its first two rounds ended by SIGKILL of the daemon, and a third round that starts over
+/// the second kill and stops: the states behind the operations of the second and the third start are those of a cut
+/// inside the start that mends a kill.
+#[test]
+#[ignore = "child role; the parent test launches it"]
+fn a_daemon_takes_deletions_and_is_killed() {
+    the_run(true);
+}
+
+fn the_run(killed: bool) {
     let payload = Payload::new();
     let (daemon, started) = Daemon::start(&payload);
     assert_eq!(started["reason"], "started", "the start: {started}");
@@ -372,7 +422,7 @@ fn a_daemon_takes_deletions_and_ends() {
     let mut line = Line::open();
     let handle = line.bound(WORKSPACE).expect("the workspace binds");
     let mut pairs = std::collections::BTreeMap::new();
-    for name in ["kept", "retired", "erased"] {
+    for name in ["kept", "retired"] {
         let (key, revision) = pair_of(&line.put(&handle, name));
         power_cut::acknowledge(&format!("memory {name} {key} {revision}"));
         pairs.insert(name, (key, revision));
@@ -407,6 +457,11 @@ fn a_daemon_takes_deletions_and_ends() {
     );
     power_cut::acknowledge(&format!("unreferred plan {key}"));
 
+    // The put stands right ahead of its erase, behind the truncation that the reference's retire ran: the store's log
+    // holds the text when the erase begins.
+    let (key, revision) = pair_of(&line.put(&handle, "erased"));
+    power_cut::acknowledge(&format!("memory erased {key} {revision}"));
+    pairs.insert("erased", (key, revision));
     let (key, revision) = &pairs["erased"];
     let erase = [
         "workspace",
@@ -467,10 +522,7 @@ fn a_daemon_takes_deletions_and_ends() {
     );
     line.close();
 
-    let stopped = said(&["stop"]);
-    assert_eq!(stopped["reason"], "stopped", "the stop: {stopped}");
-    drop(daemon);
-    power_cut::acknowledge("stopped");
+    power_cut::acknowledge(daemon.end(killed));
 
     // The second round: a start over what the first left, the delete of the third workspace's memory, and a stop.
     let (daemon, started) = Daemon::start(&payload);
@@ -499,10 +551,13 @@ fn a_daemon_takes_deletions_and_ends() {
         std::thread::sleep(Duration::from_millis(500));
     }
     power_cut::acknowledge(&format!("deleted deleted {deleted_key} {deleted_revision}"));
-    let stopped = said(&["stop"]);
-    assert_eq!(stopped["reason"], "stopped", "the second stop: {stopped}");
-    drop(daemon);
-    power_cut::acknowledge("stopped");
+    power_cut::acknowledge(daemon.end(killed));
+    if killed {
+        let (daemon, started) = Daemon::start(&payload);
+        assert_eq!(started["reason"], "started", "the third start: {started}");
+        power_cut::acknowledge("started");
+        power_cut::acknowledge(daemon.end(false));
+    }
 }
 
 /// Whether the run had been answered the line `word` of `name` before the cut.
@@ -737,4 +792,12 @@ fn the_states_a_power_cut_may_leave_keep_what_was_taken_out() {
     assert!(longest.len() <= 84, "too long for a data root: {longest}");
     let _sweep = Sweep;
     power_cut::check_the_states(RUN_ROLE, CHECK_ROLE, EVERY);
+}
+
+#[test]
+fn the_states_a_power_cut_may_leave_of_a_killed_daemon_keep_what_was_taken_out() {
+    let longest = format!("{}harness0/99999-unsynced", harness_directories());
+    assert!(longest.len() <= 84, "too long for a data root: {longest}");
+    let _sweep = Sweep;
+    power_cut::check_the_states(KILLED_RUN_ROLE, CHECK_ROLE, EVERY);
 }
