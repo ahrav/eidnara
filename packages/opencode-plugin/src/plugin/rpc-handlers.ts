@@ -82,6 +82,7 @@ import {
     mayBeRefused,
     memoryOffBeside,
     memoryStatusText,
+    noticeOfNothing,
     projectCaptureOffText,
     sessionMemoryOff,
     statusOfRoot,
@@ -1199,7 +1200,7 @@ export function registerRpcHandlers(
             unreadLines,
             memoryStatusText(
                 statusOfRoot(inputs.moduleStatus, namedDir === dir),
-                owner?.memoryNotice,
+                offersNothing ? noticeOfNothing(owner?.memoryNotice) : owner?.memoryNotice,
                 projectOff,
                 offers,
                 noFold,

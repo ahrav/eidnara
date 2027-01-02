@@ -854,6 +854,27 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    // Rejects the promise that what is said waits in a session of which nothing is taken.
+    test("status-detail promises no subagent's session, and no deleted one, that what is said in it waits while the summarizer is turned off", async () => {
+        const live = createLiveSessionState();
+        live.subagentSessions.add("ses-child");
+        // As one that is held until an earlier deletion of it is confirmed.
+        live.deletedSessions.add("ses-gone");
+        live.namedDirectoryBySession.set("ses-gone", process.cwd());
+        const history_summarizer = { model: "provider/summarizer", disable: true };
+        const daemon = { ...DAEMON_STATUS, capture: "on" };
+        const { handlers } = register({ history_summarizer }, daemon, live);
+        for (const sessionId of ["ses-own", "ses-child", "ses-gone"]) {
+            const answer = await handlers.get("status-detail")?.({ sessionId });
+            const { memoryNotice } = answer as unknown as StatusDetail;
+            expect([sessionId, memoryNotice]).toEqual([
+                sessionId,
+                expect.stringContaining("history_summarizer.disable is true"),
+            ]);
+            expect(memoryNotice?.includes("still waits")).toBe(sessionId === "ses-own");
+        }
+    });
+
     const CAPTURE_ON =
         "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
     const UNANSWERED =

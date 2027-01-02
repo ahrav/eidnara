@@ -495,15 +495,19 @@ function waitingUnderNoNameText(status: unknown): string | undefined {
 }
 
 /**
- * `notice`, the word on a model that does not read what waits, as it stands beside `status`. That of a summarizer that the
- * user turned off says that what is said still waits, which is untrue where the session is refused or capture is off, and
- * which nobody knows where the store did not answer that. So its cause stands alone there, with when a message of another
- * session can be dropped.
+ * `notice`, the word on a model that does not read what waits, for a session of which nothing waits, as a subagent's. That
+ * of a summarizer that the user turned off says that what is said still waits. So its cause stands alone there, with when a
+ * message of another session can be dropped.
  */
-export function noticeBeside(status: unknown, notice: string | undefined): string | undefined {
-    const isTrue = !mayBeRefused(status) && !saysCaptureOff(status);
-    if (isTrue || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
+export function noticeOfNothing(notice: string | undefined): string | undefined {
+    if (!notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
     return `${SUMMARIZER_DISABLED_NOTICE} ${WAITING_MESSAGES_EXPIRE}`;
+}
+
+/** `notice` as it stands beside `status`: as {@link noticeOfNothing} has it where the session is refused or capture is
+ * off, and where the store did not answer whether it refuses the session. */
+export function noticeBeside(status: unknown, notice: string | undefined): string | undefined {
+    return mayBeRefused(status) || saysCaptureOff(status) ? noticeOfNothing(notice) : notice;
 }
 
 /** Behind the sentence on capture that is off, which is no word on the history. */

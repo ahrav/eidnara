@@ -32,6 +32,7 @@ import {
     markOpenCodeCommandParts,
     memoryOffBeside,
     memoryStatusText,
+    noticeOfNothing,
     type sessionMemoryOff,
     statusOfRoot,
     TYPED_AT,
@@ -628,12 +629,13 @@ async function executeMemoryList(
     const isSubagent = await deps.isSubagentSession(sessionId);
     // As the status asks it, a subagent's session aside.
     const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
+    const notice = isSubagent ? noticeOfNothing(deps.memoryNotice) : deps.memoryNotice;
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         directory: deps.sessionDirectory?.(sessionId) || undefined,
         request,
-        memoryNotice: offers === false ? undefined : deps.memoryNotice,
+        memoryNotice: offers === false ? undefined : notice,
         offersCapture: offers,
         readStatus: async () => {
             const method = "session.status";
@@ -996,6 +998,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
+                const notice = isSubagent ? noticeOfNothing(deps.memoryNotice) : deps.memoryNotice;
                 const isRootKnown = named === projectRoot;
                 const counted = statusOfRoot(rustStatus, isRootKnown);
                 const noFold =
@@ -1006,7 +1009,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers === true, !person && !changed),
                     unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
-                    memoryStatusText(counted, deps.memoryNotice, projectOff, offers, noFold, queue),
+                    memoryStatusText(counted, notice, projectOff, offers, noFold, queue),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const usage = modelUsageLines(rustStatus, isRootKnown);

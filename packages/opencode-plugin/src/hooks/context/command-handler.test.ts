@@ -11,7 +11,7 @@ import { HostCallError } from "../../shared/host-client/errors";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
-import { openCodeCaptureMessages } from "../../shared/memory-capture";
+import { memoryExtractionNotice, openCodeCaptureMessages } from "../../shared/memory-capture";
 import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
 import {
     __resetNotificationStateForTests,
@@ -2342,6 +2342,26 @@ describe("createEidnaraCommandHandler", () => {
                 expect(listed).toContain("/repo/project has no memory to list.");
                 expect(listed.includes(notice)).toBe(session !== "ses-held");
             }
+        });
+
+        // Rejects the promise that what is said waits, in the status and the list of a session of which nothing is taken.
+        it("promises no subagent's session that what is said in it waits while the summarizer is turned off", async () => {
+            const chain = { history_summarizer: { model: "provider/model", disable: true } };
+            const { run } = setup(() => ({ ...STATUS_RESPONSE, capture: "on" }), {
+                kernelClient: kernelResolver(new FakeKernel()),
+                namedProjectRoot: async () => "/repo/project",
+                memoryNotice: memoryExtractionNotice(chain, { status: "admitted" }),
+                offersCapture: () => true,
+                isSubagentSession: (sessionId) => sessionId === "ses-child",
+            });
+            for (const session of ["ses-own", "ses-child"])
+                for (const said of [
+                    await answerOf(run("eidnara-status", session)),
+                    await answerOf(run(COMMAND, session, "list")),
+                ]) {
+                    expect(said).toContain("history_summarizer.disable is true");
+                    expect(said.includes("still waits")).toBe(session === "ses-own");
+                }
         });
 
         it("tells a refused session with no memory that it is refused only where this instance hands its messages in", async () => {
