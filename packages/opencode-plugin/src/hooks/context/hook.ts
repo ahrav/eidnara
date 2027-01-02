@@ -1422,15 +1422,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 (isDeletionOpen(moduleClient, projectRoot) || captureDisabled(sessionId)) &&
                 (openedSessions.delete(sessionId) || true);
             const isOver = () => excludedFromCapture(sessionId) || isLeft();
-            const scope = {
-                sessionId,
-                projectRoot,
-                isUnattended,
-                isOpening: true,
-                isOver,
-                ...leavesOut,
-            };
-            if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule(scope);
+            const scope = { sessionId, projectRoot, isUnattended, isOpening: true, isOver };
+            if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule({ ...scope, ...leavesOut });
         } finally {
             if (!hasRoot(sessionId)) openedSessions.delete(sessionId);
             guard.release();
