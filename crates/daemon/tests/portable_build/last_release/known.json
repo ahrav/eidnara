@@ -3,7 +3,17 @@
   "commit": "64398ec5bae713f4a01ea9ced4e928917fa83f6d",
   "cases": 91,
   "passes_over": {
-    "host_references": "#1324: Give the references a version 3 of the contract, and the name back to version 2"
+    "host_references": {
+      "capability": {
+        "source": "host_references",
+        "operations": [
+          "find",
+          "write"
+        ],
+        "retention": "reference"
+      },
+      "cure": "#1324: Give the references a version 3 of the contract, and the name back to version 2"
+    }
   },
   "to_cure": [
     {

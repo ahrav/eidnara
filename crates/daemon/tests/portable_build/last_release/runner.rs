@@ -1,7 +1,8 @@
-//! The suite of the release at whose commit this crate stands, over that release's own cases of versions 1 and 2, on the
-//! build that its one argument gives: a JSON object of the `launcher`, the `data_root`, the `start_args` and the `env` of a
-//! `Launch`, and of the sources that it `passes_over`. It prints what the suite reports of the `cases` and the sources that it
-//! `passed_over`. The test beside it puts this file among the examples of the release's crate, and nothing else builds it.
+//! The suite of the release at whose commit this crate stands, over that release's own cases of versions 1 and 2, on
+//! the build that its one argument gives: a JSON object of the `launcher`, the `data_root`, the `start_args` and the
+//! `env` of a `Launch`, and of the sources that it `passes_over`. It prints the suite's `report` and what it
+//! `passed_over`. The test beside it puts this file among the examples of the release's crate, and nothing else builds
+//! it.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -12,14 +13,16 @@ use portable_conformance::{
     StoreState, Stored, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION_2, CaptureAnswer, EndAnswer, EndRequest,
-    FindAnswer, FindRequest, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, WriteAnswer,
-    WriteRequest,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION_2, Capability, CaptureAnswer, EndAnswer,
+    EndRequest, FindAnswer, FindRequest, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest,
+    WriteAnswer, WriteRequest,
 };
 use serde_json::{Value, json};
 
-/// The build, and its answers to a Bind of version 2 without the capabilities of the sources in `passes_over`. The suite ends a case at
-/// the first thing that it refuses, so one capability too many would hide what each later step answers.
+/// The build, and its answers to a Bind of version 2 without the capabilities of the sources in `passes_over`. The
+/// suite ends a case at the first thing that it refuses, so one capability too many would hide what each later step
+/// answers. `passed_over` holds what was taken out of each such answer, each list once: a build that lists the same at
+/// every Bind leaves one.
 struct PassingOver {
     build: BuildProvider,
     passes_over: BTreeSet<String>,
@@ -39,13 +42,11 @@ impl Provider for PassingOver {
             ..
         } = &mut answer.body
         {
-            capabilities.retain(|capability| {
-                let over = self.passes_over.contains(&capability.source);
-                if over {
-                    self.passed_over.insert(capability.source.clone());
-                }
-                !over
-            });
+            let (over, kept) = (std::mem::take(capabilities).into_iter())
+                .partition(|capability| self.passes_over.contains(&capability.source));
+            *capabilities = kept;
+            let over: Vec<Capability> = over;
+            self.passed_over.insert(json!(over).to_string());
         }
         Ok(answer)
     }
@@ -150,6 +151,6 @@ fn main() {
     provider.build.stop().expect("the daemon stops");
     println!(
         "{}",
-        json!({"cases": report.cases, "passed_over": provider.passed_over})
+        json!({"report": report, "passed_over": provider.passed_over})
     );
 }
