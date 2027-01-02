@@ -898,7 +898,7 @@ struct KeptList {
     tools: TransientTools,
     /// What makes up `tools`: the list of the last lookup that found a file, also an empty one, and those of the lookups that overlap it, each with the lookup's end.
     lists: Vec<(TransientTools, Instant)>,
-    /// When the last of these lookups to come here began, and when the last to end ended.
+    /// When the last of these lookups to begin began, and when the last to end ended.
     began: Instant,
     seen: Instant,
     /// When the lookup that first missed the file behind that began and ended.
@@ -1374,6 +1374,7 @@ impl ConfigCache {
         let mut lists = vec![(tools.clone(), ended)];
         let kept = self.kept_list.take();
         let missed = kept.as_ref().and_then(|kept| kept.missed);
+        let last_began = kept.as_ref().map_or(began, |kept| began.max(kept.began));
         for (list, seen) in kept.into_iter().flat_map(|kept| kept.lists) {
             if began < seen {
                 tools.add(&list);
@@ -1385,7 +1386,7 @@ impl ConfigCache {
             path: read.path.clone(),
             tools,
             lists,
-            began,
+            began: last_began,
             seen: ended,
             // A miss that began behind these lookups still counts.
             missed: missed.filter(|(first, _)| ended < *first),
@@ -13865,6 +13866,7 @@ mod interleaved_loads {
         for (lookups, names) in [
             (&[("{}", 4, 5), (twice, 0, 1)][..], &[][..]),
             (&[("{}", 4, 5), (vault, 0, 1)], &[]),
+            (&[("{}", 4, 6), ("{}", 1, 5), (vault, 0, 2)], &[]),
             (&[("", 4, 5), (vault, 0, 1)], &["vault"]),
             (&[("below {}", 4, 5), (vault, 0, 1)], &["vault"]),
             (&[("{}", 4, 5), ("", 6, 7), (vault, 0, 1)], &[]),
