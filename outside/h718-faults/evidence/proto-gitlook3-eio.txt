@@ -1,0 +1,14 @@
+start: tate":"running","reason":"started","remediation":n
+healthy: memory_write: {"request_id":"call-1","outcome":"denied"}
+healthy: memory_find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+healthy: the launch's line on standard error: {"event":"answered","request_id":"launch","outcome":"bound","duration_us":40203,"wait_us":0,"mapped":true,"data_root":"/p3/d","capabilities":[{"operations":["find","read","capture","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operati
+faulty: launch: the server ended ahead of its first answer
+faulty: the launch's line on standard error: {"event":"answered","outcome":"directory_unresolved","duration_us":674,"wait_us":0,"mapped":true,"data_root":"/p3/d"}
+faulty: calls on .git that failed in the server: 1
+calls on .git that failed in the daemon: 0
+healthy-again: memory_write: {"request_id":"call-1","outcome":"denied"}
+healthy-again: memory_find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+healthy-again: the launch's line on standard error: {"event":"answered","request_id":"launch","outcome":"bound","duration_us":10218,"wait_us":0,"mapped":true,"data_root":"/p3/d","capabilities":[{"operations":["find","read","capture","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operati
+workspace show --directory /p3/proj: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/p3/proj","project":"project:ab4d43e5ad41db7d22eb756ab5124383f63cdaa0280dfb8b9673c56c0baa7c28"}
+workspace show --directory /p3/proj/pkg/app: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/p3/proj","project":"project:ab4d43e5ad41db7d22eb756ab5124383f63cdaa0280dfb8b9673c56c0baa7c28"}
+marker: g3myehbm8s

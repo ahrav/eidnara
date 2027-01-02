@@ -1,0 +1,15 @@
+start: tate":"running","reason":"started","remediation":n
+healthy: memory_write: {"request_id":"call-1","outcome":"denied"}
+healthy: memory_find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+healthy: the launch's line on standard error: {"event":"answered","request_id":"launch","outcome":"bound","duration_us":11503,"wait_us":0,"mapped":true,"data_root":"/m5/d","capabilities":[{"operations":["find","read","capture","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operati
+faulty: memory_write: {"request_id":"call-1","outcome":"written","key":"mem_7fd9c137f7e6189ef6ed2757cf90576b","revision":1}
+faulty: memory_find: {"results":["mem_7fd9c137f7e6189ef6ed2757cf90576b"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+faulty: the launch's line on standard error: {"event":"answered","request_id":"launch","outcome":"bound","duration_us":25935,"wait_us":0,"mapped":true,"data_root":"/m5/d","capabilities":[{"operations":["find","read","capture","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operati
+faulty: calls on .git that failed in the server: 2
+calls on .git that failed in the daemon: 1
+healthy-again: memory_write: {"request_id":"call-1","outcome":"denied"}
+healthy-again: memory_find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+healthy-again: the launch's line on standard error: {"event":"answered","request_id":"launch","outcome":"bound","duration_us":9389,"wait_us":0,"mapped":true,"data_root":"/m5/d","capabilities":[{"operations":["find","read","capture","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operatio
+workspace show --directory /m5/proj: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/m5/proj","project":"project:921e9a3be6b0d5d9ecf6044be63114426bd4a4b3567f174bd00b4011686d2b32"}
+workspace show --directory /m5/proj/pkg/app: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/m5/proj","project":"project:921e9a3be6b0d5d9ecf6044be63114426bd4a4b3567f174bd00b4011686d2b32"}
+marker: g3myegtczk

@@ -1,0 +1,422 @@
+# arm 1: the daemon ended by SIGKILL at the n-th call of one kind (kill-all: the n-th call of each kind, whichever comes first)
+== put kill-all
+119	1..144	true|unavailable|-|1|false|running/started|1|1|written|written|content|-|1|
+81	94..200	-|written|-|0|true|running/started|1|1|written|written|content|-|1|
+== put kill-fsync
+1	1..1	true|unavailable|-|1|false|running/started|1|1|written|written|content|-|1|
+1	2..2	-|written|-|0|true|running/started|1|1|written|written|content|-|1|
+== put kill-flock
+2	1..2	true|unavailable|-|1|false|running/started|1|1|written|written|content|-|1|
+1	3..3	-|written|-|0|true|running/started|1|1|written|written|content|-|1|
+== put kill-lseek
+1	1..1	true|unavailable|-|1|false|running/started|1|1|written|written|content|-|1|
+1	2..2	-|written|-|0|true|running/started|1|1|written|written|content|-|1|
+== put kill-read
+1	1..1	true|unavailable|-|1|false|running/started|1|1|written|written|content|-|1|
+1	2..2	-|written|-|0|true|running/started|1|1|written|written|content|-|1|
+== put kill-fcntl
+6	1..6	true|unavailable|-|1|false|running/started|1|1|written|written|content|-|1|
+6	7..12	-|written|-|0|true|running/started|1|1|written|written|content|-|1|
+== put kill-pread64
+12	1..12	true|unavailable|-|1|false|running/started|1|1|written|written|content|-|1|
+28	13..40	-|written|-|0|true|running/started|1|1|written|written|content|-|1|
+== correct kill
+100	1..221	true|unavailable|-|1|false|running/started|1|1|written|written|changed|content|1|
+160	84..260	-|written|-|0|true|running/started|1|1|written|written|changed|content|1|
+== correct kill-fsync
+1	1..1	true|unavailable|-|1|false|running/started|1|1|written|written|changed|content|1|
+3	2..4	-|written|-|0|true|running/started|1|1|written|written|changed|content|1|
+== correct kill-flock
+2	1..2	true|unavailable|-|1|false|running/started|1|1|written|written|changed|content|1|
+3	3..5	-|written|-|0|true|running/started|1|1|written|written|changed|content|1|
+== correct kill-lseek
+1	1..1	true|unavailable|-|1|false|running/started|1|1|written|written|changed|content|1|
+2	2..3	-|written|-|0|true|running/started|1|1|written|written|changed|content|1|
+== correct kill-read
+1	1..1	true|unavailable|-|1|false|running/started|1|1|written|written|changed|content|1|
+2	2..3	-|written|-|0|true|running/started|1|1|written|written|changed|content|1|
+== correct kill-fcntl
+12	1..12	true|unavailable|-|1|false|running/started|1|1|written|written|changed|content|1|
+18	13..30	-|written|-|0|true|running/started|1|1|written|written|changed|content|1|
+== correct kill-pread64
+17	1..52	true|unavailable|-|1|false|running/started|1|1|written|written|changed|content|1|
+73	15..90	-|written|-|0|true|running/started|1|1|written|written|changed|content|1|
+== retire kill-all
+47	1..53	true|unavailable|-|1|false|running/started|1|1|written|written|missing|-|0|
+153	45..200	-|written|-|0|true|running/started|1|1|written|written|missing|-|0|
+== retire kill-fsync
+1	1..1	true|unavailable|-|1|false|running/started|1|1|written|written|missing|-|0|
+3	2..4	-|written|-|0|true|running/started|1|1|written|written|missing|-|0|
+== retire kill-flock
+2	1..2	true|unavailable|-|1|false|running/started|1|1|written|written|missing|-|0|
+3	3..5	-|written|-|0|true|running/started|1|1|written|written|missing|-|0|
+== retire kill-lseek
+1	1..1	true|unavailable|-|1|false|running/started|1|1|written|written|missing|-|0|
+2	2..3	-|written|-|0|true|running/started|1|1|written|written|missing|-|0|
+== retire kill-read
+1	1..1	true|unavailable|-|1|false|running/started|1|1|written|written|missing|-|0|
+2	2..3	-|written|-|0|true|running/started|1|1|written|written|missing|-|0|
+== retire kill-fcntl
+12	1..12	true|unavailable|-|1|false|running/started|1|1|written|written|missing|-|0|
+18	13..30	-|written|-|0|true|running/started|1|1|written|written|missing|-|0|
+== retire kill-pread64
+18	1..73	true|unavailable|-|1|false|running/started|1|1|written|written|missing|-|0|
+72	14..90	-|written|-|0|true|running/started|1|1|written|written|missing|-|0|
+# arm 2: one call answered with an error, the tracer detached ahead of the resends
+== put eio-fsync
+1	1..1	-|unavailable|written|0|true|running/started|1|1|written|written|content|-|1|
+2	2..3	-|written|written|0|true|running/started|1|1|written|written|content|-|1|
+== put eio-pwrite64
+105	1..119	-|unavailable|written|0|true|running/started|1|1|written|written|content|-|1|
+25	98..130	-|written|written|0|true|running/started|1|1|written|written|content|-|1|
+== put enospc-pwrite64
+105	1..110	-|unavailable|written|0|true|running/started|1|1|written|written|content|-|1|
+25	100..130	-|written|written|0|true|running/started|1|1|written|written|content|-|1|
+== put eio-read
+1	1..1	-|unavailable|written|0|true|running/started|1|1|written|written|content|-|1|
+1	2..2	-|written|written|0|true|running/started|1|1|written|written|content|-|1|
+== put eio-lseek
+1	1..1	-|unavailable|written|0|true|running/started|1|1|written|written|content|-|1|
+1	2..2	-|written|written|0|true|running/started|1|1|written|written|content|-|1|
+== put eio-pread64
+26	1..30	-|unavailable|written|0|true|running/started|1|1|written|written|content|-|1|
+44	2..70	-|written|written|0|true|running/started|1|1|written|written|content|-|1|
+== correct eio-fsync
+1	1..1	-|unavailable|written|0|true|running/started|1|1|written|written|changed|content|1|
+2	2..3	-|written|written|0|true|running/started|1|1|written|written|changed|content|1|
+== correct eio-pwrite64
+114	1..123	-|unavailable|written|0|true|running/started|1|1|written|written|changed|content|1|
+16	104..130	-|written|written|0|true|running/started|1|1|written|written|changed|content|1|
+== correct enospc-pwrite64
+112	1..125	-|unavailable|written|0|true|running/started|1|1|written|written|changed|content|1|
+18	69..130	-|written|written|0|true|running/started|1|1|written|written|changed|content|1|
+== correct eio-read
+1	1..1	-|unavailable|written|0|true|running/started|1|1|written|written|changed|content|1|
+1	2..2	-|written|written|0|true|running/started|1|1|written|written|changed|content|1|
+== correct eio-lseek
+1	1..1	-|unavailable|written|0|true|running/started|1|1|written|written|changed|content|1|
+1	2..2	-|written|written|0|true|running/started|1|1|written|written|changed|content|1|
+== correct eio-pread64
+32	1..70	-|unavailable|written|0|true|running/started|1|1|written|written|changed|content|1|
+38	10..68	-|written|written|0|true|running/started|1|1|written|written|changed|content|1|
+== retire eio-fsync
+1	1..1	-|unavailable|written|0|true|running/started|1|1|written|written|missing|-|0|
+2	2..3	-|written|written|0|true|running/started|1|1|written|written|missing|-|0|
+== retire eio-pwrite64
+52	1..65	-|unavailable|written|0|true|running/started|1|1|written|written|missing|-|0|
+78	4..130	-|written|written|0|true|running/started|1|1|written|written|missing|-|0|
+== retire enospc-pwrite64
+53	1..59	-|unavailable|written|0|true|running/started|1|1|written|written|missing|-|0|
+77	13..130	-|written|written|0|true|running/started|1|1|written|written|missing|-|0|
+== retire eio-read
+1	1..1	-|unavailable|written|0|true|running/started|1|1|written|written|missing|-|0|
+1	2..2	-|written|written|0|true|running/started|1|1|written|written|missing|-|0|
+== retire eio-lseek
+1	1..1	-|unavailable|written|0|true|running/started|1|1|written|written|missing|-|0|
+1	2..2	-|written|written|0|true|running/started|1|1|written|written|missing|-|0|
+== retire eio-pread64
+14	1..52	-|unavailable|written|0|true|running/started|1|1|written|written|missing|-|0|
+56	7..70	-|written|written|0|true|running/started|1|1|written|written|missing|-|0|
+# arm 3: the tool mode's memory_write, the daemon ended by SIGKILL
+== T put pwrite64
+87	1..87	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|content|-|1|
+43	88..130	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|content|-|1|
+== T put fsync
+1	1..1	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|content|-|1|
+1	2..2	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|content|-|1|
+== T put flock
+2	1..2	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|content|-|1|
+1	3..3	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|content|-|1|
+== T put lseek
+1	1..1	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|content|-|1|
+1	2..2	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|content|-|1|
+== T put read
+1	1..1	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|content|-|1|
+1	2..2	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|content|-|1|
+== T put fcntl
+6	1..6	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|content|-|1|
+8	7..14	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|content|-|1|
+== T put pread64
+16	1..16	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|content|-|1|
+34	17..50	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|content|-|1|
+== T correct pwrite64
+94	1..100	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|changed|content|1|
+36	93..130	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|changed|content|1|
+== T correct fsync
+1	1..1	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|changed|content|1|
+1	2..2	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|changed|content|1|
+== T correct flock
+2	1..2	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|changed|content|1|
+1	3..3	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|changed|content|1|
+== T correct lseek
+1	1..1	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|changed|content|1|
+1	2..2	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|changed|content|1|
+== T correct read
+1	1..1	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|changed|content|1|
+1	2..2	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|changed|content|1|
+== T correct fcntl
+12	1..12	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|changed|content|1|
+2	13..14	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|changed|content|1|
+== T correct pread64
+13	1..16	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|changed|content|1|
+37	10..50	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|changed|content|1|
+== T retire pwrite64
+48	1..54	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|missing|-|0|
+82	48..130	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|missing|-|0|
+== T retire fsync
+1	1..1	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|missing|-|0|
+1	2..2	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|missing|-|0|
+== T retire flock
+2	1..2	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|missing|-|0|
+1	3..3	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|missing|-|0|
+== T retire lseek
+1	1..1	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|missing|-|0|
+1	2..2	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|missing|-|0|
+== T retire read
+1	1..1	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|missing|-|0|
+1	2..2	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|missing|-|0|
+== T retire fcntl
+12	1..12	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|missing|-|0|
+2	13..14	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|missing|-|0|
+== T retire pread64
+12	1..12	true|unavailable|ended-said|same-id-said|1|running/started|1|written|written|missing|-|0|
+38	13..50	false|written|ended-not-said|same-id-not-said|STILL-RUNS|running/started|1|written|written|missing|-|0|
+# arm 4: the sending gateway ended by SIGKILL while the daemon holds, the same line through a second gateway
+== G put pwrite64
+83	1..83	held|TIMEOUT|SIGKILL|1|written|written|content|-|1|true|
+37	84..120	not-held|written|SIGKILL|1|written|written|content|-|1|true|
+== G put fsync
+1	1..1	held|TIMEOUT|SIGKILL|1|written|written|content|-|1|true|
+1	2..2	not-held|written|SIGKILL|1|written|written|content|-|1|true|
+== G put flock
+2	1..2	held|TIMEOUT|SIGKILL|1|written|written|content|-|1|true|
+1	3..3	not-held|written|SIGKILL|1|written|written|content|-|1|true|
+== G put lseek
+1	1..1	held|TIMEOUT|SIGKILL|1|written|written|content|-|1|true|
+1	2..2	not-held|written|SIGKILL|1|written|written|content|-|1|true|
+== G put read
+1	1..1	held|TIMEOUT|SIGKILL|1|written|written|content|-|1|true|
+1	2..2	not-held|written|SIGKILL|1|written|written|content|-|1|true|
+== G put fcntl
+6	1..6	held|TIMEOUT|SIGKILL|1|written|written|content|-|1|true|
+8	7..14	held|written|SIGKILL|1|written|written|content|-|1|true|
+== G put pread64
+16	1..16	held|TIMEOUT|SIGKILL|1|written|written|content|-|1|true|
+24	17..40	not-held|written|SIGKILL|1|written|written|content|-|1|true|
+== G correct pwrite64
+105	1..120	held|TIMEOUT|SIGKILL|1|written|written|changed|content|1|true|
+15	89..106	not-held|written|SIGKILL|1|written|written|changed|content|1|true|
+== G correct fsync
+1	1..1	held|TIMEOUT|SIGKILL|1|written|written|changed|content|1|true|
+1	2..2	not-held|written|SIGKILL|1|written|written|changed|content|1|true|
+== G correct flock
+2	1..2	held|TIMEOUT|SIGKILL|1|written|written|changed|content|1|true|
+1	3..3	not-held|written|SIGKILL|1|written|written|changed|content|1|true|
+== G correct lseek
+1	1..1	held|TIMEOUT|SIGKILL|1|written|written|changed|content|1|true|
+1	2..2	not-held|written|SIGKILL|1|written|written|changed|content|1|true|
+== G correct read
+1	1..1	held|TIMEOUT|SIGKILL|1|written|written|changed|content|1|true|
+1	2..2	not-held|written|SIGKILL|1|written|written|changed|content|1|true|
+== G correct fcntl
+12	1..12	held|TIMEOUT|SIGKILL|1|written|written|changed|content|1|true|
+2	13..14	held|written|SIGKILL|1|written|written|changed|content|1|true|
+== G correct pread64
+15	1..16	held|TIMEOUT|SIGKILL|1|written|written|changed|content|1|true|
+25	15..40	not-held|written|SIGKILL|1|written|written|changed|content|1|true|
+== G retire pwrite64
+49	1..54	held|TIMEOUT|SIGKILL|1|written|written|missing|-|0|true|
+71	48..120	not-held|written|SIGKILL|1|written|written|missing|-|0|true|
+== G retire fsync
+1	1..1	held|TIMEOUT|SIGKILL|1|written|written|missing|-|0|true|
+1	2..2	not-held|written|SIGKILL|1|written|written|missing|-|0|true|
+== G retire flock
+2	1..2	held|TIMEOUT|SIGKILL|1|written|written|missing|-|0|true|
+1	3..3	not-held|written|SIGKILL|1|written|written|missing|-|0|true|
+== G retire lseek
+1	1..1	held|TIMEOUT|SIGKILL|1|written|written|missing|-|0|true|
+1	2..2	not-held|written|SIGKILL|1|written|written|missing|-|0|true|
+== G retire read
+1	1..1	held|TIMEOUT|SIGKILL|1|written|written|missing|-|0|true|
+1	2..2	not-held|written|SIGKILL|1|written|written|missing|-|0|true|
+== G retire fcntl
+12	1..12	held|TIMEOUT|SIGKILL|1|written|written|missing|-|0|true|
+2	13..14	held|written|SIGKILL|1|written|written|missing|-|0|true|
+== G retire pread64
+13	1..14	held|TIMEOUT|SIGKILL|1|written|written|missing|-|0|true|
+2	13..15	held|written|SIGKILL|1|written|written|missing|-|0|true|
+25	16..40	not-held|written|SIGKILL|1|written|written|missing|-|0|true|
+# arm 5: the product's stop, its restart, or a SIGTERM while the daemon holds inside the write
+== S stop put pwrite64
+88	1..91	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|content|-|1|
+12	88..100	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|content|-|1|
+== S stop put fsync
+1	1..1	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|content|-|1|
+1	2..2	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|content|-|1|
+== S stop put flock
+2	1..2	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|content|-|1|
+1	3..3	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|content|-|1|
+== S stop put fcntl
+6	1..6	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|content|-|1|
+4	7..10	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|content|-|1|
+== S stop put pread64
+30	1..30	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|content|-|1|
+== S stop correct pwrite64
+97	1..100	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|changed|content|1|
+3	92..99	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|changed|content|1|
+== S stop correct fsync
+1	1..1	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|changed|content|1|
+1	2..2	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|changed|content|1|
+== S stop correct flock
+2	1..2	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|changed|content|1|
+1	3..3	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|changed|content|1|
+== S stop correct fcntl
+10	1..10	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|changed|content|1|
+== S stop correct pread64
+15	1..15	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|changed|content|1|
+15	16..30	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|changed|content|1|
+== S stop retire pwrite64
+51	1..67	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|missing|-|0|
+49	47..100	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|missing|-|0|
+== S stop retire fsync
+1	1..1	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|missing|-|0|
+1	2..2	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|missing|-|0|
+== S stop retire flock
+2	1..2	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|missing|-|0|
+1	3..3	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|missing|-|0|
+== S stop retire fcntl
+10	1..10	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|missing|-|0|
+== S stop retire pread64
+13	1..14	held|stop:true:stopped/stopped|unavailable|1|true|running/started|1|written|written|missing|-|0|
+17	13..30	held|stop:true:stopped/stopped|written|0|true|running/started|1|written|written|missing|-|0|
+== S restart put pwrite64
+87	1..87	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|content|-|1|
+13	88..100	held|restart:true:running/started|written|0|true|runs-already|1|written|written|content|-|1|
+== S restart put fsync
+1	1..1	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|content|-|1|
+1	2..2	held|restart:true:running/started|written|0|true|runs-already|1|written|written|content|-|1|
+== S restart put flock
+2	1..2	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|content|-|1|
+1	3..3	held|restart:true:running/started|written|0|true|runs-already|1|written|written|content|-|1|
+== S restart put fcntl
+6	1..6	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|content|-|1|
+4	7..10	held|restart:true:running/started|written|0|true|runs-already|1|written|written|content|-|1|
+== S restart put pread64
+30	1..30	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|content|-|1|
+== S restart correct pwrite64
+98	1..100	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|changed|content|1|
+2	94..97	held|restart:true:running/started|written|0|true|runs-already|1|written|written|changed|content|1|
+== S restart correct fsync
+1	1..1	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|changed|content|1|
+1	2..2	held|restart:true:running/started|written|0|true|runs-already|1|written|written|changed|content|1|
+== S restart correct flock
+2	1..2	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|changed|content|1|
+1	3..3	held|restart:true:running/started|written|0|true|runs-already|1|written|written|changed|content|1|
+== S restart correct fcntl
+10	1..10	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|changed|content|1|
+== S restart correct pread64
+15	1..19	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|changed|content|1|
+15	14..30	held|restart:true:running/started|written|0|true|runs-already|1|written|written|changed|content|1|
+== S restart retire pwrite64
+52	1..54	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|missing|-|0|
+48	50..100	held|restart:true:running/started|written|0|true|runs-already|1|written|written|missing|-|0|
+== S restart retire fsync
+1	1..1	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|missing|-|0|
+1	2..2	held|restart:true:running/started|written|0|true|runs-already|1|written|written|missing|-|0|
+== S restart retire flock
+2	1..2	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|missing|-|0|
+1	3..3	held|restart:true:running/started|written|0|true|runs-already|1|written|written|missing|-|0|
+== S restart retire fcntl
+10	1..10	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|missing|-|0|
+== S restart retire pread64
+13	1..15	held|restart:true:running/started|unavailable|1|true|runs-already|1|written|written|missing|-|0|
+17	11..30	held|restart:true:running/started|written|0|true|runs-already|1|written|written|missing|-|0|
+== S term put pwrite64
+87	1..87	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|content|-|1|
+13	88..100	not-held|SIGTERM sent|written|0|true|running/started|1|written|written|content|-|1|
+== S term put fsync
+1	1..1	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|content|-|1|
+1	2..2	not-held|SIGTERM sent|written|0|true|running/started|1|written|written|content|-|1|
+== S term put flock
+2	1..2	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|content|-|1|
+1	3..3	not-held|SIGTERM sent|written|0|true|running/started|1|written|written|content|-|1|
+== S term put fcntl
+6	1..6	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|content|-|1|
+4	7..10	not-held|SIGTERM sent|written|0|true|running/started|1|written|written|content|-|1|
+== S term put pread64
+30	1..30	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|content|-|1|
+== S term correct pwrite64
+100	1..100	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|changed|content|1|
+== S term correct fsync
+1	1..1	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|changed|content|1|
+1	2..2	not-held|SIGTERM sent|written|0|true|running/started|1|written|written|changed|content|1|
+== S term correct flock
+2	1..2	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|changed|content|1|
+1	3..3	not-held|SIGTERM sent|written|0|true|running/started|1|written|written|changed|content|1|
+== S term correct fcntl
+10	1..10	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|changed|content|1|
+== S term correct pread64
+12	1..12	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|changed|content|1|
+18	13..30	not-held|SIGTERM sent|written|0|true|running/started|1|written|written|changed|content|1|
+== S term retire pwrite64
+49	1..51	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|missing|-|0|
+51	44..100	not-held|SIGTERM sent|written|0|true|running/started|1|written|written|missing|-|0|
+== S term retire fsync
+1	1..1	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|missing|-|0|
+1	2..2	not-held|SIGTERM sent|written|0|true|running/started|1|written|written|missing|-|0|
+== S term retire flock
+2	1..2	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|missing|-|0|
+1	3..3	not-held|SIGTERM sent|written|0|true|running/started|1|written|written|missing|-|0|
+== S term retire fcntl
+10	1..10	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|missing|-|0|
+== S term retire pread64
+14	1..18	held|SIGTERM sent|unavailable|1|true|running/started|1|written|written|missing|-|0|
+16	14..30	not-held|SIGTERM sent|written|0|true|running/started|1|written|written|missing|-|0|
+# arm 6: the next start cut by SIGKILL at the n-th call of one kind
+== K pwrite64
+24	1..64	true|ok:false,"state":"stopped","reason":"startup_timeout","remediati|false|running/started|written|written|2|
+181	21..256	true|ok:true,"state":"running","reason":"started","remediation":null,|false|running/started|written|written|2|
+92	175..297	false|ok:true,"state":"running","reason":"started","remediation":null,|true|running/started|written|written|2|
+== K write
+12	1..12	true|none||false|running/started|written|written|2|
+3	13..15	true|ok:true,"state":"running","reason":"started","remediation":null,|false|running/started|written|written|2|
+25	16..40	false|ok:true,"state":"running","reason":"started","remediation":null,|true|running/started|written|written|2|
+== K fsync
+10	1..10	true|none||false|running/started|written|written|2|
+1	11..11	true|none||true|running/started|written|written|2|
+1	12..12	false|ok:true,"state":"running","reason":"started","remediation":null,|true|running/started|written|written|2|
+== K ftruncate
+5	1..5	true|ok:false,"state":"stopped","reason":"startup_timeout","remediati|false|running/started|written|written|2|
+== K mkdirat
+3	1..3	true|none||false|running/started|written|written|2|
+1	4..4	false|ok:true,"state":"running","reason":"started","remediation":null,|true|running/started|written|written|2|
+== K fchmod
+7	1..7	true|none||false|running/started|written|written|2|
+1	8..8	true|none||true|running/started|written|written|2|
+1	9..9	false|ok:true,"state":"running","reason":"started","remediation":null,|true|running/started|written|written|2|
+== K flock
+11	1..11	true|none||false|running/started|written|written|2|
+14	12..25	true|none||true|running/started|written|written|2|
+1	26..26	false|ok:true,"state":"running","reason":"started","remediation":null,|true|running/started|written|written|2|
+== K rename
+1	1..1	true|ok:false,"state":"stopped","reason":"startup_timeout","remediati|false|running/started|written|written|2|
+1	2..2	false|ok:true,"state":"running","reason":"started","remediation":null,|true|running/started|written|written|2|
+== K renameat2
+1	1..1	true|none||false|running/started|written|written|2|
+1	2..2	true|ok:true,"state":"running","reason":"started","remediation":null,|false|running/started|written|written|2|
+== K unlink
+1	1..1	true|none||false|running/started|written|written|2|
+1	2..2	true|ok:false,"state":"stopped","reason":"startup_timeout","remediati|false|running/started|written|written|2|
+== K unlinkat
+5	1..5	true|none||false|running/started|written|written|2|
+1	6..6	false|ok:true,"state":"running","reason":"started","remediation":null,|true|running/started|written|written|2|
+== K openat
+287	1..287	true|none||false|running/started|written|written|2|
+119	288..406	true|none||true|running/started|written|written|2|
+94	407..500	false|ok:true,"state":"running","reason":"started","remediation":null,|true|running/started|written|written|2|
+== K pread64
+5	1..5	true|none||false|running/started|written|written|2|
+114	6..120	true|ok:false,"state":"stopped","reason":"startup_timeout","remediati|false|running/started|written|written|2|
+1	111..111	true|ok:true,"state":"running","reason":"started","remediation":null,|false|running/started|written|written|2|
+== K fcntl
+120	1..120	true|none||false|running/started|written|written|2|

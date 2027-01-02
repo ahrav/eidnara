@@ -1,0 +1,13 @@
+gateway 1 bind: {"handle":"d2b2163d","scope":{"workspace":"ws-map","principal":"p-1"}}
+gateway 1 write: {"request_id":"w-1","outcome":"written","key":"mem_d2f6b30acb25fb0385f4c592707f9aca","revision":1}
+gateway 1 find: ["mem_d2f6b30acb25fb0385f4c592707f9aca"]
+gateway 1 log: 
+gateway 2 (lookup fails) bind: {"handle":"0db9399f","scope":{"workspace":"ws-map","principal":"p-1"}}
+gateway 2 write, the same write_id: {"request_id":"w-2","outcome":"written","key":"mem_efe92b12caa5c8b3af21b0ca77f80b1b","revision":1}
+gateway 2 find: ["mem_efe92b12caa5c8b3af21b0ca77f80b1b"]
+gateway 2 log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":16938,"wait_us":6570,"data_root":"/data/tsw/tmp/h718.i3educ/m/d"}
+calls on .git that failed: 2
+first of them: 746104 statx(AT_FDCWD</home/tsw/research/outside/h718>, "/data/tsw/tmp/h718.i3educ/proj/.git", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7fffdb361b80) = -1 EIO (Input/output error) (INJECTED)
+gateway 3 find: ["mem_d2f6b30acb25fb0385f4c592707f9aca"]
+gateway 3 write, the same write_id: {"request_id":"w-3","outcome":"written","key":"mem_d2f6b30acb25fb0385f4c592707f9aca","revision":1}
+marker: glmyegtbje

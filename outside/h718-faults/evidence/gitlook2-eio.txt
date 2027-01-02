@@ -1,0 +1,18 @@
+start: tate":"running","reason":"started","remediation":n
+healthy: bind: bound
+healthy: write: {"request_id":"w-1","outcome":"denied"}
+healthy: find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway-faulty: bind: bound
+gateway-faulty: write: {"request_id":"w-1","outcome":"denied"}
+gateway-faulty: find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway-faulty: calls on .git that failed in the gateway: 2
+both-faulty: bind: bound
+both-faulty: write: {"request_id":"w-1","outcome":"written","key":"mem_8af55edce7b2233b8668cbd3cc7b91ef","revision":1}
+both-faulty: find: {"results":["mem_8af55edce7b2233b8668cbd3cc7b91ef"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+both-faulty: calls on .git that failed in the gateway: 2
+calls on .git that failed in the daemon: ["statx(AT_FDCWD</>, \"/m4/proj/.git\", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7faf061af320) = -1 EIO (Input/output e"]
+healthy-again: bind: bound
+healthy-again: write: {"request_id":"w-1","outcome":"denied"}
+healthy-again: find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+daemon log tail: ["2027-01-02T13:36:18Z daemon: the user's configuration file /config/eidnara/eidnara.jsonc is absent and leaves memory on","2027-01-02T13:36:18Z daemon: memory_reviewer activation gate closed: no activation record","2027-01-02T13:36:18Z daemon: config warning: .eidnara/eidnara.jsonc at the root of the checkout that holds the bound project turns memory.enabled off; memory is off"]
+marker: g2myegtbzr

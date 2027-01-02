@@ -1,0 +1,11 @@
+gateway 1 bind: {"handle":"43046756","scope":{"workspace":"ws-map","principal":"p-1"}}
+gateway 1 write: {"request_id":"w-1","outcome":"written","key":"mem_97e98ddec503c141e419fcb318fdd310","revision":1}
+gateway 1 find: ["mem_97e98ddec503c141e419fcb318fdd310"]
+gateway 1 log: 
+gateway 2 (lookup fails) bind: {"handle":"undefine","refusal":"directory_unresolved"}
+gateway 2 log: {"event":"answered","request_id":"b-1","outcome":"directory_unresolved","duration_us":702,"wait_us":5778}
+calls on .git that failed: 1
+first of them: 860653 statx(AT_FDCWD</home/tsw/research/outside/h718>, "/data/tsw/tmp/h718.i3educ/proj/.git", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7ffe55c62820) = -1 EIO (Input/output error) (INJECTED)
+gateway 3 find: ["mem_97e98ddec503c141e419fcb318fdd310"]
+gateway 3 write, the same write_id: {"request_id":"w-3","outcome":"written","key":"mem_97e98ddec503c141e419fcb318fdd310","revision":1}
+marker: glmyehbq5l

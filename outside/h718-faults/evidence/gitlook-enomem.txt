@@ -1,0 +1,13 @@
+gateway 1 bind: {"handle":"f88e1aba","scope":{"workspace":"ws-map","principal":"p-1"}}
+gateway 1 write: {"request_id":"w-1","outcome":"written","key":"mem_624dba19fa16247bfbddb278e8bdc8df","revision":1}
+gateway 1 find: ["mem_624dba19fa16247bfbddb278e8bdc8df"]
+gateway 1 log: 
+gateway 2 (lookup fails) bind: {"handle":"5079d2a8","scope":{"workspace":"ws-map","principal":"p-1"}}
+gateway 2 write, the same write_id: {"request_id":"w-2","outcome":"written","key":"mem_947d4101bfb8a3ff8c44fef8c138cc88","revision":1}
+gateway 2 find: ["mem_947d4101bfb8a3ff8c44fef8c138cc88"]
+gateway 2 log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":15100,"wait_us":6130,"data_root":"/data/tsw/tmp/h718.i3educ/m/d"}
+calls on .git that failed: 2
+first of them: 748688 statx(AT_FDCWD</home/tsw/research/outside/h718>, "/data/tsw/tmp/h718.i3educ/proj/.git", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7fff4ec7aa20) = -1 ENOMEM (Cannot allocate memory) (INJECTED)
+gateway 3 find: ["mem_624dba19fa16247bfbddb278e8bdc8df"]
+gateway 3 write, the same write_id: {"request_id":"w-3","outcome":"written","key":"mem_624dba19fa16247bfbddb278e8bdc8df","revision":1}
+marker: glmyegtbut

@@ -1,0 +1,8 @@
+paths looked up under the project and the configuration home: 10
+healthy: bind|write|find of the seeded word|where the record stands = bound|denied|0:complete|no record
+DIFFERS /proj                                          failed calls (gateway+daemon) 1+0    directory_unresolved|-|-|no record
+DIFFERS /proj/.git                                     failed calls (gateway+daemon) 2+1    bound|written|0:complete|the folder's project
+DIFFERS /proj/pkg                                      failed calls (gateway+daemon) 1+0    directory_unresolved|-|-|no record
+DIFFERS /proj/pkg/app                                  failed calls (gateway+daemon) 1+0    directory_unresolved|-|-|no record
+6 of 10 paths: as healthy
+all paths: /config/eidnara /config/eidnara/eidnara.json /config/eidnara/eidnara.jsonc /proj /proj/.eidnara/eidnara.jsonc /proj/.git /proj/pkg /proj/pkg/.git /proj/pkg/app /proj/pkg/app/.git

@@ -1,0 +1,64 @@
+# Outside seat h718 (attack, faults): one `write` under a failing daemon, and a lookup that fails
+
+Seat h718 of the campaign eid-1, 2 January 2027, for the source's statement O5.1 (explicit memory writes and
+corrections work across harnesses, and a retried write takes effect once). Host x86_64, a debug build of the default
+branch's tip `41390cbc6598192a1b0969810e7de421b24ae880`. Nothing here is a ticket's change and nothing here lands: the
+branch holds the seat's harness, its outputs, one failing test and one prototype.
+
+## What the bet asked and what it found
+
+The contract's `write` of `memory` (version 2, `eidnara-host gateway`) and the tool mode's `memory_write`, held to
+`docs/portable-contract.md`, "A write sent again", and to the README's "A lost daemon", while the daemon fails at each
+storage call between the taking-in of one write and its answer.
+
+- 5,610 trials in six arms (the daemon ended by SIGKILL at the N-th call; one call answered `EIO` or `ENOSPC`; the
+  tool mode under the same kill; the sending gateway ended while the daemon is held; the product's `stop`, `restart`
+  and a SIGTERM inside the write; the next start itself cut at the N-th call). The fault was met in 3,987, and every
+  trial holds: one record, the resend `written` with the first key and revision at its first send.
+  `evidence/condensed.txt` has one line a sweep, `evidence/table.txt` the classes of rows of each sweep.
+- One finding came of the same method at another place: a lookup of the checkout's `.git` that fails (EIO, ENOMEM)
+  for the length of a Bind is read as "no entry", so a mapped Bind takes the directory itself, or a checkout above
+  it, as another project. A `write` is then `written` though the checkout's own file turns memory off, a write sent
+  again is stored a second time, and the inner of two nested checkouts reads the outer one's memory.
+  `evidence/gitlook*.txt`, `evidence/pathdiff-*.txt` and `evidence/plugin-root.txt` are the runs.
+
+## The two commits on the product's code
+
+- `crates/portable-gateway/src/identity.rs`, test
+  `a_git_lookup_that_fails_for_another_cause_than_absence_refuses_the_bind`: no tracer, `.git` is a link into a
+  directory that the user may not search. It fails at the tip (`left: Some(".../repo/pkg/app")  right: None`).
+- The prototype behind it: `holds_git` takes absence alone (`NotFound`, `NotADirectory`) as no entry and refuses the
+  Bind with `directory_unresolved` for any other failure. `evidence/proto-gitlook*.txt` are the same runs on the
+  prototype's build. Not done: the daemon's `checkout_root_above` (`crates/daemon/src/config.rs`), the plugins'
+  `nearestGitAncestor`, and the contract's sentence on a lookup that fails.
+
+## Files
+
+| file | what it does |
+| --- | --- |
+| `lib.ts` | one gateway process driven by lines; the daemon's process id; a command run to its end |
+| `sweep.ts` | arms 1 and 2: `bun sweep.ts <room> <out.jsonl> <put\|correct\|retire> <kill\|eio\|enospc\|none>[:<call>] <fromN> <toN> <workers>` |
+| `arms.ts` | arms 3, 4 and 5: `bun arms.ts <room> <out.jsonl> <tools\|gateway\|stop> <form> <call> <fromN> <toN> <workers>` (`H718_STOP=stop\|restart\|term`) |
+| `startkill.ts` | arm 6: `bun startkill.ts <room> <out.jsonl> <call> <fromN> <toN> <workers>` |
+| `run-errors.sh`, `run-arms.sh`, `run-stops.sh`, `run-starts.sh` | the sweeps as they were run |
+| `summary*.sh`, `condense.ts` | the classes of rows of one sweep; one line a sweep with the rows that do not hold |
+| `probe.ts`, `late.ts`, `late2.ts` | one write behind one failed sync, sent again or not, and the daemon's end behind it |
+| `gitlook.ts`, `gitlook2.ts`, `gitlook3.ts`, `gitlook4.ts` | the failed lookup: a write sent again; the checkout's switch, plain gateway and tool mode; a checkout inside a checkout |
+| `pathdiff.ts` | every path looked up during one mapped Bind and write, each made to fail by itself |
+| `plugin-root.ts` | the plugins' own resolver of a project's root, called as a function |
+
+`<room>` is a directory of the seat's own under `$TMPDIR` that holds `payload/` (a development payload: `bin/tool`,
+`notices.txt`) and `config/`; each worker makes its data root below it. `H718_HOST` names the program, else
+`target/debug/eidnara-host` of the checkout at `/data/tsw/checkout`. The scripts need `strace` and leave to trace a
+process of the same user (`kernel.yama.ptrace_scope` 0), `sqlite3`, `jq` and Bun 1.3.14.
+
+## Limits
+
+- A debug build started with the tree's own test variables (`EIDNARA_HOST_TEST_ALLOW_SELF_EXEC`), not the README's
+  installed payload. One host, XFS on a local device.
+- A process that ends keeps what it wrote in the page cache, so no arm models a power cut or a device that loses a
+  synced page.
+- The tracer counts calls for each thread and each kind of call, so a sweep names a kind; the union of the sweeps
+  covers each call of one write's path on the seven store files, and no call outside those files.
+- The clock was not moved. The memory tool of Pi and of OpenCode and a typed rule were not run.
+- The errors of the `.git` lookup came from a tracer on one path, not from a failing device or mount.

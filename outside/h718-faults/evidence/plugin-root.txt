@@ -1,0 +1,9 @@
+healthy:
+resolveProjectRootDirectory(/m2/proj/pkg/app) = /m2/proj
+lookups of /m2/proj/.git fail with EIO:
+resolveProjectRootDirectory(/m2/proj/pkg/app) = /m2/proj/pkg/app
+calls that failed: 1
+851740 access("/m2/proj/.git", F_OK) = -1 EIO (Input/output error) (INJECTED)
+nested, the inner .git fails:
+resolveProjectRootDirectory(/m7/outer/inner) = /m7/outer/inner
+resolveProjectRootDirectory(/m7/outer/inner) = /m7/outer

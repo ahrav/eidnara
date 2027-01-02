@@ -1,0 +1,9 @@
+start: tate":"running","reason":"started","remediation":n
+outer-healthy: bind of /p4/outer: bound
+outer-healthy: write: {"request_id":"w-1","outcome":"written","key":"mem_574a3963a9ad93cbe2a795708b4784e9","revision":1}
+inner-healthy: bind of /p4/outer/inner: bound
+inner-healthy: find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+inner-faulty: bind of /p4/outer/inner: directory_unresolved
+inner-faulty: calls on the inner .git that failed: 1
+inner-healthy-again: bind of /p4/outer/inner: bound
+inner-healthy-again: find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
