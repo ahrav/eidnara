@@ -215,8 +215,13 @@ async fn the_log_holds_one_line_on_an_unread_list_for_each_state_of_the_file() {
     let began = clock();
     let daemon = Daemon::start_beside(Some(TWICE)).await;
     let file = user_tier(&daemon, daemon.scratch.path());
-    for content in [TWICE, TWICE, ON, TWICE] {
+    for (age, content) in (1..).zip([TWICE, TWICE, ON, TWICE]) {
         std::fs::write(&file, content).unwrap();
+        // Two writes of one text can fall into one tick of the file system's clock.
+        let written = std::time::SystemTime::now() - Duration::from_secs(3600 * age);
+        (std::fs::File::options().write(true).open(&file).unwrap())
+            .set_modified(written)
+            .unwrap();
         bind(&daemon, "checkout").await;
         bind(&daemon, "checkout").await;
     }
