@@ -57,6 +57,7 @@ import {
     NativeCaptureError,
     noteLossTold,
     noticeFailedExtraction,
+    noticeRestingMessages,
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -760,6 +761,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             holdScreen(20_000);
             void showCaptureWarning(() => givenUpToast(loss, deps.config), undefined, 20_000).then(
                 (isShown) => isShown && noteLossTold(loss),
+            );
+        },
+        // A session that opens while a message rests is given nothing of it, so its user hears of the rest.
+        onResting: (_scope, resting, isAskedUnattended) => {
+            if (isAskedUnattended) return;
+            noticeRestingMessages(resting, (text) =>
+                showCaptureWarning(() => text, undefined, 20_000),
             );
         },
         onUnread: (scope, unread, isAskedUnattended) =>

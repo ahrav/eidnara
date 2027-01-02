@@ -1788,6 +1788,18 @@ impl CaptureWork {
         }
     }
 
+    /// Says in `answer` how many sources of this queue rest behind failed tries, and when the first rest ends: no session
+    /// is given them until then, so the harness tells its user. Nothing where none rests.
+    fn date_what_rests(&self, answer: &mut Value) {
+        let (project, harness) = (self.project(), &self.binding.harness);
+        if let Ok((resting, Some(until))) =
+            (self.store).resting_in_queue(&project, harness, now_ms())
+        {
+            answer["resting"] = json!(resting);
+            answer["resting_until_ms"] = json!(until);
+        }
+    }
+
     /// Each memory that `session` is to be told of as left standing, with the row that it stands under now, if any. A
     /// contest and its settlement write a rule again on the approval that it has, and a statement that replaces a rule
     /// has an approval of its own, so the live row behind a memory is that memory where the two rest on one approval.
@@ -1850,6 +1862,7 @@ impl CaptureWork {
                     if self.binding.config.model_chain.is_empty() {
                         self.date_what_waits(&mut answer);
                     }
+                    self.date_what_rests(&mut answer);
                     answer
                 }
                 Err(_) => json!({"state":"store_failed"}),

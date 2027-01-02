@@ -1711,6 +1711,11 @@ can expire (`memory.capture`, above) was first queued. It is absent where no
 such source waits in that queue. A plugin tells the user once in a process
 when that was four days ago or longer.
 
+A `ready` or `pending` reply of a claim that found no work can hold `resting`, a whole number above zero, with
+`resting_until_ms`: how many sources of the route's project and harness rest behind failed tries (`memory.capture`,
+above), and the Unix milliseconds at which the first of their rests ends. No session is given those sources until
+then. Both are absent where none rests. A plugin tells the user once in a process.
+
 `ready` and `pending` can carry `rejected_repeats`, an array of memory ids: the user of the calling session stated again,
 in a message of that session, a rule they had rejected or quarantined, and the commit stored the repeat `rejected`
 (below). Each id is that memory's and not the repeat's.

@@ -33642,6 +33642,20 @@ mod tests {
                 refusals == memory_store::memory_capture::MAX_CAPTURE_FAILURES,
                 "the third refusal alone pauses the source"
             );
+            // A session that asks for work behind the refusal is told how many sources rest and until when, and of none
+            // ahead of the third refusal. An answer of the counts alone would leave the harness with nothing to say.
+            let asked = capture_next(&handler, 7, "ses").await;
+            assert_eq!(asked["state"], "pending");
+            if refusals == memory_store::memory_capture::MAX_CAPTURE_FAILURES {
+                assert_eq!(asked["resting"], 1);
+                let until = asked["resting_until_ms"].as_i64().unwrap();
+                assert!(
+                    (before + pause..=after + pause).contains(&until),
+                    "the rest ends six hours behind the third refusal"
+                );
+            } else {
+                assert_eq!(asked["resting"], Value::Null);
+            }
         }
     }
 

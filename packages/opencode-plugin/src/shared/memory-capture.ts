@@ -1775,6 +1775,8 @@ export async function flushMemoryCapture(
     onCorrection?: (told: CorrectionNotice, isUnattended: boolean) => void,
     /** Hears of an answer that the daemon could not read for a source of the work, which has a failed try behind it. */
     onRefused?: () => void,
+    /** Hears of the messages that rest behind failed tries, where the answer that ends the pass counts any. */
+    onResting?: (resting: Resting, isUnattended: boolean) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1836,6 +1838,8 @@ export async function flushMemoryCapture(
                 onRepeats?.(repeats, answered.isUnattended, repeatStarts(response, repeats));
             const told = correctionNotice(response);
             if (told.notice) onCorrection?.(told, answered.isUnattended);
+            const resting = restingIn(response);
+            if (resting) onResting?.(resting, answered.isUnattended);
             return outcome;
         }
         let lease: string;
@@ -1908,6 +1912,41 @@ export async function flushMemoryCapture(
     return "pending";
 }
 
+/**
+ * The messages of a project and harness that rest behind failed tries, as the answer to `memory.capture.next` counts them,
+ * and the end of the first rest in Unix milliseconds. No session is given them until then.
+ */
+export interface Resting {
+    count: number;
+    untilMs: number;
+}
+
+/** What an answer counts as resting, or `undefined` where it counts none or names no end. */
+function restingIn(response: unknown): Resting | undefined {
+    const { resting, resting_until_ms: until } = record(response) ?? {};
+    const counts = typeof resting === "number" && resting > 0 && typeof until === "number";
+    return counts ? { count: resting, untilMs: until } : undefined;
+}
+
+const RESTING_NOTICE_SHOWN = Symbol.for("eidnara.resting-notice-shown");
+
+/**
+ * Tells the user, once in a process, that messages of the project rest behind failed tries and until when: a session that
+ * opens meanwhile is given nothing of them, and a rule that one of them corrects is served as it stood. It names no
+ * message. `show` answers whether the user could see it.
+ */
+export function noticeRestingMessages(
+    { count, untilMs }: Resting,
+    show: (notice: string) => Shown,
+): void {
+    const [rests, says, corrects] =
+        count === 1
+            ? ["1 message of this project rests", "it says", "it corrects"]
+            : [`${count} messages of this project rest`, "they say", "one of them corrects"];
+    const notice = `${rests} after failed tries to read for memory, until ${shownMoment(untilMs)}. What ${says} is not in memory yet: where ${corrects} a rule, that rule still stands. \`/eidnara-status\` says how many wait.`;
+    showOnce(RESTING_NOTICE_SHOWN, notice, show);
+}
+
 export interface MemoryCaptureScope {
     sessionId: string;
     projectRoot: string;
@@ -1947,6 +1986,8 @@ export interface MemoryCaptureDrainHooks {
     ): void;
     /** Receives what became of the corrections that the user of `scope.sessionId` made. */
     onCorrection?(scope: MemoryCaptureScope, told: CorrectionNotice, isUnattended: boolean): void;
+    /** Receives the messages of the project and harness that rest behind failed tries, where the last answer counts any. */
+    onResting?(scope: MemoryCaptureScope, resting: Resting, isUnattended: boolean): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -2024,6 +2065,7 @@ export function createMemoryCaptureDrain(
                                     isLossTold,
                                 ),
                             ),
+                        (...resting) => notify(() => hooks.onResting?.(scope, ...resting)),
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));

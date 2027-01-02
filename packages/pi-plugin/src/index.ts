@@ -120,6 +120,7 @@ import {
     NativeCaptureError,
     noteLossTold,
     noticeFailedExtraction,
+    noticeRestingMessages,
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
@@ -2394,6 +2395,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     // A message that was given up is tried no more, and its own notice has just said so.
                     if (failed && !isLossTold && !isUnreadTold)
                         noticeFailedExtraction(failed, tell);
+                },
+                // A session that opens while a message rests is given nothing of it, so its user hears of the rest.
+                onResting: (_scope, resting, isUnattended) => {
+                    if (!isUnattended) noticeRestingMessages(resting, tell);
                 },
                 onUnread: (_scope, unread) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);

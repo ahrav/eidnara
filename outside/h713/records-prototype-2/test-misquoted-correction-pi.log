@@ -1,0 +1,12 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/misquoted-correction-pi.test.ts:
+(pass) a correction that the reader misquotes, in Pi > counts a failed try and leaves the first rule standing alone [0.28ms]
+(pass) a correction that the reader misquotes, in Pi > tells the session at the first failed reading that her last messages could not be read [0.11ms]
+(pass) a correction that the reader misquotes, in Pi > tells her next session that a message rests and until when, while the first rule still stands alone [0.07ms]
+
+ 3 pass
+ 0 fail
+ 5 expect() calls
+Ran 3 tests across 1 file. [28.01s]
+exit 0

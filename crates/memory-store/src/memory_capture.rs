@@ -2208,6 +2208,25 @@ impl MemoryStore {
         Ok((count, oldest))
     }
 
+    /// How many pending sources of `project` and `harness` rest behind failed tries at `now_ms`, and when the first
+    /// of their rests ends. A fragment of a long message counts as one.
+    pub fn resting_in_queue(
+        &self,
+        project: &str,
+        harness: &str,
+        now_ms: i64,
+    ) -> Result<(i64, Option<i64>), MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| {
+                conn.query_row(
+                    "SELECT COUNT(*),MIN(paused_until_ms) FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND paused_until_ms>?3",
+                    params![project, harness, now_ms],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+            })
+            .map_err(Into::into)
+    }
+
     /// [`Self::unprepared_in_queue`], and how many of these are kept from `session` for another one: those that
     /// [`Self::pending_memory_captures_for`] leaves out for it. None without one.
     pub fn unprepared_for(
@@ -3439,6 +3458,23 @@ mod tests {
                 .unwrap()
                 .is_empty(),
             "the exhausted allowance pauses the source for the whole window"
+        );
+        // What rests is counted for its own queue with the end of its rest, so that a harness can say until when, and is
+        // counted for no other harness and no longer once the rest has ended.
+        let last = 1_000 + CAPTURE_FAILURE_PAUSE_MS - 1;
+        assert_eq!(
+            store.resting_in_queue("/project", "pi", last).unwrap(),
+            (1, Some(1_000 + CAPTURE_FAILURE_PAUSE_MS))
+        );
+        assert_eq!(
+            store
+                .resting_in_queue("/project", "opencode", last)
+                .unwrap(),
+            (0, None)
+        );
+        assert_eq!(
+            store.resting_in_queue("/project", "pi", last + 1).unwrap(),
+            (0, None)
         );
         assert_eq!(
             store.memory_capture_status("/project").unwrap().pending,

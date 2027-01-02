@@ -76,6 +76,33 @@ describe("native capture exchange", () => {
         expect(settled).toEqual(["ready"]);
     });
 
+    // The daemon counts, in the answer that ends a pass, the messages that rest behind failed tries. A drain that reads
+    // the state alone gives a session that opens meanwhile nothing to say of them.
+    it("hears of the messages that rest where the answer that ends the pass counts them", async () => {
+        const rests: unknown[] = [];
+        const until = 1_800_000_000_000;
+        const drain = createMemoryCaptureDrain(
+            {
+                call: async () => ({
+                    state: "pending",
+                    pending: 2,
+                    resting: 2,
+                    resting_until_ms: until,
+                }),
+            },
+            noExecutor,
+            {
+                onSettled: () => undefined,
+                onFailed: () => undefined,
+                onGivenUp: () => undefined,
+                onResting: (_scope, resting) => rests.push(resting),
+            },
+        );
+        drain.schedule(scope);
+        await drain.settle();
+        expect(rests).toEqual([{ count: 2, untilMs: until }]);
+    });
+
     // The daemon counts a harness's own call by what the submit says it took. A pump that drops the tally leaves the
     // call without a report, and one that sends a tally the executor did not give states a count nobody took.
     it("hands the daemon what the executor says the call took, and nothing where it says nothing", async () => {

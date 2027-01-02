@@ -989,7 +989,9 @@ What a fresh install does:
   ends; while the daemon is still starting it says so instead, as it does where Pi was left open across an update and
   where the session's messages are refused for memory. While text still waits to be read, it can read
   `Memory capture: pending` in its place.
-  A turn whose reading failed three times rests for up to six hours before the next try.
+  A turn whose reading failed three times rests for up to six hours before the next try. No session is given it
+  meanwhile, and a rule that it corrects is served as it stood: Pi with a UI and a terminal of OpenCode say once per
+  process, when a session asks for work, how many messages of the project rest and until when.
   With `memory.auto_capture` set to `false`, no turn is queued
   and nothing is said unasked. What was queued before stays stored until you turn it on again, drop it or delete the
   project's memory, or until the daemon drops it, which it can do once a message has waited 30 days, or seven within a

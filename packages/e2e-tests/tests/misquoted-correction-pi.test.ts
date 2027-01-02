@@ -46,6 +46,9 @@ describe.skipIf(!active)("a correction that the reader misquotes, in Pi", () => 
     let rules: string[] = [];
     /** What Pi showed unasked in the session of the correction. */
     let told: string[] = [];
+    /** What Pi showed unasked in her next session, which opened behind the third failed try, and the rules that stood. */
+    let toldNext: string[] = [];
+    let rulesNext: string[] = [];
 
     beforeAll(async () => {
         product = await startBedrockProduct();
@@ -95,6 +98,22 @@ describe.skipIf(!active)("a correction that the reader misquotes, in Pi", () => 
         await Bun.sleep(5_000);
         told = talk.notices.slice(before);
         rules = (await summaries(second)).filter((summary) => summary.includes("temporary file"));
+
+        // Two more turns, each behind the wait of the try before it, bring the third failed try and the rest with it.
+        for (const text of ["Go on with step 1.", "Go on with step 2."]) {
+            await Bun.sleep(5_000);
+            await talk.prompt(text);
+        }
+        await Bun.sleep(2_000);
+        await talk.close();
+        const beforeNext = talk.notices.length;
+        const third = await talk.open();
+        await talk.prompt("What is left to do here?");
+        await Bun.sleep(5_000);
+        toldNext = talk.notices.slice(beforeNext);
+        rulesNext = (await summaries(third)).filter((summary) =>
+            summary.includes("temporary file"),
+        );
     }, 600_000);
 
     afterAll(async () => {
@@ -114,5 +133,14 @@ describe.skipIf(!active)("a correction that the reader misquotes, in Pi", () => 
         // The README's sentence on a call for memory that fails. A build that says nothing fails here, and so does one
         // whose notice does not say that a reading for memory failed.
         expect(told.join("\n")).toMatch(/could not read your last messages for memory/);
+    });
+
+    it("tells her next session that a message rests and until when, while the first rule still stands alone", () => {
+        // The sentence that the prototype adds to the README behind the six hours' rest. A build that opens the next
+        // session with the old rule and no word fails here.
+        expect(rulesNext).toEqual([stated(DECISION)]);
+        expect(toldNext.join("\n")).toMatch(
+            /1 message of this project rests after failed tries to read for memory, until /,
+        );
     });
 });
