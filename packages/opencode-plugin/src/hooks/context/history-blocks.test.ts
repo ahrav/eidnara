@@ -55,6 +55,10 @@ describe("the blocks that tell a session's history", () => {
             // The daemon writes its line ahead of a summary or of the one on what is left out.
             m0(WHOSE),
             m0("## Notes\nIt began."),
+            // Only at its own place is the heading of a summary one.
+            m0(`## Notes\n\n${LOST}`),
+            m0(`## Notes\n\n${TOLD}`),
+            m0(`One.\nTwo.\n${TOLD}`),
             `${AHEAD}\n\n${m0(LOST)}${MEMORY}`,
             // A mask from the last summary into the memory.
             `<session-history>\n${TOLD}\n\n## 3-4 · B\nOne: [masked]" on.\n</project-memory>`,

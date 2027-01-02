@@ -1778,13 +1778,13 @@ repository.
 - A value that is short enough for the scan, and whose closing quotation mark is missing in the document, ran on as well,
   to the first mark of the history or of the memories, and its mask took the summaries ahead of that mark along. Such a
   mask ends with the documents now, and the missing mark is set behind it. It costs one more scan where there is one.
-  From 2027-01-02 a mask from a covered system message into the history ends with those messages in the same way.
 - Known limits: a reader of the change holds that a second scan that passes proves nothing on the first one, since the
   documents may have been one end of the match; the choice was made with that known. Every document goes, also those
   without the value. A covered system message, a profile or a history that cannot be scanned by itself still costs the
   whole message, and D85 says what goes out then. The block of what is new since the last fold (m1) is not cut in this
-  way. The user gets no notice; the line stands in the prompt, where the agent reads it. A mask that begins in a summary
-  still runs over the end of its section, and so does one from a document or a covered system message into the next.
+  way. The user gets no notice; the line stands in the prompt, where the agent reads it. A mask that begins behind the
+  documents, in a covered system message or in a summary, still runs over the end of its section, and so does one from a
+  document into the next.
 - Evidence: `a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned` and
   `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
   `scannable_m0` in `crates/daemon/src/m0_compose.rs`.

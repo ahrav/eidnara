@@ -1062,11 +1062,10 @@ fn session_history(m0: &str) -> String {
     crate::decay_render::extract_m0_block(m0, "session-history").unwrap_or_default()
 }
 
-/// The decayed history body inside the wrapped `<session-history>` slice, behind the line on whose words it holds.
+/// The decayed history body inside the wrapped `<session-history>` slice.
 fn history_body(slice: &str) -> &str {
-    let opening = format!("<session-history>\n{}\n", crate::test_support::HISTORY_LINE);
     slice
-        .strip_prefix(&opening)
+        .strip_prefix("<session-history>\n")
         .and_then(|rest| rest.strip_suffix("\n</session-history>"))
         .unwrap_or("")
 }
@@ -1135,7 +1134,11 @@ async fn positive_budget_pressure_demotes_the_oldest_row_and_a_generous_budget_r
             "{}: no positive budget served {target:?}",
             scenario.id
         );
-        let body = history_body(&slice).to_owned();
+        // The budget is that of the summaries. The line on whose words they hold comes on top, with its 48 tokens.
+        let line = format!("{}\n", crate::test_support::HISTORY_LINE);
+        let whole = history_body(&slice);
+        let body = whole.replacen(&line, "", 1);
+        assert_eq!(estimate(whole), estimate(&body) + 48, "{}", scenario.id);
         let newer_tier = served_tier(&body, &newer_row, &newer_approved);
         assert!(
             rank(newer_tier) < rank(target),

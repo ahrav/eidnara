@@ -7,7 +7,7 @@
 //! `crates/daemon/tests/fixtures/transform-recorded-goldens.json` holds the steps an earlier
 //! daemon served for these traces when each pass sent the whole host array with plugin-assigned
 //! ordinals. The fixture is frozen evidence; the replay below compares the current daemon to it. That daemon had no line on
-//! whose words a history holds, so the replay puts it into each one that tells a summary.
+//! whose words a history holds, so the replay takes it out of what is served now.
 
 use super::*;
 
@@ -306,7 +306,7 @@ pub(super) fn step(op: Op, response: &Value, store: &MemoryStore) -> Value {
         .into_iter()
         .map(|row| json!([row.tag_number, row.block_id, row.kind]))
         .collect();
-    json!({
+    let step = json!({
         "op": op.name(),
         "status": response["status"],
         "code": response["code"],
@@ -314,7 +314,8 @@ pub(super) fn step(op: Op, response: &Value, store: &MemoryStore) -> Value {
         "served": served,
         "m0": m0,
         "tags": tags,
-    })
+    });
+    crate::test_support::without_line(&step)
 }
 
 /// The plugin's per-session boundary: `None` until discovered, then the last
@@ -412,13 +413,8 @@ impl Plugin {
 /// folds, and the next one replays them and tags its new messages at once.
 #[tokio::test(flavor = "current_thread")]
 async fn transform_replays_the_recorded_goldens() {
-    let opening = format!(
-        "<session-history>\\n{}\\n## ",
-        crate::test_support::HISTORY_LINE
-    );
-    let recorded = std::fs::read_to_string(GOLDENS_PATH).unwrap();
-    let recorded = recorded.replace("<session-history>\\n## ", &opening);
-    let goldens: Value = serde_json::from_str(&recorded).unwrap();
+    let goldens: Value =
+        serde_json::from_str(&std::fs::read_to_string(GOLDENS_PATH).unwrap()).unwrap();
     let goldens = goldens.as_array().unwrap();
     let traces = traces();
     assert_eq!(goldens.len(), traces.len());

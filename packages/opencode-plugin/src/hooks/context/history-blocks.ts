@@ -4,9 +4,10 @@ export const isPlaceholder = (text: string): boolean => /^<REDACTED:\w+>$/.test(
 /** The same below the heading of a summary, where the daemon escapes it. What later summaries correct can stand behind it. */
 const UNREAD_SUMMARY = /^## [^\n]*\n&lt;REDACTED:\w+&gt;(?:\n\[corrections: [\s\S]*)?$/;
 
-/** The first line of a summary, and the one that can stand alone: it names the messages of those that the history leaves out. */
-const HEADING = /^## \d+-\d+ ·/m;
-const LEFT_OUT = /^Messages \d[^\n]* have no summary here\.$/m;
+/** What stands ahead of the first summary: a line on all of them, and one that names those left out. That can be all. */
+const AHEAD =
+    /^(?:(?!## )[^\n]+\n)?(?:Messages \d[^\n]* have no summary here\.\n\n)?(?=## \d+-\d+ ·)/;
+const ALL_LEFT_OUT = /^(?:[^\n]+\n)?Messages \d[^\n]* have no summary here\.$/;
 
 /** Whether `summaries`, the inside of a block, holds nothing but summaries whose scan gave up. */
 const areUnread = (summaries: string): boolean =>
@@ -65,7 +66,7 @@ export function lacksHistory(m0: string): boolean {
     if (at < 0) return false;
     const end = m0.indexOf(close, at);
     const inside = m0.slice(at + open.length, end).trim();
-    const isWhole = inside === "" || HEADING.test(inside) || LEFT_OUT.test(inside);
+    const isWhole = inside === "" || AHEAD.test(inside) || ALL_LEFT_OUT.test(inside);
     return end < 0 || !isWhole || areUnread(inside);
 }
 
@@ -92,5 +93,5 @@ export function summariesSince(m1: string): string | undefined {
     if (end < 0) return undefined;
     if (end === from) return isBehindSummaries(from) ? "" : undefined;
     const inside = m1.slice(from + `<${tag}>\n`.length, end - `\n</${tag}>\n`.length);
-    return !HEADING.test(inside) || areUnread(inside) ? undefined : `${m1.slice(0, end)}${last}`;
+    return !AHEAD.test(inside) || areUnread(inside) ? undefined : `${m1.slice(0, end)}${last}`;
 }

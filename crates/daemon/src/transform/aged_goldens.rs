@@ -2,6 +2,8 @@ use context_core::canonical_json::protocol_digest;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::test_support::without_line;
+
 use super::tests::{active_cc_req, comp, run, spine, store, tail_bytes, wire_item};
 use super::*;
 
@@ -95,7 +97,7 @@ fn world_output(response: &TransformResponse) -> WorldOutput {
         .collect::<Vec<_>>();
     WorldOutput {
         tail: tail_bytes(response, TAIL).to_string(),
-        wire_digest: protocol_digest(WIRE_PROTOCOL, &Value::Array(wire)).unwrap(),
+        wire_digest: protocol_digest(WIRE_PROTOCOL, &without_line(&Value::Array(wire))).unwrap(),
     }
 }
 

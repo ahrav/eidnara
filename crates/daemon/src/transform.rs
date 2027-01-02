@@ -36,8 +36,9 @@ use crate::m1_compose::{
     m1_revision_signal_timed, note_block, settle_note_anchors,
 };
 use crate::memory_render::{
-    CHANGED_SINCE_STATED_SECTION, M0Inputs, M1_PLACEHOLDER, delivered_changes,
-    render_delivered_memory_block_with, render_m0,
+    CHANGED_SINCE_STATED_SECTION, HISTORY_NOTE, M0_EMPTY_BODY, M0Inputs, M1_PLACEHOLDER,
+    SESSION_HISTORY_OPEN, delivered_changes, render_delivered_memory_block_with, render_m0,
+    with_note,
 };
 use crate::project_docs::read_project_docs_canonical;
 pub use crate::prompt_surface::PromptSurfacePreset;
@@ -4331,7 +4332,6 @@ fn apply_additive_only(
                 meta.expiry_cutoff_ms,
                 ctx.temporal_awareness,
                 m1_row_cap_for(req.geometry.as_ref()),
-                &core.frozen_units,
             )?;
             note_deliveries = m1.note_deliveries.clone();
             // Rows above the signal's newest sequence past the row cap landed mid-pass. The retry
@@ -4342,7 +4342,7 @@ fn apply_additive_only(
             core.step(PassInput {
                 proposed: cache_stability::Action::Soft,
                 boundary_present: "-".to_string(),
-                rendered_units: vec![render_m1_body(m1_body)],
+                rendered_units: vec![render_m1_body(&m1_with_note(&core, m1_body))],
                 new_boundary_id: None,
                 queued: Vec::new(),
                 run_started: false,
@@ -6302,7 +6302,10 @@ fn apply_once(
                 } else {
                     render_m1_body(&note_body)
                 };
-                let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
+                let mut rendered = vec![synth_region(
+                    "m0",
+                    with_note(comp.m0_bytes, SESSION_HISTORY_OPEN),
+                )];
                 rendered.push(m1_unit);
                 if freezes_inventory || ctx.has_own_statements() {
                     rendered.push(m0_inventory_unit(ctx, false));
@@ -6383,7 +6386,6 @@ fn apply_once(
                     meta.expiry_cutoff_ms,
                     ctx.temporal_awareness,
                     m1_row_cap_for(req.geometry.as_ref()),
-                    &core.frozen_units,
                 )?;
                 #[cfg(test)]
                 run_transform_attempt_hook(&format!("m1_composed:{}", req.session_id));
@@ -6515,7 +6517,10 @@ fn apply_once(
                     } else {
                         render_m1_body(&m1.notes_block)
                     };
-                    let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
+                    let mut rendered = vec![synth_region(
+                        "m0",
+                        with_note(comp.m0_bytes, SESSION_HISTORY_OPEN),
+                    )];
                     rendered.push(refold_m1_unit);
                     if freezes_inventory || ctx.has_own_statements() {
                         rendered.push(m0_inventory_unit(ctx, false));
@@ -6565,7 +6570,7 @@ fn apply_once(
                     meta.project_memory_epoch_pending = false;
                     meta.m1_pending_since_ms = None;
                 } else {
-                    let mut rendered = vec![render_m1_body(m1_body)];
+                    let mut rendered = vec![render_m1_body(&m1_with_note(&core, m1_body))];
                     rendered.extend(new_reduction_units(
                         &core,
                         &selected_reductions,
@@ -6819,6 +6824,7 @@ fn apply_once(
             ..m0_inputs
         };
         let m0 = compose_m0_for_context(store, &inputs, estimate_tokens, ctx)?.m0_bytes;
+        let m0 = with_note(m0, SESSION_HISTORY_OPEN);
         for unit in &mut core.frozen_units {
             let text = match unit.key.as_str() {
                 "m0" => served_text::served(&m0).into_owned(),
@@ -9280,7 +9286,8 @@ fn soft_pressure_refold(
     let m0_tokens = frozen_units
         .iter()
         .find(|unit| unit.key == "m0")
-        .map(|unit| estimate_tokens(&unit.frozen_payload))
+        // The line on whose words it holds brings no fold forward.
+        .map(|unit| estimate_tokens(&unit.frozen_payload.replacen(HISTORY_NOTE, "", 1)))
         .unwrap_or(0);
     if m1_body == M1_PLACEHOLDER {
         return false;
@@ -9292,6 +9299,19 @@ fn soft_pressure_refold(
 
 fn render_m1_placeholder() -> FrozenUnit {
     synth_region("m1", M1_PLACEHOLDER.to_string())
+}
+
+/// `m1` as a pass stores it: with the line on whose words a history holds, where the m0 of `core` as it is served has none.
+fn m1_with_note(core: &CoreState, m1: &str) -> String {
+    let open = "<new-history_segments>\n";
+    let m0 = core.frozen_units.iter().find(|unit| unit.key == "m0");
+    let m0 = m0.filter(|_| m1.contains(open));
+    let m0 = m0.map_or("".into(), |m0| served_text::served(&m0.frozen_payload));
+    let history = m0.rsplit(SESSION_HISTORY_OPEN).next().unwrap_or_default();
+    if history.starts_with(HISTORY_NOTE) && !history.contains(M0_EMPTY_BODY) {
+        return m1.to_string();
+    }
+    with_note(m1.to_string(), open)
 }
 
 fn render_m1_body(body: &str) -> FrozenUnit {
@@ -15176,7 +15196,7 @@ pub(crate) mod deferred_notes;
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::test_support::HISTORY_LINE;
+    use crate::test_support::{HISTORY_LINE, without_line};
     use storage::{Isolation, StorageBackend, StorageDescriptor};
 
     use memory_store::{
@@ -25472,7 +25492,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
         let pass = |config: &str, action: &str| {
-            let live = (1..=6).map(|n| item(&format!("m{n}"), n, "turn")).collect();
+            let live = (1..=7).map(|n| item(&format!("m{n}"), n, "turn")).collect();
             let served = run(&s, &req("ses", config, live), &spine());
             assert_eq!(served.action, action);
             (m0_bytes(&served).to_string(), m1_bytes(&served).to_string())
@@ -25518,7 +25538,12 @@ pub(crate) mod tests {
                 None,
             ),
             (4, format!("{system}{old}\n</session-history>"), None),
-            (5, m0, Some("<REDACTED:secret>")),
+            (
+                5,
+                format!("{system}<session-history></session-history>"),
+                None,
+            ),
+            (6, m0, Some("<REDACTED:secret>")),
         ] {
             let loaded = s.load("ses").unwrap();
             let mut core = loaded.core.clone();
@@ -25594,14 +25619,16 @@ pub(crate) mod tests {
         }
     }
 
-    /// A covered system message can leave a quotation with a secret in it open. The mask ends with that message, so the history
-    /// keeps its line and its first summary, also in the replay.
+    /// A covered system message can leave a quotation with a secret in it open. The mask runs on into the history, and the
+    /// line stands nowhere, since it would be cut or would change where the mask ends. All else is as it is without the line.
     #[test]
-    fn a_mask_from_a_covered_system_message_ends_ahead_of_the_history() {
-        for mark in ["'", "\""] {
+    fn a_history_that_a_mask_runs_into_goes_out_as_it_does_without_the_line() {
+        for (mark, said, shown) in [
+            ("\"", "She said \"wait\".", "\"wait\"."),
+            ("'", "Don't push.", "'t push."),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let s = store(dir.path());
-            let said = "U: Don't push. She said \"wait\".";
             s.replace_history_segments("ses", &[comp(1, 1, 2, "m2", said)])
                 .unwrap();
             let system = ["Log in with pass", "word=", mark, "hunter-two and no end"].concat();
@@ -25611,7 +25638,7 @@ pub(crate) mod tests {
                 item("m3", 3, "tail"),
             ];
             let m0 = format!(
-                "<covered-system-messages>\n<covered-system-message>Log in with password={mark}<REDACTED:password>{mark}</covered-system-message>\n</covered-system-messages>\n\n<session-history>\n{HISTORY_LINE}\n## 1-2 \u{b7} C1\n{said}\n</session-history>"
+                "<covered-system-messages>\n<covered-system-message>Log in with password={mark}<REDACTED:password>{shown}\n</session-history>"
             );
             for action in ["HARD", "SOFT+"] {
                 let served = run(&s, &cc_req("ses", "cfg0", live.clone()), &spine());
@@ -27827,8 +27854,8 @@ pub(crate) mod tests {
         assert_eq!(tail_ids(&boot), vec!["t11"]);
         assert_eq!(
             canonical_response_hash(&boot),
-            "30c6465e1aca6a448d489c50e7720412fd9fe1d4af9728139c601961ac12d1b5",
-            "healthy HARD bytes must match the golden",
+            "e361c261f3bed5b1488bbc94b9d7ad2c2bc6cbedb4f0d9ea4abca474deae8ca7",
+            "healthy HARD bytes must match the pre-detector golden",
         );
 
         // Publishing C2 for ordinals 11..=20 creates a pending m1 delta; the next materializing pass renders it and extends coverage to m20.
@@ -27871,8 +27898,8 @@ pub(crate) mod tests {
         assert_eq!(tail_ids(&soft), vec!["t21"]);
         assert_eq!(
             canonical_response_hash(&soft),
-            "0e72444f3620db0f09b7964122ed73674ee1a830a1c5eef3a00e190152464ca7",
-            "healthy SOFT bytes must match the golden",
+            "477b731d1de58a3e08780fd60916131bcff3599cfca7947bbe3031cbe599f588",
+            "healthy SOFT bytes must match the pre-detector golden",
         );
 
         let defer = run(&s, &req("ses", "cfg0", items.clone()), &spine());
@@ -27899,8 +27926,8 @@ pub(crate) mod tests {
         assert_eq!(m0_bytes(&defer), m0_bytes(&soft));
         assert_eq!(
             canonical_response_hash(&defer),
-            "0e72444f3620db0f09b7964122ed73674ee1a830a1c5eef3a00e190152464ca7",
-            "healthy SOFT+ bytes must match the golden",
+            "477b731d1de58a3e08780fd60916131bcff3599cfca7947bbe3031cbe599f588",
+            "healthy SOFT+ bytes must match the pre-detector golden",
         );
 
         // A share-nothing boundary absence resets the session and serves a first pass (spec D10).
@@ -34310,7 +34337,11 @@ pub(crate) mod tests {
             .frozen_units
             .iter()
             .find(|unit| unit.key == "m0")
-            .map(|unit| tokenizer::estimate_tokens(&unit.frozen_payload))
+            .map(|unit| {
+                unit.frozen_payload
+                    .replace(&format!("{HISTORY_LINE}\n"), "")
+            })
+            .map(|m0| tokenizer::estimate_tokens(&m0))
             .unwrap_or(0);
         let m1_has_content = m1.body.as_deref() != Some(M1_PLACEHOLDER);
         let m1_tokens = if m1_has_content {
@@ -34331,7 +34362,7 @@ pub(crate) mod tests {
             let dir = tempfile::tempdir().unwrap();
             let s = store(dir.path());
             bootstrap_covering_a(&s);
-            let loaded = s.load("ses").unwrap();
+            let meta = s.load("ses").unwrap().meta;
             [74, 75, 76].map(|target| {
                 let n = (0..100)
                     .find(|&n| {
@@ -34347,11 +34378,10 @@ pub(crate) mod tests {
                             &s,
                             "git:proj",
                             "ses",
-                            &loaded.meta,
+                            &meta,
                             0,
                             true,
                             crate::m1_compose::DEFAULT_M1_ROW_CAP,
-                            &loaded.core.frozen_units,
                         )
                         .unwrap();
                         tokenizer::estimate_tokens(m1.body.as_deref().unwrap()) == target
@@ -34375,12 +34405,10 @@ pub(crate) mod tests {
                         .iter_mut()
                         .find(|u| u.key == "m0")
                         .unwrap();
-                    // Like an m0 of this build, it says whose words it holds, so m1 does not.
-                    let opening = format!("<session-history>\n{HISTORY_LINE}\n");
-                    let filler = m0_tokens - tokenizer::estimate_tokens(&opening);
-                    let m0_text = opening + &" x".repeat(filler);
-                    m0.frozen_payload = m0_text.clone();
+                    m0.frozen_payload = " x".repeat(m0_tokens);
                     assert_eq!(tokenizer::estimate_tokens(&m0.frozen_payload), m0_tokens);
+                    // The line on whose words it holds counts for nothing.
+                    m0.frozen_payload = format!("{HISTORY_LINE}\n{}", m0.frozen_payload);
                     s.commit("ses", loaded.row_version, &loaded.core, &loaded.meta)
                         .unwrap();
                     s.replace_history_segments(
@@ -34396,7 +34424,6 @@ pub(crate) mod tests {
                         0,
                         true,
                         crate::m1_compose::DEFAULT_M1_ROW_CAP,
-                        &loaded.core.frozen_units,
                     )
                     .unwrap();
                     assert_eq!(
@@ -34438,7 +34465,7 @@ pub(crate) mod tests {
                             .response;
                     let observed = observed.borrow();
                     assert!(
-                        observed.contains(&m0_text),
+                        observed.contains(&" x".repeat(m0_tokens)),
                         "SOFT measures frozen m0 through injection"
                     );
                     assert!(
@@ -35752,7 +35779,8 @@ pub(crate) mod tests {
             "../testdata/covered-system-transform-golden.json"
         ))
         .unwrap();
-        assert_eq!(serde_json::to_value(r.messages()).unwrap(), expected);
+        let served = serde_json::to_value(r.messages()).unwrap();
+        assert_eq!(without_line(&served), expected);
         assert_eq!(
             covered_system_entries(m0_bytes(&r)),
             vec!["identity alpha".to_string(), "identity beta".to_string()]
@@ -38431,6 +38459,8 @@ pub(crate) mod tests {
     fn canonical_response_hash(response: &TransformResponse) -> String {
         let mut hash = Sha256::new();
         for bytes in canonical_output(response.messages()) {
+            let bytes = String::from_utf8(bytes).unwrap();
+            let bytes = bytes.replace(&format!("{HISTORY_LINE}\\n"), "");
             hash.update((bytes.len() as u64).to_le_bytes());
             hash.update(bytes);
         }

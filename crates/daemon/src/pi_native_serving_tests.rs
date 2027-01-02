@@ -3433,7 +3433,9 @@ async fn an_own_statement_that_the_store_has_no_room_for_fails_no_fold() {
         assert_eq!(pass["boundary"]["mid"], "00000004", "{length}");
         let core = s.0.store.load("ses").unwrap().core;
         let m0 = core.frozen_units.iter().find(|unit| unit.key == "m0");
-        let bytes = m0.unwrap().frozen_payload.len();
+        // The line on whose words the history holds takes no byte of this room.
+        let line = format!("{}\n", crate::test_support::HISTORY_LINE);
+        let bytes = m0.unwrap().frozen_payload.replacen(&line, "", 1).len();
         (s, pass, bytes)
     };
     let around = folded(false, 1_000).await.2 - 1_000;

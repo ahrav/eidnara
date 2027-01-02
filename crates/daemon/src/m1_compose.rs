@@ -3,7 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::time::Instant;
 
 use context_core::decay::Tier;
-use context_core::redaction::{first_redaction_token, redact_durable_text};
+use context_core::redaction::first_redaction_token;
 use memory_store::{
     MemoryStore, MemoryStoreError, ModuleMeta, NoteDelivery, StoredHistorySegment, StoredNote,
 };
@@ -29,8 +29,10 @@ pub fn m1_row_cap(usable_hard: Option<u64>) -> usize {
     })
 }
 
-/// `revision` is a digest over the stored rows, notes and versions that make m1 due anew, and not over all that its bytes
-/// come from: the m0 beside it moves none. NEVER a max-id counter (a same-id update changes bytes and raises no max id).
+/// `revision` is a digest over ALL byte-affecting m1 render inputs such that the
+/// rendered bytes are a pure function of what the digest covers: if the bytes
+/// would differ, `revision` differs. NEVER a max-id counter (a same-id update
+/// changes bytes without raising a max id).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct M1RevisionSignal {
     pub revision: u64,
@@ -293,7 +295,6 @@ fn render_memory_updates(segments: &[StoredHistorySegment]) -> String {
 ///
 /// Renders up to `row_cap` of the newest history_segments above the folded sequence, oldest
 /// first; [`M1Composition::body`] is `None` when more exist. Store failures return as-is.
-#[allow(clippy::too_many_arguments)]
 pub fn compose_m1(
     store: &MemoryStore,
     note_project_path: &str,
@@ -302,17 +303,13 @@ pub fn compose_m1(
     now_ms: i64,
     temporal_awareness: bool,
     row_cap: usize,
-    frozen_units: &[cache_stability::FrozenUnit],
 ) -> Result<M1Composition, MemoryStoreError> {
     let above =
         store.load_history_segments_above(session_id, meta.folded_history_segment_seq, row_cap)?;
     let rendered_history_segments = render_rows(&above.history_segments, temporal_awareness);
     let memory_updates = render_memory_updates(&above.history_segments);
     let history_segment_refs = rendered_history_segments.iter().collect::<Vec<_>>();
-    let m0 = frozen_units.iter().find(|unit| unit.key == "m0");
-    // As this pass serves it: the scan of this build can take the whole of a stored m0 away.
-    let m0 = redact_durable_text(m0.map_or("", |unit| &unit.frozen_payload)).text;
-    let new_history_segments_block = render_new_history_segments(&history_segment_refs, &m0);
+    let new_history_segments_block = render_new_history_segments(&history_segment_refs);
     let new_coverage = above
         .newest
         .map(|newest| (newest.end_message_id, newest.end_message as u64))
@@ -428,7 +425,7 @@ mod tests {
                 end_date: Some("2026-01-02".to_string()),
                 ..Default::default()
             };
-            let history = render_new_history_segments(&[&segment], "");
+            let history = render_new_history_segments(&[&segment]);
             assert!(history.contains(date), "{date:?}");
             for (delta, expected) in [
                 (format!("{profile}\n{notes}"), kept),

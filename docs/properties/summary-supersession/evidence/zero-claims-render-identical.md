@@ -31,8 +31,7 @@ corrections were added. The legacy branch calls `without_marks` and not
 `## ` behind one of the six other line ends, renders its earlier bytes at the
 same tier. The history's budget counts the shown text of all rows and demotes the
 oldest first, so an indent or a changed sign in one row can move another row to a
-sparser tier. `HISTORY_NOTE` does the same under a small budget, since the decay
-retry measures the block with it.
+sparser tier.
 
 `crates/daemon/src/m1_compose.rs::render_memory_updates` returns an empty
 string when the rows carry no claims, and `compose_m1` passes that to the
@@ -52,8 +51,8 @@ Tests:
   `std::ptr::eq` to the input.
 - `crates/daemon/src/m0_compose.rs::correction_compose_tests::rows_without_claims_render_the_bytes_they_rendered_before`
   composes m1 over two claim-free rows and compares it with `assemble_m1` over
-  `render_new_history_segments` of the claim-free rows behind `HISTORY_NOTE`
-  and an empty updates slot. It then stores the same rows with two claims on distinct keys and
+  `render_new_history_segments` of the claim-free rows and an empty updates
+  slot. It then stores the same rows with two claims on distinct keys and
   asserts m0 equals the claim-free store's m0 and holds no `[corrected`.
 - `crates/daemon/src/decay_render.rs::tests::render_golden_matches_reference`
   and `render_tight_golden_matches_reference_with_real_estimator` read
