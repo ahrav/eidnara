@@ -1637,6 +1637,12 @@ asks whether a program takes only a version that its Bind offered, sends each re
 the id where it says [how a request is checked](docs/portable-contract.md#how-a-request-is-checked) and the other three
 among its [Client rules](docs/portable-contract.md#client-rules), so test them yourself.
 
+A client that reads answers with `JSON.parse`, or with the JSON library of another language, can pass the first run and fail
+the second. Under `Variation::Unreadable`, `OutOfBounds` and `Unfit` nearly every case of version 2 fails, and the report names what
+it should have discarded each answer for. A library that refuses a line for the value of an unknown member leaves your client
+with no answer under `Members`: each Bind there waits until your client or the suite gives up, which can take minutes, and the
+report comes behind the last case. So run one case under `Members` first.
+
 `ThroughProgram` starts the program once for each gateway of a case, with the gateway's command behind the program's own
 arguments. The program starts that command as its gateway within 10 seconds of its first line, reads request lines on
 its standard input and writes one answer line for each on its standard output, as a gateway does, with no member that

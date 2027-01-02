@@ -1431,7 +1431,9 @@ A client keeps these rules whatever the provider does:
   client discards it, and the pending request runs on.
 - It reads the gateway's output a line at a time and keeps at most the line bound of one line: it discards an
   answer line over the bound up to its line feed, and a line that is not UTF-8 or that it cannot decode, and
-  every pending request runs on.
+  every pending request runs on. A JSON library that drops a member held twice, a number's written form or the escape of
+  a surrogate outside a pair, or that refuses a line for the value of an unknown member, is not by itself the reader that
+  these rules and those of [Evolution](#evolution) on the JSON form of an answer ask for.
 - At a Find's or a Read's deadline plus a grace of 250 ms, both counted from when the client hands the line to be
   written, whether or not the write has ended, it answers a
   request that holds no answer `unavailable` itself, and it drops an answer that arrives later. A request the
