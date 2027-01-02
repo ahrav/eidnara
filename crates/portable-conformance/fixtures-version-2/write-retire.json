@@ -2,8 +2,8 @@
   "name": "a retire at the head takes the record out of every answer, and its key then answers missing to a Read and to a write, for a record of a statement and for one of a put",
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that stays", "writer": "assistant", "lineage": "kept"}},
-    {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "a memory that a write retires", "writer": "assistant", "lineage": "gone"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that stays", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "a memory that a write retires", "writer": "assistant", "lineage": "eidnara_memory"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
     {"bind": {"gateway": "h", "workspace": "a", "principal": "alice", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten", "expect": {"outcome": "missing"}}},

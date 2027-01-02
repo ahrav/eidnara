@@ -454,8 +454,17 @@ fn kernel_slice(
     }
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
     advanced |= kernel.expire_use_outcomes(now_ms)?.retired > 0;
-    let Some(maintained) = maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
-    else {
+    let mut failed = 0;
+    let maintain = || kernel.run_staging_maintenance(now_ms);
+    let done = maintenance_slice(cancelled, &mut failed, maintain);
+    // The Kernel holds its owed truncation behind a step that failed or a candidate that it counted as failed, and the
+    // pass would else go on as if nothing were owed: once a pass the log says that the earlier text can still stand.
+    if (done.is_err() || failed > 0) && kernel.owes_log_truncation() {
+        reportln!(
+            "daemon: the truncation of the Kernel store's log stays owed behind a maintenance step that failed (failed candidates: {failed})"
+        );
+    }
+    let Some(maintained) = done? else {
         return Ok(None);
     };
     let (_, reclaimed) = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?;
@@ -464,9 +473,10 @@ fn kernel_slice(
     Ok(Some(advanced))
 }
 
-/// Abandonment and artifact GC finish in one maintenance call; only the staging-run deleter is batched. A repeat call therefore costs a full artifact-object walk and buys nothing unless the deleter came up full, so that is the only result that earns one. `None` means `cancelled` fired before a call.
+/// Abandonment and artifact GC finish in one maintenance call; only the staging-run deleter is batched. A repeat call therefore costs a full artifact-object walk and buys nothing unless the deleter came up full, so that is the only result that earns one. The truncation of its log that the Kernel store owes is tried inside a call whose steps all answered and whose walk counted no failed candidate, and earns none: the next such call tries it again. `None` means `cancelled` fired before a call. `failed` takes the count of the walks' failed candidates over the calls.
 fn maintenance_slice(
     cancelled: &dyn Fn() -> bool,
+    failed: &mut usize,
     mut maintain: impl FnMut() -> Result<kernel::StagingMaintenanceResult, kernel::KernelError>,
 ) -> Result<Option<bool>, kernel::KernelError> {
     let mut advanced = false;
@@ -475,6 +485,7 @@ fn maintenance_slice(
             return Ok(None);
         }
         let result = maintain()?;
+        *failed += result.artifact_gc.failed_candidates;
         advanced |= result.abandoned_runs > 0
             || result.deleted_runs > 0
             || result.artifact_gc.reclaimed_objects > 0;
@@ -1188,7 +1199,7 @@ mod tests {
         let scripted = |results: Vec<kernel::StagingMaintenanceResult>| {
             let mut results = results.into_iter();
             let mut calls = 0;
-            let advanced = maintenance_slice(&|| false, || {
+            let advanced = maintenance_slice(&|| false, &mut 0, || {
                 calls += 1;
                 Ok(results.next().expect("more calls than scripted results"))
             })
@@ -1572,6 +1583,75 @@ mod tests {
             matches!(&of_the_daemon[..], [one] if one.split_once(' ').unwrap().1 == line),
             "{logged:?}"
         );
+    }
+
+    /// A pass whose Kernel walk counted a candidate that failed, while the Kernel store owes a truncation of its log,
+    /// says so in one line of the log with the count, once a pass; with nothing owed it writes no line. The candidate is
+    /// a reclaim row whose digest is no artifact digest, which fails at every pass, and the store owes from its open on
+    /// until the test's own checkpoint pays. A child of the test binary runs the passes, as for the line above. Rejects
+    /// a pass that is silent about the held truncation and one that writes the line where nothing is owed.
+    #[test]
+    fn a_failed_candidate_under_an_owed_truncation_is_one_line_of_the_log_a_pass() {
+        const CHILD: &str = "EIDNARA_TEST_OWED_TRUNCATION_CHILD";
+        const END: &str = "end of the child's reports";
+        if std::env::var_os(CHILD).is_some() {
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(60));
+                std::process::exit(1);
+            });
+            let dir = tempfile::tempdir().unwrap();
+            let store = open_store(dir.path());
+            let kernel_dir = tempfile::tempdir().unwrap();
+            let kernel_store = kernel::KernelStore::open(kernel_dir.path()).unwrap();
+            let rows = "PRAGMA foreign_keys=OFF;
+                INSERT INTO artifact_purge_tombstones
+                  (artifact_digest,artifact_reference,operator_id,reason,purged_at,commit_seq)
+                  VALUES ('ZZ','objects/zz/z','operator','secret',1,0);
+                INSERT INTO artifact_pending_unlinks(artifact_digest,artifact_reference,created_at)
+                  VALUES ('ZZ','objects/zz/z',1);";
+            let kernel_db = kernel_dir.path().join("kernel.sqlite");
+            let kernel_db = rusqlite::Connection::open(kernel_db).unwrap();
+            kernel_db.execute_batch(rows).unwrap();
+            drop(kernel_db);
+            let pass = |at_ms| {
+                let pass = sweep_and_sample(&store, Some(&kernel_store), at_ms, None, &|| false);
+                assert!(pass.unwrap().healthy);
+            };
+            pass(2);
+            pass(3);
+            let soon = Instant::now() + Duration::from_secs(20);
+            assert_eq!(kernel_store.checkpoint_truncate(soon), Ok(true));
+            pass(4);
+            reportln!("{END}");
+            std::io::stdin().read_line(&mut String::new()).unwrap();
+            return;
+        }
+        let (_, module) = module_path!().split_once("::").unwrap();
+        let name =
+            stringify!(a_failed_candidate_under_an_owed_truncation_is_one_line_of_the_log_a_pass);
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let logged: Vec<String> = std::io::BufRead::lines(log)
+            .map(Result::unwrap)
+            .take_while(|line| !line.ends_with(END))
+            .collect();
+        assert!(
+            child.wait_with_output().unwrap().status.success(),
+            "{logged:?}"
+        );
+        let line = "daemon: the truncation of the Kernel store's log stays owed behind a maintenance step that failed (failed candidates: 1)";
+        let of_the_daemon: Vec<_> = (logged.iter())
+            .filter(|line| line.contains(" daemon: "))
+            .map(|line| line.split_once(' ').unwrap().1)
+            .collect();
+        assert_eq!(of_the_daemon, [line, line], "{logged:?}");
     }
 
     /// The truncation is the fifth step of a pass with no Kernel, and the pass asks for a cancellation ahead of it: a

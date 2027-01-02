@@ -17,7 +17,7 @@ const originalCwd = process.cwd();
 // Resolved ahead of any change of directory, since a relative one would lead elsewhere behind it.
 const tempRoot = realpathSync.native(tmpdir());
 const tempRoots: string[] = [];
-let shutdown: () => Promise<void> = async () => undefined;
+let shutdown: (reason?: string) => Promise<void> = async () => undefined;
 
 beforeEach(() => {
     __test.resetUnreadListNotice();
@@ -69,8 +69,8 @@ function processUnder(settings: Record<string, unknown>) {
 }
 
 /** The runtime of one run of the factory, as Pi makes one behind `/new` too, once the one before has shut down. */
-async function runtimeIn(checkout: string, factory = eidnaraPiExtension) {
-    await shutdown();
+async function runtimeIn(checkout: string, factory = eidnaraPiExtension, reason = "new") {
+    await shutdown(reason);
     const registrations = createCountingPi();
     const entries: Array<{ text: string }> = [];
     const appendEntry = (_type: string, entry: { text: string }) => entries.push(entry);
@@ -79,11 +79,12 @@ async function runtimeIn(checkout: string, factory = eidnaraPiExtension) {
     const statusDeps = registered.mock.calls[0]?.[1];
     registered.mockRestore();
     const ui = { setStatus: () => undefined, setWidget: () => undefined };
-    const fire = async (event: string, ctx: unknown) => {
+    const fire = async (event: string, ctx: unknown, reason?: string) => {
         for (const handler of registrations.allHandlers.get(event) ?? [])
-            await (handler as (event: unknown, ctx: unknown) => unknown)({}, ctx);
+            await (handler as (event: unknown, ctx: unknown) => unknown)({ reason }, ctx);
     };
-    shutdown = () => fire("session_shutdown", { ...fakeContext("ses-transient", checkout), ui });
+    shutdown = (reason) =>
+        fire("session_shutdown", { ...fakeContext("ses-transient", checkout), ui }, reason);
     /** What the start of a session of its own told the person. */
     const start = async ({
         cwd = checkout,
@@ -108,7 +109,7 @@ async function runtimeIn(checkout: string, factory = eidnaraPiExtension) {
         expect(text).toStartWith("## Eidnara Status\n");
         return { member: settings.unreadFileNotice, lines: text.split("\n") };
     };
-    return { start, status };
+    return { start, status, entries };
 }
 
 let starts = 0;
@@ -230,4 +231,73 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
             unreadList("eidnara.json", NO_ARRAY),
         );
     });
+});
+
+// Rejects a notice where a name is in force, one at each session's start or in each runtime, one without an interface, a mark
+// that is set ahead of a call that fails or that stays behind `/reload`, a failed call that leaves no line, a warning that is
+// passed over behind one already said, one that Pi's session keeps, a later load's line in the log on a name that the routes
+// do not have, and one that shows the name in the project's file.
+it("a_name_not_in_force_is_told_once_in_a_process_and_again_behind_a_reload", async () => {
+    const { checkout, userFile, write } = processUnder({});
+    const projectFile = join(checkout, ".eidnara", "eidnara.jsonc");
+    mkdirSync(dirname(projectFile));
+    writeFileSync(projectFile, '{ "principal": "tovik" }');
+    const notice = [
+        `Eidnara config warning: ${projectFile} writes a "principal", and Eidnara does not read a name there. No name is in force: what Eidnara keeps of what you state is kept for the project, and any of its sessions can be given it. Write the name into ${userFile}, then start Pi or OpenCode again.`,
+        "warning",
+    ];
+    const onName = (calls: string[][]) =>
+        calls.filter(([text]) => /principal|tovik/.test(text ?? ""));
+    const { start, entries } = await runtimeIn(checkout);
+    expect(onName(await start({ hasUI: false, mode: "print" }))).toEqual([]);
+    const failed = spyOn(loggerModule.sessionLog, "info").mockImplementation(() => undefined);
+    try {
+        expect(onName(await start({ failNotify: true }))).toEqual([notice]);
+        expect(failed.mock.calls.map(([, line]) => line)).toContain("WARN name notice not shown:");
+    } finally {
+        failed.mockRestore();
+    }
+    expect(onName(await start())).toEqual([notice]);
+    expect(onName(await start())).toEqual([]);
+    expect(entries).toEqual([]);
+    const { default: evaluatedAgain, __test: again } = await import("./index?name" as string);
+    for (const reason of ["new", "resume"]) {
+        const second = await runtimeIn(checkout, evaluatedAgain, reason);
+        expect(onName(await second.start())).toEqual([]);
+    }
+    // The second file's warning stands behind the one that was said, and is said alone.
+    const second = userFile.slice(0, -1);
+    writeFileSync(second, '{ "principal": "tovik" }');
+    const beside = [expect.stringContaining(`${second} writes a "principal"`), "warning"];
+    const fourth = await runtimeIn(checkout, evaluatedAgain);
+    expect(onName(await fourth.start())).toEqual([beside]);
+    // Behind `/reload` both are unsaid, and the one start says both.
+    const third = await runtimeIn(checkout, evaluatedAgain, "reload");
+    expect(onName(await third.start({ mode: "rpc" }))).toEqual([notice, beside]);
+    const later = join(newCheckout(), "long".repeat(60));
+    mkdirSync(join(later, ".git"), { recursive: true });
+    mkdirSync(join(later, ".eidnara"));
+    writeFileSync(join(later, ".eidnara", "eidnara.jsonc"), '{ "principal": "tovik" }');
+    expect(onName(await third.start({ cwd: later }))).toEqual([
+        [expect.stringMatching(/^Eidnara config warning: .{512}…$/), "warning"],
+    ]);
+    write({ principal: "mirel" });
+    const named = await runtimeIn(checkout, evaluatedAgain, "reload");
+    expect(onName(await named.start())).toEqual([]);
+    write({});
+    again.resetLoggedPiConfigDirs();
+    const logged = spyOn(loggerModule, "log").mockImplementation(() => undefined);
+    try {
+        expect(onName(await named.start({ cwd: later }))).toEqual([]);
+        const lines = logged.mock.calls.map(([line]) => String(line));
+        expect(lines.filter((line) => /principal|config loaded from/.test(line))).toEqual([
+            expect.stringContaining(`config loaded from: ${later}`),
+        ]);
+    } finally {
+        logged.mockRestore();
+    }
+    write({ principal: "$USER" });
+    const literal = await runtimeIn(checkout, evaluatedAgain, "reload");
+    const inForce = [expect.stringContaining('The name in force is "$USER", as it'), "warning"];
+    expect(await literal.start()).toContainEqual(inForce);
 });

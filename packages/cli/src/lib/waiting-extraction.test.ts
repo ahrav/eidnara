@@ -242,7 +242,7 @@ describe("what setup says at its end of a name that Pi alone has", () => {
         delete process.env.OPENAI_API_KEY;
         try {
             const file = { history_summarizer: { model: "openai-codex/gpt-6" } };
-            endSetup(prompts, file, "Done.", { harness, models: [] });
+            endSetup(prompts, file, "Done.", { harness, models: [] }, load(file));
         } finally {
             if (saved !== undefined) process.env.OPENAI_API_KEY = saved;
         }
@@ -263,9 +263,20 @@ describe("what setup says at its end of a name that Pi alone has", () => {
     });
 });
 
-describe("what setup says where the user's own key turns the summarizer off", () => {
+describe("what setup says where no model is asked", () => {
     const model = "anthropic/claude-haiku-4-5";
     const off = (more = {}) => ({ history_summarizer: { ...more, disable: true } });
+    const lastLine = (file: Record<string, unknown>) => {
+        let last = "";
+        const prompts = {
+            log: { message: () => {}, warn: () => {} },
+            outro: (text: string) => {
+                last = text;
+            },
+        } as unknown as Parameters<typeof endSetup>[0];
+        endSetup(prompts, file, "Done.", { harness: "Pi", models: [] }, load(file));
+        return last;
+    };
 
     it("says that taking the key out brings it back only where a model stands beside it", () => {
         for (const [more, alone] of [
@@ -273,18 +284,29 @@ describe("what setup says where the user's own key turns the summarizer off", ()
             [{ fallback_models: [model] }, "take that key out of the file, or "],
             [{}, ""],
         ] as const) {
-            let last = "";
-            const prompts = {
-                log: { message: () => {}, warn: () => {} },
-                outro: (text: string) => {
-                    last = text;
-                },
-            } as unknown as Parameters<typeof endSetup>[0];
-            endSetup(prompts, off(more), "Done.", { harness: "Pi", models: [] });
-            expect(last).toBe(
-                `history_summarizer.disable is true: Eidnara makes no summaries and no memories. To have them, ${alone}run this again and choose "${CHOOSE_MODEL_ANSWER}".`,
+            expect(lastLine(off(more))).toBe(
+                `history_summarizer.disable is true: Eidnara makes no summaries, and memory capture makes no memories. What is said until then waits in Eidnara's store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits. To have them, ${alone}run this again and choose "${CHOOSE_MODEL_ANSWER}".`,
             );
         }
+    });
+
+    // Rejects two sentences that are always printed, and a condition written anew that asks for `auto_capture` alone.
+    it.each([
+        "auto_capture",
+        "auto_promote",
+        "enabled",
+    ])("promises no wait where memory.%s is false", (key) => {
+        for (const [file, line] of [
+            [
+                {},
+                'No summarizer model is named: Eidnara makes no summaries, and memory capture makes no memories. To name one, run this again and choose "Choose a summarizer model".',
+            ],
+            [
+                off({ model }),
+                'history_summarizer.disable is true: Eidnara makes no summaries, and memory capture makes no memories. To have them, take that key out of the file, or run this again and choose "Choose a summarizer model".',
+            ],
+        ] as const)
+            expect(lastLine({ ...file, memory: { [key]: false } })).toBe(line);
     });
 
     it("says of the file that it is about to write what ends the wait", () => {

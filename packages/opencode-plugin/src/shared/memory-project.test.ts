@@ -5,13 +5,17 @@ import { readGitEntry } from "../features/context/project-identity";
 import {
     checkoutTree,
     OWN_PROJECT_SENTENCE,
+    ownFolderSentence,
+    sharedFolderSentence,
     youngCheckoutSentence,
 } from "../testing/checkout-tree";
 import {
     doctorProjectLines,
+    folderNotice,
     memoryRoots,
     ownProjectLines,
     searchProjectLead,
+    sharedFolderNotice,
     shownRootEnd,
     statusProjectLines,
     youngCheckoutNotice,
@@ -108,15 +112,35 @@ describe("the project that a surface names", () => {
             "### Memory Project",
             `- Block, capture and list: ${below}`,
             `- Memory search, memory tool and the count: ${first}`,
+            ownFolderSentence(first),
             unmarkable(first),
         ]);
         expect(searchProjectLead(below, first)).toBe(
             `Memory search and the memory tool go by the memories of ${first}; this session's block, capture and list go by ${below}.\n${unmarkable(first)}\n\n`,
         );
         expect(doctorProjectLines(below)).toEqual([
-            `Project: ${below}. Memory is kept under this path; another worktree or clone has its own.`,
-            `A session's memory search, memory tool and count go by ${first}.`,
+            `Project: ${first}. Memory is kept under this path; another worktree or clone has its own.`,
+            `Where Eidnara already holds a memory or a message under ${below}, OpenCode's block, capture and list go by that there.`,
         ]);
+    });
+
+    it("a folder's sentence goes by the root that the session has, also when the folder has become a checkout since", () => {
+        const { below, first } = tree;
+        const shared = sharedFolderSentence(first);
+        expect(statusProjectLines(first, first, below)).toEqual([
+            "### Memory Project",
+            `- ${first}`,
+            shared,
+        ]);
+        expect(folderNotice(below, first)).toBe(shared);
+        expect(folderNotice(below, below)).toBe(ownFolderSentence(first));
+        for (const root of [first, tree.linked, tree.plain])
+            expect(folderNotice(root, root)).toBeUndefined();
+        mkdirSync(join(below, ".git"));
+        expect(folderNotice(below, below)).toBeUndefined();
+        expect(folderNotice(below, first)).toBe(shared);
+        // Pi has the checkout's memory in every folder, and never says otherwise.
+        expect(sharedFolderNotice(tree.belowLinked, tree.belowLinked)).toBeUndefined();
     });
 
     it("a path cannot draw on the terminal", () => {
