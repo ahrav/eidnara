@@ -1831,6 +1831,9 @@ export function createTransformSessionClient(
             ]);
         const waitsUntil = rerun?.ahead?.until ?? rerun?.absent?.until;
         const signal = waitsUntil === undefined ? lease.signal : inTime(waitsUntil);
+        /** What the harness is asked for holds no request past the time of its wait. */
+        const withinWait = <T>(asked: Promise<T>): Promise<T> =>
+            waitsUntil === undefined ? asked : untilAborted(asked, signal);
         /** The time is read as well, since a timer does not fire within a long synchronous step. */
         const isTimeUp = (): boolean =>
             signal.aborted || performance.now() >= (waitsUntil ?? Infinity);
@@ -2594,9 +2597,7 @@ export function createTransformSessionClient(
             assertCurrentPass();
             // The next prompt waits until a stopped pass has given up its place, so no step of one that
             // has waited goes on behind the stop. This one holds nothing that is charged.
-            directory ??= await (rerun?.ahead || rerun?.absent
-                ? untilAborted(source.preflight(), signal)
-                : source.preflight());
+            directory ??= await withinWait(source.preflight());
             assertCurrentPass();
             routeRoot ??= directory;
             // An unknown boundary, or one the scan cannot find, needs a discovery walk.
@@ -2812,7 +2813,7 @@ export function createTransformSessionClient(
             // One request has one set of inputs, however often the daemon is asked for it.
             const preparation =
                 rerun?.ahead?.preparation ??
-                (await source.prepare(messages, assertCurrentPass, end));
+                (await withinWait(source.prepare(messages, assertCurrentPass, end)));
             logStage(sessionId, "prepare", prepareStartedAt, timings);
             recheckCapture("wire-build");
             const projectRoot = options.projectRoot ?? directory;

@@ -4452,29 +4452,33 @@ describe("a request that the daemon does not answer", () => {
         expect(host.published).toHaveLength(2);
     });
 
-    // Rejects a question for the folder that holds the request past the time of its wait.
-    it("goes out as the time of the wait ends where the folder's answer never comes", async () => {
+    // Rejects a question to the harness that holds the request past the time of its wait.
+    it.each([
+        ["the folder", "preflight"],
+        ["the pass's inputs", "prepare"],
+    ])("goes out as the time of the wait ends where the harness never answers for %s", async (_, at) => {
         await onStoppedClock({ jest, spyOn }, async (advance) => {
             const { send, told, looks } = lone(
                 longHost(11),
                 { forMs: 40, everyMs: 0, lastMs: 0 },
                 false,
             );
-            looks.push(starts);
+            looks.push(starts, page);
             const began = performance.now();
             let asks = 0;
-            const preflight = () => {
+            const never = () => {
                 asks += 1;
-                if (asks === 1) return Promise.resolve("/project");
                 queueMicrotask(() => advance(40));
                 return new Promise<never>(() => {});
             };
-            expect((await send({ preflight })).kind).toBe("declined");
-            expect([asks, performance.now() - began, told]).toEqual([
-                2,
-                40,
-                ["starting", "unanswered"],
-            ]);
+            const preflight = () => {
+                const isFirst = looks.length === 2;
+                return at === "prepare" || isFirst ? Promise.resolve("/project") : never();
+            };
+            const changes = at === "prepare" ? { preflight, prepare: never } : { preflight };
+            expect((await send(changes)).kind).toBe("declined");
+            expect([asks, performance.now() - began]).toEqual([1, 40]);
+            expect(told).toEqual(["starting", "unanswered"]);
         });
     });
 
