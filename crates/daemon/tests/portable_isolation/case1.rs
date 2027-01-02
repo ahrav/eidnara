@@ -473,7 +473,10 @@ async fn model_runs(site: &Site, table: &mut Table) {
         let read = second.units().await;
         let state = second.status(&run).await;
         let mut sent = second.call(send_body(prompt)).await;
-        if sent["run_id"].is_string() && sent["run_id"] != run {
+        let id = sent["run_id"].clone();
+        let known = second.status(&id).await["state"].clone();
+        let stands = ["queued", "running", "completed"].map(Value::from);
+        if id != run && sent == json!({"run_id": id}) && stands.contains(&known) {
             sent = json!("a run of its own");
         }
         let deleted = second.call(json!({"method": "session.delete"})).await;

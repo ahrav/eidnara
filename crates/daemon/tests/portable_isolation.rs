@@ -36,7 +36,8 @@
 //! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
 //! document no longer holds it. Its verdict reads `ruled` in the table and in the case's record. A registered probe has
 //! a row in `portable_isolation/findings.tsv` with its verdict, its class, the unit, ticket or issue that removes the
-//! row and today's answer, and names the class that its own assertions show: a row of another class fails it.
+//! row and today's answer, and names the class that its own assertions show: a row of another class fails it. On a real
+//! build's daemon 1.35 and 1.36 report a third word, `not shown`, since no model run stands there.
 //!
 //! The last step of each test holds the names that reported against the case's pinned list, its rows and its entries in
 //! the table of rulings, and a test that drops its table without that step fails. A pull request that fixes an answer

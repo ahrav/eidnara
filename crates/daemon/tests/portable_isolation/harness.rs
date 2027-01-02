@@ -1981,13 +1981,13 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     for name in ["1.6", "1.1", "1.2", "1.4", "1.5"] {
         table.report(name, Report::Registered, String::new());
     }
-    table.build = true;
     table.same("1.3", "", "", "");
     for name in ["1.13", "1.30", "2.5", "3.3", "5.2", "5.10", "6.2"] {
         table.report(name, Report::Same, String::new());
     }
     // The two that show nothing on a build read as `same` from the fixture daemon alone, and another name from both. Each
     // is a probe of case 1, so that one which takes another number does not leave its old one here.
+    table.build = true;
     for name in UNSHOWN_ON_A_BUILD {
         assert!(super::case1::NAMES.contains(&name), "{name}");
         assert_eq!(passed(name, false), (Report::Same, "same"));
