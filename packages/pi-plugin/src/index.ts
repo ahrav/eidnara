@@ -175,6 +175,7 @@ import { registerCtxStatusCommand } from "./commands/eidnara-status";
 import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
 import { type LoadPiConfigResult, loadPiConfig, unreadProjectFileNotice } from "./config";
+import { besideGivenFiles, givenFiles, namesRead, OPENS_A_FILE } from "./given-files";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, listedModels, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
@@ -396,9 +397,13 @@ const PI_NAME_WARNINGS_SHOWN = Symbol.for("eidnara.pi.name-warnings-shown");
 /** As the ones above, for the notice that the user's file names another person than the session goes by. */
 const PI_NEW_NAME_NOTICE_SHOWN = Symbol.for("eidnara.pi.new-name-notice-shown");
 
-/** What a run is told once in a session of a file given beside piped input, while the list names a tool or cannot be read. */
-const PIPED_FILE_KEPT =
-    "`retention.transient_tools` does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep a file out from now on, list `read`, leave the file out of the command, and have the agent read it with that tool.";
+/** What a person is told where nobody can tell the end of a file that she gave. It holds her message, so no log has it. */
+const passedOver = (passed: string): string => {
+    const shown = [...passed.replace(/\s+/g, " ").trim()];
+    const cut = shown.length > 160 ? [...shown.slice(0, 80), " … ", ...shown.slice(-80)] : shown;
+    const part = shownPlainText(cut.join(""), Number.POSITIVE_INFINITY);
+    return `Eidnara cannot tell where a file in your message ends, so it keeps nothing of this part of the message: "${part}". If words of yours stand there, send them again in a message of their own.`;
+};
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
@@ -861,6 +866,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
 
+    /** Whether the user's list takes a given file, which counts as a result of `read`. One that cannot be read takes all. */
+    const withholdsFiles = ({ config, unreadTransientTools }: ResolvedPiProjectDeps): boolean =>
+        unreadTransientTools !== undefined || namesRead(config.retention?.transient_tools);
+
     // Pi resolves runtime dependencies per cwd because /cd and multi-root sessions can switch projects while registrations remain process-wide.
     // The memoized project-dependency accessor resolves project-sensitive configuration for the active cwd.
     const projectDepsByDir = new Map<string, ResolvedPiProjectDeps>();
@@ -1068,8 +1077,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     interface TypingEvent {
         /** The line as Pi gave it, which the pairing compares. */
         text: string;
-        /** What of it is offered where `typed`: {@link piTypedWords}. */
+        /** What of it is offered where `typed`: {@link piTypedWords}, and nothing of a given file. */
         words: string | null;
+        /** Where the files stand in `text`: {@link filesIn}. */
+        files?: readonly number[];
         /**
          * The prompt given to `/eidnara-aug`, which sent `text`, and when it was typed: offered in the
          * event's place where `typed`, and of that time in the place of the event's.
@@ -1368,26 +1379,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "name notice not shown:", error);
         }
     });
-    const pipedFileNoticed = new Set<string>();
-    // Pi 1.10.0 puts piped input ahead of the files given with it, and the daemon knows a given file at a message's start
-    // alone. Such a run has no interface, and its standard output carries the answer.
-    pi.on("input", ({ text }, ctx) => {
+    /**
+     * Where the files stand that were given with `text`, while the list takes `read` and `text` holds the opening of one.
+     * Tells at once of what was passed over.
+     */
+    function filesIn(text: string, isTyped: boolean, ctx: ExtensionContext) {
+        if (!text.includes(OPENS_A_FILE)) return undefined;
+        const deps = resolveProjectDepsOrRefusal(ctx);
+        if (typeof deps === "string" || !withholdsFiles(deps)) return undefined;
+        const { files, passed } = givenFiles(text, isTyped);
         try {
-            const at = typeof text === "string" ? text.indexOf('<file name="/') : -1;
-            const isBeside = at > 0 && text.includes("</file>", at) && !ctx.hasUI;
-            const sessionId = sessionIdFromContext(ctx) ?? "";
-            if (!isBeside || pipedFileNoticed.has(sessionId)) return;
-            const deps = resolveProjectDepsOrRefusal(ctx);
-            if (typeof deps === "string" || !deps.withholdsResults) return;
-            // A pass goes to the daemon in the home directory too while folding or the reduce tool is on; nothing is kept only where none goes.
-            if (!deps.projectIdentity && !isReduceOffered(deps.config)) return;
-            console.error(`[eidnara] ${PIPED_FILE_KEPT}`);
-            pipedFileNoticed.add(sessionId);
+            if (passed && ctx.hasUI) ctx.ui.notify(passedOver(passed), "warning");
+            else if (passed) console.error(`[eidnara] ${passedOver(passed)}`);
         } catch {
             // Nothing of what was thrown is logged: it can quote the message.
-            warn("the notice of a file beside piped input was not shown");
+            warn("the notice of words passed over with a given file was not shown");
         }
-    });
+        return files;
+    }
 
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");
@@ -1545,6 +1554,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // project whose configuration withdraws fold authority submits its whole
                 // array, so an additive pass omits no host message.
                 eidnaraFolds,
+                withholdsFiles: withholdsFiles(deps),
                 contextLimit: geometry?.usableSoft,
                 longestInput: geometry && Math.max(geometry.usableHard, geometry.derivation.window),
                 routed: model !== undefined && isVirtualModel(model),
@@ -1880,8 +1890,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 )
                     lost.push(record);
             }
-            for (const { entry, text, at } of lost)
-                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text, at));
+            for (const { entry, text, at, files } of lost)
+                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text, at, files));
         } catch (error) {
             warnFailed(sessionId, "typed record carry to the fork stopped:", error);
         }
@@ -1942,9 +1952,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             try {
                 words = piTypedWords(event.text, pi.getCommands?.() ?? []);
             } catch {}
+            const files = filesIn(event.text, ctx.hasUI && event.source === "interactive", ctx);
+            if (files?.length) words = besideGivenFiles(event.text, files);
             typing.waiting.push({
                 text: event.text,
                 words,
+                files,
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
                 at: Date.now(),
@@ -2027,7 +2040,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * extensions are done. Below that the stamp counts, so that not every prompt has a record. An
      * entry that takes no event has no such time. Returns the entries paired, in order.
      */
-    function pairTyped(sessionId: string, reader: PiBranchReader): SessionEntry[] {
+    function pairTyped(sessionId: string, ctx: ExtensionContext): SessionEntry[] {
+        const reader: PiBranchReader = ctx.sessionManager;
         const typing = typingBySession.get(sessionId);
         if (!typing) return [];
         for (const record of typing.unwritten.splice(0))
@@ -2077,12 +2091,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const text = typed ? (given ? given.prompt : input.words) : null;
             const at = given?.at ?? input.at;
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
+            const stored = storedText(entry);
+            // Another extension can have changed the text behind the event, and hers then stays hers.
+            const isHers = input.files?.length === 0;
+            const files = input.text === stored ? input.files : filesIn(stored, isHers, ctx);
             // The stored message says enough: its text, and a stamp that is not late.
             const isTold =
-                text === storedText(entry) &&
+                text === besideGivenFiles(stored, files) &&
                 typeof stamp === "number" &&
                 stamp - at <= LATE_STAMP_MS;
-            offers.set(entry, isTold ? { text } : { text, at });
+            offers.set(entry, isTold ? { text, files } : { text, at, files });
         };
         // The events taken by age have a bound of their own, so that no take by age drops an
         // event taken by its text: the oldest kept event of the same kind goes.
@@ -2152,7 +2170,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 keep(only);
                 continue;
             }
-            offers.set(entry, { text: null });
+            offers.set(entry, { text: null, files: filesIn(text, false, ctx) });
             // An entry that stores a kept event's text leaves its candidates as they are where
             // each came behind the candidates of every taker of such an event: none is the event
             // a taker left behind, and one may be that of a template still in its handlers. One
@@ -2169,20 +2187,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const offer = offers.get(entry);
             if (offer === undefined) continue;
             typing.paired.set(entry.id, offer);
-            const { text, at } = offer;
-            if (text !== storedText(entry) || at !== undefined)
-                writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, text, at));
+            const { text, at, files } = offer;
+            if (text !== storedText(entry) || at !== undefined || files !== undefined)
+                writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, text, at, files));
         }
         typing.readLeaf = leaf ?? typing.readLeaf;
         return users.filter((entry) => typing.paired.has(entry.id));
     }
     /** Pairs the session's new user entries; a failure leaves them to the next read. */
-    function pairTypedSafely(
-        sessionId: string | undefined,
-        reader: PiBranchReader,
-    ): SessionEntry[] {
+    function pairTypedSafely(sessionId: string | undefined, ctx: ExtensionContext): SessionEntry[] {
         try {
-            return sessionId ? pairTyped(sessionId, reader) : [];
+            return sessionId ? pairTyped(sessionId, ctx) : [];
         } catch (error) {
             warnFailed(sessionId, "typed input not paired:", error);
             return [];
@@ -2211,7 +2226,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function offerTyped(sessionId: string, ctx: ExtensionContext): void {
         // The pairing moves this mark past the entries it pairs.
         const lastRead = typingBySession.get(sessionId)?.readLeaf;
-        const paired = pairTypedSafely(sessionId, ctx.sessionManager);
+        const paired = pairTypedSafely(sessionId, ctx);
         if (paired.length === 0) return;
         try {
             const scope = captureScope(ctx);
@@ -2559,10 +2574,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = readableSessionId(ctx);
         try {
             // Every read of the branch offers what was typed: new user entries pair first.
-            pairTypedSafely(sessionId, ctx.sessionManager);
+            pairTypedSafely(sessionId, ctx);
             if (sessionId && !turn?.isNext) await typedOffers.get(sessionId);
             // A host can append a user entry while this checkpoint awaits the early offer.
-            pairTypedSafely(sessionId, ctx.sessionManager);
+            pairTypedSafely(sessionId, ctx);
             scope = captureScope(ctx);
             if (!scope) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
@@ -2649,7 +2664,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const stop = () => isEnding || switches !== begunAt;
         const run = async () => {
             // Pi's settle drops the typing events, and a turn's waits can outlast its handler.
-            pairTypedSafely(sessionId, ctx.sessionManager);
+            pairTypedSafely(sessionId, ctx);
             const previous = turnCheckpoints.get(sessionId);
             const isNext = async () => {
                 await previous;
@@ -3127,7 +3142,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
-        pipedFileNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);

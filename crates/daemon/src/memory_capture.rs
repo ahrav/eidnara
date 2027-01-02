@@ -184,6 +184,7 @@ struct OfferedMessage {
     tail: String,
     #[serde(default, deserialize_with = "offered_time")]
     created_at_ms: Option<i64>,
+    holds_file: Option<bool>,
 }
 
 /// What an [`OfferedMessage`] has beside its [`CaptureMessage`].
@@ -191,6 +192,8 @@ struct OfferedBeside {
     lead: String,
     tail: String,
     said_at_ms: Option<i64>,
+    /// `false` where the plugin has taken the given files out of the text. Without it a text of Pi's can hold one.
+    holds_file: Option<bool>,
 }
 
 impl OfferedMessage {
@@ -217,6 +220,7 @@ impl OfferedMessage {
             lead: self.lead,
             tail: self.tail,
             said_at_ms: self.created_at_ms,
+            holds_file: self.holds_file,
         };
         (message, beside)
     }

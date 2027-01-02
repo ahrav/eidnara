@@ -3638,7 +3638,8 @@ fn turns_with(words: &str) -> [Turn; 2] {
 /// OpenCode in parts that it marks as its own. Where the list takes `read`, no file and no cell holds a line of one, its
 /// base64, or a digest, behind a pass, a fold and one more pass, while the row, the summarizer and the captured source hold
 /// what was typed, and the model gets the bytes of a pass with no list. Under `bash` all stands as with no list. A rule that
-/// knows a result by its kind keeps the lines, and one that runs to the last `</file>` loses the typed line.
+/// knows a result by its kind keeps the lines, and one that runs to the last `</file>` loses the typed line. Where the row of
+/// Pi names the place, that counts: behind piped words, and past a `</file>` of the file's own.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
     const WHISTLE: &str = "granite whistle borrows a slow umbrella";
@@ -3679,6 +3680,11 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
         let turn = given_turn(pi_turn(), content, shown, lines, vec![PICTURE]);
         turns.push((turn, marked));
     }
+    let text = format!("a log{named}{WHISTLE}\n</file>\n{KETTLE}\n</file>\n{TYPED}");
+    let shown = format!("a log{named}[output withheld; bytes=89]\n</file>\n{TYPED}").leak();
+    let mut turn = given_turn(pi_turn(), json!(text), [shown, TYPED], both, vec![PICTURE]);
+    turn.rows[2]["givenFiles"] = json!([32, 121]);
+    turns.push((turn, 2));
     let file = |mime: &str, url: &str| json!({ "type": "file", "mime": mime, "filename": "given", "url": url });
     let [mut line, read] = read_parts("/w/a", &format!("1: {WHISTLE}\n2: {KETTLE}\n"));
     // Another plugin can take the line out of what the model is sent.

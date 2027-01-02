@@ -43,6 +43,8 @@ export interface CaptureMessage {
      * said ahead of the delete.
      */
     created_at_ms?: number;
+    /** `false` where Pi's plugin has taken the given files out of the text, and the daemon is to look for none in it. */
+    holds_file?: false;
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
@@ -159,17 +161,33 @@ function typedText(value: unknown): string | null {
 export interface PiTyped {
     text: string | null;
     at?: number;
+    /**
+     * Where what was read of the files given with the message stands in the entry's stored text, as two places in UTF-16
+     * units, and nothing where that text only has their form. It is absent where nobody looked.
+     */
+    files?: readonly number[];
 }
 
-/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
-export type PiTypedRecordData = { entry: string; text?: string; at?: number };
+/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, its `at` and its `files`. */
+export type PiTypedRecordData = {
+    entry: string;
+    text?: string;
+    at?: number;
+    files?: readonly number[];
+};
 
 export function piTypedRecordData(
     entry: string,
     text: string | null,
     at?: number,
+    files?: readonly number[],
 ): PiTypedRecordData {
-    return { entry, ...(text === null ? {} : { text }), ...(at === undefined ? {} : { at }) };
+    return {
+        entry,
+        ...(text === null ? {} : { text }),
+        ...(at === undefined ? {} : { at }),
+        ...(files === undefined ? {} : { files }),
+    };
 }
 
 /** A Pi record's user entry and what was typed for it, `undefined` for an entry that is no record. */
@@ -177,8 +195,15 @@ export function piTypedRecord(value: unknown): (PiTyped & { entry: string }) | u
     const custom = record(value);
     if (custom?.type !== "custom" || custom.customType !== TYPED_RECORD) return undefined;
     const data = record(custom.data);
+    const files = data?.files;
+    const isPlace = Array.isArray(files) && files.every(Number.isSafeInteger);
     return typeof data?.entry === "string"
-        ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at) }
+        ? {
+              entry: data.entry,
+              text: typedText(data.text),
+              at: wireTime(data.at),
+              files: isPlace ? files : undefined,
+          }
         : undefined;
 }
 
@@ -203,7 +228,8 @@ function piTypedRecords(entries: Iterable<unknown>): Map<string, PiTyped[]> {
  * that holds the stored text hides no other. A later record that holds a start of the stored text
  * offers that start. For `paired` and a record a string offers and `null` offers
  * nothing; `paired` is `undefined` where there is no pairing. The result `null` offers nothing.
- * Its `at` is the earliest that any of them names, whichever of them gives the text.
+ * Its `at` is the earliest that any of them names, whichever of them gives the text, and its `files` are the first's that
+ * has any.
  */
 export function piUserOffer(
     stored: string,
@@ -212,7 +238,9 @@ export function piUserOffer(
 ): PiTyped {
     const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
     const { text } = paired ?? latest ?? { text: stored };
-    return { text, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
+    const all = [...(paired ? [paired] : []), ...recorded];
+    const files = all.find((typed) => typed.files)?.files;
+    return { text, at: earliest(all.map((typed) => typed.at)), files };
 }
 
 /**
@@ -876,13 +904,14 @@ export function* piCaptureMessages(
         )
             continue;
         const stored = piMessageText(message);
-        const { text, at }: PiTyped =
+        const { text, at, files }: PiTyped =
             message.role === "user"
                 ? piUserOffer(stored, options.typed?.(entry.id), records.get(entry.id) ?? [])
                 : { text: stored };
         // The message's own time ahead of its entry's: the entry of an answer is written at its end.
         const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
-        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said };
+        const given = files ? ({ holds_file: false } as const) : {};
+        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said, ...given };
     }
 }
 

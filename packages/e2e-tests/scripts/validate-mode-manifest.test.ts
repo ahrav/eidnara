@@ -39,6 +39,7 @@ describe("mode manifest validator", () => {
             "tests/compression-fidelity-pi.test.ts",
             "tests/daemon-restart-pi.test.ts",
             "tests/drop-waiting-pi.test.ts",
+            "tests/given-file-pi.test.ts",
             "tests/history-edits-pi.test.ts",
             "tests/installed-start.test.ts",
             "tests/keyed-arm-pi.test.ts",

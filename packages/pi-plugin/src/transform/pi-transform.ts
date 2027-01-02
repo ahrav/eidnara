@@ -22,6 +22,7 @@ import {
     type TransformPassOutcome,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { type PiTyped, piMessageText, piUserOffer } from "@eidnara/opencode/shared/memory-capture";
+import { besideGivenFiles, filesAgain } from "../given-files";
 
 import type { PiBranchIndex, PiBranchReader } from "./pi-branch";
 import {
@@ -96,7 +97,9 @@ function entryIdFor(entry: SessionEntry | undefined, message: Json): string | nu
  * The allowance bounds the comparison's work. The row of a matched user message carries
  * `userTyped: false` where `userOffer`, given the entry's id and stored text, offers anything
  * other than that text, and beside it the offer as `typedLine` where it is a well-formed string
- * that is not blank and the text begins with it. Its `typedAt` is the offer's time, where it has one.
+ * that is not blank and the text begins with it, in both without the files that were given with the message. Its `typedAt`
+ * is the offer's time, where it has one. With `namesFiles` the row says where those files stand, also where the message
+ * is not the stored one.
  */
 export function entryRow(
     id: string,
@@ -104,6 +107,7 @@ export function entryRow(
     reader: PiBranchReader,
     allowance: ReferenceableAllowance,
     userOffer?: (entryId: string, stored: string) => PiTyped,
+    namesFiles = false,
 ): PiRow {
     const entryId = rowEntry(id)?.entryId;
     const entry = entryId === undefined ? undefined : reader.getEntry(entryId);
@@ -112,22 +116,28 @@ export function entryRow(
     if (entry.type === "message") {
         const stored = (entry as unknown as Json).message as Json | undefined;
         const matches = allowance.admits(message, stored) && sameJsonText(message, stored);
-        if (!matches) return { id, message };
-        if (stored?.role === "user" && userOffer) {
-            const text = piMessageText(stored);
-            const { text: offer, at } = userOffer(entry.id, text);
+        const text = stored?.role === "user" ? piMessageText(stored) : "";
+        const offered = stored?.role === "user" ? userOffer?.(entry.id, text) : undefined;
+        const files =
+            namesFiles && offered?.files && message.role === "user"
+                ? { givenFiles: filesAgain(piMessageText(message), text, offered.files) }
+                : {};
+        if (!matches) return { id, ...files, message };
+        if (offered) {
+            const { text: offer, at } = offered;
             const typedAt = at === undefined ? {} : { typedAt: at };
-            if (offer !== text) {
+            const own = besideGivenFiles(text, offered.files);
+            if (offer !== own) {
                 // An offer that ends inside a surrogate pair has no UTF-8 form, and the host refuses a body that holds one.
                 const line =
                     offer?.trim() &&
-                    text.startsWith(offer) &&
+                    own.startsWith(offer) &&
                     (offer as string & { isWellFormed(): boolean }).isWellFormed()
-                        ? { typedLine: offer }
+                        ? { typedLine: text.slice(0, text.length - own.length + offer.length) }
                         : {};
-                return { ...row, userTyped: false, ...line, ...typedAt, message };
+                return { ...row, userTyped: false, ...line, ...typedAt, ...files, message };
             }
-            return { ...row, ...typedAt, message };
+            return { ...row, ...typedAt, ...files, message };
         }
     }
     return { ...row, message };
@@ -261,6 +271,8 @@ export interface PiPassInputs {
      * the daemon's cap; otherwise the pass submits the array to its end.
      */
     eidnaraFolds: boolean;
+    /** Whether the user's list of transient tools takes a given file for a result. */
+    withholdsFiles?: boolean;
     contextLimit: number | undefined;
     /** The whole window of the model. No room for the answer is taken off, and the provider can count a request up to it. */
     longestInput?: number | undefined;
@@ -589,7 +601,14 @@ export function createPiTransform(options: PiTransformOptions) {
                     row =
                         message === NOTE_LEFT_OUT
                             ? { id, message }
-                            : entryRow(id, message, inputs.reader, allowance, userOffer);
+                            : entryRow(
+                                  id,
+                                  message,
+                                  inputs.reader,
+                                  allowance,
+                                  userOffer,
+                                  inputs.withholdsFiles,
+                              );
                     // The row of a message entry has its type only where the message has been read whole.
                     const isRead = row.type === "message";
                     if (!isRead && !new ReferenceableAllowance().admits(message)) {

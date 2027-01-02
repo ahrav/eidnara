@@ -236,6 +236,9 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         let (mid, message, role) = classify_row(index, row)?;
         let ordinal = (index as u64).saturating_add(1);
         let (mut content, block_metas) = decode_content(message, role, ordinal);
+        if role == PiRole::User {
+            mark_given_files(row, &mut content);
+        }
         // Capture offers a row's text as the user's only where the row carries no `userTyped`, so a value it refuses marks the row as `false` does.
         let mark = crate::harness_sources::pi_not_typed(row, role.wire_id());
         let not_typed = mark != Ok(false);
@@ -307,9 +310,6 @@ fn decode_content(message: &Value, role: PiRole, ordinal: u64) -> (Vec<WireBlock
     match role {
         PiRole::User | PiRole::Custom => {
             decode_user_message(message, &mut content, &mut block_metas);
-            if role == PiRole::User {
-                mark_given_files(&mut content);
-            }
         }
         PiRole::Assistant => {
             decode_assistant_message(message, ordinal, &mut content, &mut block_metas);
@@ -1166,11 +1166,27 @@ pub(crate) fn given_files_place(text: &str, goes_on: bool) -> Option<Range<usize
     place
 }
 
-/// Marks what was read of the files that the user gave with a message: its place in the first text, and each picture.
-fn mark_given_files(content: &mut [WireBlock]) {
+/// [`given_files_place`] of `text`, the first text of `row`. The plugin knows more than the text shows, so where the row names
+/// the place in its `givenFiles`, as two counts of bytes, or that there is none, by an empty array, that counts. Of a text
+/// that they do not fit, and behind any other value, nothing is kept.
+fn files_in(row: &Value, text: &str) -> Option<Range<usize>> {
+    let Some(named) = row.get("givenFiles") else {
+        return given_files_place(text, false);
+    };
+    let ends = <Vec<usize> as serde::Deserialize>::deserialize(named).ok();
+    match ends.as_deref() {
+        Some([]) => None,
+        Some(&[start, end]) if text.get(start..end).is_some() => Some(start..end),
+        _ => Some(0..text.len()),
+    }
+}
+
+/// Marks what was read of the files that the user gave with the message of `row`: its place in the first text, and each
+/// picture.
+fn mark_given_files(row: &Value, content: &mut [WireBlock]) {
     let mut texts = content.iter().enumerate();
     let place = texts.find_map(|(at, block)| match block.kind() {
-        BlockKind::Text { text } => Some((at, given_files_place(text, false))),
+        BlockKind::Text { text } => Some((at, files_in(row, text))),
         _ => None,
     });
     if let Some((at, Some(place))) = place {
@@ -1193,7 +1209,7 @@ pub(crate) fn without_given_files(row: &Value) -> Option<Value> {
         None => "/message/content".to_owned(),
     };
     let text = row.pointer(&at)?.as_str()?;
-    let cut = crate::wire::with_its_size(text, &given_files_place(text, false)?)?;
+    let cut = crate::wire::with_its_size(text, &files_in(row, text)?)?;
     let mut row = row.clone();
     *row.pointer_mut(&at)? = Value::String(cut);
     Some(row)
@@ -1421,7 +1437,7 @@ fn encode_with_meta(
     Some(Arc::new(row))
 }
 
-/// The row a re-rendered message is set into: its id alone. The session entry's `type` and `parentId` and the adapter's `userTyped`, `typedLine` and `typedAt` travel on the request only, so a re-rendered row is the same bytes with or without them; a kept row is the row as submitted.
+/// The row a re-rendered message is set into: its id alone. The session entry's `type` and `parentId` and the adapter's `userTyped`, `typedLine`, `typedAt` and `givenFiles` travel on the request only, so a re-rendered row is the same bytes with or without them; a kept row is the row as submitted.
 fn row_shell(raw: &Value) -> Value {
     let mut row = serde_json::Map::new();
     if let Some(id) = raw.get("id") {
@@ -2571,6 +2587,42 @@ mod tests {
                 blocks.all(|block| block.given_file.is_some() == kept.is_some()),
                 "{content}"
             );
+        }
+    }
+
+    /// Where the row names the place of the given files, or that the text only has the form of one, that counts and not the
+    /// text. Of a text that the named place does not fit, as one inside a character, or behind another value, nothing is
+    /// kept. A message of another role holds no given file, whatever its row says.
+    #[test]
+    fn a_row_that_names_the_place_of_its_given_files_is_taken_at_its_word() {
+        let text = "é<file name=\"/a\">\none\n</file>\ntwo\n</file>\ncount";
+        let named = "é<file name=\"/a\">\n[output withheld; bytes=15]\n</file>\ncount";
+        let whole = &*format!("[output withheld; bytes={}]", text.len());
+        let list = json!({ "retention": { "transient_tools": ["read"] } });
+        let tools = crate::transient::TransientTools::read(Some(&list)).unwrap();
+        for (role, text, mark, kept) in [
+            ("user", text, json!([19, 34]), Some(named)),
+            ("user", &text[2..], json!([]), None),
+            ("user", text, json!([1, 34]), Some(whole)),
+            ("user", text, json!([34, 19]), Some(whole)),
+            ("user", text, json!([19, 999]), Some(whole)),
+            ("user", text, json!([19]), Some(whole)),
+            ("user", text, json!([19, 34.5]), Some(whole)),
+            ("user", text, json!(null), Some(whole)),
+            ("user", text, json!("19-34"), Some(whole)),
+            ("custom", text, json!([19, 34]), None),
+        ] {
+            let id = ["eidnara:custom:1", "1a2b3c4d"][usize::from(role == "user")];
+            let message = json!({ "role": role, "content": text });
+            let row = json!({ "id": id, "givenFiles": mark, "message": message });
+            let cut = tools.without_results(&row);
+            let cut = cut.map(|mut row| row["message"]["content"].take());
+            assert_eq!(cut, kept.map(|kept| json!(kept)), "{role} {mark}");
+            let decoded = decode_pi_rows(&[Arc::new(row)]).unwrap();
+            let block = &decoded.messages[0].ck.content()[0];
+            let place = block.given_file.as_deref();
+            let cut = place.map(|place| crate::wire::with_its_size(text, place).unwrap());
+            assert_eq!(cut.as_deref(), kept, "{role} {mark}");
         }
     }
 

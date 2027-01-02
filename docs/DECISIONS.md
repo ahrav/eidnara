@@ -3383,12 +3383,18 @@ serve versions 1 and 2 already.
     still gets it. Once Eidnara has folded past it, Eidnara's own history holds none of its content, and that takes in
     the summary of Eidnara's own history with which a Pi fork can open. Evidence:
     `crates/daemon/src/transient_tests.rs#a_harnesss_own_summary_is_stored_in_no_row_while_a_tool_is_listed`.
-  - **A file that a person gives with her message counts as a result of `read` (#2770).** In Pi nothing but the text
-    shows the file, and nothing in it tells which of two closing lines ends it. The first one counts: what stands behind
-    such a line within the file is then kept, where the last one could take words that she typed. For the same reason a
-    message that she types in Pi's form is read as a given file. Evidence:
-    `crates/daemon/src/transient_tests.rs#a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone` and
-    `crates/daemon/src/codec/pi.rs#the_place_of_given_files_ends_ahead_of_what_was_typed`.
+  - **A file that a person gives with her message counts as a result of `read`, and Pi's plugin says where it ends
+    (#2770, #1324).** In Pi the text does not tell which of two closing lines ends a file: the first one kept the rest of
+    a file, and the last one could take words that she typed. The plugin runs in Pi's own process, whose arguments hold
+    the typed message, behind the last file with nothing between; else it compares the text with the named file. Where
+    neither fits, a message typed at Pi's terminal is hers. In any other all up to the last closing line is left out, and
+    she is told at once which part that is. A later process can have neither the arguments nor the file, so the place
+    stands as two numbers in the plugin's record in Pi's own session file, for as long as Pi keeps that file. A message
+    with no such record, from ahead of this or of the word `read` in the list, goes by its first closing line as before,
+    so no stored row of an open session changes. Evidence:
+    `crates/daemon/src/transient_tests.rs#a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone`,
+    `crates/daemon/src/codec/pi.rs#a_row_that_names_the_place_of_its_given_files_is_taken_at_its_word`,
+    `packages/pi-plugin/src/given-files.test.ts` and `packages/e2e-tests/tests/given-file-pi.test.ts`.
   - **Of the holds on a captured message, a memory review's alone keeps it past its 30 days (#2758).** The search index
     and a backup need the file alone, and the collector keeps that while either names it. The index takes a new hold at
     each start of the daemon, so with its hold counted a message that no memory cites did not end. Evidence:

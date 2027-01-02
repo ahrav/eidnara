@@ -155,6 +155,14 @@
             ]
         },
         {
+            "path": "tests/given-file-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a file that the user gives with a message to the real Pi, at a terminal or beside piped input, while retention.transient_tools names read (#1324): behind a fold no file below the daemon's data directory and no request of the summarizer holds a line of it, also where the file holds the line that closes its block or has more than 80 KiB, while what was typed beside it is whole in both and goes to memory alone; with an empty list each of them holds the line",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/incident-pool-green.test.ts",
             "tier": "rust-only",
             "rationale": "baseline-green incident variants executed in isolation through the incident-pool runner",

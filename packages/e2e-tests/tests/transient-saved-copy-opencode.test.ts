@@ -7,10 +7,11 @@
  */
 
 import { describe, expect, it } from "bun:test";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { closeSession } from "../src/corpus-sessions/opencode-mix";
+import { filesWith } from "../src/files-with";
 import { RustTestHarness } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
@@ -21,24 +22,6 @@ const LINES = 6_000;
 const PLANTED_AT = LINES / 2;
 
 type Part = { tool?: string; state?: { metadata?: { outputPath?: string } } };
-
-/**
- * The files below `root` whose bytes hold `text`. The daemon is at work there, so a file can go or get another name
- * between the listing and its read. Then all are listed again, since it can hold the text under the new name.
- */
-function filesWith(root: string, text: string): string[] {
-    for (let left = 5; ; left--) {
-        try {
-            const files = readdirSync(root, { recursive: true, withFileTypes: true });
-            return files
-                .filter((entry) => entry.isFile())
-                .map((entry) => join(entry.parentPath, entry.name))
-                .filter((path) => readFileSync(path).includes(text));
-        } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT" || left === 0) throw error;
-        }
-    }
-}
 
 describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a result", () => {
     it.each([

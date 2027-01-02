@@ -8710,7 +8710,8 @@ describe("Pi daemon transport across runtime teardown", () => {
             const lateFork = parent.appendMessage(user("Push the tag."));
             parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v2" });
             parent.appendCustomEntry("eidnara-typed", { entry: lateFork, text: "/push" });
-            parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v3" });
+            const files = [3, 5];
+            parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v3", files });
             // A branch inside the file: an entry with its record, then a step back to `lateFork`.
             const aside = parent.appendMessage(user("Delete the tag."));
             parent.appendCustomEntry("eidnara-typed", { entry: aside, text: "/untag" });
@@ -8853,7 +8854,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { entry: plain },
                 { entry: late, text: "/tag v2" },
                 { entry: lateFork, text: "/push" },
-                { entry: late, text: "/tag v3" },
+                { entry: late, text: "/tag v3", files },
                 { entry: lateFork, text: "/push --tags" },
             ];
             expect((await forkAt(lateFork)).records).toEqual(throughLate);
@@ -9439,5 +9440,89 @@ describe("Pi daemon transport across runtime teardown", () => {
             "opencode-plugin/src/shared/token-estimator.ts",
         );
         expect(naming("@earendil-works/pi-coding-agent")).toEqual([]);
+    });
+
+    // Rejects the files' place taken from the words alone, one that a new process or a changed file moves, a file's line in
+    // what memory is offered or in the record, her words marked as not typed for the file beside them, a form that she typed
+    // taken for a file, and any change while the list takes no `read`.
+    it.each([
+        ["takes `read`", ["read"]],
+        ["cannot be read", "read"],
+        ["takes another tool alone", ["bash"]],
+    ])("a given file goes by its own end while the list %s", async (_list, transient_tools) => {
+        const withholds = transient_tools !== undefined && !transient_tools.includes("bash");
+        const config = {
+            history_summarizer: { model: "fixture/made" },
+            retention: { transient_tools },
+        };
+        const { call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        const capture = call.getMockImplementation() as typeof HostModuleTransport.prototype.call;
+        call.mockImplementation(async (input) => {
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method !== "transform") return capture(input);
+            rows.push(...JSON.parse(JSON.stringify(input.body)).native_messages);
+            throw new Error("no reply");
+        });
+        const dir = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-given-")));
+        tempRoots.push(dir);
+        const path = join(dir, "nötes.md");
+        writeFileSync(path, "ö\n</file>\na lantern hums\n");
+        const given = `<file name="${path}">\nö\n</file>\na lantern hums\n\n</file>\n${SENTENCE}`;
+        const typed = `<file name="/no/notes">\nis mine.\n</file>\n${SENTENCE}`;
+        try {
+            const branch: unknown[] = [];
+            const pass = async (registrations: { handlers: Map<string, unknown> }, text = "") => {
+                const ctx = {
+                    ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
+                    mode: "tui",
+                };
+                if (text) {
+                    await handlerOf(registrations, "input")(
+                        { type: "input", text, source: "interactive" },
+                        ctx,
+                    );
+                    branch.push(userEntry(`entry-${branch.length}`, text));
+                }
+                const messages = branch.flatMap((entry) => {
+                    const { message } = entry as { message?: unknown };
+                    return message ? [structuredClone(message)] : [];
+                });
+                rows.length = 0;
+                await handlerOf(registrations, "context")({ type: "context", messages }, ctx);
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
+                expect(
+                    ctx.ui.notify.mock.calls.filter(([text]) => /cannot tell/.test(text)),
+                ).toEqual([]);
+                return rows.map(({ userTyped, typedLine, givenFiles }) => [
+                    userTyped,
+                    typedLine,
+                    givenFiles,
+                ]);
+            };
+            const { registrations } = await typingExtension(branch, config);
+            // By hand: 12 bytes stand ahead of the path and 3 behind it, and the file has 3, 8 and 15 in its lines.
+            const from = 12 + Buffer.byteLength(path) + 3;
+            const places = [[from, from + 26], []].map((place) => (withholds ? place : undefined));
+            const told = places.map((place) => [undefined, undefined, place]);
+            expect(await pass(registrations, given)).toEqual(told.slice(0, 1));
+            expect(await pass(registrations, typed)).toEqual(told);
+            const messages = new Map(captured(call).map((message) => [message.id, message]));
+            expect(
+                [...messages.values()].map(({ text, holds_file }) => [text, holds_file]),
+            ).toEqual([
+                [withholds ? SENTENCE : given, withholds ? false : undefined],
+                [typed, withholds ? false : undefined],
+            ]);
+            expect(JSON.stringify(textRecords(branch))).not.toContain("lantern");
+            expect(textRecords(branch)).toHaveLength(withholds ? 2 : 0);
+            // The file is gone as another process goes on with the session.
+            rmSync(path);
+            const { registrations: later } = await typingExtension(branch, config);
+            expect(await pass(later)).toEqual(told);
+        } finally {
+            call.mockRestore();
+        }
     });
 });

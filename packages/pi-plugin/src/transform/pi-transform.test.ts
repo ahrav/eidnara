@@ -3520,3 +3520,35 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         expect(read.offered).toEqual(read.marked);
     });
 });
+
+// Rejects a place counted in UTF-16 units, one that is left out where another handler has changed the message, one that is
+// sent while the list takes no `read`, and her words marked as not typed for the file beside them.
+it("a user row says where the files given with its message stand, whatever another handler made of it", () => {
+    const manager = SessionManager.inMemory("/project");
+    const ahead = '<file name="/ö.md">\n';
+    const text = `${ahead}é\n</file>\nby hand\n</file>\nsay it`;
+    const message = user(text);
+    const id = manager.appendMessage(message);
+    const files = [ahead.length, ahead.length + "é\n</file>\nby hand".length];
+    const row = (offer: string | null, shown: typeof message = message, namesFiles = true) => {
+        const offered = () => ({ text: offer, files });
+        const allowance = new ReferenceableAllowance();
+        const { message: _, ...rest } = entryRow(
+            id,
+            shown,
+            manager,
+            allowance,
+            offered,
+            namesFiles,
+        );
+        return rest;
+    };
+    // By hand: the opening has 21 bytes, and what was read 2, 9 and 7.
+    const [own, givenFiles] = [{ id, type: "message", parentId: null }, [21, 39]];
+    expect(row("say it")).toEqual({ ...own, givenFiles });
+    expect(row("say it", message, false)).toEqual(own);
+    expect(row(null)).toEqual({ ...own, userTyped: false, givenFiles });
+    const typedLine = text.slice(0, -" it".length);
+    expect(row("say")).toEqual({ ...own, userTyped: false, typedLine, givenFiles });
+    expect(row("say it", user(`ü ${text}`))).toEqual({ id, givenFiles: [24, 42] });
+});
