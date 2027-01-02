@@ -90,7 +90,7 @@ struct Channel {
     next_producer: u32,
     next_lease: u32,
     // `next_lease` as of the previous readiness evaluation. A handler that took no frame since
-    // then is not consuming, so visible data does not earn another redispatch.
+    // then is not consuming, so a frame that it was offered does not earn another redispatch.
     dispatched_lease: u32,
     // The newest frame that a dispatch was started for, so that one which the handler left
     // unread earns no second one.
