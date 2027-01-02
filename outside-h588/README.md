@@ -45,3 +45,12 @@ One host, one store size for the gap (a Find of 74 ms over 32,003 records), 3 to
 own monotonic clock at the arrival of an answer's bytes. The same build run against itself differed by at most 3.1
 percent in a median. What no run made: a fold of the Pi session's history, a line of `<project-memory>` for the
 seeded rule, a `write` or a `capture` ahead of an `end`, version 1.
+
+## Added behind the first commit of this directory
+
+- `drv/gap.ts` with `H588_END=binding` in its environment writes an `end` that names no source, which ends the
+  binding, and with `H588_SIZES=1,16,64,1000` takes its queue sizes from there. Rows: `out/tip-binding-end` and
+  `out/proto-binding-end` (78 repetitions each, 312 lines written behind the `end`, none with a record), summary
+  `out/summary-binding-end.txt`.
+- `drv/archive-line.ts` prints, word for word, what a gateway that stands answers to a Find written behind an
+  archive's exit and behind the restore.

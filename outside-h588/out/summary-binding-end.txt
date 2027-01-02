@@ -1,0 +1,22 @@
+
+### ../out/tip-binding-end
+idle | reps 30 | end answered behind its write, ms (median / worst): 0.085 / 0.128 | min 0.068 | behind holding records: 0 of 120 | behind outcomes: denied
+queue n=1 | reps 10 | end answered ms: 76.5 / 77.2 | last answer holding records ms: 76.3 / 76.8 | answers ahead holding: 1.000 / 1.000 | their bytes: 551 / 551 | ahead outcomes: {"complete":10} | behind holding: 0 of 40 | behind outcomes: denied | log wait_us of the end: 76127 / 76751
+queue n=16 | reps 10 | end answered ms: 1218 / 1242 | last answer holding records ms: 1218 / 1242 | answers ahead holding: 16.0 / 16.0 | their bytes: 8822 / 8822 | ahead outcomes: {"complete":160} | behind holding: 0 of 40 | behind outcomes: denied | log wait_us of the end: 1217816 / 1242189
+queue n=64 | reps 5 | end answered ms: 4949 / 4979 | last answer holding records ms: 4948 / 4979 | answers ahead holding: 64.0 / 64.0 | their bytes: 35318 / 35318 | ahead outcomes: {"complete":320} | behind holding: 0 of 20 | behind outcomes: denied | log wait_us of the end: 4948160 / 4979142
+queue n=1000 | reps 3 | end answered ms: 5292 / 5311 | last answer holding records ms: 5285 / 5303 | answers ahead holding: 68.0 / 68.0 | their bytes: 37526 / 37526 | ahead outcomes: {"complete":204,"unavailable":2796} | behind holding: 0 of 12 | behind outcomes: denied | log wait_us of the end: 5291944 / 5310128
+reads n=1 | reps 5 | end answered ms: 0.920 / 1.048 | last answer holding text ms: 0.843 / 0.884 | Reads ahead holding text: 1.000 / 1.000 | bytes of the record's text in them: 80.0 / 80.0 | behind holding: 0 of 20
+reads n=16 | reps 5 | end answered ms: 7.494 / 7.682 | last answer holding text ms: 7.359 / 7.548 | Reads ahead holding text: 16.0 / 16.0 | bytes of the record's text in them: 1280 / 1280 | behind holding: 0 of 20
+reads n=256 | reps 5 | end answered ms: 99.9 / 105 | last answer holding text ms: 99.9 / 105 | Reads ahead holding text: 256 / 256 | bytes of the record's text in them: 20480 / 20480 | behind holding: 0 of 20
+reads n=1000 | reps 5 | end answered ms: 385 / 389 | last answer holding text ms: 385 / 389 | Reads ahead holding text: 1000 / 1000 | bytes of the record's text in them: 80000 / 80000 | behind holding: 0 of 20
+
+### ../out/proto-binding-end
+idle | reps 30 | end answered behind its write, ms (median / worst): 0.089 / 0.114 | min 0.080 | behind holding records: 0 of 120 | behind outcomes: denied
+queue n=1 | reps 10 | end answered ms: 0.245 / 0.291 | last answer holding records ms: - / - | answers ahead holding: 0.000 / 0.000 | their bytes: 0.000 / 0.000 | ahead outcomes: {"unavailable":10} | behind holding: 0 of 40 | behind outcomes: denied | log wait_us of the end: 37.0 / 42.0
+queue n=16 | reps 10 | end answered ms: 75.2 / 75.4 | last answer holding records ms: 74.9 / 75.1 | answers ahead holding: 1.000 / 1.000 | their bytes: 551 / 551 | ahead outcomes: {"complete":10,"unavailable":150} | behind holding: 0 of 40 | behind outcomes: denied | log wait_us of the end: 74954 / 75131
+queue n=64 | reps 5 | end answered ms: 75.8 / 76.3 | last answer holding records ms: 75.1 / 75.6 | answers ahead holding: 1.000 / 1.000 | their bytes: 551 / 551 | ahead outcomes: {"complete":5,"unavailable":315} | behind holding: 0 of 20 | behind outcomes: denied | log wait_us of the end: 75448 / 75886
+queue n=1000 | reps 3 | end answered ms: 83.5 / 83.5 | last answer holding records ms: 75.2 / 75.2 | answers ahead holding: 1.000 / 1.000 | their bytes: 551 / 551 | ahead outcomes: {"complete":3,"unavailable":2997} | behind holding: 0 of 12 | behind outcomes: denied | log wait_us of the end: 81023 / 81102
+reads n=1 | reps 5 | end answered ms: 0.274 / 0.460 | last answer holding text ms: - / - | Reads ahead holding text: 0.000 / 0.000 | bytes of the record's text in them: 0.000 / 0.000 | behind holding: 0 of 20
+reads n=16 | reps 5 | end answered ms: 0.714 / 0.919 | last answer holding text ms: 0.485 / 0.739 | Reads ahead holding text: 1.000 / 1.000 | bytes of the record's text in them: 80.0 / 80.0 | behind holding: 0 of 20
+reads n=256 | reps 5 | end answered ms: 2.711 / 2.851 | last answer holding text ms: 0.894 / 1.002 | Reads ahead holding text: 2.000 / 2.000 | bytes of the record's text in them: 160 / 160 | behind holding: 0 of 20
+reads n=1000 | reps 5 | end answered ms: 8.958 / 9.610 | last answer holding text ms: 2.207 / 2.233 | Reads ahead holding text: 5.000 / 6.000 | bytes of the record's text in them: 400 / 480 | behind holding: 0 of 20

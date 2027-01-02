@@ -13,6 +13,9 @@ mkdirSync(out, { recursive: true });
 const OWN = "ws-bob";
 const BIGWS = process.env.H588_WS ?? "ws-big";
 const QUERY = "zorvath";
+/** With H588_END=binding the `end` names no source, so it ends the binding. */
+const ENDS_BINDING = process.env.H588_END === "binding";
+const theEnd = (handle: string, alias: string, id?: string) => endLine(handle, ENDS_BINDING ? undefined : alias, id);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const emit = (name: string, row: object) => appendFileSync(`${out}/${name}.jsonl`, JSON.stringify(row) + "\n");
 const r2 = (x: number) => Math.round(x * 1000) / 1000;
@@ -51,6 +54,8 @@ function judgeBehind(answers: Answer[], alias: string) {
     return {
         behind_outcomes: answers.map((a) => sourceOutcome(a, alias)),
         behind_holding: answers.filter((a) => holds(a, alias)).length,
+        behind_any_record: answers.filter((a) => (a.json?.results?.length ?? 0) > 0 || a.json?.outcome === "content").length,
+        behind_lines: ENDS_BINDING ? answers.map((a) => a.line.slice(0, 120)) : undefined,
     };
 }
 
@@ -58,7 +63,7 @@ async function idle(reps: number) {
     for (let rep = 0; rep < reps; rep++) {
         const g = await open("idle");
         const have = g.gw.answers.length;
-        const lines = [endLine(g.handle, g.alias), ...behindLines(g.handle, g.alias, g.key, g.revision)];
+        const lines = [theEnd(g.handle, g.alias), ...behindLines(g.handle, g.alias, g.key, g.revision)];
         const w = g.gw.send(lines);
         await g.gw.until(have + lines.length);
         const got = g.gw.answers.slice(have);
@@ -85,7 +90,7 @@ async function queue(sizes: number[], repsOf: (n: number) => number, deadline = 
             const have = g.gw.answers.length;
             const ahead = Array.from({ length: n }, (_, i) => findLine(g.handle, QUERY, [g.alias], `ahead-${i}`, deadline));
             const behind = behindLines(g.handle, g.alias, g.key, g.revision);
-            const lines = [...ahead, endLine(g.handle, g.alias, "the-end"), ...behind];
+            const lines = [...ahead, theEnd(g.handle, g.alias, "the-end"), ...behind];
             const w = g.gw.send(lines);
             const all = await g.gw.until(have + lines.length, 180000);
             const got = g.gw.answers.slice(have);
@@ -142,7 +147,7 @@ async function onway(reps: number) {
         const wf = g.gw.send([findLine(g.handle, QUERY, [g.alias], "under-way")]);
         await sleep(findMs * fraction);
         const behind = behindLines(g.handle, g.alias, g.key, g.revision);
-        const we = g.gw.send([endLine(g.handle, g.alias, "the-end"), ...behind]);
+        const we = g.gw.send([theEnd(g.handle, g.alias, "the-end"), ...behind]);
         await g.gw.until(have + 2 + behind.length);
         const got = g.gw.answers.slice(have);
         const exit = await shut(g.gw);
@@ -171,7 +176,7 @@ async function reads(sizes: number[], reps: number) {
             const have = g.gw.answers.length;
             const ahead = Array.from({ length: n }, (_, i) => readLine(g.handle, g.alias, g.key, g.revision, `ahead-${i}`));
             const behind = behindLines(g.handle, g.alias, g.key, g.revision);
-            const lines = [...ahead, endLine(g.handle, g.alias, "the-end"), ...behind];
+            const lines = [...ahead, theEnd(g.handle, g.alias, "the-end"), ...behind];
             const w = g.gw.send(lines);
             await g.gw.until(have + lines.length, 120000);
             const got = g.gw.answers.slice(have);
@@ -200,7 +205,7 @@ async function second(reps: number, observeMs: number) {
         const a = await open("second-a");
         const b = await open("second-b");
         const have = a.gw.answers.length;
-        const w = a.gw.send([endLine(a.handle, a.alias, "the-end")]);
+        const w = a.gw.send([theEnd(a.handle, a.alias, "the-end")]);
         await a.gw.until(have + 1);
         const endedAt = a.gw.answers[have].at;
         let asked = 0;
@@ -287,7 +292,8 @@ async function kill(n: number, reps: number, waitMs: number) {
 const quick = process.env.H588_QUICK === "1";
 if (cases.has("idle")) await idle(quick ? 3 : 30);
 if (cases.has("queue")) {
-    const sizes = quick ? [1, 4] : [1, 4, 16, 64, 256, 1000];
+    const named = process.env.H588_SIZES?.split(",").map(Number);
+    const sizes = named ?? (quick ? [1, 4] : [1, 4, 16, 64, 256, 1000]);
     await queue(sizes, (n) => (quick ? 1 : n <= 16 ? 10 : n <= 64 ? 5 : 3));
 }
 if (cases.has("onway")) await onway(quick ? 5 : 20);
