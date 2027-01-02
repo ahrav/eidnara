@@ -195,6 +195,35 @@ impl Host {
         assert_eq!(Self::words(&started), "running/started", "{started}");
     }
 
+    /// Ends the daemon that the lifecycle record names with SIGKILL, as one that ends with no teardown, and waits
+    /// until its process is gone.
+    fn kill(&mut self) {
+        let record = std::fs::read(self.data.join("eidnara/run/host-lifecycle.json"));
+        let record: Value =
+            serde_json::from_slice(&record.expect("the lifecycle record")).expect("JSON");
+        let pid = record["pid"].as_u64().expect("the daemon's pid");
+        let log =
+            std::fs::read_link(format!("/proc/{pid}/fd/2")).expect("the daemon's standard error");
+        assert_eq!(
+            log,
+            self.data.join(".eidnara-coordination/eidnara.log"),
+            "the record names another process"
+        );
+        let killed = Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .status();
+        assert!(
+            killed.expect("kill runs").success(),
+            "the daemon takes the signal"
+        );
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Path::new(&format!("/proc/{pid}")).exists() {
+            assert!(Instant::now() < deadline, "the daemon outlived SIGKILL");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        self.running = false;
+    }
+
     fn stop(&mut self) {
         let stopped = self.run(&["stop"]);
         assert_eq!(stopped["state"], "stopped", "{stopped}");
@@ -311,22 +340,33 @@ struct Started {
 /// where none is to fail, once the kernel store has left `store_starting`; a Find is then tried until it answers
 /// `complete` or [`RECOVERY`] has passed.
 fn started(file: &str, call: &str, fail: bool) -> Started {
+    // The open reads the kernel file's header by one `pread64` of its own ahead of the engine's and passes a
+    // failure there over, so the engine's first is the thread's second.
+    let which = if file == KERNEL_FILE { 2 } else { 1 };
+    started_at(file, call, fail.then_some(which), false)
+}
+
+/// [`started`] with the place of the failed call, the `which`-th `call` on `file` in each thread, and with the clean
+/// daemon ended by SIGKILL where `killed` says so, so that the start under `strace` finds the stores' logs standing.
+fn started_at(file: &str, call: &str, which: Option<usize>, killed: bool) -> Started {
+    let fail = which.is_some();
     let mut host = Host::new();
     host.start();
     host.seed("harbor", "the harbor opens at six");
     let control = host.found("harbor");
     assert_eq!(control, "complete, 1 results", "the clean daemon");
-    host.stop();
+    if killed {
+        host.kill();
+    } else {
+        host.stop();
+    }
 
     let trace = host.scratch.path().join("trace");
     let mut command = Command::new(strace());
     // With `-I 2` a fatal signal ends `strace` between two calls, so ending it detaches every process it follows.
     command.args(["-I", "2", "-f", "-qq", "-o"]).arg(&trace);
     command.arg("-e").arg(format!("trace={call}"));
-    if fail {
-        // The open reads the kernel file's header by one `pread64` of its own ahead of the engine's and passes a
-        // failure there over, so the engine's first is the thread's second.
-        let which = if file == KERNEL_FILE { 2 } else { 1 };
+    if let Some(which) = which {
         command.args([
             "-e",
             &format!("inject={call}:error=EIO:delay_enter={HELD_UP}:when={which}"),
@@ -481,6 +521,43 @@ fn a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_canno
         "{} read of {KERNEL_FILE} failed with EIO at start, and `search status` answers {}; the daemon's log: {}",
         started.failed,
         started.search,
+        started.log
+    );
+}
+
+/// The third `pread64` of the file in a thread, behind a daemon that ended with no teardown (outside seat h676, attack,
+/// faults). Behind a stop that read is tried again and the store opens, as the second is. Behind a kill the kernel
+/// store's log stands, the read falls inside a running statement of the identity check, and SQLite hands a failed read
+/// there out as a corrupt store. Fails where `search status` then answers `store_unsupported` and
+/// the log's line ends with "the store then starts empty", by which `docs/memory-reviewer-operations.md`, section 5,
+/// has the reader move a whole store aside.
+#[test]
+fn a_failed_read_of_the_kernel_store_behind_a_killed_daemon_is_not_answered_as_a_store_this_build_cannot_use()
+ {
+    let started = started_at(KERNEL_FILE, "pread64", Some(3), true);
+    assert!(
+        ["open", "unavailable/store_unavailable"].contains(&started.search.as_str()),
+        "{} read of {KERNEL_FILE} failed with EIO at a start behind a killed daemon, and `search status` answers {}; \
+         a Find: {}; the daemon's log: {}",
+        started.failed,
+        started.search,
+        started.found,
+        started.log
+    );
+}
+
+/// A later read of a start behind a stop, the sixth `pread64` of the file in a thread, which falls inside a running
+/// statement as well: the fifth and each later one of the identity check do. Fails as the test above does.
+#[test]
+fn a_later_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_cannot_use() {
+    let started = started_at(KERNEL_FILE, "pread64", Some(6), false);
+    assert!(
+        ["open", "unavailable/store_unavailable"].contains(&started.search.as_str()),
+        "{} read of {KERNEL_FILE} failed with EIO at start, and `search status` answers {}; a Find: {}; the daemon's \
+         log: {}",
+        started.failed,
+        started.search,
+        started.found,
         started.log
     );
 }
