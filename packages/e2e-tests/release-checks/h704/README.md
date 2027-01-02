@@ -10,8 +10,9 @@ tarballs ran), with the scripted Bedrock peer of `src/bedrock-peer`, and takes t
   fold, a host on `eidnara-host gateway` with one candidate of its own, a list, an erase, a stop and a start. `listed`
   writes `retention.transient_tools: ["read", "bash"]` into the user's own file. `H704_MODE=crash` kills the daemon
   inside the summarizer's run, `H704_MODE=link` makes a `cp -al` of the stopped data root and goes on,
-  `H704_MODE=join` runs util-linux's `hardlink` with its defaults over it in the copy's place, and `H704_SOURCE=1`
-  turns `source_capture.enabled` on.
+  `H704_MODE=join` runs util-linux's `hardlink` with its defaults over it in the copy's place, `H704_SOURCE=1`
+  turns `source_capture.enabled` on, and `H704_SEARCH=1` sets ranked search up with the test-only admission records
+  that `H704_ADMISSION` writes (the built example `search_admission_records` of the daemon crate).
 - `census.ts`: the physical count. Every entry below the day's home and temporary directory with its size and
   SHA-256, every SQLite store table by table and cell by cell, each mark in each form.
 - `ledger.ts`: the kernel's count. Every path that a process of the day opened for writing, created, renamed,
@@ -29,7 +30,7 @@ H704_ROOM=/some/short/dir H704_INSTALL=/where/npm/install/ran NOSNOOP=1 \
 # then: $H704_ROOM/runs/ol/{day.log,table.tsv,stores.tsv,ledger.json,census/*.json,peer-requests.json,host-answers.json}
 ```
 
-What the days of 2 January 2027 showed stands in the seat's requests `OUTSIDE-explore-table-1.md` to `-3.md`,
+What the days of 2 January 2027 showed stands in the seat's requests `OUTSIDE-explore-table-1.md` to `-5.md`,
 `OUTSIDE-explore-a-second-name.md`, `OUTSIDE-explore-a-second-name-2.md` and `OUTSIDE-explore-the-kernels-count.md`.
 
 Limits: Linux, `strace` with the right to trace its children, one host. The ledger sees opens and not the bytes of a

@@ -59,6 +59,13 @@ const MARKS = [
     { id: "bash-result", value: BASH_MARK, texts: [LEDGER] },
     { id: "bash-answer", value: BASH_ANSWER_MARK, texts: [BASH_ANSWER] },
     { id: "search-query", value: QUERY_MARK },
+    // Single words of the marks, as a search file's list of terms would hold them.
+    { id: "token-rule", value: "h704typedrule" },
+    { id: "token-read-result", value: "h704readresult" },
+    { id: "token-read-answer", value: "h704readanswer" },
+    { id: "token-bash-result", value: "h704bashresult" },
+    { id: "token-bash-answer", value: "h704bashanswer" },
+    { id: "token-host-field", value: "h704hostfield" },
 ];
 const BALLAST = "ballast words ".repeat(400);
 const RULE2 = "The ferry leaves the quay at noon, h704secondrule bowline.";
@@ -423,6 +430,35 @@ async function main(): Promise<void> {
         `harness ${HARNESS}, list ${LIST}, data root ${dataDir}, project ${workdir}, home ${user.home}`,
     );
     census("s0-before");
+    const hostProgram = join(pkg("host-linux-x64-gnu"), "payload/bin/eidnara-host");
+    const isRanked = process.env.H704_SEARCH === "1";
+    if (isRanked) {
+        // Ranked search, which a standard installation does not set up: the test-only admission records of the
+        // tree's own generator (`cargo build -p daemon --example search_admission_records --features direct-host-fixture`).
+        const out = join(RUN_DIR, "admission");
+        mkdirSync(out, { recursive: true });
+        const bundle = join(
+            pkg("host-linux-x64-gnu"),
+            "payload/model/gte-modernbert-base-f32/manifest.json",
+        );
+        log(`admission records: ${run(process.env.H704_ADMISSION ?? "", [bundle, out], own)}`);
+        log(
+            `install-search-admission: ${run(hostProgram, ["install-search-admission", join(out, "runtime-manifest.json"), join(out, "campaign-evidence.json")], own)}`,
+        );
+    }
+    /** Waits until the search files are level with the store, where ranked search is set up, and says what the status reads. */
+    const settleSearch = async (label: string): Promise<void> => {
+        if (!isRanked) return;
+        let last = "";
+        for (let waited = 0; waited < 120; waited += 1) {
+            last = run(hostProgram, ["search", "status"], own);
+            if (/"current"/.test(last) && /"admitted"/.test(last) && /"lag_commits":0/.test(last))
+                break;
+            await Bun.sleep(1_000);
+        }
+        log(`search status ${label}: ${last.slice(0, 600)}`);
+        writeFileSync(join(RUN_DIR, `search-status-${label}.txt`), last);
+    };
 
     try {
         let terminal = await user.open();
@@ -484,6 +520,7 @@ async function main(): Promise<void> {
             240_000,
             () => "",
         ).catch((error) => log(`capture did not settle: ${String(error).slice(0, 200)}`));
+        await settleSearch("s1-turns");
         census("s1-turns");
 
         if (process.env.H704_MODE === "link" || process.env.H704_MODE === "join") {
@@ -721,12 +758,14 @@ async function main(): Promise<void> {
         writeFileSync(join(RUN_DIR, "summaries.json"), JSON.stringify(summaries, null, 2));
         await turn("One more turn behind the fold: what do you hold?", "bedrock peer answer");
         processes("p2-folded");
+        await settleSearch("s2-folded");
         census("s2-folded");
 
         await host(own, workdir).catch((error) =>
             log(`HOST FAILED: ${String(error).slice(0, 300)}`),
         );
         await Bun.sleep(2_000);
+        await settleSearch("s3-host");
         census("s3-host");
 
         // The list of memories, and the erase of the typed rule by its id.
@@ -765,6 +804,7 @@ async function main(): Promise<void> {
             writeFileSync(join(RUN_DIR, "erase.txt"), `${id}\n${erased}\n`);
         } else log("NO ERASE: no memory id was found");
         await Bun.sleep(3_000);
+        await settleSearch("s4-erased");
         census("s4-erased");
 
         // The stop, and the start by the harness that goes on with the session.

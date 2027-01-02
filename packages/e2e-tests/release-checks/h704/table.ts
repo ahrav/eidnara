@@ -36,6 +36,11 @@ const RULES: readonly [RegExp, string, string][] = [
         "(the seat's own: runner, census, TLS front, pinned Pi install, the run's directories)",
         "seat",
     ],
+    [
+        /^\$TMP\/<E>\/data\/search-admission(\/|$)/,
+        "DATA/search-admission/{runtime-manifest.json,campaign-evidence.json}: the seat's test-only records that set ranked search up",
+        "seat",
+    ],
     [/^\$TMP\/<E>\/work(\/|$)/, "the project: its files and its .git", "person"],
     [
         /^\$TMP\/(<E>|<P>)\/config\/eidnara(\/|$)/,
