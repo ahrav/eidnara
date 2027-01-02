@@ -747,6 +747,9 @@ const server: Plugin = async (ctx) => {
                     return;
                 }
                 addresses.configuredBy(config);
+                // Read with each pass and each call for capture work: what OpenCode resolved for a provider, and this object
+                // until its list has come.
+                liveSessionState.modelLimits.requestTimeouts = addresses.requestTimeouts;
                 const builtins = getEidnaraBuiltinCommands(
                     compactionOffText(foldAuthority.startup),
                 );

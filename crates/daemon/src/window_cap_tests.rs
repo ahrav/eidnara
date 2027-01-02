@@ -1729,6 +1729,7 @@ mod request_loop {
                 failures,
                 overruns,
                 doubts,
+                held_short: None,
                 model_chain_digest: history_summarizer::model_chain_digest(&chain),
                 token_budget: 32_000,
             });
@@ -1807,6 +1808,7 @@ mod request_loop {
                 failures: 0,
                 overruns: 4,
                 doubts: 0,
+                held_short: None,
                 model_chain_digest: history_summarizer::model_chain_digest(&chain),
                 token_budget: 32_000,
             };
