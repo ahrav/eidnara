@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { fsError, hasErrnoCode, isMissingError, ProviderError } from "./errors";
 import {
     MAX_SYMLINK_HOPS,
+    refuseProcPath,
     resolveAndFenceBytes,
     resolveAndFenceProviderPath,
     revalidateProviderPath,
@@ -381,10 +382,32 @@ async function pathExists(path: string): Promise<boolean> {
     }
 }
 
+// What can be told in words of our own where a Git command fails, by its code and the start of its complaint.
+const GIT_CAUSES = [
+    [/^ENOENT/, "there is no git on the PATH"],
+    [/^ERR_CHILD_PROCESS_STDIO_MAXBUFFER/, "its answer is above the limit"],
+    [/^fatal: not a git repository/m, "the directory is no Git repository"],
+    [/^fatal: detected dubious owner/m, "another user owns it, and no safe.directory is read here"],
+    [/^fatal: (Needed a single|Not a valid)/m, "the repository has no such commit"],
+    [/^warning: ignoring broken ref/m, "Git ignores a broken tag"],
+] as const;
+const GIT_WORDS_KEPT = "Git's own words are not repeated, since they can quote a file";
+
+/** Git quotes a line of any file that it cannot read, also of one behind the fence to which a link in the repository
+ *  leads. So its words choose the cause that is told and are never passed on. */
+function gitError(path: string, args: string[], error: unknown): ProviderError {
+    const { code, signal, stderr } = Object(error) as Record<string, unknown>;
+    const known = GIT_CAUSES.find(([words]) => words.test(`${code}\n${stderr}`));
+    const cause = known ? `: ${known[1]}` : `; ${GIT_WORDS_KEPT}`;
+    const command = `git ${args.join(" ")} ended with ${code ?? signal}`;
+    return new ProviderError("git_error", `Could not inspect ${path}: ${command}${cause}`);
+}
+
 async function git(
     pathAtUse: () => Promise<string>,
     args: string[],
     encoding: BufferEncoding = "utf8",
+    named = args,
 ): Promise<string> {
     const repoPath = await pathAtUse();
     try {
@@ -394,11 +417,10 @@ async function git(
             maxBuffer: GIT_OUTPUT_MAX_BYTES,
         });
         // A listing ends with 0 where Git left out a ref that it could not read, and says so on standard error.
-        if (args[0] === "tag" && stderr.includes("ignoring broken ref")) throw new Error(stderr);
+        if (args[0] === "tag" && stderr.includes("ignoring broken ref")) throw { code: 0, stderr };
         return stdout.trim();
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        throw new ProviderError("git_error", `Could not inspect ${repoPath}: ${message}`);
+        throw gitError(repoPath, named, error);
     }
 }
 
@@ -412,8 +434,10 @@ async function gitMayHideDescent(
 ): Promise<boolean> {
     const isShallow = await git(pathAtUse, ["rev-parse", "--is-shallow-repository"]);
     if (isShallow !== "true") return false;
-    const roots = ["rev-list", "--max-parents=0", "--pretty=raw", tip, `^${base}`, "--"];
-    return /^tree .*\nparent /m.test(await git(pathAtUse, roots));
+    // The two commits come from Git's own answers, so an error does not name them.
+    const named = ["rev-list", "--max-parents=0", "--pretty=raw"];
+    const roots = await git(pathAtUse, [...named, tip, `^${base}`, "--"], "utf8", named);
+    return /^tree .*\nparent /m.test(roots);
 }
 
 /** Ends the poll where a directory of the loose tags, read as Git reads them, cannot be listed: Git says nothing. */
@@ -428,7 +452,10 @@ async function requireListableTags(pathAtUse: (below?: string) => Promise<string
     let entries = -1;
     for (let next = pending.pop(); next; next = pending.pop()) {
         try {
-            const directory = await pathAtUse(next.path);
+            const directory = await pathAtUse(next.path).catch((error: unknown) => error);
+            // What resolves to itself is no link.
+            if (directory !== next.path) await refuseProcPath(next.path);
+            if (typeof directory !== "string") throw directory;
             // Git reads no directory for the tags of such a repository.
             if (format === "reftable") return;
             const links = next.links + (directory === next.path ? 0 : 1);
@@ -469,11 +496,7 @@ async function gitIsAncestor(
         if (typeof error === "object" && error !== null && "code" in error && error.code === 1) {
             return false;
         }
-        const message = error instanceof Error ? error.message : String(error);
-        throw new ProviderError(
-            "git_error",
-            `Could not compare commits in ${repoPath}: ${message}`,
-        );
+        throw gitError(repoPath, ["merge-base", "--is-ancestor"], error);
     }
 }
 
