@@ -118,6 +118,7 @@ mod unread_docs;
 pub mod window_coverage;
 pub mod wire;
 
+mod repeated_lines;
 pub mod transform;
 pub(crate) mod transient;
 pub(crate) mod use_outcome_writer;
@@ -11517,7 +11518,9 @@ impl HandlerCore {
         if withholds && !is_unknown {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
-                TransientAnswers::in_window(&store, &parsed, meta)
+                let hold = self.route_hold(channel).unwrap_or_default();
+                let shown = memory_capture::lock_hold(&hold).shown();
+                TransientAnswers::in_window(&store, &parsed, meta, &shown.looked)
                     .map_err(|error| error.to_string())
             });
             parsed.transient_answers = match answers {
@@ -21685,9 +21688,12 @@ fn cached_boundary_messages<'a>(
                         },
                     );
                     // The cache holds what a durable result shows, whichever list a route had.
-                    let outcome = match block.wire.kind() {
-                        crate::wire::BlockKind::ToolResult { output, .. } if block.transient => {
-                            Some(Arc::from(crate::tool_outcome::shown_outcome(true, output)))
+                    let outcome = match block.kept_wire().kind() {
+                        crate::wire::BlockKind::ToolResult { output, .. }
+                            if block.is_kept_in_part() =>
+                        {
+                            let shown = crate::tool_outcome::shown_outcome(block.transient, output);
+                            Some(Arc::from(shown))
                         }
                         _ => outcome,
                     };
@@ -21724,10 +21730,7 @@ fn sel_kind_for_flat(block: &crate::wire::FlatBlock, outcome: Option<Arc<str>>) 
     match block.kind_tag.as_str() {
         "tool_call" => SelKind::ToolCall {
             name: block.name.clone().unwrap_or_default(),
-            input: std::borrow::Cow::Borrowed(match block.wire.kind() {
-                crate::wire::BlockKind::ToolCall { input, .. } => block.kept_input(input),
-                _ => &Value::Null,
-            }),
+            input: std::borrow::Cow::Borrowed(block.kept_input()),
         },
         "tool_result" => SelKind::ToolResult {
             tool_name: match block.wire.kind() {
@@ -22533,6 +22536,8 @@ mod tests {
     mod tool_vocabulary_tests;
     #[path = "transient_answer_tests.rs"]
     mod transient_answer_tests;
+    #[path = "transient_repeat_tests.rs"]
+    mod transient_repeat_tests;
     #[path = "transient_tests.rs"]
     pub(crate) mod transient_tests;
     #[path = "unknown_shape_tests.rs"]
@@ -28745,6 +28750,11 @@ mod tests {
         config: DaemonConfig,
     ) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
         let (handler, store, dir, project) = handler_with_store(state, config);
+        open_kernel(&handler, &dir).await;
+        (handler, store, dir, project)
+    }
+
+    async fn open_kernel(handler: &Handler, dir: &tempfile::TempDir) {
         let root = dir.path().join("kernel");
         handler.kernel.set_expected(true);
         handler
@@ -28752,7 +28762,6 @@ mod tests {
             .open(root, StoreOpenPolicy::default(), handler.cancel.clone())
             .await;
         assert_eq!(handler.kernel.state(), kernel_routes::KernelState::Ready);
-        (handler, store, dir, project)
     }
 
     #[tokio::test]

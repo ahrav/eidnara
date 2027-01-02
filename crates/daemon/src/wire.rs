@@ -143,6 +143,9 @@ pub struct FlatBlock {
     /// The result of a transient tool of the route, one that brings what such a result held, or a block of a transient answer or of a harness's own summary ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
     #[serde(skip_serializing)]
     pub(crate) transient: bool,
+    /// The block without the lines of such a result that it repeats, where it repeats one: what a reader keeps of it. Its stored identity is a word of its own.
+    #[serde(skip_serializing)]
+    pub(crate) cut: Option<Box<WireBlock>>,
     /// Whether the block is transient as one of a harness's own summary. Its role does not say so: Pi's stands under the user's.
     #[serde(skip_serializing)]
     of_a_withheld_summary: bool,
@@ -188,18 +191,28 @@ impl FlatBlock {
         self.synthetic
     }
 
-    /// The digest that a row keeps of the block's content: its SHA-256 in hex, or the fixed word of a transient one.
+    /// Whether a digest or a size of the block would tell of what is withheld of it.
+    pub(crate) fn is_kept_in_part(&self) -> bool {
+        self.transient || self.cut.is_some()
+    }
+
+    /// The block without the lines that it repeats. Of one that is transient it is the whole block still, and the reader withholds that itself.
+    pub(crate) fn kept_wire(&self) -> &WireBlock {
+        self.cut.as_deref().unwrap_or(&self.wire)
+    }
+
+    /// The digest that a row keeps of the block's content: its SHA-256 in hex, or the fixed word of one that is kept in part.
     pub(crate) fn kept_digest(&self) -> String {
-        if self.transient {
+        if self.is_kept_in_part() {
             TRANSIENT_DIGEST.to_owned()
         } else {
             fingerprint_digest(&self.content_hash)
         }
     }
 
-    /// What a row keeps of `text`, a text of the block: nothing where the block is transient, but for a shell line or a text beside a given file, whose tag row keeps [`Self::line_without_output`].
+    /// What a row keeps of `text`, a text of the block: nothing where the block is kept in part, but for a shell line or a text beside a given file, whose tag row keeps [`Self::line_without_output`].
     pub(crate) fn kept<'t>(&self, text: &'t str) -> &'t str {
-        if self.transient { "" } else { text }
+        if self.is_kept_in_part() { "" } else { text }
     }
 
     /// The text of a shell line of the user's, or of a user's text that holds what was read of a file they gave, transient or not, [`with_its_size`]. Empty where the place is and the block holds no text, as a picture. `None` for any other block, and where the place does not fit the text.
@@ -207,9 +220,12 @@ impl FlatBlock {
         with_its_size(self.text(), self.wire.result_place()?)
     }
 
-    /// What a row, the summarizer and a selection are given of `input`, the arguments of a call that is the block: nothing where the call stands in a transient answer.
-    pub(crate) fn kept_input<'t>(&self, input: &'t Value) -> &'t Value {
-        if self.transient { &Value::Null } else { input }
+    /// What the summarizer is given of the arguments of a call that is the block: nothing where the call stands in a transient answer.
+    pub(crate) fn kept_input(&self) -> &Value {
+        match self.kept_wire().kind() {
+            BlockKind::ToolCall { input, .. } if !self.transient => input,
+            _ => &Value::Null,
+        }
     }
 
     /// The text of a text block as the summarizer and the boundary are shown it beside `message`, all blocks of its message. A transient shell line keeps what stands around its output, and a text what stands around a given file. The first text of a transient answer, or of a harness's own summary that is withheld, stands for all of them, by their size alone.
@@ -218,7 +234,10 @@ impl FlatBlock {
         message: impl IntoIterator<Item = &'t FlatBlock>,
     ) -> Cow<'t, str> {
         if !self.transient || self.text().is_empty() {
-            return Cow::Borrowed(self.text());
+            return Cow::Borrowed(match self.kept_wire().kind() {
+                BlockKind::Text { text } => text,
+                _ => "",
+            });
         }
         if let Some(mut line) = self.line_without_output() {
             // A command is the user's own, whatever it holds. What is typed beside a file can hold what a host put there.
@@ -495,11 +514,15 @@ fn project_messages_from_state<'a>(
                 .ok();
             let mut flat = flatten_block(receipt, &msg, index, arc_id)?;
             flat.transient = tools.marks(&flat.wire) || ingress.answers.hold(&msg.mid, index);
+            let cuts = ingress.answers.cuts_of(&msg.mid);
+            let lost = cuts.and_then(|cuts| cuts.get(&index));
+            flat.cut = lost.map(|lost| Box::new(lost.left_of(&flat.wire)));
+            let word = lost.map(|lost| lost.word.clone());
             flat.of_a_withheld_summary = ingress.answers.is_a_summary(&msg.mid);
             if !flat.synthetic {
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
-                    byte_fingerprint: flat.kept_digest(),
+                    byte_fingerprint: word.unwrap_or_else(|| flat.kept_digest()),
                     unread_list: false,
                 });
             }
@@ -700,6 +723,7 @@ fn flatten_block(
         bytes,
         content_hash,
         transient: false,
+        cut: None,
         of_a_withheld_summary: false,
         synthetic: msg.ck.meta.synthetic,
         tool_call_id,

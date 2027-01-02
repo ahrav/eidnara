@@ -184,10 +184,8 @@ impl<'a> IdentitySelection<'a> {
                 missing.get_or_insert_with(|| meta.mid.clone());
                 continue;
             };
-            let entry = HistorySummarizerSelectedMessageIdentity {
-                mid: meta.mid.clone(),
-                block_identities: block_identities.clone(),
-            };
+            let entry =
+                HistorySummarizerSelectedMessageIdentity::of(meta.mid.clone(), block_identities);
             let separator = usize::from(!self.selected.is_empty() || !entries.is_empty());
             serialized_len += separator
                 + serde_json::to_vec(&entry)
@@ -1497,7 +1495,10 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
                 let typed = is_typed.then_some((native, typed_from..typed_bytes));
                 (!normalized.is_empty()).then_some((normalized, typed))
             }
-            BlockKind::Media(media) => Some((media_placeholder(media), None)),
+            BlockKind::Media(_) => match block.kept_wire().kind() {
+                BlockKind::Media(media) => Some((media_placeholder(media), None)),
+                _ => None,
+            },
             _ => None,
         })
         .collect();
@@ -1596,12 +1597,12 @@ fn tool_parts(
 ) -> Vec<(String, bool)> {
     let mut parts = Vec::new();
     for block in &message.blocks {
-        match block.wire.kind() {
-            BlockKind::ToolCall { name, input, .. }
+        match block.kept_wire().kind() {
+            BlockKind::ToolCall { name, .. }
                 if block.transient
                     || (bare_calls && !pairs.answered_in_message.contains(block.id.as_str())) =>
             {
-                parts.push((format_tool_summary(name, block.kept_input(input)), false));
+                parts.push((format_tool_summary(name, block.kept_input()), false));
             }
             BlockKind::ToolResult {
                 tool_name, output, ..
@@ -1629,9 +1630,9 @@ fn tool_pairs(blocks: &[FlatBlock]) -> crate::tool_outcome::ToolPairs<'_> {
                 .filter(|block| !block.synthetic)
                 .map(|block| {
                     let part = match block.wire.kind() {
-                        BlockKind::ToolCall { name, input, .. } => ToolBlock::Call {
+                        BlockKind::ToolCall { name, .. } => ToolBlock::Call {
                             name,
-                            input: block.kept_input(input),
+                            input: block.kept_input(),
                         },
                         BlockKind::ToolResult { .. } => ToolBlock::Result,
                         _ => ToolBlock::Other,
@@ -2332,6 +2333,24 @@ mod tests {
                 HistorySummarizerNoFireReason::IdentityBudget { .. }
             )
         ));
+    }
+
+    #[test]
+    fn the_places_of_cut_lines_take_no_room_of_the_identity_budget() {
+        let mut case = BudgetCase::new(&[("user", "u1"), ("assistant", "a2")]);
+        let word = |last: &str| format!("transient-line:{}{last}", "7,".repeat(200_000));
+        let stored = case.identities.get_mut("a2").unwrap();
+        stored[0].byte_fingerprint = word("7");
+        let mut stored = stored.clone();
+        let AssembleHistorySummarizerFiringOutcome::Fire(firing) = case.assemble() else {
+            panic!("the message fits");
+        };
+        let selected = &firing.selected_range_identities[1];
+        assert_eq!(selected.block_identities[0].byte_fingerprint.len(), 64);
+        assert!(selected.is_of(Some(&stored)) && !selected.is_of(None));
+        // The digest tells of a change all the same.
+        stored[0].byte_fingerprint = word("8");
+        assert!(!selected.is_of(Some(&stored)));
     }
 
     #[test]

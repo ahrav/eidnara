@@ -788,7 +788,7 @@ fn counted_fault(
         .ok()?;
     selected
         .iter()
-        .all(|message| stored.get(&message.mid) == Some(&message.block_identities))
+        .all(|message| message.is_of(stored.get(&message.mid)))
         .then(|| {
             let kept = durable.chunk_retry.as_ref();
             count_on_chunk(kept, range, mids.first().copied(), key, fault)

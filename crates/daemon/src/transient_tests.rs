@@ -413,11 +413,16 @@ pub(super) fn hex(bytes: &[u8]) -> String {
 pub(super) fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSet<String> {
     let search = AhoCorasick::new(needles.iter().map(|(_, bytes)| bytes)).unwrap();
     let mut found = BTreeSet::new();
-    let mut look = |place: &str, bytes: &[u8]| {
+    each_below(root, |place, bytes| {
         for hit in search.find_overlapping_iter(bytes) {
             found.insert(format!("{place}: {}", needles[hit.pattern().as_usize()].0));
         }
-    };
+    });
+    found
+}
+
+/// Calls `look` with the path and the bytes of each file below `root`, and as `path:table.column` with each cell of a store.
+pub(super) fn each_below(root: &Path, mut look: impl FnMut(&str, &[u8])) {
     let mut directories = vec![root.to_path_buf()];
     while let Some(directory) = directories.pop() {
         for entry in std::fs::read_dir(directory).unwrap() {
@@ -438,7 +443,6 @@ pub(super) fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSe
             }
         }
     }
-    found
 }
 
 /// Calls `look` with each value of the store at `path` under `table.column`, and with a blob's inflated bytes.
@@ -475,7 +479,8 @@ pub(crate) fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
                         let _ = flate2::read::DeflateDecoder::new(blob).read_to_end(&mut inflated);
                         look(&format!("{column} inflated"), &inflated);
                     }
-                    _ => {}
+                    ValueRef::Real(number) => look(column, number.to_string().as_bytes()),
+                    ValueRef::Null => {}
                 }
             }
         }
@@ -3011,10 +3016,11 @@ fn said_by(served: &Value, word: &str) -> Vec<Vec<String>> {
 }
 
 /// Whose words are kept where they repeat a listed tool's result: the user's own, and those that OpenCode hands the parent
-/// of a subagent as the result of `task`, unless that tool is listed too. A rule that looks for the words of a result, or
-/// that takes the result of `task` for a summary, fails one of the first two.
+/// of a subagent as the result of `task`, which lose the line alone, unless that tool is listed too. A rule that looks for
+/// the words of a result in hers, or that takes the result of `task` for a summary, fails one of the first two.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn words_that_repeat_a_listed_tools_result_are_kept_unless_their_own_tool_is_listed() {
+    const BESIDE: &str = "It says to the parent:";
     let found_behind = async |repeats: Value, tools: &[&str]| {
         let (handler, _store, dir, project) =
             handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
@@ -3027,10 +3033,13 @@ async fn words_that_repeat_a_listed_tools_result_are_kept_unless_their_own_tool_
         settled(&handler).await;
         found_below(
             dir.path(),
-            &[("it".to_owned(), RETOLD[0].as_bytes().to_vec())],
+            &[
+                ("it".to_owned(), RETOLD[0].as_bytes().to_vec()),
+                ("beside".to_owned(), BESIDE.as_bytes().to_vec()),
+            ],
         )
     };
-    let text = format!("It says: {}", RETOLD[0]);
+    let text = format!("{BESIDE} {}", RETOLD[0]);
     let user = opencode_row(
         "u2",
         "user",
@@ -3050,8 +3059,11 @@ async fn words_that_repeat_a_listed_tools_result_are_kept_unless_their_own_tool_
         ]),
     );
     let kept = "data/eidnara/context/store.db:tags.source_bytes: it";
+    let beside = "data/eidnara/context/store.db:tags.source_bytes: beside";
     assert!(found_behind(user, &[VAULT]).await.contains(kept));
-    assert!(found_behind(task.clone(), &[VAULT]).await.contains(kept));
+    let of_task = found_behind(task.clone(), &[VAULT]).await;
+    assert!(of_task.contains(beside));
+    assert!(!of_task.contains(kept));
     assert_eq!(found_behind(task, &[VAULT, "task"]).await, BTreeSet::new());
 }
 
@@ -3286,7 +3298,8 @@ fn a_window_on_a_route_without_a_list_withholds_nothing() {
         (listed(&[]), has_withheld, true),
     ] {
         request.transient_tools = tools;
-        let found = TransientAnswers::in_window(&store, &request, &meta).unwrap();
+        let looked = Default::default();
+        let found = TransientAnswers::in_window(&store, &request, &meta, &looked).unwrap();
         assert_eq!(
             found.is_a_summary("eidnara:compactionSummary:c0ffee00"),
             is_withheld
@@ -3351,6 +3364,8 @@ async fn a_handoff_is_charged_nothing_of_a_withheld_summary_of_pis() {
         turn.rows[0]["message"]["details"] = json!("b".repeat(size));
         let mut request: TransformRequest = serde_json::from_value(turn.request(0, 1_000)).unwrap();
         request.transient_tools = tools.clone();
+        let (meta, looked) = Default::default();
+        let answers = TransientAnswers::in_window(&store, &request, &meta, &looked);
         let held = handler.source_capture.offer(source_capture::Offer {
             profile: turn.profile,
             session_id: SESSION.to_owned(),
@@ -3359,8 +3374,7 @@ async fn a_handoff_is_charged_nothing_of_a_withheld_summary_of_pis() {
             epoch: handler.source_capture.epoch(),
             documents: None,
             candidates: false,
-            transient_answers: TransientAnswers::in_window(&store, &request, &Default::default())
-                .unwrap(),
+            transient_answers: answers.unwrap(),
             transient_tools: tools,
         });
         held.map(|_held| handler.source_capture.report(false, now_ms())["retained_bytes"].clone())

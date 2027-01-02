@@ -16,6 +16,7 @@ use host_runtime::wire::ByteBudget;
 use super::*;
 use crate::codec::pi::given_files_place;
 use crate::harness_sources::QUESTION_ANSWER_ID;
+use crate::repeated_lines;
 use crate::tool_vocabulary::QUESTION_TOOL;
 use crate::transient::{FILE_TOOL, TransientTools};
 
@@ -128,6 +129,8 @@ pub(crate) struct Hold {
 pub(crate) struct Shown {
     /// Whether an assistant's or a person's message is a transient answer, by [`key`] of its id.
     is_transient: HashMap<u128, bool>,
+    /// What the pass's look for repeated lines found, for the next one.
+    pub(crate) looked: Arc<repeated_lines::Looked>,
     /// When the oldest message of the window was made. No later pass shows one from before it.
     from_ms: Option<i64>,
     _charge: Option<ByteCharge>,
@@ -147,7 +150,8 @@ impl Shown {
     ) -> Self {
         let answers = &request.transient_answers;
         let entries = request.messages.len() + earlier.is_transient.len().min(MAX_KEPT_CLASSES);
-        let bytes = entries * 2 * std::mem::size_of::<(u128, bool)>();
+        let bytes = entries * 2 * std::mem::size_of::<(u128, bool)>()
+            + repeated_lines::heap_bytes(&answers.looked);
         let Some(charge) = budget.try_charge(bytes) else {
             return Self::default();
         };
@@ -167,6 +171,7 @@ impl Shown {
         }
         Self {
             is_transient,
+            looked: Arc::clone(&answers.looked),
             from_ms: made.min(),
             _charge: Some(charge),
         }

@@ -1654,13 +1654,23 @@ fn find_signature(value: &Value) -> Option<String> {
 /// own, since a provider can give one id twice.
 fn tool_part<'m>(message: &'m Value, (call, nth): (&str, usize)) -> Option<&'m Value> {
     let parts = message.get("parts")?.as_array()?.iter();
+    // The codec makes a result of a part that has ended alone.
+    let has_ended = |part: &&Value| {
+        let status = tool_status(part);
+        part["type"] == "tool" && matches!(status.as_deref(), Some("completed" | "error"))
+    };
     let is_one = |part: &&Value| part.get("callID").and_then(Value::as_str) == Some(call);
-    parts.filter(is_one).nth(nth)
+    parts.filter(is_one).filter(has_ended).nth(nth)
 }
 
 /// The arguments of `call` in the row `message`.
 pub(crate) fn input<'m>(message: &'m Value, call: (&str, usize)) -> Option<&'m Value> {
     tool_part(message, call)?.pointer("/state/input")
+}
+
+/// The error of `call` in the row `message`. A source is made of it also where the model is shown another text.
+pub(crate) fn error<'m>(message: &'m Value, call: (&str, usize)) -> Option<&'m str> {
+    tool_part(message, call)?.pointer("/state/error")?.as_str()
 }
 
 /// The file that OpenCode names in the row `message` as that of the whole result of `call`. It names one also for a result

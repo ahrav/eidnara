@@ -836,6 +836,47 @@ pub struct HistorySummarizerSelectedMessageIdentity {
     pub block_identities: Vec<BlockIdentity>,
 }
 
+impl HistorySummarizerSelectedMessageIdentity {
+    /// The identities `stored` of `mid` as a firing holds them.
+    pub fn of(mid: String, stored: &[BlockIdentity]) -> Self {
+        let mut block_identities = stored.to_vec();
+        for block in &mut block_identities {
+            if let Cow::Owned(short) = in_a_firing(&block.byte_fingerprint) {
+                block.byte_fingerprint = short;
+            }
+        }
+        Self {
+            mid,
+            block_identities,
+        }
+    }
+
+    /// Whether a firing that holds this was shown the message that is `stored` so.
+    pub fn is_of(&self, stored: Option<&Vec<BlockIdentity>>) -> bool {
+        let is_one = |(held, stored): (&BlockIdentity, &BlockIdentity)| {
+            held.kind_tag == stored.kind_tag
+                && held.unread_list == stored.unread_list
+                && held.byte_fingerprint == in_a_firing(&stored.byte_fingerprint)
+        };
+        stored.is_some_and(|stored| {
+            let mut both = self.block_identities.iter().zip(stored);
+            self.block_identities.len() == stored.len() && both.all(is_one)
+        })
+    }
+}
+
+/// `fingerprint` as a firing holds it. A block can have lost thousands of lines. A digest stands in the place of where they stood,
+/// and the whole is as long as any block's, so that no message fills the bound of a firing by them.
+fn in_a_firing(fingerprint: &str) -> Cow<'_, str> {
+    match fingerprint.strip_prefix("transient-line:") {
+        Some(places) => {
+            let digest = format!("{:x}", Sha256::digest(places));
+            Cow::Owned(format!("transient-line:{}", &digest[..49]))
+        }
+        None => Cow::Borrowed(fingerprint),
+    }
+}
+
 /// Why a History Summarizer fact set, or its claims block, was rejected as a whole (Q30). Closed and content-free: the daemon's validator produces it, and the publication transaction records a fact set's rejection as a nonadmission reason; a claims rejection reaches only the claims diagnostic line, never a nonadmission record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "snake_case")]
@@ -1459,8 +1500,14 @@ impl HistorySummarizerDurableState {
         }
         for selected in &mut shown.selected_range_identities {
             let blocks = selected.block_identities.iter_mut();
-            for block in blocks.filter(|block| block.unread_list) {
-                (block.byte_fingerprint, block.unread_list) = ("transient".to_owned(), false);
+            for block in blocks {
+                if block.unread_list {
+                    (block.byte_fingerprint, block.unread_list) = ("transient".to_owned(), false);
+                }
+                // Where the lines stood that a block lost, and of which tools they are, stays too.
+                if block.byte_fingerprint.starts_with("transient-line:") {
+                    block.byte_fingerprint.truncate("transient-line".len());
+                }
             }
         }
         shown
@@ -2239,7 +2286,7 @@ pub struct PendingRewriteState {
 
 /// The durable identity fingerprint for one block of a message. The transform records
 /// the ordered vector per `mid` and rejects later drift instead of silently applying
-/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and of what the model answered to one, and says nothing of the content.
+/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and of what the model answered to one, and `transient-line`, with where each line stood, for that of a block that repeats a line of such a result. Neither holds a word or a digest of what was withheld.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockIdentity {
     pub kind_tag: String,
@@ -5941,8 +5988,8 @@ fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::
     BLOCK_IDENTITY_ROWS.delete_session_rows(tx, session_id)
 }
 
-/// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word, or the mark of a list that could not be read: by them a later pass knows a
-/// transient answer whose result has left the window. Each other message is stored anew by the pass that next shows it, and
+/// Deletes the rows of a session whose folds are reset, but for those that hold a fixed word, or the mark of a list that could not be read: by them a later pass knows a
+/// transient answer, or a block that lost a line, whose result has left the window. Each other message is stored anew by the pass that next shows it, and
 /// [`MemoryStore::mark_undone_note`] orders two messages by the passes that stored them. So a row that stays has no place in that
 /// order until a pass shows its message ([`BlockIdentityDelta::shown`]), and it names no document's owner any more.
 fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
@@ -5951,7 +5998,7 @@ fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::R
     tx.execute(
         "DELETE FROM block_identities WHERE session_id = ?1 AND NOT EXISTS(
              SELECT 1 FROM json_each(identities)
-              WHERE json_extract(value, '$.byte_fingerprint') = 'transient'
+              WHERE json_extract(value, '$.byte_fingerprint') GLOB 'transient*'
                  OR json_extract(value, '$.unread_list'))",
         params![session_id],
     )?;
@@ -10523,7 +10570,7 @@ impl MemoryStore {
     }
 
     /// The session's `meta` where the store holds no block identity and no history segment of it; `None` where it holds
-    /// either, or no row. A row that holds the word of a transient answer is no content: a session that the harness folds has
+    /// either, or no row. A row that holds a fixed word of what is withheld is no content: a session that the harness folds has
     /// no other. It looks at no other table, and the `meta` itself can hold text of the session. One statement
     /// reads the three, so no commit stands between them.
     pub fn load_meta_if_no_content(
@@ -10535,7 +10582,7 @@ impl MemoryStore {
                 "SELECT meta FROM cache_state WHERE session_id = ?1
                     AND NOT EXISTS (SELECT 1 FROM block_identities WHERE session_id = ?1
                         AND NOT EXISTS (SELECT 1 FROM json_each(identities)
-                            WHERE json_extract(value, '$.byte_fingerprint') = 'transient'))
+                            WHERE json_extract(value, '$.byte_fingerprint') GLOB 'transient*'))
                     AND NOT EXISTS (SELECT 1 FROM history_segments WHERE session_id = ?1)",
             )?
             .query_row(params![session_id], |row| row.get::<_, String>(0))
@@ -16578,7 +16625,7 @@ impl MemoryStore {
                             Ok(stored) => stored,
                             Err(e) => return Ok(PublishTxnOutcome::Serde(e.to_string())),
                         };
-                        if stored.as_ref() != Some(&selected.block_identities) {
+                        if !selected.is_of(stored.as_ref()) {
                             return Ok(PublishTxnOutcome::FenceRejected(format!(
                                 "selected history_summarizer message {} changed after firing",
                                 selected.mid
@@ -31415,6 +31462,20 @@ mod tests {
         for word in ["words of hers", "unread_list", &digest] {
             assert!(!told.contains(word), "{told}");
         }
+    }
+
+    /// A client is told that a block lost a line, and neither where nor of which tool's result.
+    #[test]
+    fn an_answer_to_a_client_keeps_the_place_of_a_cut_line_back() {
+        let mut state = publishing_meta().history_summarizer;
+        let block = &mut state.selected_range_identities[0].block_identities[0];
+        block.byte_fingerprint =
+            r#"transient-line:["00ff",[{"id":"r1#0","tools":["vault"]}],[],false]"#.to_owned();
+        let shown = state.without_refused_answers().selected_range_identities;
+        assert_eq!(
+            shown[0].block_identities[0].byte_fingerprint,
+            "transient-line"
+        );
     }
 
     /// So is one whose row gained the mark of an unreadable list alone, beside the digest that the firing read.

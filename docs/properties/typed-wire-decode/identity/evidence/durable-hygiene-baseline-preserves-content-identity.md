@@ -99,5 +99,5 @@ and refresh path without enabling the memo differential or a test hook.
   transient one, since #2073 also a block of a transient answer, and since #2362 a shell line that the user
   ran in Pi while the list takes `bash`, and since #2667 a user's text that holds a file given with the message, and the
   image or `data:` file part of one, while the list takes `read`,
-  and since #2361 one of a harness's own summary while a tool is listed. The baseline sees no edit of that but one that takes its
+  and since #2361 one of a harness's own summary while a tool is listed, and since #2627 a block that repeats a line of a transient result. The baseline sees no edit of that but one that takes its
   text away.

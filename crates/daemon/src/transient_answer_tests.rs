@@ -2084,11 +2084,20 @@ async fn is_refused(handler: &Handler, route: u16, request: Value) -> bool {
 async fn a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alone() {
     let (handler, store, _dir) = three_roots("pi").await;
     let turn = [("u1", "ask"), ("a1", "call vault"), ("r1", "result vault")];
-    let shown = [&turn[..], &[("a2", "say"), ("u2", "ask")]].concat();
-    let window = |shown: &[(&str, &str)]| shown_as("pi", shown);
+    let shown = [&turn[..], &[("a2", "say"), ("u2", "ask"), ("a3", "say")]].concat();
+    // The last message repeats a line of the result, and is no content either.
+    let window = |shown: &[(&str, &str)]| {
+        let mut asked = shown_as("pi", shown);
+        for row in asked["native_messages"].as_array_mut().unwrap() {
+            if row["id"] == "r1" || row["id"] == "a3" {
+                row["message"]["content"][0]["text"] = json!("a line of the vault's own result");
+            }
+        }
+        asked
+    };
     pass(&handler, window(&shown)).await;
     let stored = store.all_block_identities_for_test(SESSION).into_keys();
-    assert!(stored.eq(["a2", "r1"]));
+    assert!(stored.eq(["a2", "a3", "r1"]));
     assert!(is_refused(&handler, 8, window(&shown[..2])).await);
     source_capture_tests::pass_on(&handler, test_route(8), window(&shown)).await;
     let ordinary = json!({ "outside": [{ "kind_tag": "text", "byte_fingerprint": "a digest" }] });
