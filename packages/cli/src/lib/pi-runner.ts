@@ -33,9 +33,12 @@ import {
     resolveLifecycleDataRoot,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { refusedRootObstacle, startObstacle } from "@eidnara/opencode/shared/host-lifecycle/policy";
+import { lockedPlatform } from "@eidnara/opencode/shared/platform";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import {
+    type HarnessClosure,
+    lockedHarnessClosures,
     namesItself,
     type RunningPi,
     type UnfitPi,
@@ -50,27 +53,17 @@ import { getPiNodeProgram, piEntrypoint } from "./pi-helpers";
 import type { PromptIO } from "./prompts";
 import { printableLine } from "./terminal-text";
 
-/** A release of Pi that the daemon makes its own Pi calls with, as the lock writes it. */
-interface PinnedPi {
-    readonly version: string;
-    readonly closure: {
-        readonly sha256: string;
-        readonly manifest_path: string;
-        readonly platforms: readonly string[];
-        readonly anchors: { readonly "pi-install": { readonly source_path: string } };
-    };
-}
-
-/** Declared, since the type that the compiler reads from the lock has `also_qualified` only while there is one. */
-const LOCKED: PinnedPi & { readonly also_qualified?: readonly PinnedPi[] } =
-    productionInputs.harnesses.pi;
-const RELEASES = [LOCKED, ...(LOCKED.also_qualified ?? [])];
+/**
+ * The releases of Pi that the daemon makes its own Pi calls with on this machine; none where no platform is its. Each use
+ * asks anew, since a look at the C library can fail once and answer later.
+ */
+const releases = (): HarnessClosure[] => lockedHarnessClosures("pi");
 
 /** The Node.js that runs each of them. */
 export const PINNED_NODE: string = productionInputs.harness_runtimes.node;
 /** Their releases, the newest last. */
-export const PINNED_PI_RELEASES: readonly string[] = pinnedReleases(LOCKED);
-const NEWEST = RELEASES.find(({ version }) => version === PINNED_PI_RELEASES.at(-1)) ?? LOCKED;
+export const PINNED_PI_RELEASES: readonly string[] = pinnedReleases(productionInputs.harnesses.pi);
+const NEWEST = PINNED_PI_RELEASES.at(-1);
 
 /** A file of a manifest: where the daemon keeps it, where it copies it from, and what it is. */
 interface ManifestFile extends PinnedFile {
@@ -80,9 +73,9 @@ interface ManifestFile extends PinnedFile {
 }
 
 /** The files of `release`. The build lays the manifests beside the program, since each has 0.8 MB that few commands read. */
-function filesOf({ closure }: PinnedPi): readonly ManifestFile[] {
-    const name = closure.manifest_path.slice(closure.manifest_path.lastIndexOf("/") + 1);
-    const places = [`./${name}`, `../../../../${closure.manifest_path}`];
+function filesOf({ manifest_path }: HarnessClosure): readonly ManifestFile[] {
+    const name = basename(manifest_path);
+    const places = [`./${name}`, `../../../../${manifest_path}`];
     const file = places.map((place) => new URL(place, import.meta.url)).find(existsSync);
     if (file === undefined) throw new Error(`${name} is not in this installation`);
     return (JSON.parse(readFileSync(file, "utf8")) as { nodes: ManifestFile[] }).nodes;
@@ -120,8 +113,8 @@ export interface UsersPi {
     readonly version: string | null;
 }
 
-const pinnedAs = ({ version }: UsersPi): PinnedPi | undefined =>
-    RELEASES.find((known) => known.version === version);
+const pinnedAs = ({ version }: UsersPi): HarnessClosure | undefined =>
+    releases().find((known) => known.version === version);
 
 /** What runs that Pi, as a session on it sees itself, or `undefined` where its command does not show it. */
 function runningPi({ path }: UsersPi): RunningPi | undefined {
@@ -138,8 +131,8 @@ function misfit(
     const release = pinnedAs(pi);
     if (release === undefined)
         return { why: `this is Pi ${pi.version ?? "of a release that it does not tell"}` };
-    const { source_path } = release.closure.anchors["pi-install"];
-    if (!piEntrypoint(pi.path)?.endsWith(`/${source_path}`))
+    const source_path = release.anchors["pi-install"]?.source_path;
+    if (source_path === undefined || !piEntrypoint(pi.path)?.endsWith(`/${source_path}`))
         return { why: "its launcher does not show where Pi lies" };
     const running = runningPi(pi);
     if (running === undefined) return { why: "it does not say which Node.js runs it" };
@@ -191,25 +184,24 @@ export function fetchedPi(directory: string, pi?: UsersPi, manifest = filesOf): 
     const at = inInstall(fetchedPiRoots(directory));
     // An update of Eidnara can pin a newer one than the one that is there.
     return (
-        RELEASES.find((release) => firstOther(manifest(release), at) === undefined)?.version ??
+        releases().find((release) => firstOther(manifest(release), at) === undefined)?.version ??
         "torn"
     );
 }
 
 /** Whether the daemon's own copy of the newest pinned Pi is whole, as from a session of before. */
 function isStored(root: string, manifest: typeof filesOf): boolean {
-    const copy = join(managedSubtreePath(root), "harness-closures", NEWEST.closure.sha256);
+    const newest = releases().find(({ version }) => version === NEWEST);
+    if (newest === undefined) return false;
+    const copy = join(managedSubtreePath(root), "harness-closures", newest.manifest_sha256);
     return (
         existsSync(copy) &&
-        firstOther(manifest(NEWEST), ({ path }) => join(opened(copy), "files", path)) === undefined
+        firstOther(manifest(newest), ({ path }) => join(opened(copy), "files", path)) === undefined
     );
 }
 
 /** Whether this machine is one that the pinned Pi and Node.js are for. */
-export const isRunnersPlatform = (): boolean =>
-    process.platform === "linux" &&
-    process.arch === "x64" &&
-    NEWEST.closure.platforms.includes("linux-x64-gnu");
+export const isRunnersPlatform = (): boolean => releases().length > 0;
 
 /** The data root, looked at as a start does ahead of its first write, or why a daemon could not use it. */
 export function runnerRoot(): { readonly root: string } | { readonly refused: string } {
@@ -289,7 +281,7 @@ export async function offerPi(
     if ("root" in place && !isDry) steps.settle(place.root, pi);
     if ("root" in place && steps.hasPi(place.root, pi)) return;
     const without = `Without a Pi of its own Eidnara does not ${jobs.join(" or ")} for your Pi sessions. Stored memories stay available.`;
-    const both = `Pi ${NEWEST.version} and Node.js ${PINNED_NODE}`;
+    const both = `Pi ${NEWEST} and Node.js ${PINNED_NODE}`;
     // Each of the two can hold the data root's path, and a path any character.
     const shown = (text: string) => shownPlainText(text, Number.POSITIVE_INFINITY);
     if ("refused" in place) {
@@ -471,15 +463,16 @@ export async function fetchPi(
         writeFileSync(join(part, "package-lock.json"), JSON.stringify(npmLock));
         noteUnfit(part, pi, manifest);
         const { status, said } = await npmCi([npm, ...script], part);
-        if (status === 0 && stands(part) === NEWEST.version) {
+        if (status === 0 && stands(part) === NEWEST) {
             publish(part, directory);
             return undefined;
         }
         if (status === 0) return "npm laid other files than the daemon takes";
         if (said.includes("EINTEGRITY"))
             return "the registry of your npm handed out another archive than npm's own registry has, as one does that repacks. npm kept nothing of it";
-        if (/\bE404\b/.test(said) && said.includes("node-linux-x64"))
-            return `the registry of your npm has no package node-linux-x64. A session on Pi ${NEWEST.version} under Node.js ${PINNED_NODE} from nodejs.org brings the daemon both as well`;
+        const node = lockedPlatform()?.node_package;
+        if (/\bE404\b/.test(said) && node !== undefined && said.includes(node))
+            return `the registry of your npm has no package ${node}. A session on Pi ${NEWEST} under Node.js ${PINNED_NODE} from nodejs.org brings the daemon both as well`;
         return reasonOf(npmReason(said) || status);
     } finally {
         clear(part);
@@ -562,7 +555,7 @@ export const runnerSteps = (manifest = filesOf): RunnerSteps => ({
     },
     hasPi: (root, pi) =>
         whyNotPinned(pi, manifest) === undefined ||
-        fetchedPi(fetchedPiPath(root), pi, manifest) === NEWEST.version ||
+        fetchedPi(fetchedPiPath(root), pi, manifest) === NEWEST ||
         isStored(root, manifest),
     freeBytes,
     fetch: fetchPi,

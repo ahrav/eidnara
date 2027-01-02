@@ -37,6 +37,7 @@ import { waitFor } from "../src/harness-primitives";
 import { createdId } from "../src/memory-tool-results";
 import { MockProvider, type MockResponse } from "../src/mock-provider/server";
 import { createIsolatedEnv, type IsolatedEnv } from "../src/opencode-runner/spawn";
+import { PAYLOAD_PACKAGE } from "../src/payload-package";
 import { PiTestHarness } from "../src/pi-harness";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { type HarnessHost, RustTestHarness } from "../src/rust-harness";
@@ -639,7 +640,7 @@ async function openPlugin(
 async function main(): Promise<number> {
     if (!process.env.TMPDIR) throw new Error("TMPDIR must name a directory for the run");
     const payload = resolve(
-        process.env[PAYLOAD_DIR_ENV] ?? join(REPO_ROOT, "packages/host-linux-x64-gnu"),
+        process.env[PAYLOAD_DIR_ENV] ?? join(REPO_ROOT, "packages", PAYLOAD_PACKAGE),
     );
     const example = join(REPO_ROOT, "target/debug/examples/resumed_task");
     const missing = missingPayloadFiles(payload).map((file) => join(payload, file));

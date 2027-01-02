@@ -231,6 +231,7 @@ let loaded: NativeAddon | null | undefined;
 let loadError: Error | undefined;
 let constructorCapability: NativeCapabilities | undefined;
 
+// The next lines are written by `bun scripts/platform-table.ts`.
 const PLATFORM_PACKAGES = {
     "linux-x64": {
         package: "@eidnara/host-linux-x64-gnu",

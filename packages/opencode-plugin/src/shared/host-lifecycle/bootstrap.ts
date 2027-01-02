@@ -34,6 +34,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { log } from "../logger";
+import { glibcVersion, platformOf } from "../platform";
 import type { InstallLayout } from "./contract-vocabulary";
 import { ancestorFault, faultOf, isSafeAncestor } from "./paths";
 
@@ -98,20 +99,6 @@ export interface PlatformReaders {
     procSelfFdUsable: () => boolean;
 }
 
-function detectGlibcVersion(): string | null {
-    try {
-        const report: unknown = process.report?.getReport?.();
-        if (typeof report === "object" && report !== null) {
-            const header = (report as { header?: { glibcVersionRuntime?: unknown } }).header;
-            const version = header?.glibcVersionRuntime;
-            if (typeof version === "string" && version.length > 0) return version;
-        }
-    } catch {
-        // fall through to the conservative null below
-    }
-    return null;
-}
-
 /** `statfs` reports `PROC_SUPER_MAGIC` as `f_type` for procfs mounts. */
 const PROC_SUPER_MAGIC = 0x9fa0n;
 
@@ -157,7 +144,7 @@ export const defaultPlatformReaders: PlatformReaders = {
     platform: process.platform,
     arch: process.arch,
     kernelRelease: () => os.release(),
-    glibcVersion: detectGlibcVersion,
+    glibcVersion,
     procSelfFdUsable: detectProcSelfFd,
 };
 
@@ -176,12 +163,13 @@ function meetsFloor(value: string, floor: string): boolean {
 }
 
 export type PlatformGate =
-    | { ok: true; target: "linux-x64-gnu" }
+    | { ok: true; target: string }
     | { ok: false; reason: "unsupported_platform"; detail: string };
 
 /**
- * Enforce the exact release-contract target table: Linux x64 with kernel and
- * glibc at or above their floors plus usable procfs self-fd execution.
+ * Enforce the release contract's table of platforms: a row for the system and
+ * the processor, with kernel and glibc at or above its floors, plus usable
+ * procfs self-fd execution.
  * Unknown, below-floor, and unverifiable hosts are `unsupported_platform`.
  */
 export function checkPlatform(readers: PlatformReaders = defaultPlatformReaders): PlatformGate {
@@ -190,27 +178,23 @@ export function checkPlatform(readers: PlatformReaders = defaultPlatformReaders)
         reason: "unsupported_platform",
         detail,
     });
-    const platforms = hostRelease.platforms.supported;
-    if (readers.platform === "linux") {
-        if (readers.arch !== "x64") return rejected("unsupported architecture");
-        const linux = platforms.find((entry) => entry.target === "linux-x64-gnu");
-        if (!linux || !("kernel_min" in linux) || !("glibc_min" in linux)) {
-            return rejected("no linux target in the release contract");
-        }
-        if (!meetsFloor(readers.kernelRelease(), linux.kernel_min)) {
-            return rejected("kernel below the supported floor");
-        }
-        const glibc = readers.glibcVersion();
-        if (glibc === null) return rejected("glibc version is unverifiable");
-        if (!meetsFloor(glibc, linux.glibc_min)) {
-            return rejected("glibc below the supported floor");
-        }
-        if (!readers.procSelfFdUsable()) {
-            return rejected("procfs self-fd execution is unavailable");
-        }
-        return { ok: true, target: "linux-x64-gnu" };
+    const row = platformOf(readers.platform, readers.arch);
+    if (row === undefined) {
+        const isKnown = hostRelease.platforms.supported.some(({ os }) => os === readers.platform);
+        return rejected(isKnown ? "unsupported architecture" : "unsupported operating system");
     }
-    return rejected("unsupported operating system");
+    if (!meetsFloor(readers.kernelRelease(), row.kernel_min)) {
+        return rejected("kernel below the supported floor");
+    }
+    const glibc = readers.glibcVersion();
+    if (glibc === null) return rejected("glibc version is unverifiable");
+    if (!meetsFloor(glibc, row.glibc_min)) {
+        return rejected("glibc below the supported floor");
+    }
+    if (!readers.procSelfFdUsable()) {
+        return rejected("procfs self-fd execution is unavailable");
+    }
+    return { ok: true, target: row.target };
 }
 
 // ---------------------------------------------------------------------------
