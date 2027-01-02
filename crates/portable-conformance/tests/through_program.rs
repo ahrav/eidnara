@@ -25,8 +25,9 @@ use portable_conformance::{
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CaptureAnswer, CaptureBody, CaptureOutcome, Client,
     EndAnswer, EndRequest, FindAnswer, FindBody, FindRequest, LeasedWork, MAX_LINE_BYTES,
-    ReachAnswer, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Reply, Request, WriteAnswer, WriteRequest, decode_answer,
+    MAX_WORK_PROMPT_BYTES, MAX_WORK_SYSTEM_BYTES, ReachAnswer, ReachRequest, ReachSource,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, Request, WriteAnswer,
+    WriteRequest, decode_answer,
 };
 use serde_json::json;
 
@@ -305,6 +306,54 @@ fn a_piece_handed_on_behind_a_later_one_is_held_to_its_own_and_to_the_wait_of_it
         "the client's program handed on a `work` whose `lease_ms` is not what its gateway sent";
     let said = ProviderError(format!("the program failed: {said}"));
     assert_eq!(past, Err(said));
+}
+
+/// The relay keeps the text of a piece until the program hands it on. Sixty pieces of the longest texts, 18.75 MiB, go
+/// through one program one behind another. A program that asks twice for each piece and hands on the first alone has one
+/// more in hand at each step: 51 of these pieces stand under the bound of 16 MiB, so the step at which it asks for the
+/// 52nd in hand, its 51st or the next, fails. One that hands its first piece on again fails there. Rejects a relay that keeps each
+/// piece until its gateway ends, one that drops a piece past its bound and then calls it none that its gateway sent, and
+/// one with no bound.
+#[test]
+fn a_relay_keeps_a_piece_until_it_is_handed_on_and_holds_no_more_than_its_bound() {
+    let scratch = scratch("through-program-in-hand");
+    let form = json!({"work": {}}).as_object().expect("a form").clone();
+    let work = SentCapture {
+        request_id: "c-1".to_owned(),
+        handle: "h".to_owned(),
+        deadline_ms: 5_000,
+        form,
+    };
+    // The step that fails among sixty, from one on, with its failure.
+    let failed = |script: &str| {
+        let program = ["sh", "-c", script].map(OsString::from).to_vec();
+        let inner = failing(Duration::from_secs(120));
+        let mut provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
+        let mut steps = (1..=60).map(|step| (step, provider.capture(LEASING_LONG, &work)));
+        steps.find_map(|(step, answer)| match answer.map(|answer| answer.body) {
+            Ok(CaptureBody::Answered(CaptureOutcome::Work(_))) => None,
+            Ok(body) => panic!("{script}: {step}: {body:?}"),
+            Err(ProviderError(said)) => Some((step, said)),
+        })
+    };
+    let on = r#""$0" "$@""#;
+    assert_eq!(failed(on), None);
+    // The provider counts its pieces, so the first of two has an odd number.
+    let first = r#"sed -u -n '/"work_id":"[0-9]*[13579]"/p'"#;
+    let asks_twice = format!("sed -u p | {on} | {first}");
+    let in_hand =
+        "the client's program asked for more than 16 MiB of `work` that it has not handed on";
+    let in_hand = format!("the program failed: {in_hand}");
+    // The relay can have let go of the first of two ahead of the second, and has one less in hand then.
+    let (step, said) = failed(&asks_twice).expect("a bound");
+    assert!([51, 52].contains(&step), "{step}");
+    assert_eq!(said, in_hand);
+    let again = format!("{on} | sed -u '1h;1!g'");
+    let said =
+        "the client's program handed on a `work` whose `work_id` is not what its gateway sent";
+    let said = format!("the program failed: {said}");
+    assert_eq!(failed(&again), Some((2, said)));
+    std::fs::remove_dir(&scratch).expect("the scratch directory is empty and goes");
 }
 
 /// The end of a program removes its two pipes and leaves what else stands in their directory: a file that the test put
@@ -665,7 +714,8 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 /// each other request and a Bind on the gateway [`HELD`] for its fourth before it answers. It holds the first Find, or
 /// Bind on [`AT_3`], until its fifth, where one is given, takes a message. The list, the last call first, stands as what
 /// it passed over too. What it answered in a gateway's place it counts from [`ANSWERED`] on, three for each entry of the list.
-/// On the gateway [`LEASING`] it answers each `capture` itself, with a piece whose `work_id` is the list's length.
+/// On the gateways [`LEASING`] and [`LEASING_LONG`] it answers each `capture` itself, with a piece whose `work_id` is the
+/// list's length and, on the second, whose texts are the longest that the contract takes.
 struct Failing(
     ScriptedProvider,
     Duration,
@@ -695,6 +745,8 @@ const HELD: &str = "a gateway whose Bind the provider holds";
 const UNCLOSED: &str = "a gateway whose close the provider fails";
 const AT_3: &str = "a gateway whose Bind the provider binds at version 3";
 const LEASING: &str = "a gateway whose every `capture` the provider answers with a new piece";
+const LEASING_LONG: &str =
+    "a gateway whose every `capture` the provider answers with a new long piece";
 
 impl Provider for Failing {
     fn build_identity(&self) -> String {
@@ -788,13 +840,18 @@ impl Provider for Failing {
     ) -> Result<CaptureAnswer, ProviderError> {
         self.2.push("capture");
         std::thread::sleep(self.3);
-        if gateway != LEASING {
-            return self.0.capture(gateway, request);
-        }
+        let (system, prompt) = match gateway {
+            LEASING => ("a system".to_owned(), "a prompt".to_owned()),
+            LEASING_LONG => (
+                "s".repeat(MAX_WORK_SYSTEM_BYTES),
+                "p".repeat(MAX_WORK_PROMPT_BYTES),
+            ),
+            _ => return self.0.capture(gateway, request),
+        };
         let work = LeasedWork {
             work_id: self.2.len().to_string(),
-            system: "a system".to_owned(),
-            prompt: "a prompt".to_owned(),
+            system,
+            prompt,
             max_output_tokens: 1,
             lease_ms: 90_000,
         };
