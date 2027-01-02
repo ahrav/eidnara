@@ -97,6 +97,8 @@ export interface LoadResultDetailed {
     isHomeDeclined: boolean;
     /** The person that the user's file names. */
     person: NamedPerson | undefined;
+    /** What says that the user's list of transient tools cannot be read; the first of the warnings holds it behind `[user config] `. */
+    unreadTransientTools: string | undefined;
     /** Whether results of any tool are withheld: the user's list of transient tools names one or cannot be read. */
     withholdsResults: boolean;
     loadOutcome: LoadOutcome;
@@ -599,7 +601,7 @@ export function sessionOwnFile(directory: string, root: string): string | undefi
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
  * `directory` itself where it is in use as a project of its own, so a file there that is not the root's still counts for
- * them then. The first warning names it, and where it is refused the plugin withdraws its fold authority, as the daemon
+ * them then. The first warning but the line on the user's list of transient tools names it, and where it is refused the plugin withdraws its fold authority, as the daemon
  * does on such a route. The next names an unread `eidnara.json` beside it.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
@@ -612,11 +614,15 @@ export function loadSessionConfigDetailed(directory: string): LoadResultDetailed
         const unreadBeside = loadConfigFileDetailed(left, "project")?.unreadBeside;
         if (loaded.admission.status === "admitted") loaded.admission = admission;
         const refused = withdrawUnresolvedFoldAuthority(loaded.config, admission);
+        const standing = loaded.config.configWarnings ?? [];
+        // The line on the user's list of transient tools stays first.
+        const first = loaded.unreadTransientTools === undefined ? 0 : 1;
         loaded.config.configWarnings = [
+            ...standing.slice(0, first),
             warning,
             ...(unreadBeside ? [`[config] ${unreadBeside}`] : []),
             ...refused.map((w) => `[config] ${w}`),
-            ...(loaded.config.configWarnings ?? []),
+            ...standing.slice(first),
         ];
     }
     return loaded;
@@ -749,9 +755,9 @@ function loadOverUserTier(
     for (const file of [projectLoaded, userLoaded])
         if (file?.unreadBeside) allWarnings.unshift(`[${file.source} config] ${file.unreadBeside}`);
     const unread = userLoaded?.unreadTransientTools;
-    if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
     const person = userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined;
     takeNameWarnings(allWarnings, person, projectLoaded?.path, userLoaded);
+    if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
 
     if (allWarnings.length > 0) {
         config.configWarnings = allWarnings;
@@ -783,6 +789,7 @@ function loadOverUserTier(
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userLoaded?.config.allow_home_project === false,
         person,
+        unreadTransientTools: unread,
         withholdsResults: !!unread || !!config.retention?.transient_tools?.length,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,

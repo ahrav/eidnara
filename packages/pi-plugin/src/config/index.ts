@@ -91,11 +91,11 @@ export interface LoadPiConfigResult {
     warnings: string[];
     /**
      * What says that the user's list of transient tools cannot be read. `shown` is the loader's sentence, which
-     * `warnings` holds behind `[user config] `, after {@link nameWarnings} alone. `stored` is that sentence for the status, whose text Pi's session
+     * `warnings` holds first, behind `[user config] `. `stored` is that sentence for the status, whose text Pi's session
      * keeps: it names the file with no directory.
      */
     unreadTransientTools?: { shown: string; stored: string } | undefined;
-    /** What {@link takeNameWarnings} says of a name that is not in force as it was meant; `warnings` holds each first, behind its prefix. */
+    /** What {@link takeNameWarnings} says of a name that is not in force as it was meant; `warnings` holds them behind {@link unreadTransientTools} alone, each with its prefix. */
     nameWarnings: string[];
     /** Whether results of any tool are withheld: the user's list of transient tools names one or cannot be read. */
     withholdsResults: boolean;
@@ -678,11 +678,11 @@ function mergeLoadedFiles(
         if (unreadBeside) warnings.unshift(`[${scope} config] ${unreadBeside}`);
     const unread = userLoaded?.unreadTransientTools;
     const unreadFile = userLoaded?.unreadPath ?? userLoaded?.path ?? "";
-    if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);
     const person = userLoaded ? namedPerson(parsed.config.principal, userLoaded.path) : undefined;
     const projectLoaded = loadedFiles.find(({ scope }) => scope === "project");
     const userRead = userLoaded && { ...userLoaded, outcome: userLoaded.loadOutcome };
     const nameWarnings = takeNameWarnings(warnings, person, projectLoaded?.path, userRead);
+    if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),

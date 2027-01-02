@@ -2674,8 +2674,10 @@ describe("what a file turns off stays off in both loaders", () => {
                 expect(others.length < warnings.length).toBe(!!files[user]?.includes(list));
                 const name = /"principal": "([^"]+)"/.exec(files[user] ?? "")?.[1];
                 expect([person?.name, config.principal]).toEqual([name, name]);
+                const first = others.length < warnings.length ? 1 : 0;
+                if (first === 1) expect(warnings[0]).toContain("transient_tools");
                 if (/writes a|as it is written/.test(told.join()))
-                    expect(warnings.slice(0, told.length)).toEqual(told);
+                    expect(warnings.slice(first, first + told.length)).toEqual(told);
                 expect(warnings.join()).not.toContain("tovik");
             }
             // Rejects a look that follows a link at a file that is not read: its target can be on a disk that does not answer.

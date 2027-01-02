@@ -284,7 +284,8 @@ it("a_name_not_in_force_is_told_once_in_a_process_and_again_behind_a_reload", as
     write({ principal: "mirel" });
     const named = await runtimeIn(checkout, evaluatedAgain, "reload");
     expect(onName(await named.start())).toEqual([]);
-    write({});
+    // The line on the user's list stands ahead of the one that is taken out, and stays.
+    write({ retention: { transient_tools: "read" } });
     again.resetLoggedPiConfigDirs();
     const logged = spyOn(loggerModule, "log").mockImplementation(() => undefined);
     try {
@@ -293,6 +294,7 @@ it("a_name_not_in_force_is_told_once_in_a_process_and_again_behind_a_reload", as
         expect(lines.filter((line) => /principal|config loaded from/.test(line))).toEqual([
             expect.stringContaining(`config loaded from: ${later}`),
         ]);
+        expect(lines.filter((line) => line.includes(UNREAD))).toHaveLength(1);
     } finally {
         logged.mockRestore();
     }

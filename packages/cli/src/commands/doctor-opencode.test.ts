@@ -2674,6 +2674,37 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
 });
 
 describe("doctor OpenCode below a checkout's root", () => {
+    // Rejects a loader that puts the line behind a name that is not in force, and one that puts it behind a session's own file.
+    it("the_line_on_a_list_that_cannot_be_read_stands_ahead_of_each_other_warning", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const user = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        const repo = realpathSync(makeTempDir("eidnara-doctor-checkout-"));
+        const sub = join(repo, "sub");
+        mkdirSync(join(repo, ".git"));
+        for (const folder of [repo, sub]) {
+            mkdirSync(join(folder, ".eidnara"), { recursive: true });
+            for (const name of ["eidnara.jsonc", "eidnara.json"])
+                writeJsonc(join(folder, ".eidnara", name), { principal: "tovik" });
+        }
+        writeFileSync(user, '{ "retention": { "transient_tools": ["vault"] }, "retention": {} }');
+        writeJsonc(user.slice(0, -1), { principal: "tovik" });
+        const warnings: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warnings.push(unjudged(message));
+        });
+        try {
+            await toldBy(sub);
+            const shown = warnings.filter((line) => /^\[\w+ ?\w*\]|more config/.test(line));
+            expect(shown).toHaveLength(5);
+            expect(shown[0]).toContain("/retention stands more than once");
+            expect(shown[4]).toMatch(/^\.\.\. and [2-9] more config warning\(s\)$/);
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
     // Rejects a line for the user's file and the root's alone.
     it("the_doctor_says_the_switches_of_a_sessions_own_file", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();

@@ -886,8 +886,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (cached) return cached;
         const switchedLoad = loadPiConfig({ cwd: dir, unreadAtStart: loaded.unreadUserFile });
         // The routes keep the name of the start, so a load that reads another one says nothing of the name in force.
+        // Those lines stand behind the one on the user's list of transient tools.
+        const at = switchedLoad.unreadTransientTools ? 1 : 0;
         if (switchedLoad.person?.name !== loaded.person?.name)
-            switchedLoad.warnings.splice(0, switchedLoad.nameWarnings.splice(0).length);
+            switchedLoad.warnings.splice(at, switchedLoad.nameWarnings.splice(0).length);
         logPiConfigLoad({
             dir,
             loadedFromPaths: switchedLoad.loadedFromPaths,
