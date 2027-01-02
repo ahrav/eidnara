@@ -16,8 +16,8 @@
  *
  * With `--table` it runs a table in the place of the case: for each kind of answer and for the longest records, the line
  * that a host of its own gateway is given, the texts that the harness's model is given, read from the model's own
- * requests, and each difference. It then exits 0 where the model was given each of those lines whole, but for the
- * record past the harness's own bound, which is printed and not judged.
+ * requests, and each difference. It then exits 0 where the model was given each of those lines whole, and each record's
+ * text as it was written, but for the record past the harness's own bound, which is printed and not judged.
  *
  * The run stands in one temporary directory. It is removed at the end, but for the daemon's data root where no stop
  * of the daemon is confirmed: the script then names that directory.
@@ -521,16 +521,43 @@ export function difference(native: string, [line = "", ...behind]: string[]) {
 }
 
 /**
- * The table's line for `row`, and whether the row holds: the model was given the native host's line, and that line has the
- * word that `row` begins with.
+ * The table's line for `row`, and whether the row holds: the model was given the native host's line, that line has the
+ * word that `row` begins with, and its `content` is what was `written`, since both sides can be given one cut text.
  */
-export function tableRow(row: string, native: string, texts: string[]) {
+export function tableRow(row: string, native: string, texts: string[], written?: object) {
     const { same, named } = difference(native, texts);
-    const { outcome, sources, results } = JSON.parse(native);
-    const word: string = outcome ?? `${sources[0].outcome}, ${results.length} results`;
+    const isWhole = same && isDeepStrictEqual(JSON.parse(texts[0] ?? "").content, written);
+    if (same && !isWhole) named.unshift("NOT THE TEXT WRITTEN");
+    const { outcome, refusal, sources, results } = JSON.parse(native);
+    const word: string = outcome ?? refusal ?? `${sources[0].outcome}, ${results.length} results`;
     const given = `${word}, ${Buffer.byteLength(native)} bytes`;
-    const line = `| ${[row, given, same ? "yes" : "NO", named.join("; ")].join(" | ")} |`;
-    return { line, held: same && row.startsWith(word) };
+    const line = `| ${[row, given, isWhole ? "yes" : "NO", named.join("; ")].join(" | ")} |`;
+    return { line, held: isWhole && row.startsWith(word) };
+}
+
+/** The texts that the model was given for the call `id`: those in the first of its requests that holds the result. */
+export function givenFor(id: string, requests: unknown[]): string[] {
+    const texts = requests.map((messages) => textsOf(messages, id));
+    return texts.find((given) => given.length > 0) ?? [];
+}
+
+/**
+ * The pair of a record that a `write` of `form` stores. The write is sent again as it was while it answers
+ * `unavailable`, as it does while the store opens behind the Bind.
+ */
+export async function writtenPair(
+    ask: (operation: string, body: object) => Promise<string>,
+    form: object,
+) {
+    const body = { source: "memory", write_id: crypto.randomUUID(), ...form };
+    const decided = async () => {
+        const answer = JSON.parse(await ask("write", body));
+        return answer.outcome === "unavailable" ? undefined : answer;
+    };
+    const answer = await waitFor("a write of the table", decided, SEED_MS, () => "");
+    const { outcome, key, revision } = answer;
+    if (outcome !== "written") throw new Error(`a write answered ${JSON.stringify(answer)}`);
+    return { key, revision };
 }
 
 /** A host's own gateway over lines, started with `options` and bound by `bind`, and what it is given for a request. */
@@ -570,10 +597,8 @@ async function modelIsGiven(env: Env, run: string, calls: Call[], ahead = () => 
         ANTHROPIC_BASE_URL: baseURL,
         ANTHROPIC_API_KEY: `placeholder-${crypto.randomUUID()}`,
     }).finally(() => endpoint.stop());
-    const last = calls.at(-1)?.id ?? "";
     const requests = endpoint.requests().map(({ body }) => body.messages);
-    const held = requests.reverse().find((messages) => textsOf(messages, last).length > 0);
-    return calls.map(({ id }) => textsOf(held, id));
+    return calls.map(({ id }) => givenFor(id, requests));
 }
 
 const TABLE_BIND = `{"request_id":"launch","versions":[1,2],"workspace":"table","principal":"me","host_session":"table","sources":["memory"],"operations":["find","read","write"]}`;
@@ -582,17 +607,20 @@ const WRITE_BYTES = 131_072;
 const IMPORT_BYTES = 1_000_000;
 const filled = (bytes: number, text: string) => text.padEnd(bytes, " plain words of a record.");
 
-/** A file as `workspace export` writes one, of one live record of `bytes` in two texts. */
-function exported(bytes: number): string {
-    const texts = `"summary":"${filled(bytes / 2, "an orchard")}","rationale":"${filled(bytes / 2, "")}"`;
+/** A file as `workspace export` writes one, of one live record. */
+function exported({ summary, rationale }: { summary: string; rationale: string }): string {
+    const texts = `"summary":"${summary}","rationale":"${rationale}"`;
     const ahead = `{"form":"eidnara-workspace-memory","version":1,"workspace":"project:${"0".repeat(64)}"}
 {"object_id":"mem_table","decision_id":"dec_table","revision":0,"lineage":"eidnara_memory","source_kind":"assistant","category":"DECISION","sensitivity":"normal",${texts},"state":"live"}
 `;
     return `${ahead}{"lines":1,"sha256":"${createHash("sha256").update(ahead).digest("hex")}"}\n`;
 }
 
-/** An operation of the contract and its members, but for those that a host's gateway sets for itself. */
-type Ask = readonly [operation: string, input: object];
+/**
+ * An operation of the contract and its members, but for those that a host's gateway sets for itself, and the `content`
+ * that was written where the answer is to hold it.
+ */
+type Ask = readonly [operation: string, input: object, written?: object];
 
 /**
  * Prints the table and returns whether the model was given each line of the native host's whole. The row of the import,
@@ -605,35 +633,35 @@ async function table(host: PayloadHost, launcher: string, dataRoot: string, env:
     const project = join(env.HOME, "project");
     await output(["bash", "-c", register], project, env);
     const native = await nativeHost(launcher, dataRoot, TABLE_BIND);
-    const write = async (form: object) => {
-        const body = { source: "memory", write_id: crypto.randomUUID(), ...form };
-        const { outcome, key, revision } = JSON.parse(await native.ask("write", body));
-        if (outcome !== "written") throw new Error(`a write of the table answered ${outcome}`);
-        return { key, revision };
-    };
+    const write = (form: object) => writtenPair(native.ask, form);
     const memory = (summary: string, rationale = "") => ({
         content: { category: "DECISION", summary, rationale },
     });
-    const kept = await write({ put: memory("a harbor opens") });
+    const harbor = memory("a harbor opens");
+    const kept = await write({ put: harbor });
     const before = await write({ put: memory("a lantern stands") });
     await write({ put: memory("a lantern hangs") });
     await write({ correct: { ...before, ...memory("a lantern stands lit") } });
     const gone = await write({ put: memory("a meadow") });
     await write({ retire: gone });
     const rest = WRITE_BYTES - "DECISION".length - "a glacier".length;
-    const longest = await write({ put: memory("a glacier", filled(rest, "")) });
+    const glacier = memory("a glacier", filled(rest, ""));
+    const longest = await write({ put: glacier });
+    const orchard = memory(filled(IMPORT_BYTES / 2, "an orchard"), filled(IMPORT_BYTES / 2, ""));
     const file = join(env.HOME, "memory");
-    writeFileSync(file, exported(IMPORT_BYTES));
+    writeFileSync(file, exported(orchard.content));
     const act = ["workspace", "import", "--workspace", "table", "--operator", "me", "--from", file];
     await output([launcher, ...act], project, { XDG_DATA_HOME: dataRoot });
 
-    const find = (query: string): Ask => ["find", { query, sources: ["memory"], limit: 8 }];
-    const read = (pair: object): Ask => ["read", { source: "memory", ...pair }];
+    const find = (query: string) => ["find", { query, sources: ["memory"], limit: 8 }] as const;
+    const read = (pair: object, { content }: { content?: object } = {}): Ask => {
+        return ["read", { source: "memory", ...pair }, content];
+    };
     const imported = firstResult(await native.ask(...find("orchard"))) ?? {};
     console.log("| row | the native host is given | the model the same | beside it, or instead |");
     console.log("|---|---|---|---|");
-    const show = (row: string, line: string, texts: string[]) => {
-        const shown = tableRow(row, line, texts);
+    const show = (row: string, line: string, texts: string[], written?: object) => {
+        const shown = tableRow(row, line, texts, written);
         console.log(shown.line);
         return shown.held;
     };
@@ -643,22 +671,23 @@ async function table(host: PayloadHost, launcher: string, dataRoot: string, env:
         });
         const given = await modelIsGiven(env, run, calls, ahead);
         for (const [at, [row, ask]] of Object.entries(rows).entries())
-            held.push(show(row, await from.ask(...ask), given[at] ?? []));
+            held.push(show(row, await from.ask(ask[0], ask[1]), given[at] ?? [], ask[2]));
     };
     const held: boolean[] = [];
     await asked({
         "complete, 1 results: a match": find("harbor"),
-        content: read(kept),
+        content: read(kept, harbor),
         "complete, 0 results: no match": find("zebra"),
         denied: read({ ...kept, source: "other" }),
         changed: read(before),
         missing: read(gone),
     });
     for (const time of [1, 2, 3])
-        await asked({ [`content: the longest write, run ${time}`]: read(longest) });
+        await asked({ [`content: the longest write, run ${time}`]: read(longest, glacier) });
     const past = [{ id: "past", name: READ, input: imported }];
     const [given = []] = await modelIsGiven(env, run, past);
-    show("content: an import past the bound", await native.ask(...read(imported)), given);
+    const line = await native.ask("read", { source: "memory", ...imported });
+    show("content: an import past the bound", line, given, orchard.content);
 
     await output(["claude", "mcp", "remove", "eidnara", "--scope", "local"], project, env);
     await output(["bash", "-c", `${register} --scan-bound 1`], project, env);

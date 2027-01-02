@@ -16,6 +16,7 @@ import {
     checks,
     difference,
     expectedAnswers,
+    givenFor,
     nextCall,
     offeredRevision,
     output,
@@ -27,6 +28,7 @@ import {
     shown,
     tableRow,
     textsOf,
+    writtenPair,
 } from "./run-tool-only-harness";
 
 const KEY = "mem_0123456789abcdef0123456789abcdef";
@@ -260,6 +262,45 @@ describe("the table", () => {
         expect(tableRow("content", native, [lost]).held).toBe(false);
         const line = "| unavailable: a | unavailable, 47 bytes | yes |  |";
         expect(tableRow("unavailable: a", lost, [lost])).toEqual({ line, held: true });
+        const refused = '{"request_id":"native","refusal":"malformed_request"}';
+        const shown = "| content: a | malformed_request, 53 bytes | yes |  |";
+        expect(tableRow("content: a", refused, [refused])).toEqual({ line: shown, held: false });
+    });
+
+    it("holds a record to the text that was written, so that one cut on both sides is no whole one", () => {
+        const { content } = JSON.parse(CONTENT);
+        expect(tableRow("content", native, [CONTENT], content).held).toBe(true);
+        const longer = { ...content, rationale: `${content.rationale} in full` };
+        for (const written of [longer, undefined]) {
+            const { line, held } = tableRow("content", native, [CONTENT], written);
+            expect(held).toBe(false);
+            expect(line).toContain("| NO | NOT THE TEXT WRITTEN");
+        }
+    });
+
+    it("looks each call up in every request, as the first that holds its result gave it", () => {
+        const found = reply(result("find", FOUND));
+        const cleared = reply(result("find", "[cleared]"));
+        const requests = [[], [found], [found, reply(result("read", CONTENT))], [cleared]];
+        const given = ["find", "read", "missing"].map((id) => givenFor(id, requests));
+        expect(given).toEqual([[FOUND], [CONTENT], []]);
+    });
+
+    it("sends a write again as it was while the store opens, and no other answer", async () => {
+        const sent: string[] = [];
+        const answers = (...words: string[]) => {
+            sent.length = 0;
+            return async (operation: string, body: object) => {
+                sent.push(JSON.stringify([operation, body]));
+                return `{"outcome":"${words[sent.length - 1]}","key":"k","revision":3}`;
+            };
+        };
+        const form = { retire: { key: "k", revision: 2 } };
+        const pair = await writtenPair(answers("unavailable", "unavailable", "written"), form);
+        expect(pair).toEqual({ key: "k", revision: 3 });
+        expect([sent.length, new Set(sent).size]).toEqual([3, 1]);
+        await expect(writtenPair(answers("denied", "written"), form)).rejects.toThrow("denied");
+        expect(sent).toHaveLength(1);
     });
 
     it("makes each call once and in order, the loading call first where the names are held back", () => {
