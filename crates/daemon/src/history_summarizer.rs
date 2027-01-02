@@ -2651,17 +2651,19 @@ pub(crate) fn start_effect_proven(err: &HistorySummarizerProducerError) -> bool 
     }
 }
 
-/// `awaited` to its end, or to `limit` behind `sent`, the first send of the run, where the harness sets one, whatever bound the driver has of its own. Only that end is told as [`HistorySummarizerProducerError::harness_limit`].
+/// How long the first look at a run's answer has where the run's name came behind the end of the harness's limit.
+const LATE_LOOK: Duration = Duration::from_secs(1);
+
+/// `awaited` to its end, or to the end of the limit that the harness sets, where it sets one, whatever bound the driver has of its own. Only that end is told as [`HistorySummarizerProducerError::harness_limit`].
 async fn within_harness_limit<T>(
-    limit: Option<Duration>,
-    sent: tokio::time::Instant,
+    limit: Option<(Duration, tokio::time::Instant)>,
     awaited: impl Future<Output = Result<T, HistorySummarizerProducerError>>,
 ) -> Result<T, HistorySummarizerProducerError> {
-    let Some(limit) = limit else {
+    let Some((limit, ends)) = limit else {
         return awaited.await;
     };
     let ended = |_| Err(HistorySummarizerProducerError::harness_limit(limit));
-    (tokio::time::timeout_at(sent + limit, awaited).await).unwrap_or_else(ended)
+    (tokio::time::timeout_at(ends, awaited).await).unwrap_or_else(ended)
 }
 
 /// Drives one firing to its end, or to the cancellation of `request.cancelled`: the firing is then dropped where it
@@ -2966,9 +2968,14 @@ where
 
         // The harness's limit on a whole request to the model's provider, where it ends the wait ahead of the daemon's own. Its clock runs from the first send of the run. Behind it nobody looks again, and its end is told as a provider that is busy, so the next model is asked.
         let own = crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT;
-        let limit =
-            (request.provider_timeouts.of(model)).filter(|limit| by_a_model && *limit < own);
-        let wait = within_harness_limit(limit, sent, producer.await_output(&handle.run_id));
+        let limit = (request.provider_timeouts.of(model))
+            .filter(|limit| by_a_model && *limit < own)
+            .map(|limit| (limit, sent + limit));
+        // Where the run's name came behind that end, as by a send that was repeated, the first look at its answer has a bound of its own: the run can have ended in time, and its answer, a refusal among them, stands at the host until the subscription is open.
+        let now = tokio::time::Instant::now();
+        let late = |ends| if ends <= now { now + LATE_LOOK } else { ends };
+        let first = limit.map(|(limit, ends)| (limit, late(ends)));
+        let wait = within_harness_limit(first, producer.await_output(&handle.run_id));
         let mut awaited = tokio::select! { biased;
             () = retirement(request.retired) => {
                 return Err(end_retired_run(producer, &request, &handle.run_id, &awaiting, live_run).await);
@@ -2983,7 +2990,7 @@ where
                 () = retirement(request.retired) => {
                     return Err(end_retired_run(producer, &request, &handle.run_id, &awaiting, live_run).await);
                 }
-                looked_again = within_harness_limit(limit, sent, look) => looked_again,
+                looked_again = within_harness_limit(limit, look) => looked_again,
             };
             match looked_again {
                 Err(err) if err.harness_limit_ms().is_some() => awaited = Err(err),
@@ -11349,13 +11356,16 @@ mod tests {
     struct TimedProvider {
         answers_after: BTreeMap<&'static str, Duration>,
         busy: Option<&'static str>,
-        /// The model whose answer its provider's content filter ends, and the one whose answer is no summary.
+        /// The model whose answer its provider's content filter ends, the one whose run ends on an error that can be about the content, and the one whose answer is no summary.
         filtered: Option<&'static str>,
+        refused: Option<&'static str>,
         garbled: Option<&'static str>,
         /// The driver's own bound on a wait, where that is not the daemon's ten minutes.
         own_bound: Option<Duration>,
         /// How long the host's answer to a start is under way.
         start_takes: Duration,
+        /// The opening of the subscription to a run's answer yields once, as one over a connection does.
+        subscription_yields: bool,
         /// The answer to the first send is lost, and the send is repeated so long behind it. `sends` counts those that the gate let go. The host has taken the run at the first send where `first_send_is_taken` says so, and else at the one whose answer comes.
         resends_after: Option<Duration>,
         first_send_is_taken: bool,
@@ -11405,6 +11415,11 @@ mod tests {
             if self.filtered == Some(model) {
                 let stop = host_runtime::model_execution::backend::PI_CONTENT_FILTER_MESSAGE;
                 return Err(failed(stop, ErrorClass::Permanent));
+            }
+            if self.refused == Some(model) {
+                let doubt =
+                    "opencode provider reported an error that can be about the request's content";
+                return Err(failed(doubt, ErrorClass::Permanent));
             }
             if self.garbled == Some(model) {
                 return Ok(producer_output("no summary".to_owned()));
@@ -11465,6 +11480,9 @@ mod tests {
             _run_id: &str,
         ) -> Result<ProducerOutput, HistorySummarizerProducerError> {
             self.own_waits += 1;
+            if self.subscription_yields {
+                tokio::task::yield_now().await;
+            }
             let own = crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT;
             self.answer(self.own_bound.unwrap_or(own)).await
         }
@@ -11813,7 +11831,7 @@ mod tests {
         assert_eq!(held_short(&state), [None, Some((1_000, 1)), None, None]);
     }
 
-    /// A send that is repeated begins no new count: the wait ends at the limit behind the first send, though the second went out 300 ms later and was answered 300 ms behind that. A send that is repeated behind the end of the attempt's time goes all the same, since its answer names the run: the run is then cancelled at once, by its name, whether the host had taken it at the first send, so that it went on for the 500 ms that the repeat came behind the limit, or the repeat began it.
+    /// A send that is repeated begins no new count: the wait ends at the limit behind the first send, though the second went out 300 ms later and was answered 300 ms behind that. A send that is repeated behind the end of the attempt's time goes all the same, since its answer names the run. The first look at that run's answer has a second of its own, and the run is cancelled only then, by its name: 2,500 ms after the first send where the host had taken it there, and a second after the repeat began it.
     #[tokio::test(start_paused = true)]
     async fn a_repeated_send_begins_no_new_count_and_names_the_run_behind_the_attempts_time() {
         let ms = Duration::from_millis;
@@ -11830,7 +11848,7 @@ mod tests {
         assert_eq!((provider.sends, provider.cancels.len()), (2, 1));
         assert_eq!(told_limits(&state), [Some(1_000)]);
 
-        for (first_send_is_taken, went_on) in [(true, ms(1_500)), (false, ms(0))] {
+        for (first_send_is_taken, went_on) in [(true, ms(2_500)), (false, ms(1_000))] {
             let mut provider = TimedProvider {
                 resends_after: Some(ms(1_500)),
                 first_send_is_taken,
@@ -11838,12 +11856,36 @@ mod tests {
                 ..Default::default()
             };
             let (stored, elapsed, state) = fire_under(limits.clone(), &chain, &mut provider).await;
-            assert_eq!((stored, elapsed), (false, ms(1_500)));
+            assert_eq!((stored, elapsed), (false, ms(2_500)));
             assert_eq!(provider.sends, 2, "the second send goes");
             assert_eq!(provider.asked, ["anthropic/a"]);
             assert_eq!(provider.cancels, ["run-1"], "by the name that it brought");
             assert_eq!(provider.cancelled_after, went_on, "{first_send_is_taken}");
             assert_eq!(told_limits(&state), [Some(1_000)]);
+        }
+    }
+
+    /// A run whose name came behind the limit's end, by a send that was repeated, can have ended in time. Its answer stands at the host then, and the first look takes it, though the opening of the subscription yields: a summary is stored, and an error that can be about the content ends the chain there and counts for the fourth failure, as it does without a limit.
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_that_stands_at_the_host_is_taken_where_the_runs_name_came_behind_the_limit()
+    {
+        let ms = Duration::from_millis;
+        let chain = ["anthropic/a", "openai/b"];
+        let limits = serde_json::json!({"anthropic": 1_000});
+        for (refused, counted) in [(None, None), (Some("anthropic/a"), Some((4, 0)))] {
+            let mut provider = TimedProvider {
+                resends_after: Some(ms(1_500)),
+                first_send_is_taken: true,
+                answers_after: BTreeMap::from([("anthropic/a", ms(500))]),
+                subscription_yields: true,
+                refused,
+                ..Default::default()
+            };
+            let (stored, elapsed, state) = fire_under(limits.clone(), &chain, &mut provider).await;
+            assert_eq!((stored, elapsed), (refused.is_none(), ms(1_500)));
+            assert_eq!(provider.asked, ["anthropic/a"], "no next model is asked");
+            assert_eq!(counts(&state), counted);
+            assert_eq!(held_short(&state), [None; 4]);
         }
     }
 
