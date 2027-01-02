@@ -38,6 +38,7 @@ import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
+import { unsupportedMachine } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -409,6 +410,11 @@ export async function runDoctor(
         log.error(`FAIL ${msg}`);
         failCount++;
     };
+    const isMachineSupported = unsupportedMachine() === undefined;
+    /** Setup refuses a machine that Eidnara does not support. */
+    const adviseSetup = (to: string) => {
+        if (isMachineSupported) log.info(`  Run 'setup' to ${to}`);
+    };
 
     // The doctor only reports plugin entries; `setup` owns every write to these files.
     // `undefined` says that the file holds no entry, which `reportPluginEntries` tells of all files at once.
@@ -448,7 +454,7 @@ export async function runDoctor(
                     ? `${what} is registered in ${configName} by the package name ${pluginEntryName(packageNameEntry)}, which OpenCode installs from the npm registry; ${PLUGIN_NAME} is not published there, so OpenCode does not load it`
                     : `${configName} lists ${what} by the package name ${pluginEntryName(packageNameEntry)} beside ${pluginEntryName(localEntry)}; OpenCode tries to install the package name from the npm registry, where ${PLUGIN_NAME} is not published`,
             );
-            log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
+            adviseSetup(`register the installed ${PLUGIN_NAME} package`);
             // Setup replaces the entry in the files that it writes, and in no other.
             if (configPath !== paths.opencodeConfig && configPath !== paths.tuiConfig)
                 log.info(`  Take the package name out of ${configName} by hand`);
@@ -486,16 +492,16 @@ export async function runDoctor(
             return true;
         }
         fail(`${what} ${PLUGIN_NAME} is not registered in ${names}`);
-        log.info(`  Run 'setup' to register the ${what}`);
+        adviseSetup(`register the ${what}`);
         return false;
     };
 
-    // OpenCode Desktop, an unreadable version, a release below the plugin minimum, and a
-    // release other than the one the daemon's harness closure pins leave doctor without a
+    // A machine without Eidnara, OpenCode Desktop, an unreadable version, a release below the plugin minimum,
+    // and a release other than the one the daemon's harness closure pins leave doctor without a
     // verified replacement for the native managers a repair would turn off.
     // `unsupportedReason` names which case applies.
-    let openCodeSupported = true;
-    let unsupportedReason = "";
+    let openCodeSupported = isMachineSupported;
+    let unsupportedReason = "Eidnara does not support this machine";
     const installationReports = describeOpenCodeInstallations(detectOpenCodeInstallations());
     const activeInstallation = installationReports[0];
     if (!activeInstallation) {
@@ -607,7 +613,7 @@ export async function runDoctor(
     const loads = eidnaraConfigTiers.length > 0 || ownFile !== undefined || fault;
     if (!loads) {
         warn(`No eidnara.jsonc found — using defaults`);
-        log.info("  Run 'setup' to create one with model recommendations");
+        adviseSetup("create one with model recommendations");
     }
     for (const tier of eidnaraConfigTiers) {
         const fileName = basename(tier.path);
@@ -754,7 +760,7 @@ export async function runDoctor(
             disabling && options.force && (!serverPluginRegistered || !openCodeSupported);
         if (blocked) {
             fail(
-                !serverPluginRegistered
+                isMachineSupported && !serverPluginRegistered
                     ? `Leaving conflicts in place: doctor found no local ${PLUGIN_NAME} entry in the loaded OpenCode config, so nothing would replace native compaction. Run 'setup' first.`
                     : `Leaving conflicts in place: ${unsupportedReason}, so Eidnara may not run to replace native compaction.`,
             );
@@ -818,7 +824,7 @@ export async function runDoctor(
         fail(
             `TUI sidebar plugin ${PLUGIN_NAME} is not registered (no tui.json at ${pathsOf(tuiFiles)})`,
         );
-        log.info("  Run 'setup' to register the TUI sidebar plugin");
+        adviseSetup("register the TUI sidebar plugin");
     } else if (userPathsAvailable) {
         reportPluginEntries(tuiFiles, "TUI sidebar plugin");
     }

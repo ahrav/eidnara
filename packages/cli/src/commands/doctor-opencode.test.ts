@@ -32,6 +32,7 @@ import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
+import { asUnsupportedMachine } from "@eidnara/opencode/testing/unsupported-machine";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import { DISABLED_LINE } from "../lib/__tests__/disabled-line";
@@ -2177,6 +2178,45 @@ describe("doctor OpenCode read-only checks", () => {
             };
             expect(untouched.compaction?.auto).toBe(true);
         } finally {
+            restore();
+        }
+    });
+
+    // Rejects a repair that turns off the one compaction there is, and advice to run what refuses.
+    it("repairs nothing and sends nobody to setup on a machine that is not supported", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        const settings = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        const summarizer = readFileSync(settings, "utf-8");
+        const { errors, restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((line) => void infos.push(line));
+        const namesSetup = (line: string) => line.includes("'setup'");
+        let undo = (): void => undefined;
+
+        try {
+            rmSync(settings);
+            writeJsonc(opencodeConfigPath, {});
+            await runDoctor();
+            expect(infos.filter(namesSetup)).toHaveLength(3);
+
+            infos.length = 0;
+            undo = asUnsupportedMachine();
+            await runDoctor();
+            writeFileSync(settings, summarizer);
+            // The same settings with the plugin's entry and without it.
+            for (const config of [CONFLICTING_PLUGIN, { compaction: { auto: true } }]) {
+                writeJsonc(opencodeConfigPath, config);
+                errors.length = 0;
+                expect(await runDoctor({ force: true })).toBe(1);
+                expect(errors).toContain(
+                    "Leaving conflicts in place: Eidnara does not support this machine, so Eidnara may not run to replace native compaction.",
+                );
+                expect(parseJsonc(readFileSync(opencodeConfigPath, "utf-8"))).toEqual(config);
+            }
+            expect([...infos, ...errors].filter(namesSetup)).toEqual([]);
+        } finally {
+            undo();
+            infoSpy.mockRestore();
             restore();
         }
     });
