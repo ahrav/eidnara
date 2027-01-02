@@ -13021,6 +13021,28 @@ impl HandlerCore {
         Instant::now()
     }
 
+    /// `user_profile.give`, which an operator sends on a route that names a person: the lines that an earlier build stored
+    /// for nobody become her profile. Another harness's route is refused, since its user says of no store whose it was.
+    async fn handle_user_profile_give(&self, channel: RouteHandle) -> PreparedOutcome {
+        let binding = self.facade_binding(channel).ok();
+        let binding = binding.filter(|binding| binding.harness == "cli");
+        let Some(person) =
+            binding.and_then(|binding| binding.reader().principal_term().map(str::to_owned))
+        else {
+            return invalid_params_error("user_profile.give takes a cli route that names a person");
+        };
+        let Some(store) = self.store() else {
+            return store_unavailable_error();
+        };
+        let given = kernel_routes::blocking(move || store.give_unnamed_user_profile(&person));
+        respond(match given.await {
+            Ok(Ok(Some(0))) => json!({ "kind": "terminal", "terminal": "no_unnamed_profile" }),
+            Ok(Ok(Some(lines))) => json!({ "kind": "given", "lines": lines }),
+            Ok(Ok(None)) => json!({ "kind": "terminal", "terminal": "has_profile" }),
+            _ => return store_unavailable_error(),
+        })
+    }
+
     async fn handle_state_sync_value(
         &self,
         channel: RouteHandle,
@@ -17708,6 +17730,7 @@ impl HandlerCore {
                 contradiction_candidates::read::CANDIDATES => {
                     self.handle_review_candidates(channel, request).await
                 }
+                "user_profile.give" => self.handle_user_profile_give(channel).await,
                 search_lifecycle_wire::STATUS => {
                     self.handle_search_lifecycle_status(channel, request).await
                 }

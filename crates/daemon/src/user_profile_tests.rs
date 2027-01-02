@@ -304,3 +304,52 @@ async fn a_profile_is_stored_and_not_given_while_memory_or_its_injection_is_off(
         }
     }
 }
+
+/// Whom `user_profile.give` is taken from and what follows: an operator's route that names a person gives that person the
+/// lines of an earlier build, which a later session then opens with, and no other person's does. The route of a harness and
+/// one that names nobody are refused, and give nobody anything.
+#[tokio::test(flavor = "current_thread")]
+async fn an_operator_gives_the_unnamed_lines_to_the_person_that_the_route_names() {
+    let (hers, his) = (Some("alice"), Some("bob"));
+    let (handler, store, dir) = daemon_with(&[
+        (7, 0, "operator", hers),
+        (8, 0, "hers-before", hers),
+        (9, 1, "hers", hers),
+        (10, 0, "his", his),
+        (11, 0, "nobodys", None),
+    ]);
+    for (channel, person) in [(12, None), (13, hers)] {
+        let root = dir.path().join("project-0");
+        let mut operator = binding_with_harness(root.to_str().unwrap(), "cli", "operator");
+        operator.principal = person.map(str::to_owned);
+        handler.bind_route(test_route(channel), operator);
+    }
+    lay_unnamed(&store);
+    let unnamed = rows(&store);
+    let give = async |channel| {
+        let body = json!({ "method": "user_profile.give", "session_id": "operator" });
+        answer_on(&handler, channel, body).await
+    };
+    for channel in [7, 12] {
+        let refused = give(channel).await;
+        assert!(refused.starts_with("invalid_params: "), "{refused}");
+        assert_eq!(rows(&store), unnamed, "{channel}");
+    }
+    let (_, units) = passed(&handler, &store, 8, "hers-before").await;
+    assert!(!units.concat().contains("user-profile>"), "{units:?}");
+
+    assert_eq!(give(13).await, r#"{"kind":"given","lines":1}"#);
+    for (channel, session, given) in [
+        (9, "hers", true),
+        (10, "his", false),
+        (11, "nobodys", false),
+    ] {
+        let (_, units) = passed(&handler, &store, channel, session).await;
+        assert_eq!(
+            units.concat().contains(UNNAMED),
+            given,
+            "{session}: {units:?}"
+        );
+        assert_eq!(units.concat().contains("user-profile>"), given, "{session}");
+    }
+}

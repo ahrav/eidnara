@@ -18492,6 +18492,28 @@ impl MemoryStore {
         })?)
     }
 
+    /// Copies the lines that an earlier build stored, which name nobody, into the profile of `person`, and says how many
+    /// there are. A person who has a profile keeps it, and the answer is `None`. The unnamed rows stay, so that a name which
+    /// was mistyped loses nobody the lines.
+    pub fn give_unnamed_user_profile(
+        &self,
+        person: &str,
+    ) -> Result<Option<usize>, MemoryStoreError> {
+        let mut write = PreparedWrite::new(DurableWriteFamily::AuthoritySeedRows);
+        write.domain_owner("user_profile", person, "give_unnamed_user_profile");
+        let lines = self.load_user_profile("active")?;
+        let lines = lines.iter().map(|line| write.content("user_profile", line));
+        let lines = lines.collect::<Result<Vec<_>, _>>()?;
+        write.execute(&self.inner, |coordinated| {
+            let has_one = "SELECT EXISTS(SELECT 1 FROM user_memories WHERE status = ?1)";
+            if (coordinated.tx).query_row(has_one, [person], |row| row.get(0))? {
+                return Ok(WriteDisposition::Replay(None));
+            }
+            replace_user_profile_tx(coordinated.tx, person, &lines)?;
+            Ok(WriteDisposition::Applied(Some(lines.len())))
+        })
+    }
+
     /// Register `project_path` as a member of `workspace`, creating the workspace when it is
     /// absent. Both writes are conflict-tolerant, so re-seeding an existing member is a no-op
     /// rather than an error.

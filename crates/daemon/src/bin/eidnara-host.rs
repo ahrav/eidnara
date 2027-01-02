@@ -428,6 +428,8 @@ enum Command {
     },
     /// Sends one search lifecycle operation to the running daemon.
     Search(SearchOperation),
+    /// Gives the person of this name the profile of an earlier build, whose rows name nobody.
+    GiveProfile(String),
     /// Serves the portable contract on standard input and output, or writes one seeding statement.
     Gateway(GatewayMode),
     /// Erases one memory of a workspace or an existing project through the running daemon.
@@ -483,7 +485,7 @@ impl SearchOperation {
     fn body(&self, project_root: &Path) -> serde_json::Value {
         let mut body = serde_json::json!({
             "method": self.method(),
-            "session_id": SEARCH_OPERATOR_SESSION,
+            "session_id": OPERATOR_SESSION,
             "project_root": project_root,
         });
         match self {
@@ -503,10 +505,10 @@ impl SearchOperation {
     }
 }
 
-/// The session a `search` route binds; the route's harness is `cli`, which the daemon keeps out of background participation.
-const SEARCH_OPERATOR_SESSION: &str = "search-operator";
-/// The time one `search` operation may take, connection included.
-const SEARCH_DEADLINE: Duration = Duration::from_secs(30);
+/// The session that the route of a `search` or a `profile` binds; its harness is `cli`, which the daemon keeps out of background participation.
+const OPERATOR_SESSION: &str = "search-operator";
+/// The time that one such operation may take, connection included.
+const OPERATOR_DEADLINE: Duration = Duration::from_secs(30);
 
 /// Whether `value` asks for help. No flag and no path takes it, so an operator who asks what to type runs nothing.
 fn asks_help(value: impl AsRef<std::ffi::OsStr>) -> bool {
@@ -762,18 +764,32 @@ fn parse_memory_order(act: MemoryAct, name: &str, args: &[&str]) -> Result<Comma
     Ok(Command::Memory(order))
 }
 
-/// Sends `operation` over a context route bound with harness `cli` and prints the daemon's answer as one JSON line; exits 0 only for an answer that is not a terminal.
-fn search_lifecycle(operation: &SearchOperation) -> i32 {
+/// The arguments of `profile`.
+fn parse_profile(args: &[&str]) -> Result<Command, String> {
+    let ["give", "--principal", name] = args else {
+        return Err("profile takes give --principal <name>".to_owned());
+    };
+    if name.is_empty() || name.len() > portable_contract::NAME_BYTES.1 || OPTIONS.contains(name) {
+        return Err("--principal requires 1 to 256 bytes".to_owned());
+    }
+    Ok(Command::GiveProfile((*name).to_owned()))
+}
+
+/// Sends the request that `body` gives for the current directory over a context route bound with harness `cli`, and for `principal` where one is given, and prints the daemon's answer as one JSON line; exits 0 only for an answer that is not a terminal. `command` opens the line of a failure.
+fn operator_call(
+    command: &str,
+    principal: Option<String>,
+    body: impl FnOnce(&Path) -> serde_json::Value,
+) -> i32 {
     let answer = (|| -> Result<serde_json::Value, String> {
         let runtime = Runtime::new()?;
         let publication = host_runtime::runtime_dir_path(None)
             .map_err(|error| error.to_string())?
             .join(host_runtime::CONNECTION_FILE_NAME);
         let project_root = std::env::current_dir().map_err(|error| error.to_string())?;
-        let body = serde_json::to_vec(&operation.body(&project_root))
-            .map_err(|error| error.to_string())?;
+        let body = serde_json::to_vec(&body(&project_root)).map_err(|error| error.to_string())?;
         runtime.inner.block_on(async move {
-            tokio::time::timeout(SEARCH_DEADLINE, async move {
+            tokio::time::timeout(OPERATOR_DEADLINE, async move {
                 let client = Client::connect(&publication).await.map_err(|error| {
                     if error.is_daemon_full() {
                         "the daemon serves as many terminals as it can: close one"
@@ -797,8 +813,8 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
                             host_runtime::RouteIdentity {
                                 project_root,
                                 harness: "cli".to_owned(),
-                                session: SEARCH_OPERATOR_SESSION.to_owned(),
-                                principal: None,
+                                session: OPERATOR_SESSION.to_owned(),
+                                principal,
                                 consumer_module_id: None,
                                 consumer_launch_nonce: None,
                                 consumer_capabilities: Vec::new(),
@@ -821,7 +837,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
                 answer
             })
             .await
-            .map_err(|_| "the search operation timed out".to_owned())?
+            .map_err(|_| "the operation timed out".to_owned())?
         })
     })();
     match answer {
@@ -830,7 +846,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
             i32::from(answer["kind"] == "terminal")
         }
         Err(reason) => {
-            errln!("eidnara-host: search {}: {reason}", operation.method());
+            errln!("eidnara-host: {command}: {reason}");
             1
         }
     }
@@ -1434,6 +1450,9 @@ usage: eidnara-host <command>
   search <status|rebuild|disable>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
+  profile give --principal <name>
+      (gives one person the profile lines that an earlier build stored with no name, which nobody is given until then;
+       one who has a profile keeps it, and the unnamed lines stay)
   workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
       (erases one memory's text; --directory names an existing project, which is then meant)
       (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
@@ -1561,7 +1580,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     let Some(first) = first.to_str() else {
         return Err("command is not valid UTF-8".to_owned());
     };
-    if matches!(first, "search" | "gateway" | "workspace") {
+    if matches!(first, "search" | "gateway" | "workspace" | "profile") {
         // A `<bind>` outside UTF-8 stands as a line feed, which Bind's decoder refuses unread, as it does those bytes.
         let is_bind = |place| first == "gateway" && place == 1 && args[1] == "--tools";
         let rest = iter
@@ -1572,6 +1591,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         return match (first, rest.as_slice()) {
             ("search", rest) => parse_search(rest).map(Command::Search),
             ("workspace", rest) => parse_workspace(rest),
+            ("profile", rest) => parse_profile(rest),
             (_, ["--help" | "-h"]) => Ok(Command::Help),
             (_, rest) => parse_gateway(rest).map(Command::Gateway),
         };
@@ -4043,7 +4063,18 @@ fn real_main() -> i32 {
         Command::InstallSearchAdmission { manifest, campaign } => {
             install_search_admission(&manifest, &campaign)
         }
-        Command::Search(operation) => search_lifecycle(&operation),
+        Command::Search(operation) => {
+            operator_call(&format!("search {}", operation.method()), None, |root| {
+                operation.body(root)
+            })
+        }
+        Command::GiveProfile(name) => operator_call("profile give", Some(name), |root| {
+            serde_json::json!({
+                "method": "user_profile.give",
+                "session_id": OPERATOR_SESSION,
+                "project_root": root,
+            })
+        }),
         Command::Gateway(GatewayMode::Serve { scan_bound, tools }) => {
             gateway_serve(scan_bound, tools.as_ref())
         }
@@ -5562,7 +5593,7 @@ mod tests {
             body,
             serde_json::json!({
                 "method": "search.lifecycle.abandon",
-                "session_id": SEARCH_OPERATOR_SESSION,
+                "session_id": OPERATOR_SESSION,
                 "project_root": "/workspace/project",
                 "operator_id": "op",
                 "reason": "lost",

@@ -387,7 +387,7 @@ impl DurableWriteFamily {
                     "user_memories",
                     "of an earlier build, which names nobody",
                     Words,
-                    &[StoreRemoval("no call takes it")],
+                    &[StoreRemoval("a gift to a person copies it")],
                 ),
             ],
             Self::FacadeMutationLedger => &[
