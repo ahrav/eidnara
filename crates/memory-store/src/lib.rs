@@ -192,8 +192,8 @@ pub struct MessageOrigin {
 
 /// One conversation message in CK wire form. Serialization walks the typed fields, so
 /// unknown envelope fields are discarded on decode and every edit but one of
-/// [`WireBlock::not_typed`], [`WireBlock::is_added`], [`WireBlock::typed_line_bytes`], [`WireBlock::called_tools`],
-/// [`WireBlock::shell_output`] or [`WireBlock::given_file`] reaches the wire.
+/// [`WireBlock::not_typed`], [`WireBlock::is_added`], [`WireBlock::is_given_to_a_run`], [`WireBlock::typed_line_bytes`],
+/// [`WireBlock::called_tools`], [`WireBlock::shell_output`] or [`WireBlock::given_file`] reaches the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
     pub role: String,
@@ -263,6 +263,9 @@ pub struct WireBlock {
     /// The codec knows that the harness or an extension added the text to the conversation, and that no person typed it or asked for it: an OpenCode part that is flagged `synthetic` or `ignored`, or a Pi row from another entry than a message. A `synthetic` part whose record holds a user's comment that says something is none, also where a client wrote that record itself. It and [`WireBlock::not_typed`] do not imply each other: a prompt that a run was started with has that mark alone, and a Pi extension's message can have this one alone. Without either, the text can still be somebody else's. The codec that decodes the row sets it. Like that mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
     pub is_added: bool,
+    /// The adapter's record on this text says that a run was started with the message: the prompt of an `opencode run` or of a `pi -p` that began the session. A file's text beside it can lack the record. The codec that decodes the row sets it. Like the mark, it is never serialized and takes no part in equality.
+    #[serde(skip)]
+    pub is_given_to_a_run: bool,
     /// The one part of a [`WireBlock::not_typed`] block's text that can be read as the user's: the length in bytes of the typed line its text begins with, zero where the native row names none. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] sets it to zero. Like the mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
     pub typed_line_bytes: usize,
@@ -284,6 +287,7 @@ impl PartialEq for WireBlock {
             provider_extras,
             not_typed: _,
             is_added: _,
+            is_given_to_a_run: _,
             typed_line_bytes: _,
             called_tools: _,
             shell_output: _,
@@ -306,6 +310,7 @@ impl WireBlock {
             provider_extras,
             not_typed: false,
             is_added: false,
+            is_given_to_a_run: false,
             typed_line_bytes: 0,
             called_tools: Box::default(),
             shell_output: None,

@@ -138,6 +138,10 @@ export const TYPED_RECORD = "eidnara-typed";
 export const TYPED_AT = "eidnara-typed-at";
 const RAN = "eidnara-typed-ran";
 
+/** The key beside {@link TYPED_RECORD} there whose value `run` says that an `opencode run` was started with the message. Its
+ * `false` does not say so: a command's line that no mark can hold has it too. The daemon reads both. */
+const GIVEN_BY = "eidnara-given-by";
+
 /** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
 function earliest(times: Iterable<number | undefined>): number | undefined {
     let first: number | undefined;
@@ -160,17 +164,25 @@ function typedText(value: unknown): string | null {
 export interface PiTyped {
     text: string | null;
     at?: number;
+    /** Who gave Pi the text where nobody typed it into the session: `run` for the message that a `pi -p` was started with. */
+    givenBy?: "run";
 }
 
-/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
-export type PiTypedRecordData = { entry: string; text?: string; at?: number };
+/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, its `at` and its `givenBy`. */
+export type PiTypedRecordData = { entry: string; text?: string; at?: number; givenBy?: "run" };
 
 export function piTypedRecordData(
     entry: string,
     text: string | null,
     at?: number,
+    givenBy?: PiTyped["givenBy"],
 ): PiTypedRecordData {
-    return { entry, ...(text === null ? {} : { text }), ...(at === undefined ? {} : { at }) };
+    return {
+        entry,
+        ...(text === null ? {} : { text }),
+        ...(at === undefined ? {} : { at }),
+        ...(givenBy && { givenBy }),
+    };
 }
 
 /** A Pi record's user entry and what was typed for it, `undefined` for an entry that is no record. */
@@ -178,8 +190,9 @@ export function piTypedRecord(value: unknown): (PiTyped & { entry: string }) | u
     const custom = record(value);
     if (custom?.type !== "custom" || custom.customType !== TYPED_RECORD) return undefined;
     const data = record(custom.data);
+    const givenBy = data?.givenBy === "run" ? data.givenBy : undefined;
     return typeof data?.entry === "string"
-        ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at) }
+        ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at), givenBy }
         : undefined;
 }
 
@@ -204,7 +217,8 @@ function piTypedRecords(entries: Iterable<unknown>): Map<string, PiTyped[]> {
  * that holds the stored text hides no other. A later record that holds a start of the stored text
  * offers that start. For `paired` and a record a string offers and `null` offers
  * nothing; `paired` is `undefined` where there is no pairing. The result `null` offers nothing.
- * Its `at` is the earliest that any of them names, whichever of them gives the text.
+ * Its `at` is the earliest that any of them names, whichever of them gives the text, and its `givenBy` is of
+ * the one that does.
  */
 export function piUserOffer(
     stored: string,
@@ -212,8 +226,8 @@ export function piUserOffer(
     recorded: readonly PiTyped[],
 ): PiTyped {
     const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
-    const { text } = paired ?? latest ?? { text: stored };
-    return { text, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
+    const { text, givenBy }: PiTyped = paired ?? latest ?? { text: stored };
+    return { text, givenBy, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
 }
 
 /**
@@ -1225,11 +1239,11 @@ export function editorPromptMark(prompt: string): Record<string, unknown> | unde
 }
 
 /**
- * Marks each text part of a message nobody typed with `false`, over a command's line; synthetic
- * and ignored parts stay unmarked.
+ * Marks each text part of a message nobody typed with `false`, over a command's line, and that of the
+ * message a run was started with as given to it; synthetic and ignored parts stay unmarked.
  */
-export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
-    markOpenCodeParts(false, parts);
+export function markOpenCodeUntypedParts(parts: Iterable<unknown>, isLaunch = false): void {
+    markOpenCodeParts(false, parts, isLaunch ? { [GIVEN_BY]: "run" } : {});
 }
 
 /** Records under `eidnara-typed-ran`, beside the typed record of a command's text part, that the command's text ran a shell line: nothing in the part tells the template's words from what the line printed. The record is the SHA-256 of the part's text, so that it counts beside that text alone, in a fork too. A text that ran none keeps no older record, and neither does one in the form of an editor's attachment, which a list can withhold. A look that fails writes none and says nothing, since what was thrown can quote what was given. */
@@ -1247,15 +1261,28 @@ export function markShellLineRan(output: { parts: Iterable<unknown> }, ran: () =
 }
 
 /** Whether a part took the mark. */
-function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>): boolean {
+function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>, beside = {}): boolean {
     let marked = false;
     for (const value of parts) {
         const part = sourceTextPart(value);
         if (!part) continue;
-        part.metadata = { ...record(part.metadata), [TYPED_RECORD]: mark };
+        // A part that a client sends again can hold the run's word of its first time.
+        const { [GIVEN_BY]: _, ...kept } = record(part.metadata) ?? {};
+        part.metadata = { ...kept, [TYPED_RECORD]: mark, ...beside };
         marked = true;
     }
     return marked;
+}
+
+/** By a symbol, for the reason of {@link UNREAD_NOTICE_SHOWN}. */
+const FIRST_MESSAGE_CAME = Symbol.for("eidnara.first-message-came");
+
+/** Whether this is the first call in the process. Each user message asks, and a run was started with the first one. */
+export function isFirstMessageOfProcess(): boolean {
+    const came = globalThis as Record<symbol, unknown>;
+    const isFirst = came[FIRST_MESSAGE_CAME] !== true;
+    came[FIRST_MESSAGE_CAME] = true;
+    return isFirst;
 }
 
 /** The id of the last message whose text can no longer change: a user message, or an

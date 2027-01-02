@@ -307,16 +307,19 @@ message joins the `A` block at both sites, and both sites replace a native
 marker bracket in a presented part with a plain quote, each ASCII control
 character with a space, and the `<` of a `<new_messages>` or `</new_messages>`
 tag, in any ASCII letter case and with white space around its name, with a `[`.
-White space is normalized ahead of these replacements, so a tab or the end of a
-line reaches them in a media file's name or type alone, and they leave it. They
-hold for every part, a message's text as well as a digest. The two bytes of a
-marker bracket become one, and for a control character and a tag's `<` one byte
-takes the place of one.
+White space is normalized ahead of these replacements, and in a media file's name
+or type each character that ends a line is a space, so a tab reaches them there
+alone, and they leave it. They hold for every part, a message's text as well as a
+digest. The two bytes of a marker bracket become one, and for a control character
+and a tag's `<` one byte takes the place of one.
 
 A text under the user's role that a record of the harness shows as added, such as the kept output of a Pi `!` line or
 of a file given with a message, where an editor attached it beside a prompt alone, stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
 shows and counts that text without the mark. The text of an OpenCode command that ran a shell line stands in the mark whole,
-behind the line that the user typed where one was typed, by the plugin's record `eidnara-typed-ran`, which `docs/host-wire-protocol.md` describes. An output that is withheld has no mark at either site.
+behind the line that the user typed where one was typed, by the plugin's record `eidnara-typed-ran`, which `docs/host-wire-protocol.md` describes. An output that is withheld has no mark at either site. What a run was
+started with, by the `eidnara-given-by` of the OpenCode part or the `givenBy` of the Pi row, has the role
+`U (given to the run)` in the chunk alone, so its line stands apart from the user's; the boundary shows and counts it
+under `U`.
 
 The boundary computes a result's outcome half once per block content. The
 boundary token cache stores it beside the block's token count, keyed by the

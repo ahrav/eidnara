@@ -49,6 +49,7 @@ import {
     foreignSessionNotice,
     givenUpNotice,
     givenUpToast,
+    isFirstMessageOfProcess,
     isOfLoadedProject,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
@@ -2311,8 +2312,24 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // The process's own command, read once. In OpenCode 1.19.6 a `run` hosts its own server and
     // posts the prompt of its command line, joined to any piped input, as the user's message,
     // which nobody typed; the terminal client's server, a worker thread, reads no command word.
-    const hostWord = openCodeCommandWord((deps.processArgv ?? process.argv).slice(2)) ?? "";
+    const hostArgs = (deps.processArgv ?? process.argv).slice(2);
+    const hostWord = openCodeCommandWord(hostArgs) ?? "";
     const untypedRun = hostWord === "run";
+    /** Whether a person can type in the run: `run -i` of OpenCode 1.15.0, the oldest release that setup takes, has a prompt of its own. */
+    const hasPrompt = hostArgs.some((arg) => /^(-\w*i|--i(nteractive)?(=|$))/.test(arg));
+    /**
+     * Whether a message at the `chat.message` hook is the one that the run was started with. In a session that is under way
+     * it can be the user's next one, typed at a shell, so OpenCode has to answer that the session holds no message. It
+     * stores this one behind the hook.
+     */
+    const isLaunch = async (id: string | undefined): Promise<boolean> => {
+        if (hasPrompt || !isFirstMessageOfProcess()) return false;
+        const query = { directory: deps.directory, limit: 1 };
+        const read = async () => deps.client.session.messages({ path: { id }, query } as never);
+        const answer = await withTimeout(read(), HOST_SDK_READ_TIMEOUT_MS, "").catch(() => null);
+        const messages = normalizeSDKResponse<unknown>(answer, null);
+        return Array.isArray(messages) && messages.length === 0;
+    };
     /** Whether this host can run without a terminal: a server of `opencode serve` or `web`, an editor's, the desktop's. */
     const isServer = (): boolean =>
         ["serve", "web", "acp"].includes(hostWord) ||
@@ -2368,7 +2385,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // session offers the same nothing.
             const parts = readOwnDataProperty(output, "parts");
             if (Array.isArray(parts)) {
-                if (untypedRun) markOpenCodeUntypedParts(parts);
+                if (untypedRun) markOpenCodeUntypedParts(parts, await isLaunch(input.sessionID));
                 if (servesEditor()) markEditorAttachments(parts);
             }
             if (input.sessionID) await meetSession(input.sessionID, true);

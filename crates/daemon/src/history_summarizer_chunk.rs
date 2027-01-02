@@ -1395,6 +1395,10 @@ fn message_meta(message: &FlatMessage<'_>) -> MessageMeta {
     }
 }
 
+/// The role of what a run was given, as the instruction names it. Nobody typed it into the session, so it is that run's task and no standing
+/// word of the user's. It is no evidence either, so it has no mark but on a file that was given with it ([`not_typed_range`]).
+const GIVEN_TO_A_RUN: &str = "U (given to the run)";
+
 fn message_part(
     message: &FlatMessage<'_>,
     pairs: &crate::tool_outcome::ToolPairs<'_>,
@@ -1416,7 +1420,13 @@ fn message_part(
         return MessagePart::ToolOnly(Builder::part(message, summaries.join(" / "), true));
     }
 
-    let (role, text_parts) = (compact_role(message.role), text_parts(message, true));
+    // One text's record stands for the whole message.
+    let mut blocks = message.blocks.iter();
+    let role = match blocks.any(|block| block.wire.is_given_to_a_run) {
+        true => GIVEN_TO_A_RUN.to_string(),
+        false => compact_role(message.role),
+    };
+    let text_parts = text_parts(message, true);
     let narrative_parts = text_parts.len();
     let user_text = user_text_ranges(message.role, message.mid, &text_parts);
     // A message with narrative shows the digests of the tool results it holds; one without also shows its calls that have no result here. Digests follow the compacted narrative and bare calls.
@@ -1571,10 +1581,12 @@ fn media_placeholder(media: &crate::wire::MediaBlock) -> String {
         crate::wire::MediaKind::File => "file",
         crate::wire::MediaKind::Document => "document",
     };
-    match media.filename.as_deref() {
+    let placeholder = match media.filename.as_deref() {
         Some(filename) => format!("[media:{kind} {} {filename}]", media.media_type),
         None => format!("[media:{kind} {}]", media.media_type),
-    }
+    };
+    // A name can hold a line break, behind which its rest would read as a line of the chunk.
+    placeholder.replace(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'], " ")
 }
 
 fn has_text_parts(message: &FlatMessage<'_>) -> bool {
@@ -4611,8 +4623,8 @@ mod digest_chunk_tests {
     }
 
     /// Beside a tag, the rest of a part stands, the tag's own white space with it: a file's name and type reach the
-    /// chunk with their white space as it is. A pattern of ASCII white space fails here, and so does an escape of every
-    /// `<` of a part that holds a tag.
+    /// chunk with their white space as it is, but for a space in the place of a line break. A pattern of ASCII white space
+    /// fails here, and so does an escape of every `<` of a part that holds a tag.
     #[test]
     fn a_tag_changes_nothing_but_its_own_bracket() {
         let image = BlockKind::Media(MediaBlock {
@@ -4624,7 +4636,7 @@ mod digest_chunk_tests {
             source: json!({"type": "data_base64", "data": "stable-bytes"}),
         });
         let (prompt, built) = prompt_of(&[msg("u1", 1, "user", vec![image])]);
-        let shown = "[media:image image/png;\tq=1 a <n> [/\t\u{3000}new_messages\n> \"b\" [New_Messages\u{a0}>.png]";
+        let shown = "[media:image image/png;\tq=1 a <n> [/\t\u{3000}new_messages > \"b\" [New_Messages\u{a0}>.png]";
         assert_eq!(built.chunk.aliases.aliases[0].presented, shown);
         assert!(prompt.contains(shown), "{prompt}");
     }

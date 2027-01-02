@@ -286,6 +286,9 @@ struct ToolBlock<'a> {
 /// The key of the OpenCode plugin's record on a text part's `metadata`.
 const TYPED_RECORD: &str = "eidnara-typed";
 
+/// The key beside it that says who gave the text: `"run"` for the message a run was started with.
+const GIVEN_BY: &str = "eidnara-given-by";
+
 /// The key of the time beside it at which the user typed the prompt that the plugin's `/eidnara-aug` sent as this part later.
 const TYPED_AT: &str = "eidnara-typed-at";
 
@@ -438,6 +441,14 @@ fn untyped_mark(part: &Value) -> bool {
 pub(crate) fn is_prompt_of_a_run(block: &crate::wire::WireBlock) -> bool {
     let metadata = crate::chunk_text::opencode_metadata(block);
     metadata.and_then(|metadata| metadata.get(TYPED_RECORD)) == Some(&Value::Bool(false))
+}
+
+/// Whether the plugin's records on a text part say that it is the message a run was started with: [`GIVEN_BY`] holds `"run"`
+/// beside the `false` of [`TYPED_RECORD`]. That `false` alone stands on other messages too.
+pub(crate) fn is_given_to_a_run(part: &Value) -> bool {
+    let record = |key| part.get("metadata").and_then(|metadata| metadata.get(key));
+    record(TYPED_RECORD) == Some(&Value::Bool(false))
+        && record(GIVEN_BY).is_some_and(|by| by == "run")
 }
 
 /// The line that the user typed for the command whose text `block` holds, if the plugin's record beside that text says that it ran a shell line: nothing in such a text tells the template's words from what the line printed. The record is the SHA-256 of the text, so it counts beside no other text, and on no part that another plugin marked, that an editor attached or that is a comment on a line; the codec takes it out of a part that was added. The line is empty where the typed record is no command line, as the `false` of what a run was given: that a line ran, and what was typed, are two facts.

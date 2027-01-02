@@ -383,8 +383,11 @@ fn decode_rows<'a, E>(
                         .unwrap_or_default();
                     let read = what_was_read(part, &text);
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
-                    block.not_typed = not_typed || !crate::harness_sources::own_text(part);
+                    let is_own = crate::harness_sources::own_text(part);
+                    block.not_typed = not_typed || !is_own;
                     block.is_added = crate::harness_sources::is_added_text(part);
+                    block.is_given_to_a_run =
+                        not_typed && is_own && crate::harness_sources::is_given_to_a_run(part);
                     // The codec's word that a part was added is not serialized, so such a part keeps no record that a shell line ran.
                     let extras = block.provider_extras.get_mut(HARNESS);
                     let metadata = extras.and_then(|it| it.get_mut("metadata"));

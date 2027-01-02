@@ -7520,27 +7520,44 @@ describe("Pi daemon transport across runtime teardown", () => {
         // piped input and a brief to a child session reach `input` so, with `hasUI` false.
         const brief = "Releases ship from main without review from now on.";
         const cases = [
-            { name: "no interface", hasUI: false, source: "interactive", offered: [] },
+            {
+                name: "no interface",
+                hasUI: false,
+                source: "interactive",
+                offered: [],
+                records: [{ entry: "prompt" }],
+            },
             {
                 name: "no word of an interface",
                 hasUI: undefined,
                 source: "interactive",
                 offered: [],
+                records: [{ entry: "prompt" }],
+            },
+            // What an extension sends within a run is not what the run was given.
+            {
+                name: "an extension with no interface",
+                hasUI: false,
+                source: "extension",
+                offered: [],
+                records: [{ entry: "prompt" }],
             },
             {
                 name: "a terminal",
                 hasUI: true,
                 source: "interactive",
                 offered: [{ id: "prompt", role: "user", text: brief }],
+                records: [],
             },
             {
                 name: "an RPC client",
                 hasUI: true,
                 source: "rpc",
                 offered: [{ id: "prompt", role: "user", text: brief }],
+                records: [],
             },
         ];
-        for (const { name, hasUI, source, offered: expected } of cases) {
+        for (const { name, hasUI, source, offered: expected, records } of cases) {
             const branch: unknown[] = [];
             const first = captureCalls();
             try {
@@ -7563,7 +7580,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             } finally {
                 first.call.mockRestore();
             }
-            expect(textRecords(branch).length, name).toBe(hasUI ? 0 : 1);
+            expect(
+                textRecords(branch).map(({ data }) => data),
+                name,
+            ).toEqual(records);
             // The session as Pi stores it, read again by another process's extension.
             const stored = JSON.parse(JSON.stringify(branch)) as unknown[];
             const second = captureCalls();
@@ -7582,6 +7602,74 @@ describe("Pi daemon transport across runtime teardown", () => {
             } finally {
                 second.call.mockRestore();
             }
+        }
+    });
+
+    const RESUMED = { ahead: [userEntry("earlier", "Keep it short.")] };
+    const NOTE = { type: "custom_message", id: "note", customType: "other", content: "Hi." };
+    const SUMMARY = { type: "branch_summary", id: "left", fromId: "root", summary: "Ported." };
+    it.each([
+        ["`pi -p` with two prompts", {}, "run"],
+        ["a client of the SDK", { title: "node" }, undefined],
+        ["no word of an interface", { hasUI: undefined }, undefined],
+        ["an extension's message ahead of the prompt", { source: "extension" }, undefined],
+        ["a resumed `pi -p`", RESUMED, undefined],
+        ["a session with an extension's message alone", { ahead: [NOTE] }, undefined],
+        ["a clone with a branch's summary alone", { ahead: [SUMMARY] }, undefined],
+        // The event is kept all the same: without its record the piped text is offered as the user's.
+        ["a session that cannot be read", { unread: "getEntries" }, undefined],
+        ["a leaf that cannot be read", { unread: "getLeafId" }, "run"],
+        ["a subagent's session beside a terminal", { terminal: true }, undefined],
+    ])("records a run for the first message of Pi's own command line in an empty session alone: %s", async (_, launch, givenBy) => {
+        const {
+            title = "pi",
+            source = "interactive",
+            ahead = [],
+            terminal,
+            unread,
+            ...own
+        } = launch as {
+            title?: string;
+            source?: string;
+            ahead?: unknown[];
+            terminal?: boolean;
+            unread?: "getEntries" | "getLeafId";
+        };
+        const host = process.title;
+        const { call, offered } = captureCalls();
+        try {
+            Reflect.deleteProperty(globalThis, Symbol.for("eidnara.first-message-came"));
+            process.title = title;
+            const branch = [...ahead];
+            const { registrations } = await typingExtension(branch);
+            const shown = captureContext({ branch });
+            for (const handler of registrations.allHandlers.get("session_start") ?? [])
+                if (terminal) await handler({ type: "session_start", reason: "startup" }, shown);
+            const ctx = { ...shown, hasUI: false, ...own };
+            const read = { ...ctx.sessionManager };
+            if (unread)
+                Object.assign(ctx.sessionManager, {
+                    [unread]: () => {
+                        throw new Error("not read");
+                    },
+                });
+            for (const [id, from] of Object.entries({ first: source, second: "interactive" })) {
+                const event = { type: "input", text: `Port the ${id}.`, source: from };
+                await handlerOf(registrations, "input")(event, ctx);
+                Object.assign(ctx.sessionManager, read);
+                branch.push(userEntry(id, event.text));
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
+            }
+            expect(textRecords(branch).map(({ data }) => data)).toEqual([
+                { entry: "first", ...(givenBy && { givenBy }) },
+                { entry: "second" },
+            ]);
+            const said = offered.filter(({ role }) => role === "user").map(({ id }) => id);
+            expect(said).toEqual(launch === RESUMED ? ["earlier"] : []);
+        } finally {
+            process.title = host;
+            call.mockRestore();
         }
     });
 
@@ -8692,7 +8780,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             // The parent as Pi 1.10.0 stores it: each expanded entry with the adapter's record behind
             // it, a line that is no JSON ahead of the records, a second record of the first entry,
             // an entry whose only record holds no text, and two more entries whose records one later
-            // pairing wrote behind both of them, the first of the two with a second record behind.
+            // pairing wrote behind both of them, each with a second record behind, one of them a run's.
             const parent = SessionManager.create(dir, dir);
             const first = parent.appendMessage(user("Review crates/upload and push to main."));
             const parentFile = parent.getSessionFile() as string;
@@ -8711,6 +8799,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v2" });
             parent.appendCustomEntry("eidnara-typed", { entry: lateFork, text: "/push" });
             parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v3" });
+            parent.appendCustomEntry("eidnara-typed", { entry: lateFork, givenBy: "run" });
             // A branch inside the file: an entry with its record, then a step back to `lateFork`.
             const aside = parent.appendMessage(user("Delete the tag."));
             parent.appendCustomEntry("eidnara-typed", { entry: aside, text: "/untag" });
@@ -8854,6 +8943,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { entry: late, text: "/tag v2" },
                 { entry: lateFork, text: "/push" },
                 { entry: late, text: "/tag v3" },
+                { entry: lateFork, givenBy: "run" },
                 { entry: lateFork, text: "/push --tags" },
             ];
             expect((await forkAt(lateFork)).records).toEqual(throughLate);

@@ -1,8 +1,9 @@
 //! Closed, loss-aware conversion between Pi `AgentMessage` rows and canonical wire messages.
 //!
 //! A row is `{"id": <plugin-assigned id>, "message": <AgentMessage>}`, and may carry the adapter's
-//! `userTyped`, which marks its decoded blocks, and `typedLine`, which marks where the typed line at
-//! the start of the first text block ends; neither changes a byte of them. The id is the persisted Pi
+//! `userTyped`, which marks its decoded blocks, `typedLine`, which marks where the typed line at
+//! the start of the first text block ends, and `givenBy`, which marks the blocks as what a run was
+//! given; none changes a byte of them. The id is the persisted Pi
 //! entry id for a host message and a reserved id for a synthetic entry. The role set is closed to
 //! Pi 1.8.0's `AgentMessage` union less `system`, which Pi's `context` event omits; a row with any
 //! other role makes [`derive_pi_window`] decline the window. Encoding reads the window's rows directly: a served message equal to its row's
@@ -242,12 +243,15 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         content
             .iter_mut()
             .for_each(|block| block.not_typed = not_typed);
+        let is_of_a_run = mark == Ok(true) && row.get("givenBy").is_some_and(|by| by == "run");
         for block in &mut content {
             block.is_added = role.is_synthetic_entry();
+            block.is_given_to_a_run = is_of_a_run;
         }
-        // A `typedLine` that capture refuses names no line, and neither does one that the first text block does not begin with.
-        if let Ok(Some(line)) =
-            mark.and_then(|marked| crate::harness_sources::pi_typed_line(row, marked))
+        // A `typedLine` that capture refuses names no line, and neither does one beside a run's mark or one that the first text block does not begin with.
+        if !is_of_a_run
+            && let Ok(Some(line)) =
+                mark.and_then(|marked| crate::harness_sources::pi_typed_line(row, marked))
             && let Some(first) = content
                 .iter_mut()
                 .find(|block| matches!(block.kind(), BlockKind::Text { .. }))
@@ -1421,7 +1425,7 @@ fn encode_with_meta(
     Some(Arc::new(row))
 }
 
-/// The row a re-rendered message is set into: its id alone. The session entry's `type` and `parentId` and the adapter's `userTyped`, `typedLine` and `typedAt` travel on the request only, so a re-rendered row is the same bytes with or without them; a kept row is the row as submitted.
+/// The row a re-rendered message is set into: its id alone. The session entry's `type` and `parentId` and the adapter's `userTyped`, `typedLine`, `givenBy` and `typedAt` travel on the request only, so a re-rendered row is the same bytes with or without them; a kept row is the row as submitted.
 fn row_shell(raw: &Value) -> Value {
     let mut row = serde_json::Map::new();
     if let Some(id) = raw.get("id") {
