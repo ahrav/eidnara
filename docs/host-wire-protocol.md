@@ -2971,7 +2971,9 @@ names the first, the last and the count of those between. A range goes from the 
 is left out to the last of the last one beside it. An archive has no summary and is named too. The budget counts the
 line and never drops it. Where every stored summary is shown there is no such line, and m1 has none. The summaries that
 a pass serves behind the ones in m0 stand in the next message, m1, and the response's `boundary` covers them too. That
-text begins with `<session-history-since>` on a line of its own. Then come `<memory-updates>`, where the new summaries
+text begins with `<session-history-since>` on a line of its own where a `SOFT` rendered it; a `HARD` leaves
+m1 no summary, so that its text is the `<new-notes>` block alone, as it is in an answer that serves of a stored m1 no more
+than the notes. Behind that line come `<memory-updates>`, where the new summaries
 correct a value in m0, and `<new-history_segments>`, each closed on a line of its own, then any stored
 `<new-user-profile>` delta and any notes. The daemon escapes the corrections in `<memory-updates>`, the titles and bodies of the summaries in
 `<new-history_segments>`, and the content, condition and ready reason it writes into `<new-notes>`. An m1 that an earlier
