@@ -331,6 +331,8 @@ const otherStoreNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
 export const newNameNoticed: Noticed = new BoundedSessionMap(1);
 
 const LAST_FORM_NOTICES = [NO_ANSWER_LAST_FORM_NOTICE, NOT_UP_LAST_FORM_NOTICE];
+/** An outage that is pushed out is told anew. An entry of a session that nobody goes on with has no other end. */
+const MAX_OPEN_OUTAGES = 10 * MAX_TRACKED_SESSIONS;
 
 export function createEidnaraHook(deps: EidnaraDeps) {
     const contextUsageMap =
@@ -1675,9 +1677,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         MAX_LIVE_USAGE_SESSIONS,
     );
     /** What each session was told last of a request without the project's memory, until it was told of one that has it again. */
-    const memoryNoticed = new Map<string, string>();
+    const memoryNoticed = new BoundedSessionMap<string>(MAX_OPEN_OUTAGES);
     /** The same of a daemon that gave no answer, or was lost behind the request, until it was told of one that answers again. */
-    const answerNoticed = new Map<string, string>();
+    const answerNoticed = new BoundedSessionMap<string>(MAX_OPEN_OUTAGES);
     /** Which words of {@link noticeOwn} the latest request of each session ended as, where it ended as one of them. */
     const ended = new BoundedSessionMap<string[]>(MAX_TRACKED_SESSIONS);
     const noticeOnce = (
@@ -1701,7 +1703,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // It comes once, and it has some fifty words.
             duration: 20_000,
         };
-        const turn: Turn = { isAhead, holds: () => isNoted() && holds() };
+        const isDue = () => isNoted() && !subagentSessions.has(sessionId) && holds();
+        const turn: Turn = { isAhead, holds: isDue };
         const shown = inTurn(deps.client, turn, () => {
             if (isOfSession && notifySession("toast", { ...toast }, sessionId))
                 return holdScreen(toast.duration);
@@ -1816,11 +1819,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     /** For words that say "this request", once for each outage that `noticed` holds of a session: the word on a declined
      * request, and behind it, where it `isReturn`, the one on an applied request. Behind that the next outage is told anew.
-     * At its turn the session's own terminals are told, and every terminal only where none of Eidnara's is connected, while
-     * the session's latest request has ended as this one. A session that OpenCode has not named as the user's own is told at a
+     * At its turn the session's own terminals are told, and every terminal only where none of those took it, while the
+     * session's latest request has ended as this one. A session that OpenCode has not named as the user's own is told at a
      * later request, and the answer says whether it was named. */
     const noticeOwn = (
-        noticed: Map<string, string>,
+        noticed: BoundedSessionMap<string>,
         sessionId: string,
         message: string,
         isReturn = false,
@@ -1830,7 +1833,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (!isOwn()) return false;
         ended.set(sessionId, [...(ended.peek(sessionId) ?? []), message]);
         const holds = () => {
-            const last = noticed.get(sessionId);
+            const last = noticed.peek(sessionId);
             const isLess =
                 LAST_FORM_NOTICES.includes(last ?? "") && !LAST_FORM_NOTICES.includes(message);
             const isDue = isReturn ? last !== undefined : last === undefined || isLess;
@@ -1839,7 +1842,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const toast = { title: "Eidnara memory", message, variant: "warning" } as const;
         const show = () =>
             (notifySession("toast", { ...toast }, sessionId) && holdScreen()) ||
-            (!isTuiConnected() && showHostToast(deps.client, toast));
+            showHostToast(deps.client, toast);
         const told = inTurn(deps.client, { isAhead: false, holds }, show);
         void told.then((isTold) => {
             if (isTold && isReturn) noticed.delete(sessionId);
@@ -1989,6 +1992,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 noHistoryNoticed.delete(sessionId);
                 noHistoryNoticedElsewhere.delete(sessionId);
             },
+            onUnprepared: (sessionId) => ended.delete(sessionId),
             protectedTags: deps.config.protected_tags,
             clearReasoningAge: deps.config.clear_reasoning_age ?? 50,
             executeThresholdPercentage: deps.config.execute_threshold_percentage,
@@ -2102,11 +2106,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // The status names the present cause, and the one before it no longer.
         if (!refused && before?.refusedFor) standingNotices.delete(sessionId);
         declined.set(sessionId, outcome);
-        if (isTold) {
-            // The word on the daemon stands in its place.
-            standingNotices.delete(sessionId);
-            return;
-        }
+        // The word on the daemon stands in its place.
+        if (isTold) return void standingNotices.delete(sessionId);
         const tell = (
             reason:
                 | "overLimit"

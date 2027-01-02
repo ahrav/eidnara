@@ -917,10 +917,8 @@ export class PassDeclined extends Error {
     readonly logLevel: "debug" | "warn";
     /** What {@link answersLater} says of the daemon that did not answer, or that the time was over ahead of its first call. */
     later: Later | "unasked" | undefined;
-    /** Whether the daemon had the call that failed. */
-    wasSent = false;
-    /** Whether {@link gotNoAnswer} says so of the call that failed, or the end of a wait cut off a call that was sent. */
-    noAnswer = false;
+    /** What the call that failed ended with, also one that the end of a wait cut off. */
+    behind: unknown;
     constructor(
         sessionId: string,
         readonly reason: PassDeclineReason,
@@ -1841,9 +1839,7 @@ export function createTransformSessionClient(
                 sessionId,
                 source.turn?.aborted ? "stopped" : rerun?.ahead ? "summary_late" : "answer_late",
             );
-            const isCut = isHostCallError(cut) && cut.code === "aborted" && wasSent(cut);
-            end.wasSent = wasSent(cut) || isRefusal(cut);
-            end.noAnswer = isCut || gotNoAnswer(cut);
+            end.behind = cut;
             return end;
         };
         // Clearing a session replaces its state object; supersession, clearing, and ordinal invalidation abort the capture lease.
@@ -2504,8 +2500,7 @@ export function createTransformSessionClient(
                         "warn",
                     );
                     failed.later = answersLater(error);
-                    failed.wasSent = wasSent(error);
-                    failed.noAnswer = gotNoAnswer(error);
+                    failed.behind = error;
                     throw failed;
                 }
                 assertCurrentPass();
@@ -3378,12 +3373,7 @@ export function createTransformSessionClient(
             // Read ahead of the last output, as `lastId` is. A request that another call took over is told by that call.
             const firstId = lastId === undefined || isOver ? undefined : compactedHead();
             const isUnreadable = reason === "history_unreadable";
-            // The daemon's refusal is told also where the look at what was served last has failed since. A pass that was cut
-            // short ends as that alone.
-            const isCut = isOver || signal.aborted || reason === "cleared";
-            const refusal = ended && !isCut ? ended.error : error;
-            const met = refusal instanceof PassDeclined ? refusal : undefined;
-            const later = met ? met.later : answersLater(refusal);
+            const later = error instanceof PassDeclined ? error.later : answersLater(error);
             // Until somebody acts no pass can say which memories still hold.
             const isWithoutMemory = later === "failed";
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
@@ -3423,12 +3413,14 @@ export function createTransformSessionClient(
                     ...(servedAs ? { window: servedAs } : {}),
                     ...(servedFrom === "raw" && firstId !== undefined ? { hostHead: firstId } : {}),
                 });
+            // The daemon's refusal is told also where the look at what was served last has failed since. A pass that was cut
+            // short ends as that alone.
+            const isCut = isOver || signal.aborted || reason === "cleared";
+            const refusal = ended && !isCut ? ended.error : error;
             deliveries.outcome = {
                 kind: "declined",
                 servedLastApplied: servedFrom === "last_applied",
-                ...(servedFrom === "last_applied" && servesMemory
-                    ? { hasMemoryBlock: true as const }
-                    : {}),
+                ...(servesMemory ? { hasMemoryBlock: true as const } : {}),
                 ...(servedFrom === "last_applied" &&
                 failOpenSource?.previous.applied?.isWithoutHistory
                     ? { isWithoutHistory: true as const }
@@ -3503,12 +3495,15 @@ export function createTransformSessionClient(
             }
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {
-                const wasMet = met ? met.wasSent : wasSent(refusal);
+                const met = refusal instanceof PassDeclined ? refusal : undefined;
+                const end = met ? met.behind : refusal;
                 // A try that the end of the wait cut off says what a daemon without an answer says, where the wait told of one.
-                const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : later;
-                if (met ? met.noAnswer : gotNoAnswer(refusal))
+                const isInVain = reason === "answer_late" && rerun?.absent?.isTold;
+                const said = isInVain ? "absent" : met ? met.later : answersLater(refusal);
+                const isMet = wasSent(end) || isRefusal(end) || answersLater(end) === "failed";
+                if (gotNoAnswer(end))
                     deliveries.outcome = { ...deliveries.outcome, noAnswer: true };
-                else if (!wasMet && isNotUp(options.moduleClient, sessionId, said))
+                else if (!isMet && isNotUp(options.moduleClient, sessionId, said))
                     deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
                 const isQuiet =
                     !isTooLong &&
@@ -3533,8 +3528,8 @@ export function createTransformSessionClient(
             // failure that refuses nothing, as of a daemon that is not up or gave no answer, leave it as it was.
             const isOfSession = !isOver && !source.summarizes;
             const { isNotUp: isAway, noAnswer } = deliveries.outcome;
-            const counted = ended && !isCut ? refusal : caught;
-            const cause = isOfSession && !isAway && !noAnswer ? refusalCause(counted) : undefined;
+            const isCounted = isOfSession && !isAway && !noAnswer;
+            const cause = isCounted ? refusalCause(ended && !isCut ? refusal : caught) : undefined;
             if (cause) {
                 const half = sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
                 const last = state.refused;

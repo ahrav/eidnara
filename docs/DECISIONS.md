@@ -2612,8 +2612,8 @@ serve versions 1 and 2 already.
   is up then, and the checkpoint that failed is still not accepted.
 - In OpenCode the two notices wait for their turn (D114). Each is told while the session's latest request has ended as
   the one it tells of: a first one that still waits is dropped once the daemon has answered a request of the session,
-  and the second comes only behind a first that was shown. While Eidnara's terminals show other sessions alone, a
-  session is told at a later request: the words say "this request".
+  and the second comes only behind a first that was shown. Where none of Eidnara's terminals that show the session
+  takes one of these words, OpenCode's own toast has it, which every terminal draws.
 - Reason: in a first start that was held, a status answered after 15 seconds as a dialog, and a message typed a minute in
   went into it. With the change the status came after 2.1 seconds and the message reached the provider. One run each.
 - Rejected: a new reader of the start's state in the transport. The client says whether a route of the session stands,
@@ -2621,14 +2621,15 @@ serve versions 1 and 2 already.
   minutes behind the latest failure at the most, a route that the daemon answers makes it again whenever that happens
   but for one minute behind such a round that left a session waiting, and a close makes it once more. The toast
   promises nothing of it.
-- Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file` names
-  and that was stopped, and of one that refuses a session without a route as busy. The first status of a session beside
-  a daemon that needs more than two seconds is not waited for. Where toasts are turned off, a terminal that has the
-  status's answer and is slow to handle it can still open its dialog late: the frame carries no deadline. The toast on
-  capture is worded from the failure that began the outage and from whether the session has a route at the toast's
+- Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file`
+  names and that was stopped, and of one that refuses a session without a route as busy. The first status of a session
+  beside a daemon that needs more than two seconds is not waited for. Where toasts are turned off, a terminal that has
+  the status's answer and is slow to handle it can still open its dialog late: the frame carries no deadline. The toast
+  on capture is worded from the failure that began the outage and from whether the session has a route at the toast's
   turn. So a toast that waits can name a start that has ended; and where the failure said only that nothing answered
   and a route stands by its turn, it has the general words and not those of a start. Where a start is refused for a
-  reason that stays, the daemon's last output goes out without the memory, and the word on that start is the only one.
+  reason that stays, the daemon's last output goes out without the memory, and none of these words says so beside the
+  one on that start. A notice can be missed; `/eidnara-status` and the doctor say the same at any time.
 - Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
   `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.
 

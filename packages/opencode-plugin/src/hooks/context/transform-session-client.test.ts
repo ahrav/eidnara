@@ -4250,30 +4250,21 @@ describe("a request that the daemon does not answer", () => {
         expect(await warm.send()).toEqual({ ...bare, servedLastApplied: true, isNotUp: true });
     });
 
-    // Rejects a wait that goes by the failed look at what was served last, and lets a request that is too long go out whole.
-    it("waits for a daemon on its way up also where what was served last cannot go out", async () => {
+    // Rejects a wait that goes by the daemon's failure where the look at what was served last failed behind it.
+    it("lets a request go out whole where what was served last cannot be looked at, also while the daemon starts", async () => {
         const host = longHost(11);
         const { send, told, looks, passes, asked } = lone(host, NOW, false);
         looks.push(page);
         passes.push(foldReply({ mid: "m0", sequence: 1 }));
         expect((await send()).kind).toBe("applied");
         const before = asked().length;
+        // Two messages of one id.
         host.values[1] = { id: "m1", text: HUNDRED };
-        const starts = () => {
+        looks.push(() => {
             throw new WaiterDetachedError("deadline");
-        };
-        looks.push(starts, () => {
-            host.values[1] = { id: "m2", text: HUNDRED };
-            return { anchors: [] };
         });
-        passes.push(foldReply({ mid: "m8", sequence: 2 }));
-        expect((await send()).kind).toBe("applied");
-        expect(asked().slice(before)).toEqual([
-            "transform.boundary",
-            "transform.boundary",
-            "transform",
-        ]);
-        expect(told).toEqual(["starting"]);
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false, isNotUp: true });
+        expect([asked().slice(before), told]).toEqual([["transform.boundary"], []]);
     });
 
     const unanswered: Reply = () => {
@@ -4322,6 +4313,7 @@ describe("a request that the daemon does not answer", () => {
         ["whose connection was lost", "outcome_unknown", "generation_retired", true],
         ["whose connection was lost as it was written", "outcome_unknown", "write_failed", true],
         ["whose route the daemon closed", "outcome_unknown", "route_gone", undefined],
+        ["whose start was refused for good", "refused", "native_payload_missing", undefined],
         ["that the daemon refused", "terminal", "internal_error", undefined],
         ["that a busy daemon refused", "terminal", "server_busy", undefined],
         ["that was not sent yet", "not_sent", "aborted", undefined],
@@ -4336,6 +4328,7 @@ describe("a request that the daemon does not answer", () => {
         await onStoppedClock({ jest, spyOn }, async (advance) => {
             const cutOff: Reply = () => {
                 advance(40);
+                if (kind === "refused") throw Object.assign(new Error("start"), { code });
                 throw new HostCallError(kind, "cut off", code);
             };
             const queued = () => {
