@@ -31,7 +31,11 @@ import {
     managedSubtreePath,
     resolveLifecycleDataRoot,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import { refusedRootObstacle, startObstacle } from "@eidnara/opencode/shared/host-lifecycle/policy";
+import {
+    linkObstacle,
+    refusedRootObstacle,
+    startObstacle,
+} from "@eidnara/opencode/shared/host-lifecycle/policy";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import {
@@ -235,7 +239,9 @@ export function runnerRoot(): { readonly root: string } | { readonly refused: st
         const { reason, staging } = error as BootstrapError;
         return {
             refused:
-                startObstacle(reason, root, staging) ?? `It cannot be used: ${reasonOf(error)}.`,
+                linkObstacle(root) ??
+                startObstacle(reason, root, staging) ??
+                `It cannot be used: ${reasonOf(error)}.`,
         };
     }
     const tooLong = startObstacle("data_dir_too_long", root) ?? "The data root is too long.";

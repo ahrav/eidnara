@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { unfitPi, unfitPiPath } from "@eidnara/opencode/shared/runner-offer";
+import { leaveLink, linkedSentence } from "@eidnara/opencode/testing/linked-directory";
 import npmPackage from "../../../../release/pi-runner/package.json";
 import npmLock from "../../../../release/pi-runner/package-lock.json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -407,11 +408,8 @@ describe.if(process.platform === "linux" && process.arch === "x64")(
                 refused: expect.stringContaining("open to other users"),
             });
             rmSync(own, { recursive: true });
-            mkdirSync(join(data, "elsewhere"), { mode: 0o700 });
-            symlinkSync(join(data, "elsewhere"), own);
-            expect(runnerRoot()).toEqual({
-                refused: expect.stringContaining(`Eidnara cannot use '${own}': `),
-            });
+            leaveLink(own, join(data, "elsewhere"));
+            expect(runnerRoot()).toEqual({ refused: linkedSentence(own) });
             expect(readdirSync(join(data, "elsewhere"))).toEqual([]);
         });
     },
