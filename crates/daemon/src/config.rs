@@ -894,10 +894,9 @@ impl Admitted {
 struct KeptList {
     path: PathBuf,
     tools: TransientTools,
-    /// What makes up `tools`: the list of the last lookup that found a file, also an empty one, and those of the lookups that overlap it, each with the lookup's end.
-    lists: Vec<(TransientTools, Instant)>,
-    /// When the last of these lookups to begin began, and when the last to end ended.
-    began: Instant,
+    /// The reads that make up `tools`, each with when its lookup began and ended: the last one that found a file, also one that lists nothing, and those that overlap it. One that found the `.json` alone says nothing of the `.jsonc`, so an empty list of that one stays beside it.
+    reads: Vec<(Arc<TierConfig>, Instant, Instant)>,
+    /// When the last of these lookups ended.
     seen: Instant,
     /// When the lookup that first missed the file behind that began and ended.
     missed: Option<(Instant, Instant)>,
@@ -1331,7 +1330,7 @@ impl ConfigCache {
     /// The list that stands for the user's file, where `read`, whose lookup began and ended at `looked`, misses the file it is of. Any other read leaves its own list for the loads to come, unless its lookup ended ahead of the last one that saw the file. Where the two overlap, nothing tells which file is the older one, so both lists are left, whichever ended or comes here first.
     fn list_of_a_missing_file(
         &mut self,
-        read: &TierConfig,
+        read: &Arc<TierConfig>,
         looked: (Instant, Instant),
     ) -> Option<TransientTools> {
         let (began, mut ended) = looked;
@@ -1353,27 +1352,28 @@ impl ConfigCache {
                     }
                     return Some(kept.tools.clone());
                 }
-            } else if ended <= kept.began && (!kept.tools.is_empty() || read.path == kept.path) {
+            } else if (kept.reads.iter())
+                .any(|(newer, from, _)| ended <= *from && !newer.misses(&read.path))
+            {
                 return None;
             }
         }
         let mut tools = read.transient_tools().unwrap_or_else(|_| read.every_tool());
-        let mut lists = vec![(tools.clone(), ended)];
+        let mut reads = vec![(Arc::clone(read), began, ended)];
         let kept = self.kept_list.take();
         let missed = kept.as_ref().and_then(|kept| kept.missed);
-        let last_began = kept.as_ref().map_or(began, |kept| began.max(kept.began));
-        for (list, seen) in kept.into_iter().flat_map(|kept| kept.lists) {
-            if began < seen {
+        for was in kept.into_iter().flat_map(|kept| kept.reads) {
+            let list = (was.0.transient_tools()).unwrap_or_else(|_| was.0.every_tool());
+            if began < was.2 || (list.is_empty() && read.misses(&was.0.path)) {
                 tools.add(&list);
-                ended = ended.max(seen);
-                lists.push((list, seen));
+                ended = ended.max(was.2);
+                reads.push(was);
             }
         }
         self.kept_list = (!tools.is_empty() || !read.is_absent()).then(|| KeptList {
             path: read.path.clone(),
             tools,
-            lists,
-            began: last_began,
+            reads,
             seen: ended,
             // A miss that began behind these lookups still counts.
             missed: missed.filter(|(first, _)| ended < *first),
@@ -13856,6 +13856,8 @@ mod interleaved_loads {
             (&[("{}", 4, 6), ("{}", 1, 5), (vault, 0, 2)], &[]),
             (&[("", 4, 5), (vault, 0, 1)], &["vault"]),
             (&[("below {}", 4, 5), (vault, 0, 1)], &["vault"]),
+            (&[("{}", 2, 3), ("below {}", 4, 5), (vault, 0, 1)], &[]),
+            (&[("below {}", 4, 5), (vault, 0, 1), (twice, 2, 3)], &["*"]),
             (&[("{}", 4, 5), ("", 6, 7), (vault, 0, 1)], &[]),
             (&[(twice, 0, 2), ("{}", 1, 4), ("{}", 3, 5)], &[]),
             (&[(twice, 0, 2), ("{}", 1, 4)], &["*"]),
