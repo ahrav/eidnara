@@ -220,9 +220,8 @@ fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
 /// what an editor attached. An address that holds the content is no name.
 fn what_was_read(part: &Value, text: &str) -> std::ops::Range<usize> {
     let is_attached = |_: &usize| can_be_an_attachment(part.get("metadata"));
-    let name = text
-        .find('\n')
-        .filter(|_| crate::wire::address_ahead(text) == 0);
+    let holds_it = crate::wire::is_an_address_that_holds_it(text);
+    let name = text.find('\n').filter(|_| !holds_it);
     (name.filter(is_attached)).map_or(0, |end| end + 1)..text.len()
 }
 
