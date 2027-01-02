@@ -8,7 +8,7 @@
 //! `kernel.read`'s, so a caller serves or names a head once `kernel.read`
 //! returns its row. A resolved entry also names its head's caution and, where
 //! the request asks, whether the surface serves no row of the head, read at
-//! the same state; `head_caution` states the order of its reads.
+//! the same state; `head_standing` states the order of its reads.
 //!
 //! A lookup takes what earlier lookups walked from the daemon's memo
 //! (`chain_memo`) and reads the links added since. Such a replay
@@ -172,7 +172,7 @@ pub(crate) enum ChainEntry {
         /// [`head_standing`] reads it for a request that asks; left out otherwise.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         head_hidden: bool,
-        /// The head's caution, as [`head_caution`] reads it; left out for a
+        /// The head's caution, as [`head_standing`] reads it; left out for a
         /// head with no caution.
         #[serde(skip_serializing_if = "Option::is_none")]
         caution: Option<Caution>,
@@ -233,17 +233,9 @@ pub(crate) fn caution(
 /// live, one for a head with no row or no label, and two for a labeled head.
 /// The explicit-search read runs a second statement over any approvals named
 /// by the head's latest own and lineage admissions.
-pub(crate) fn head_caution(
-    envelope: &Envelope<'_>,
-    head_id: &str,
-    head: &SupersessionRow,
-) -> Result<Option<Caution>, KernelError> {
-    head_standing(envelope, head_id, head).map(|(_, caution)| caution)
-}
-
-/// Whether the explicit-search surface serves no row of the head `head_id`,
-/// and the head's caution, by the reads and in the order that
-/// [`head_caution`] states. The first holds for a live head whose id the
+///
+/// The flag ahead of it says whether the explicit-search surface serves no
+/// row of the head, by the same reads. It holds for a live head whose id the
 /// redactor does not flag and that the read by its id gives no row for or a
 /// row the surface hides: on a store with no admission dated past its tip, a
 /// `kernel.read` of the id at the tip serves no row of it.
