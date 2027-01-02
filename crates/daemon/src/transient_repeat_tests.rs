@@ -563,7 +563,7 @@ fn a_line_is_known_whole_and_by_its_bytes() {
         AT_23.to_owned(),
         long[1..].to_owned(),
         long[..255].to_owned(),
-        long[..290].to_owned() + " and on",
+        long[..290].to_owned() + ", but it goes on",
     ] {
         assert_eq!(kept(&says), json!(says));
     }
@@ -922,6 +922,11 @@ async fn a_line_that_an_unreadable_list_has_cut_comes_back_behind_the_repair() {
                 false,
             ),
             ("names the tool", vec![(unread(), 0), (vault(), 0)], true),
+            (
+                "named the tool behind a compaction",
+                vec![(unread(), 0), (vault(), 1), (none(), 1)],
+                true,
+            ),
             (
                 "its result is cleared",
                 vec![(unread(), 0), (vault(), 2)],

@@ -95,8 +95,9 @@ impl Lost {
     /// The places in the text `number`, in their order, those that overlap as one.
     fn in_text(&self, number: usize) -> Vec<Range<usize>> {
         let mut joined = Vec::<Range<usize>>::new();
+        let first = self.places.partition_point(|(text, ..)| *text < number);
         let is_here = |(text, ..): &&Place| *text == number && !self.is_part;
-        for (_, from, bytes, _) in self.places.iter().filter(is_here) {
+        for (_, from, bytes, _) in self.places[first..].iter().take_while(is_here) {
             let end = from.saturating_add(*bytes);
             match joined.last_mut().filter(|last| *from < last.end) {
                 Some(last) => last.end = last.end.max(end),
