@@ -126,7 +126,7 @@ pub fn synthetic_call_id(state_json: &str) -> String {
     call_id_of_hash(&todo_state_hash(state_json))
 }
 
-fn call_id_of_hash(hash: &str) -> String {
+pub(crate) fn call_id_of_hash(hash: &str) -> String {
     format!("{SYNTHETIC_CALL_ID_PREFIX}{hash:.16}")
 }
 
@@ -690,8 +690,8 @@ fn todo_state_hash(state_json: &str) -> String {
 }
 
 impl FlatBlock {
-    /// The hash of the list that a to-do call writes, as the capture notes it. A call whose input holds no list, as an
-    /// aborted one can, writes none, and supersedes none.
+    /// The hash of the list in the input of a to-do call, as the capture notes it of a durable one. That of a withheld one is
+    /// never stored or logged. None where the input holds no list; an empty list is one.
     pub(crate) fn hash_of_written_list(&self) -> Option<String> {
         let BlockKind::ToolCall { name, input, .. } = self.wire.kind() else {
             return None;

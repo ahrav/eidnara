@@ -56,7 +56,7 @@ use crate::tail_hygiene::{
     CHANNEL2_SEVERITY_THRESHOLD, HygieneBand, effective_tail_hygiene, hygiene_band,
     measure_tail_hygiene, refresh_tail_hygiene_baseline,
 };
-use crate::tool_vocabulary::repeats_its_call;
+use crate::tool_vocabulary::{is_injected_todo_tool, repeats_its_call};
 use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools};
 use crate::wire;
 use cache_stability::{CoreState, FrozenUnit, PassInput};
@@ -6739,26 +6739,41 @@ fn apply_once(
     }
 
     // No later pass sees a withheld call that this fold takes. So this one clears the list that the call has superseded, and
-    // the pair ahead of the tail, which goes with no message. A list that was written behind the call stays, also past the
-    // end of a window that a suffix follows.
+    // the pair ahead of the tail, which goes with no message. A list that was written behind the call stays with its pair:
+    // its own call tells that, or a place past the end of the window. Where neither does, the list counts as the older one.
     let taken = live.iter().rposition(|block| {
         let is_taken = is_tail(block.ordinal, loaded.meta.coverage_ordinal)
             && !is_tail(block.ordinal, meta.coverage_ordinal);
-        is_taken && block.transient && block.hash_of_written_list().is_some()
+        is_taken && block.transient && wrote_a_list(block, &live)
     });
     if let Some(taken) = taken {
         let owner = meta.last_todo_state_owner_message_id.as_ref();
-        let hash = meta.last_todo_state_hash.as_ref();
+        // The newest durable list of the owner's message. Where it is not the stored one, no pass has read it.
         let held = live.iter().rposition(|block| {
-            owner == Some(&block.mid)
-                && hash.is_some_and(|hash| block.hash_of_written_list().as_ref() == Some(hash))
+            let is_owner = owner == Some(&block.mid) || owner == block.tool_call_id.as_ref();
+            is_owner && !block.transient && block.hash_of_written_list().is_some()
         });
         let place = meta.last_todo_state_place.as_ref();
-        let is_past = place.is_some_and(|place| place.ordinal > live[taken].ordinal);
-        if !held.map_or(is_past, |held| held > taken) {
-            TodoOwner::Undone.note(&mut meta);
+        let end = live.last().map(|block| block.ordinal);
+        let is_current = match held {
+            Some(held) => {
+                held > taken && live[held].hash_of_written_list() == meta.last_todo_state_hash
+            }
+            None => place.is_some_and(|place| Some(place.ordinal) > end),
+        };
+        if !is_current {
+            meta.last_todo_state = None;
+            meta.last_todo_state_hash = None;
+            meta.last_todo_state_owner_message_id = None;
+            meta.last_todo_state_place = None;
         }
-        meta.synthetic_todo = (meta.synthetic_todo.take()).filter(|pair| pair.anchor_mid.is_some());
+        let shown_as = [
+            (meta.last_todo_state.as_deref()).map(crate::injection::synthetic_call_id),
+            (meta.last_todo_state_hash.as_deref()).map(crate::injection::call_id_of_hash),
+        ];
+        meta.synthetic_todo = (meta.synthetic_todo.take()).filter(|pair| {
+            pair.anchor_mid.is_some() || shown_as.contains(&Some(pair.call_id.clone()))
+        });
     }
     if todo_active && shows_a_list(meta.coverage_ordinal) {
         let todo_started_at = Instant::now();
@@ -6931,7 +6946,9 @@ fn apply_once(
             if req.suffix_follows {
                 is_here && !tail_contains_mid(req, meta.coverage_ordinal, anchor)
             } else {
-                !is_here || (is_bust_pass && !tail_contains_mid(req, meta.coverage_ordinal, anchor))
+                let shown_behind = synthetic_todo_render_anchor_mid(&projection, anchor);
+                let is_folded = !tail_contains_mid(req, meta.coverage_ordinal, &shown_behind);
+                !is_here || (is_bust_pass && is_folded)
             }
         })
     {
@@ -9624,11 +9641,27 @@ fn anchor_folded_by_coverage(
 }
 
 /// Whether the newest to-do call of the tail stands in a transient answer. The daemon does not know its list, only that each
-/// older one is superseded, so no pass shows the model one of those behind it.
+/// older one is superseded, so no pass shows the model one of those behind it. A call that wrote no list is passed over.
 fn newest_todo_call_is_withheld(live: &[&FlatBlock], coverage: Option<u64>) -> bool {
     let mut tail = (live.iter().rev()).filter(|block| is_tail(block.ordinal, coverage));
-    let newest = tail.find(|block| block.hash_of_written_list().is_some());
+    let newest = tail.find(|block| wrote_a_list(block, live));
     newest.is_some_and(|block| block.transient)
+}
+
+/// Whether `call` is a to-do call that wrote a list. A durable one counts where the capture can read its list. A withheld one
+/// goes by its result, since the harness can take a list that the daemon cannot read and refuse one that it can: an error
+/// wrote none. Without a result it counts where its input holds a list.
+fn wrote_a_list(call: &FlatBlock, live: &[&FlatBlock]) -> bool {
+    let is_read = || call.hash_of_written_list().is_some();
+    let is_to_do = call.name.as_deref().is_some_and(is_injected_todo_tool);
+    if !call.transient || !is_to_do || call.kind_tag != "tool_call" {
+        return is_read();
+    }
+    let mut behind = live.iter().filter(|block| block.ordinal >= call.ordinal);
+    let result = behind.find(|it| it.output_kind.is_some() && it.tool_call_id == call.tool_call_id);
+    result.map_or_else(is_read, |it| {
+        matches!(it.output_kind, Some("text" | "json" | "content"))
+    })
 }
 
 fn advance_synthetic_todo(
