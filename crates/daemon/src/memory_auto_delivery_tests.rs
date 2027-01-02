@@ -6675,6 +6675,22 @@ async fn of_two_messages_behind_the_others_the_one_with_fewer_rests_leads_and_th
     assert_eq!(ripe_now(&store, &project), waiting);
 }
 
+/// A wait that no writer stores keeps no message from its claim: a damaged one, and one that a later clock dated ahead of a
+/// step back. Rejects a claim that fails at such a value, and one that waits until the clock is there again.
+#[tokio::test]
+async fn a_wait_that_no_writer_stores_keeps_no_message_from_its_claim() {
+    for wait in ["'damaged'", "retry_at_ms+1000000000"] {
+        let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+        enqueue(&handler, FIRST, "s1", &[("m1", "user", PNPM)]).await;
+        let (work, _) = issue(&handler, FIRST, "s1").await;
+        end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+        let waits = format!("UPDATE memory_capture_jobs SET retry_at_ms={wait}");
+        store.execute_tag_sql_for_test(&waits).unwrap();
+        let (_, prompt) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(prompt_texts(&prompt), [PNPM], "{wait}");
+    }
+}
+
 /// A claim reads thirty-two messages. So many have rested four times each, and behind them stands one that has rested three
 /// times: it goes ahead of them all the same. Rejects an order among the messages of one window alone.
 #[tokio::test]
