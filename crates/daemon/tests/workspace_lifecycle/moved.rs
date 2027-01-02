@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use daemon::kernel_route_fixtures::sha256_hex;
+use daemon::kernel_route_fixtures::{route_request, sha256_hex};
 use host_runtime::wire_digest;
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
@@ -12,9 +12,9 @@ use serde_json::{Value, json};
 use super::command::Scripted;
 use super::delete::put;
 use super::export::*;
-use super::files::start;
+use super::files::{send_as, start};
 use super::import::{
-    NAMED, because, done, done_less, import_in, import_of, opened, roots, whole, whole_of,
+    NAMED, because, done, done_less, held, import_in, import_of, opened, roots, whole, whole_of,
 };
 use super::scene::*;
 use super::show::{put_for, stored};
@@ -35,12 +35,29 @@ fn with(line: &str, member: &str, text: &str) -> String {
     line.replacen(&old, &format!("\"{member}\":{}", json!(text)), 1)
 }
 
+/// The list of a set of files, as an export writes it, over the SHA-256 of each of `files`, which it puts beside it.
+fn listed(to: &Path, files: &[String]) {
+    let digests = (1..).zip(files).map(|(nth, file)| {
+        std::fs::write(format!("{}.{nth}", to.display()), file).unwrap();
+        sha256_hex(file.as_bytes())
+    });
+    let digests: Vec<_> = digests.collect();
+    let list = format!(
+        "{{\"form\":\"eidnara-workspace-memory-files\",\"version\":1,\"snapshot\":\"s\",\"count\":{},\"files\":{}}}\n",
+        files.len(),
+        json!(digests)
+    );
+    std::fs::write(to, list).unwrap();
+}
+
 /// A record says three times who reads it: by the id of its scope, by that scope's terms and by the name that it stores.
-/// Where one of the three says another than the rest, in each way that a damage can have it, the export ends and no file is
-/// made; once it is healed the same export carries her record for her alone.
+/// Where one of the three says another than the rest, in each way that a damage can have it, each method of the daemon
+/// answers the one word and no row, and the export makes no file. So it is where the scope lost the term of its project,
+/// by which alone its rows are found, and where her record has another author than her or none, which no import takes. Each
+/// time it is healed the same export carries her record for her alone.
 ///
-/// Rejects an export that reads the terms alone, in whose file her record stands as everyone's, and one that compares any
-/// two of the three.
+/// Rejects an export that reads the terms alone, in whose file her record stands as everyone's, one that compares any two
+/// of the three, one that writes a file without her record and says nothing, and one whose file no import can carry.
 #[tokio::test]
 async fn a_record_whose_own_metadata_disagree_on_its_reader_is_not_exported() {
     let state = private_dir();
@@ -52,7 +69,8 @@ async fn a_record_whose_own_metadata_disagree_on_its_reader_is_not_exported() {
     set(&root, "archive", &NAMED);
     let shared = term_of(&project);
     let hers = format!("{shared}:{ALICE}");
-    let to = root.join("memories");
+    std::fs::create_dir(root.join("out")).unwrap();
+    let to = root.join("out/memories");
     let scope =
         |of: &str, id: &str| format!("UPDATE decisions SET scope_id='{of}' WHERE object_id='{id}'");
     let name = |old: &str, new: &str| {
@@ -72,7 +90,29 @@ async fn a_record_whose_own_metadata_disagree_on_its_reader_is_not_exported() {
         "applies_to\":\"bob",
         "applied\":\"alice",
     ];
+    let [author, bobs, nobodys] = ["author\":\"alice", "author\":\"bob", "authored\":\"alice"];
+    let (digest, zeros) = (shared.replacen("project:", "", 1), "0".repeat(64));
+    let moved = |of: &str, old: &str, new: &str| {
+        format!(
+            "UPDATE scope_term SET exact_value='{new}' WHERE scope_id='{of}' AND exact_value='{old}'"
+        )
+    };
+    let projects = "dimension='project' AND scope_id";
+    let lost = format!("DELETE FROM scope_term WHERE {projects}='{hers}'");
+    let found = format!(
+        "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value) VALUES('{hers}',0,'project','exact','{digest}')"
+    );
+    let unsupported = refused("export refused with store_unsupported");
+    let formless = refused("the store gives a memory in a form that no import takes");
     for (damaged, healed) in [
+        (lost, found),
+        (moved(&hers, &digest, &zeros), moved(&hers, &zeros, &digest)),
+        (
+            moved(&shared, &digest, &zeros),
+            moved(&shared, &zeros, &digest),
+        ),
+        (name(author, bobs), name(bobs, author)),
+        (name(author, nobodys), name(nobodys, author)),
         (
             format!("{gone};{}", name(named, unnamed)),
             format!("{back};{}", name(unnamed, named)),
@@ -86,25 +126,36 @@ async fn a_record_whose_own_metadata_disagree_on_its_reader_is_not_exported() {
     ] {
         damage(&root, &damaged);
         let ended = export_in(&root, &to);
-        let file = std::fs::read_to_string(&to).unwrap_or_default();
-        assert_eq!(
-            ended,
-            refused("export refused with store_unsupported"),
-            "{damaged}: {file}"
-        );
+        let is_gates = damaged.contains("author");
+        let word = if is_gates { &formless } else { &unsupported };
+        assert_eq!(&ended, word, "{damaged}");
+        assert!(names(&root.join("out")).is_empty(), "{damaged}");
+        for method in ["kernel.project.export", "kernel.project.export_page"] {
+            let mut ask = route_request(method, "operator", &project);
+            if method.ends_with("page") {
+                (ask["after"], ask["snapshot"]) = (json!(""), json!(""));
+            }
+            let answer = send_as(&daemon, &project, None, ask).await;
+            let none = json!({"state": {"kind": "unavailable", "reason": "store_unsupported"}});
+            assert_eq!(answer != none, is_gates, "{damaged}: {method}: {answer}");
+        }
         damage(&root, &healed);
+        assert_eq!(export_in(&root, &to).0, 0, "{healed}");
+        let rows = revisions(&std::fs::read_to_string(&to).unwrap());
+        let owners = [0, 1].map(|at| (&rows[at]["object_id"], &rows[at]["own"]));
+        assert_eq!(json!(owners), json!([["note", null], ["hers", ALICE]]));
+        std::fs::remove_file(&to).unwrap();
     }
-    assert_eq!(export_in(&root, &to).0, 0);
-    let rows = revisions(&std::fs::read_to_string(&to).unwrap());
-    let owners = [0, 1].map(|at| (&rows[at]["object_id"], &rows[at]["own"]));
-    assert_eq!(json!(owners), json!([["note", null], ["hers", ALICE]]));
     daemon.shutdown();
 }
 
-/// A store, or a host in the daemon's place, that answers a history which the import refuses gives no file: a category of
-/// no word, and a corrected revision that no later one replaces, also where the memory is past what one file holds.
+/// A store, or a host in the daemon's place, that answers what the import refuses gives no file: a category of no word, a
+/// corrected revision that no later one replaces, also where the memory is past what one file holds, more revisions in one
+/// answer than a file holds, and a second id that stands in two files of one set. With an id of its own the same set is
+/// written.
 ///
-/// Rejects an export that ends as `written` with a file that this build's own import takes for one of another form.
+/// Rejects an export that ends as `written` with a file that this build's own import takes for one of another form or for
+/// none that is whole, and one that holds each file of a set to the form and not all of them together.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_export_writes_no_file_that_its_own_import_refuses() {
     let roots = roots();
@@ -126,7 +177,7 @@ async fn an_export_writes_no_file_that_its_own_import_refuses() {
     let available = json!({"kind": "available"});
     let over = json!({"state": available, "over": "rows", "archive": archive});
     let host = Scripted::answering(
-        json!({"state": available, "rows": [row], "left_out": none, "archive": archive, "snapshot": "s"}),
+        json!({"state": available, "rows": [row], "left_out": none, "archive": archive, "snapshot": "a".repeat(64)}),
     );
     let own = Some(wire_digest().to_owned());
     let (stop, running) = host.serve(&roots.to, own).await;
@@ -134,7 +185,43 @@ async fn an_export_writes_no_file_that_its_own_import_refuses() {
     let whole = ("kernel.project.export", over);
     host.answers.lock().unwrap().extend([whole]);
     assert_eq!(export_in(&roots.to, &roots.file), broken);
+
+    let last = "n8192";
+    let rows = |second_id: &str| -> Vec<Value> {
+        let lines = (0..=8192).map(|nth| line(&format!("n{nth}"), 1, "", "live", ""));
+        let mut rows: Vec<Value> = lines
+            .map(|line| serde_json::from_str(&line).unwrap())
+            .collect();
+        rows[8192]["decision_id"] = json!(second_id);
+        rows
+    };
+    let page = |rows: &[Value]| json!({"state": available, "rows": rows, "left_out": none, "archive": archive, "snapshot": "a".repeat(64)});
+    let answer = |method: &'static str, answer: Value| {
+        host.answers.lock().unwrap().insert(method, answer);
+    };
+    answer("kernel.project.export", page(&rows("dec-own")));
+    let unread = refused("export refused with unrecognized_answer");
+    assert_eq!(export_in(&roots.to, &roots.file), unread);
+    answer(
+        "kernel.project.export",
+        json!({"state": available, "over": "rows", "archive": archive}),
+    );
+    let set = |second_id: &str| {
+        let rows = rows(second_id);
+        let mut first = page(&rows[..8192]);
+        first["next"] = rows[8191]["object_id"].clone();
+        *host.queue.lock().unwrap() = [first, page(&rows[8192..])].into();
+        export_in(&roots.to, &roots.file)
+    };
+    assert_eq!(set("dec-n0"), broken);
     assert_eq!(names(roots.state.path()), stood);
+    assert_eq!(set(&format!("dec-{last}")).0, 0);
+    let file = |nth: &str| {
+        let place = format!("{}{nth}", roots.file.display());
+        std::fs::read_to_string(place).unwrap()
+    };
+    assert_eq!([".1", ".2"].map(|nth| file(nth).lines().count()), [8194, 3]);
+    assert!(file("").contains("\"count\":2"));
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }
@@ -242,10 +329,13 @@ async fn a_line_past_one_commits_bytes_is_refused_ahead_of_the_first() {
 }
 
 /// Another memory that the workspace shows has the second id of a line of the file. The import is refused with no row
-/// changed, where the line is a memory's first and where it corrects one. So is a set of two files of which each holds the
-/// id once.
+/// changed, where the line is a memory's first and where it corrects one. In a set the number of the line counts the
+/// revisions of each file on behind those of the ones ahead. A set of two files of which each holds the id once is none.
+/// Where a mark hides that memory no read tells of it, so the import stops at the line with the one ahead stored, and a
+/// second run says the same and changes no row.
 ///
-/// Rejects an import that compares the first ids alone: it stores the line ahead and stops at the next, on every run.
+/// Rejects an import that compares the first ids alone: it stores the line ahead and stops at the next, on every run; and
+/// one that tells the operator of a memory that the workspace hides.
 #[tokio::test]
 async fn a_second_id_that_another_memory_shows_is_refused_ahead_of_the_first_write() {
     let roots = roots();
@@ -266,28 +356,39 @@ async fn a_second_id_that_another_memory_shows_is_refused_ahead_of_the_first_wri
         let taken = "line 3 has the second id of another memory that the workspace holds";
         assert_eq!((ended, stored(&roots.to)), (because(taken), before.clone()));
     }
+    let [fits, clash] = ["fits", "clash"].map(|id| line(id, 1, "", "live", ""));
     let twin = with(&line("twin", 1, "", "live", ""), "decision_id", "dec-ahead");
-    let digests = [(1, ahead), (2, twin)].map(|(nth, line)| {
-        let file = whole(&[line]);
-        std::fs::write(format!("{}.{nth}", roots.file.display()), &file).unwrap();
-        sha256_hex(file.as_bytes())
-    });
-    let list = format!(
-        "{{\"form\":\"eidnara-workspace-memory-files\",\"version\":1,\"snapshot\":\"s\",\"count\":2,\"files\":{}}}\n",
-        json!(digests)
-    );
-    std::fs::write(&roots.file, list).unwrap();
-    let ended = import_in(&roots.to, &roots.file, &[]);
-    let formless = because("the file is of another form");
-    assert_eq!((ended, stored(&roots.to)), (formless, before));
+    let number = "line 4 has the second id of another memory that the workspace holds";
+    for (second, said) in [
+        (whole(&[fits, clash.clone()]), number),
+        (whole(&[twin]), "the file is of another form"),
+    ] {
+        listed(&roots.file, &[whole(std::slice::from_ref(&ahead)), second]);
+        let ended = import_in(&roots.to, &roots.file, &[]);
+        assert_eq!((ended, stored(&roots.to)), (because(said), before.clone()));
+    }
+
+    let stale = vec![mark("other", "mark_stale")];
+    put(&daemon, &unmapped_root(SUBJECT), "stale", stale).await;
+    let hidden = payload(&roots.to, "other");
+    std::fs::write(&roots.file, whole(&[ahead, clash])).unwrap();
+    assert_eq!(import_in(&roots.to, &roots.file, &[]), held(3, 1));
+    let behind = stored(&roots.to);
+    assert_eq!(import_in(&roots.to, &roots.file, &[]), held(3, 1));
+    assert_eq!(stored(&roots.to), behind);
+    let of = |id: &str| format!("SELECT count(*) FROM decisions WHERE object_id='{id}'");
+    let stand = ["ahead", "clash", "other"].map(|id| count(&roots.to, &of(id)));
+    assert_eq!((stand, payload(&roots.to, "other")), ([1, 0, 1], hidden));
     daemon.shutdown();
 }
 
 /// The file holds a text in which the receiving build's scan finds a secret, so the store masks it at the import. The same
-/// import sent again finds its own line by the receipt and changes no row, also for a person's memory. A memory of the
-/// workspace's own that has another text is refused as before, ahead of the line in front of it.
+/// import sent again knows its own line and changes no row, also for a person's memory. Where the file says something else
+/// beside the mark, another revision, or words in the mark's place in which the scan finds nothing, the line is another
+/// text, and the import is refused ahead of the new line in front of it, though a receipt for the line stands.
 ///
-/// Rejects an import that takes its own masked line for another text, and one that takes another text for its own.
+/// Rejects an import that takes its own masked line for another text, and one that takes another text for its own, as by a
+/// receipt or by the mark alone.
 #[tokio::test]
 async fn an_import_sent_again_knows_a_line_that_the_store_masked() {
     let roots = roots();
@@ -310,21 +411,22 @@ async fn an_import_sent_again_knows_a_line_that_the_store_masked() {
     let behind = stored(&roots.to);
     assert_eq!(import(), done([3, 3, 1], 0));
     assert_eq!(stored(&roots.to), behind);
-    put(
-        &daemon,
-        &unmapped_root(SUBJECT),
-        "own",
-        vec![insert("own", "own")],
-    )
-    .await;
-    let behind = stored(&roots.to);
-    let unlike = with(&line("own", 1, "", "live", ""), "summary", "another text");
-    std::fs::write(
-        &roots.file,
-        whole(&[line("new", 1, "", "live", ""), unlike]),
-    )
-    .unwrap();
     let another = because("the workspace holds a memory of the file with another text");
-    assert_eq!((import(), stored(&roots.to)), (another, behind));
+    let masked = &lines[1];
+    let holds = |text: &str| with(masked, "summary", text);
+    for unlike in [
+        masked.replacen("\"revision\":1", "\"revision\":2", 1),
+        with(masked, "category", "FACT"),
+        holds(&format!("with GPG_PASSPHRASE={secret} unset")),
+        holds(&format!("and with GPG_PASSPHRASE={secret} set")),
+        holds("with GPG_PASSPHRASE= set"),
+        with(&line("ahead", 1, "", "live", ""), "summary", "another text"),
+    ] {
+        let new = line("new", 1, "", "live", "");
+        assert!(!lines.contains(&unlike), "{unlike}");
+        std::fs::write(&roots.file, whole(&[new, unlike.clone()])).unwrap();
+        assert_eq!(import(), another, "{unlike}");
+        assert_eq!(stored(&roots.to), behind, "{unlike}");
+    }
     daemon.shutdown();
 }

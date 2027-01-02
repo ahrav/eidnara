@@ -407,7 +407,7 @@ fn sorted(value: &Value) -> Value {
 /// The digest the daemon matches a repeated commit by: the SHA-256 of the writer, the source kind and the operations
 /// as JSON text with the members of every object in the order of their names, so the text does not depend on how the
 /// JSON library orders a map in a build.
-pub(crate) fn request_digest(writer: &str, source_kind: &str, operations: &Value) -> String {
+fn request_digest(writer: &str, source_kind: &str, operations: &Value) -> String {
     let fingerprint = sorted(&json!({
         "actor": writer,
         "operations": operations,
@@ -434,13 +434,23 @@ pub(crate) async fn commit_within(
     operations: Vec<Value>,
     deadline_ms: Option<u64>,
 ) -> Result<Value, Failure> {
-    let operations = Value::Array(operations);
-    let digest = request_digest(intent.actor, source_kind, &operations);
-    let mut body = body_of(route, intent, &digest, source_kind, operations);
+    let mut body = digested_body(route, intent, source_kind, operations);
     if let Some(deadline_ms) = deadline_ms {
         body["deadline_ms"] = json!(deadline_ms);
     }
     route.request(&body).await
+}
+
+/// [`body_of`] with the [`request_digest`] of `operations`.
+pub(crate) fn digested_body(
+    route: &Route,
+    intent: &Intent<'_>,
+    source_kind: &str,
+    operations: Vec<Value>,
+) -> Value {
+    let operations = Value::Array(operations);
+    let digest = request_digest(intent.actor, source_kind, &operations);
+    body_of(route, intent, &digest, source_kind, operations)
 }
 
 /// The body of a `kernel.commit` of `operations` through `route`, with no token.

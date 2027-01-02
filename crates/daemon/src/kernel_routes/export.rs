@@ -140,9 +140,15 @@ fn judge(
     })
 }
 
-/// The `entity` term of the scope `scope_id`, `None` for the project's own. A scope with a term of another kind is none
-/// that the daemon writes, and its rows would be handed over as if everyone of the project read them.
-fn own_term(envelope: &Envelope<'_>, scope_id: &str) -> Result<Option<String>, KernelError> {
+/// The term of the one person who reads the rows of the scope `scope_id`, `None` for the project's own. The scope's id, its
+/// terms and `applies_to`, the name that the row stores, say the same of it in every row that the daemon wrote. Where they
+/// do not, as where a term is gone or is of another kind, nothing tells whose the row is.
+fn own_term(
+    envelope: &Envelope<'_>,
+    project: &ProjectBinding,
+    scope_id: &str,
+    applies_to: Option<&str>,
+) -> Result<Option<String>, KernelError> {
     let terms = envelope.scope_terms(scope_id)?;
     let mut own = None;
     for term in terms.ok_or(KernelError::NotFound)? {
@@ -152,6 +158,11 @@ fn own_term(envelope: &Envelope<'_>, scope_id: &str) -> Result<Option<String>, K
             Some(value) if is(Dimension::Entity) && own.is_none() => own = Some(value),
             _ => return Err(KernelError::CorruptCanonicalRow),
         }
+    }
+    let of = project.scope_id();
+    let is_of_its_id = own.as_ref().map_or(of.clone(), |own| format!("{of}:{own}")) == scope_id;
+    if !is_of_its_id || applies_to.map(principal_term) != own {
+        return Err(KernelError::CorruptCanonicalRow);
     }
     Ok(own)
 }
@@ -172,6 +183,10 @@ fn carried(
     archive: &Value,
 ) -> Result<Value, KernelError> {
     let whole = page.is_none();
+    // The rows of such a scope are not found by the project's term, and nothing would say that they are missing.
+    if envelope.has_scope_without_term(project.scope(), &project.scope_id())? {
+        return Err(KernelError::CorruptCanonicalRow);
+    }
     let mut revisions = envelope.project_revisions(project.scope(), MEMORY_DOMAIN_ID)?;
     // The verifier's attestation of a memory is a copy of its summary and no record.
     revisions.retain(|row| Identity::of_attestation(&row.object.object_id).is_none());
@@ -228,7 +243,7 @@ fn carried(
             ..
         } = revisions[at].clone();
         let content = envelope.decision_content(&object.object_id)?;
-        let (category, [summary, rationale], [author, applies_to]) =
+        let (category, [summary, rationale], names) =
             shown_texts(&content).ok_or(KernelError::CorruptCanonicalRow)?;
         let row = Revision {
             object_id: object.object_id,
@@ -246,17 +261,9 @@ fn carried(
                 (_, Some(_)) => RevisionState::Corrected,
                 (_, None) => RevisionState::Retired,
             },
-            own: own_term(envelope, &scope_id)?,
-            author: author.map(|name| principal_term(&name)),
+            own: own_term(envelope, project, &scope_id, names.applies_to.as_deref())?,
+            author: names.author.map(|name| principal_term(&name)),
         };
-        // A scope whose id is not the one of its terms, as where its `entity` term is gone, is none that the daemon wrote,
-        // and neither is a row that stores another reader's name than its scope has, or none.
-        let of = project.scope_id();
-        if (row.own.as_ref()).map_or(of.clone(), |own| format!("{of}:{own}")) != scope_id
-            || applies_to.as_deref().map(principal_term) != row.own
-        {
-            return Err(KernelError::CorruptCanonicalRow);
-        }
         // Today's method fails on a row that cannot be measured. On a page such a row stands first on one whose encoding
         // fails, and any other first row is served alone.
         bytes += 1 + match measure_serialize(&row) {

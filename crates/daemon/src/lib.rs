@@ -20318,6 +20318,8 @@ fn apply_note_evaluation_outcome(
 }
 
 const MAX_FACADE_FRAME_BYTES: usize = 1024 * 1024;
+// An import measures each of its commits by this bound ahead of the first.
+const _: () = assert!(portable_gateway::COMMIT_BYTES == MAX_FACADE_FRAME_BYTES);
 /// The 64 MiB transport frame ceiling permits a 32 MiB body cap while reserving envelope overhead.
 pub const MAX_TRANSFORM_FRAME_BYTES: usize = 32 * 1024 * 1024;
 

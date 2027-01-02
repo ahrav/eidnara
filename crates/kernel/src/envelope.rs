@@ -821,6 +821,25 @@ impl Envelope<'_> {
             .collect()
     }
 
+    /// Whether a scope whose id is `scope_id`, or begins with it and a colon, lacks the exact term of `project`.
+    /// [`Self::project_revisions`] goes by that term and passes the rows of such a scope over with no word.
+    pub fn has_scope_without_term(
+        &self,
+        project: &ProjectScope,
+        scope_id: &str,
+    ) -> Result<bool, KernelError> {
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT EXISTS(SELECT 1 FROM scopes
+                 WHERE (scope_id=?2 OR scope_id>=?2||':' AND scope_id<?2||';')
+                   AND scope_id NOT IN ({PROJECT_SCOPES_SQL}))"
+            )
+        });
+        self.tx
+            .query_row_cached(SQL.as_str(), [project.digest(), scope_id], |row| row.get(0))
+            .map_err(map_sqlite)
+    }
+
     /// The kind and the stored payload of the decision `object_id`, live or not; [`KernelError::Io`] for an id of none.
     pub fn decision_content(&self, object_id: &str) -> Result<DecisionContent, KernelError> {
         let content = self.tx.query_row_cached(

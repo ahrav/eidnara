@@ -348,13 +348,19 @@ fn held(workspace: &str, page: Page) -> Result<(String, Exported), String> {
         )
     })?;
     let line = told(&rows, left_out)?;
-    Ok((written(workspace, &rows), line))
+    // A daemon whose answer is past the bounds of a page says so and gives no rows.
+    let [only] = &parted(rows)?[..] else {
+        return Err(refused(UNRECOGNIZED));
+    };
+    Ok((written(workspace, only), line))
 }
 
-/// The operator's line for the revisions `rows` and the count of the records left out. A damaged store can give a row for
-/// which the import would refuse the whole file.
+/// The operator's line for `rows`, all revisions of one export, and the count of the records left out. It is asked for
+/// ahead of any file, and its error is the operator's line where no import takes the rows whoever it names: they are no
+/// whole records, or one that is kept for a person has another author or none, as a damaged store gives them.
 fn told(rows: &[Revision], left_out: LeftOut) -> Result<Exported, String> {
-    if !are_records(rows) {
+    let is_hers = |row: &Revision| row.own.is_none() || row.author == row.own;
+    if !are_records(rows) || !rows.iter().all(is_hers) {
         return Err(
             "the store gives a memory in a form that no import takes; nothing was written"
                 .to_owned(),

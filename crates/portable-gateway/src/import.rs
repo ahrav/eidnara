@@ -8,6 +8,7 @@ use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
+use context_core::redaction::redact_durable_text;
 use portable_contract::Refusal;
 use serde::Serialize;
 use serde_json::value::RawValue;
@@ -21,8 +22,8 @@ use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
 use crate::memory_file::{ANOTHER_FORM, Revision, RevisionState, are_records, list_of, read};
 use crate::route::{Failure, INVALID_PARAMS, Route, Wire, open_all_beside};
 use crate::seed::{
-    Intent, LINEAGE, SOURCE_KIND, SeedError, SeedMemory, body_of, decision, outcome_of, rejection,
-    request_digest, worded,
+    Intent, LINEAGE, SOURCE_KIND, SeedError, SeedMemory, decision, digested_body, outcome_of,
+    rejection, worded,
 };
 use crate::{GatewayConfig, show, word};
 
@@ -46,7 +47,7 @@ const LINEAGE_BYTES: usize = 8_192;
 const RATIONALE_BYTES: usize = 512 << 10;
 
 /// The longest request that the daemon takes a commit in, as its `MAX_FACADE_FRAME_BYTES` gives it.
-const COMMIT_BYTES: usize = 1 << 20;
+pub const COMMIT_BYTES: usize = 1 << 20;
 
 const ANOTHER_TEXT: &str = "the workspace holds a memory of the file with another text";
 const ANOTHER_PERSON: &str = "the workspace keeps a memory of the file for another person";
@@ -70,6 +71,8 @@ pub struct WorkspaceImport {
     /// Whether a line of the workspace's memories that the workspace does not show, and whose author the daemon would
     /// store for a named person, is stored with no author where no pair of `principals` names that person, or refused.
     pub drops_unnamed_authors: bool,
+    /// Whether the daemon stores a row of a caller's under an id, by the rule that the daemon keeps.
+    pub takes_id: fn(&str) -> bool,
 }
 
 /// What stands in the workspace behind an import and what the import left in the file, with the members of the operator's
@@ -82,7 +85,8 @@ pub struct Imported {
     pub left_behind: usize,
     /// The carried lines that stand here with no author though the file gives them one.
     authors_dropped: usize,
-    /// The carried lines that stand here at a stricter class than the file gives them.
+    /// The carried lines that stand here at a stricter class than the file gives them, or that were sent at one: this
+    /// run reads no class behind its writes, nor the one of a line that the workspace hides.
     stored_stricter: usize,
     state: &'static str,
 }
@@ -103,11 +107,8 @@ struct Missing<'a> {
 /// What the lines of a file are to what the workspace shows.
 #[derive(Default)]
 struct Compared<'a> {
-    /// The lines that stand here with another text: an earlier import stored each and a scan masks it here, or another
-    /// writer stored it.
-    unlike: Vec<Missing<'a>>,
     missing: Vec<Missing<'a>>,
-    /// How many lines stand here, the unlike ones among them.
+    /// How many lines stand here.
     stand: usize,
     /// As in [`Imported`], before a line is sent.
     authors_dropped: usize,
@@ -134,8 +135,8 @@ impl WorkspaceImport {
     /// Where the file was written from another workspace, each of its ids is first given anew for the one that receives it.
     /// The error is the operator's line for every other end, and it says that nothing was written or how many lines are
     /// stored. The same import sent again goes on with what is missing. A record that the workspace hides, as behind a mark of
-    /// its reader, is sent again too, and so is a line whose text a scan masks here; each is answered from its receipt
-    /// where this import names each person that the one which stored it named, by the same names.
+    /// its reader, is sent again too, and is answered from its receipt where this import names each person that the one
+    /// which stored it named, by the same names.
     /// A record that no import stored has no receipt: one that stood here ahead of the first import is passed over while the
     /// workspace shows it, and once it is hidden the same import stops at its line on every run, with nothing of it written.
     /// The connection is as a [`seed`](crate::seed) call's. Where the file is the list of an export of several files, the
@@ -234,7 +235,6 @@ impl WorkspaceImport {
         }
         let held = shown.rows;
         let Compared {
-            unlike,
             missing,
             stand: mut stored,
             mut authors_dropped,
@@ -246,17 +246,20 @@ impl WorkspaceImport {
                 || row.lineage.len() > LINEAGE_BYTES
                 || texts.iter().any(|text| text.len() > RATIONALE_BYTES)
         };
-        if (missing.iter()).any(|line| !line.retires && is_long(line.row)) {
-            return Err(because(
-                "a memory of the file has a longer key, lineage, category, summary or rationale than this build stores",
-            ));
-        }
-        // A line's request is as long on a person's route.
-        let is_past = |line: &&Missing| request(route, line).to_string().len() > COMMIT_BYTES;
-        if let Some(Missing { number, .. }) = missing.iter().find(is_past) {
-            return Err(because(&format!(
-                "line {number} is longer than one commit of this build takes (1 MiB)"
-            )));
+        for line in &missing {
+            let (row, number) = (line.row, line.number);
+            let is_taken = (self.takes_id)(&row.object_id) && (self.takes_id)(&row.decision_id);
+            let why = if !line.retires && is_long(row) {
+                "has a longer key, lineage, category, summary or rationale than this build stores"
+            } else if !line.retires && !is_taken {
+                "has an id that the daemon keeps for rows of its own, or in which it finds a secret"
+            } else if request(route, line).to_string().len() > COMMIT_BYTES {
+                // It is as long on a person's route.
+                "is longer than one commit of this build takes (1 MiB)"
+            } else {
+                continue;
+            };
+            return Err(because(&format!("line {number} {why}")));
         }
         // The lines whose author the daemon would store, were that person named: it takes none for the others.
         let unnamed = (missing.iter()).filter(|line| !line.retires && line.writer.is_none());
@@ -268,8 +271,7 @@ impl WorkspaceImport {
                 "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each of these lines that is not stored yet with no author for good, and stops at one that an earlier import stored under a name, with the lines ahead of it stored"
             )));
         }
-        let lines = unlike.iter().chain(&missing);
-        let names: BTreeSet<&str> = lines.filter_map(|line| line.writer).collect();
+        let names: BTreeSet<&str> = (missing.iter()).filter_map(|line| line.writer).collect();
         let binds = names.iter().map(|name| {
             let mut bind = operator_bind(CAUSE, &self.workspace, self.directory.as_deref());
             bind.principal = (*name).to_owned();
@@ -294,12 +296,6 @@ impl WorkspaceImport {
             show::held(shown).map_err(|reason| refused(&worded(&reason)))?;
         }
         let persons: HashMap<&str, &Route> = names.into_iter().zip(&routes).collect();
-        // The workspace shows the id of each, so a receipt answers the line or it is refused, and neither writes.
-        for line in &unlike {
-            (sent(&persons, route, line).await).map_err(|Unstored(said, _)| {
-                because(if said == HELD { ANOTHER_TEXT } else { &said })
-            })?;
-        }
         for line in &missing {
             let is_nobodys = sent(&persons, route, line).await.map_err(|Unstored(said, _)| {
                 let number = line.number;
@@ -415,10 +411,19 @@ fn writer(row: &Revision, retires: bool) -> &Option<String> {
     }
 }
 
-/// The members by which a line is held to the one that stands. The store can raise the class. It masks what the running
-/// scan finds in the texts, so one that it masked at its write or masks since is another text than the file's.
-fn told(row: &Revision) -> (i64, [&str; 3]) {
-    (row.revision, [&row.category, &row.summary, &row.rationale])
+/// Whether `row`, a line of the file, says what the line `stands` of the workspace says. The store can raise the class.
+fn is_told(row: &Revision, stands: &Revision) -> bool {
+    row.revision == stands.revision
+        && is_shown_as(&row.category, &stands.category)
+        && is_shown_as(&row.summary, &stands.summary)
+        && is_shown_as(&row.rationale, &stands.rationale)
+}
+
+/// Whether the workspace gives `told`, a text of the file, out as `shown`: as it is, or as the scan for secrets of this build
+/// masks it, which the daemon stores and shows. One that an earlier build masked in another way is another text, and of a
+/// secret that the mark hides nothing tells whether it was the file's.
+fn is_shown_as(told: &str, shown: &str) -> bool {
+    told == shown || redact_durable_text(told).text == shown
 }
 
 /// What else of a line stays as it was written, and is so on one that an earlier import stored.
@@ -430,7 +435,7 @@ fn history(row: &Revision) -> (&Option<String>, [&String; 3]) {
 }
 
 /// What the file's `lines` are to what the workspace shows, `held`; or the reason of a refusal where it holds one of them
-/// with another person, author or history, or the second id of a missing one in another memory, has itself changed the
+/// with another text, person, author or history, or the second id of a missing one in another memory, has itself changed the
 /// revision that a missing line follows, or would give a line another author than its person or change an authored line with
 /// no name for its author.
 /// A line kept for a person whom nobody names is left behind and counts for nothing, but for that last refusal.
@@ -469,6 +474,9 @@ fn compared<'a>(
             return Err(format!(
                 "line {number} has the second id of another memory that the workspace holds"
             ));
+        }
+        if stands.is_some_and(|stands| !is_told(row, stands)) {
+            return Err(ANOTHER_TEXT.into());
         }
         let own = named(people, &row.own).map(principal_term);
         if stands.is_some_and(|stands| stands.own != own) {
@@ -515,12 +523,7 @@ fn compared<'a>(
             writer: named(people, writer(row, is_retirement)),
         };
         match stands {
-            Some(stands) => {
-                found.stand += 1;
-                if told(stands) != told(row) {
-                    found.unlike.push(act(false));
-                }
-            }
+            Some(_) => found.stand += 1,
             None => found.missing.push(act(false)),
         }
         // The author behind the import: the one that stands, or the person on whose route the line goes.
@@ -580,9 +583,7 @@ fn request(route: &Route, line: &Missing<'_>) -> Value {
         actor: "operator",
         cause: CAUSE,
     };
-    let operations = json!(operations);
-    let digest = request_digest(intent.actor, source_kind, &operations);
-    body_of(route, &intent, &digest, source_kind, operations)
+    digested_body(route, &intent, source_kind, operations)
 }
 
 /// Sends the [`request`] of `line` over `route`.

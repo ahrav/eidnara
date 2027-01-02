@@ -395,22 +395,22 @@ fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) ->
     Some(Scan::Masked(shown))
 }
 
-/// The kind of a stored decision, its two texts as a page serves them, and the two names that it stores, its author and
-/// the one person whom it applies to; `None` for a payload that does not decode.
+/// The kind of a stored decision, its two texts as a page serves them, and the names that it stores; `None` for a payload
+/// that does not decode.
 pub(super) fn shown_texts(
     content: &DecisionContent,
-) -> Option<(String, [String; 2], [Option<String>; 2])> {
+) -> Option<(String, [String; 2], DecisionAttribution)> {
     let stored = StoredDecision::decode(&content.stored_payload).ok()?;
     let texts = || Some([stored.summary.clone(), stored.rationale.clone()]);
     let texts = match scan(&content.stored_payload, texts)? {
         Scan::Masked(shown) => shown.each_ref().map(|text| text.to_string()),
         Scan::Clean => [stored.summary, stored.rationale].map(Cow::into_owned),
     };
-    Some((
-        served(&content.decision_kind).into_owned(),
-        texts,
-        [stored.author, stored.applies_to],
-    ))
+    let names = DecisionAttribution {
+        author: stored.author,
+        applies_to: stored.applies_to,
+    };
+    Some((served(&content.decision_kind).into_owned(), texts, names))
 }
 
 /// The bytes that a stored name behind `prefix`, its member's name, takes in a payload.

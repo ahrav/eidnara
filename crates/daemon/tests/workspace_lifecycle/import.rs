@@ -30,7 +30,7 @@ pub const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 /// The word that lets a line go in with no author where no `--principal` names the author: among the persons of
 /// [`import_of`] it stands alone, behind the file, where the usage has it.
 const DROP: &str = "--drop-unnamed-authors";
-pub const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
+const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
 const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot\n";
 const LEFT_BEHIND: &str =
@@ -154,7 +154,7 @@ pub fn headed(head: &str, lines: &[String]) -> String {
 
 /// The answer lines to a Read of each of `keys` by a version 2 binding of `person` in the workspace of `named`, which can
 /// name a directory.
-pub fn read_as(root: &Path, named: &Value, person: &str, keys: &[(String, u64)]) -> Vec<String> {
+fn read_as(root: &Path, named: &Value, person: &str, keys: &[(String, u64)]) -> Vec<String> {
     let reads = |handle: &str| {
         let keys = keys.iter().enumerate();
         keys.map(|(at, (key, revision))| read(&format!("r-{at}"), handle, key, *revision))
@@ -202,7 +202,7 @@ fn keys() -> Vec<(String, u64)> {
 }
 
 /// The places in `answers` of those that hold a memory. Each other one is `missing` and tells no more.
-pub fn served(answers: &[String]) -> Vec<usize> {
+fn served(answers: &[String]) -> Vec<usize> {
     let answers = parsed(answers);
     let held = answers.iter().enumerate();
     held.filter(|(_, answer)| {
@@ -766,6 +766,7 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
             from: from.clone(),
             principals: named.collect(),
             drops_unnamed_authors: false,
+            takes_id: |_| true,
         };
         let malformed = import.send(&config).await.err();
         let said = "import refused with malformed_request; nothing was written";
@@ -803,8 +804,9 @@ pub fn held(number: usize, stored: usize) -> Ended {
 /// Where another workspace of the second root holds
 /// the id of the scene's one live correction, the import stops there with the 15 lines ahead of it stored, and a second
 /// run says the same and changes no row. A memory that was erased since stays erased, and the lines that stand are
-/// counted, those behind it among them. An id that the daemon keeps for its own rows ends the import by the daemon's word,
-/// at the line's place in the whole file and with neither a retirement nor a line that is left behind counted.
+/// counted, those behind it among them. An id that the daemon keeps for its own rows, or in which its scan finds a secret,
+/// is refused ahead of the first write, the second id as the first. A stop names the line's place in the whole file and
+/// counts neither a retirement nor a line that is left behind.
 ///
 /// Rejects an import that goes on behind a line that it could not store, one that says that nothing was written there,
 /// one that takes the other workspace's record for the file's, and one that brings an erased text back.
@@ -862,21 +864,34 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
     assert_eq!(stored(&roots.to), before);
     assert_eq!(payload(&roots.to, "two"), marker());
 
-    let kept = [
-        line("four", 1, "", "retired", ""),
-        line("hers", 1, "", "live", ALICE),
-        line("domain:zebrine", 1, "", "live", ""),
-        line("five", 1, "", "live", ""),
-    ];
-    std::fs::write(&roots.file, whole_of(third[1], &kept)).unwrap();
-    let ended = import_of(&roots.to, &third, &roots.file, &[]);
-    let line = "eidnara-host workspace: import stopped at line 4: the daemon refused it (invalid: invalid_input); 1 lines are known to be stored\n";
-    assert_eq!(ended, (1, String::new(), line.to_owned()));
+    let secret = ["GPG_PASSPHRASE=Zx9", "!kq7"].concat();
+    let fifth = line("fifth", 1, "", "live", "");
+    let fifth = |id: &str| fifth.replacen("dec-fifth", id, 1);
+    let kept =
+        "line 4 has an id that the daemon keeps for rows of its own, or in which it finds a secret";
+    for (taken, ended) in [
+        (line("domain:zebrine", 1, "", "live", ""), because(kept)),
+        (fifth("domain:zebrine"), because(kept)),
+        (fifth(&secret), because(kept)),
+        (line("corrected", 1, "", "live", ""), held(4, 1)),
+    ] {
+        let lines = [
+            line("four", 1, "", "retired", ""),
+            line("hers", 1, "", "live", ALICE),
+            taken,
+            line("five", 1, "", "live", ""),
+        ];
+        let before = stored(&roots.to);
+        std::fs::write(&roots.file, whole_of(third[1], &lines)).unwrap();
+        let is_whole = ended != held(4, 1);
+        assert_eq!(import_of(&roots.to, &third, &roots.file, &[]), ended);
+        assert_eq!(stored(&roots.to) == before, is_whole);
+    }
     let decisions = |id: &str| {
         let rows = format!("SELECT count(*) FROM decisions WHERE object_id='{id}'");
         count(&roots.to, &rows)
     };
-    let stand = ["four", "hers", "domain:zebrine", "five"].map(decisions);
+    let stand = ["four", "hers", "fifth", "five"].map(decisions);
     assert_eq!(stand, [1, 0, 0, 0]);
     let retired =
         "SELECT count(invalidated_commit_seq) FROM object_registry WHERE object_id='four'";
@@ -1437,7 +1452,7 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     };
     let before = stored(&roots.to);
     let longer = because(
-        "a memory of the file has a longer key, lineage, category, summary or rationale than this build stores",
+        "line 3 has a longer key, lineage, category, summary or rationale than this build stores",
     );
     assert_eq!(run(long(513, 9, "")), longer);
     assert_eq!(run(long(9, 8193, "")), longer);
