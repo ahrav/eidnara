@@ -527,7 +527,10 @@ impl TransientAnswers {
                     let part = (call, content[..index].iter().filter(is_same).count());
                     let is_new = (stored.get(index)).is_none_or(|at| at.kind_tag != "tool_result");
                     let report = reporting_session(row, part);
-                    let is_a_known_cut = report.is_some() && look.has(&was_cut, index, block);
+                    let input = row.and_then(|row| codec::opencode::input(row, part));
+                    let given = saved.named_by(call, input);
+                    let is_asked = report.is_some() || !given.is_empty();
+                    let is_a_known_cut = is_asked && look.has(&was_cut, index, block);
                     // So is one that stands in the place of another.
                     let is_as_new = || {
                         is_new
@@ -539,8 +542,6 @@ impl TransientAnswers {
                     // One that was withheld for want of a readable list alone was never kept.
                     let is_unkept =
                         is_as_new() || marked(index) && stored.get(index).is_some_and(is_the_word);
-                    let input = row.and_then(|row| codec::opencode::input(row, part));
-                    let given = saved.named_by(call, input);
                     // No result of the session tells whose a saved file is that a subagent was handed.
                     let is_of_another = |one: &(&str, &str)| {
                         !tools.is_empty() && !saved.is_kept(*one) && !has_named(*one)
@@ -1219,7 +1220,7 @@ fn reporting_session<'r>(row: Option<&'r Value>, call: (&str, usize)) -> Option<
 }
 
 /// Where `texts` hold a path to which a harness saves a long result: the text up to the end of the path, and the path's end.
-fn saved_results<'t>(texts: &[&'t str]) -> impl Iterator<Item = (&'t str, &'t str)> {
+fn saved_results<'t>(texts: &[&'t str]) -> impl Iterator<Item = Saved<'t>> {
     static SAVED: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(codec::SAVED_RESULT).expect("a pattern"));
     // A longer name that begins so is no such file. A sentence can end behind one.
@@ -1247,7 +1248,7 @@ fn is_path(text: &str, copy: &str) -> bool {
 }
 
 /// The path at the end of `text`, or its end `name` where the text does not show the beginning, as behind a `~`.
-fn whole_path<'t>((text, name): (&'t str, &'t str)) -> &'t str {
+fn whole_path<'t>((text, name): Saved<'t>) -> &'t str {
     let path = text.rsplit(begins_a_path).next().unwrap_or(name);
     if path.starts_with('/') { path } else { name }
 }
@@ -1270,6 +1271,9 @@ fn own_copy<'r>(row: Option<&'r Value>, call: (&str, usize), tool_name: &str) ->
     own.filter(|_| !is_noticed || tool_name == SHELL_TOOL)
 }
 
+/// A path as [`saved_results`] gives it.
+type Saved<'t> = (&'t str, &'t str);
+
 /// Whose the files are to which the harness saved long results, as far as a walk has come.
 #[derive(Default)]
 struct SavedFiles<'w> {
@@ -1278,7 +1282,7 @@ struct SavedFiles<'w> {
     /// Those that a withheld report names, by [`whole_path`].
     reported: BTreeSet<&'w str>,
     /// The saved files that the arguments of each call name, by [`saved_results`], and the message of the call.
-    given: BTreeMap<&'w str, (usize, Vec<(&'w str, &'w str)>)>,
+    given: BTreeMap<&'w str, (usize, Vec<Saved<'w>>)>,
 }
 
 impl<'w> SavedFiles<'w> {
@@ -1292,7 +1296,7 @@ impl<'w> SavedFiles<'w> {
     }
 
     /// The saved files that `call` names, by its own `input` where the row of the result holds that.
-    fn named_by(&self, call: &str, input: Option<&'w Value>) -> Vec<(&'w str, &'w str)> {
+    fn named_by(&self, call: &str, input: Option<&'w Value>) -> Vec<Saved<'w>> {
         match input {
             Some(input) => saved_results(&texts_in(input)).collect(),
             None => self
@@ -1312,14 +1316,11 @@ impl<'w> SavedFiles<'w> {
     }
 }
 
-/// Each string of `value`, at any depth.
+/// Each string of `value` and each name of a member, at any depth.
 fn texts_in(value: &Value) -> Vec<&str> {
-    match value {
-        Value::String(text) => vec![text],
-        Value::Array(items) => items.iter().flat_map(texts_in).collect(),
-        Value::Object(fields) => fields.values().flat_map(texts_in).collect(),
-        _ => Vec::new(),
-    }
+    let mut texts = Vec::new();
+    repeated_lines::strings(value, &mut texts);
+    texts
 }
 
 /// Whether a text of a call's `arguments` holds `path`.

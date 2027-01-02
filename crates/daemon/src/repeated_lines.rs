@@ -5,6 +5,7 @@
 //! at each reader: the daemon's copy of the window stays whole, since the rows that the model is served are made of it.
 //! What is stored of a block that lost a line is the place of each, by which any later pass cuts it again ([`Lost`]).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::ops::Range;
@@ -42,7 +43,8 @@ struct Place {
     text: usize,
     from: usize,
     bytes: usize,
-    /// How long the shortest line is that stands there: lines of one source that overlap are one place.
+    /// How long the shortest line is that stands there, with its white space folded: lines of one source that overlap are one
+    /// place.
     shortest: usize,
     of: Arc<Source>,
 }
@@ -274,11 +276,13 @@ fn add_to(
     text: &str,
     places: impl IntoIterator<Item = Range<usize>>,
 ) {
-    for mut rest in places.into_iter().filter_map(|place| text.get(place)) {
-        while rest.len() >= MOST_PIECE + LEAST_BYTES {
+    for word in places.into_iter().filter_map(|place| text.get(place)) {
+        let (word, _) = folded(word);
+        let mut rest = &*word;
+        while rest.len() >= MOST_PIECE + 2 * LEAST_BYTES {
             let (piece, behind) = rest.split_at(rest.floor_char_boundary(MOST_PIECE));
-            words.insert(piece.into());
-            rest = behind;
+            words.insert(piece.trim_end().into());
+            rest = behind.trim_start();
         }
         words.insert(rest.into());
     }
@@ -510,11 +514,11 @@ impl<'w> Look<'w> {
             for (_, lines) in &self.batches {
                 // The newest place of each source, which a run of one line goes on.
                 let mut newest = HashMap::new();
-                lines.each_in(text, |at, of| {
+                lines.each_in(text, |at, of, bytes| {
                     let last = newest.get(&of).map(|last: &usize| &mut places[*last]);
                     if let Some(last) = last.filter(|last| at.start < last.from + last.bytes) {
                         last.bytes = last.bytes.max(at.end - last.from);
-                        last.shortest = last.shortest.min(at.len());
+                        last.shortest = last.shortest.min(bytes);
                         return;
                     }
                     newest.insert(of, places.len());
@@ -525,7 +529,7 @@ impl<'w> Look<'w> {
                         text: number,
                         from: at.start,
                         bytes: at.len(),
-                        shortest: at.len(),
+                        shortest: bytes,
                         of: Arc::clone(of),
                     });
                 });
@@ -566,9 +570,34 @@ fn key_of(mid: &str, index: usize, block: &WireBlock) -> u64 {
 }
 
 /// The lines of `text` that count.
-fn lines_of(text: &str) -> impl Iterator<Item = &str> {
-    let lines = text.lines().map(str::trim);
+fn lines_of(text: &str) -> impl Iterator<Item = Cow<'_, str>> {
+    let lines = text.lines().map(|line| folded(line).0);
     lines.filter(|line| line.len() >= LEAST_BYTES)
+}
+
+/// `text` with one space in the place of each run of white space and none at its ends, so that a line which comes back wrapped
+/// or with another indent is the same. Beside it stands from which byte on a part of it stands at another one in `text`, and at which.
+fn folded(text: &str) -> (Cow<'_, str>, Vec<(usize, usize)>) {
+    if !text.contains("  ")
+        && text.trim() == text
+        && !text.contains(|one: char| one != ' ' && one.is_whitespace())
+    {
+        return (Cow::Borrowed(text), Vec::new());
+    }
+    let (mut folded, mut moved) = (String::with_capacity(text.len()), Vec::new());
+    let mut behind = 0;
+    for word in text.split_whitespace() {
+        if !folded.is_empty() {
+            folded.push(' ');
+        }
+        let at = word.as_ptr().addr() - text.as_ptr().addr();
+        if at - folded.len() != behind {
+            behind = at - folded.len();
+            moved.push((folded.len(), at));
+        }
+        folded.push_str(word);
+    }
+    (Cow::Owned(folded), moved)
 }
 
 /// Of which results a line is: the number of the newest, and a bit for the tools of each.
@@ -576,7 +605,7 @@ type Of = (usize, u128);
 
 /// A line to find, or the beginning of longer ones.
 struct Line<'l> {
-    begins: &'l str,
+    begins: Cow<'l, str>,
     /// The place behind that of the longest one that this one begins with, or 0.
     shorter: usize,
     /// Set where it is a line.
@@ -589,7 +618,7 @@ struct Line<'l> {
 pub(crate) struct Lines<'l> {
     sorted: Vec<Line<'l>>,
     /// Where those stand that share their first [`LEAST_BYTES`].
-    heads: HashMap<&'l [u8], Range<usize>>,
+    heads: HashMap<[u8; LEAST_BYTES], Range<usize>>,
     /// By [`mark_of`], whether a line begins so. It spares most places of a text the look into `heads`.
     marks: Vec<bool>,
 }
@@ -631,24 +660,28 @@ impl Hashed {
 
 impl<'l> Lines<'l> {
     /// Of each line, the number of the result that holds it, the newest last, and that of the result's tools.
-    fn of(lines: impl Iterator<Item = (&'l str, usize, usize)>) -> Self {
+    fn of(lines: impl Iterator<Item = (Cow<'l, str>, usize, usize)>) -> Self {
         let mut all: Vec<_> = lines.collect();
         all.sort_unstable();
         let (mut sorted, mut heads) = (Vec::<Line>::new(), HashMap::<_, Range<usize>>::new());
         let (mut marks, mut nested) = (vec![false; 1 << 16], Vec::<usize>::new());
         for (line, newest, tools) in all {
             let begins = &line[..line.floor_char_boundary(MOST_BYTES)];
-            if sorted.last().is_none_or(|last| last.begins != begins) {
+            if sorted.last().is_none_or(|last| *last.begins != *begins) {
                 let at = sorted.len();
                 while nested
-                    .pop_if(|one| !begins.starts_with(sorted[*one].begins))
+                    .pop_if(|one| !begins.starts_with(&*sorted[*one].begins))
                     .is_some()
                 {}
                 let shorter = nested.last().map_or(0, |one| one + 1);
                 nested.push(at);
-                let head = &begins.as_bytes()[..LEAST_BYTES];
+                let head = *begins.as_bytes().first_chunk().expect("a line is as long");
                 heads.entry(head).or_insert(at..at).end = at + 1;
-                marks[mark_of(head)] = true;
+                marks[mark_of(&head)] = true;
+                let begins = match &line {
+                    Cow::Borrowed(line) => Cow::Borrowed(&line[..begins.len()]),
+                    Cow::Owned(_) => Cow::Owned(begins.to_owned()),
+                };
                 sorted.push(Line {
                     begins,
                     shorter,
@@ -657,10 +690,10 @@ impl<'l> Lines<'l> {
                 });
             }
             let last = sorted.last_mut().expect("one was pushed");
-            let of = match line.len() == begins.len() {
+            let of = match line.len() == last.begins.len() {
                 true => last.of.get_or_insert((newest, 0)),
                 false => {
-                    let hash = Hashed::of(line).part(0, line.len());
+                    let hash = Hashed::of(&line).part(0, line.len());
                     let of_length = last.longer.entry(line.len()).or_default();
                     of_length.entry(hash).or_insert((newest, 0))
                 }
@@ -675,13 +708,13 @@ impl<'l> Lines<'l> {
     }
 
     pub(crate) fn of_words(words: impl Iterator<Item = &'l str>) -> Self {
-        Self::of(words.map(|word| (word, 0, 0)))
+        Self::of(words.map(|word| (Cow::Borrowed(word), 0, 0)))
     }
 
     /// The places in `text` where a line stands, in their order, those that meet as one.
     pub(crate) fn places_in(&self, text: &str) -> Vec<Range<usize>> {
         let mut places = Vec::<Range<usize>>::new();
-        self.each_in(text, |at, _| {
+        self.each_in(text, |at, _, _| {
             match places.last_mut().filter(|last| at.start <= last.end) {
                 Some(last) => last.end = last.end.max(at.end),
                 None => places.push(at),
@@ -701,9 +734,15 @@ impl<'l> Lines<'l> {
 
     /// Gives each place in `text` where a line stands, in their order, with the newest result that holds it and the tools of
     /// all that do. Of lines that begin at one place and are of the same results the longest is given alone.
-    fn each_in(&self, text: &str, mut give: impl FnMut(Range<usize>, Of)) {
+    /// Beside each stands its length with its white space folded.
+    fn each_in(&self, text: &str, mut give: impl FnMut(Range<usize>, Of, usize)) {
         #[cfg(test)]
         LOOKED_AT.set(LOOKED_AT.get() + text.len());
+        let (text, moved) = folded(text);
+        let origin = |at: usize| {
+            let moved = moved[..moved.partition_point(|(from, _)| *from <= at)].last();
+            moved.map_or(at, |(from, origin)| origin + at - from)
+        };
         let mut hashed = None;
         for (at, head) in text.as_bytes().windows(LEAST_BYTES).enumerate() {
             let is_marked = self.marks[mark_of(head)];
@@ -718,7 +757,7 @@ impl<'l> Lines<'l> {
                 let longer = longer.filter(|(bytes, _)| at + **bytes <= text.len());
                 let longer = longer.filter_map(|(bytes, of)| {
                     let hash = hashed
-                        .get_or_insert_with(|| Hashed::of(text))
+                        .get_or_insert_with(|| Hashed::of(&text))
                         .part(at, *bytes);
                     Some((at + bytes, *of.get(&hash)?))
                 });
@@ -726,7 +765,7 @@ impl<'l> Lines<'l> {
                 for (end, of) in longer.chain(own) {
                     if !given.contains(&of) {
                         given.push(of);
-                        give(at..end, of);
+                        give(origin(at)..origin(end), of, end - at);
                     }
                 }
                 behind = line.shorter;
@@ -799,7 +838,7 @@ pub(crate) fn heap_bytes(looked: &Looked) -> usize {
 }
 
 /// Adds each string of `value` and each name of a member, at any depth, to `texts`.
-fn strings<'v>(value: &'v Value, texts: &mut Vec<&'v str>) {
+pub(crate) fn strings<'v>(value: &'v Value, texts: &mut Vec<&'v str>) {
     match value {
         Value::String(text) => texts.push(text),
         Value::Array(items) => items.iter().for_each(|item| strings(item, texts)),

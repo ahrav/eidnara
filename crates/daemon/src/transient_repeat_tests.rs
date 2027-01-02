@@ -587,7 +587,8 @@ fn first_kept(turn: &Value, mid: &str, index: usize) -> Value {
     kept_of(&window, mid, index)
 }
 
-/// A repeat is the line whole and byte for byte, from 16 bytes on and however long it is, wherever it stands. The expected texts are made by hand.
+/// A repeat is the line whole and byte for byte but for its white space, from 16 bytes on and however long it is, wherever it
+/// stands, also where it is wrapped. The expected texts are made by hand.
 #[test]
 fn a_line_is_known_whole_and_by_its_bytes() {
     const LINE: &str = "the password of the vault is amber lantern folds";
@@ -608,6 +609,7 @@ fn a_line_is_known_whole_and_by_its_bytes() {
         &format!("here. overlaps {begins}"),
         &"d".repeat(256),
         &"d".repeat(300),
+        "with\ta tab  and two spaces ahead",
     ]
     .join("  \n  ");
     let step = |says: String| {
@@ -623,6 +625,11 @@ fn a_line_is_known_whole_and_by_its_bytes() {
         ("It said: #, and no more.", LINE),
         ("  41\t#\n42", LINE),
         ("   #   \nnext", LINE),
+        (
+            "It said:\n#\nand no more.",
+            &LINE.replace(" vault is ", "\n    vault\tis\u{a0} "),
+        ),
+        ("  #  ", "with a tab and two spaces ahead"),
         ("é##é", LINE),
         ("#", AT_16),
         ("He read: # and on\nnext", &long),
@@ -640,7 +647,7 @@ fn a_line_is_known_whole_and_by_its_bytes() {
     }
     for says in [
         LINE.replacen("the ", "", 1),
-        LINE.replacen(" vault", "\nvault", 1),
+        LINE.replacen(" vault", "\n// vault", 1),
         LINE.to_uppercase(),
         AT_15.to_owned(),
         long[1..].to_owned(),
@@ -1670,10 +1677,18 @@ async fn a_kept_results_file_is_read_back_behind_a_fold() {
         let at = if harness == "pi" { 3 } else { 2 };
         // A result that lists the directory, as a subagent can, names no file as its own.
         let listing = read_back(harness, saved_file(harness), false, Value::Null);
+        // Neither does one that quotes the harness's notice, while it stands in the window.
+        let mut quoting = json!(read_back(harness, &output, false, Value::Null));
+        if harness == "pi" {
+            quoting[1]["message"]["content"][0]["name"] = json!("read");
+            quoting[2]["message"]["toolName"] = json!("read");
+        }
+        let quoting: Vec<Value> = serde_json::from_value(quoting).unwrap();
         for (rows, seen, from, is_known) in [
             (&rows, Some(at), at, true),
             (&rows, None, at, false),
             (&listing, Some(at), 0, false),
+            (&quoting, Some(at), 0, false),
             (&listing, Some(at), at, false),
         ] {
             let mut stage = Stage::open(harness).await;
