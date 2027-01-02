@@ -1349,8 +1349,8 @@ async fn a_store_that_does_not_keep_the_mark_is_no_wish_of_the_users() {
 }
 
 /// A session that was deleted stays open and goes on, so its passes hold what its agent said. Nothing of that with no time
-/// waits for a model while the daemon knows of the deletion. Another session, and one that comes back once the daemon knows of none,
-/// are captured.
+/// waits for a model while the daemon knows of the deletion. Another session, and what is new of one that comes back once
+/// the daemon knows of none, are captured. What the deletion took stays out then too.
 #[tokio::test]
 async fn a_pass_of_a_deleted_session_stores_nothing_for_capture() {
     let (handler, store, _dir, project) = capturing().await;
@@ -1377,8 +1377,17 @@ async fn a_pass_of_a_deleted_session_stores_nothing_for_capture() {
         assert_eq!((pass("ses").await, pending()), (0, 0));
     }
     assert_eq!((pass("another").await, pending()), (1, 1));
-    *handler.capture_commit_gate.lock().unwrap() = Default::default();
-    assert_eq!((pass("ses").await, pending()), (1, 2));
+    forget_the_deletions(&handler);
+    assert_eq!(
+        (pass("ses").await, pending()),
+        (1, 1),
+        "handed over, and not taken"
+    );
+    let binding = capture_binding(&project, "pi");
+    let reply = [capture_ingress("m2", "assistant", "Use port 4321.", 1)];
+    let request = capture_transform_request(&reply);
+    let pass = handler.checkpoint_transform_sources(Arc::clone(&store), &binding, &request, 1);
+    assert_eq!((pass.await, pending()), (1, 2));
 }
 
 /// The passes behind a delete hold what the agent said ahead of it, what it said at that very time, what bears no time and

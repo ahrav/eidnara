@@ -567,7 +567,9 @@ impl DurableWriteFamily {
                     ],
                 ),
                 // It names a session, a queue and a time. `session.delete` leaves it, and a later one moves its time.
-                // The user's word that the session is back takes it.
+                // The user's word that the session is back takes it. Beside it stands a like row for each message that the
+                // deletion took, with the same ends. Its id is a digest of the message's job, keyed by the store's own
+                // random incarnation, so the row confirms no guess to a reader who has it alone.
                 Kind(
                     "memory_capture_jobs",
                     "the mark of a deletion",

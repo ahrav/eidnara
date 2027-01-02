@@ -264,7 +264,9 @@ fn queue(store: &MemoryStore, project: &str, text: &str, now_ms: i64) -> String 
     };
     match store.enqueue_memory_capture(source, now_ms).unwrap() {
         CaptureEnqueue::Accepted { job_id, .. } => job_id,
-        CaptureEnqueue::Full | CaptureEnqueue::ProjectMismatch => panic!("not queued"),
+        CaptureEnqueue::Full | CaptureEnqueue::ProjectMismatch | CaptureEnqueue::Taken => {
+            panic!("not queued")
+        }
     }
 }
 

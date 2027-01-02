@@ -82,25 +82,28 @@ async fn a_request_that_is_still_being_read_when_its_session_is_deleted_stores_n
 }
 
 /// A message with no time is kept out by the deleted ids, which the daemon holds in memory alone, so it is captured once
-/// its session comes back under the old id behind a restart over the same store.
+/// its session comes back under the old id behind a restart over the same store. One that the deletion took stays out then
+/// too. Fails for a daemon that goes by the ids and the times alone.
 #[tokio::test]
 async fn a_session_that_comes_back_after_a_restart_is_captured_again() {
     let start = |data| start_pi(data, false);
-    let offer = capture("again", "Use port 4321 for staging.");
+    let taken = capture("taken", "Use port 4321 for staging.");
+    let offer = capture("again", "Name each branch after its ticket.");
+    let nothing = json!({"state": "accepted", "jobs": []});
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
     let delete = json!({"method": "session.delete", "session_id": SESSION});
 
     let first = start(None).await;
-    let stored = first.call(offer.clone()).await;
+    let stored = first.call(taken.clone()).await;
     assert_eq!(stored["jobs"].as_array().map(Vec::len), Some(1), "{stored}");
     assert_eq!(first.call(delete).await["ok"], true);
-    assert_eq!(
-        first.call(offer.clone()).await,
-        json!({"state": "accepted", "jobs": []})
-    );
+    for message in [&taken, &offer] {
+        assert_eq!(first.call(message.clone()).await, nothing);
+    }
     assert_eq!(first.call(status.clone()).await["pending"], 0);
 
     let second = start(Some(first.shutdown_keeping_data().await)).await;
+    assert_eq!(second.call(taken).await, nothing);
     let stored = second.call(offer).await;
     assert_eq!(stored["jobs"].as_array().map(Vec::len), Some(1), "{stored}");
     assert_eq!(second.call(status).await["pending"], 1);
@@ -318,12 +321,168 @@ async fn a_session_that_its_user_takes_back_is_captured_again_with_what_was_said
     }
     assert_eq!(first.call(delete).await["ok"], true);
 
+    // The queue held all three at that delete, so none of them comes back by itself.
     let second = start(Some(first.shutdown_keeping_data().await)).await;
-    let taken = second.call(offer.clone()).await;
-    assert_eq!(taken["jobs"], json!(jobs_of(&second, &ids[1..])), "{taken}");
+    assert_eq!(second.call(offer.clone()).await, nothing);
     assert_eq!(second.call(word.clone()).await, returned);
     let taken = second.call(offer).await;
     assert_eq!(taken["jobs"], json!(jobs_of(&second, &ids)), "{taken}");
     assert_eq!(second.call(word).await, not_deleted);
     second.shutdown().await;
+}
+
+/// One user deletes a session in one folder and goes on in another one under the same id. What the deletion took is taken
+/// in neither, with its time or without one, in the life of that daemon and behind a restart. What is said in the second
+/// folder is taken, and a message of the same words under another id is another message. The user's word in the first folder
+/// ends that in both. Fails for a daemon that keeps the message out of the first folder alone, and for one that keeps the
+/// session's id out of both.
+#[tokio::test]
+async fn a_message_deleted_in_one_folder_is_captured_in_no_other_and_the_session_goes_on_there() {
+    const SECOND: u16 = 31;
+    let start = |data| start_pi(data, false);
+    let ask = async |daemon: &KernelDaemon, route, offer: Value| {
+        let answer = daemon.call_on(route, offer).await;
+        assert_eq!(answer["state"], "accepted", "{answer}");
+        answer["jobs"].as_array().unwrap().len()
+    };
+    let with_its_time = {
+        let mut offer = capture("ahead", "Use port 4321 for staging.");
+        offer["messages"][0]["created_at_ms"] = json!(1);
+        offer
+    };
+    let without = capture("ahead", "Use port 4321 for staging.");
+    let mut daemon = start(None).await;
+    assert_eq!(
+        daemon.call(without.clone()).await["jobs"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let delete = json!({"method": "session.delete", "session_id": SESSION});
+    assert_eq!(daemon.call(delete).await["ok"], true);
+    let second = daemon.data_home().join("second");
+    std::fs::create_dir_all(&second).unwrap();
+    for life in ["first", "second"] {
+        let route = daemon.bind_root_as(SECOND, &second, "pi").await;
+        for offer in [&with_its_time, &without] {
+            assert_eq!(
+                ask(&daemon, route, offer.clone()).await,
+                0,
+                "{life}: {offer}"
+            );
+        }
+        let next = capture(&format!("next-{life}"), "Use port 4321 for staging.");
+        assert_eq!(ask(&daemon, route, next).await, 1, "{life}");
+        daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
+    }
+    let word = json!({"method": "memory.capture.return", "session_id": SESSION});
+    let route = daemon.bind_root_as(SECOND, &second, "pi").await;
+    assert_eq!(
+        daemon.call_on(route, word.clone()).await["state"],
+        "not_deleted"
+    );
+    assert_eq!(ask(&daemon, route, without.clone()).await, 0);
+    assert_eq!(daemon.call(word).await["state"], "returned");
+    assert_eq!(ask(&daemon, route, without).await, 1);
+    daemon.shutdown().await;
+}
+
+/// Two people share one session id in two folders of one data root. One deletes her session. His messages are another
+/// conversation's, and each that he had typed and types on is read for memory. Fails for a deletion that reaches the
+/// second session by its id, in the queue or behind it.
+#[tokio::test]
+async fn a_deletion_costs_another_persons_session_of_the_same_id_no_message() {
+    let daemon = start_pi(None, false).await;
+    let second = daemon.data_home().join("second");
+    std::fs::create_dir_all(&second).unwrap();
+    let his = daemon.bind_root_as(31, &second, "pi").await;
+    let typed = daemon
+        .call_on(his, capture("his-1", "Sort the headings by name."))
+        .await;
+    assert_eq!(typed["jobs"].as_array().map(Vec::len), Some(1), "{typed}");
+    let delete = json!({"method": "session.delete", "session_id": SESSION});
+    assert_eq!(
+        daemon.call(delete).await,
+        json!({"ok": true, "deleted_rows": 0})
+    );
+    let typed = daemon
+        .call_on(his, capture("his-2", "Keep the list short."))
+        .await;
+    assert_eq!(typed["jobs"].as_array().map(Vec::len), Some(1), "{typed}");
+    let status = json!({"method": "memory.capture.status", "session_id": SESSION});
+    assert_eq!(daemon.call_on(his, status).await["pending"], 2);
+    daemon.shutdown().await;
+}
+
+/// One message of a session waits in the queues of two folders, and another one in the second alone, and the second's
+/// harness has both at a model. The session is deleted in the first folder with no proof that it is one conversation. The
+/// answer that comes late stores nothing for the message that the deletion took, and its own for the other. Fails for a
+/// late answer that is asked by the queue alone, and for one that the session's id ends whole.
+#[tokio::test]
+async fn a_late_answer_stores_nothing_for_a_message_that_a_deletion_elsewhere_took() {
+    const CHILD: &str = "EIDNARA_TEST_LATE_ANSWER_CHILD";
+    const MODEL: &str = "test/model";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(a_late_answer_stores_nothing_for_a_message_that_a_deletion_elsewhere_took),
+            CHILD,
+            &json!({"history_summarizer": {"model": MODEL}}).to_string(),
+        );
+        return;
+    }
+    let daemon = start_pi(None, true).await;
+    let second = daemon.data_home().join("second");
+    std::fs::create_dir_all(&second).unwrap();
+    let route = daemon.bind_root_as(31, &second, "pi").await;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let now = i64::try_from(now.unwrap().as_millis()).unwrap() + 60_000;
+    let dated = |id: &str, text: &str| {
+        let mut offer = capture(id, text);
+        offer["messages"][0]["created_at_ms"] = json!(now);
+        offer
+    };
+    let shared = dated("shared", "Use port 4321 for staging.");
+    for offer in [
+        shared.clone(),
+        dated("its-own", "Sort the headings by name."),
+    ] {
+        let taken = daemon.call_on(route, offer).await;
+        assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
+    }
+    let next = json!({"method": "memory.capture.next", "session_id": SESSION, "model": MODEL});
+    let work = daemon.call_on(route, next).await;
+    assert_eq!(work["state"], "work", "{work}");
+    // A pass of the first folder gives the session lineage there, by which its queue takes the message too. A deletion
+    // that asked ahead of that pass has no proof of it, as here where the row is gone again.
+    let store = daemon.memory_store().unwrap();
+    let root = std::fs::canonicalize(daemon.project()).unwrap();
+    let lineage = format!(
+        "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{SESSION}','{}',1);",
+        root.display()
+    );
+    store.execute_tag_sql_for_test(&lineage).unwrap();
+    let taken = daemon.call(shared).await;
+    assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
+    store
+        .execute_tag_sql_for_test("DELETE FROM transform_session_roots;")
+        .unwrap();
+    drop(store);
+    let delete = json!({"method": "session.delete", "session_id": SESSION});
+    assert_eq!(
+        daemon.call(delete).await,
+        json!({"ok": true, "deleted_rows": 1})
+    );
+
+    let submit = json!({"method": "memory.capture.submit", "session_id": SESSION,
+        "lease": work["lease"], "model": work["model"], "output": whole_answer(&work)});
+    daemon.call_on(route, submit).await;
+    let status = json!({"method": "memory.capture.status", "session_id": SESSION});
+    let status = daemon.call_on(route, status).await;
+    assert_eq!(
+        [&status["completed"], &status["pending"]],
+        [1, 0],
+        "{status}"
+    );
+    daemon.shutdown().await;
 }

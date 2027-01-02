@@ -10123,7 +10123,8 @@ impl MemoryStore {
     /// whose waiting rows [`Self::abandon_captures_of_session`] ended ahead of it ([`Self::session_deleted_at`]): one
     /// under nobody and, where `queues` name a person, one under that person, and none under another person. A mark keeps
     /// the later time of two deletions, holds no text, and ends as an abandoned row does. A session whose id the scan reads
-    /// as a secret gets none. All of
+    /// as a secret gets none. Beside the marks stands a record of each message that went, by which no queue takes it
+    /// again, and what waits of the same message in another queue goes with it ([`memory_capture::CaptureEnqueue::Taken`]). All of
     /// it is one transaction, and the count is of the rows that went, less those of the capture queue that another
     /// person or project queued ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
     /// is written.
@@ -10169,6 +10170,7 @@ impl MemoryStore {
             retire_active_scan_scope(tx, "session", session_id)?;
             let mut taken =
                 memory_capture::captures_of_deletion(tx, session_id, queues, asked.is_proven)?;
+            memory_capture::keep_taken(tx, session_id, queues, &mut taken, now_ms)?;
             memory_capture::delete_taken(tx, &self.memory_capture_said_at, &taken)?;
             taken.projects.extend(ended_for);
             memory_capture::lay_marks(tx, session_id, queues, &taken.projects, now_ms)?;
@@ -24333,7 +24335,8 @@ mod tests {
                     "{table}: another project's session note must survive"
                 );
             } else {
-                // Of the capture queue the deletion leaves two marks and no message: one for the project, one for the lineage's root.
+                // Of the capture queue the deletion leaves two marks and no message, one for the project and one for the
+                // lineage's root, and the record of the message that it took.
                 let is_queue = *table == "memory_capture_jobs";
                 let of_the_session = "session_id = 'ses_delete'";
                 let marks = if is_queue {
@@ -24341,7 +24344,7 @@ mod tests {
                 } else {
                     0
                 };
-                assert_eq!(marks, 2 * i64::from(is_queue), "{table}");
+                assert_eq!(marks, 3 * i64::from(is_queue), "{table}");
                 let left = count(table, of_the_session);
                 assert_eq!(left, marks, "{table} after teardown");
             }

@@ -2659,7 +2659,9 @@ impl CaptureCheckpoint {
                     fragment.said_at_ms,
                     now_ms(),
                 ) {
-                    Ok(CaptureEnqueue::Accepted { .. }) => accepted.push(fragment.digest),
+                    Ok(CaptureEnqueue::Accepted { .. } | CaptureEnqueue::Taken) => {
+                        accepted.push(fragment.digest);
+                    }
                     _ => {
                         reportln!("daemon: memory capture source checkpoint refused");
                         // Earlier sources remain durable; a native harness drains them when connected.
@@ -3024,6 +3026,8 @@ impl HandlerCore {
             while let Some(offered) = rest.next() {
                 match offered.enqueue(&store) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
+                    // Passed over, as what the gate keeps out: no job is named for it.
+                    Ok(CaptureEnqueue::Taken) => {}
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
                     }

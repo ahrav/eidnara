@@ -2296,8 +2296,9 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
 
     let deleted = delete_session(&handler, SESSION).await;
     assert_eq!(deleted["ok"], true, "{deleted}");
-    // The delete leaves its mark, which names no message and has no text.
-    assert_eq!(messages(), format!("{others}\n|||dropped_by_user"));
+    // The delete leaves a record of each message that it took and its mark, which name no message and have no text.
+    let left = "\n|||dropped_by_user".repeat(4);
+    assert_eq!(messages(), format!("{others}{left}"));
     assert_eq!(ended(), (3, 0));
 }
 
