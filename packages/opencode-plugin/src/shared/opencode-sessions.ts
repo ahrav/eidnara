@@ -30,15 +30,19 @@ interface HeldSessions {
 /** A database of another release of OpenCode's, which a later look does not read either. */
 class AnotherForm extends Error {}
 
+/** One below zero would read as that of an older copy. */
+export const isTime = (at: unknown): boolean => Number.isSafeInteger(at) && Number(at) >= 0;
+
 function decode(row: unknown): HeldSession {
     const { id, directory, changedAt } = row as HeldSession;
-    if (typeof id === "string" && typeof directory === "string" && Number.isSafeInteger(changedAt))
+    if (typeof id === "string" && typeof directory === "string" && isTime(changedAt))
         return { id, directory, changedAt };
     throw new AnotherForm("a session's row has another form");
 }
 
 const told = new Map<string, string>();
 export const __openCodeSessionsTest = { endProcess: () => told.clear() };
+const UNTOLD = "whether a session was deleted while Eidnara was away cannot be told:";
 /** Tells the log of a failure once until another one comes: each call to the daemon can meet it again. */
 export function warnOnce(words: string, error: unknown): void {
     const failure = String((isRecord(error) && error.code) || error);
@@ -80,14 +84,17 @@ export function readHeldSessions<T>(
                     Boolean(db.prepare("SELECT 1 FROM message WHERE session_id = ?").get(id)),
             });
         });
-        if (isLook) isUnread = false;
+        if (isLook) {
+            isUnread = false;
+            told.delete(UNTOLD);
+        }
         return result;
     } catch (error) {
         const isAbsent = isRecord(error) && ["ENOENT", "ENOTDIR"].includes(String(error.code));
         const isOfAnotherForm =
             error instanceof AnotherForm || /no such (table|column)/.test(String(error));
         if (isLook) isUnread = !isAbsent && !isOfAnotherForm;
-        warnOnce("whether a session was deleted while Eidnara was away cannot be told:", error);
+        warnOnce(UNTOLD, error);
         return undefined;
     }
 }

@@ -10,7 +10,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { writeFileAtomicSync } from "./atomic-file";
@@ -19,6 +19,7 @@ import { log } from "./logger";
 import {
     __openCodeSessionsTest,
     type HeldSession,
+    isTime,
     readHeldSessions,
     warnOnce,
 } from "./opencode-sessions";
@@ -52,27 +53,41 @@ export const __sessionNotesTest = {
     },
 };
 
-/** The names of all notes, and none where nothing was noted. */
+/** The names of all notes, and none where nothing was noted. A file of another name is no note. */
 function noteNames(): string[] {
     try {
-        return readdirSync(notesDirectory());
+        return readdirSync(notesDirectory()).filter((name) =>
+            /^[\da-f]{64}-[\da-f]{64}$/.test(name),
+        );
     } catch (error) {
         if (isRecord(error) && error.code === "ENOENT") return [];
         throw error;
     }
 }
 
-/** The note of that name. One that is gone, damaged or cannot be read gives none, and stays. */
+/** When `path` was last touched, and `undefined` where nothing stands there. A lookup that is refused gives 0, since
+ * something may. */
+export function touchedAt(path: string): number | undefined {
+    try {
+        return statSync(path, { throwIfNoEntry: false })?.mtimeMs;
+    } catch (error) {
+        // Below a file nothing stands. Bun throws there where Node gives none.
+        return isRecord(error) && error.code === "ENOTDIR" ? undefined : 0;
+    }
+}
+
+/** The note of that name. One that is gone or damaged gives none. One that is refused now can tell of an older copy, or of a
+ * session that is gone, so without it nothing is told of any session. */
 function readNote(name: string): SessionNote | undefined {
     try {
         const file = join(notesDirectory(), name);
         const text = readRegularFileSync(file, MAX_NOTE_BYTES, { noFollow: true });
         const { id, directory, changedAt, path } = JSON.parse(text) as SessionNote;
-        const isWhole =
-            isAbsolute(directory) && isAbsolute(path) && Number.isSafeInteger(changedAt);
+        const isWhole = isAbsolute(directory) && isAbsolute(path) && isTime(changedAt);
         const isNamed = nameOf(id, name.slice(name.indexOf("-") + 1)) === name;
         return isWhole && isNamed ? { id, directory, changedAt, path } : undefined;
-    } catch {
+    } catch (error) {
+        if (isRecord(error) && ["EACCES", "EPERM", "EIO"].includes(String(error.code))) throw error;
         return undefined;
     }
 }
@@ -115,16 +130,32 @@ export function forgetSession(client: NotingClient, sessionId: string, owner?: s
     }
 }
 
-/** Whether the notes of `owner` are the client's over OpenCode's present database, and `undefined` while that cannot be
- * read. */
-export const isOwner = (client: NotingClient, owner: string): boolean | undefined =>
-    readHeldSessions(({ database }) => ownerOf(client, database) === owner);
+/** Whether the session has a note of another database, which still stands or cannot be looked for: the daemon holds one
+ * session of the id for both. */
+function isElsewhere(id: string, owner: string, path: string, names = noteNames()): boolean {
+    const own = digest(id);
+    return names.some((name) => {
+        if (!name.startsWith(own) || name.endsWith(owner)) return false;
+        const other = readNote(name)?.path ?? path;
+        return other !== path && touchedAt(other) !== undefined;
+    });
+}
 
-/** Whether the session that {@link goneSessions} gave is still gone, and `undefined` where nothing says so now. */
-export const isStillGone = (client: NotingClient, sessionId: string, owner: string) =>
-    readHeldSessions(({ database, one, hasMessage }) =>
-        ownerOf(client, database) === owner ? !one(sessionId) && !hasMessage(sessionId) : undefined,
-    );
+/**
+ * Where a session stands now that {@link goneSessions} gave to `owner`, and `undefined` while that cannot be told. It is
+ * `spared` where the notes are not the client's over OpenCode's present database, where a message of it is left there, and
+ * where it is {@link isElsewhere}.
+ */
+export const whereIs = (
+    client: NotingClient,
+    sessionId: string,
+    owner: string,
+): "gone" | "back" | "spared" | undefined =>
+    readHeldSessions(({ database, path, one, hasMessage }) => {
+        if (ownerOf(client, database) !== owner) return "spared";
+        if (one(sessionId)) return "back";
+        return hasMessage(sessionId) || isElsewhere(sessionId, owner, path) ? "spared" : "gone";
+    });
 
 /**
  * The sessions that were noted and that OpenCode's database holds no more, each with the owner of its note. The first look of
@@ -134,9 +165,12 @@ export const isStillGone = (client: NotingClient, sessionId: string, owner: stri
  * database as well which still stands, as behind a copy: the daemon holds one session of the id for both. Where a session
  * that stands was changed last ahead of the time in its note, the database is an older copy of itself, and what it lacks can
  * have begun behind the copy. So nothing counts as deleted then, the notes of what it lacks go, and the others are laid anew.
+ * It gives `undefined` where the look got no answer.
  */
-export function goneSessions(client: NotingClient): (HeldSession & { owner: string })[] {
-    const gone = readHeldSessions(({ database, path, all, one, hasMessage }) => {
+export const goneSessions = (
+    client: NotingClient,
+): (HeldSession & { owner: string })[] | undefined =>
+    readHeldSessions(({ database, path, all, one, hasMessage }) => {
         const owner = ownerOf(client, database);
         const every = noteNames();
         const names = every.filter((name) => name.endsWith(owner));
@@ -171,14 +205,7 @@ export function goneSessions(client: NotingClient): (HeldSession & { owner: stri
             if (noteOf(nameOf(session.id, owner))?.changedAt !== session.changedAt)
                 refresh({ ...session, path }, owner);
         notedWhole.add(owner);
-        const isElsewhere = (id: string) =>
-            every.some((name) => {
-                if (!name.startsWith(digest(id)) || name.endsWith(owner)) return false;
-                const other = readNote(name)?.path ?? path;
-                return other !== path && existsSync(other);
-            });
-        const deleted = older.length > 0 ? [] : missed.filter(({ id }) => !isElsewhere(id));
+        const deleted =
+            older.length > 0 ? [] : missed.filter(({ id }) => !isElsewhere(id, owner, path, every));
         return deleted.map((session) => ({ ...session, owner }));
     }, true);
-    return gone ?? [];
-}

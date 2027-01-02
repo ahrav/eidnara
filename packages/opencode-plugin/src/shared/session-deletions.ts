@@ -37,9 +37,10 @@ import { readRegularFileSync } from "./regular-file";
 import {
     forgetSession,
     goneSessions,
-    isOwner,
-    isStillGone,
     type NotingClient,
+    noteSession,
+    touchedAt,
+    whereIs,
 } from "./session-notes";
 import { withTimeout } from "./with-timeout";
 
@@ -113,17 +114,6 @@ function noteNames(deletion: Omit<Deletion, "notedAt">): [string, string] {
     const earlier = store === undefined ? sessionId : JSON.stringify([store, sessionId]);
     const own = JSON.stringify([store, sessionId, projectRoot].concat(owner ?? []));
     return [named(own), named(earlier)];
-}
-
-/** When `path` was last touched, and `undefined` where nothing stands there. A lookup that is refused gives 0, since
- * something may. */
-function touchedAt(path: string): number | undefined {
-    try {
-        return statSync(path, { throwIfNoEntry: false })?.mtimeMs;
-    } catch (error) {
-        // Below a file nothing stands. Bun throws there where Node gives none.
-        return isRecord(error) && error.code === "ENOTDIR" ? undefined : 0;
-    }
 }
 
 /** The files of the notes, the one untouched for longest first. A directory that cannot be read stands for itself, as a
@@ -204,9 +194,14 @@ function fileOf(store: string | undefined): string | undefined {
 const hasFile = (store: string | undefined) => existsSync(namedFile(store) ?? "");
 
 /** Two names are one store where they lead to one file. While no file stands at either, nothing tells them apart, and
- * the answer is `undefined`. */
-function isForStoreOf(client: DeletingClient, { store, owner }: Deletion): boolean | undefined {
-    if (owner !== undefined) return isOwner(client, owner);
+ * the answer is `undefined`. A deletion that nobody heard of is for the client alone for whom it was found, and waits without
+ * holding anything back while its session is spared. */
+function isForStoreOf(client: DeletingClient, deletion: Deletion): boolean | undefined {
+    const { sessionId, store, owner } = deletion;
+    if (owner !== undefined) {
+        const at = whereIs(client, sessionId, owner);
+        return at && at !== "spared";
+    }
     if (store === undefined || store === client.store) return true;
     // Asked on both sides of the comparison, so that a file which comes or goes meanwhile leaves the answer to the next look.
     const hasOne = () => client.store === undefined || hasFile(store) || hasFile(client.store);
@@ -216,15 +211,18 @@ function isForStoreOf(client: DeletingClient, { store, owner }: Deletion): boole
     return isTold && hasOne() ? false : undefined;
 }
 
-/** The roots of deletions that the last look found and that could not be noted. */
-const unnotedRoots = new Set<string>();
+/** The roots of deletions that the last look found and that could not be noted, each by the store and the person of its
+ * client. */
+const unnotedRoots = new Map<string, Set<string>>();
+const unnotedOf = (client: DeletingClient): string =>
+    JSON.stringify([client.store, client.personOf?.("", "")?.name]);
 
 /** Whether a deletion of a session of the project is noted for the client's store, for none, or for one that cannot be
  * told apart from the client's, and not confirmed. A note that cannot be read now can be of any project and any store,
  * and answers `unread`. */
 export function isDeletionOpen(client: DeletingClient, projectRoot: string, unread = true) {
     const own = physical(projectRoot);
-    if (unnotedRoots.has(own) || areSessionsUnread()) return true;
+    if (unnotedRoots.get(unnotedOf(client))?.has(own) || areSessionsUnread()) return true;
     return noteFiles().some((file) => {
         const note = readNote(file);
         if (!note) return unread && touchedAt(file) !== undefined;
@@ -275,15 +273,18 @@ function writeNote(deletion: Deletion): void {
  * note cannot be written is found again, and counts as open until then. */
 export function noteGoneSessions(client: DeletingClient): void {
     const { store } = client;
-    unnotedRoots.clear();
-    for (const { id: sessionId, directory, owner } of goneSessions(client)) {
+    const gone = goneSessions(client);
+    if (!gone) return;
+    const unnoted = new Set<string>();
+    unnotedRoots.set(unnotedOf(client), unnoted);
+    for (const { id: sessionId, directory, owner } of gone) {
         const roots = [directory, resolveProjectRootDirectory(directory)].map(physical);
         try {
             for (const projectRoot of new Set(roots))
                 writeNote({ sessionId, projectRoot, notedAt: Date.now(), store, owner });
             forgetSession(client, sessionId, owner);
         } catch (error) {
-            for (const root of roots) unnotedRoots.add(root);
+            for (const root of roots) unnoted.add(root);
             sessionLog.warn(sessionId, "its deletion while Eidnara was away is not noted:", error);
         }
     }
@@ -312,11 +313,15 @@ async function send(
     let isWithdrawn = false;
     const mayGo = () => {
         isWithdrawn = isNoted && !isDeepStrictEqual(readNote(file), deletion);
-        // One that nobody heard of goes only while the session is still gone. Where it is back, nothing was deleted.
-        const isGone =
-            deletion.owner === undefined || isStillGone(client, sessionId, deletion.owner);
-        if (isGone === false) dropNote(file, deletion);
-        isWithdrawn ||= isGone !== true;
+        // One that nobody heard of goes only while the session is still gone. One that is back is noted again, so that its
+        // next deletion is found.
+        const { owner } = deletion;
+        const at = owner === undefined ? "gone" : whereIs(client, sessionId, owner);
+        if (at === "back") {
+            noteSession(client, sessionId, projectRoot);
+            dropNote(file, deletion);
+        }
+        isWithdrawn ||= at !== "gone";
         return !isWithdrawn;
     };
     try {
@@ -355,7 +360,8 @@ export async function deleteDaemonSession(
     try {
         writeNote(deletion);
         isNoted = true;
-        forgetSession(client, sessionId);
+        // That of one that nobody heard of went as it was found, so one that stands is of a session that is back.
+        if (owner === undefined) forgetSession(client, sessionId);
     } catch (error) {
         sessionLog.warn(sessionId, `its deletion is not noted, ${unnoted}:`, error);
     }
