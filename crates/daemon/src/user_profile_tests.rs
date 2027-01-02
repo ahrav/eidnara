@@ -307,7 +307,8 @@ async fn an_empty_list_ends_a_profile_and_a_refused_one_changes_nothing() {
 
     let bound = memory_store::MAX_DURABLE_TEXT_BYTES;
     let half = "a ".repeat(bound / 4);
-    let masked_short = format!("{secret}{}", "x".repeat(bound));
+    let passphrase = ["GPG_PASSPHRASE=", &"Zx9!kq7".repeat(2_000)].concat();
+    let shrinks = vec![&*passphrase; bound / passphrase.len() + 1];
     let grows = vec![&*secret; memory_store::MAX_USER_PROFILE_LINES];
     let fills = bound / grows.len() - secret.len() - 1;
     let grows: Vec<String> = grows
@@ -319,7 +320,7 @@ async fn an_empty_list_ends_a_profile_and_a_refused_one_changes_nothing() {
         (json!({ "line": DANISH }), "invalid_params: "),
         (json!([DANISH, 7]), "invalid_params: "),
         (json!([half, half]), "state_sync_failed: "),
-        (json!([masked_short]), "state_sync_failed: "),
+        (json!(shrinks), "state_sync_failed: "),
         (json!(grows), "state_sync_failed: "),
         (
             json!(vec![""; memory_store::MAX_USER_PROFILE_LINES + 1]),

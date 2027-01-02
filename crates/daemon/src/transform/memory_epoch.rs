@@ -1802,6 +1802,28 @@ fn a_changed_profile_stands_in_m1_until_m0_is_composed_with_it() {
     }
 }
 
+/// A session that Eidnara folds composes no m1 anew ahead of its first summary, for a note as little as for a changed
+/// profile: she has the change with the next m0. Section 7.25 of the wire document says so. Rejects a build that tells it
+/// in m1 there, for which the sentence would be wrong.
+#[test]
+fn ahead_of_the_first_summary_a_changed_profile_comes_with_the_next_m0() {
+    for profile in NATIVE {
+        let mut s = Session::new(profile, true);
+        lay_profile(&s.store, HERS, &[NEWER_PROFILE]);
+        s.rewrite_meta(|meta| meta.user_profile_version += 1);
+        add_ready_note(&s);
+        let waits = s.pass(150_000);
+        assert_eq!(waits.action, "SOFT+", "{profile}");
+        assert!(!served(&waits).contains(NEWER_PROFILE), "{profile}");
+        assert!(!served(&waits).contains(SHOWN_NOTE), "{profile}");
+        s.cfg = "cfg-2";
+        let hard = s.pass(1_000);
+        assert_eq!(hard.action, "HARD", "{profile}");
+        assert!(m0_bytes(&hard).contains(NEWER_PROFILE), "{profile}");
+        assert!(!served(&hard).contains(PROFILE), "{profile}");
+    }
+}
+
 /// A person's plain `HARD` composes m0 once and her plain `SOFT` renders m1 once, and each reads that person's rows by one
 /// statement, whatever the table holds of others; a plain pass that defers reads none. Rejects a read of the whole table that is
 /// sifted behind it, and one on each pass.

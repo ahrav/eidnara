@@ -7344,23 +7344,9 @@ fn prepare_state_sync(
         })
         .collect::<Result<Vec<_>, MemoryStoreError>>()?;
     let history_segments = prepare_history_segments(write, request.history_segments)?;
-    let first_scan = write.scans.len();
-    let user_profile = match &request.user_profile {
-        Some(UserProfileSync {
-            person,
-            lines: Some(lines),
-            ..
-        }) => {
-            within_bound("user_profile lines", MAX_USER_PROFILE_LINES, lines.len())?;
-            check_user_profile_bytes(lines)?;
-            let lines = write.content_lines("user_profile", lines)?;
-            // The profile outlives the session that brings it, and so do its receipts.
-            let scans = first_scan..write.scans.len();
-            write.reassign_scans_in(scans, "principal", *person, "user_profile");
-            Some(lines)
-        }
-        _ => None,
-    };
+    let user_profile = (request.user_profile.as_ref())
+        .and_then(|profile| Some(prepare_user_profile(write, profile.person, profile.lines?)))
+        .transpose()?;
     let user_hint_seeds = request
         .user_hint_seeds
         .iter()
@@ -7521,13 +7507,29 @@ fn prepare_state_sync(
     Ok(prepared)
 }
 
-/// The capped values as the metadata stores them. Redaction can lengthen a value that met
-/// its bound on input, since a placeholder can be longer than the secret it replaces.
-fn check_user_profile_bytes(lines: &[String]) -> Result<(), ModuleStateSyncError> {
-    let bytes = lines.iter().map(|line| line.len() + 1).sum();
-    within_bound("user_profile bytes", MAX_DURABLE_TEXT_BYTES, bytes)
+/// The `lines` that are to be the profile of `person`, as they are stored. They outlive the session that brings them, and so
+/// do their receipts.
+fn prepare_user_profile(
+    write: &mut PreparedWrite,
+    person: &str,
+    lines: &[String],
+) -> Result<Vec<String>, ModuleStateSyncError> {
+    let fits = |lines: &[String]| {
+        let bytes = lines.iter().map(|line| line.len() + 1).sum();
+        within_bound("user_profile bytes", MAX_DURABLE_TEXT_BYTES, bytes)
+    };
+    within_bound("user_profile lines", MAX_USER_PROFILE_LINES, lines.len())?;
+    fits(lines)?;
+    let first_scan = write.scans.len();
+    let lines = write.content_lines("user_profile", lines)?;
+    let scans = first_scan..write.scans.len();
+    write.reassign_scans_in(scans, "principal", person, "user_profile");
+    fits(&lines)?;
+    Ok(lines)
 }
 
+/// The capped values as the metadata stores them. Redaction can lengthen a value that met
+/// its bound on input, since a placeholder can be longer than the secret it replaces.
 fn check_prepared_state_sync_bounds(
     prepared: &PreparedStateSync,
 ) -> Result<(), ModuleStateSyncError> {
@@ -7562,9 +7564,6 @@ fn check_prepared_state_sync_bounds(
             MAX_STATE_SYNC_DIRECTIVE_BYTES,
             state.len(),
         )?;
-    }
-    if let Some(lines) = &prepared.user_profile {
-        check_user_profile_bytes(lines)?;
     }
     if let Some(state) = &prepared.last_todo_state {
         within_bound("last_todo_state bytes", MAX_TODO_STATE_BYTES, state.len())?;
