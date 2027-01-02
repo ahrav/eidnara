@@ -2595,7 +2595,8 @@ repository documents a pass reads for its prompt block, as Kernel source descrip
 supervisor after the transform response settles and reported through `metrics.source_capture`. It is also the consent
 under which the agent of a later session finds these tool results (Section 7.25). Where the daemon refuses that search in
 a session whose tool still offers it, as behind a switch turned off since, the plugin says the sentence of the switch in
-place of the one of a failure. Source capture retains no transient
+place of the one of a failure, and where its user's file holds a key that Eidnara does not know, it names the key and the
+file instead. Source capture retains no transient
 result and no text of a transient answer or of a withheld summary of the harness's own, as described under
 `retention.transient_tools` below; a Pi message with a transient given file, and the text of one that an editor attached,
 it retains with the placeholder in the file's place, as described there. Of an OpenCode message's

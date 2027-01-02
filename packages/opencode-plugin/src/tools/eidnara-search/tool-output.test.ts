@@ -1,4 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
@@ -34,6 +37,20 @@ const available = (hits: object[], more: object = {}) => ({
     ...more,
 });
 const only: EidnaraSearchArgs = { sources: ["tool_output"] };
+
+/** The user's configuration of these tests, which has no file but where a test writes one. */
+const configHome = mkdtempSync(join(tmpdir(), "eidnara-tool-output-"));
+const userFolder = join(configHome, "eidnara");
+const outerConfigHome = process.env.XDG_CONFIG_HOME;
+beforeAll(() => {
+    mkdirSync(userFolder);
+    process.env.XDG_CONFIG_HOME = configHome;
+});
+afterAll(() => {
+    if (outerConfigHome === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = outerConfigHome;
+    rmSync(configHome, { recursive: true, force: true });
+});
 
 interface How {
     /** The daemon's answer to the method. */
@@ -259,6 +276,18 @@ describe("what tools printed as a source of eidnara_search", () => {
         const named = await searched(only, { reply });
         expect(named.execution.status).toBe("complete");
         expect(named.text).toBe(`No results found for "parquet export".\n\n${NOT_ON}`);
+
+        // The switch is on as it was, and a key beside it can be a misspelled no.
+        const file = join(userFolder, "eidnara.jsonc");
+        writeFileSync(
+            file,
+            '{ "source_capture": { "enabled": true }, "memroy": { "enabled": false } }',
+        );
+        expect((await searched(only, { reply })).text).toBe(
+            `No results found for "parquet export".\n\nWhat tools printed in this project's sessions was not searched, since the user's file holds a key that Eidnara does not know. Unknown Eidnara configuration key "memroy" in ${file}. Remove or rename the key, or update Eidnara to a version that recognizes it. Tell the user, who alone changes that file. A tool that only reads can be run again.`,
+        );
+        writeFileSync(file, '{ "source_capture": { "enabled": false } }');
+        expect((await searched(only, { reply })).text).toEndWith(`\n\n${NOT_ON}`);
     });
 });
 

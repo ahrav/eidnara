@@ -3,6 +3,7 @@
  * for 30 days where the user's own file has `source_capture.enabled` on.
  */
 
+import { unknownUserKeyRefusal } from "../../config";
 import { isAvailable, type KernelClient, type ToolOutputPayload } from "../../shared/kernel-client";
 import { continueLines, truncateUtf8Bytes } from "./bounds";
 import { contestMemoryId } from "./kernel-memory-search";
@@ -23,6 +24,10 @@ const UNSEARCHED = "What tools printed in this project's sessions could not be s
 /** What a search says of this source where the switch is not on. What was stored behind a yes stays for its 30 days. */
 export const SWITCH_NOT_ON =
     "What tools printed in this project's sessions was not searched: `source_capture.enabled` is not on in the user's file. A tool that only reads can be run again.";
+
+/** What it says where the switch can be on, and the daemon shuts the search over a key of the file. `refusal` names both. */
+const shutByKey = (refusal: string) =>
+    `What tools printed in this project's sessions was not searched, since the user's file holds a key that Eidnara does not know. ${refusal} Tell the user, who alone changes that file. A tool that only reads can be run again.`;
 
 const timeOf = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 
@@ -62,5 +67,7 @@ export async function findToolOutput(
     const { state } = found;
     const isOff = state.kind === "invalid" && state.reason === "admission_policy";
     const part = { heading: HEADING, hits: [], unshown, unsearched: TOOL_OUTPUT };
-    return isOff ? { ...part, note: SWITCH_NOT_ON } : { ...part, failure: UNSEARCHED };
+    if (!isOff) return { ...part, failure: UNSEARCHED };
+    const refusal = unknownUserKeyRefusal();
+    return { ...part, note: refusal === undefined ? SWITCH_NOT_ON : shutByKey(refusal) };
 }
