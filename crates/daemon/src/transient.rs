@@ -626,7 +626,7 @@ impl TransientAnswers {
         store: &MemoryStore,
         request: &TransformRequest,
         meta: &ModuleMeta,
-        ahead: &BTreeSet<String>,
+        (project, mut ahead): (&str, BTreeSet<String>),
         native: &[Arc<Value>],
     ) -> Result<Self, MemoryStoreError> {
         let tools = &request.transient_tools;
@@ -657,7 +657,16 @@ impl TransientAnswers {
         let mut last = LastWindow::of(taken_over.as_ref().unwrap_or(meta));
         // A new key begins behind a compaction, whatever its summary looks like.
         last.is_reset &= taken_over.is_none();
-        last.withheld_ahead = Some(ahead).filter(|ahead| !ahead.is_empty());
+        // A message that has no id of its own, or is synthetic, is not known again by what is stored of it.
+        let unknown = (request.messages.iter())
+            .filter(|it| it.ck.meta.synthetic || codec::opencode::is_hashed_key(&it.mid));
+        ahead.extend(withheld_ahead(
+            store,
+            project,
+            Some(&request.session_id),
+            unknown,
+        )?);
+        last.withheld_ahead = Some(&ahead).filter(|ahead| !ahead.is_empty());
         // A state that cannot be read counts as one that waits.
         // A call that another session withheld turns the rule on a subagent's report on for no other result of this window.
         let has_rule = !tools.is_empty() || meta.has_withheld;
@@ -981,31 +990,35 @@ fn call_digest(block: &WireBlock) -> Option<String> {
     Some(crate::wire::fingerprint(&call))
 }
 
-/// The calls whose results `projection` withholds for a cause that stays.
-pub(crate) fn withheld_calls(projection: &FlatProjection) -> BTreeSet<String> {
+/// The calls whose results `projection` withholds for a cause that stays. A synthetic message has no stored identity, and under a list that cannot be read nobody can tell the cause of what is withheld in it.
+pub(crate) fn withheld_calls(
+    projection: &FlatProjection,
+    tools: &TransientTools,
+) -> BTreeSet<String> {
     let transient = projection.blocks.iter().filter(|block| block.transient);
     let withheld = transient.filter(|block| {
         let message = projection.identity_by_mid.get(&block.mid);
         let own = message.and_then(|blocks| blocks.get(block.block_index));
-        own.is_some_and(is_held)
+        own.map_or(!tools.is_unread(), is_held)
     });
     withheld
         .filter_map(|block| call_digest(&block.wire))
         .collect()
 }
 
-/// The calls in `messages`, the window of a pass that asks, whose results some session of `project`, by its digest, has withheld. It asks for nothing where the window has no result. A pass asks until the store has seen the end of its session's array ([`ModuleMeta::end_unseen`]): the first pass of a fork, a clone and an edit does, and so does each later one while its windows are cut.
-pub(crate) fn withheld_ahead(
+/// The calls in `messages`, of the window of a pass that asks, whose results some session of `project`, by its digest, has withheld, or `by` has where it names one. It asks for nothing where the window has no result. A pass asks until the store has seen the end of its session's array ([`ModuleMeta::end_unseen`]): the first pass of a fork, a clone and an edit does, and so does each later one while its windows are cut.
+pub(crate) fn withheld_ahead<'m>(
     store: &MemoryStore,
     project: &str,
-    messages: &[Arc<IngressMessage>],
+    by: Option<&str>,
+    messages: impl Iterator<Item = &'m Arc<IngressMessage>>,
 ) -> Result<BTreeSet<String>, MemoryStoreError> {
-    let blocks = messages.iter().flat_map(|message| message.ck.content());
+    let blocks = messages.flat_map(|message| message.ck.content());
     let calls: BTreeSet<String> = blocks.filter_map(call_digest).collect();
     if calls.is_empty() {
         return Ok(calls);
     }
-    store.withheld_among(project, &calls)
+    store.withheld_among(project, by, &calls)
 }
 
 /// The native rows of `request`, for the walk and for source capture. Both tell a row of OpenCode by its parts, and one of Pi's has none, so what stands there in a row of Pi is left out.

@@ -11532,7 +11532,7 @@ impl HandlerCore {
         let asks = (pass_load.as_ref()).is_ok_and(|meta| meta.end_unseen || descends(meta));
         let asked = asks.then(|| {
             let project = binding.kernel_project.digest();
-            transient::withheld_ahead(&store, project, &parsed.messages)
+            transient::withheld_ahead(&store, project, None, parsed.messages.iter())
         });
         let ahead = match asked.transpose() {
             Ok(ahead) => ahead.unwrap_or_default(),
@@ -11548,7 +11548,8 @@ impl HandlerCore {
         if withholds && !is_unknown {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
-                TransientAnswers::in_window(&store, &parsed, meta, &ahead, &native)
+                let project = binding.kernel_project.digest();
+                TransientAnswers::in_window(&store, &parsed, meta, (project, ahead), &native)
                     .map_err(|error| error.to_string())
             });
             parsed.transient_answers = match answers {

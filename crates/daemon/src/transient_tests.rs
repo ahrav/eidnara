@@ -3329,7 +3329,7 @@ fn a_window_on_a_route_without_a_list_withholds_nothing() {
             &store,
             &request,
             &meta,
-            &BTreeSet::new(),
+            ("", BTreeSet::new()),
             &transient::native_rows(&request, false),
         )
         .unwrap();
@@ -3409,7 +3409,7 @@ async fn a_handoff_is_charged_nothing_of_a_withheld_summary_of_pis() {
                 &store,
                 &request,
                 &Default::default(),
-                &BTreeSet::new(),
+                ("", BTreeSet::new()),
                 &transient::native_rows(&request, false),
             )
             .unwrap(),
@@ -6269,7 +6269,11 @@ async fn what_an_unreadable_list_withheld_comes_back_behind_the_repair() {
 fn rows_of(session: &str, rows: &[Value]) -> Vec<Value> {
     let mut rows = rows.to_vec();
     for info in rows.iter_mut().filter_map(|row| row.get_mut("info")) {
-        info["id"] = json!(format!("{session}-{}", info["id"].as_str().unwrap()));
+        if let Some(id) = info["id"].as_str() {
+            info["id"] = json!(format!("{session}-{id}"));
+        } else {
+            info.as_object_mut().unwrap().remove("id");
+        }
         info["sessionID"] = json!(session);
     }
     rows
@@ -6573,6 +6577,80 @@ async fn a_call_of_another_tool_or_another_project_is_kept() {
             pass_of(&handler, &turn, (project, session), to, (&rows, false)).await;
             let case = format!("{}, {session}", turn.harness);
             assert_eq!(withheld_of(&store, session), [is_withheld], "{case}");
+        }
+    }
+}
+
+/// A part that is marked as synthetic gives its message no stored identity. Its result is withheld in a fork all the same, and
+/// in its own session once the list is empty.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_withheld_result_of_a_synthetic_part_stays_withheld() {
+    let mut turn = opencode_turn();
+    let parts = turn.rows[1]["parts"].as_array_mut().unwrap();
+    parts.remove(0);
+    for part in parts {
+        part["synthetic"] = json!(true);
+    }
+    for session in ["first", "a fork"] {
+        let (handler, _store, dir, project) = handler_for(&turn, &[], false).await;
+        let to = (listed(&[VAULT, LEDGER]), false);
+        let rows = (&*turn.rows, false);
+        pass_of(&handler, &turn, (&project, "first"), to, rows).await;
+        let to = (listed(&[]), false);
+        pass_of(&handler, &turn, (&project, session), to, rows).await;
+        let found = found_below(dir.path(), &turn.needles());
+        assert_eq!(found, BTreeSet::new(), "{session}");
+    }
+}
+
+/// A message of OpenCode without an id is another one once its contents change. What was withheld in it is known by its call
+/// then, in the fork that has seen its end and in the session itself.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_withheld_result_stays_withheld_in_a_message_that_has_no_id() {
+    let mut turn = opencode_turn();
+    turn.rows[1]["info"].as_object_mut().unwrap().remove("id");
+    for session in ["first", "a fork"] {
+        let (handler, _store, dir, project) = handler_for(&turn, &[], false).await;
+        let to = (listed(&[VAULT, LEDGER]), false);
+        let rows = (&*turn.rows, false);
+        pass_of(&handler, &turn, (&project, "first"), to, rows).await;
+        let to = (listed(&[]), false);
+        pass_of(&handler, &turn, (&project, session), to, rows).await;
+        let mut later = turn.rows.clone();
+        later[1]["parts"][0]["text"] = json!("I count them once more.");
+        pass_as(&handler, &turn, session, (&later, false)).await;
+        let found = found_below(dir.path(), &turn.needles());
+        assert_eq!(found, BTreeSet::new(), "{session}");
+    }
+}
+
+/// What an earlier build withheld, and stored by its word alone, is kept out of a fork once the session has had a pass of this
+/// build, also one that finds nothing else to store.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_keeps_out_what_an_earlier_build_withheld() {
+    for turn in [pi_turn(), opencode_turn()] {
+        for is_native in [false, true] {
+            let case = format!("{}, {is_native}", turn.harness);
+            let (handler, store, dir, project) = handler_for(&turn, &[], is_native).await;
+            let rows = (&*turn.rows, false);
+            for _ in 0..2 {
+                let to = (listed(&[VAULT, LEDGER]), is_native);
+                pass_of(&handler, &turn, (&project, "first"), to, rows).await;
+            }
+            let forget = [
+                "DELETE FROM block_identities WHERE instr(session_id, char(0))",
+                "UPDATE cache_state SET row_version=row_version+1,
+                    meta=json_remove(meta, '$.keeps_calls', '$.end_unseen', '$.has_withheld')",
+            ];
+            for forget in forget {
+                let forgotten = store.with_fenced_conn_for_test(|conn| conn.execute(forget, []));
+                assert!(forgotten.unwrap() > 0, "{case}");
+            }
+            pass_as(&handler, &turn, "first", rows).await;
+            let to = (listed(&[]), is_native);
+            pass_of(&handler, &turn, (&project, "a fork"), to, rows).await;
+            let found = found_below(dir.path(), &turn.needles());
+            assert_eq!(found, BTreeSet::new(), "{case}");
         }
     }
 }

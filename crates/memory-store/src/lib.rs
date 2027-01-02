@@ -2724,6 +2724,10 @@ pub struct ModuleMeta {
     /// what an earlier session of the project withheld ([`MemoryStore::withheld_among`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub end_unseen: bool,
+    /// Whether a pass of this build has stored the digests of the calls that the session withheld
+    /// ([`TransformOverlayBatch::withheld_calls`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keeps_calls: bool,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
     /// [`TodoPlace`], also for the join that `newest_live_block_id` tells of.
@@ -10527,11 +10531,12 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
-    /// Which of `calls` some session of `project` has withheld the results of ([`TransformOverlayBatch::withheld_calls`]). One
-    /// seek for each.
+    /// Which of `calls` some session of `project` has withheld the results of, or `by` has where it names one
+    /// ([`TransformOverlayBatch::withheld_calls`]). One seek for each.
     pub fn withheld_among(
         &self,
         project: &str,
+        by: Option<&str>,
         calls: &BTreeSet<String>,
     ) -> Result<BTreeSet<String>, MemoryStoreError> {
         let asked = serde_json::to_string(calls)
@@ -10539,10 +10544,11 @@ impl MemoryStore {
         Ok(self.inner.with_conn(|conn| {
             conn.prepare_cached(
                 "SELECT value FROM json_each(?2) WHERE EXISTS(SELECT 1 FROM block_identities
-                  WHERE session_id = ?1 AND mid > value || ':' AND mid < value || ';')",
+                  WHERE session_id = ?1 AND mid >= value || ':' || ifnull(?3, '')
+                    AND mid < iif(?3 IS NULL, value || ';', value || ':' || ?3 || char(0)))",
             )?
             .query_map(
-                params![format!("{WITHHELD_CALLS}{project}"), asked],
+                params![format!("{WITHHELD_CALLS}{project}"), asked, by],
                 |row| row.get(0),
             )?
             .collect()

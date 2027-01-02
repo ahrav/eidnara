@@ -4590,6 +4590,70 @@ fn words_of(store: &MemoryStore, mid: &str) -> Vec<bool> {
     words.collect()
 }
 
+/// An answer that the person has made anew, by taking a turn back behind an emptied list, answers a listed result all the same:
+/// where the result was of a question or a to-do list, where a broken file stood between the two lists, and where the window
+/// begins with the call. No window begins with the result alone: such a pass is refused, so nothing is stored of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_that_is_made_anew_stays_withheld() {
+    let broken = transient::TransientTools::every;
+    for (harness, tool, is_broken_between) in ["pi", "opencode"].into_iter().flat_map(|harness| {
+        let tools = [VAULT, "todowrite", "question"].into_iter();
+        tools.flat_map(move |tool| [false, true].map(|between| (harness, tool, between)))
+    }) {
+        let case = format!("{harness}, {tool}, {is_broken_between}");
+        let (handler, store, _dir, project) = bound(Arc::default(), harness, &[tool]).await;
+        let [called, brought] = [format!("step, call {tool}"), format!("result {tool}")];
+        let shown = match harness {
+            "pi" => vec!["ask", &called["step, ".len()..], &brought, "say"],
+            _ => vec!["ask", &called, "step, say"],
+        };
+        let rows = |begins: usize, answer: &str| -> Vec<Value> {
+            let last = shown.len() - 1;
+            let id = |at| {
+                if at == last {
+                    answer.to_owned()
+                } else {
+                    format!("m{at}")
+                }
+            };
+            let rows = shown.iter().enumerate().skip(begins);
+            rows.map(|(at, shown)| row(harness, &id(at), shown))
+                .collect()
+        };
+        pass(&handler, request(harness, &rows(0, "m8"), 0, 1_000)).await;
+        for tools in is_broken_between
+            .then(broken)
+            .into_iter()
+            .chain([listed(&[])])
+        {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), harness, SESSION);
+            bound.config = keeping(tools);
+            handler.bind_route(test_route(7), bound);
+            pass(&handler, request(harness, &rows(0, "m8"), 0, 1_000)).await;
+        }
+        for (begins, answer) in [(0, "m9"), (1, "n9")] {
+            pass(&handler, request(harness, &rows(begins, answer), 0, 1_000)).await;
+            assert_eq!(
+                words_of(&store, answer).last(),
+                Some(&true),
+                "{case}, {answer}"
+            );
+        }
+        if harness == "pi" {
+            let alone = request(harness, &rows(2, "o9"), 0, 1_000);
+            let refused = handler
+                .handle_transform_for_test(test_route(7), alone)
+                .await;
+            assert_eq!(error_code(refused), "transform_failed", "{case}");
+            assert!(
+                !store
+                    .all_block_identities_for_test(SESSION)
+                    .contains_key("o9")
+            );
+        }
+    }
+}
+
 /// A listed question that the model asks in its answer to a listed result is a transient result by itself, so a fork withholds
 /// the answer to it as the first session does. A daemon that takes its result for a part of the first answer alone keeps what
 /// the model said of it.

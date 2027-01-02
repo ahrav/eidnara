@@ -776,6 +776,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         transient_behind => ascii(18);
         has_withheld => boolean;
         end_unseen => boolean;
+        keeps_calls => boolean;
         first_message_digest => ascii(16);
         last_usage => 256;
         last_serializer_profile => label;
@@ -1035,6 +1036,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         transient_behind: Some("01234567@89abcdef+".to_owned()),
         has_withheld: true,
         end_unseen: true,
+        keeps_calls: true,
         first_message_digest: Some(crate::injection::id_digest("the first message")),
         last_usage: Some(memory_store::ModuleUsage {
             current_total_input_tokens: u64::MAX,
