@@ -1124,7 +1124,7 @@ describe("executeEidnaraMemory", () => {
     });
 
     // Rejects a number that is counted from the predecessor alone: the store raises it, and the probe, which rebuilds the sent spec from the stored row, meets no receipt.
-    test("in a store that was put back a redelivered revise and merge are answered as already applied, above the floor", async () => {
+    test("in a store that was put back a redelivered create, revise and merge are answered as already applied, above the floor", async () => {
         const { kernel, client } = harness();
         for (const object_id of ["mem_a", "mem_b", "mem_c"]) {
             kernel.seedDecision({ object_id, decision_kind: "ARCHITECTURE", summary: object_id });
@@ -1132,10 +1132,11 @@ describe("executeEidnaraMemory", () => {
         kernel.revisionFloor = 700;
         const shared = { category: "ARCHITECTURE", content: "Revised." };
         const calls = [
-            ["revise", { ...shared, objectId: "mem_a" }, 701],
-            ["merge", { ...shared, objectIds: ["mem_b", "mem_c"] }, 701],
+            ["create", { category: "ARCHITECTURE", content: "Created." }],
+            ["revise", { ...shared, objectId: "mem_a" }],
+            ["merge", { ...shared, objectIds: ["mem_b", "mem_c"] }],
         ] as const;
-        for (const [action, args, revision] of calls) {
+        for (const [action, args] of calls) {
             const call = async () =>
                 JSON.parse(await run(client, action, args as EidnaraMemoryArgs, action));
             const first = (await call()) as CommitReply;
@@ -1144,7 +1145,7 @@ describe("executeEidnaraMemory", () => {
                 outcome: "already applied",
                 objectId: first.objectId,
             });
-            expect(kernel.objects.get(first.objectId)?.source_revision).toBe(revision);
+            expect(kernel.objects.get(first.objectId)?.source_revision).toBe(701);
         }
     });
 
