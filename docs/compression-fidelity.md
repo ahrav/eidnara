@@ -181,11 +181,13 @@ shows a larger one through two excerpts. A transient result, as each of a tool i
 `retention.transient_tools` is, is shown as
 `<call>; <status>; bytes=N; output withheld`, whatever its size. Where `bash` is transient, the summarizer is shown a command that
 the user ran with `!` in Pi in Pi's own text, with `[output withheld; bytes=N]` in the
-place of an output that is not empty; a line that gave none keeps Pi's `(no output)`, and is transient all the same.
+place of an output that is not empty; a line that gave none keeps Pi's `(no output)`, and is transient all the same. The
+text of an OpenCode command that ran a shell line has those words from that line's place to the end of the last one's, or
+in the place of the whole text where the plugin could not tell.
 Where `read` is transient, a file that the user gave with a message is shown in that message, with `[output withheld; bytes=N]`
 in the place of its text where it has any, and an image of it is not shown. In OpenCode that is a file part with a `data:`
-address directly behind the line on the read or behind what was read, or of `text/plain` at any place; any other, such as a
-pasted picture, is shown as `[media:<kind> <type> <name>]`, or `[media:<kind> <type>]` where it has no name.
+address which the plugin has marked as given, as a pasted picture, or directly behind the line on the read or behind what was
+read, or of `text/plain` at any place; any other, such as a picture that was pasted before `read` was listed, is shown as `[media:<kind> <type> <name>]`, or `[media:<kind> <type>]` where it has no name.
 Of the model's
 answer to such a result the summarizer is shown
 `[answer withheld; bytes=N]` in the place of the text. A call that stands in it is
