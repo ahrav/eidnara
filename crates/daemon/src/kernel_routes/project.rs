@@ -5,14 +5,16 @@
 //! bound root. A row serves to a route only when its scope names that digest.
 //! A record that one principal alone reads stands under a scope with a second
 //! term, on the `entity` dimension, which a route that names that principal
-//! alone resolves.
+//! alone resolves. What an agent stored of what a memory server of another workspace showed it names the server's grant in
+//! that term too, and is served while the grant stands ([`crate::carried_grants`]).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use kernel::{
-    CommitIntent, Dimension, KernelError, KernelStore, ProjectScope, ScopeSpec, ScopeTermFilter,
-    ScopeTermSpec, Sensitivity,
+    CommitIntent, Dimension, GRANT_TERM, KernelError, KernelStore, ProjectScope, ScopeSpec,
+    ScopeTermFilter, ScopeTermSpec, Sensitivity,
 };
 use memory_store::canonical_root;
 use serde::Deserialize;
@@ -41,6 +43,10 @@ pub struct ProjectBinding {
     scope: ProjectScope,
     /// The principal of a route that names one; see [`Self::read_by`].
     principal: Option<Principal>,
+    /// The grants that stand for the route; see [`Self::goes_by`].
+    standing: Arc<BTreeSet<String>>,
+    /// The grants that each row written by this binding carries; see [`Self::carrying`].
+    carried: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,7 +68,52 @@ impl ProjectBinding {
             digest,
             scope,
             principal: None,
+            standing: Arc::default(),
+            carried: Vec::new(),
         }
+    }
+
+    /// Notes the grants that stand. [`Self::read_by`] goes by them: a reader is served the rows that carry no other, and
+    /// the project by itself none that carries one.
+    pub(crate) fn goes_by(&mut self, standing: &Arc<BTreeSet<String>>) {
+        self.standing = Arc::clone(standing);
+    }
+
+    /// The same project as an agent writes to it whose session carries `grants`: each row stands under a scope that names
+    /// them all. Beyond [`MAX_ROW_GRANTS`] it names one that never stands.
+    pub(crate) fn carrying(mut self, mut grants: Vec<String>) -> Self {
+        grants.sort_unstable();
+        self.carried = match grants.len() {
+            0..=MAX_ROW_GRANTS => grants,
+            _ => vec![String::new()],
+        };
+        self
+    }
+
+    /// [`Self::carrying`] the grants of a row that stands under `scope_id`, for a change of that row. The change keeps them,
+    /// so `None` where this binding's own are not among them.
+    pub(crate) fn in_place_of(&self, scope_id: Option<&str>) -> Option<Self> {
+        let opens = format!(":{GRANT_TERM}");
+        let parts = scope_id.unwrap_or_default().split(&*opens).skip(1);
+        let grants: Vec<_> = parts.map(str::to_owned).collect();
+        let keeps = self.carried.iter().all(|own| grants.contains(own));
+        keeps.then(|| self.clone().carrying(grants))
+    }
+
+    /// What the scope of a row that this binding writes names beside the project: `principal`, where that one alone reads
+    /// the row, and the grants.
+    fn named_beside<'a>(&'a self, principal: Option<&'a str>) -> Vec<String> {
+        let carried = (self.carried.iter()).map(|grant| format!("{GRANT_TERM}{grant}"));
+        principal
+            .map(str::to_owned)
+            .into_iter()
+            .chain(carried)
+            .collect()
+    }
+
+    fn row_scope_id(&self, principal: Option<&str>) -> String {
+        let parts = [vec![self.digest.clone()], self.named_beside(principal)];
+        scope_id_of(&parts.concat().join(":"))
     }
 
     /// The same project as a route reads it that names `principal`: its scope names the workspace's rows and the
@@ -73,6 +124,7 @@ impl ProjectBinding {
             term: principal_term(name),
         });
         let alone = ProjectScope::new(&self.digest).expect("a sha256 hex digest is a project term");
+        let alone = alone.with_grants(Arc::clone(&self.standing));
         self.scope = match &self.principal {
             Some(principal) => alone.with_entity(&principal.term),
             None => alone,
@@ -105,14 +157,20 @@ impl ProjectBinding {
     }
 
     pub(crate) fn scope_id(&self) -> String {
-        scope_id_of(&self.digest)
+        self.row_scope_id(None)
     }
 
     /// The id of the narrowest scope that the route reads: the scope of the rows its principal alone reads, or
     /// [`Self::scope_id`] where it names none. Two routes with one such id are served the same rows, so what the
     /// daemon keeps of an answer is kept under it.
     pub(crate) fn reader_id(&self) -> String {
-        scope_id_of(&self.reader_key())
+        self.row_scope_id(self.principal_term())
+    }
+
+    /// What an answer is kept under that holds for one reader: [`Self::reader_id`] and the grants that stand.
+    pub(crate) fn served_key(&self) -> String {
+        let standing = self.standing.iter().map(|grant| format!(" {grant}"));
+        self.reader_id() + &standing.collect::<String>()
     }
 
     /// What keeps the receipts, the capture queue and the frozen prompt surfaces of one reader apart from another's: the
@@ -125,10 +183,13 @@ impl ProjectBinding {
     }
 
     /// Whether a row under `scope_id` that the route reads is the route's own to change. Where the route names a
-    /// principal, a row of the workspace is not: others read it. Capture keeps to this. `kernel.commit` asks it of a
+    /// principal, a row of the workspace is not: others read it. Nor is one that carries other grants than the route's own
+    /// rows do, since those go and come by other servers. Capture keeps to this. `kernel.commit` asks it of a
     /// replace, a retirement and a mark, with two exceptions, and of no erase.
     pub(crate) fn may_change(&self, scope_id: Option<&str>) -> bool {
-        self.principal.is_none() || scope_id == Some(self.reader_id().as_str())
+        let is_plain =
+            self.carried.is_empty() && !scope_id.is_some_and(|id| id.contains(GRANT_TERM));
+        self.principal.is_none() && is_plain || scope_id == Some(self.reader_id().as_str())
     }
 
     /// The receipt key the store sees. The kernel reads the project that holds an ingested row from the digest it opens
@@ -147,33 +208,24 @@ impl ProjectBinding {
 
     /// The scope object of the workspace's rows, which every route of the project reads.
     pub(crate) fn scope_spec(&self, domain_id: &str) -> ScopeSpec {
-        self.spec_of(
-            self.scope_id(),
-            domain_id,
-            vec![(Dimension::Project, &self.digest)],
-        )
+        self.spec_of(domain_id, None)
     }
 
     /// The scope object of the rows that the route's principal alone reads; `None` on a route that names none.
     pub(crate) fn principal_scope_spec(&self, domain_id: &str) -> Option<ScopeSpec> {
-        let term = &self.principal.as_ref()?.term;
-        let terms = vec![
-            (Dimension::Project, &self.digest),
-            (Dimension::Entity, term),
-        ];
-        Some(self.spec_of(self.reader_id(), domain_id, terms))
+        Some(self.spec_of(domain_id, Some(self.principal_term()?)))
     }
 
-    fn spec_of(
-        &self,
-        scope_id: String,
-        domain_id: &str,
-        terms: Vec<(Dimension, &String)>,
-    ) -> ScopeSpec {
+    fn spec_of(&self, domain_id: &str, principal: Option<&str>) -> ScopeSpec {
+        let (scope_id, beside) = (self.row_scope_id(principal), self.named_beside(principal));
+        let mut terms = vec![(Dimension::Project, self.digest.clone())];
+        if !beside.is_empty() {
+            terms.push((Dimension::Entity, beside.join(" ")));
+        }
         let terms = terms.into_iter().map(|(dimension, value)| ScopeTermSpec {
             dimension: dimension.as_str().to_string(),
             operator: "exact".to_string(),
-            exact_value: Some(value.clone()),
+            exact_value: Some(value),
             ..ScopeTermSpec::default()
         });
         ScopeSpec {
@@ -204,7 +256,10 @@ fn scope_id_of(key: &str) -> String {
     format!("{SCOPE_ID_PREFIX}{key}")
 }
 
-/// The bytes of the longest [`ProjectBinding::reader_id`], a principal's: two digests and what stands around them.
+/// The grants that the scope of one row names at most, so that its id stays within an object's.
+const MAX_ROW_GRANTS: usize = 8;
+
+/// The bytes of the longest [`ProjectBinding::reader_id`] of a reader, a principal's: two digests and what stands around them.
 pub(crate) const READER_ID_BYTES_MAX: usize = "project::principal:".len() + 2 * 64;
 
 /// What a principal's `entity` term opens with.

@@ -1,6 +1,7 @@
 //! One judgement for every consumer of `kernel.eligibility.batch` verdicts: the precedence and the scope decision live here so the daemon route and later adapters cannot drift from each other, while consumers keep decoding, authorization, wire literals, and caching. The artifact egress route keeps its own refusal vocabulary and is not routed through this module.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 use rusqlite::Transaction;
 
@@ -65,11 +66,18 @@ impl EligibilityCandidate {
     }
 }
 
+/// What opens each part of an exact `entity` value that names a grant: a record of it stands while every one of them does.
+/// The parts stand behind what else the value asks for, each behind a blank. A build that knows no such part takes the
+/// value for one that no reader has.
+pub const GRANT_TERM: &str = "grant:";
+
 /// The terms a stored scope must carry for its rows to serve one reader: the exact `project` value, and no `entity`
-/// term but one the reader resolves, which a reader made by [`Self::with_entity`] alone does.
+/// term but one the reader resolves, which a reader made by [`Self::with_entity`] alone does, and no grant in that term
+/// but those of [`Self::with_grants`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectScope {
     context: ScopeMatchContext,
+    grants: Arc<BTreeSet<String>>,
 }
 
 impl ProjectScope {
@@ -80,6 +88,7 @@ impl ProjectScope {
         }
         Ok(Self {
             context: ScopeMatchContext::new().with_value(Dimension::Project, project_digest),
+            grants: Arc::default(),
         })
     }
 
@@ -99,6 +108,47 @@ impl ProjectScope {
         self
     }
 
+    /// The scope of a reader for which the grants `standing` stand.
+    #[must_use = "returns a new scope; the receiver is consumed"]
+    pub fn with_grants(self, standing: Arc<BTreeSet<String>>) -> Self {
+        let grants = standing;
+        Self { grants, ..self }
+    }
+
+    /// What the exact value `entity` asks of a reader beside its grants, which can be nothing; `None` where one of those does
+    /// not stand.
+    fn beside_grants<'e>(&self, entity: &'e str) -> Option<&'e str> {
+        let Some(at) = entity.find(GRANT_TERM) else {
+            return Some(entity);
+        };
+        let (rest, grants) = entity.split_at(at);
+        let stands = |grant: &str| {
+            (grant.strip_prefix(GRANT_TERM)).is_some_and(|grant| self.grants.contains(grant))
+        };
+        grants.split(' ').all(stands).then(|| rest.trim_end())
+    }
+
+    /// `terms` without the grants that they name, `None` where one of those does not stand.
+    fn without_grants(&self, terms: &[ScopeTermSpec]) -> Option<Vec<ScopeTermSpec>> {
+        let mut left = Vec::with_capacity(terms.len());
+        for term in terms {
+            let mut term = term.clone();
+            if let Some(value) = term.exact_value.take_if(|it| it.contains(GRANT_TERM)) {
+                match self.beside_grants(&value)? {
+                    "" => continue,
+                    rest => term.exact_value = Some(rest.to_owned()),
+                }
+            }
+            left.push(term);
+        }
+        Some(left)
+    }
+
+    /// Whether `terms` name a grant that does not stand.
+    pub fn lacks_a_grant(&self, terms: &[ScopeTermSpec]) -> bool {
+        self.without_grants(terms).is_none()
+    }
+
     /// The digest the scope was made from: the value of the project term it names.
     pub fn digest(&self) -> &str {
         self.context
@@ -108,8 +158,9 @@ impl ProjectScope {
 
     /// A row with no scope has no project and never serves, and neither does a scope with no `project` term: it constrains nothing, so it would match every project. `Uncertain` (a redacted term, a dimension with no value, a malformed scope) and a scope with no stored row both fail to match.
     pub fn names_project(&self, terms: Option<&[ScopeTermSpec]>) -> bool {
+        let terms = terms.and_then(|terms| self.without_grants(terms));
         terms.is_some_and(|terms| {
-            CanonicalScope::from_term_specs(terms).is_ok_and(|scope| {
+            CanonicalScope::from_term_specs(&terms).is_ok_and(|scope| {
                 scope.term(Dimension::Project).is_some()
                     && scope_matches(&scope, &self.context, &UnknownGraph) == MatchOutcome::Matches
             })
@@ -658,6 +709,40 @@ impl KernelStore {
     }
 }
 
+impl KernelStore {
+    /// How many live decisions of the domain `domain_id` the reader `project` is not served for want of a grant alone.
+    ///
+    /// # Errors
+    ///
+    /// Fails where the read does, and with [`KernelError::Deadline`] where `budget` ends it.
+    pub fn count_without_grant(
+        &self,
+        project: &ProjectScope,
+        domain_id: &str,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<u64, KernelError> {
+        const SQL: &str = "SELECT e.exact_value,COUNT(*) FROM scope_term e
+              JOIN scope_term p ON p.scope_id=e.scope_id AND p.dimension='project' AND p.exact_value=?1
+              JOIN decisions d ON d.scope_id=e.scope_id JOIN object_registry o ON o.object_id=d.object_id
+             WHERE e.dimension='entity' AND instr(e.exact_value,?2)>0 AND o.domain_id=?3
+               AND o.invalidated_commit_seq IS NULL GROUP BY e.exact_value";
+        let own = project.context.value(Dimension::Entity).unwrap_or_default();
+        let read = self.read_snapshot_within_budget(0, budget, |tx, _| {
+            let mut scopes = tx.prepare_cached(SQL).map_err(crate::map_sqlite)?;
+            let scopes = scopes.query_map([project.digest(), GRANT_TERM, domain_id], |row| {
+                let entity: String = row.get(0)?;
+                let whose = entity.split(GRANT_TERM).next().map_or("", str::trim_end);
+                let lacks = ["", own].contains(&whose) && project.beside_grants(&entity).is_none();
+                let count = if lacks { row.get::<_, u32>(1)? } else { 0 };
+                Ok(u64::from(count))
+            });
+            let count = scopes.and_then(|counts| counts.sum());
+            count.map_err(crate::map_sqlite)
+        });
+        Ok(read?.1)
+    }
+}
+
 impl ProjectScope {
     /// [`Self::names_project`] of the scope `scope_id` as `envelope` holds it. Its `exact` project and `entity` terms are judged first, by the one column each uses: a stored value that reads as text, is not empty and is not this reader's answers `false` with nothing else of the scope read, and so does an `entity` value where the reader resolves none. A value the redactor rewrote is such a value, since a redacted term matches no reader for certain. No load of such a scope names the reader, because a scope names one only where each of its terms matches, so the answer stands also where the rest of the scope would not load. Any other scope is loaded whole, with that load's errors.
     pub fn names_stored(
@@ -678,7 +763,8 @@ impl ProjectScope {
             .map(|dimension| (dimension.as_str(), self.context.value(dimension)));
         let another = |dimension: String, value: String| {
             let own = own.iter().find(|(known, _)| *known == dimension);
-            !value.is_empty() && own.is_some_and(|(_, own)| *own != Some(value.as_str()))
+            let asked = self.beside_grants(&value);
+            asked != Some("") && own.is_some_and(|(_, own)| asked.is_none() || *own != asked)
         };
         let mut exact = tx
             .prepare_cached(
@@ -706,6 +792,41 @@ mod tests {
 
     use super::ProjectScope;
     use crate::KernelError;
+
+    /// A reader is served what carries grants where each of them stands for it, and then by what else the term asks.
+    /// Rejects one that takes any of the grants for all, one that drops what stands beside them, and one that reads a term
+    /// of a form that it does not know.
+    #[test]
+    fn a_scope_names_a_reader_for_whom_each_of_its_grants_stands() {
+        let project = ProjectScope::new(&"a".repeat(64)).unwrap();
+        let standing = std::sync::Arc::new(["one", "two"].map(str::to_owned).into());
+        let hers = (project.clone().with_entity("principal:hers")).with_grants(standing);
+        let of = |reader: &ProjectScope, entity: &str| {
+            let term = |dimension: &str, value: &str| crate::ScopeTermSpec {
+                dimension: dimension.to_owned(),
+                operator: "exact".to_owned(),
+                exact_value: Some(value.to_owned()),
+                ..Default::default()
+            };
+            let terms = [term("project", reader.digest()), term("entity", entity)];
+            reader.names_project(Some(&terms))
+        };
+        for (entity, is_named) in [
+            ("principal:hers", true),
+            ("grant:one", true),
+            ("grant:one grant:two", true),
+            ("principal:hers grant:two", true),
+            ("principal:his grant:two", false),
+            ("grant:one grant:three", false),
+            ("principal:hers grant:three", false),
+            ("grant:", false),
+            ("grant:one two", false),
+            ("", false),
+        ] {
+            assert_eq!(of(&hers, entity), is_named, "{entity}");
+            assert!(!of(&project, entity), "{entity}: for whom none stands");
+        }
+    }
 
     /// [`ProjectScope::names_stored`] over stored scopes of one `exact` project term each. The kernel's tables
     /// are `STRICT` and refuse a blob where text belongs, which one changed bit of a stored row leaves all the

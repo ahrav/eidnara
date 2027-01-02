@@ -25,9 +25,23 @@ export function shownPersonName({ name }: Pick<NamedPerson, "name">): string {
  * names, since the daemon serves no other person's. `undefined` for a row without a scope and for any other form.
  */
 export function keptFor(row: { scope_id: string | null }): "person" | "project" | undefined {
-    const scope = /^project:[0-9a-f]{64}(:principal:[0-9a-f]{64})?$/.exec(row.scope_id ?? "");
+    const scope = /^project:[0-9a-f]{64}(:principal:[0-9a-f]{64})?(:grant:[0-9a-f]{32})*$/.exec(
+        row.scope_id ?? "",
+    );
     if (scope === null) return undefined;
     return scope[1] === undefined ? "project" : "person";
+}
+
+/**
+ * The marks of the memory servers by whose access the agent learned what the row says, as their own answers hold them;
+ * absent for any other row. A tool that shows the row to a model shows them too: the daemon knows by them that the session
+ * was shown it.
+ */
+export function accessOf(row: { scope_id: string | null }): { access?: string } {
+    const digits = [...(row.scope_id ?? "").matchAll(/:grant:([0-9a-f]{32})/g)].map(([, it]) => it);
+    return digits.length === 0
+        ? {}
+        : { access: digits.map((it) => `eidnara-grant-${it}`).join(",") };
 }
 
 /** The line by which each status says under whose name the session's route was opened. */

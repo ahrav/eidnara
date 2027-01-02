@@ -118,6 +118,8 @@ describe("parseReadResponse", () => {
         expect(parsed.payload?.truncated).toBe(false);
         expect(parseReadResponse({ ...good, truncated: true }).payload?.truncated).toBe(true);
         expect(parsed.payload).not.toHaveProperty("block_left_out");
+        expect(parsed.payload).not.toHaveProperty("access_ended");
+        expect(parseReadResponse({ ...good, access_ended: 2 }).payload?.access_ended).toBe(2);
         for (const block_left_out of [[], ["a"]])
             expect(parseReadResponse({ ...good, block_left_out }).payload).toMatchObject({
                 block_left_out,
@@ -217,6 +219,7 @@ describe("parseReadResponse", () => {
         ["truncated as string", { ...good, truncated: "yes" }],
         ["block_left_out as a number", { ...good, block_left_out: 1 }],
         ["block_left_out of numbers", { ...good, block_left_out: [1] }],
+        ["access_ended below zero", { ...good, access_ended: -1 }],
         ["row token disagrees with known_as_of", { ...good, rows: [readRow("o1", 6)] }],
         [
             "row with unknown sensitivity",

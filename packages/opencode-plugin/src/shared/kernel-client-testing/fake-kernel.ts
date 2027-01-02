@@ -439,6 +439,8 @@ export class FakeKernel {
     memoryOff = false;
     /** What a read that asks for the room of a block names in `block_left_out`; `undefined` stands for a fit that failed. */
     blockLeftOut: string[] | undefined = [];
+    /** What such a read counts in `access_ended`. */
+    accessEnded = 0;
     /** Rows served per unfiltered read when set, standing in for the daemon's newest-rows cap; a read with an `object_ids` filter ignores it, as the daemon's cap never binds a filter-sized read. */
     readRowCap: number | null = null;
     /** Rows served per filtered read when set, standing in for the daemon's serialization byte budget: the `object_ids` filter bypasses the row cap but not the budget, and the budget keeps a newest-first prefix of the filtered rows. */
@@ -686,6 +688,9 @@ export class FakeKernel {
             rows,
             ...(body.block_room === true && this.blockLeftOut !== undefined
                 ? { block_left_out: this.blockLeftOut }
+                : {}),
+            ...(body.block_room === true && this.accessEnded > 0
+                ? { access_ended: this.accessEnded }
                 : {}),
         };
     }

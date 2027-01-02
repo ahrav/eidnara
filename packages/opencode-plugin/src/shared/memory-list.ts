@@ -787,12 +787,18 @@ async function renderPage(
         pages > 1
             ? ` The first ${MEMORY_LIST_PAGE_ROWS} are listed; add a word to narrow them, or add \`${ALL_WORD}\` to the words to list them all.`
             : "";
+    const ended = read.access_ended ?? 0;
     const position = isAll || page > pages ? "" : `, page ${page} of ${pages}`;
     const place = paged
         ? `${count}${position}.${room}${older}`
         : `${found.length} of ${count} with "${words}".${first}${room}${older}`;
     const text = [
         place,
+        ...(ended > 0
+            ? [
+                  `${ended} more ${ended === 1 ? "memory is" : "memories are"} left out: the agent stored ${ended === 1 ? "it" : "them"} of what a memory server of another workspace showed, and that access has ended or has not begun again.`,
+              ]
+            : []),
         ...(name === undefined
             ? []
             : [

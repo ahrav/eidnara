@@ -507,6 +507,16 @@ describe("renderMemoryList", () => {
             );
         }
         h.kernel.blockLeftOut = [];
+        // Rejects silence on what is left out, and a word where nothing is.
+        expect(await h.list("list")).not.toContain("of what a memory server");
+        for (const [count, told] of [
+            [1, "1 more memory is left out: the agent stored it of what a memory server"],
+            [3, "3 more memories are left out: the agent stored them of what a memory server"],
+        ] as const) {
+            h.kernel.accessEnded = count;
+            for (const args of ["list", "list wrap"]) expect(await h.list(args)).toContain(told);
+        }
+        h.kernel.accessEnded = 0;
         // A form that begins as one of the two is neither, and so is one that ends as one, or whose digest is in capitals.
         const capitals = (scope: string) =>
             scope.replace(/[0-9a-f]{64}$/, (digest) => digest.toUpperCase());

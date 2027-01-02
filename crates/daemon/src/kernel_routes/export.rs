@@ -162,6 +162,12 @@ fn carried(
     let mut chosen = BTreeMap::new();
     for record in records(&revisions) {
         let rows: Vec<&ProjectRevision> = record.iter().map(|&at| &revisions[at]).collect();
+        // Every revision of a record stands under one scope.
+        let terms = envelope.scope_terms(&rows[0].scope_id)?;
+        if terms.is_some_and(|terms| project.scope().lacks_a_grant(&terms)) {
+            left_out.of_another_workspace += 1;
+            continue;
+        }
         match judge(envelope, &rows)? {
             Ok(classes) => {
                 for (nth, class) in classes.into_iter().enumerate() {

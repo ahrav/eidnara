@@ -791,7 +791,9 @@ fn refuse_changing_the_projects_row(
         }
         RowChange::Mark(reporter_taint) => reporter_taint == TaintClass::UserInferred,
     };
-    if excepted || project.may_change(state.scope_id.as_deref()) {
+    let scope_id = state.scope_id.as_deref();
+    let is_own = |project: ProjectBinding| project.may_change(scope_id);
+    if excepted || project.in_place_of(scope_id).is_some_and(is_own) {
         Ok(())
     } else {
         Err(KernelError::AdmissionPolicy)
@@ -1343,15 +1345,19 @@ fn apply(
                     caller_domain(&spec.domain_id)?,
                     &mut domains_ready,
                 )?;
+                let predecessor = caller_target(envelope, filter, replaced_object_id)?;
+                // A successor stands under its predecessor's scope, so what the session learned under another grant is not
+                // written into it.
+                let writes = (plan.project.in_place_of(predecessor.scope_id.as_deref()))
+                    .ok_or(KernelError::AdmissionPolicy)?;
                 let (scope_id, attribution) = decision_scope(
                     envelope,
-                    &plan.project,
+                    &writes,
                     spec.principal_only,
-                    &mut scopes_ready,
+                    &mut [false; 2],
                     &mut domains_ready,
                     refused,
                 )?;
-                let predecessor = caller_target(envelope, filter, replaced_object_id)?;
                 refuse_rewriting_user_authority(envelope, replaced_object_id)?;
                 refuse_changing_the_projects_row(&plan.project, &predecessor, RowChange::Rewrite)?;
                 // The recorder alone writes the rows of a failure lineage:
@@ -1394,8 +1400,8 @@ fn apply(
                                 }
                                 // The mark names the survivor's kind of scope,
                                 // as a successor's names its own.
-                                let hers = plan.project.principal().is_some()
-                                    && state.scope_id == Some(plan.project.reader_id());
+                                let hers = writes.principal().is_some()
+                                    && state.scope_id == Some(writes.reader_id());
                                 if spec.principal_only != hers {
                                     return Err(KernelError::InvalidInput);
                                 }
@@ -1656,13 +1662,21 @@ impl HandlerCore {
         let named_root = (request.get("project_root").and_then(Value::as_str))
             .unwrap_or_default()
             .to_owned();
-        let (scope, mut parsed) = match self.commit_request(channel, request) {
+        let (mut scope, mut parsed) = match self.commit_request(channel, request) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
         // Ahead of each check of what the commit holds, and of the receipt, so the answer tells nothing of either.
         if parsed.is_the_models_own() && self.transient_result_waits(channel).await {
             return state_only(KernelOutcome::invalid(InvalidReason::UnsupportedRetention));
+        }
+        if parsed.is_the_models_own() {
+            let Some(grants) = self.grants_of(&session_id) else {
+                return state_only(KernelOutcome::unavailable(
+                    super::UnavailableReason::StoreUnavailable,
+                ));
+            };
+            scope.project = scope.project.carrying(grants);
         }
         if parsed.operations.len() > MAX_OPERATIONS {
             return crate::invalid_params_error(format!(

@@ -19,8 +19,8 @@ use super::open::AcquireLimit;
 use super::redaction::{RedactedField, clear_owner, clear_owner_kind, identity, record, redact};
 use super::{KernelError, KernelStore, map_sqlite, map_sqlite_to_io};
 use crate::CachedSql;
-use crate::ProjectScope;
 use crate::current_time_ms;
+use crate::{GRANT_TERM, ProjectScope};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -739,7 +739,8 @@ impl Envelope<'_> {
             format!(
                 "SELECT COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL),
                         COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL AND EXISTS(
-                     SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity')),
+                     SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity'
+                        AND instr(t.exact_value,'{GRANT_TERM}') IS NOT 1)),
                         COUNT(*) FILTER (WHERE d.invalidated_commit_seq IS NOT o.invalidated_commit_seq)
                  FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
                  WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2"

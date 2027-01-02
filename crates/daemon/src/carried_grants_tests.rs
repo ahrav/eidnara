@@ -363,3 +363,185 @@ fn the_summarizer_is_shown_what_the_person_typed_behind_an_ended_grant() {
         assert_eq!(given, shown, "{since:?}");
     }
 }
+
+/// The commit by which the agent's memory tool stores `summary` under `id`, in the place of `replaces` where one is named.
+fn stores(session: &str, project: &Path, id: &str, summary: &str, replaces: Option<&str>) -> Value {
+    let spec = json!({ "decision_id": format!("dec-{id}"), "object_id": id, "domain_id": "memory",
+        "decision_kind": "CONSTRAINTS", "payload": { "summary": summary, "rationale": "" },
+        "source_id": "eidnara_memory", "source_revision": 1 + u8::from(replaces.is_some()) });
+    let operation = match replaces {
+        Some(old) => json!({ "op": "supersede_decision", "replaced_object_id": old, "spec": spec }),
+        None => json!({ "op": "insert_decision", "spec": spec }),
+    };
+    let digest = sha256_hex(operation.to_string().as_bytes());
+    json!({ "method": "kernel.commit", "session_id": session, "project_root": project,
+        "intent": { "producer": "plugin", "operation_key": id, "request_digest": digest, "actor": "assistant", "cause": "made" },
+        "tokens": [], "operations": [operation], "source_kind": "assistant" })
+}
+
+const LATER: u16 = 30;
+
+/// What a later session of the project is given: the ids of its memories by a search and by their ids, which are alike, and
+/// how many the user's list says are left out. The batch of verdicts, which is kept between two calls, says the same of the
+/// corrected one.
+async fn given(stage: &Stage, asked: &[&str]) -> (Vec<String>, u64) {
+    let mut later = binding_with_harness(stage.project.to_str().unwrap(), stage.harness, "later");
+    later.config = default_test_config();
+    stage.handler.bind_route(test_route(LATER), later);
+    let read = async |fields: Value| {
+        let mut read = json!({ "method": "kernel.read", "session_id": "later", "project_root": stage.project,
+            "surface": "explicit_search" });
+        let fields = fields.as_object().unwrap().clone();
+        read.as_object_mut().unwrap().extend(fields);
+        tool_body(stage.handler.dispatch_value(test_route(LATER), read).await)
+    };
+    let ids = |page: &Value| {
+        let rows = page["rows"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{page}"))
+            .iter();
+        let ids = rows.map(|row| row["object"]["object_id"].as_str().unwrap().to_owned());
+        let mut ids: Vec<_> = ids.filter(|id| asked.contains(&&**id)).collect();
+        ids.sort_unstable();
+        ids
+    };
+    let batch = json!({ "method": "kernel.eligibility.batch", "session_id": "later", "project_root": stage.project,
+        "destination": "local", "candidates": [{ "object_id": "mem-mended", "source_revision": 2 }] });
+    let batch = tool_body((stage.handler.dispatch_value(test_route(LATER), batch)).await);
+    let is_judged_so = batch["verdicts"][0]["verdict"] == "ok";
+    let list = read(json!({ "block_room": true })).await;
+    assert_eq!(
+        ids(&list).contains(&"mem-mended".to_owned()),
+        is_judged_so,
+        "{batch}"
+    );
+    let by_id = read(json!({ "object_ids": asked })).await;
+    assert_eq!(ids(&list), ids(&by_id), "{list}, {by_id}");
+    (ids(&list), list["access_ended"].as_u64().unwrap_or(0))
+}
+
+/// A memory and a note that the agent stores behind a memory server's first answer are given while the server runs, to each
+/// later session of the project, and to none behind its end, be that the route's close or a new process of the daemon; the
+/// user's list counts the memory. A server of the same workspace that runs again gives both back. What was stored ahead of
+/// that answer stays throughout, and so do the same words where a session that was shown nothing stores them: they are a
+/// memory of their own, which is tied to no other. A correction of the memory, also by such a session, goes with it, and in
+/// the session that was shown the answer no memory of before is put in other words. A gateway's route and an export are given
+/// none of it. Today's build keeps all of it. Rejects a mark for each record of the session, one that the list or the read by an id forgets,
+/// one that a correction takes off, and one that stands in the process alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_the_agent_stored_of_a_memory_servers_answer_goes_and_comes_with_its_grant() {
+    const ALL: [&str; 4] = ["mem-again", "mem-ahead", "mem-mended", "mem-pier"];
+    let served = server("harbor");
+    for harness in ["pi", "opencode"] {
+        for end in ["a close", "a new process"] {
+            let case = format!("{harness}, {end}");
+            let mut stage = Stage::under(harness, listed(&[])).await;
+            stage.handler.bind_route(test_route(SERVER), served.clone());
+            let (rows, windows) = rows_of(harness, &turn(&mark_of(&served)));
+            let project = stage.project.clone();
+            let write = async |stage: &Stage, route: u16, commit: Value| {
+                let answer = stage
+                    .handler
+                    .dispatch_value(test_route(route), commit)
+                    .await;
+                tool_body(answer)["state"]["kind"] == "available"
+            };
+            let noted = async |stage: &Stage, arguments: Value| {
+                let note = json!({ "name": "eidnara_note", "arguments": arguments });
+                tool_body(stage.handler.dispatch_value(test_route(7), note).await).to_string()
+            };
+            let notes = async |stage: &Stage| {
+                let text = noted(stage, json!({ "action": "read" })).await;
+                ["the almanac's page", "the pier's page"].map(|words| text.contains(words))
+            };
+
+            pass(&stage, &rows[..windows[1]], 0, "").await;
+            assert!(
+                write(&stage, 7, stores(MINE, &project, "mem-ahead", AHEAD, None)).await,
+                "{case}"
+            );
+            noted(
+                &stage,
+                json!({ "action": "write", "content": "the almanac's page", "command_id": "n1" }),
+            )
+            .await;
+            pass(&stage, &rows, 0, "").await;
+            assert!(
+                write(&stage, 7, stores(MINE, &project, "mem-pier", RETOLD, None)).await,
+                "{case}"
+            );
+            noted(
+                &stage,
+                json!({ "action": "write", "content": "the pier's page", "command_id": "n2" }),
+            )
+            .await;
+            let reworded = stores(MINE, &project, "mem-reworded", RETOLD, Some("mem-ahead"));
+            assert!(!write(&stage, 7, reworded).await, "{case}");
+            let conditional = json!({ "action": "write", "content": "the pier", "surface_condition": "at dawn", "command_id": "n3" });
+            let refused = noted(&stage, conditional).await;
+            assert!(
+                refused.contains("the memory of another workspace"),
+                "{case}: {refused}"
+            );
+
+            assert_eq!(
+                given(&stage, &ALL).await,
+                (vec!["mem-ahead".to_owned(), "mem-pier".to_owned()], 0),
+                "{case}"
+            );
+            assert!(
+                write(
+                    &stage,
+                    LATER,
+                    stores("later", &project, "mem-again", RETOLD, None)
+                )
+                .await,
+                "{case}"
+            );
+            let mended = stores(
+                "later",
+                &project,
+                "mem-mended",
+                SUM_CARRIED,
+                Some("mem-pier"),
+            );
+            assert!(write(&stage, LATER, mended).await, "{case}");
+            let held = ["mem-again", "mem-ahead", "mem-mended"]
+                .map(str::to_owned)
+                .to_vec();
+            assert_eq!(given(&stage, &ALL).await, (held.clone(), 0), "{case}");
+            assert_eq!(notes(&stage).await, [true, true], "{case}");
+
+            if end == "a close" {
+                stage.handler.unbind_route(test_route(SERVER));
+            } else {
+                stage = stage.restarted().await;
+            }
+            let left = ["mem-again", "mem-ahead"].map(str::to_owned).to_vec();
+            assert_eq!(given(&stage, &ALL).await, (left, 1), "{case}");
+            assert_eq!(notes(&stage).await, [true, false], "{case}");
+
+            stage.handler.bind_route(test_route(SERVER), served.clone());
+            assert_eq!(given(&stage, &ALL).await, (held, 0), "{case}");
+            assert_eq!(notes(&stage).await, [true, true], "{case}");
+            let gateways = binding_with_harness(project.to_str().unwrap(), "cli", "gw-own");
+            stage.handler.bind_route(test_route(31), gateways);
+            let read = json!({ "method": "kernel.read", "session_id": "gw-own", "project_root": project, "surface": "explicit_search" });
+            let read = tool_body(stage.handler.dispatch_value(test_route(31), read).await);
+            assert!(
+                read.to_string().contains("mem-again") && !read.to_string().contains("mem-mended"),
+                "{case}: {read}"
+            );
+            let export = json!({ "method": "kernel.project.export", "session_id": "gw-own", "project_root": project });
+            let export = tool_body(stage.handler.dispatch_value(test_route(31), export).await);
+            assert!(
+                !export.to_string().contains("mem-mended"),
+                "{case}: {export}"
+            );
+            assert_eq!(
+                export["left_out"]["of_another_workspace"], 1,
+                "{case}: {export}"
+            );
+        }
+    }
+}

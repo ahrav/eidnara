@@ -1796,10 +1796,12 @@ impl From<serde_json::Error> for EncodeError {
 
 /// What a page's body carries beside its rows.
 enum Pager<'a> {
-    /// A plain page, judged by the serving policy or not, with the ids of its `block_left_out`.
+    /// A plain page, judged by the serving policy or not, with the ids of its `block_left_out`, and the count of its
+    /// `access_ended` where there is one.
     Plain {
         gated: bool,
         left_out: Option<Vec<String>>,
+        access_ended: u64,
     },
     /// A matching page, with the position its pager sends as `before` where the page leaves rows unread; where the
     /// byte budget cuts the page's rows, `next` is the last row the body holds. A page that ranked its rows carries
@@ -1816,6 +1818,7 @@ impl Pager<'_> {
         Self::Plain {
             gated,
             left_out: None,
+            access_ended: 0,
         }
     }
 }
@@ -1844,6 +1847,11 @@ fn encode(
         body.extend_from_slice(b"\"block_left_out\":");
         serde_json::to_writer(&mut body, ids)?;
         body.push(b',');
+    }
+    if let Pager::Plain { access_ended, .. } = &pager
+        && *access_ended > 0
+    {
+        body.extend_from_slice(format!("\"access_ended\":{access_ended},").as_bytes());
     }
     body.extend_from_slice(b"\"gated\":");
     serde_json::to_writer(
@@ -2091,6 +2099,12 @@ impl HandlerCore {
                 }),
                 (None, None) => {
                     let page = newest_page(&store, &project, surface, as_of, before, budget);
+                    // The user's list asks for the room, and says how many these are. A read that fails tells no number.
+                    let ended = fit.as_ref().map(|_| {
+                        let domain = crate::canonical_memory::MEMORY_DOMAIN_ID;
+                        store.count_without_grant(project.scope(), domain, budget)
+                    });
+                    let access_ended = ended.and_then(Result::ok).unwrap_or_default();
                     page.map(|page| {
                         // A pass's own read, of functions that take no budget. Its own end is not the page's.
                         let time = budget.linked().bounded_by(Instant::now() + FIT_TIME);
@@ -2100,7 +2114,12 @@ impl HandlerCore {
                         let left_out = fitted
                             .filter(|_| !time.is_exhausted())
                             .and_then(|fitted| of_page(fitted, page.known_as_of));
-                        encode(&page, Pager::Plain { gated, left_out }, &stopped)
+                        let pager = Pager::Plain {
+                            gated,
+                            left_out,
+                            access_ended,
+                        };
+                        encode(&page, pager, &stopped)
                     })
                 }
             };

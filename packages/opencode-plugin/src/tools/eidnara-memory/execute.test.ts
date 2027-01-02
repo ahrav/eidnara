@@ -279,6 +279,26 @@ describe("a create asked again under another call id", () => {
         expect(answer.note).toBe(STANDS('"mem 7. Say \\"yes\\" to all"'));
     });
 
+    // The daemon knows by the mark that the session was shown the memory. Rejects an answer without it, and one that gives
+    // the first of two alone or a mark to another memory.
+    test("shows the marks of the memory servers by whose access a memory was learned", async () => {
+        const { kernel, client } = harness();
+        const project = `project:${"a".repeat(64)}`;
+        const grants = ["c", "d"].map((digit) => digit.repeat(32));
+        const [one, two] = grants.map((digits) => `:grant:${digits}`);
+        const marks = grants.map((digits) => `eidnara-grant-${digits}`);
+        for (const [id, scope, access] of [
+            ["mem_a", `${project}${one}${two}`, marks.join(",")],
+            ["mem_b", `${project}:principal:${"b".repeat(64)}${one}`, marks[0]],
+            ["mem_c", project, undefined],
+        ] as const) {
+            kernel.seedDecision({ ...EQUAL, object_id: id });
+            kernel.scopeIds.set(id, scope);
+            const got = JSON.parse(await run(client, "get", { objectIds: [id] }, `call-${id}`));
+            expect([id, got.memories[0].access]).toEqual([id, access]);
+        }
+    });
+
     // Rejects a look without the marks, over every lineage, over every reader, and over what is no longer served.
     test.each([
         ["of another category", { decision_kind: "NAMING" }, undefined],
@@ -289,6 +309,7 @@ describe("a create asked again under another call id", () => {
         ["archived", {}, "archived"],
         ["of one principal's scope", {}, `project:${"a".repeat(64)}:principal:${"b".repeat(64)}`],
         ["of a scope of another form", {}, "project:elsewhere"],
+        ["of a memory server's access", {}, `project:${"a".repeat(64)}:grant:${"c".repeat(32)}`],
         ["of no scope", {}, null],
     ] as const)("stores its memory beside an equal one %s", async (_, seed, changed) => {
         const { kernel, transport, client } = harness();
@@ -3149,6 +3170,17 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         const said = await answer("create", { category: "NAMING", content: "mem_a", forProject });
         expect(said).toMatchObject({ outcome, note });
         expect(members()).toEqual(outcome === "applied" ? ["none"] : []);
+    });
+
+    // A revise stands under the scope of what it revises. Rejects one that takes her own note for the project's since a memory
+    // server's access carries it, and a look for which that note is the one that stands.
+    test("her own note that a memory server's access carries is revised as hers, and stands for no other", async () => {
+        const { answer, kernel, members } = route({});
+        kernel.scopeIds.set("mem_a", `${aliceScopeId(PROJECT)}:grant:${"c".repeat(32)}`);
+        const anew = await answer("create", { category: "NAMING", content: "mem_a" });
+        expect(anew.outcome).toBe("applied");
+        await answer("revise", { objectId: "mem_a", content: "Made up." }, "call-2");
+        expect(members()).toEqual([true, true]);
     });
 
     test("the answer to a finding of the project's names all that a revise of it needs", async () => {

@@ -19,6 +19,8 @@ use crate::wire::{BlockKind, FlatBlock};
 /// The grants kept of a session. One more stands for all others, and it never stands.
 pub(crate) const MAX_GRANTS: usize = 16;
 pub(crate) const MARK_BYTES: usize = GRANT_MARK.len() + 32;
+/// The answer to a session that carries a grant where it writes or changes a conditional note.
+pub(crate) const NO_CONDITIONAL_NOTE: &str = "Error: Nothing was written. This session was shown the memory of another workspace, and a note with a condition would reach other sessions behind the end of that access. Write a note without a condition.";
 /// What a summary keeps of the user's words in its range.
 const MAX_TYPED_BYTES: usize = 1_000;
 
@@ -27,6 +29,12 @@ pub(crate) fn mark_of(binding: &SessionBinding) -> Option<String> {
     let is_a_gateways = binding.is_observational() && binding.session.starts_with("gw-");
     let principal = binding.principal.as_deref();
     is_a_gateways.then(|| grant_mark(&binding.project_root, &binding.session, principal))
+}
+
+/// The marks of `grants` as the scope of a memory names them, by their digits alone.
+pub(crate) fn terms(grants: Vec<CarriedGrant>) -> Vec<String> {
+    let digits = |grant: CarriedGrant| grant.mark.trim_start_matches(GRANT_MARK).to_owned();
+    grants.into_iter().map(digits).collect()
 }
 
 /// The grants that the session of `request` carries: those `known`, those whose mark a tool's result in `blocks` holds, those

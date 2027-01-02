@@ -937,6 +937,54 @@ async fn a_message_of_the_assistant_never_becomes_the_users_statement() {
     }
 }
 
+/// In a session that a memory server of another workspace has answered, what Eidnara takes from the agent's message goes with
+/// that server, and what it takes from the user's stays, be it in the agent's own words: it is stored by itself. Rejects a
+/// mark on both, one on neither, and a statement of hers that is taken for the agent's memory.
+#[tokio::test]
+async fn what_is_taken_from_the_agents_message_goes_with_its_grant_and_what_the_user_said_stays() {
+    const TOLD: &str = "Assistant reported: Use port 4321 for staging.";
+    for harness in ["pi", "opencode"] {
+        let (handler, store, _dir, project) = handler_on_a_kernel().await;
+        let mut server = binding_with_harness("/made-up/harbor", "cli", "gw-harbor");
+        server.principal = Some("tovik".to_owned());
+        let mark = carried_grants::mark_of(&server).unwrap();
+        handler.bind_route(test_route(9), server);
+        let meta = memory_store::ModuleMeta {
+            grants: vec![memory_store::carried_grants::CarriedGrant { mark, since: 1 }],
+            ..Default::default()
+        };
+        store
+            .commit("ses", None, &memory_store::CoreState::empty(), &meta)
+            .unwrap();
+        let host = Host::bind(&handler, 7, binding_of(&project, harness, "ses"));
+        let served = || {
+            let reader = handler.bindings.lock().unwrap();
+            let reader = reader.get(&test_route(7)).unwrap().reader();
+            let read = kernel_routes::read::read_visible(
+                &handler.kernel.kernel_store().unwrap(),
+                &reader,
+                kernel::Surface::ExplicitSearch,
+                None,
+                kernel_routes::read::RowSelection::DomainDecisions("memory"),
+            );
+            let decisions = read.unwrap().decisions.into_values();
+            let texts = decisions.map(|decision| decision.payload.summary);
+            texts.collect::<BTreeSet<_>>()
+        };
+        for (id, role) in [("m1", "assistant"), ("m2", "user")] {
+            host.offer(id, role, STATED).await;
+            let work = host.work().await;
+            let taken = (host.answer(&work, &extraction(&work, said_by_the_user(STATED)))).await;
+            assert_eq!(taken["state"], "processed", "{harness}, {role}: {taken}");
+        }
+        let both = BTreeSet::from([TOLD, STATED_BY_THE_USER].map(str::to_owned));
+        assert_eq!(served(), both, "{harness}");
+        handler.unbind_route(test_route(9));
+        let hers = BTreeSet::from([STATED_BY_THE_USER.to_owned()]);
+        assert_eq!(served(), hers, "{harness}");
+    }
+}
+
 /// Alone here: how a host's calls end a part. A failure is taken whatever model it names, as a plugin's is. The ninth failure of its model gives the part up with its text, and ten
 /// calls that no model answered leave it for an eleventh. Each wait and each rest that the store holds is ended by the
 /// test's own step.

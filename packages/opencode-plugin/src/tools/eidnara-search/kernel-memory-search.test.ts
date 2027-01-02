@@ -68,6 +68,25 @@ function readRow(input: {
 }
 
 describe("memoryResultFromRow", () => {
+    // Rejects a header without the mark, in either form of a result.
+    test("a row that a memory server's access carries shows its mark in the header line", () => {
+        const digits = "c".repeat(32);
+        for (const decisionKind of ["NAMING", "REJECTED_APPROACH"]) {
+            const row = readRow({ objectId: OBJECT_A, decisionKind, summary: "East." });
+            const scope_id = `project:${"a".repeat(64)}:grant:${digits}`;
+            const headers = [row, { ...row, scope_id }].map((row) => {
+                const hit = memoryResultFromRow(row, 1, "lexical");
+                return packSearchResults("q", [hit], "/repo").text.split("\n")[2];
+            });
+            expect(headers[1]).toBe(
+                headers[0]?.replace(
+                    "match=lexical",
+                    `match=lexical access=eidnara-grant-${digits}`,
+                ),
+            );
+        }
+    });
+
     test("a row of the memory tool's lineage names the tool in its header line, whatever its text or rationale opens with, and a row of another lineage names no writer", () => {
         const headerOf = (input: Partial<Parameters<typeof readRow>[0]>) => {
             const row = readRow({

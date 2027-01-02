@@ -517,8 +517,17 @@ impl RouteBindings {
         replaced
     }
 
-    fn note_grants(&self) {
-        let marks = self.values().filter_map(carried_grants::mark_of).collect();
+    fn note_grants(&mut self) {
+        let marks: BTreeSet<_> = self.values().filter_map(carried_grants::mark_of).collect();
+        let digits = marks
+            .iter()
+            .map(|mark| mark.trim_start_matches(portable_gateway::GRANT_MARK));
+        let digits = Arc::new(digits.map(str::to_owned).collect());
+        // A gateway's own routes go without: what a memory server of this project shows would carry that server's grant alone.
+        let routes = self.by_route.values_mut().map(|route| &mut route.binding);
+        for binding in routes.filter(|binding| !binding.is_observational()) {
+            binding.kernel_project.goes_by(&digits);
+        }
         let standing = self.standing_grants.write();
         *standing.unwrap_or_else(std::sync::PoisonError::into_inner) = marks;
     }
@@ -8715,6 +8724,12 @@ impl HandlerCore {
         }
     }
 
+    /// The grants that `session` carries, as the scope of a memory names them; `None` where the store does not tell.
+    pub(crate) fn grants_of(&self, session: &str) -> Option<Vec<String>> {
+        let grants = self.store()?.carried_grants(session);
+        grants.ok().map(carried_grants::terms)
+    }
+
     /// Whether the store tells that the session waits for the answer to a transient result. A wait that cannot be read is told by nothing.
     fn wait_is_told(&self, session: &str) -> bool {
         let waits = self.store().map(|store| store.load_transient_wait(session));
@@ -16071,6 +16086,9 @@ impl HandlerCore {
 
         facade_scope.asked = facade_scope.asked.and(looked);
         let (asked, binding) = (facade_scope.asked, &facade_scope.binding);
+        // A conditional note goes to each session of the project and to the model that judges its condition.
+        let conditional_is_refused =
+            || (store.carried_grants(session)).map_or(true, |grants| !grants.is_empty());
         match action {
             "write" => {
                 let Some(content) = non_empty_string_arg(args, "content") else {
@@ -16092,6 +16110,9 @@ impl HandlerCore {
                 let condition = string_arg(args, "surface_condition")
                     .map(str::trim)
                     .filter(|value| !value.is_empty());
+                if condition.is_some() && conditional_is_refused() {
+                    return tool_error_result(carried_grants::NO_CONDITIONAL_NOTE);
+                }
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
@@ -16311,6 +16332,10 @@ impl HandlerCore {
                         "Error: Note #{note_id} not found in your session/project or has no compatible fields to update."
                     ));
                 };
+                if (condition.is_some() || current.type_name == "smart") && conditional_is_refused()
+                {
+                    return tool_error_result(carried_grants::NO_CONDITIONAL_NOTE);
+                }
                 // The agent was shown the note by the tool's read, by `<new-notes>`, which
                 // holds conditional notes alone, or as `served_text` gives it out: by an
                 // update's answer or an earlier build. A text that is equal to one of these

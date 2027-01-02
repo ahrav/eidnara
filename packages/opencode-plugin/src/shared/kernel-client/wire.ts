@@ -94,6 +94,8 @@ export interface ReadPayload {
     rows: ReadRow[];
     /** The memories that the block of a new session has no room for. Absent where nobody asked, or the daemon could not fit one. */
     block_left_out?: string[];
+    /** How many memories the page leaves out, since the access has ended by which the agent learned them. */
+    access_ended?: number;
 }
 
 /** The event kinds a host command may name; each is a disposition transition the kernel's fixed table resolves, never a maturity promotion. */
@@ -353,7 +355,8 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
         return failed();
     }
     const truncated = payload.truncated === true;
-    const { block_left_out } = payload;
+    const { block_left_out, access_ended } = payload;
+    if (access_ended !== undefined && !isNonNegativeInteger(access_ended)) return failed();
     if (block_left_out !== undefined && !isStringArray(block_left_out)) return failed();
     const rows: ReadRow[] = [];
     for (const item of payload.rows) {
@@ -372,6 +375,7 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
             truncated,
             rows,
             ...(block_left_out === undefined ? {} : { block_left_out }),
+            ...(access_ended === undefined ? {} : { access_ended }),
         },
     };
 }

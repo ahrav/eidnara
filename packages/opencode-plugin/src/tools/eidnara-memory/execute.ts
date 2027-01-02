@@ -37,7 +37,7 @@ import {
 } from "../../shared/kernel-client/anti-memory";
 import { earlierDeliveryText } from "../../shared/kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
-import { keptFor, shownPersonName } from "../../shared/named-person";
+import { accessOf, keptFor, shownPersonName } from "../../shared/named-person";
 import {
     MAX_RENDER_FIELD_BYTES,
     OBJECT_ID,
@@ -101,6 +101,7 @@ function memoryView(row: ReadRow): Record<string, unknown> {
         labeled: row.labeled,
         sensitivity: row.object.sensitivity,
         knownAsOf: row.token.known_as_of,
+        ...accessOf(row),
     };
 }
 
@@ -831,8 +832,9 @@ function foldedText(text: string): string {
         .trim();
 }
 
-/** Whether a stored row reaches everyone that the new memory would reach, which `isOwn` says is kept for the route's person. A row of the project's reaches every session of it, and one that is kept for the route's person reaches that person alone. */
+/** Whether a stored row reaches everyone that the new memory would reach, which `isOwn` says is kept for the route's person. A row of the project's reaches every session of it, and one that is kept for the route's person reaches that person alone. One that goes with a memory server's access reaches them while that stands, and so none for good. */
 function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
+    if (accessOf(row).access !== undefined) return false;
     return keptFor(row) === "project" || (isOwn && isOwnRow(row));
 }
 

@@ -3820,9 +3820,18 @@ impl CaptureWork {
         let Some(behind) = (if repeats { behind() } else { Some(None) }) else {
             return Err((Unpublished::Retained, Some(frozen)));
         };
+        // What the agent said carries the grants of its session, and what the user said carries none.
+        let grants = match &*job.role {
+            "user" => Ok(Vec::new()),
+            _ => self.store.carried_grants(&job.session_id),
+        };
+        let Ok(grants) = grants.map(crate::carried_grants::terms) else {
+            return Err((Unpublished::Retained, Some(frozen)));
+        };
+        let reader = self.reader.clone().carrying(grants);
         let committed = publish_captured_memories(
             &kernel,
-            &self.reader,
+            &reader,
             job,
             output,
             prepared,

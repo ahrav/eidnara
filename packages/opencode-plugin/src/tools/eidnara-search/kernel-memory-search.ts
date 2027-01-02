@@ -26,6 +26,7 @@ import {
     antiMemoryExpired,
     parseAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
+import { accessOf } from "../../shared/named-person";
 import { isRecord } from "../../shared/record-type-guard";
 import { EIDNARA_MEMORY_SOURCE_ID, FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
@@ -61,6 +62,8 @@ export interface MemorySearchResult {
     policyLabel?: "labeled" | "stale";
     /** The causal class the daemon's route validated a `fused` result's claim under: `direct_observation`, `derived_reinjection`, or `unknown`. */
     provenance?: RouteCausality;
+    /** {@link accessOf} the row. */
+    access?: string;
     /** Exact SHA-256 digest of the served revision's content bytes. */
     contentDigest?: string;
     /** The memory capture recorded as contradicting this user statement, before `resolveContests` judges whether the daemon serves it. */
@@ -104,6 +107,8 @@ export interface AntiMemorySearchResult {
     policyLabel?: "labeled" | "stale";
     /** The causal class the daemon's route validated a `fused` result's claim under. */
     provenance?: RouteCausality;
+    /** {@link accessOf} the row. */
+    access?: string;
 }
 
 export type KernelMemorySearchResult = MemorySearchResult | AntiMemorySearchResult;
@@ -534,6 +539,7 @@ export function memoryResultFromRow(
             saferAlternative: payload?.saferAlternative ?? null,
             // `rowText` ranks the rationale, so the warning carries it too; a hit matched only in the rationale would otherwise display none of the matched terms and read as unrelated.
             ...(decision.payload.rationale ? { rationale: decision.payload.rationale } : {}),
+            ...accessOf(row),
             matchType,
             ...(policyLabel ? { policyLabel } : {}),
         };
@@ -549,6 +555,7 @@ export function memoryResultFromRow(
         score,
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,
+        ...accessOf(row),
         matchType,
         // By the row's lineage and not by its text, which can open with the words of a quotation.
         ...(row.object.source_id === EIDNARA_MEMORY_SOURCE_ID

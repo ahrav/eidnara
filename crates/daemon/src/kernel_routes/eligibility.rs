@@ -165,7 +165,7 @@ fn cache_keys(
 ) -> Option<Vec<CacheKey>> {
     let generation = snapshot.classification_generation?;
     let lease_epoch = store.lease_epoch();
-    let reader_id = project.reader_id();
+    let reader_id = project.served_key();
     Some(
         candidates
             .iter()

@@ -38,11 +38,12 @@ export function renderAntiMemoryWarning(result: AntiMemorySearchResult): string 
     });
 }
 
-/** The route's annotations of a `fused` result: the lanes that ranked it, then its claim's causal class. */
+/** The route's annotations of a `fused` result: the lanes that ranked it, then its claim's causal class. Behind them, of any result, the access that it goes with. */
 function routeFieldsOf(result: KernelMemorySearchResult): string {
     const lanes = result.lanes && result.lanes.length > 0 ? ` lanes=${result.lanes.join(",")}` : "";
     const provenance = result.provenance ? ` provenance=${result.provenance}` : "";
-    return `${lanes}${provenance}`;
+    const access = result.access ? ` access=${result.access}` : "";
+    return `${lanes}${provenance}${access}`;
 }
 
 /** The id as the result's header shows it, where that names the memory to `get`: the header folds white space in an id that is not plain and cuts it, and `get` trims one, so either can name another memory. */

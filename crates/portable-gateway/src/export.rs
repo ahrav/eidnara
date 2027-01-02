@@ -46,6 +46,9 @@ pub struct LeftOut {
     pub erased: u64,
     pub joined: u64,
     pub daemon_written: u64,
+    /// Those that an agent stored of what a memory server of another workspace showed it: a file that is written once
+    /// cannot go with that server's access.
+    pub of_another_workspace: u64,
 }
 
 /// What an export wrote and left out, with the members of the operator's line in their order.

@@ -31,6 +31,9 @@ pub const TYPED_KEY: &str = "eidnara:typed";
 /// The title of a summary whose agent's part is withheld.
 pub const WITHHELD_TITLE: &str = "What the user said; the agent's part is withheld, since its access to another workspace has ended or has not begun again";
 
+/// What a reader is given in the place of a session's note that the agent wrote behind such an answer.
+pub const WITHHELD_NOTE: &str = "The text of this note is withheld, since the agent's access to another workspace has ended or has not begun again.";
+
 const NO_WORDS: &str = "No words of the user's are stored for this part.";
 /// The bytes of the user's words in the shorter tiers.
 const SHORT_BYTES: usize = 200;
@@ -54,6 +57,18 @@ impl MemoryStore {
         Ok((self.inner).with_conn(|conn| carried_grants_tx(conn, session_id))?)
     }
 
+    /// `content` of a note as a reader is given it, by what its `manifest_json` holds ([`carried_marks`]).
+    pub(crate) fn shown_note(&self, content: String, manifest_json: Option<&str>) -> String {
+        let marks: Vec<String> = manifest_json
+            .and_then(|marks| serde_json::from_str(marks).ok())
+            .unwrap_or_default();
+        let standing = (self.standing_grants.read()).unwrap_or_else(PoisonError::into_inner);
+        match marks.iter().all(|mark| standing.contains(mark)) {
+            true => content,
+            false => WITHHELD_NOTE.to_owned(),
+        }
+    }
+
     pub(crate) fn ended_since_tx(
         &self,
         conn: &GuardedConn<'_>,
@@ -62,6 +77,21 @@ impl MemoryStore {
         Ok(self.ended_since(&carried_grants_tx(conn, session_id)?))
     }
 }
+
+/// The SQL of the marks that the session `$session` carries, as the `manifest_json` of a note that it writes now holds
+/// them: a list of texts, or `NULL` where it carries none. A conditional note holds another form there, and its session
+/// carries no grant.
+macro_rules! carried_marks {
+    ($session:literal) => {
+        concat!(
+            "(SELECT nullif(json_group_array(value->>'$.mark'),'[]') FROM cache_state,json_each(meta,'$.grants')
+               WHERE cache_state.session_id=",
+            $session,
+            ")"
+        )
+    };
+}
+pub(crate) use carried_marks;
 
 fn carried_grants_tx(
     conn: &GuardedConn<'_>,

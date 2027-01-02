@@ -17422,7 +17422,7 @@ impl MemoryStore {
                            AND (type = 'smart' OR session_id = ?3)"
                     ),
                     params![note_id, project_path, session_id],
-                    stored_note_from_row,
+                    |row| Ok(self.as_shown(stored_note_from_row(row)?)),
                 )
                 .optional()
             })
@@ -17606,10 +17606,16 @@ impl MemoryStore {
                 values.push(SqlValue::Integer(limit));
                 values.push(SqlValue::Integer(offset));
 
-                stmt.query_map(rusqlite::params_from_iter(values), stored_note_from_row)?
+                let shown = |row: &rusqlite::Row<'_>| Ok(self.as_shown(stored_note_from_row(row)?));
+                stmt.query_map(rusqlite::params_from_iter(values), shown)?
                     .collect::<Result<Vec<_>, _>>()
             })
             .map_err(Into::into)
+    }
+
+    fn as_shown(&self, note: StoredNote) -> StoredNote {
+        let content = self.shown_note(note.content, note.manifest_json.as_deref());
+        StoredNote { content, ..note }
     }
 
     pub fn read_conditional_notes(
@@ -18459,7 +18465,7 @@ impl MemoryStore {
             .map_err(|error| MemoryStoreError::Serde(error.to_string()))?;
         let rows = self.inner.with_conn(|conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT id, content, status, surface_condition
+                "SELECT id, content, status, surface_condition, manifest_json
                    FROM notes
                   WHERE id IN (SELECT value FROM json_each(?3))
                     AND project_path = ?1
@@ -18470,7 +18476,8 @@ impl MemoryStore {
                     let id = r.get(0)?;
                     let row = StoredNoteSearchRow {
                         id,
-                        content: r.get(1)?,
+                        content: self
+                            .shown_note(r.get(1)?, r.get::<_, Option<String>>(4)?.as_deref()),
                         status: r.get(2)?,
                         surface_condition: r.get(3)?,
                     };
@@ -20756,7 +20763,8 @@ const NOTE_SELECT_COLUMNS: &str = concat!("id, ", note_columns!());
 // edit advances source_revision and resets compiled evaluation state, and takes the mark of an
 // undone turn off, since the turn of the edit stands; ?7..?10 replace the compile authoring
 // metadata only when the condition changed.
-const NOTE_CAS_UPDATE_SQL: &str = "UPDATE notes SET content = ?1,
+const NOTE_CAS_UPDATE_SQL: &str = concat!(
+    "UPDATE notes SET content = ?1,
     surface_condition = CASE WHEN ?2 THEN ?3 ELSE surface_condition END,
     status = ?4, status_version = status_version + 1, state_version = state_version + 1,
     source_revision = source_revision + CASE WHEN ?5 THEN 1 ELSE 0 END,
@@ -20766,7 +20774,9 @@ const NOTE_CAS_UPDATE_SQL: &str = "UPDATE notes SET content = ?1,
     ready_at = CASE WHEN ?5 THEN NULL ELSE ready_at END,
     ready_reason = CASE WHEN ?5 THEN NULL ELSE ready_reason END,
     compiled_check = CASE WHEN ?5 THEN NULL ELSE compiled_check END,
-    manifest_json = CASE WHEN ?5 THEN NULL ELSE manifest_json END,
+    manifest_json = CASE WHEN NOT ?5 THEN manifest_json WHEN type = 'session' THEN ",
+    carried_grants::carried_marks!("notes.session_id"),
+    " END,
     check_hash = CASE WHEN ?5 THEN NULL ELSE check_hash END,
     check_cron = CASE WHEN ?5 THEN NULL ELSE check_cron END,
     compiled_source_revision = CASE WHEN ?5 THEN NULL ELSE compiled_source_revision END,
@@ -20784,7 +20794,8 @@ const NOTE_CAS_UPDATE_SQL: &str = "UPDATE notes SET content = ?1,
     compiled_config = CASE WHEN ?2 THEN ?8 ELSE compiled_config END,
     compiled_at = CASE WHEN ?2 THEN ?9 ELSE compiled_at END,
     compile_status = CASE WHEN ?2 THEN ?10 ELSE compile_status END
-  WHERE id = ?11 AND project_path = ?12 AND status = ?13 AND status_version = ?14";
+  WHERE id = ?11 AND project_path = ?12 AND status = ?13 AND status_version = ?14"
+);
 
 fn stored_note_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<StoredNote> {
     Ok(StoredNote {
@@ -20851,10 +20862,14 @@ fn insert_note_tx(
     prepared: &PreparedNoteFields,
 ) -> rusqlite::Result<StoredNote> {
     tx.execute(
-        "INSERT INTO notes
+        concat!(
+            "INSERT INTO notes
          (type, project_path, session_id, content, status, surface_condition,
-          anchor_block_id, harness, created_at_ms, updated_at_ms)
-         VALUES ('session', ?1, ?2, ?3, 'active', ?4, ?5, 'module', ?6, ?6)",
+          anchor_block_id, harness, created_at_ms, updated_at_ms, manifest_json)
+         VALUES ('session', ?1, ?2, ?3, 'active', ?4, ?5, 'module', ?6, ?6, ",
+            carried_grants::carried_marks!("?2"),
+            ")"
+        ),
         params![
             input.project_path,
             input.session_id,
