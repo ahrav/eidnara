@@ -1434,7 +1434,7 @@ answers `seeding rejected (host.invalid_params); nothing was written`, and is re
 build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`. The pinned
 build's client matches an answer to its request by the request id alone, so it prints one that does not fit the
 request, such as a `content` at another revision. The client built from this checkout discards such an answer, as the
-contract's client rules ask.
+contract's client rules ask under version 2 and advise under version 1.
 
 From a checkout of the tag `contract-release-1`, `cargo test --locked -p portable-conformance --test release` checks the
 manifest against the checkout and, on x86-64 Linux with glibc, runs the suite against the pinned build; on another
@@ -1511,7 +1511,11 @@ may still run, its line names the data root and the directory of the unpacked bu
 
 The run passes 31 cases, and `report.not_served` holds the 6 that the tag's manifest lists. They need a source
 that no build of release 1 lists: `find-stale.json`, `find-stale-corrected.json`, `find-stale-retired.json` and
-`find-stale-scan-bound.json` the source `derived`, `hide.json` and `label-cautioned.json` the source `cautioned`. A provider
+`find-stale-scan-bound.json` the source `derived`, `hide.json` and `label-cautioned.json` the source `cautioned`. A pass
+does not say that every case ran: keep `not_served` beside it, which names each that did not. In the crates of the
+default branch `shared-case-2-delayed-search.json` needs `derived` too, and `host-records-beside-hidden.json` and
+`shared-case-3-fresh-run-behind-a-hide.json` need `cautioned`, so a build of that branch leaves these nine not served; it
+reports `stale` for `host_references`, which `reference-stale.json` of version 2 holds it to. A provider
 of your own implements `Provider`. The contract leaves
 it to a provider which records a bounded scan reads; the cases with a scan bound on `memory` hold a provider to the latest
 write first, a correction counting as a write.

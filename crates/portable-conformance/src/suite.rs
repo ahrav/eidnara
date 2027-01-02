@@ -100,7 +100,8 @@ pub struct Report {
     /// The cases that were not served although a Bind answer of the run, of the version that the case's own Bind answer
     /// is of, lists a capability which that answer lacked. Any of them fails the run.
     pub listed_but_not_served: Vec<NotServed>,
-    /// The run passes exactly when at least one case passes, no case fails and `listed_but_not_served` is empty.
+    /// The run passes exactly when at least one case passes, no case fails and `listed_but_not_served` is empty. A pass
+    /// does not say that every case ran: each of `not_served` did not.
     pub passed: bool,
     /// The places of the build's answers that this crate's decoding does not keep and the provider passed over, each by its
     /// path in the line, as `results[0].more`: the first of each line, each place once, in the order of its first sighting.
@@ -513,9 +514,8 @@ impl Run<'_> {
                 let result = self.case(number, &case, Ok(Vec::new()));
                 let _ = self.provider.close("g");
                 if let CaseResult::Fail { reason, .. } = result {
-                    let fault = reason.rsplit_once("discard, for its ");
-                    let fault = fault.map_or(&*reason, |(_, fault)| fault);
-                    advice.push(format!("{rule:?}: {fault}"));
+                    let fault = reason.rsplit("discard, for its ").next();
+                    advice.push(format!("{rule:?}: {}", fault.unwrap_or_default()));
                 }
             }
         }

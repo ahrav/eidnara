@@ -452,8 +452,7 @@ fn written(value: &Value, name: &str, vary: &[Variation], dropped: &str) -> Vec<
             ["{", "}"]
         }
         Value::Array(entries) => {
-            let entry = |entry| written(entry, "", vary, dropped);
-            parts.extend(entries.iter().map(entry));
+            parts.extend((entries.iter()).map(|it| written(it, "", vary, dropped)));
             let drops = matches!(name, "capabilities" | "operations");
             parts.extend(unknown(Variation::Entries, dropped).filter(|_| drops));
             ["[", "]"]
