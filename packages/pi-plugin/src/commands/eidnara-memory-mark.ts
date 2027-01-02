@@ -242,6 +242,8 @@ export function registerEidnaraMemoryMarkCommand(
                                   ctx.ui.confirm(
                                       `Apply ${preview.event} to ${markableId(preview.object_id)}`,
                                       question,
+                                      // A dialog of a session that is gone would hold the turn of the memory.
+                                      { signal },
                                   ),
                           }
                         : {}),

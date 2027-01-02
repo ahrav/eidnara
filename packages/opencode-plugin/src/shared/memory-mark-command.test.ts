@@ -2012,6 +2012,9 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
                 step: "preview",
                 state: { kind: "unavailable", reason: "lane_full" },
             });
+            expect(formatMemoryMarkOutcome(await second, backYes)).toContain(
+                "An open question about the memory can hold it.",
+            );
             // The two previews of the first alone, also once the third could have begun.
             for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
             expect(h.transport.calls.length).toBe(2);

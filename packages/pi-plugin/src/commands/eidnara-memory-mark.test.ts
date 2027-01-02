@@ -76,7 +76,7 @@ function harness(
     let drawn: CtxStatusEntryData | undefined;
     const notified: unknown[][] = [];
     const confirmations: Array<{ title: string; message: string }> = [];
-    let answer = true;
+    let answer: boolean | undefined = true;
     let onConfirm = () => {};
     let leave = () => {};
     const pi = {
@@ -154,9 +154,18 @@ function harness(
                 ui: {
                     ...base.ui,
                     notify: (...shown: unknown[]) => notified.push(shown),
-                    confirm: async (title: string, message: string) => {
+                    confirm: async (
+                        title: string,
+                        message: string,
+                        options: { signal?: AbortSignal } = {},
+                    ) => {
                         confirmations.push({ title, message });
                         onConfirm();
+                        // As Pi's own, a dialog that nobody answers ends with its signal alone.
+                        if (answer === undefined)
+                            return new Promise<boolean>((resolve) => {
+                                options.signal?.addEventListener("abort", () => resolve(false));
+                            });
                         if (replaceSessionOnConfirm) stale = true;
                         return answer;
                     },
@@ -184,7 +193,7 @@ function harness(
         releaseRoutes: () => lifetimes.end("ses-1"),
         run,
         confirmations,
-        setAnswer: (value: boolean, whileOpen = () => {}) => {
+        setAnswer: (value: boolean | undefined, whileOpen = () => {}) => {
             answer = value;
             onConfirm = whileOpen;
         },
@@ -543,6 +552,27 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.kernel.receipts.size).toBe(0);
         expect(h.kernel.objects.get("mem_verified")?.disposition).toBe("active");
         expect(h.entries).toEqual([]);
+    });
+
+    // Rejects a dialog that outlives its session, and holds the memory's turn for the rest of the process.
+    it("ends the dialog of a session that goes, so that the next mark of the memory has its turn", async () => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "mem_verified",
+            decision_kind: "PROJECT_RULES",
+            summary: "v",
+            labeled: false,
+        });
+        const isOpen = Promise.withResolvers<void>();
+        h.setAnswer(undefined, isOpen.resolve);
+        const left = h.run("mark_stale mem_verified");
+        await isOpen.promise;
+        h.releaseRoutes();
+        await left;
+        expect(h.kernel.receipts.size).toBe(0);
+        h.setAnswer(true);
+        const next = await h.run("mark_stale mem_verified");
+        expect(next.text).toStartWith("## Eidnara Memory: Applied\n");
     });
 
     // Rejects a reach that is read for a session that Pi has replaced, whose route that read would open anew.

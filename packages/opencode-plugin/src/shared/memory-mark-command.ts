@@ -789,7 +789,9 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
             ].join("\n");
         }
         case "refused": {
-            const needs = outcome.state.kind === "disabled" ? " A mark needs memory on." : "";
+            const isBusy = stateKey(outcome.state) === "unavailable:lane_full";
+            const held = isBusy ? " An open question about the memory can hold it." : "";
+            const needs = outcome.state.kind === "disabled" ? " A mark needs memory on." : held;
             const recorded = outcome.open === "recorded";
             if (recorded || (outcome.open === "sent" && !repeatCanTell(outcome.state))) {
                 const what = recorded
