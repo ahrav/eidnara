@@ -309,6 +309,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
                 byte_fingerprint: word.to_string(),
                 unread_list,
                 typed: None,
+                marks: None,
             };
             (mid.to_string(), block)
         };
@@ -4648,18 +4649,22 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
 }
 
 /// The identities that a pass holds under a list that could not be read are charged with what stands in them of a typed
-/// answer: the 64 bytes of its digest. A charge of the kind and the digest of the bytes alone misses them.
+/// answer and of who wrote a text: the 64 bytes of a digest, the three of a mark. A charge of the kind and the digest of
+/// the bytes alone misses them.
 #[test]
 fn the_stored_identities_of_an_unread_list_are_charged_with_what_was_typed() {
-    let held = |typed: Option<String>| {
+    let held = |typed: Option<String>, marks: Option<String>| {
         let block = BlockIdentity {
             kind_tag: "tool_result".to_owned(),
             byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
             unread_list: true,
             typed,
+            marks,
         };
         let known = BTreeMap::from([("m1".to_owned(), vec![block])]);
         TransientAnswers::of(&[], &[], &listed(&[]), &known, LastWindow::default()).heap_bytes()
     };
-    assert_eq!(held(Some("d".repeat(64))), held(None) + 64);
+    let bare = held(None, None);
+    assert_eq!(held(Some("d".repeat(64)), None), bare + 64);
+    assert_eq!(held(None, Some("n12".to_owned())), bare + 3);
 }

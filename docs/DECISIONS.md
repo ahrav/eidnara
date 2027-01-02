@@ -3490,6 +3490,29 @@ serve versions 1 and 2 already.
     OpenCode with neither flag nor marker, has no mark and reads as typed. Evidence:
     `crates/daemon/src/history_summarizer_not_typed_tests.rs#a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words`
     and `crates/daemon/src/history_summarizer_not_typed_tests.rs#a_text_cannot_leave_its_mark`.
+  - **A fold's fence sees who wrote a text (#1324).** The same bytes typed and added were one identity, so a fold that
+    was shown a text as the user's words could publish once a pass met it marked as added. The identity by which a fold
+    knows its selection again now holds, for each text under the user's role, what the codec knows of it beside its
+    bytes (`BlockIdentity::marks`): `a` where it was added, `n` with the length of its typed line where it is marked as
+    not typed, `s` and `g` with the places of a shell line's output and of a given file's text; lengths and no text. A
+    change of it ends a fold under way at its commit and takes one that no request has held. The member stands on each
+    such text, marked or not, since an absent member cannot mean both a row of an earlier build and a text with no
+    mark. A row of an earlier build is no other reading of the message: the pass gives it the member as the text
+    stands, counts no edit and adopts nothing anew, and the store's fence takes a selection without the member for the
+    row that gained it (`BlockIdentity::selects`), so a fold that an update finds under way publishes, and a fault of
+    it is counted for its chunk by the same comparison. The message that the turn can still be writing takes no member
+    up: no pass keeps an identity of it. The same holds
+    of the member that says that nobody typed into a result of `question` (`BlockIdentity::typed` with nothing in it),
+    which an earlier build did not store either; an answer that was typed is a change all the same. Of a withheld
+    text the identity holds the fixed word and no mark, so no pass sees a change of a listed shell line, as before,
+    and a tool that comes to be listed is no change of who wrote its line.
+    A block gains 11 bytes in its row and in a selection where it is a text of the user's, and up to about 30 with a
+    place; the session's row gains no member. Evidence:
+    `crates/daemon/src/history_summarizer_not_typed_tests.rs#the_identity_of_a_users_text_holds_what_the_codec_knows_of_it`,
+    `crates/daemon/src/transient_tests.rs#a_fold_publishes_nothing_once_a_text_comes_to_be_marked_as_added`,
+    `crates/daemon/src/transient_tests.rs#a_row_of_an_earlier_build_takes_its_marks_up_and_the_fold_over_it_publishes`,
+    `crates/memory-store/src/lib.rs#publish_takes_a_selection_without_marks_for_the_row_that_gained_them` and
+    `crates/daemon/src/transform.rs#a_change_of_who_wrote_a_text_takes_a_fold_that_no_request_has_held`.
   - **Once a `reach` has mapped a binding, a host states where its assistant's words come from (#2742).** A part of
     `assistant` with no `source` was kept as `memory`, so a restated record of another workspace became the reader's own
     memory and stood behind the `end` of the access. Now the whole `offer` is refused with `unsupported_use`, or answers

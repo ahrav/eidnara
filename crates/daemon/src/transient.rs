@@ -728,7 +728,8 @@ impl TransientAnswers {
             mid.capacity() + btree_map_allocation_bytes::<usize, ()>(blocks.len())
         };
         let of_stored = |block: &BlockIdentity| {
-            let typed = block.typed.as_ref().map_or(0, String::capacity);
+            let told = [&block.typed, &block.marks].into_iter().flatten();
+            let typed = told.map(String::capacity).sum::<usize>();
             size_of_val(block)
                 + block.kind_tag.capacity()
                 + block.byte_fingerprint.capacity()

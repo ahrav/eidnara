@@ -219,6 +219,26 @@ impl FlatBlock {
         (!self.listed).then(|| fingerprint(&format!("{places:?}{words:?}")))
     }
 
+    /// What the identity of the block holds of what the codec knows of its text beside its bytes
+    /// ([`BlockIdentity::marks`]), where it is a text of a message under `role`, the user's, and is not withheld: the
+    /// letters of the marks that the block has, in their order, and none where it has none. `None` for every other
+    /// block: of a withheld one the identity holds the fixed word alone, which nothing shows a change from.
+    pub(crate) fn marks(&self, role: &str) -> Option<String> {
+        let wire = &*self.wire;
+        let is_a_text = matches!(wire.kind(), BlockKind::Text { .. });
+        (role == "user" && is_a_text && !self.transient).then_some(())?;
+        let place = |letter: &str, place: &Option<Box<std::ops::Range<usize>>>| {
+            let place = place.as_deref();
+            place.map_or_else(String::new, |at| format!("{letter}{}-{}", at.start, at.end))
+        };
+        let line = wire
+            .not_typed
+            .then(|| format!("n{}", wire.typed_line_bytes));
+        let (shell, file) = (place("s", &wire.shell_output), place("g", &wire.given_file));
+        let added = if wire.is_added { "a" } else { "" };
+        Some([added, &line.unwrap_or_default(), &shell, &file].concat())
+    }
+
     /// What a row keeps of `text`, a text of the block: nothing where the block is transient, but for a shell line or a text beside a given file, whose tag row keeps [`Self::line_without_output`].
     pub(crate) fn kept<'t>(&self, text: &'t str) -> &'t str {
         if self.transient { "" } else { text }
@@ -524,6 +544,7 @@ fn project_messages_from_state<'a>(
                     kind_tag: flat.kind_tag.clone(),
                     byte_fingerprint: flat.kept_digest(),
                     typed: flat.typed_digest(),
+                    marks: flat.marks(role),
                     unread_list: false,
                 });
             }
@@ -545,6 +566,7 @@ fn project_messages_from_state<'a>(
                     byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
                     unread_list: false,
                     typed: None,
+                    marks: None,
                 });
             }
             let blocks = &builder.blocks[builder.blocks.len() - content.len()..];

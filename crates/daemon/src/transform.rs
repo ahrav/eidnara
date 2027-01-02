@@ -7344,6 +7344,8 @@ struct IdentityEnforcement {
     edited_provisional: Option<String>,
     /// `None` when enforcement did not run, so the stored basis stamp is left alone.
     basis_re_adoptions: Option<Vec<String>>,
+    /// The messages whose stored identity is this pass's own as an earlier build stored it, without the marks ([`BlockIdentity::selects`]).
+    filled: Vec<String>,
     /// The keys of the frozen units that were made of what a message held before it was edited.
     outdated_units: HashSet<String>,
 }
@@ -7391,12 +7393,13 @@ fn show_no_change<'b>(
     is_same && own.next().is_none()
 }
 
-/// Whether `own`, the identity of a block of this pass by its own digest, shows no change from the `stored` one. The fixed word in the place of a digest says nothing of the block, so nothing shows a change from it. What a person typed into a result ([`BlockIdentity::typed`]) shows a change as the bytes do, but where the stored identity names nothing typed: a row of an earlier build names none either.
+/// Whether `own`, the identity of a block of this pass by its own digest, shows no change from the `stored` one. The fixed word in the place of a digest says nothing of the block, so nothing shows a change from it. What a person typed into a result ([`BlockIdentity::typed`]), and what the codec knows of a user's text beside its bytes ([`BlockIdentity::marks`]), show a change as the bytes do, but where the stored identity holds no such member: a row of an earlier build holds none either.
 fn shows_no_change(stored: &BlockIdentity, own: &BlockIdentity) -> bool {
     let is_withheld = stored.byte_fingerprint == TRANSIENT_DIGEST;
     stored.kind_tag == own.kind_tag
         && (is_withheld || stored.byte_fingerprint == own.byte_fingerprint)
         && (stored.typed.is_none() || stored.typed == own.typed)
+        && (stored.marks.is_none() || stored.marks == own.marks)
 }
 
 /// `stored` with this pass's entry for each block that the user's list took up or let go since, or whose mark of an unreadable
@@ -7586,7 +7589,7 @@ fn enforce_block_identity(
 ) -> IdentityEnforcement {
     let mut outdated_units = HashSet::new();
     let mut re_adoptions = Vec::new();
-    let mut basis_re_adoptions = Vec::new();
+    let (mut basis_re_adoptions, mut filled) = (Vec::new(), Vec::new());
     let replay_basis = meta.block_identity_basis == BlockIdentityBasis::Replay;
     let mut edited_provisional = None;
     let withheld: HashMap<(&str, usize), &FlatBlock> = (projection.blocks.iter())
@@ -7607,15 +7610,23 @@ fn enforce_block_identity(
         if stored == vector {
             continue;
         }
+        // A row of an earlier build is no other reading of the message: it takes the member up as it stands.
+        if !is_provisional && BlockIdentity::selects(stored, vector) {
+            filled.push(mid.clone());
+            continue;
+        }
         // The digest of a transient block shows an edit from a stored digest. It is for this comparison alone.
         let mut own = vector.clone();
         for (index, block) in own.iter_mut().enumerate() {
             if let Some(withheld) = withheld.get(&(mid.as_str(), index)) {
                 block.byte_fingerprint = wire::fingerprint_digest(&withheld.content_hash);
-                // Of a listed tool's result nothing that was typed is kept, so the list shows no change of it: what was stored before stays.
+                // Of a listed tool's result nothing that was typed is kept, and of a withheld text nothing that the codec
+                // knows of it, so neither shows a change: what was stored before stays.
+                let stored = stored.get(index);
                 if withheld.listed {
-                    block.typed = stored.get(index).and_then(|stored| stored.typed.clone());
+                    block.typed = stored.and_then(|stored| stored.typed.clone());
                 }
+                block.marks = stored.and_then(|stored| stored.marks.clone());
             }
         }
         let own = &own;
@@ -7713,6 +7724,7 @@ fn enforce_block_identity(
         tail_re_adoptions: re_adoptions,
         edited_provisional,
         basis_re_adoptions: Some(basis_re_adoptions),
+        filled,
         outdated_units,
     }
 }
@@ -7869,6 +7881,11 @@ fn apply_ingress_identities(
             identities.insert(re_adoption.mid.clone(), vector);
             adopted += 1;
         }
+    }
+    // A row of an earlier build takes the member up as it stands. A fold under way that selected the row without it is
+    // no other reading, and its commit takes the row for its own ([`BlockIdentity::selects`]).
+    for mid in &enforcement.filled {
+        identities.insert(mid.clone(), projected_vector(mid));
     }
     let retry = meta.history_summarizer.chunk_retry.as_ref();
     let mut ordinals = projection.blocks.iter().map(|block| block.ordinal);
@@ -19621,6 +19638,35 @@ pub(crate) mod tests {
         assert_eq!(readopted.len(), 2);
     }
 
+    /// The message that the turn can still be writing takes up no member that an earlier build did not store: no pass
+    /// keeps an identity of it, also where its stored row is such a build's. A pass that gives each row of an earlier
+    /// build its members keeps one, and the next pass reads what the turn writes since as an edit of a settled message.
+    #[test]
+    fn a_row_of_an_earlier_build_takes_no_member_up_while_its_message_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let head = item("head", 1, "question");
+        let content = json!([
+            { "kind": { "type": "tool_call", "id": "c1", "name": "question", "input": {} } },
+            { "kind": { "type": "tool_result", "id": "c1", "tool_name": "question",
+                "output": { "kind": { "type": "text", "text": "merge" } } } },
+        ]);
+        let ck =
+            json!({ "role": "assistant", "content": content, "meta": { "harness_id": "tail" } });
+        let tail: IngressMessage =
+            serde_json::from_value(json!({ "mid": "tail", "ordinal": 2, "ck": ck })).unwrap();
+        let mut window = req("ses", "cfg0", vec![head, tail]);
+        let ctx = pctx("git:proj", "/nonexistent-docs", 0);
+        transform(&store, &window, &ctx).unwrap();
+        let mut row = store.all_block_identities_for_test("ses")["tail"].clone();
+        assert_eq!(row[1].typed.take().as_deref(), Some(""));
+        store.upsert_block_identities_for_test("ses", [("tail".to_owned(), row)]);
+        window.mid_turn = true;
+        transform(&store, &window, &ctx).unwrap();
+        let rows = store.all_block_identities_for_test("ses");
+        assert_eq!(rows.keys().collect::<Vec<_>>(), ["head"]);
+    }
+
     #[test]
     fn mid_turn_tail_stays_provisional_and_re_adopts_completed_tail() {
         let dir = tempfile::tempdir().unwrap();
@@ -25721,6 +25767,67 @@ pub(crate) mod tests {
         }
     }
 
+    /// Who wrote a text counts as the text does, for a fold that no request has held yet. Where a text that stood as the
+    /// user's is marked as added by the next pass, at the same bytes, or an added one is marked no longer, or a part of
+    /// it is a shell line's output now, the fold goes and its messages stay in the request: its summary read the text
+    /// the other way. A daemon that compares the digests of the bytes alone keeps the fold. A tool that comes to be
+    /// listed is no such change, and the fold over its shell line stays: listing removes nothing that was stored before.
+    #[test]
+    fn a_change_of_who_wrote_a_text_takes_a_fold_that_no_request_has_held() {
+        let live = |(is_added, is_a_line): (bool, bool)| -> Vec<IngressMessage> {
+            let mut messages: Vec<_> = (1..)
+                .zip(["a", "b", "c"])
+                .map(|(ordinal, mid)| item(mid, ordinal, "as sent"))
+                .collect();
+            let first = &mut messages[0].ck.content_mut()[0];
+            first.is_added = is_added;
+            first.shell_output = is_a_line.then(|| Box::new(3..7));
+            messages
+        };
+        let bash = json!({ "retention": { "transient_tools": ["bash"] } });
+        let bash = TransientTools::read(Some(&bash)).unwrap();
+        let (typed, added, line) = ((false, false), (true, false), (false, true));
+        for (name, before, after, tools, kept) in [
+            ("added now", typed, added, TransientTools::none(), 0),
+            ("added no longer", added, typed, TransientTools::none(), 0),
+            ("typed as it was", typed, typed, TransientTools::none(), 1),
+            ("added as it was", added, added, TransientTools::none(), 1),
+            ("a shell line now", typed, line, TransientTools::none(), 0),
+            ("a shell line, listed since", line, line, &bash, 1),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let pass = |marks, tools: &TransientTools| {
+                let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+                ctx.transient_tools = tools;
+                transform(&s, &req("ses", "cfg0", live(marks)), &ctx).unwrap()
+            };
+            assert_eq!(
+                pass(before, TransientTools::none()).boundary_id,
+                "",
+                "{name}"
+            );
+            s.append_history_segments("ses", &[comp(1, 1, 1, "a", "S1")])
+                .unwrap();
+            s.arm_soft_refresh("ses").unwrap();
+            let served = pass(after, tools);
+            assert_eq!(
+                s.load_history_segments("ses").unwrap().len(),
+                kept,
+                "{name}"
+            );
+            assert_eq!(tail_ids(&served), ["a", "b", "c"][kept..], "{name}");
+            // Of a withheld text the row holds the fixed word and no mark.
+            let row = &s.all_block_identities_for_test("ses")["a"][0];
+            let is_withheld = row.byte_fingerprint == TRANSIENT_DIGEST;
+            assert_eq!(
+                (is_withheld, row.marks.is_none()),
+                (name.contains("listed"), name.contains("listed")),
+                "{name}"
+            );
+        }
+    }
+
     /// The second fold is published and in no request yet when a message is edited under its id. One that it covers
     /// stays in the request with the new text, and the fold goes. An edit under the first fold takes that away only
     /// while it is not in use either. An edit behind both takes nothing.
@@ -26473,6 +26580,7 @@ pub(crate) mod tests {
                 edited_provisional: None,
                 basis_re_adoptions: Some(vec!["a".to_string()]),
                 outdated_units: HashSet::new(),
+                filled: Vec::new(),
             };
             let edited = enforcement.edited();
             let ordinals: Vec<i64> = window_projection(&request)

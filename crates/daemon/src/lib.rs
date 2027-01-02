@@ -56406,6 +56406,7 @@ mod tests {
             byte_fingerprint: "a kept digest".to_string(),
             unread_list: true,
             typed: None,
+            marks: None,
             ..Default::default()
         };
         summarizer.selected_range_identities =
@@ -62797,7 +62798,9 @@ mod tests {
         messages: &[IngressMessage],
         producer_harness: Option<&str>,
     ) {
-        let canonical_messages = transform_request(messages.to_vec(), 1, 200_000).messages;
+        // The rows are a pass's over the decoded messages: the request's own form carries nothing of what the codec knows
+        // of a text beside its bytes, which the identities hold.
+        let canonical_messages: Vec<_> = messages.iter().cloned().map(Arc::new).collect();
         let projection = crate::wire::project_messages(&canonical_messages).unwrap();
         let chunk = history_summarizer_chunk::build_history_summarizer_chunk(
             &canonical_messages,

@@ -3833,6 +3833,7 @@ fn a_stored_answer_stays_one_beside_a_given_file() {
         byte_fingerprint: print.to_owned(),
         unread_list: false,
         typed: None,
+        marks: None,
     };
     let (typed, given) = (word("text", "a digest"), word("text", TRANSIENT_DIGEST));
     let with_thought = vec![word("reasoning", TRANSIENT_DIGEST), given.clone()];
@@ -5539,6 +5540,151 @@ async fn a_fold_publishes_nothing_once_what_was_typed_into_its_result_changes() 
             .counters;
         assert_eq!(counters.published, published, "{name}");
     }
+}
+
+/// A fold knows its selection again by who wrote a text too. Where a text of the user's message comes to be marked as
+/// added while a fold of it runs, at the same bytes, or loses that mark, the fold publishes nothing: it was shown the
+/// other reading. One whose texts stand as they were publishes. An identity of the bytes alone lets each publish.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fold_publishes_nothing_once_a_text_comes_to_be_marked_as_added() {
+    let parts = |is_added: bool| {
+        let mut second = json!({ "type": "text", "text": "Use the short form." });
+        if is_added {
+            second["synthetic"] = json!(true);
+        }
+        json!([{ "type": "text", "text": "count the coins" }, second])
+    };
+    for (name, before, after, published) in [
+        ("marked now", false, true, 0),
+        ("marked no longer", true, false, 0),
+        ("typed as it was", false, false, 1),
+        ("added as it was", true, true, 1),
+    ] {
+        let mut turn = opencode_turn();
+        turn.rows[0]["parts"] = parts(before);
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let unlisted = keeping(TransientTools::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&producer), unlisted).await;
+        bind_list(&handler, &turn, &project, &[], false);
+        source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+        settled(&handler).await;
+        source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+        wait_for_count(&producer.starts, 1).await;
+        turn.rows[0]["parts"] = parts(after);
+        source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_one();
+        wait_for_idle(&store).await;
+        settled(&handler).await;
+        let counters = store
+            .load(SESSION)
+            .unwrap()
+            .meta
+            .history_summarizer
+            .counters;
+        assert_eq!(counters.published, published, "{name}");
+    }
+}
+
+/// The first pass of this build over rows that an earlier build stored takes up what that build did not store, as it
+/// stands: what the codec knows of a user's text, and that nobody typed into a result of `question`. The rows gain
+/// both, nothing is adopted anew, and the fold under way publishes. A pass that reads a row without a member as
+/// another reading of the message adopts it anew. The fold here is this build's, whose task holds its selection with
+/// the members; that a fold of an earlier build publishes over the row that gained them is the store's to show
+/// (`publish_takes_a_selection_without_marks_for_the_row_that_gained_them` in `crates/memory-store/src/lib.rs`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_row_of_an_earlier_build_takes_its_marks_up_and_the_fold_over_it_publishes() {
+    let mut turn = opencode_turn();
+    let output = "User has answered your questions: \"Which coin?\"=\"copper\". You can now continue with the user's answers in mind.";
+    turn.rows[1]["parts"] = json!([{ "id": "prt_1", "sessionID": SESSION, "messageID": "a1", "type": "tool", "callID": "c1",
+        "tool": "question", "state": { "status": "completed", "title": "", "output": output,
+            "input": { "questions": [{ "question": "Which coin?", "options": [{ "label": "copper" }] }] },
+            "metadata": { "answers": [["copper"]] }, "time": { "start": now_ms() - 2, "end": now_ms() - 1 } } }]);
+    let producer = Arc::new(ProducerState::default());
+    producer.block_output.store(true, Ordering::SeqCst);
+    let unlisted = keeping(TransientTools::default());
+    let (handler, store, _dir, project) =
+        handler_with_store_and_kernel(Arc::clone(&producer), unlisted).await;
+    bind_list(&handler, &turn, &project, &[], false);
+    source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+    settled(&handler).await;
+    source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+    wait_for_count(&producer.starts, 1).await;
+    // The rows and the fold's selection as an earlier build stored them: without the two members.
+    let loaded = store.load(SESSION).unwrap();
+    let (mut meta, mut rows) = (
+        loaded.meta.clone(),
+        store.all_block_identities_for_test(SESSION),
+    );
+    type Blocks<'a> = dyn Iterator<Item = &'a mut memory_store::BlockIdentity> + 'a;
+    let as_earlier = |blocks: &mut Blocks<'_>| -> [usize; 2] {
+        let mut taken = [0; 2];
+        for block in blocks {
+            taken[0] += usize::from(block.marks.take().is_some());
+            let chosen = block.typed.take_if(|typed| typed.is_empty());
+            taken[1] += usize::from(chosen.is_some());
+        }
+        taken
+    };
+    let selected = &mut meta.history_summarizer.selected_range_identities;
+    let of_the_fold = selected
+        .iter_mut()
+        .flat_map(|message| &mut message.block_identities);
+    let (in_the_fold, in_the_rows) = (
+        as_earlier(&mut { of_the_fold }),
+        as_earlier(&mut rows.values_mut().flatten()),
+    );
+    assert!(
+        in_the_fold
+            .iter()
+            .chain(&in_the_rows)
+            .all(|taken| *taken > 0),
+        "the fold and the rows held both members: {in_the_fold:?} {in_the_rows:?}"
+    );
+    let delta = memory_store::BlockIdentityDelta {
+        upserts: rows,
+        ..Default::default()
+    };
+    store
+        .commit_with_block_identities_for_test(
+            SESSION,
+            loaded.row_version,
+            &loaded.core,
+            &meta,
+            &delta,
+        )
+        .unwrap();
+    let members = |store: &MemoryStore| -> [Option<String>; 2] {
+        let rows = store.all_block_identities_for_test(SESSION);
+        let of_the_result = rows["a1"]
+            .iter()
+            .find(|block| block.kind_tag == "tool_result");
+        [
+            rows["u1"][0].marks.clone(),
+            of_the_result.unwrap().typed.clone(),
+        ]
+    };
+    assert_eq!(members(&store), [None, None]);
+    source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+    let after = store.load(SESSION).unwrap().meta;
+    assert_eq!(members(&store), [Some(String::new()), Some(String::new())]);
+    assert_eq!(
+        after.tail_identity_re_adopt_count,
+        meta.tail_identity_re_adopt_count
+    );
+    producer.block_output.store(false, Ordering::SeqCst);
+    producer.notify.notify_one();
+    wait_for_idle(&store).await;
+    settled(&handler).await;
+    let counters = store
+        .load(SESSION)
+        .unwrap()
+        .meta
+        .history_summarizer
+        .counters;
+    assert_eq!(counters.published, 1);
 }
 
 /// A rule that a person typed as an answer reaches the model that writes the session's summary as her own words: once,

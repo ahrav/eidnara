@@ -481,6 +481,7 @@ fn history_summarizer_bound() -> usize {
         byte_fingerprint => SELECTED_IDENTITY_BUDGET_BYTES;
         unread_list => OMITTED_FALSE;
         typed => SELECTED_IDENTITY_BUDGET_BYTES;
+        marks => SELECTED_IDENTITY_BUDGET_BYTES;
     });
     object(&inventory!(memory_store::HistorySummarizerDurableState {
         state => IDENT;

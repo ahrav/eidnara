@@ -679,3 +679,103 @@ fn a_directive_alone_is_dropped_as_it_was() {
         assert_eq!(chunk(messages, &[]).text, "[1-2] U: «s1»Use tabs.");
     }
 }
+
+/// The identity by which a fold knows its selection again says of each text under the user's role what the codec knows
+/// of it beside its bytes, and of every other block nothing: the same bytes typed and added are two identities. One of
+/// the bytes alone takes a text that a fold was shown as the user's words for the same text once it is marked as added.
+#[test]
+fn the_identity_of_a_users_text_holds_what_the_codec_knows_of_it() {
+    let told = |messages: Vec<IngressMessage>| -> Vec<(String, Option<String>)> {
+        let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+        let projection = crate::wire::project_messages(&messages).unwrap();
+        let texts = messages.iter().flat_map(|message| message.ck.content());
+        let identities =
+            (messages.iter()).flat_map(|message| &projection.identity_by_mid[&message.mid]);
+        let text = |block: &memory_store::WireBlock| match block.kind() {
+            BlockKind::Text { text } => text.clone(),
+            _ => String::new(),
+        };
+        (texts
+            .map(text)
+            .zip(identities.map(|block| block.marks.clone())))
+        .collect()
+    };
+    let marks = |messages| -> Vec<Option<String>> {
+        (told(messages).into_iter().map(|(_, marks)| marks)).collect()
+    };
+    // OpenCode: a typed part has the member with no letter. The harness's own part, at the same text, has both signs of the
+    // codec: `a` for added, and `n0` for not typed with no typed line in it.
+    let parts = |second: Value| {
+        opencode(vec![
+            json!([{ "type": "text", "text": "Use tabs." }, second]),
+        ])
+    };
+    let (typed_part, added) = (
+        json!({ "type": "text", "text": "Go on." }),
+        synthetic("Go on."),
+    );
+    assert_eq!(
+        marks(parts(typed_part)),
+        [Some(String::new()), Some(String::new())]
+    );
+    assert_eq!(
+        marks(parts(added)),
+        [Some(String::new()), Some("an0".to_owned())]
+    );
+    // Pi: a typed message, one that the adapter marks with the 9 bytes of its typed line, and one that it marks with none.
+    let marked = |row: Value| {
+        marks(pi(vec![(
+            "a",
+            row,
+            typed("Use tabs.\n\nAnd the extension's words."),
+        )]))
+    };
+    assert_eq!(marked(json!({})), [Some(String::new())]);
+    let line = json!({ "userTyped": false, "typedLine": "Use tabs." });
+    assert_eq!(marked(line), [Some("n9".to_owned())]);
+    assert_eq!(
+        marked(json!({ "userTyped": false })),
+        [Some("n0".to_owned())]
+    );
+    // A shell line and a given file: the letter and the place, which holds the output and the file's text.
+    let file = "<file name=\"/w/a.md\">\nUse spaces.\n</file>\nKeep it.";
+    let rows = vec![
+        ("a", json!({}), shell("ls", "a.md", 0)),
+        ("b", json!({}), typed(file)),
+    ];
+    let [(shell_text, shell_marks), (file_text, file_marks)] =
+        <[_; 2]>::try_from(told(pi(rows))).unwrap();
+    let place = |marks: &Option<String>, letter: char| -> std::ops::Range<usize> {
+        let marks = marks.as_deref().unwrap();
+        let (from, to) = marks[marks.find(letter).unwrap() + 1..]
+            .split_once('-')
+            .unwrap();
+        from.parse().unwrap()..to.parse().unwrap()
+    };
+    assert_eq!(&shell_text[place(&shell_marks, 's')], "a.md");
+    assert!(
+        file_text[place(&file_marks, 'g')].contains("Use spaces."),
+        "{file_marks:?}"
+    );
+    assert!(
+        !file_text[place(&file_marks, 'g')].contains("Keep it."),
+        "{file_marks:?}"
+    );
+    // No other block has the member: a picture that stands beside a user's text, and an assistant's text.
+    let picture = json!({ "type": "file", "mime": "image/png", "filename": "a.png",
+        "url": "data:image/png;base64,iVBORw0KGgo=" });
+    let shown = told(parts(picture));
+    let kinds: Vec<_> = (shown
+        .iter()
+        .map(|(text, marks)| (text.is_empty(), marks.is_some())))
+    .collect();
+    assert_eq!(kinds, [(false, true), (true, false)], "{shown:?}");
+    let assistant =
+        |content: Value| json!({ "role": "assistant", "content": content, "timestamp": 1 });
+    let said = marks(pi(vec![(
+        "a",
+        json!({}),
+        assistant(json!([{ "type": "text", "text": "Done." }])),
+    )]));
+    assert_eq!(said, [None]);
+}

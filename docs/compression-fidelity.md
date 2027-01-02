@@ -355,6 +355,16 @@ message, which takes a fold that no request has held yet. A row of an earlier bu
 edit, and neither does a tool that comes to be listed: listing removes nothing that was stored before. The chunk's
 fingerprint counts a result with a typed answer, so a
 firing of an earlier build, which showed no such line, is not taken up again over one.
+The identity of each text under the user's role that is not withheld holds what the codec knows of the text beside its
+bytes too
+(`BlockIdentity::marks`): that it was added, the length of the typed line of a text that is marked as not typed, and
+the places of a shell line's output and of a given file's text. So a fold that was shown a text as the user's words
+publishes nothing once a pass meets the same bytes marked as added, or the other way round, and such a change is an
+edit of the message. A row of an earlier build has no such member, and is no other reading of the message: the pass
+gives it the member as the text stands and counts no edit, and the fence takes a selection without the member for the
+row that gained it (`BlockIdentity::selects`), so a fold that an update finds under way publishes. The member that
+says that nobody typed into a result of `question` is taken up in the same way. Of a withheld text the identity holds
+the fixed word and no mark, so a change of a listed shell line is not seen, as before.
 The boundary shows and counts the output as the tool printed it.
 
 The boundary computes a result's outcome half once per block content. The

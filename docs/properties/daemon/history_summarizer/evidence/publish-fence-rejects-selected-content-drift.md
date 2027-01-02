@@ -69,7 +69,7 @@ snapshot is admitted immediately.
 
 ### What the fence does not cover
 
-The vector covers only mids inside the pinned range. `history_summarizer.rs:2417`
+The vector covers only mids inside the pinned range. `history_summarizer.rs:2422`
 `tail_identity_extension_during_await_still_publishes` establishes that a tail
 extension past the range is deliberately permitted and still publishes. The
 counterpart, `:2323`
@@ -139,8 +139,8 @@ Dependencies:
 
 - Sources examined: `crates/memory-store/src/lib.rs#publish_history_summarizer_chunk`;
   `crates/daemon/src/history_summarizer_chunk.rs#measured`;
-  `crates/daemon/src/history_summarizer.rs:2417-2457` (the permitting test) and
-  `:2990-3058` (the rejecting test);
+  `crates/daemon/src/history_summarizer.rs:2422-2462` (the permitting test) and
+  `:2995-3063` (the rejecting test);
   `crates/daemon/src/history_summarizer_validate.rs:525-556` (terminal boundary and
   discard-last healing).
 - Findings: an extension past `chunk.end_index` cannot change any pinned identity,
@@ -241,3 +241,29 @@ Dependencies:
   the code and its test.
 - Conclusion: resolved with answer: the guarantee holds of what was typed too; of a listed tool's answer the fence is
   silent by design, as of the result that holds it.
+
+### Q: What does the fence see of who wrote a text under the user's role (#2737, #1324)?
+
+- Sources examined: `crates/daemon/src/wire.rs#marks`, `crates/memory-store/src/lib.rs#selects`,
+  `crates/daemon/src/transform.rs#shows_no_change`,
+  `crates/daemon/src/history_summarizer_not_typed_tests.rs#the_identity_of_a_users_text_holds_what_the_codec_knows_of_it`,
+  `crates/daemon/src/transient_tests.rs#a_fold_publishes_nothing_once_a_text_comes_to_be_marked_as_added`,
+  `crates/daemon/src/transient_tests.rs#a_row_of_an_earlier_build_takes_its_marks_up_and_the_fold_over_it_publishes`,
+  `crates/memory-store/src/lib.rs#publish_takes_a_selection_without_marks_for_the_row_that_gained_them` and
+  `crates/daemon/src/transform.rs#a_change_of_who_wrote_a_text_takes_a_fold_that_no_request_has_held`.
+- Findings: The summarizer is shown which text of a user's message nobody typed by what the codec knows of the block,
+  which stands in none of its bytes: that it was added, which part of a marked text is the typed line, and where a
+  shell line's output or a given file's text stands. The identity entry of each text under the user's role that is not
+  withheld holds that
+  in a member of its own (`marks`), as letters and lengths, and the entry of no other block holds it. The same bytes
+  typed and added are two entries. The pass that meets the other one stores it and counts an edit, so the commit of a
+  fold that was shown the first reading is rejected and a fold that no request has held goes. An entry without the
+  member is of an earlier build, which showed the marks by the same rules: the pass gives the row the member as the
+  text stands, counts no edit and adopts nothing anew, and the fence takes a selection that holds no such member for
+  the row that gained it, so the fold that an update finds under way publishes. The fence takes the member that says
+  that nobody typed into a result of `question` in the same way, and rejects a selection without it where an answer
+  was typed. The entry of a withheld text holds the fixed word and no mark, so the fence sees no change of it, as
+  before (`crates/daemon/src/transient_tests.rs#a_change_of_a_transient_shell_line_under_a_fold_is_not_seen`).
+- Missing evidence: the entry of an earlier build is made in the tests by taking the members out of the rows and the
+  selection of this build; no test runs an earlier build.
+- Conclusion: resolved with answer: the guarantee holds of who wrote a text too.

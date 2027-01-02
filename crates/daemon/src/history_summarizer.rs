@@ -13,9 +13,9 @@ use memory_store::memory_reviewer_jobs::{
     MemoryReviewerJobState,
 };
 use memory_store::{
-    HistorySegmentSetGeneration, HistorySummarizerChunkRange, HistorySummarizerChunkRetry,
-    HistorySummarizerDurableState, HistorySummarizerEventCandidate, HistorySummarizerPhase,
-    HistorySummarizerPrimerCandidate, HistorySummarizerPublishError,
+    BlockIdentity, HistorySegmentSetGeneration, HistorySummarizerChunkRange,
+    HistorySummarizerChunkRetry, HistorySummarizerDurableState, HistorySummarizerEventCandidate,
+    HistorySummarizerPhase, HistorySummarizerPrimerCandidate, HistorySummarizerPublishError,
     HistorySummarizerPublishPredicate, HistorySummarizerPublishRequest,
     HistorySummarizerPublishResult, HistorySummarizerRetryKey,
     HistorySummarizerSelectedMessageIdentity, HistorySummarizerUserMemoryCandidate, LoadedState,
@@ -761,7 +761,12 @@ fn counted_fault(
         .ok()?;
     selected
         .iter()
-        .all(|message| stored.get(&message.mid) == Some(&message.block_identities))
+        .all(|message| {
+            let selects = |stored| BlockIdentity::selects(&message.block_identities, stored);
+            stored
+                .get(&message.mid)
+                .is_some_and(|stored| selects(stored))
+        })
         .then(|| {
             let kept = durable.chunk_retry.as_ref();
             count_on_chunk(kept, range, mids.first().copied(), key, fault)
@@ -6180,6 +6185,11 @@ mod tests {
         let store = std::sync::Arc::new(store(dir.path()));
         seed_awaiting_history_summarizer(&store);
         let awaiting = store.load("ses").unwrap().meta.history_summarizer;
+        // A row that gained a member since an earlier build selected it is the selection's own still, and the fault of
+        // that build's firing is counted. A count that takes equal entries alone leaves it out.
+        let mut gained = test_selected_range_identities().swap_remove(0);
+        gained.block_identities[0].marks = Some(String::new());
+        store.upsert_block_identities_for_test("ses", [(gained.mid, gained.block_identities)]);
         let end = |firing: &HistorySummarizerDurableState| {
             let ended = abandon(firing, 60, AbandonClass::ProducerFailed);
             write_firing_state(&store, "ses", ended, Some(ChunkFault::Overran)).unwrap();

@@ -2239,6 +2239,28 @@ pub struct BlockIdentity {
     /// A digest of where the answers stand that a person typed into the block, and of their words too where the block's own digest is the fixed word though no list names its tool. Absent where nobody typed, and for a tool that the user lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typed: Option<String>,
+    /// Of a text under the user's role that is not withheld, what the codec knows of it beside its bytes, by which a
+    /// fold is shown who wrote it: `a` where the text was added, `n` with the length of its typed line where it is
+    /// marked as not typed, `s` and `g` with the places of a shell line's output and of a given file's text, and
+    /// nothing more where the codec knows none of these. Lengths and no text. Absent on every other block, and in a
+    /// row that an earlier build stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<String>,
+}
+
+impl BlockIdentity {
+    /// Whether `selected` names the blocks of `stored`: the same entries, or `stored` as a build that stored neither
+    /// member held them, without [`Self::marks`] and without a [`Self::typed`] that names nothing typed. Such a
+    /// selection is no other reading of the message: that build showed a text's marks by the same rules, and a result
+    /// into which nobody typed as its tool's output.
+    pub fn selects(selected: &[Self], stored: &[Self]) -> bool {
+        let earlier = |block: &Self| Self {
+            marks: None,
+            typed: block.typed.clone().filter(|typed| !typed.is_empty()),
+            ..block.clone()
+        };
+        selected == stored || stored.iter().map(earlier).eq(selected.iter().cloned())
+    }
 }
 
 /// The `block_identities` rows one accepted pass writes for new or changed message ids, and
@@ -16531,7 +16553,8 @@ impl MemoryStore {
                             Ok(stored) => stored,
                             Err(e) => return Ok(PublishTxnOutcome::Serde(e.to_string())),
                         };
-                        if stored.as_ref() != Some(&selected.block_identities) {
+                        let selects = |stored: &Vec<_>| BlockIdentity::selects(&selected.block_identities, stored);
+                        if !stored.as_ref().is_some_and(selects) {
                             return Ok(PublishTxnOutcome::FenceRejected(format!(
                                 "selected history_summarizer message {} changed after firing",
                                 selected.mid
@@ -31344,6 +31367,81 @@ mod tests {
             );
             assert!(store.load_history_segments("ses").unwrap().is_empty());
             assert_eq!(store.load("ses").unwrap().row_version, before.row_version);
+        }
+    }
+
+    /// A selection of a build that did not store what the codec knows of a text is the row's without that member, and
+    /// without the member that says that nobody typed into a result. The first pass of this build gives the row both,
+    /// and the firing of the earlier build still publishes. A selection that holds a member is compared by it, so
+    /// another mark in the row rejects the firing, and so does an answer that was typed into a result which the
+    /// selection holds as its tool's output; a selection without the members is still compared by the bytes. A fence
+    /// of equal entries alone ends each fold that an update finds under way.
+    #[test]
+    fn publish_takes_a_selection_without_marks_for_the_row_that_gained_them() {
+        let marks = |marks: Option<&str>| (marks.map(str::to_owned), None);
+        let typed = |typed: Option<&str>| (None, typed.map(str::to_owned));
+        for (selected, stored, bytes, is_published) in [
+            (marks(None), marks(Some("")), "content-a", true),
+            (marks(None), marks(Some("a")), "content-a", true),
+            (marks(Some("")), marks(Some("")), "content-a", true),
+            (marks(Some("")), marks(Some("a")), "content-a", false),
+            (marks(Some("a")), marks(None), "content-a", false),
+            (marks(None), marks(Some("")), "content-b", false),
+            (typed(None), typed(Some("")), "content-a", true),
+            (typed(None), typed(Some("a digest")), "content-a", false),
+            (typed(Some("")), typed(Some("a digest")), "content-a", false),
+            (typed(Some("")), typed(None), "content-a", false),
+        ] {
+            let label = format!("{selected:?} {stored:?} {bytes}");
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+            let (mut meta, mut rows) = (publishing_meta(), selected_identity_delta());
+            let of_the_fold = &mut meta.history_summarizer.selected_range_identities[0];
+            let of_the_fold = &mut of_the_fold.block_identities[0];
+            (of_the_fold.marks, of_the_fold.typed) = selected;
+            let row = &mut rows.upserts.get_mut("m10").unwrap()[0];
+            (row.marks, row.typed) = stored;
+            bytes.clone_into(&mut row.byte_fingerprint);
+            let version = store
+                .commit_with_block_identities_for_test(
+                    "ses",
+                    None,
+                    &CoreState::empty(),
+                    &meta,
+                    &rows,
+                )
+                .unwrap();
+            let mut predicate = publish_predicate();
+            predicate
+                .selected_range_identities
+                .clone_from(&meta.history_summarizer.selected_range_identities);
+            let published =
+                store.publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
+                    session_id: "ses",
+                    expected_row_version: Some(version),
+                    expected_revert_epoch: 0,
+                    predicate: &predicate,
+                    project_path: "git:proj",
+                    history_segments: &[publish_history_segment()],
+                    events: &[],
+                    primer_candidates: &[],
+                    user_memory_candidates: &[],
+                    publication_floor_ordinal: 21,
+                    memory_reviewer_nonadmission: None,
+                    memory_reviewer_activation: None,
+                    published_at_ms: 0,
+                });
+            let is_rejected = matches!(
+                &published,
+                Err(HistorySummarizerPublishError::FenceRejected { reason }) if reason.contains("m10")
+            );
+            assert_eq!(
+                (published.is_ok(), is_rejected),
+                (is_published, !is_published),
+                "{label}: {published:?}"
+            );
+            let segments = store.load_history_segments("ses").unwrap().len();
+            assert_eq!(segments, usize::from(is_published), "{label}");
         }
     }
 
