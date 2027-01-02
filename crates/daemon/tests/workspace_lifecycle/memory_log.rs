@@ -101,12 +101,12 @@ async fn start() -> KernelDaemon {
     KernelDaemon::start_with(options).await
 }
 
-/// A connection of another's holds the Memory Store's log past the deadline: the answer names the log, with the claims
-/// retired behind that same call and no address overwritten. The Kernel's log is emptied by that call all the same. The
-/// repeat behind the read's end is `done` and makes no further commit of the request. It rejects a truncation whose failure
-/// is passed over, one ahead of the claims, which would spend their time, and a wait for the held log ahead of the Kernel's
-/// checkpoint, which would spend the time of that one. The last two it rejects only while the first call's deadline is no
-/// longer than such a wait, which is five seconds.
+/// A connection of another's holds the Memory Store's log past the deadline: the answer is `done` and tells the log, with the
+/// claims retired and each address overwritten behind that same call. The Kernel's log is emptied by that call all the same.
+/// The repeat behind the read's end tells it emptied and makes no further commit of the request. It rejects a `done` that
+/// waits for that log, a truncation whose failure is passed over, and a wait for the held log ahead of the claims, of the
+/// Kernel's checkpoint or of the overwrite, which would spend their time. The waits it rejects only while the first call's
+/// deadline is no longer than such a wait, which is five seconds.
 #[tokio::test]
 async fn a_memory_store_log_that_is_held_is_pending_and_the_repeat_settles_it() {
     let daemon = start().await;
@@ -134,10 +134,10 @@ async fn a_memory_store_log_that_is_held_is_pending_and_the_repeat_settles_it() 
     let asked = Instant::now();
     let held = write_within(&daemon, "erase", erase("note"), 5_000).await;
     println!("the call beside the reader took {:?}", asked.elapsed());
-    assert_eq!(held["erase"], pending("write_ahead_log"));
+    assert_eq!(held["erase"], log_pending(done()));
     let log = |log: &str| std::fs::metadata(root.join(log)).unwrap().len();
     assert_eq!(log(KERNEL_LOG), 0, "the log that nothing held");
-    assert_eq!((live(root, "evidence"), traces(root, &texts).0), (0, 2));
+    assert_eq!((live(root, "evidence"), traces(root, &texts).0), (0, 0));
     drop(reader);
     assert!(log(MEMORY_LOG) > 0, "the log that the repeat has to empty");
     let requests = "SELECT COUNT(*) FROM commit_log WHERE producer<>'eidnara-daemon/kernel-erase'";
@@ -200,7 +200,7 @@ async fn a_held_kernel_log_leaves_no_text_in_the_memory_stores_log() {
 }
 
 /// A pass holds the store's own connection when the call comes to the Memory Store's log. One that ends by itself within
-/// both bounds of the wait leaves the first call `done`. One that outlasts the wait's own bound by four seconds, or the
+/// both bounds of the wait leaves the log emptied. One that outlasts the wait's own bound by four seconds, or the
 /// deadline of a request whose time is spent in the Kernel's checkpoint, leaves it `pending` while the connection is still
 /// taken: the pass ends at the answer. That checkpoint stands between the try at the Memory Store's log and the wait for
 /// it, and the four seconds count from a message of its hook, which has emptied the Kernel's log itself by then: the
@@ -211,8 +211,8 @@ async fn a_held_kernel_log_leaves_no_text_in_the_memory_stores_log() {
 async fn an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound() {
     for (deadline_ms, spent_ahead, from_the_wait, held_for, answer) in [
         (30_000, false, false, 3, done()),
-        (30_000, false, true, 9, pending("write_ahead_log")),
-        (10_000, true, false, 13, pending("write_ahead_log")),
+        (30_000, false, true, 9, log_pending(done())),
+        (10_000, true, false, 13, held("write_ahead_log")),
     ] {
         let daemon = start().await;
         write(&daemon, "note", vec![insert("note", "note")]).await;

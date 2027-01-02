@@ -1183,11 +1183,11 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
             let kind = error.kind();
             format!("the erase was applied, and its line was not printed: {kind}")
         })?;
-        Ok(step_behind(&answer))
+        Ok((step_behind(&answer), left_behind(&answer)))
     })();
     let (status, line) = match done {
-        Ok(None) => (0, ERASE_DONE.to_owned()),
-        Ok(Some(step)) => (1, format!("{step}; {ERASE_PENDING}")),
+        Ok((None, left)) => (0, format!("{left}{ERASE_DONE}")),
+        Ok((Some(step), left)) => (1, format!("{step}; {left}{ERASE_PENDING}")),
         Err(line) => (1, line),
     };
     workspace_line(&line);
@@ -1196,6 +1196,16 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
 
 const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
 const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
+
+/// What the answer to an erase or a delete says of itself beside its state, ahead of the line on what each leaves.
+fn left_behind(answer: &serde_json::Value) -> String {
+    let log = (answer["memory_store_log"] == "pending").then_some(
+        "the log of the store that holds your sessions may still hold the text, and a further run tries to empty it; ",
+    );
+    let source = (answer["source_left"] == "owner_unknown")
+        .then_some("a stored source message stays, since the store does not tell whose it is; ");
+    [log, source].into_iter().flatten().collect()
+}
 
 /// The operator's next step by the `cause` of an answer that is not `done`; `None` where it is.
 fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
@@ -1233,18 +1243,18 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
             MemoryAct::Restore => ("the workspace is open again", 0, RESTORED),
         };
         // A delete's line is the answer's member `erase`, whose cause names the next step.
-        let step = match &line {
-            portable_gateway::Settled::Erase(erase) => step_behind(erase),
-            _ => None,
+        let (step, left) = match &line {
+            portable_gateway::Settled::Erase(erase) => (step_behind(erase), left_behind(erase)),
+            _ => (None, String::new()),
         };
         print_line(&line).map_err(|error| {
             let kind = error.kind();
             format!("{begun}, and its line was not printed: {kind}")
         })?;
-        Ok((status, step, said))
+        Ok((status, step, left + said))
     })();
     let (status, line) = match done {
-        Ok((status, None, line)) => (status, line.to_owned()),
+        Ok((status, None, line)) => (status, line),
         Ok((status, Some(step), line)) => (status, format!("{step}; {line}")),
         Err(line) => (1, line),
     };

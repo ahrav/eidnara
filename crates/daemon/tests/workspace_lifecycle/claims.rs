@@ -1275,7 +1275,7 @@ async fn a_deadline_that_passed_ahead_of_the_checkpoint_is_pending() {
     let mut request = commit_request(daemon.project(), "erase", "erase", vec![erase("note")]);
     request["deadline_ms"] = json!(3_000);
     let late = daemon.call(request).await;
-    assert_eq!(erased(&late), &pending("write_ahead_log"));
+    assert_eq!(erased(&late), &held("write_ahead_log"));
     assert_eq!(late["receipt"]["replayed"], true);
     assert!(!object(&daemon, &prose("note", 12)).exists());
     let answer = write(&daemon, "erase", vec![erase("note")]).await;

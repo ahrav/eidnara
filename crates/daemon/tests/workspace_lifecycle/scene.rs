@@ -74,11 +74,22 @@ pub fn ended_under(root: &Path, command: Command) -> (i32, String, String) {
 }
 
 pub fn done() -> Value {
-    json!({"state": "done", "joined": []})
+    json!({"state": "done", "joined": [], "memory_store_log": "emptied"})
 }
 
 pub fn pending(cause: &str) -> Value {
-    json!({"state": "pending", "cause": cause, "joined": []})
+    json!({"state": "pending", "cause": cause, "joined": [], "memory_store_log": "emptied"})
+}
+
+/// The member `erase` of a call that did not empty the Memory Store's log.
+pub fn log_pending(mut erase: Value) -> Value {
+    erase["memory_store_log"] = json!("pending");
+    erase
+}
+
+/// [`log_pending`] of a [`pending`].
+pub fn held(cause: &str) -> Value {
+    log_pending(pending(cause))
 }
 
 /// The Kernel store under `root`, opened to be read.

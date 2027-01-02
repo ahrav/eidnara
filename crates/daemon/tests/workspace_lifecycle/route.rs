@@ -72,7 +72,9 @@ async fn an_erase_takes_one_record_and_names_those_joined_to_it() {
 
     let answer = write(&daemon, "erase", vec![erase("m-1")]).await;
     let joined = json!(["fold-1", "one-1", "two-1", "whole-1"]);
-    assert_eq!(answer["erase"], json!({"state": "done", "joined": joined}));
+    let named =
+        |joined: Value| json!({"state": "done", "joined": joined, "memory_store_log": "emptied"});
+    assert_eq!(answer["erase"], named(joined));
     assert_eq!(answer["tokens"], json!([]), "no revision was live");
     assert_gone(root, &texts);
     assert_eq!(
@@ -85,7 +87,7 @@ async fn an_erase_takes_one_record_and_names_those_joined_to_it() {
     assert_eq!(object_ids(&served), ["whole-2"]);
     // A record is named for its own link alone, and not for one of a record it is joined to.
     let answer = write(&daemon, "erase-one", vec![erase("one-1")]).await;
-    assert_eq!(answer["erase"], json!({"state": "done", "joined": ["m-1"]}));
+    assert_eq!(answer["erase"], named(json!(["m-1"])));
 }
 
 /// A direct writer folded a record of another project into this one, and corrected a second into a record of this

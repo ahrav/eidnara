@@ -983,7 +983,8 @@ async fn an_erase_from_a_named_route_takes_a_row_of_the_project_as_one_from_any_
             let erase = json!({"op": "erase_decision", "object_id": target, "operator_id": "o"});
             let answer = eraser.commit(target, vec![erase]).await;
             assert_eq!(answer["state"]["kind"], "available", "{answer}");
-            assert_eq!(answer["erase"], json!({"state": "done", "joined": []}));
+            let done = json!({"state": "done", "joined": [], "memory_store_log": "emptied"});
+            assert_eq!(answer["erase"], done);
             answers.push(of_project(&daemon, &answer));
         }
         let page = none.read(json!({})).await;

@@ -946,6 +946,72 @@ async fn an_erase_ends_a_capture_whose_descriptor_expired_while_a_revision_cited
     assert_read(&daemon, &of_other, &others);
 }
 
+/// The message `id` of `tag`'s words, which `project` publishes in its session [`SESSION`].
+fn said_in(daemon: &KernelDaemon, project: &Path, id: &str, tag: &str) -> (ArtifactHandle, String) {
+    let text = prose(tag, 12);
+    let said = capture(&daemon.store(), project, id, &text, now_ms());
+    (said, text)
+}
+
+/// A capture with no source descriptor, whose project the store tells nobody, for a day.
+fn nobodys(store: &KernelStore) -> (ArtifactHandle, String) {
+    let text = prose("nobodys", 12);
+    let request = ArtifactIngestRequest {
+        domain_id: "memory".to_owned(),
+        retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_owned(),
+        retain_until: Some(now_ms() + DAY_MS),
+        ..ingest_request("nobodys", text.as_bytes(), Sensitivity::Normal)
+    };
+    (store.ingest_artifact(request).expect("the capture"), text)
+}
+
+/// A memory alone keeps two messages of its project, whose session is deleted, two of another project's in the same way, and
+/// one of nobody's; one of each project's has the same bytes. An erase of the memory, and a delete of its project, ends the
+/// project's own two, and tells nobody's beside `done` until its time is over. It rejects an erase that ends whatever its
+/// decisions alone cited, one that asks live source descriptors whose a message is, one that keeps its own row for another's
+/// equal bytes, one that is silent on nobody's or `pending` for it, and one that tells the other project's.
+#[tokio::test]
+async fn an_erase_ends_no_message_that_another_project_holds() {
+    for operation in [erase("note"), delete()] {
+        let daemon = start_opencode().await;
+        refuse_citation_ends(&daemon);
+        let (store, elsewhere) = (daemon.store(), tempfile::tempdir().unwrap());
+        write(&daemon, "note", vec![insert("note", "note")]).await;
+        let said =
+            |project: &Path, tag| ["same", tag].map(|tag| said_in(&daemon, project, tag, tag));
+        let own = said(daemon.project(), "own");
+        let [same, theirs] = said(elsewhere.path(), "theirs");
+        let others = [nobodys(&store), same, theirs];
+        for (said, _) in own.iter().chain(&others) {
+            cite(&store, "dec-note", &said.evidence_id);
+        }
+        delete_session(&daemon).await;
+        delete_session_in(&daemon, elsewhere.path(), SESSION).await;
+
+        write(&daemon, "end", vec![operation.clone()]).await;
+        materialize(&store);
+        let mut told = done();
+        told["source_left"] = json!("owner_unknown");
+        let answer = write(&daemon, "end", vec![operation.clone()]).await;
+        assert_eq!(answer["erase"], told);
+        assert_refused(&daemon, &own[0].0);
+        assert_ended(&daemon, &own[1].0, &own[1].1);
+        for (said, text) in &others {
+            assert_read(&daemon, said, text);
+        }
+        let swept = |at| {
+            store
+                .expire_harness_captures(now_ms() + at)
+                .unwrap()
+                .retired
+        };
+        assert_eq!(swept(2 * DAY_MS), 1);
+        let answer = write(&daemon, "end", vec![operation]).await;
+        assert_eq!(answer["erase"], done());
+        assert_eq!(swept(PAST_DEADLINES_MS), 2);
+    }
+}
+
 /// The delete takes the claims of 42 records in a part, with six published objects each. Those of the first part cited 294
 /// captures of a deleted session, where four more objects have room in the part's commit, so that two further commits
 /// take 290. Each capture is refused from the first call on. The capture of a session that stands and the one that another
@@ -1941,7 +2007,11 @@ async fn an_earlier_text_in_a_standing_session_ends_only_where_a_memory_once_cit
 }
 
 async fn delete_session_of(daemon: &KernelDaemon, session: &str) {
-    let route = bind_as(daemon, 8, daemon.project(), "opencode", session, None).await;
+    delete_session_in(daemon, daemon.project(), session).await;
+}
+
+async fn delete_session_in(daemon: &KernelDaemon, project: &Path, session: &str) {
+    let route = bind_as(daemon, 8, project, "opencode", session, None).await;
     let request = json!({"method": "session.delete", "session_id": session});
     let deleted = daemon.call_on(route, request).await;
     assert_eq!(deleted["ok"], true, "{deleted}");

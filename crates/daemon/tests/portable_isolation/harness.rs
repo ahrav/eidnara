@@ -730,8 +730,8 @@ impl Site {
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         };
-        let done = json!({"state": "done", "joined": []});
-        assert_eq!(erased["erase"], done, "{key}: {erased}");
+        let answer = [&erased["erase"]["state"], &erased["erase"]["joined"]];
+        assert_eq!(answer, [&json!("done"), &json!([])], "{key}: {erased}");
         let first = receipts.remove(0);
         let replay = json!({"commit_seq": first["commit_seq"], "replayed": true});
         assert!(first["commit_seq"].is_u64(), "{key}: {first}");
@@ -971,7 +971,7 @@ impl Site {
             self.settled(1).await;
             let (status, stdout, stderr) = run(erase_command(&self.root, &args));
             let erase: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
-            if erase == json!({"state": "done", "joined": []}) {
+            if [&erase["state"], &erase["joined"]] == [&json!("done"), &json!([])] {
                 assert_eq!(status, 0, "{stderr}");
                 return;
             }

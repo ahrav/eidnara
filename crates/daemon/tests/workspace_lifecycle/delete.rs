@@ -31,7 +31,7 @@ use super::claims::{
     NOW, behind, cite, erased_record, evidence_of, kept_rows, live, materialize_within, others,
     put_back, traces,
 };
-use super::command::{SOON, Scripted, printed};
+use super::command::{SOON, SOURCE_LEFT, Scripted, printed};
 use super::files::{commit, send, send_as, start};
 use super::projection;
 use super::references::pay;
@@ -496,17 +496,17 @@ async fn a_deadline_with_rows_left_and_a_held_off_log_are_pending() {
     let evidence = live(root, "evidence");
     assert_eq!(evidence, 2);
     let tip = daemon.tip();
-    assert_eq!(within(2_000).await, pending("records"));
+    assert_eq!(within(2_000).await, held("records"));
     let stands = (daemon.tip(), left(root), live(root, "evidence"));
     assert_eq!(stands, (tip + 1, 1, evidence));
 
     // The consumer passes the request's commit here, and no batch: the newest batch is what it has to pass. The held-off
     // log takes five seconds of the deadline, and the steps behind the wait for the consumer have five.
     materialize(&store);
-    assert_eq!(within(12_000).await, pending("claim_artifacts"));
+    assert_eq!(within(12_000).await, held("claim_artifacts"));
     assert_eq!((left(root), live(root, "evidence")), (0, 0));
     materialize(&store);
-    assert_eq!(within(30_000).await, pending("write_ahead_log"));
+    assert_eq!(within(30_000).await, held("write_ahead_log"));
     // The Memory Store's log is a cause as the Kernel's is: no address is overwritten beside it.
     assert_eq!(
         traces(root, &[prose("note", 12), prose("notewhy", 12)]).0,
@@ -932,7 +932,7 @@ async fn a_message_that_could_not_be_abandoned_is_pending() {
         );
         memory.execute_batch(&refuse).unwrap();
         let refused = write(&daemon, "delete", vec![delete()]).await;
-        assert_eq!(refused["erase"], pending("records"), "{refusal}");
+        assert_eq!(refused["erase"], held("records"), "{refusal}");
         assert_eq!((left(root), published(root)), (0, [2, 2]));
         assert_eq!(rows_holding(&memory, said).len(), 1);
         memory.execute_batch("DROP TRIGGER refuse").unwrap();
@@ -1833,11 +1833,12 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     let (status, stdout, stderr) = ended_under(&root, delete_command(&root, &worded));
     let line = "eidnara-host workspace: delete rejected (conflict: reason_withheld); nothing was written\n";
     assert_eq!((status, stdout.as_str(), stderr.as_str()), (1, "", line));
-    *host.answer.lock().unwrap() = answer(pending("claim_artifacts"));
+    let mut left = pending("claim_artifacts");
+    left["source_left"] = json!("owner_unknown");
+    *host.answer.lock().unwrap() = answer(left.clone());
     let (status, stdout, stderr) = ended_under(&root, delete_command(&root, &args));
-    let line = format!("eidnara-host workspace: {SOON}; {PENDING}");
-    let printed = (status, printed(&stdout), stderr);
-    assert_eq!(printed, (1, pending("claim_artifacts"), line));
+    let line = format!("eidnara-host workspace: {SOON}; {SOURCE_LEFT}; {PENDING}");
+    assert_eq!((status, printed(&stdout), stderr), (1, left, line));
     *host.answer.lock().unwrap() = answer(done());
     // The longest id and operator that the parser takes.
     let (id, operator) = ("w".repeat(256), "o".repeat(512));

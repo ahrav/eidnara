@@ -2179,9 +2179,11 @@ node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace eras
 
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
-says that the logs of both stores, the one that holds your memories and the one that holds your sessions, were written
-back behind this run and were empty then, that no search file stands that may have been built before the erase, and
-that no copy made for search stands, unless something else in the store holds the same words. With `"state":"pending"`
+says that the log of the store that holds your memories was written
+back behind this run and was empty then, that no search file stands that may have been built before the erase, and
+that no copy made for search stands, unless something else in the store holds the same words. `"memory_store_log":"emptied"`
+says the same of the log of the store that holds your sessions. Where it reads `pending`, also beside `done`, that log may
+still hold the text: the line on standard error says so, and you run the same command again. With `"state":"pending"`
 it exits 1:
 
 - The memory's text is replaced in the store, and with the cause `write_ahead_log` a log of one of the two stores may
@@ -2231,12 +2233,14 @@ that the command does not take.
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a page that
 an earlier build freed in the store's file, or a gap that a moved row left there. Nor does it reach a message of yours
 that still waits to be read for memory, which can bring the words back as a new memory: `workspace delete-memory` takes
-those of a project. Until the erase prints `done`, the log of the store that
+those of a project. Until the erase prints `"memory_store_log":"emptied"`, the log of the store that
 holds your sessions can keep the words, unless the daemon has ended by a stop or Eidnara has deleted a session.
 A source message that the memory cites, which is stored only where source
 capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
 or, at the earliest, with the message's 30 days, or another memory cites it; where
-neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read; the contract's section
+neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read. An erase ends no source
+message of another project. Where the store does not tell whose one is, it stays until the time that it was stored with
+is over, and the erase prints `"source_left":"owner_unknown"`. The contract's section
 [Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session whose own
 start is not refused, but whose requests the daemon refuses, goes on sending the block that it has, with the erased
 words in it, until you close OpenCode or leave that session. While the daemon is away, stopped or still starting, an
@@ -2304,7 +2308,7 @@ Memory Store's file, in a gap where the store moved the message's row. It leaves
 histories and summaries, the project's notes, the source messages of its sessions and the kept copies of its listed
 files, which are stored where source
 capture or memory review was turned on, and the record of which memories each session was shown. A source message of a
-session that was deleted before, and that only the deleted memories still cited, ends with them; deleting all, as
+session of this workspace that was deleted before, and that only the deleted memories still cited, ends with them; deleting all, as
 [Removing what Eidnara
 stored](#removing-what-eidnara-stored) says, removes these too.
 

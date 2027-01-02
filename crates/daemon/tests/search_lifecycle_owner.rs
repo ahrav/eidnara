@@ -7860,8 +7860,7 @@ async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment(
     };
     erase().await;
     publish();
-    let pending =
-        serde_json::json!({ "state": "pending", "cause": "claim_artifacts", "joined": [] });
+    let pending = serde_json::json!({ "state": "pending", "cause": "claim_artifacts", "joined": [], "memory_store_log": "emptied" });
     assert_eq!(erase().await["erase"], pending);
     envelope_ends(&home).await;
     assert_eq!(erase().await["erase"], pending);
@@ -7880,7 +7879,7 @@ async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment(
     let answer = erase().await;
     assert_eq!(
         answer["erase"],
-        serde_json::json!({ "state": "done", "joined": [] })
+        serde_json::json!({ "state": "done", "joined": [], "memory_store_log": "emptied" })
     );
     assert_eq!(answer["receipt"]["replayed"], true);
     assert_eq!(holding(&home, &[&text]), [Vec::<String>::new()]);

@@ -3044,7 +3044,8 @@ async fn an_erase_of_a_project_ends_what_each_route_holds_for_it() {
     let kernel = handler.kernel.kernel_store().unwrap();
     crate::claim_sources::ClaimMaterializer::register(&kernel, now_ms()).unwrap();
     let erased = erase_the_project(&handler, &project).await;
-    assert_eq!(erased["erase"], json!({ "state": "done", "joined": [] }));
+    let done = json!({ "state": "done", "joined": [], "memory_store_log": "emptied" });
+    assert_eq!(erased["erase"], done);
     assert_eq!(
         [8, 9, 10].map(|route| held(&handler, route).len()),
         [0, 0, 1]

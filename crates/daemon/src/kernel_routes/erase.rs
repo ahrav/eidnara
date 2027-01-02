@@ -253,15 +253,25 @@ pub(super) fn settle(
         let memory = waiting.store.as_ref();
         memory.is_none_or(|memory| memory.truncate_log(Some(deadline)).is_ok())
     };
-    let cause = left_outside(store, &decisions, false, behind, data_home, emptied, until);
-    Ok(erase_member(cause, &record.joined))
+    let left = left_outside(store, &decisions, false, behind, data_home, emptied, until);
+    Ok(erase_member(left, &record.joined))
 }
 
-fn erase_member(cause: Option<&str>, joined: &BTreeSet<String>) -> Value {
-    match cause {
-        None => json!({"state": "done", "joined": joined}),
-        Some(cause) => json!({"state": "pending", "cause": cause, "joined": joined}),
+/// What an erase left: the first cause for which its answer is `pending`, whether this call emptied the Memory Store's
+/// log, and whether a live source message of which the store does not tell the project stays though no live row cites it.
+type Left = (Option<&'static str>, bool, bool);
+
+fn erase_member((cause, log_is_empty, of_nobody): Left, joined: &BTreeSet<String>) -> Value {
+    let log = if log_is_empty { "emptied" } else { "pending" };
+    let state = if cause.is_none() { "done" } else { "pending" };
+    let mut member = json!({"state": state, "joined": joined, "memory_store_log": log});
+    if let Some(cause) = cause {
+        member["cause"] = json!(cause);
     }
+    if of_nobody {
+        member["source_left"] = json!("owner_unknown");
+    }
+    member
 }
 
 /// The deadline of the waits behind the commit, and whether to end between two of their steps.
@@ -273,7 +283,7 @@ type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 /// ([`consumer_behind`]). Where `stopped` says so, the claims' step ends early and no checkpoint runs. Only where no
 /// cause is left are the addresses overwritten: until then a repeat finds a late publication, an ingest in flight and an
 /// unreadable object file by them. `memory_log_emptied` says whether this call truncated the Memory Store's log
-/// within the time that it is given, or `true` where none is open; a failure is a cause like the Kernel's. An erase truncates
+/// within the time that it is given, or `true` where none is open; a failure is a cause for a delete alone. An erase truncates
 /// when it is asked, behind the claims' step, since a held log can spend the deadline; a project's delete has already.
 fn left_outside(
     store: &KernelStore,
@@ -283,7 +293,7 @@ fn left_outside(
     data_home: Option<&Path>,
     memory_log_emptied: impl Fn(Duration) -> bool,
     (deadline, stopped): Until,
-) -> Option<&'static str> {
+) -> Left {
     // The claim consumer's checkpoint is read ahead of the artifacts: behind it the consumer publishes nothing more of
     // the decisions. Read the other way round, a late publication could land between the two.
     let passed = consumer.as_ref().is_some_and(|read| {
@@ -292,23 +302,24 @@ fn left_outside(
     });
     // The artifacts are asked ahead of the projection's files: a build whose snapshot holds one of them pins it until
     // its own files stand. The checkpoint comes behind the commits of this step.
-    let (artifacts_gone, clean_from, addressed) =
+    let (artifacts_gone, clean_from, addressed, of_nobody) =
         clear_claims(store, decisions, project, commit_seq, (deadline, stopped)).unwrap_or((
             false,
             commit_seq,
             Vec::new(),
+            false,
         ));
     let truncated = || !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
     // The Memory Store's log is tried ahead of the wait for a held log of the Kernel, which can spend the deadline, and is
-    // waited for behind it: a held log of one store keeps no text in the log of the other. Each other call of the Memory
+    // waited for behind all else: no text in the other log and no address of an erase waits for it. Each other call of the Memory
     // Store waits behind that wait, so it is no longer than one for a read of the rows.
     let tried = memory_log_emptied(LOG_TRY);
-    let log_is_empty = truncated() & (tried || memory_log_emptied(READ_WAIT));
+    let log_is_empty = truncated() && (tried || !project);
     let history = consumer.as_ref().map(|read| read.target.incarnation);
     let projection_is_clean = data_home
         .zip(consumer)
         .is_some_and(|(home, read)| built_from(home, &read, clean_from).unwrap_or(false));
-    if !projection_is_clean {
+    let cause = if !projection_is_clean {
         Some("search_projection")
     } else if !passed || !artifacts_gone {
         Some("claim_artifacts")
@@ -322,7 +333,8 @@ fn left_outside(
     } else {
         // The store's file holds the rows as they were until the log is moved into it.
         (!truncated()).then_some("write_ahead_log")
-    }
+    };
+    (cause, tried || memory_log_emptied(READ_WAIT), of_nobody)
 }
 
 /// The commit that the claim consumer must have passed, and the read of its checkpoint that decides, `None` for one that
@@ -490,8 +502,9 @@ pub(super) fn erase_project(
     data_home: Option<&Path>,
     budget: &SharedBudget,
 ) -> Result<Value, KernelError> {
-    let answer = |cause| Ok(erase_member(cause, &BTreeSet::new()));
+    let answer = |left| Ok(erase_member(left, &BTreeSet::new()));
     let abandoned = waiting.abandon(project.digest(), budget);
+    let records = (Some("records"), abandoned.is_some_and(|it| it.1), false);
     loop {
         // Each batch refuses a spent budget ahead of its commit, which is the check between two of them.
         #[cfg(test)]
@@ -503,12 +516,12 @@ pub(super) fn erase_project(
         match taken {
             Ok(true) => std::thread::sleep(WRITER_TURN),
             Ok(false) => break,
-            Err(KernelError::Deadline) => return answer(Some("records")),
+            Err(KernelError::Deadline) => return answer(records),
             Err(error) => return Err(error),
         }
     }
     let Some((found, log_is_truncated)) = abandoned else {
-        return answer(Some("records"));
+        return answer(records);
     };
     let (_, (decisions, newest)) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let decisions = preview.remediated_decisions(project.scope())?;
@@ -546,30 +559,28 @@ pub(super) fn erase_project(
 /// speaks of the published evidence alone: it is set where each artifact of it that is left is named by other live
 /// evidence and no live row cites the evidence of a project. The number is the first commit that a clean projection can
 /// be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs. The ids are those of
-/// the retired published evidence that still holds its artifact's address.
+/// the retired published evidence that still holds its artifact's address. Of the captures it takes those of the
+/// decisions' own project; the last flag says that one stays whose project the store does not tell.
 fn clear_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
     project: bool,
     commit_seq: i64,
     (deadline, stopped): Until,
-) -> Result<(bool, i64, Vec<String>), KernelError> {
+) -> Result<(bool, i64, Vec<String>, bool), KernelError> {
     let width = if project {
         CLAIMED_DECISIONS
     } else {
         usize::MAX
     };
-    let mut digests = BTreeSet::new();
+    let (mut digests, mut of_nobody) = (BTreeSet::new(), false);
     for decisions in decisions.chunks(width) {
         if stopped() {
             return Err(KernelError::Deadline);
         }
-        digests.extend(retire_claims(
-            store,
-            decisions,
-            commit_seq,
-            (deadline, stopped),
-        )?);
+        let (named, left) = retire_claims(store, decisions, commit_seq, (deadline, stopped))?;
+        digests.extend(named);
+        of_nobody |= left;
     }
     let mut held = BTreeSet::new();
     for digest in digests {
@@ -611,7 +622,7 @@ fn clear_claims(
             Ok(())
         })?;
     }
-    Ok((!stands, end, addressed))
+    Ok((!stands, end, addressed, of_nobody))
 }
 
 /// Overwrites the address and the length in the rows of the retired `evidence`, each with the descriptors that
@@ -652,14 +663,15 @@ fn forget_addresses(
 /// The retirement of [`clear_claims`], in one commit where any is owed, and in further ones for the captures past
 /// [`COMMIT_OBJECTS`], each under a key of the tip ahead of it. Returns the digests of the artifacts that the evidence
 /// names: of the captures those that this call ends or that ended before, so that a repeat asks again for a file that a
-/// hold kept, and none that a live row cited at the read. The collector asks again.
+/// hold kept, and none that a live row cited at the read. The collector asks again. The flag is [`clear_claims`]'s last.
 fn retire_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
     commit_seq: i64,
     until: Until,
-) -> Result<BTreeSet<String>, KernelError> {
+) -> Result<(BTreeSet<String>, bool), KernelError> {
     let (descriptors, mut evidence) = published_ids(decisions.iter())?;
+    let mut of_nobody = false;
     let (mut tip, read) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let mut owed = false;
         for id in &descriptors {
@@ -681,6 +693,8 @@ fn retire_claims(
                 digests.insert(standing.artifact_digest);
                 if standing.retirable {
                     captures.insert(id);
+                } else {
+                    of_nobody |= standing.live;
                 }
             }
         }
@@ -700,7 +714,7 @@ fn retire_claims(
             Ok(String::new())
         })?;
     }
-    Ok(digests)
+    Ok((digests, of_nobody))
 }
 
 /// Commits a step that the erase behind `commit_seq` owes for `evidence`, under a key of its `kind`, which a later tip
@@ -758,12 +772,14 @@ mod tests {
             Ok(String::new())
         });
         seeded.unwrap();
-        let request = kernel::ArtifactIngestRequest {
+        let mut request = kernel::ArtifactIngestRequest {
             domain_id: "memory".to_owned(),
             retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_owned(),
             retain_until: Some(crate::now_ms() + 60_000),
             ..ingest_request("said", b"made-up words", kernel::Sensitivity::Normal)
         };
+        // A route's key, which names the project that holds the capture.
+        request.intent.operation_key = format!("{}:said", ProjectBinding::new(&project).digest());
         let capture = request.object_id.clone();
         let cited = store.ingest_artifact(request).unwrap();
         let noted = store.commit(intent("note"), |envelope| {
@@ -964,6 +980,7 @@ mod tests {
                 |_| true,
                 until,
             )
+            .0
         };
         // The tries that the store had made in vain when the writer was taken, and the looks that were told of the cancel.
         let (taken, told) = (Cell::new(None), Cell::new(0));
@@ -1010,6 +1027,7 @@ mod tests {
                 |_| true,
                 until,
             )
+            .0
         };
         let late = (0..10).find_map(|doubled| {
             let deadline = Instant::now() + Duration::from_millis(250 << doubled);
@@ -1071,7 +1089,7 @@ mod tests {
             let home = Some(dir.path());
             erase_project(&kernel, &project, by, &waiting, home, budget.shared()).unwrap()
         };
-        let records = json!({"state": "pending", "cause": "records", "joined": []});
+        let records = json!({"state": "pending", "cause": "records", "joined": [], "memory_store_log": "pending"});
         assert_eq!(asked(None, 30_000, false), records);
         let pending = || {
             queue
@@ -1324,7 +1342,8 @@ mod tests {
         let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
         let (record, home) = (("note", erased.unwrap().commit_seq), Some(dir.path()));
         let settled = settle(&kernel, &project, record, &waiting, home, budget.shared());
-        assert_eq!(settled, Ok(json!({"state": "done", "joined": []})));
+        let done = json!({"state": "done", "joined": [], "memory_store_log": "emptied"});
+        assert_eq!(settled, Ok(done));
     }
 
     /// A batch that stands can answer an error, here as the record of the answered commits refuses its write. The delete

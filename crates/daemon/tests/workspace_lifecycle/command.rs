@@ -53,6 +53,10 @@ pub fn printed(stdout: &str) -> Value {
     serde_json::from_str(line).expect("a JSON line")
 }
 
+const LOG_LEFT: &str = "the log of the store that holds your sessions may still hold the text, and a further run tries to empty it";
+pub const SOURCE_LEFT: &str =
+    "a stored source message stays, since the store does not tell whose it is";
+
 /// The first clause of the line under a `pending` answer with the cause `claim_artifacts` or `write_ahead_log`.
 pub const SOON: &str = "run the same command again in a few seconds";
 
@@ -627,11 +631,9 @@ async fn a_done_erase_with_joined_records_exits_0() {
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
     }
     let erased = |key, joined: &[&str]| {
+        let all = json!({"state": "done", "joined": joined, "memory_store_log": "emptied"});
         let erase = erase_in(&root, &["--workspace", "workspace-a"], key);
-        assert_eq!(
-            erase,
-            applied(0, json!({"state": "done", "joined": joined}))
-        );
+        assert_eq!(erase, applied(0, all));
         assert_eq!(payload(&root, key), marker());
     };
     // A key is taken as it stands: in its decoded form it is found, and percent-encoded, as a list can show it, it is not.
@@ -1492,6 +1494,13 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
             "deadline_ms": 25_000,
         })
     );
+    // A `done` says nothing of the other store's log or of a message of nobody's: the line does, and the status stays 0.
+    let mut left = log_pending(done());
+    left["source_left"] = json!("owner_unknown");
+    *host.answer.lock().unwrap() = applied(left.clone());
+    let (status, stdout, stderr) = ended_under(&root, erase_command(&root, &args));
+    let told = DONE.replace(": the", &format!(": {LOG_LEFT}; {SOURCE_LEFT}; the"));
+    assert_eq!((status, printed(&stdout), stderr), (0, left, told));
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }

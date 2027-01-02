@@ -2303,13 +2303,14 @@ says so.
   every revision with them. The command reaches the records of scope `workspace`, and where `--principal` names a
   principal, as its host names it in Bind, the records kept for that principal too. For the key of a record kept for a
   principal that the command does not name, it answers as for a key that no record has, and the text stands.
-  `done` means that this call's checkpoint was not held back, the Kernel's write-ahead log is empty, this call emptied the
-  Memory Store's write-ahead log, the daemon can tell that every search projection file under the data root was built from Kernel state at or after the erase
+  `done` means that this call's checkpoint was not held back, the Kernel's write-ahead log is empty,
+  the daemon can tell that every search projection file under the data root was built from Kernel state at or after the erase
   commit, no registered claim consumer of the daemon has yet to pass that commit, and no artifact that the daemon
   published from the record still stands, unless other live evidence names the same bytes. If any of those checks
   fails or a retirement behind the erase's own commit failed, the erase result is `pending`, with the first cause
   that applies: `search_projection` for the projection check, `claim_artifacts` for the claim consumer or artifact
-  check or that retirement, and `write_ahead_log` otherwise. A repeat of the same request under the same operation
+  check or that retirement, and `write_ahead_log` otherwise. Beside either, `memory_store_log` tells whether this call `emptied`
+  the Memory Store's write-ahead log or that is `pending`, and can then still hold the erased text. A repeat of the same request under the same operation
   key, with the same `--principal` as the first, or with none where the first had none, makes no further commit of
   the request and checks again. On a build whose host wire overwrites the address and byte length of retired
   evidence, the operator's `done` and `pending` follow Sections 7.16 and 7.17 of the host wire protocol, including
@@ -2318,12 +2319,13 @@ says so.
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue, stored
   histories or prompts of sessions that were shown the record, a cited source message while a live source descriptor or
-  another live row still cites it, staged review facts, review proposals that wrote no revision of the record, a
+  another live row still cites it, or where another project holds it or the store does not tell its project, staged review facts, review proposals that wrote no revision of the record, a
   statement record (the store's own record of words that it approved as the user's own statement) that stands under
   another scope than the record and on whose approval a revision of the record was admitted, host copies such as
-  backups, or the memory of a daemon, a gateway or a harness that still runs. A source message here is a message, or the result of a tool call, that source capture stored. One that the
+  backups, or the memory of a daemon, a gateway or a harness that still runs. A source message here is a message, or the result of a tool call, that source capture stored. One of the record's own project that the
   record cited and that no live row cites when the call looks is retired by that call, in a commit behind the erase's
   own; where that commit fails the answer is `pending`, and from the retirement on the store answers no read of it.
+  One that stays since the store does not tell its project is told beside either answer, as `source_left` with `owner_unknown`.
   The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
   kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest
   of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. The operation key of

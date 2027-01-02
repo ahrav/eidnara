@@ -1053,7 +1053,7 @@ async fn an_imported_correction_stands_as_one_that_the_daemon_made() {
     for root in roots_of {
         let args = [&NAMED[..], &["--key", "old", "--operator", OPERATOR]].concat();
         let (status, stdout, stderr) = ended(workspace_command(root, "erase-record", &args));
-        let line = "{\"joined\":[],\"state\":\"done\"}\n";
+        let line = "{\"joined\":[],\"memory_store_log\":\"emptied\",\"state\":\"done\"}\n";
         assert_eq!((status, stdout.as_str()), (0, line), "{stderr}");
         assert_eq!(
             ["old", "new"].map(|id| payload(root, id)),

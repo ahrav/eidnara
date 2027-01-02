@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::KernelStore;
 use super::envelope::{Envelope, Sensitivity};
+use super::evidence_holder::holds;
 use super::redaction::{identity, redact};
 use super::slice::{EVIDENCE_CITED_SQL, EvidenceStanding, ObservationPayload, ObservationSpec};
 use super::source_hold::{Descriptors, descriptor_rows_sql};
@@ -21,7 +22,7 @@ use super::source_identity::{
     encode_preserving_span, payload_id, select, well_formed_value,
 };
 use super::{
-    CachedSql, KernelError,
+    CachedSql, KernelError, ProjectScope,
     cas::{ExactEvidence, MAX_TEXT_FIELD_BYTES, exact_evidence, is_artifact_digest},
     map_sqlite,
 };
@@ -1445,7 +1446,7 @@ impl Envelope<'_> {
         Ok(found)
     }
 
-    /// The harness captures that the decision `object_id`, live or retired, cites by its own row or by one of its events and that no live row cites: each evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] by its object id, which is not its evidence id, the ended ones too. One is `retirable` here where it is live. A row of the class whose object is of another kind than `evidence`, as a caller's ingest can store one, is left out, since [`Self::retire_evidence`] refuses it.
+    /// The harness captures of the decision's own project that the decision `object_id`, live or retired, cites by its own row or by one of its events and that no live row cites: each evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] by its object id, which is not its evidence id, the ended ones too. One that another project holds is left out. One is `retirable` here where it is live, but for one whose project or whose decision's is not readable ([`KernelStore::evidence_holder`]): that one is listed while it is live alone. A row of the class whose object is of another kind than `evidence`, as a caller's ingest can store one, is left out, since [`Self::retire_evidence`] refuses it.
     ///
     /// # Errors
     ///
@@ -1455,7 +1456,9 @@ impl Envelope<'_> {
         object_id: &str,
     ) -> Result<Vec<(String, EvidenceStanding)>, KernelError> {
         let sql = format!(
-            "SELECT e.object_id,e.artifact_digest,e.invalidated_commit_seq IS NULL
+            "SELECT e.object_id,e.artifact_digest,e.invalidated_commit_seq IS NULL,e.evidence_id,
+                    (SELECT t.exact_value FROM decisions n JOIN scope_term t USING(scope_id)
+                     WHERE n.object_id=?1 AND t.dimension='project' AND t.operator='exact')
              FROM evidence_meta e
              JOIN object_registry g ON g.object_id=e.object_id AND g.object_kind='evidence'
              WHERE e.evidence_id IN (SELECT n.evidence_id FROM decisions n WHERE n.object_id=?1
@@ -1471,13 +1474,23 @@ impl Envelope<'_> {
                 live: row.get(2)?,
                 retirable: row.get(2)?,
             };
-            Ok((row.get(0)?, standing))
+            let cited = (row.get::<_, String>(3)?, row.get::<_, Option<String>>(4)?);
+            Ok((row.get(0)?, standing, cited))
         };
         let of = [object_id, crate::HARNESS_CAPTURE_RETENTION_CLASS];
-        self.tx
-            .prepare_cached(&sql)
+        let cited: Vec<_> = (self.tx.prepare_cached(&sql))
             .and_then(|mut statement| statement.query_map(of, standing)?.collect())
-            .map_err(map_sqlite)
+            .map_err(map_sqlite)?;
+        let mut captures = Vec::new();
+        for (id, mut standing, (evidence, project)) in cited {
+            let project = project.and_then(|digest| ProjectScope::new(&digest).ok());
+            let is_own = project.map_or(Ok(None), |project| holds(self.tx, &evidence, &project))?;
+            standing.retirable &= is_own == Some(true);
+            if is_own.unwrap_or(standing.live) {
+                captures.push((id, standing));
+            }
+        }
+        Ok(captures)
     }
 
     /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, covers at `now`. A review reads a message through its live row. A backup and a search projection read the file, which the collector keeps under their holds, so those do not count here: a row that waited for them would stay readable while one such hold follows the other. The change that adds a kind of hold decides whether it counts here. A hold with no deadline stands until its release. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out, and so is one that [`Self::retire_evidence`] refuses, since its object is of another kind than `evidence` or since today's scanner would rewrite its id: one refusal would roll a caller's page back. At most `max_rows` of the rest, the oldest retention deadline first. One call reads the live captures of every session.
