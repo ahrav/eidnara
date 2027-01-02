@@ -234,7 +234,9 @@ describe("todowrite tool rendering", () => {
             const toolCallId = `call-theirs-${todowriteEnabled}`;
             const call = { sessionId: "ses-theirs", todos, todowriteEnabled, toolCallId };
             expect(capturePiTodowriteArgsIfCompatible(call)).toBe(true);
-            return renderCall({}, identityTheme, { toolCallId } as never).render(80)[0]?.trim();
+            return renderCall({}, identityTheme, { toolCallId } as never)
+                .render(80)[0]
+                ?.trim();
         });
         expect(shown).toEqual(["Todos — 0 active", "Todos — 1 active"]);
     });
