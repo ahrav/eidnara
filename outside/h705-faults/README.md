@@ -60,8 +60,10 @@ PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/replay-waiting-rule.ts 
 PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/summary.ts rows/sync-eio.jsonl <(cat rows/sync-lie.jsonl rows/sync-first.jsonl)
 ```
 
-`walk.ts`: operations `put`, `correct`, `erase`, `capture`, `start` (a start over a store that holds a rule) and
-`first` (a first start); modes `eio` and `lie`; `<n>` is the n-th sync call of the daemon from the operation's begin.
+`walk.ts`: operations `put`, `correct`, `erase`, `capture`, `start` (a start over a store that holds a rule),
+`first` (a first start) and `stop` (a clean stop, with a typed rule waiting); modes `eio` and `lie`; `<n>` is the n-th
+sync call of the daemon from the operation's begin, and a fourth word names the end of the path whose n-th sync is
+meant (`walk.ts case stop lie 1 context/store.db`).
 A row holds what the caller was told, what a fresh binding reads and finds under the same daemon (`live`) and under a
 daemon started behind a SIGKILL (`after`), the same request sent again (`again`), and the files that hold each marker
 word. `rwalk.ts`: families `wal`, `db`, `dbe` and `ack` (its head says what each store holds); `<n>` is the n-th read
@@ -70,8 +72,9 @@ the memory store's log behind a rule that waits on the capture road.
 
 ## The rows
 
-`rows/` holds the seat's own runs of 2 January 2027, one JSON line a case (2,642 cases): `sync-eio.jsonl` and
-`sync-lie.jsonl` (108 each: put, correct, capture, erase, start), `sync-first.jsonl` (84), `read-kernel.jsonl` (1,434:
+`rows/` holds the seat's own runs of 2 January 2027, one JSON line a case: `sync-eio.jsonl` and
+`sync-lie.jsonl` (108 each: put, correct, capture, erase, start), `sync-first.jsonl` (84), `sync-stop.jsonl` (44),
+`read-kernel.jsonl` (1,434:
 `wal`, `db`, `dbe`, `ack`), `read-kernel-second-start.jsonl` (29) and `read-memory-store.jsonl` (874), with the five
 runs of no fault in `record.jsonl`. `replay/` holds the transcripts of the two findings in which the build itself
 destroys what it had accepted behind one wrong read inside a start:
@@ -83,7 +86,17 @@ destroys what it had accepted behind one wrong read inside a start:
 - `store.db-wal`, read wrong once at the start: a rule that was handed in and accepted is in no file, and `status`
   reads `healthy` (`waiting-rule-wrong-read-frame190.txt`, its control and the same read failed with `EIO`).
 
-The branch also holds a failing test of the first in the tree's own form (`crates/kernel/tests/kernel_open.rs`,
-`a_log_that_reads_wrong_behind_the_comparison_with_its_record_is_refused_and_left_as_it_is`) and a prototype of 18
-lines in `crates/kernel/src/open.rs` under which it passes. The seat's requests (`OUTSIDE-attack-…`) hold the
-findings and the table.
+The branch also holds, for each of the two, a failing test in the tree's own form and a prototype under which it
+passes and the same walk through the daemon loses nothing:
+
+- `crates/kernel/tests/kernel_open.rs`,
+  `a_log_that_reads_wrong_behind_the_comparison_with_its_record_is_refused_and_left_as_it_is`, and 18 lines in
+  `crates/kernel/src/open.rs`: the writer's own newest commit is compared with the record ahead of its first write,
+  and a writer that is refused closes with no checkpoint.
+- `crates/storage/src/lib.rs`, `a_log_that_reads_wrong_behind_the_inspection_is_not_opened_as_the_shorter_store`, and
+  44 lines in the same file: the engine's account of the log at the inspection (24 bytes of the header of the log's
+  index) is compared with its account at the open, ahead of every write.
+
+`rows/read-memory-store-prototype.jsonl` and `rows/read-kernel-prototype.jsonl` hold the walks on the prototypes'
+build. Neither prototype has had a review, and beside the two crates' own tests no check of the workflow was run on
+them. The seat's requests (`OUTSIDE-attack-…`) hold the findings and the table.
