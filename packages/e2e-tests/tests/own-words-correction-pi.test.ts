@@ -81,9 +81,11 @@ describe.skipIf(!active)("a correction that shares no word with the rule, in Pi"
             120_000,
             said,
         );
-        // A notice of a correction comes behind the turn; the walks of this seat saw it within a second where one came.
-        await Bun.sleep(5_000);
-        told = talk.notices.slice(before);
+        // The notice comes behind the turn and not with the row. Where none comes, the second case says so.
+        for (let waits = 0; waits < 120 && !told.join().includes(decision); waits += 1) {
+            await Bun.sleep(500);
+            told = talk.notices.slice(before);
+        }
     }, 600_000);
 
     afterAll(async () => {
