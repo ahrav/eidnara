@@ -550,10 +550,31 @@ describe("what an arm reads of its processes and its stores", () => {
             // All of it stands in the logs, each page more than once. 100 rows of 3,000 bytes take a page each.
             expect([file < 50_000, wal > 2 * held]).toEqual([true, true]);
             expect(held).toBeWithin(100 * 4_096, 110 * 4_096);
+            const own = () =>
+                open.reduce((bytes, store) => {
+                    const [pages] = store.query("PRAGMA page_count").values()[0] as [number];
+                    return bytes + pages * 4_096;
+                }, 0);
+            expect(held).toBe(own());
+            // A log that begins anew holds pages of its earlier round behind the new ones, which are of a larger store.
+            for (const store of open) {
+                store.run("DELETE FROM kept WHERE rowid > 5");
+                store.run("VACUUM");
+                store.run("PRAGMA wal_checkpoint(RESTART)");
+                fill(store, 2);
+            }
+            expect([arm.storeSize(), own() < held]).toEqual([own(), true]);
+            for (const store of open) fill(store, 50);
             for (const store of open) store.run("PRAGMA wal_checkpoint(TRUNCATE)");
-            expect(arm.storeSize()).toBe(held);
-            expect(arm.storeBytes()).toMatchObject({ file: held, wal: 0 });
+            const settled = own();
+            expect(arm.storeSize()).toBe(settled);
+            expect(arm.storeBytes()).toMatchObject({ file: settled, wal: 0 });
             for (const store of open) store.close();
+            // The read leaves no file: the daemon refuses a sealed index with one more than its list names.
+            const before = readdirSync(stores, { recursive: true }).sort();
+            expect(before).toEqual(["kernel", "kernel/kernel.sqlite", "store.db"]);
+            expect(arm.storeSize()).toBe(settled);
+            expect(readdirSync(stores, { recursive: true }).sort()).toEqual(before);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
