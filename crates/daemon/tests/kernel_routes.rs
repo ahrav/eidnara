@@ -8855,6 +8855,67 @@ async fn a_revised_memory_keeps_its_first_id_and_leads_to_the_successor() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A request that asks for `replaced` is told beside the entries, at the place of each id, which commit replaced that
+/// object and when the log holds it, and a read at the commit before gives the object's own text. A live object, one
+/// that an agent archived, one of another project and one that nobody wrote have none, and a request that does not ask
+/// is answered by the bytes that it got before. The commit of the newest version for each id, or a word on an archive,
+/// would fail here.
+#[tokio::test]
+async fn a_request_that_asks_is_told_when_each_version_was_replaced() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let created = vec![insert_decision(1), insert_decision(7)];
+    daemon.commit("create", created, vec![]).await;
+    let mut commits = Vec::new();
+    for next in [2, 3] {
+        let revise = vec![supersede_decision(next - 1, decision_spec(next))];
+        let key = format!("revise-{next}");
+        let revised = daemon.commit(&key, revise, vec![]).await;
+        commits.push(revised["receipt"]["commit_seq"].as_i64().unwrap());
+    }
+    let archive = json!({"op": "retire_decision", "object_id": "decision-object-7"});
+    let archived = daemon.commit("archive", vec![archive], vec![]).await;
+    assert_state(&archived, "available", None);
+    let (route_b, project_b) = daemon.bind_project("project-b").await;
+    let other = vec![insert_decision(5)];
+    commit_b(&daemon, route_b, &project_b, "create-b", other).await;
+    let revise = vec![supersede_decision(5, decision_spec(6))];
+    let revised = commit_b(&daemon, route_b, &project_b, "revise-b", revise).await;
+    assert_state(&revised, "available", None);
+
+    let ids = [
+        "decision-object-2",
+        "decision-object-1",
+        "decision-object-3",
+        "decision-object-7",
+        "decision-object-5",
+        "never-written",
+    ];
+    let asks = |says: Value| {
+        let mut request = chain_request(&daemon.project, SESSION, &ids);
+        request["replaced"] = says;
+        daemon.call(daemon.route, request)
+    };
+    let mut answer = asks(json!(true)).await;
+    let store = daemon.store();
+    let at = |seq: i64| json!({"seq": seq, "at_ms": store.commit_recorded_at(seq).unwrap()});
+    assert_eq!(
+        answer["replaced"],
+        json!([at(commits[1]), at(commits[0]), null, null, null, null])
+    );
+    for (index, seq) in [(1, commits[0]), (2, commits[1])] {
+        let mut request = read_request(&daemon.project, SESSION, "explicit_search", Some(seq - 1));
+        request["object_ids"] = json!([format!("decision-object-{index}")]);
+        let read = daemon.call(daemon.route, request).await;
+        let summary = &read["rows"][0]["decision"]["payload"]["summary"];
+        assert_eq!(*summary, json!(format!("decision {index}")), "{read}");
+    }
+    answer.as_object_mut().unwrap().remove("replaced");
+    assert_eq!(answer, daemon.chain(&ids).await);
+    assert_eq!(answer, asks(json!(false)).await);
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// Each memory merged into a new survivor is its own first id, and the
 /// survivor, created with two predecessors, is a first id of its own (KR2).
 #[tokio::test]
@@ -9869,7 +9930,7 @@ async fn a_lookup_of_sixty_four_ids_appends_nothing_to_the_commit_log() {
 }
 
 /// A request with no ids, with 65, without the field, with an unknown field or
-/// with a `head_hidden` that is no boolean is refused as invalid parameters.
+/// with a `head_hidden` or a `replaced` that is no boolean is refused as invalid parameters.
 #[tokio::test]
 async fn a_chain_request_outside_its_shape_is_refused() {
     let daemon = Daemon::start().await;
@@ -9881,13 +9942,16 @@ async fn a_chain_request_outside_its_shape_is_refused() {
     let mut unknown = chain_request(&daemon.project, SESSION, &["never-written"]);
     unknown["idz"] = json!([]);
     let mut no_boolean = chain_request(&daemon.project, SESSION, &["never-written"]);
+    let mut no_answer = no_boolean.clone();
     no_boolean["head_hidden"] = json!("true");
+    no_answer["replaced"] = json!(1);
     for request in [
         chain_request(&daemon.project, SESSION, &[]),
         chain_request(&daemon.project, SESSION, &too_many),
         missing,
         unknown,
         no_boolean,
+        no_answer,
     ] {
         let outcome = daemon
             .handler

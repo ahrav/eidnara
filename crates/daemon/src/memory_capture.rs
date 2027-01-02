@@ -8448,20 +8448,31 @@ struct NamedMemory {
     /// The row that holds the repeat, empty in another member.
     row: String,
     /// Of a repeat, the first characters of the statement's quotation, as the Kernel stored it after redaction. The
-    /// rejected memory gives none of its own text.
+    /// rejected memory gives none of its own text. Of a replaced memory, those of its own text.
     start: Option<String>,
 }
 
-/// The most characters of a kept-out sentence that a session is answered.
+/// The most characters of a kept-out sentence, or of a replaced memory, that a session is answered.
 const MAX_REPEAT_START: usize = 80;
 
-/// How the quotation of `record`, the rationale of a capture row, starts in the store: its first line that is not
-/// blank, since a notice quotes one line. The Kernel redacts the whole record where [`capture_record`] left a value in it,
-/// and a record that does not parse behind that gives no start.
+/// How `text` starts: its first line that is not blank, since a notice quotes one line.
+fn start_of(text: &str) -> Option<String> {
+    let line = text.trim_start().lines().next()?;
+    Some(line.chars().take(MAX_REPEAT_START).collect())
+}
+
+/// How the text of `row`, a memory that a correction replaces, starts behind its label, masked as a read of it is.
+fn replaced_start(row: &kernel::DecisionRow) -> Option<String> {
+    start_of(unattributed(
+        &redact_durable_text(&row.payload.summary).text,
+    ))
+}
+
+/// How the quotation of `record`, the rationale of a capture row, starts in the store. The Kernel redacts the whole
+/// record where [`capture_record`] left a value in it, and a record that does not parse behind that gives no start.
 fn stored_start(record: &str) -> Option<String> {
     let stored: Value = serde_json::from_str(&redact_durable_text(record).text).ok()?;
-    let line = stored.get("quote")?.as_str()?.trim_start().lines().next()?;
-    Some(line.chars().take(MAX_REPEAT_START).collect())
+    start_of(stored.get("quote")?.as_str()?)
 }
 
 /// How a commit admits the plan's user-attributed memories.
@@ -8886,8 +8897,9 @@ fn write_captured_memories(
             retire_statement(envelope, project, target)?;
             passed_over.insert(target.clone());
             // A session is told which rule its user replaced, and work in progress is none, live or labeled.
-            if !earlier.get(target).is_some_and(states_current_work) {
-                tell("replaced", target, "", None);
+            let row = earlier.get(target);
+            if !row.is_some_and(states_current_work) {
+                tell("replaced", target, "", row.and_then(replaced_start));
             }
         }
         for (target, statement, revision) in ended {
@@ -18993,6 +19005,45 @@ mod tests {
             let given = repeated[0].start.as_deref();
             assert_eq!(given, stored, "{record}");
             assert_eq!(stored, start, "{record}");
+        }
+    }
+
+    /// A replaced memory gives the start of the text that a read of it shows, without capture's label: one line of at most
+    /// 80 characters, with a value masked that an earlier build stored as typed. Of a text that an agent wrote later it
+    /// gives that one, and not the quotation that the record still holds.
+    #[test]
+    fn a_replaced_memory_gives_the_start_of_its_own_text() {
+        let long = "ä".repeat(81);
+        let quotes = json!({"source": "memory_capture", "quote": "Use tabs."}).to_string();
+        for (summary, start) in [
+            ("User stated: Use tabs.", "Use tabs."),
+            ("Relayed text: Use tabs.", "Use tabs."),
+            ("Assistant reported: Use tabs.", "Use tabs."),
+            ("Tabs are not needed here.", "Tabs are not needed here."),
+            ("User stated: \n  Use tabs.\nIn each file.", "Use tabs."),
+            (&format!("User stated: {long}"), &long[..160]),
+            (
+                "User stated: The staging key is AKIAQ7RSTUVWXYZ23456 for now.",
+                "The staging key is <AWS_ACCESS_KEY_ID_REDACTED> for now.",
+            ),
+        ] {
+            let row = kernel::DecisionRow {
+                decision_id: "decision".to_string(),
+                object_id: "memory".to_string(),
+                proposition_id: None,
+                scope_id: None,
+                anchor_id: None,
+                evidence_id: None,
+                decision_kind: "PROJECT_RULES".to_string(),
+                payload: kernel::DecisionPayload {
+                    summary: summary.to_string(),
+                    rationale: quotes.clone(),
+                },
+                attribution: Default::default(),
+                created_commit_seq: 9,
+                sensitivity: kernel::Sensitivity::Normal,
+            };
+            assert_eq!(replaced_start(&row).as_deref(), Some(start), "{summary}");
         }
     }
 

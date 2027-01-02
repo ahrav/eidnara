@@ -61,7 +61,8 @@ sessions, and a long session keeps working inside its context window where the h
   itself (`/compact` in OpenCode, or where Pi compacts by itself) a rule comes back with Eidnara's next summary, and
   with `compaction.enabled` set to `false` it stays out of its own session. Undo takes a message out of the
   conversation and not out of memory, so its rule can come back too. Mark it as stale to end that. If it
-  was a correction, the rule that it replaced does not come back with that: state that rule again. A summary
+  was a correction, the rule that it replaced does not come back with that: state that rule again. Its words stand
+  behind `/eidnara-memory-mark show` with the id that the session named. A summary
   of the session in which you stated a rule can still state it after you changed it, also from another session. Where
   that session's memory block had taken the rule back, it can then say what became of it.
 - **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
@@ -83,7 +84,8 @@ sessions, and a long session keeps working inside its context window where the h
   A page number or words to look for may follow `list`. `list --all` prints every memory of the one read
   in one answer, and with words every one that holds them. Each covers one read of the newest rows, which the
   daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
-  One request of the list reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
+  One request of the list reaches past that read: the whole id of an earlier version of a memory shows its newest version,
+  and names the command that shows what the earlier one said. Rejected,
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
   later sessions can be given its path while the file exists, and again when it is back. With
   `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the
@@ -104,7 +106,9 @@ sessions, and a long session keeps working inside its context window where the h
   [erasing it](#erasing-one-memory) takes the text out. The list and the status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id.
   Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
-  behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
+  behind the turn which rule it replaced, by its id and by how its words begin. Where the words cannot be given any more,
+  as behind an erase, it says that under the id. The log and a terminal of another session get none of the words. The
+  session says so too where your correction was kept for search alone and replaced nothing,
   unless the rule that it names counts as the later statement under the capture ordering rules (below); then it is
   kept for search and its session is not told. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
@@ -161,7 +165,10 @@ sessions, and a long session keeps working inside its context window where the h
   no notice says so.
 - **Where a rule came from.** `/eidnara-memory-mark show <object_id>` says what Eidnara holds of a memory's source: who
   spoke, the session and the message it was captured from, the sentence it quotes, whether it can enter the block, and
-  what replaced it. It says no time; the harness keeps that, Pi in the session's file and OpenCode in `opencode export`.
+  what replaced it. It says no time of a message; the harness keeps that, Pi in the session's file and OpenCode in
+  `opencode export`. For the id of an earlier version it gives that version's own text and source, when it was replaced
+  and how to have it back, and the newest version behind it. Of a version whose text was erased it says that alone. Where
+  the list shows the newest version no more, as behind an archive or a reject, `show` shows no earlier one either.
   Of a memory that the agent wrote with the memory tool it says that no source is kept; of a memory that came another
   way, such as one that a gateway seeded under a name of its own, it says that name. Of a captured memory whose stored
   line an agent has replaced with a reason of its own, it says that the line names no source. Where that line is

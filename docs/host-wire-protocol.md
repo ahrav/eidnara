@@ -1715,6 +1715,8 @@ shows them to the user in the session it asked for and
 in no other, with the way back: `mark_stale` on the id, which the Kernel accepts while the approval of that memory's
 statement record is valid, and then the rule stated again. A client that does not know the member passes over it.
 
+Beside `replaced`, below, the answer can carry `replaced_starts`, an object that gives, for an id of that array, a string: how the stored text of that memory starts, its first line that is not blank, without the label that capture put ahead of it (`User stated: `, `Relayed text: ` or `Assistant reported: `) and masked as a `kernel.read` of it was, at most 80 characters. An id without an entry has none, as where an erase overwrote the text since, and a client then shows the id and says that it has no words. The daemon holds a start as long as its id, in memory, and gives it to the callers that it gives the id to. A client writes no start to a log and shows none outside the session it asked for.
+
 `ready` and `pending` can also carry `replaced` and `not_replaced`, each an array of memory ids: a statement of the calling session's user, in a message of that session, replaced each memory of `replaced`, which capture's commit superseded or retired, and a correction in such a message named each memory of `not_replaced` under `replaces` or `also_replaces` and did not replace it. Each id is the named memory's and not the new statement's, and work in progress, live or not, that a statement ends, supersedes, or retires is in neither member. A memory other than work in progress that a correction named without replacing it, and that a later statement of the same session replaced before the answer, stands in `replaced` alone. The daemon holds, answers and drops the ids of each member as it does those of `rejected_repeats`, at most 64 of each, and a member is absent where it would be empty. For `not_replaced`, the daemon checks the named memory before delivery. Where that memory was superseded, the daemon follows its successors, at most 16, to the live one, and drops the waiting notice if it reaches none that the Kernel serves as approved on explicit search. A memory that a correction replaced is not told under the id of the new statement. When capture, a session review or a memory review writes the same approved memory again to record a contest, or capture does so to settle one, a `not_replaced` notice names the id under which it now stands, not the id of the contesting statement. If a waiting `not_replaced` id has not been checked for delivery, as when another drain has the queue or the Kernel does not answer the check, it stays out of the reply and waits in memory for a later check for that session; `replaced` needs no such check. An absent member says only that this reply names no id under it, not that nothing was replaced or that no rule was left standing. A client shows them to the user in the session it asked for and in no other, and one that does not know a member passes over it.
 
 A `next` call that finds the queue drained, the `ready` reply with `pending`
@@ -4653,9 +4655,11 @@ document does not define: its request keys and the `state` member of every answe
 
 Beside the envelope's keys the body has the member `ids`, an array of 1 to 64
 strings, each an object id, and may have the member `head_hidden`, a boolean
-that asks for the entry member of that name, below; absent, it is `false`. A
+that asks for the entry member of that name, below, and the member `replaced`,
+a boolean that asks for the answer member of that name, below; absent, each is
+`false`. A
 body without `ids`, with an `ids` that is not an array of strings, with no id
-or more than 64, with a `head_hidden` that is not a boolean, or with any other
+or more than 64, with a `head_hidden` or a `replaced` that is not a boolean, or with any other
 member is refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
 `invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
@@ -4753,6 +4757,22 @@ to answer, as for a hidden head whose id the redactor flags. The member's
 bytes count toward the reply's byte cap as those of `caution` do. A request
 without the member, or with `false`, asks for none: no entry of its reply
 carries `head_hidden`, and none is charged a byte for it.
+
+The answer to a request whose `replaced` is `true` carries, beside `chains`, the
+member `replaced`: an array with one element for each id of `ids`, at its
+position. The element is `{"seq": i64, "at_ms": i64}` where the entry resolved and
+a commit replaced the named object: `seq` is that commit, and `at_ms` when the
+Kernel recorded it, in milliseconds since the Unix epoch. An object is replaced
+where a supersession link leads from it, and where a commit of capture retired
+it with no successor, as it does a memory that a correction names beside the one
+that it supersedes. It is `null` for every other id, an object that any other
+writer retired among them, as an archive does. A `kernel.read` of the id with
+`as_of` one below `seq` reads the object as it stood last, by that read's own
+rules. The member does not say whether a surface serves the head, so a caller
+that shows an earlier version checks that first. Its reads stand outside the row
+total and its bytes outside the byte cap, both below. An answer on a route whose
+memory is off, and one to a request without the member or with `false`, carries
+no `replaced`.
 
 A walk (to the head, back from the named id, or back from a head that is not
 the named id) takes at most 65,536 hops; an id whose walk needs more answers

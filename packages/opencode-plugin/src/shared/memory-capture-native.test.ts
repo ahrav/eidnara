@@ -609,16 +609,25 @@ describe("memory capture drain", () => {
         ]);
     });
 
-    // Rejects a notice for one of the two members alone, ids on the line of the sentence, and a word for an absent member.
+    // Rejects a notice for one of the two members alone, ids on the line of the sentence, a word for an absent member, a
+    // replaced rule that is named by its id alone though the answer has its words, and words in the text for the log.
     it("hands one notice of what an answer tells of corrections to the hook, with the session that asked", async () => {
         const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
         const kept = "Memory kept what you said for search and did not replace";
         const answers: Record<string, unknown>[] = [
-            { state: "ready", replaced: [first] },
+            {
+                state: "ready",
+                replaced: [first],
+                replaced_starts: { [first]: "Name every log file", [second]: "Of no id" },
+            },
             {
                 state: "pending",
                 replaced: [second, "", "\ud83d", 7, first, second],
                 not_replaced: [first, first],
+                // The second start would run on in the notice's order of reading.
+                replaced_starts: { [second]: 'Use "tabs"', [first]: "Use \u202etabs" },
+                not_replaced_starts: { [first]: "Of a member that has none" },
+                rejected_repeat_starts: { [first]: "Of another member" },
             },
             { state: "ready", not_replaced: [second, first] },
             { state: "ready", retired: [first] },
@@ -628,25 +637,44 @@ describe("memory capture drain", () => {
             { state: "disabled", replaced: [first] },
             { state: "stale", not_replaced: [first] },
         ];
-        const told: unknown[] = [];
+        const told: [string, string, boolean][] = [];
+        const toLog: string[] = [];
         const failed: unknown[] = [];
         const drain = createMemoryCaptureDrain({ call: async () => answers.shift() }, noExecutor, {
             onSettled: () => undefined,
             onFailed: (_scope, error) => failed.push(error),
             onGivenUp: ignoreGivenUp,
-            onCorrection: (asked, { notice }, isUnattended) =>
-                told.push([asked.sessionId, notice, isUnattended]),
+            onCorrection: (asked, { notice, logged }, isUnattended) => {
+                told.push([asked.sessionId, notice, isUnattended]);
+                toLog.push(logged);
+            },
         });
         for (let at = 1; answers.length > 0; at++) {
             drain.schedule({ ...scope, sessionId: `s${at}`, isUnattended: () => at === 3 });
             await drain.settle();
         }
         expect(failed).toEqual([]);
+        const unsaid = "  (its words cannot be given)";
+        const back =
+            "To have a rule back, state it again. For all its words, put its id behind /eidnara-memory-mark show.";
+        // Each line of the notice but those of the words and of the way back.
+        expect(toLog).toEqual(
+            told.map(([, notice]) =>
+                String(notice)
+                    .split("\n")
+                    .filter((line) => !line.startsWith("  ") && line !== back)
+                    .join("\n"),
+            ),
+        );
         expect(told).toEqual([
-            ["s1", `Memory replaced this rule with what you said:\n${first}`, false],
+            [
+                "s1",
+                `Memory replaced this rule with what you said:\n${first}\n  "Name every log file…"\n${back}`,
+                false,
+            ],
             [
                 "s2",
-                `Memory replaced these rules with what you said:\n${second}\n${first}\n${kept} this rule, which still stands; a correction in a plain sentence of its own can replace it:\n${first}`,
+                `Memory replaced these rules with what you said:\n${second}\n  "Use "tabs"…"\n${first}\n${unsaid}\n${back}\n${kept} this rule, which still stands; a correction in a plain sentence of its own can replace it:\n${first}`,
                 false,
             ],
             [
@@ -661,7 +689,7 @@ describe("memory capture drain", () => {
             ],
             [
                 "s6",
-                "Memory replaced this rule with what you said:\n--id=a%20memo%0A%E2%80%AE",
+                `Memory replaced this rule with what you said:\n--id=a%20memo%0A%E2%80%AE\n${unsaid}\n${back}`,
                 false,
             ],
         ]);

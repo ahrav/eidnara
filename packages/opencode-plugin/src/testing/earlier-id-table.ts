@@ -140,8 +140,12 @@ const each = (sent: Partial<Sent>): SentByDoor => ({
     search: sent,
     get: sent,
 });
-const READ_BY_EACH = each({ lookups: 1, headReads: 1 });
-const NO_HEAD = each({ lookups: 1, headReads: 0 });
+/** `show` asks once more, when the version that it was asked for was replaced. */
+const READ_BY_EACH = {
+    ...each({ lookups: 1, headReads: 1 }),
+    show: { lookups: 2, headReads: 1 },
+};
+const NO_HEAD = { ...each({ lookups: 1, headReads: 0 }), show: { lookups: 2, headReads: 0 } };
 
 /** The lookup of the head answers `chain`, and every other request is answered as it is. */
 function lookupAnswers(chain: () => Record<string, unknown>): FakeKernelTransport {
@@ -192,9 +196,21 @@ const RANKING_OFF =
     "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.";
 const LISTED = `- ${NEWEST}\n  block: Run clippy with --locked.`;
 
+/** The list's word on the version that was asked for. */
+const SHOW_IT = `To see what the earlier version said, run:\n/eidnara-memory-mark show ${EARLIER}`;
+/** The third commit of the store replaced it. */
+const REPLACED_AT = new Date(FakeKernel.recordedAt(3)).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+});
+/** What `show` says ahead of the newest version, where the version that was asked for names its source by `source`. */
+const bothVersions = (source: string) =>
+    `${EARLIER} is an earlier version of ${NEWEST}; this answer has both.\n\n${EARLIER}, the earlier version, replaced on ${REPLACED_AT}: "Run clippy."\n${source}\nTo have it back, state the rule again.\nTo take out the newest version, which replaced it, run:\n/eidnara-memory-mark mark_stale ${NEWEST}\n\nThe newest version:`;
+const UNSOURCED = "No source is kept: the memory tool or a gateway wrote this memory.";
+
 const NEWEST_ANSWERS: Answers = {
-    list: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}`,
-    show: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
+    list: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}\n${SHOW_IT}`,
+    show: `Eidnara Memory\n\n${bothVersions(UNSOURCED)}\n${LISTED}\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt can enter the block.\nThis answer says no time of a message; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
     mark: `Eidnara Memory: Not Applied\n\n${SENTENCE}\n${LISTED}\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale ${NEWEST}`,
     search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES source=eidnara_memory match=exact\n  Run clippy with --locked.`,
     get: `{"action":"get","knownAsOf":3,"memories":[{"objectId":"${NEWEST}","category":"PROJECT_RULES","content":"Run clippy with --locked.","labeled":false,"sensitivity":"normal","knownAsOf":3}],"notes":["${SENTENCE}"],"missingObjectIds":[]}`,
@@ -204,10 +220,13 @@ const RECORD =
     '{"source":"memory_capture","session":"s1","message":"m1","model":"test/model","quote":"Run clippy with --locked.","lifetime":"lasting","speaker":"user"}';
 const BY_CAPTURE = `- ${NEWEST}\n  block: ${STATED}`;
 
+const NO_RECORD =
+    "The stored line of this captured memory is not capture's record, so it names no source. An agent that revised the memory can have written a reason of its own there.";
+
 /** The answers for `TYPED`: each door but the mark's says of it what it says of any newest version. */
 const TYPED_ANSWERS: Answers = {
-    list: `Eidnara Memory\n\n${SENTENCE}\n${BY_CAPTURE}`,
-    show: `Eidnara Memory\n\n${SENTENCE}\n${BY_CAPTURE}\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: s1\n  message: m1\n  quoted sentence: "Run clippy with --locked."\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
+    list: `Eidnara Memory\n\n${SENTENCE}\n${BY_CAPTURE}\n${SHOW_IT}`,
+    show: `Eidnara Memory\n\n${bothVersions(NO_RECORD)}\n${BY_CAPTURE}\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: s1\n  message: m1\n  quoted sentence: "Run clippy with --locked."\n\nIt can enter the block.\nThis answer says no time of a message; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
     mark: `Eidnara Memory: Not Applied\n\n${REPLACED}\n${BY_CAPTURE}\n\n${AS_WELL}\n/eidnara-memory-mark mark_stale ${NEWEST}`,
     search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES match=exact\n  ${STATED}\n  ${RECORD}`,
     get: `{"action":"get","knownAsOf":3,"memories":[{"objectId":"${NEWEST}","category":"PROJECT_RULES","content":"${STATED}","rationale":${JSON.stringify(RECORD)},"labeled":false,"sensitivity":"normal","knownAsOf":3}],"notes":["${SENTENCE}"],"missingObjectIds":[]}`,
@@ -282,7 +301,7 @@ export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentB
             {
                 ...READ_BY_EACH,
                 list: { lookups: 2, headReads: 1 },
-                show: { lookups: 2, headReads: 1 },
+                show: { lookups: 3, headReads: 1 },
                 mark: { lookups: 2, headReads: 1 },
             },
         ],
@@ -332,7 +351,7 @@ export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentB
             "a daemon replaced behind the lookup",
             replacedBehindLookup,
             { ...MISS_ANSWERS, list: DIVERGED, show: DIVERGED },
-            { ...each({ lookups: 1 }), list: { lookups: 2 }, show: { lookups: 2 } },
+            { ...each({ lookups: 1 }), list: { lookups: 2 }, show: { lookups: 4 } },
         ],
         ["a daemon that is away", awayDaemon, AWAY_ANSWERS, each({ lookups: 0, headReads: 0 })],
         [

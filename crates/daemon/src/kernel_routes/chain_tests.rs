@@ -992,7 +992,12 @@ async fn a_lookup_cancelled_a_quarter_into_a_long_walk_ends_well_short_of_it() {
                 let _ = entered.send(());
             }
             let (lists, ids) = (ScopeListSlot::default(), ["l0".to_string()]);
-            lookup(&store, &project, &lists, &ids, false, &memo, budget)
+            let request = super::ChainRequest {
+                ids: ids.to_vec(),
+                head_hidden: false,
+                replaced: false,
+            };
+            lookup(&store, &project, &lists, &request, &memo, budget)
         })
     }
 

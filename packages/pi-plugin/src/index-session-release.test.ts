@@ -2219,12 +2219,23 @@ describe("Pi daemon transport across runtime teardown", () => {
     // Rejects a notice in the session that the screen went on to, and one behind an answer that names no correction.
     it("tells what became of a correction in the session where it was said, and in no other", async () => {
         const [replaced, stands] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
-        const answer = { state: "ready", replaced: [replaced], not_replaced: [stands] };
-        const notice = [
+        const answer = {
+            state: "ready",
+            replaced: [replaced],
+            not_replaced: [stands],
+            replaced_starts: { [replaced]: "Zebras count lanterns" },
+        };
+        const [opening, ...left] = [
             "Memory replaced this rule with what you said:",
-            replaced,
             "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
             stands,
+        ];
+        const notice = [
+            opening,
+            replaced,
+            '  "Zebras count lanterns…"',
+            "To have a rule back, state it again. For all its words, put its id behind /eidnara-memory-mark show.",
+            ...left,
         ].join("\n");
         const next = Promise.withResolvers<unknown>();
         const replies: unknown[] = [next.promise];
@@ -2273,7 +2284,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             late.resolve(answer);
             await __test.settleMemoryCapture();
             expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
-            const line = [`[eidnara][pi] ${notice}`];
+            // The words are the user's, so the log has the ids alone.
+            const line = [`[eidnara][pi] ${[opening, replaced, ...left].join("\n")}`];
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
             const lines = logged.calls.filter(([said]) => said === line[0]);
             expect(lines).toEqual([line, line, line, line]);
         } finally {

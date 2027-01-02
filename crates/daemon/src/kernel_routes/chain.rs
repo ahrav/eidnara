@@ -32,6 +32,7 @@ use super::project::ScopeFilter;
 use super::{KernelOutcome, kernel_response, read_unit, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
+use crate::memory_capture::CAPTURE_SOURCE_ID;
 use crate::transform_unit::PassEntry;
 
 const OPERATION: &str = "kernel.chain";
@@ -115,6 +116,9 @@ struct ChainRequest {
     /// Whether each resolved entry is to say `head_hidden`; absent, none does.
     #[serde(default)]
     head_hidden: bool,
+    /// Whether the answer is to say, beside the entries, which commit replaced each object and when.
+    #[serde(default)]
+    replaced: bool,
 }
 
 /// One requested id's answer. `Absent` is the answer for an id the registry
@@ -774,8 +778,7 @@ impl HandlerCore {
                 &store,
                 &project,
                 &lists,
-                &parsed.ids,
-                parsed.head_hidden,
+                &parsed,
                 kernel.chain_memo(),
                 budget,
             )
@@ -784,19 +787,34 @@ impl HandlerCore {
     }
 }
 
-/// The lookup's answer for `ids` in `project`: [`chains_then`] with nothing read behind the entries.
+/// The lookup's answer for `request` in `project`: [`chains_then`], and for `replaced` the commit of each id that resolved.
 fn lookup(
     store: &kernel::KernelStore,
     project: &super::ProjectBinding,
     lists: &ScopeListSlot,
-    ids: &[String],
-    asked: bool,
+    request: &ChainRequest,
     memo: &super::chain_memo::ChainMemo,
     budget: &kernel::applicability::EvalBudget,
 ) -> PreparedOutcome {
     let route = (store, project, lists);
-    match chains_then(route, (ids, asked), memo, budget, |_, chains| Ok(chains)) {
-        Ok((_, chains)) => kernel_response(&KernelOutcome::Available, json!({ "chains": chains })),
+    let asked = (&*request.ids, request.head_hidden);
+    let answer = chains_then(route, asked, memo, budget, |preview, chains| {
+        let replaced = |(id, entry): (&String, &ChainEntry)| {
+            let commit = match entry {
+                ChainEntry::Resolved { .. } => preview.replaced_at(id, CAPTURE_SOURCE_ID)?,
+                ChainEntry::Absent | ChainEntry::Unresolved => None,
+            };
+            Ok(commit.map(|(seq, at_ms)| json!({"seq": seq, "at_ms": at_ms})))
+        };
+        let mut answer = json!({ "chains": chains });
+        if request.replaced {
+            let each = request.ids.iter().zip(&chains).map(replaced);
+            answer["replaced"] = json!(each.collect::<Result<Vec<_>, KernelError>>()?);
+        }
+        Ok(answer)
+    });
+    match answer {
+        Ok((_, answer)) => kernel_response(&KernelOutcome::Available, answer),
         Err(error) => state_only(KernelOutcome::from(error)),
     }
 }

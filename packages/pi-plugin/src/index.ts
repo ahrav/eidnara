@@ -2375,8 +2375,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     info(rejectedRepeatNotice(memories));
                     if (!isUnattended) tellAsked(asked, rejectedRepeatNotice(memories, starts));
                 },
-                onCorrection: (asked, { notice }, isUnattended) => {
-                    info(notice);
+                onCorrection: (asked, { notice, logged }, isUnattended) => {
+                    info(logged);
                     if (!isUnattended) tellAsked(asked, notice);
                 },
                 onFailed: ({ sessionId }, error, isLossTold) => {

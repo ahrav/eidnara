@@ -707,8 +707,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 () => rejectedRepeats.has(sessionId),
             );
         },
-        onCorrection: ({ sessionId }, { notice, elsewhere }, isAskedUnattended) => {
-            sessionLog(sessionId, notice);
+        onCorrection: ({ sessionId }, { notice, logged, elsewhere }, isAskedUnattended) => {
+            sessionLog(sessionId, logged);
             const isHeld = () => !deletedSessions.has(sessionId);
             // A later notice of the session takes an unseen one's place, so none of its own says that a rule stands
             // behind the word that it went.

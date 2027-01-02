@@ -1,7 +1,8 @@
 /**
  * The show form of `/eidnara-memory-mark`, which OpenCode and Pi share: what the row of one memory holds of its source,
  * whether it can enter the block, and what replaced it. It reads as the list reads one id, and once more for the later
- * memory of a rule that no longer applies or ended. It writes nothing.
+ * memory of a rule that no longer applies or ended. Of an earlier version it reads that version as well, as it stood
+ * ahead of the commit that replaced it. It writes nothing.
  */
 
 import { shownPlainText } from "../config/schema/eidnara";
@@ -13,7 +14,8 @@ import {
     isCaptureRow,
     type MemorySearchResult,
 } from "../tools/eidnara-search/kernel-memory-search";
-import { type KernelClient, type ReadRow, unavailable } from "./kernel-client";
+import { shownMoment } from "./capture-queue";
+import { isAvailable, type KernelClient, type ReadRow, unavailable } from "./kernel-client";
 import {
     BLOCK_CATEGORIES,
     BLOCK_OFF,
@@ -28,13 +30,16 @@ import {
     toolNoteWords,
     unreadList,
 } from "./memory-list";
-import { markableId } from "./memory-mark-command";
+import { commandLine, markableId } from "./memory-mark-command";
 
 const NOT_RECORDED = "not recorded";
 const MARKS_UNREAD = "Whether it is marked stale or disputed could not be read.";
 const SPEAKER = new Map<unknown, string>(
     Object.entries({ user: "the user", other: "not the user" }),
 );
+
+/** What the Kernel stores in the place of an erased text (`docs/host-wire-protocol.md`, section 7.16). */
+const ERASED = "[redacted:operator]";
 
 /** The two shapes of a mask that stands for a secret: a copy of `REDACTION_TOKEN_MARKERS` in `crates/context-core/src/redaction.rs`, to be changed with it. */
 const MASK = /<REDACTED:|_REDACTED>/;
@@ -157,6 +162,40 @@ function contestLines({ result }: ListedMemory): string[] {
         : [`Contested by ${id}: ${whole(contest.excerpt)}`];
 }
 
+/**
+ * What the replaced memory `objectId` said, ahead of `newest`, the version that stands for it now. Where no read serves
+ * that one it says nothing: an archive or a mark hid the whole memory. One that a correction named beside another has
+ * no later version, and is told alone.
+ */
+async function earlierLines(
+    client: KernelClient,
+    objectId: string,
+    newest: (ListedMemory & { newestId: string }) | undefined,
+    signal: AbortSignal | undefined,
+): Promise<string[] | undefined> {
+    const answer = await client.replacement(objectId, { signal });
+    const replaced = isAvailable(answer) ? answer.replaced : undefined;
+    if (replaced === undefined || (newest === undefined && !replaced.isLast)) return undefined;
+    const before = { now: 0, asOf: replaced.seq - 1 };
+    const { row } = await readMemoryRow(client, objectId, signal, before);
+    const text = row?.decision?.payload.summary;
+    if (row === undefined || text === undefined) return undefined;
+    const back = ["To have it back, state the rule again."];
+    if (newest?.isStale === false)
+        back.push(
+            "To take out the newest version, which replaced it, run:",
+            commandLine({ event: "mark_stale", objectId: newest.newestId, confirmed: false }),
+        );
+    const named = `${markableId(objectId)}, ${newest ? "the earlier version, " : ""}replaced on ${shownMoment(replaced.atMs)}`;
+    const said =
+        text === ERASED
+            ? [`${named}. Its text was erased.`]
+            : [`${named}: ${quoted(text)}`, ...sourceLines(row), ...back];
+    if (newest === undefined) return said;
+    const both = `${objectId} is an earlier version of ${markableId(newest.newestId)}; this answer has both.`;
+    return [both, "", ...said, "", "The newest version:"];
+}
+
 /** The answer as plain text, or the list's own where its read serves no such memory; `undefined` once cancelled. `autoInject` is the `memory.auto_inject.enabled` that the plugin loaded. */
 export async function renderMemoryShow(
     client: KernelClient,
@@ -170,6 +209,7 @@ export async function renderMemoryShow(
     const { state, memory: named } = await readListedMemory(client, objectId, signal);
     if (state.kind !== "available") return signal?.aborted ? undefined : unreadList(state);
     const newest = named ? undefined : await listedNewest(client, objectId, signal);
+    const earlier = named ? undefined : await earlierLines(client, objectId, newest, signal);
     const memory = named ?? newest;
     const block = memory && (await blockSentence(client, memory, signal, autoInject));
     if (signal?.aborted) return undefined;
@@ -180,7 +220,7 @@ export async function renderMemoryShow(
     }
     const lines = memory
         ? [
-              ...(newest ? [newest.sentence] : []),
+              ...(earlier ?? (newest ? [newest.sentence] : [])),
               memory.listed,
               "",
               ...sourceLines(memory.row),
@@ -188,8 +228,8 @@ export async function renderMemoryShow(
               block,
               ...(memory.unread ? [MARKS_UNREAD] : []),
               ...contestLines(memory),
-              "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+              `This answer says no time${earlier ? " of a message" : ""}; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
           ]
-        : [noMemoryText(projectRoot, markableId(objectId))];
+        : (earlier ?? [noMemoryText(projectRoot, markableId(objectId))]);
     return { title: MEMORY_LIST_TITLE, text: lines.join("\n") };
 }

@@ -1111,8 +1111,23 @@ export class FakeKernel {
         return object;
     }
 
-    /** `kernel.chain` for the project alone: the head that each id's corrections lead to, `absent` for an id that the project does not hold or whose chain leaves it. */
-    private chainReply(ids: string[], projectRoot: string | null): WireReply {
+    /** When the commit of a number was recorded. */
+    static recordedAt(seq: number): number {
+        return Date.UTC(2026, 11, 24, 12, seq);
+    }
+
+    /** The ids that a correction retired beside the one that it superseded. */
+    readonly retiredByCorrection = new Set<string>();
+
+    /**
+     * `kernel.chain` for the project alone: the head that each id's corrections lead to, `absent` for an id that the project does not hold or whose chain leaves it.
+     * With `asksReplaced` it says beside them when each was replaced.
+     */
+    private chainReply(
+        ids: string[],
+        projectRoot: string | null,
+        asksReplaced: boolean,
+    ): WireReply {
         if (ids.length === 0 || ids.length > 64)
             throw invalidParams("kernel.chain takes 1 to 64 ids");
         const held = (id: string): FakeObject | undefined => {
@@ -1139,7 +1154,13 @@ export class FakeKernel {
                 ...(head_live && labeled ? { caution } : {}),
             };
         });
-        return { state: { kind: "available" }, chains };
+        const replaced = ids.map((id) => {
+            const object = held(id);
+            const seq = object?.invalidated_commit_seq;
+            const isReplaced = object?.superseded_by || this.retiredByCorrection.has(id);
+            return seq && isReplaced ? { seq, at_ms: FakeKernel.recordedAt(seq) } : null;
+        });
+        return { state: { kind: "available" }, chains, ...(asksReplaced ? { replaced } : {}) };
     }
 
     reply(call: KernelTransportCall): WireReply {
@@ -1153,7 +1174,7 @@ export class FakeKernel {
             case "kernel.read":
                 return this.readReply(body, projectRoot);
             case "kernel.chain":
-                return this.chainReply(body.ids as string[], projectRoot);
+                return this.chainReply(body.ids as string[], projectRoot, body.replaced === true);
             case "retrieval.query":
                 checkQueryRequest(body);
                 return this.routeReply(body);

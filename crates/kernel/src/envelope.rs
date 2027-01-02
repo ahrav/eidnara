@@ -935,6 +935,24 @@ impl Envelope<'_> {
         commits.and_then(Iterator::collect).map_err(map_sqlite)
     }
 
+    /// The commit that replaced `object_id`, and when it was recorded, in milliseconds since the Unix epoch. An object
+    /// with no successor was replaced only where `corrector` produced the commit that retired it: any other writer can
+    /// have archived it.
+    pub fn replaced_at(
+        &self,
+        object_id: &str,
+        corrector: &str,
+    ) -> Result<Option<(i64, i64)>, KernelError> {
+        let commit = self.tx.query_row_cached(
+            "SELECT c.commit_seq,c.recorded_at FROM object_registry o
+             JOIN commit_log c ON c.commit_seq=o.invalidated_commit_seq
+             WHERE o.object_id=?1 AND (o.superseded_by IS NOT NULL OR c.producer=?2)",
+            [object_id, corrector],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        );
+        commit.optional().map_err(map_sqlite)
+    }
+
     /// Reads inside the envelope's transaction, so a check here and the write
     /// that follows it observe one state.
     pub fn object_state(&self, object_id: &str) -> Result<Option<ObjectState>, KernelError> {

@@ -3788,8 +3788,10 @@ const LISTED_ALONE: &str = "- We moved the release cut from Thursday to Tuesday.
 /// The session where a correction was said is told once of each memory that it replaced, by the id of that memory: of
 /// the statement it supersedes, of a further one that it retires, of a note that capture did not write, of a rule that
 /// the extractor took a new rule to correct, and of one whose new value was masked. The session that did the work is
-/// told nothing, and neither is one with the same id in another project, in the other harness or of a principal. An id
-/// of the new statement in the member, or an id for the first target alone, would fail here.
+/// told nothing, and neither is one with the same id in another project, in the other harness or of a principal. Beside
+/// each id stands how that memory's own text starts. An id of the new statement in the member, an id for the first
+/// target alone, or words of the new statement, would fail here. A `kernel.chain` that is asked says when each was
+/// replaced, also of the one that the correction retired.
 #[tokio::test]
 async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
     let echo = "Noted: release branches are cut from main every Thursday.";
@@ -3839,9 +3841,55 @@ async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
         for channel in [34, 35, 36] {
             assert_eq!(corrected(&handler, channel, "says").await, UNTOLD);
         }
-        let told = corrected(&handler, 32, "says").await;
+        let answer = end_of_drain(&handler, 32, "says", json!({})).await;
+        let told = members_of(&answer);
         assert_eq!(told, [json!(ids), Value::Null], "{stored:?}");
+        let starts: serde_json::Map<String, Value> = (ids.iter().cloned())
+            .zip(stored.iter().map(|text| json!(text)))
+            .collect();
+        assert_eq!(answer["replaced_starts"], json!(starts), "{stored:?}");
         assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{stored:?}");
+
+        let mut request = kernel_route_fixtures::route_request("kernel.chain", "says", &project);
+        request["ids"] = json!(ids);
+        request["replaced"] = json!(true);
+        let asked = handler.dispatch_value_for_test(test_route(32), request);
+        let asked = body(asked.await);
+        let tip = handler.kernel.kernel_store().unwrap().tip().unwrap();
+        let seqs = asked["replaced"].as_array().unwrap().iter();
+        let seqs: Vec<_> = seqs.map(|at| at["seq"].as_i64()).collect();
+        assert_eq!(seqs, vec![Some(tip); ids.len()], "{asked}");
+    }
+}
+
+/// The start of a replaced memory goes with an erase of its record, which the correction's id names as well, and with one
+/// of the project. The session is told the id alone then. The erase of another memory takes none, and a run that nobody
+/// sees is told what the user's terminal is told behind it.
+#[tokio::test]
+async fn an_erase_takes_the_start_of_a_replaced_memory_that_waits_to_be_told() {
+    for erased in ["replaced", "correction", "project", "other"] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let other = say_whole(&handler, (33, "works"), "other", "Logs rotate every night.").await;
+        let replaced = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        correct(&handler, "m2", TUESDAY, (TUESDAY, &[THURSDAY])).await;
+        let correction = memory_id(&handler, &project, &stated(TUESDAY));
+        let mut operation = match erased {
+            "replaced" => json!({"op": "erase_decision", "object_id": replaced}),
+            "correction" => json!({"op": "erase_decision", "object_id": correction}),
+            "other" => json!({"op": "erase_decision", "object_id": other}),
+            _ => json!({"op": "erase_project"}),
+        };
+        operation["operator_id"] = json!("operator");
+        let answer = commit_operation(&handler, &project, "erase", operation).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+
+        let starts = (erased == "other").then(|| json!({replaced.as_str(): THURSDAY}));
+        for more in [json!({"unattended": true}), json!({})] {
+            let answer = end_of_drain(&handler, 32, "says", more).await;
+            assert_eq!(answer["replaced"], json!([replaced]), "{erased}: {answer}");
+            assert_eq!(answer.get("replaced_starts"), starts.as_ref(), "{erased}");
+        }
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
     }
 }
 

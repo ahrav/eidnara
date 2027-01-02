@@ -187,7 +187,6 @@ impl NativeCaptureState {
         mut answer: Value,
     ) -> PreparedOutcome {
         let mut told: HashMap<&str, Vec<String>> = HashMap::new();
-        let mut starts = serde_json::Map::new();
         self.held.retain_mut(|held| {
             if held.key != *key || held.session != session {
                 return true;
@@ -211,7 +210,11 @@ impl NativeCaptureState {
             if !(is_unattended && held.is_logged) {
                 ids.push(held.memory.clone());
                 if let Some(start) = &held.start {
-                    starts.insert(held.memory.clone(), json!(start));
+                    let starts = match held.member {
+                        "replaced" => "replaced_starts",
+                        _ => "rejected_repeat_starts",
+                    };
+                    answer[starts][&held.memory] = json!(start);
                 }
                 held.is_logged = true;
             }
@@ -221,14 +224,12 @@ impl NativeCaptureState {
         for (member, ids) in told {
             answer[member] = json!(ids);
         }
-        if !starts.is_empty() {
-            answer["rejected_repeat_starts"] = Value::Object(starts);
-        }
         respond(answer)
     }
 
-    /// Drops the start held for a repeat of `project`, those of each principal among them, where `is_erased` says of the rejected memory, or of the row that
-    /// holds the repeat, that its text was erased. The id still waits for its session.
+    /// Drops the start held for a repeat or a replaced memory of `project`, those of each principal among them, where
+    /// `is_erased` says of that memory, or of the row that holds the repeat, that its text was erased. The id still waits
+    /// for its session.
     pub(crate) fn drop_starts(&mut self, project: &str, is_erased: impl Fn(&str) -> bool) {
         self.erases += 1;
         // A held link does not say what project its quotation is of, so an erase takes them all.

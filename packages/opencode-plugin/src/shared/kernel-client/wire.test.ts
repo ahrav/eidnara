@@ -10,6 +10,7 @@ import {
     parsePreviewResponse,
     parseQueryResponse,
     parseReadResponse,
+    parseReplacement,
     parseStaleMarks,
 } from "./wire";
 
@@ -706,5 +707,32 @@ describe("parseChainEnds", () => {
             ["retired", { head: "retired", live: false }],
             ["older", { head: "newest", live: false }],
         ]);
+    });
+});
+
+describe("parseReplacement", () => {
+    const state = { kind: "available" };
+    const chains = [{ state: "resolved", head_id: "newest", head_live: true }];
+    const read = (answer: object, id = "first") =>
+        parseReplacement({ state, chains, ...answer }, [id]).payload;
+
+    test("gives the commit that replaced the id, and whether the id ends its chain", () => {
+        const replaced = [{ seq: 7, at_ms: 1_000 }];
+        expect(read({ replaced })).toEqual({ replaced: { seq: 7, atMs: 1_000, isLast: false } });
+        expect(read({ replaced }, "newest")?.replaced?.isLast).toBe(true);
+    });
+
+    test("gives none where the answer names none in the documented form", () => {
+        for (const replaced of [
+            undefined,
+            {},
+            [],
+            [null],
+            [{ seq: 7 }],
+            [{ seq: "7", at_ms: 1_000 }],
+            [{ seq: 7, at_ms: -1 }],
+        ])
+            expect(read({ replaced })).toEqual({});
+        expect(read({ chains: [], replaced: [{ seq: 7, at_ms: 1_000 }] })).toBeNull();
     });
 });

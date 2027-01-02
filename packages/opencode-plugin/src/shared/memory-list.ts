@@ -700,6 +700,8 @@ async function renderPage(
                 ...(newest.unread ? [MARKS_UNREAD] : []),
                 ...(newest.isStale ? [] : laterLines([newest.result], name !== undefined)),
                 ...contestLegend([newest.result]),
+                "To see what the earlier version said, run:",
+                `/${MEMORY_MARK_COMMAND} show ${markableId(word)}`,
             ].join("\n");
     }
     if (found.length === 0 && read.truncated) {

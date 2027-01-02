@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ALICE } from "../testing/named-person";
+import { HostCallError } from "./host-client/errors";
 import { KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
@@ -599,6 +600,13 @@ describe("the requests", () => {
             return h.transport.methods();
         };
         const read = "kernel.read";
+        // Behind the newest version `show` asks when the id was replaced, and reads it as it stood ahead of that.
+        const earlier: Record<number, string[]> = {
+            4: ["kernel.chain", read],
+            6: ["kernel.chain"],
+            7: ["kernel.chain"],
+            8: ["kernel.chain"],
+        };
         const expected: Record<number, string[]> = {
             1: [read],
             3: [read, "kernel.chain"],
@@ -608,7 +616,10 @@ describe("the requests", () => {
             8: [read, "kernel.chain"],
         };
         for (const [n, methods] of Object.entries(expected)) {
-            expect(await sent(h.show, Number(n)), n).toEqual(methods);
+            expect(await sent(h.show, Number(n)), n).toEqual([
+                ...methods,
+                ...(earlier[Number(n)] ?? []),
+            ]);
             expect(await sent(h.list, Number(n)), n).toEqual(methods);
         }
         // What contests a rule is in the list's page here, and `show` reads it by its id, as a mark's question does.
@@ -668,31 +679,153 @@ describe("the requests", () => {
     });
 });
 
-test("the id of a rule that a typed correction replaced leads to the source of the correction", async () => {
-    const h = harness();
-    h.capture(1);
-    const typed = {
-        session: "ses-later",
-        message: "msg-later",
-        quote: "Run clippy with --locked.",
-    };
-    h.kernel.seedCorrection(id(1), {
-        object_id: id(2),
+describe("an earlier version", () => {
+    const LOGS = "Name every log file with the prefix lg55.";
+    const KW83 = "Name every temporary file with the prefix kw83.";
+    const MT29 = "Name every temporary file with the prefix mt29.";
+    const said = (quote: string, n: number) => ({
         projectRoot: PROJECT,
         decision_kind: "PROJECT_RULES",
-        summary: "User stated: Run clippy with --locked.",
+        summary: `User stated: ${quote}`,
         labeled: false,
         source_id: "memory_capture",
-        rationale: JSON.stringify({ source: "memory_capture", ...typed, speaker: "user" }),
+        rationale: JSON.stringify({
+            source: "memory_capture",
+            session: `ses-${n}`,
+            message: `msg-${n}`,
+            quote,
+            speaker: "user",
+        }),
     });
-    const [sentence, ...newest] = (await h.show(id(1))).split("\n");
-    expect(sentence).toBe(
-        `${id(1)} is an earlier version of ${id(2)}; this answer is for the newest.`,
-    );
-    expect(newest.join("\n")).toBe(await h.show(id(2)));
-    expect(newest).toContain("  who spoke: the user");
-    expect(newest).toContain("  session: ses-later");
-    expect(newest).toContain(`  quoted sentence: "${typed.quote}"`);
+    /** A rule on the log files that one on the temporary files replaced, and then a newer one. The first is the store's first commit. */
+    const corrected = (newest: Partial<Seed> = {}) => {
+        const h = harness();
+        h.seed(1, said(LOGS, 1));
+        h.kernel.seedCorrection(id(1), { ...said(KW83, 2), ...newest, object_id: id(2) });
+        return h;
+    };
+    const at = (seq: number) =>
+        new Date(FakeKernel.recordedAt(seq)).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+        });
+    const own = (n: number, seq: number, quote: string, newest: number) => [
+        `${id(n)} is an earlier version of ${id(newest)}; this answer has both.`,
+        "",
+        `${id(n)}, the earlier version, replaced on ${at(seq)}: "User stated: ${quote}"`,
+        "Source, as the stored line names it:",
+        "  who spoke: the user",
+        `  session: ses-${n}`,
+        `  message: msg-${n}`,
+        `  quoted sentence: "${quote}"`,
+        "To have it back, state the rule again.",
+    ];
+    const wayOut = (newest: number) => [
+        "To take out the newest version, which replaced it, run:",
+        `/eidnara-memory-mark mark_stale ${id(newest)}`,
+    ];
+    const newestOf = (text: string) =>
+        text.replace(TIME, TIME.replace("time;", "time of a message;"));
+
+    // Rejects the build that answers with the newest version's sentence alone.
+    test("is shown in its own words, with the newest version behind it", async () => {
+        const h = corrected();
+        expect(await h.show(id(1))).toBe(
+            [
+                ...own(1, 2, LOGS, 2),
+                ...wayOut(2),
+                "",
+                "The newest version:",
+                newestOf(await h.show(id(2))),
+            ].join("\n"),
+        );
+        expect(await h.show(id(2))).toContain(`\n  quoted sentence: "${KW83}"\n`);
+        // No read of it keeps a token, for the agent's tool to pass with.
+        expect(h.client.tokens.size(PROJECT)).toBe(0);
+    });
+
+    // Rejects a read just ahead of the newest version, which serves the second version alone.
+    test("of several is each shown as it stood ahead of its own replacement", async () => {
+        const h = corrected();
+        h.kernel.seedCorrection(id(2), { ...said(MT29, 3), object_id: id(3) });
+        expect(await h.show(id(1))).toStartWith(own(1, 2, LOGS, 3).join("\n"));
+        expect(await h.show(id(2))).toStartWith(own(2, 3, KW83, 3).join("\n"));
+    });
+
+    test("names no mark for a newest version that is marked stale already", async () => {
+        const h = corrected({ disposition: "stale", labeled: true });
+        const shown = await h.show(id(1));
+        expect(shown).toStartWith([...own(1, 2, LOGS, 2), "", "The newest version:"].join("\n"));
+        expect(shown).not.toContain("mark_stale");
+    });
+
+    test("whose text was erased says so, and nothing of the text or of its source", async () => {
+        const h = corrected();
+        const erased = { summary: "[redacted:operator]", rationale: "" };
+        Object.assign(h.kernel.objects.get(id(1))?.decision ?? {}, { payload: erased });
+        const shown = await h.show(id(1));
+        expect(shown.split("\n").slice(2, 5)).toEqual([
+            `${id(1)}, the earlier version, replaced on ${at(2)}. Its text was erased.`,
+            "",
+            "The newest version:",
+        ]);
+        expect(shown).not.toMatch(/lg55|redacted|ses-1|msg-1/);
+        expect(shown).toContain(KW83);
+    });
+
+    // An archive, a rejection and an erase hide the memory from every read, its earlier versions too. Rejects a build that
+    // goes by the commit of the replacement alone.
+    test("of a memory that no read serves any more stays out", async () => {
+        const archived = corrected();
+        archived.capture(9);
+        Object.assign(archived.kernel.objects.get(id(2)) ?? {}, { invalidated_commit_seq: 3 });
+        for (const h of [
+            corrected({ disposition: "rejected" }),
+            corrected({ disposition: "quarantined" }),
+            archived,
+        ]) {
+            const shown = await h.show(id(1));
+            expect(shown).toStartWith(`No memory of ${PROJECT} has "${id(1)}".`);
+            expect(shown).not.toMatch(/lg55|kw83/);
+        }
+    });
+
+    test("that a correction retired beside another is shown alone, and one that an agent archived is not", async () => {
+        const h = harness();
+        h.seed(1, said(LOGS, 1));
+        h.capture(2);
+        (
+            h.kernel.objects.get(id(1)) as { invalidated_commit_seq: number | null }
+        ).invalidated_commit_seq = 2;
+        expect(await h.show(id(1))).toStartWith(`No memory of ${PROJECT} has "${id(1)}".`);
+        h.kernel.retiredByCorrection.add(id(1));
+        expect(await h.show(id(1))).toBe(
+            [
+                `${id(1)}, replaced on ${at(2)}: "User stated: ${LOGS}"`,
+                ...own(1, 2, LOGS, 2).slice(3),
+            ].join("\n"),
+        );
+    });
+
+    test("is answered by the newest alone where the daemon does not know the question, or does not serve it", async () => {
+        const h = corrected();
+        const reply = h.kernel.reply.bind(h.kernel);
+        const newest = [
+            `${id(1)} is an earlier version of ${id(2)}; this answer is for the newest.`,
+            await h.show(id(2)),
+        ].join("\n");
+        h.kernel.reply = (call) => {
+            if ((call.body as { replaced?: boolean }).replaced)
+                throw new HostCallError("terminal", "unknown field `replaced`", "invalid_params");
+            return reply(call);
+        };
+        expect(await h.show(id(1))).toBe(newest);
+        h.kernel.reply = (call) => {
+            const { as_of } = call.body as { as_of?: number | null };
+            return as_of === 1 ? { ...reply(call), rows: [] } : reply(call);
+        };
+        expect(await h.show(id(1))).toBe(newest);
+    });
 });
 
 test("an answer that a second daemon can have had a part in is read once more", async () => {

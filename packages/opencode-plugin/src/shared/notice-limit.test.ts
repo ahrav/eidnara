@@ -190,8 +190,12 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
         const all = { count: 9, unopened: 2, elsewhere: 3, ...days };
         const off = { history_summarizer: { disable: true } };
         const ids = [`mem_${"0".repeat(32)}`];
-        const corrected = capture.correctionNotice({ replaced: ids, not_replaced: ids });
-        expect(corrected.notice).toContain("Memory replaced");
+        const corrected = capture.correctionNotice({
+            replaced: ids,
+            not_replaced: ids,
+            replaced_starts: { [ids[0]]: "Name every log file with the prefix lg55." },
+        });
+        expect(corrected.notice).toContain("lg55");
         const texts: Record<string, string | undefined> = {
             ...Object.fromEntries(
                 [

@@ -4860,20 +4860,35 @@ describe("eidnara hook", () => {
         });
 
         const [REPLACED, STANDS] = ["b", "c"].map((digit) => `mem_${digit.repeat(32)}`);
-        const CORRECTED = { state: "ready", replaced: [REPLACED], not_replaced: [STANDS] };
+        const CORRECTED = {
+            state: "ready",
+            replaced: [REPLACED],
+            not_replaced: [STANDS],
+            replaced_starts: { [REPLACED]: "Zebras count lanterns" },
+        };
+        const WAY_BACK =
+            "To have a rule back, state it again. For all its words, put its id behind /eidnara-memory-mark show.";
         const CORRECTION_NOTICE = [
             "Memory replaced this rule with what you said:",
             REPLACED,
+            '  "Zebras count lanterns…"',
+            WAY_BACK,
             "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
             STANDS,
         ].join("\n");
+        /** The notice as the log has it. */
+        const withoutWords = (notice: string) =>
+            notice
+                .split("\n")
+                .filter((line) => !line.startsWith("  ") && line !== WAY_BACK)
+                .join("\n");
         const ELSEWHERE = [
             "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
             "Memory kept what you said in another session for search and did not replace a rule. Eidnara's log names it.",
         ];
 
         // Rejects a toast that covers the other member's, an unseen notice that comes behind a later one, which can say that
-        // the same rule was replaced since, and a fallback that names a memory to every terminal.
+        // the same rule was replaced since, a fallback that names a memory to every terminal, and the user's words in a log.
         it("tells the session's terminal of its corrections in one toast, and the others without an id", async () => {
             __resetNotificationStateForTests();
             useTempDataHome("capture-corrected-");
@@ -4903,7 +4918,7 @@ describe("eidnara hook", () => {
             }
             const notices = [
                 CORRECTION_NOTICE,
-                `Memory replaced this rule with what you said:\n${later}`,
+                `Memory replaced this rule with what you said:\n${later}\n  (its words cannot be given)\n${WAY_BACK}`,
             ];
             const waiting = __waitingAnswersForTests(SESSION);
             expect(waiting.map(({ type, payload }) => [type, payload.message])).toEqual([
@@ -4915,7 +4930,10 @@ describe("eidnara hook", () => {
             const { calls } = (client.tui.showToast as unknown as ReturnType<typeof mock>).mock;
             expect(calls.map(([{ body }]) => body.duration)).toEqual([20_000, 20_000]);
             expect(said().join()).not.toContain("mem_");
-            for (const notice of notices) expect(logged.calls).toContainEqual([SESSION, notice]);
+            for (const notice of notices.map(withoutWords))
+                expect(logged.calls).toContainEqual([SESSION, notice]);
+            expect(said().join()).not.toMatch(/zebras|lanterns/i);
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
             for (const send of [client.session.prompt, client.session.promptAsync])
                 expect(send).not.toHaveBeenCalled();
             __resetNotificationStateForTests();
@@ -4976,7 +4994,8 @@ describe("eidnara hook", () => {
                 if (original === undefined) delete process.env.OPENCODE_CLIENT;
                 else process.env.OPENCODE_CLIENT = original;
             }
-            expect(logged.calls).toContainEqual([SESSION, CORRECTION_NOTICE]);
+            expect(logged.calls).toContainEqual([SESSION, withoutWords(CORRECTION_NOTICE)]);
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
             expect(__waitingAnswersForTests(SESSION)).toEqual([]);
             expect(client.tui.showToast).not.toHaveBeenCalled();
             __resetNotificationStateForTests();

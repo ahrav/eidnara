@@ -1355,7 +1355,7 @@ describe("renderMemoryList", () => {
         expect(await h.list()).toContain(`${row}\n`);
         // So does the confirmation of a mark, and each answer to the id of an earlier version.
         expect(await listedMemory(h.client, id(2))).toBe(row);
-        expect(await h.list(`list ${id(1)}`)).toEndWith(`\n${row}\n${WAYS_OUT}`);
+        expect(await h.list(`list ${id(1)}`)).toContain(`\n${row}\n${WAYS_OUT}\nTo see `);
         const refused = await memoryMarkAnswer({
             client: h.client,
             outcome: {
@@ -2509,7 +2509,7 @@ describe("list --all", () => {
             expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.read"]);
         }
         expect(answers[1]).toBe(
-            `${id(1)} is an earlier version of ${id(2)}; this answer is for the newest.\n- ${id(2)}\n  block: User stated: Use spaces.`,
+            `${id(1)} is an earlier version of ${id(2)}; this answer is for the newest.\n- ${id(2)}\n  block: User stated: Use spaces.\nTo see what the earlier version said, run:\n/eidnara-memory-mark show ${id(1)}`,
         );
         expect(answers[0]).toBe(answers[1] as string);
     });
@@ -2732,7 +2732,7 @@ describe("the footer", () => {
                 summary: "User stated: Cut releases on Thursdays.",
                 rationale: JSON.stringify({ changed_by: WHOLE_CHANGE }),
             });
-            const lines = async () => (await h.list(args)).split("\n").slice(2);
+            const lines = async () => (await h.list(args)).split("\n").slice(2, -2);
             const row = "  not in block, replaced: User stated: Cut releases on Thursdays.";
             expect(await lines()).toEqual([row, LATER]);
             const reply = h.kernel.reply.bind(h.kernel);

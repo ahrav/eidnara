@@ -43,6 +43,7 @@ import {
     parsePreviewResponse,
     parseQueryResponse,
     parseReadResponse,
+    parseReplacement,
     parseStaleMarks,
     type QueryPayload,
     type ReadPayload,
@@ -1091,16 +1092,23 @@ export class KernelClient {
         return await this.chain(args, parseChainEnds);
     }
 
+    /** When `objectId` was replaced. An earlier daemon refuses the question. */
+    async replacement(objectId: string, options: CallOptions) {
+        const args = { ...options, objectIds: [objectId] };
+        return await this.chain(args, parseReplacement, { replaced: true });
+    }
+
     /** One `kernel.chain` call for `objectIds`. A lookup has no side effects, so an ambiguous transport outcome reissues once. */
     private async chain<P>(
         args: CallOptions & { objectIds: readonly string[] },
         parse: (raw: unknown, ids: readonly string[]) => Parsed<P>,
+        more: { replaced?: true } = {},
     ): Promise<KernelResult<P>> {
         const deadline = this.deadline(args);
         if (!(deadline instanceof Deadline)) return { state: deadline };
         const { result } = await this.call(
             "kernel.chain",
-            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
+            () => this.wireBody("kernel.chain", { ids: args.objectIds, ...more }),
             { signal: args.signal, deadline, reissuable: true },
             (raw) => parse(raw, args.objectIds),
         );

@@ -1669,15 +1669,17 @@ function namedMemories(response: unknown, member: string, form = /^mem_[0-9a-f]{
 }
 
 /** What the user is told of a correction: `notice` in the session where they made it, and `elsewhere` where only another
- * session's terminal can show it, so it names no memory. */
-export type CorrectionNotice = { notice: string; elsewhere: string };
+ * session's terminal can show it, so it names no memory. `logged` is the notice without the words of a memory. */
+export type CorrectionNotice = { notice: string; logged: string; elsewhere: string };
 
-/** By the member of the answer: how the notice opens for one memory and for several, and what is said elsewhere. */
+/** By the member of the answer: how the notice opens for one memory and for several, what is said elsewhere, and for
+ * memories that are gone the way back. */
 const CORRECTIONS = {
     replaced: [
         "Memory replaced this rule with what you said:",
         "Memory replaced these rules with what you said:",
         "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
+        `To have a rule back, state it again. For all its words, put its id behind /${MEMORY_MARK_COMMAND} show.`,
     ],
     not_replaced: [
         "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
@@ -1687,30 +1689,43 @@ const CORRECTIONS = {
 } as const;
 
 /** What `response` tells of corrections, empty where it tells of none. It is one notice, since a toast covers the one
- * before it. Each id has a line to itself, to be copied as a word. */
+ * before it. Each id has a line to itself, to be copied as a word, and below that of a replaced memory stands how its
+ * words start, or that the answer has none. */
 export function correctionNotice(response: unknown): CorrectionNotice {
-    const told = Object.entries(CORRECTIONS).flatMap(([member, [one, several, elsewhere]]) => {
-        // A person can correct a memory of another writer, which chose its id. It stands as a command takes it.
-        const memories = namedMemories(response, member, /^\P{Cs}+$/u).map(markableId);
-        const notice = [memories.length === 1 ? one : several, ...memories].join("\n");
-        return memories.length === 0 ? [] : [{ notice, elsewhere }];
-    });
+    const told = Object.entries(CORRECTIONS).flatMap(
+        ([member, [one, several, elsewhere, back]]) => {
+            // A person can correct a memory of another writer, which chose its id. It stands as a command takes it.
+            const memories = namedMemories(response, member, /^\P{Cs}+$/u);
+            if (memories.length === 0) return [];
+            const starts = startsIn(response, `${member}_starts`, memories);
+            const words = (id: string) =>
+                starts.has(id) ? `  "${starts.get(id)}…"` : "  (its words cannot be given)";
+            const opening = memories.length === 1 ? one : several;
+            const ids = memories.map(markableId);
+            const logged = [opening, ...ids].join("\n");
+            if (back === undefined) return [{ notice: logged, logged, elsewhere }];
+            const lines = memories.map((id) => `${markableId(id)}\n${words(id)}`);
+            return [{ notice: [opening, ...lines, back].join("\n"), logged, elsewhere }];
+        },
+    );
     return {
         notice: told.map(({ notice }) => notice).join("\n"),
+        logged: told.map(({ logged }) => logged).join("\n"),
         elsewhere: told.map(({ elsewhere }) => elsewhere).join(" "),
     };
 }
 
-/** How the sentence that was kept out starts, by the rejected memory it repeats. It is the user's own text, so no log holds it. */
+/** How a sentence starts, by the memory that the answer gives it for: of a repeat that was kept out, by the rejected memory,
+ * and of a replaced memory its own. It is the user's text, so no log holds it. */
 export type RepeatStarts = ReadonlyMap<string, string>;
 
 /** At most 80 characters in one line. No control character but a tab reaches a terminal, and no embedding, override or
  * isolate of the text's direction: the cut can have taken its end, and the rest of the notice would read in that order. */
 const REPEAT_START = /^(?:\t|[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]){1,80}$/u;
 
-/** The starts that an answer gives for `memories`, those it names. */
-function repeatStarts(response: unknown, memories: readonly string[]): RepeatStarts {
-    const starts = record(record(response)?.rejected_repeat_starts) ?? {};
+/** The starts that `member` of an answer gives for `memories`, those it names. */
+function startsIn(response: unknown, member: string, memories: readonly string[]): RepeatStarts {
+    const starts = record(record(response)?.[member]) ?? {};
     const read = new Map<string, string>();
     for (const id of memories) {
         const start = starts[id];
@@ -1815,8 +1830,8 @@ export async function flushMemoryCapture(
             const names = state === "ready" || state === "pending";
             if (!names || signal?.aborted) return outcome;
             const repeats = namedMemories(response, "rejected_repeats");
-            if (repeats.length > 0)
-                onRepeats?.(repeats, answered.isUnattended, repeatStarts(response, repeats));
+            const starts = startsIn(response, "rejected_repeat_starts", repeats);
+            if (repeats.length > 0) onRepeats?.(repeats, answered.isUnattended, starts);
             const told = correctionNotice(response);
             if (told.notice) onCorrection?.(told, answered.isUnattended);
             return outcome;
