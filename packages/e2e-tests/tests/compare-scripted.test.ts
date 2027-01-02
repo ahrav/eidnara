@@ -1331,6 +1331,50 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
         log?: object[];
     }
 
+    it("are traced by the answers of Eidnara's own tools, where another tool prints the like", async () => {
+        const FIND = "mcp__eidnara__memory_find";
+        const byTools = (results: [name: string, output: unknown][]) => {
+            const messages = results.flatMap(([name, output], i) => [
+                {
+                    role: "assistant",
+                    content: [{ toolUse: { toolUseId: `t${i}`, name, input: {} } }],
+                },
+                {
+                    role: "user",
+                    content: [
+                        {
+                            toolResult: {
+                                toolUseId: `t${i}`,
+                                content: [{ text: JSON.stringify(output) }],
+                            },
+                        },
+                    ],
+                },
+            ]);
+            const rows = [row("m1", "project", "41877")];
+            const lived = armOf("eidnara", { rows, messages: [typed(PROMPT), ...messages] });
+            const arm = { ...lived, spec: { memory: "eidnara", harness: "command" } };
+            const own = Object.assign(arm, { serverTools: () => [FIND] }) as unknown as Arm;
+            return memoryStages(own, "0:0", 0, PROMPT);
+        };
+        const printed = [
+            { results: { passed: 3 } },
+            { results: null },
+            { content: null },
+            { content: { summary: "The value is 41877." } },
+            { results: [{ key: "m1" }] },
+        ];
+        // Nothing that a shell printed is an answer of memory, whatever its form.
+        const shell = await byTools(printed.map((output) => ["Bash", output]));
+        expect([shell.retrieval, shell.selection]).toEqual([{ text: "" }, { text: "" }]);
+        const found = await byTools([
+            ["Bash", printed[0]],
+            [FIND, { results: [{ key: "m1" }] }],
+        ]);
+        expect(found.retrieval).toEqual({ text: expect.stringContaining("41877") });
+        expect(found.selection).toEqual({ text: "" });
+    });
+
     function armOf(memory: Means, { rows, leftOut, messages, returned = [], log = [] }: Lived) {
         const lines = (values: object[]) =>
             Buffer.from(values.map((v) => JSON.stringify(v)).join("\n"));

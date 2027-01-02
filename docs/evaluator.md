@@ -4760,7 +4760,8 @@ reported of that route, is any JSON value but null, and `fused_searches` is a
 list of true and false that says of each search of the product whose result a
 task's last request holds whether the fused route gave it. `sessions` holds the
 `count` of the arm's sessions, `open_ms`, how long they stood open together, and
-`paused_ms`, how much of that the driver's own pauses took. The pauses that it asks for
+`paused_ms`, how much of that the driver's own pauses took but for the seconds ahead of a
+`memory_write` that is sent again (below). The pauses that it asks for
 are the same in each arm of a cell, and the figure is of the time that they took. The rest is the harness's time, the model's and, with
 Eidnara, the wait for the product's own work. `stored_memories` is
 a `count` of the distinct texts among the statements that memory serves to a
@@ -4798,7 +4799,9 @@ the user typed, whole, and again under the same `write_id`, five times at most
 and a second apart, where the answer is `unavailable`. The harness makes each of these calls on the arm's own
 daemon, and a turn whose call is not answered `written` ends the run. So such an
 arm shows what tools alone can hold where the agent writes down every message and
-corrects none, and not what an agent does of its own accord. Its `capture`
+corrects none, and not what an agent does of its own accord. In no arm does the script
+write into a memory of the harness's own, such as the files that Claude Code keeps, so
+the harness alone is lived without what its agent could have kept there. Its `capture`
 holds the texts of the store; `retrieval` those that the task's searches named
 and its reads gave; and `selection` those of the reads that the request shows,
 of an earlier task too. A record that the model itself corrected keeps its first
