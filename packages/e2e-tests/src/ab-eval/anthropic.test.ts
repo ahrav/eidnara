@@ -262,6 +262,44 @@ describe("a request in the form of anthropic-messages", () => {
         expect(await livedWith(unknown, "")).toEqual([read, keep, "It is short."]);
     });
 
+    it("is the harness's own compaction where it orders a summary behind the session, whatever tools it offers", async () => {
+        const order =
+            "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\n\n- An invented rule.";
+        const messages = [...ASKED.messages.slice(0, 1), { role: "user", content: order }];
+        const steps = [{ kind: "text" as const, text: "The script's own." }];
+        const turn: ArmTurn = {
+            ...{ index: 0, kind: "filler", user: "Look at a.txt.", factIds: [], steps },
+        };
+        const asked = { ...ASKED, messages };
+        const { events, records } = await answered(asked, saying(textEvents("A summary.")), {
+            turn,
+        });
+        // The script answers the agent alone: a harness keeps what it gets here as the history of its session.
+        expect(events[2]?.[1].delta.text).toBe("A summary.");
+        expect(records).toMatchObject([{ caller: "native_compaction" }]);
+    });
+
+    it("tells the harness of a cut answer, and opens a text once however many pieces it comes in", async () => {
+        const [start, , stop] = textEvents("");
+        const piece = (text: string) =>
+            ["contentBlockDelta", { contentBlockIndex: 0, delta: { text } }] as const;
+        const cut = ["messageStop", { stopReason: "max_tokens" }] as const;
+        const given = [start, piece("One "), piece("two"), stop, cut] as [string, unknown][];
+        const { events } = await answered(ASKED, saying(given));
+        const types = events.map(([type]) => type);
+        expect(types.filter((type) => type === "content_block_start").length).toBe(1);
+        expect(events.at(-2)?.[1].delta.stop_reason).toBe("max_tokens");
+    });
+
+    it("says of a tool's result that it failed only where the harness does", async () => {
+        const result = { type: "tool_result", tool_use_id: "t1", content: "It is short." };
+        const [prompt, , call] = ASKED.messages;
+        const messages = [prompt, call, { role: "user", content: [result] }];
+        const { sent } = await answered({ ...ASKED, messages }, saying(textEvents("Done.")));
+        const { messages: made } = sent[0] as { messages: { content: object[] }[] };
+        expect(made.at(-1)?.content).toMatchObject([{ toolResult: { status: "success" } }]);
+    });
+
     it("keeps each block of an answer with more than one at its place", async () => {
         const second = toolUseEvents("t", "Bash", { command: "ls" }).map(([type, member]) =>
             type.startsWith("contentBlock")
