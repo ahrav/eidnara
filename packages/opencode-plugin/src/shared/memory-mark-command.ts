@@ -358,9 +358,9 @@ const turns = new Map<string, Promise<void>>();
 /** As long as a call of the client waits. */
 const MAX_TURN_MS = 10_000;
 
-/** A session can change its project, and the same line in another one names another memory. */
+/** A session can change its project, and the same line in another one names another memory. It can change its name too, and a receipt is served to the name alone that it was made under. */
 function unsettledKey({ client, operationId }: MemoryMarkInput): string {
-    return JSON.stringify([client.projectRoot, operationId]);
+    return JSON.stringify([client.projectRoot, client.person()?.name, operationId]);
 }
 
 function keepUnsettled(input: MemoryMarkInput, sentAs: string): void {

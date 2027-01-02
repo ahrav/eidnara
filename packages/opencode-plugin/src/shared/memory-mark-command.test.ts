@@ -2075,6 +2075,25 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         }
     });
 
+    // Rejects an entry that answers to another name: it would have bob write the mark, and take from alice what settles hers.
+    test("a lost send is settled by the line of the person who sent it, and not by another's in the same session", async () => {
+        const h = approved();
+        h.transport.person = ALICE;
+        const { answersCome, land } = hold(h);
+        expect(await giveIn(h, "one", reject)).toMatchObject({ kind: "refused", open: "sent" });
+        answersCome();
+        h.rule.disposition = "rejected";
+        h.transport.person = { ...ALICE, name: "bob" };
+        expect(await giveIn(h, "one", reject)).toMatchObject({ kind: "unchanged" });
+        expect(h.kernel.receipts.size).toBe(0);
+        h.transport.person = ALICE;
+        expect(await giveIn(h, "one", reject)).toMatchObject({ kind: "applied", replayed: false });
+        await giveIn(h, "one", backYes);
+        await land();
+        expect(h.rule.disposition).toBe("stale");
+        expect(h.kernel.receipts.size).toBe(2);
+    });
+
     test("a refusal that is certain keeps the lost send of the same line open", async () => {
         const h = harness();
         const line = args("mark_stale", "mem_verified", true);
