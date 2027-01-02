@@ -41,6 +41,7 @@ fn matching_public_key(job: &str) -> SessionKey {
         project_root: "a".repeat(64).into(),
         harness: Harness::OpenCode,
         session: job.to_string(),
+        principal: None,
     }
 }
 
@@ -49,6 +50,7 @@ fn public_key(session: &str) -> SessionKey {
         project_root: "/workspace/project".into(),
         harness: Harness::OpenCode,
         session: session.to_owned(),
+        principal: None,
     }
 }
 
