@@ -4,7 +4,7 @@ import {
     rootArrayRejection,
 } from "../hooks/context/transform-capture";
 import { log } from "../shared/logger";
-import { noteRequestUnread } from "../shared/request-answers";
+import { noteRequest } from "../shared/request-answers";
 
 type MessageWithParts = {
     info: import("@opencode-ai/sdk").Message;
@@ -40,6 +40,7 @@ export function createMessagesTransformHandler(args: {
     eidnara: EidnaraTransformHooks;
     /** `getEidnara` lets a later hook instance replace `eidnara` without rebuilding the handler. */
     getEidnara?: () => EidnaraTransformHooks;
+    withholdsResults?: boolean;
 }): (
     input: Record<string, never>,
     output: MessagesTransformOutput,
@@ -49,7 +50,7 @@ export function createMessagesTransformHandler(args: {
         const entryRejection = rootArrayRejection(readOwnDataProperty(output, "messages"));
         if (entryRejection) {
             logRootDecline(entryRejection, "entry");
-            noteRequestUnread();
+            noteRequest(undefined);
             return;
         }
         const eidnara = args.getEidnara ? args.getEidnara() : args.eidnara;
@@ -70,6 +71,8 @@ export function createMessagesTransformHandler(args: {
             logRootDecline(returnRejection, "return");
             return;
         }
+        if (args.withholdsResults)
+            noteRequest(result.map(({ info }) => info?.sessionID).find(Boolean), result);
         return result;
     };
 }

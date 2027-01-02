@@ -3,12 +3,11 @@ import { wakePlaneStatus } from "@eidnara/opencode/features/context/conditional-
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustNoteToolRequest } from "@eidnara/opencode/plugin/rust-tool-backends";
 import { isRustAuthorityDrainingError } from "@eidnara/opencode/plugin/rust-tool-backends";
-import { answersOf } from "@eidnara/opencode/shared/request-answers";
 import { EIDNARA_NOTE_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-note/constants";
 import type { EidnaraNoteArgs } from "@eidnara/opencode/tools/eidnara-note/types";
 import { unwrapImitatedReducedArgs } from "@eidnara/opencode/tools/unwrap-imitated-reduced-args";
 import { type Static, Type } from "typebox";
-import type { PiRustNoteToolRequest, PiRustToolBackends } from "../rust-tool-backends";
+import type { PiRustNoteToolRequest, PiRustToolBackends, StepAnswers } from "../rust-tool-backends";
 import { boundedCommandId } from "./command-id";
 
 const ACTION_VALUES = ["write", "read", "dismiss", "update"] as const;
@@ -84,6 +83,7 @@ export interface EidnaraNoteToolDeps {
      */
     resolveProjectPath?: (directory: string) => string | undefined;
     rustToolBackends: PiRustToolBackends;
+    answersAt?: StepAnswers;
 }
 
 function noteAuthorityRefusal(
@@ -167,7 +167,6 @@ export function createEidnaraNoteTool(
             const projectRoot = resolveProjectRootDirectory(ctx.cwd);
             // A string-only check would classify empty content as write and reject it.
             const action = args.action ?? (args.content?.trim() ? "write" : "read");
-            const answers = action === "read" ? undefined : answersOf(sessionId);
             const callId = toolCallId?.trim();
             if (action !== "read" && !callId) {
                 const outcome =
@@ -177,6 +176,8 @@ export function createEidnaraNoteTool(
                 );
             }
             const commandId = callId ? boundedCommandId(callId) : undefined;
+            const answers =
+                action === "read" ? undefined : await deps.answersAt?.(ctx, projectRoot, callId);
             const wakePlaneActive =
                 (action === "write" || action === "update") &&
                 Boolean(args.surface_condition?.trim()) &&

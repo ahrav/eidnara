@@ -1,5 +1,7 @@
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustNoteToolRequest } from "@eidnara/opencode/plugin/rust-tool-backends";
+import type { Answers } from "@eidnara/opencode/shared/request-answers";
 import {
     type SummarySearch,
     summariesCall,
@@ -21,6 +23,13 @@ export interface PiRustNoteToolRequest extends RustNoteToolRequest {
     memoryProject: string;
     signal?: AbortSignal;
 }
+
+/** What a write says that the call `callId` makes, where the user lists a tool for the project at `projectRoot`. */
+export type StepAnswers = (
+    ctx: Pick<ExtensionContext, "sessionManager">,
+    projectRoot: string,
+    callId: string | undefined,
+) => Promise<Answers | undefined>;
 
 export type PiRustToolBackends = {
     reduce?: (args: PiRustReduceRequest) => Promise<unknown>;

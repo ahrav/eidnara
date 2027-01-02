@@ -14,12 +14,6 @@ import { KernelClient, LaneFullError, TokenCache } from "../../shared/kernel-cli
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { renderMemoryList } from "../../shared/memory-list";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
-import {
-    answersOf,
-    forgetRequest,
-    noteRequestBegun,
-    noteRequestRead,
-} from "../../shared/request-answers";
 import { EidnaraRpcServer } from "../../shared/rpc-server";
 import { ASKED_AGAIN } from "../../testing/asked-again-table";
 import { freshPluginServer, HOST_CONFIG_ENV, isolateEnv } from "../../testing/plugin-server";
@@ -3186,29 +3180,29 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
         return { execute, asked, sentWhileOpen, roots, transport, kernel };
     }
 
-    // Rejects a tool that reads it behind the look for the session's directory or behind the question.
-    test("names what stood as its call began, whatever request begins while the question stands open", async () => {
-        noteRequestBegun(SESSION, true);
-        noteRequestRead(SESSION, [{ role: "toolResult", toolName: "vault" }], () => undefined);
-        const before = { results: [], tools: ["vault"], sessions: [] };
-        expect(answersOf(SESSION)).toEqual(before);
-        const goesOn = () => {
-            noteRequestBegun(SESSION, true);
-            noteRequestRead(SESSION, [], () => undefined);
+    // Rejects a tool that asks behind the look for the session's directory or behind the question: the user can stop the
+    // turn and send the next request in either.
+    test("asks what its step answers ahead of each other wait, for a write alone", async () => {
+        const order: string[] = [];
+        const answers = { tools: ["vault"], sessions: [] };
+        const answersAt = async (...call: unknown[]) => {
+            order.push(call.join(" "));
+            return answers;
         };
-        try {
-            const { execute, transport } = asking(goesOn, async () => {
-                goesOn();
-                return ROOT;
-            });
-            expect(await execute(createArgs("Keep it lit."), "call-names")).toContain("applied");
-            const commits = transport.calls.filter(({ method }) => method === "kernel.commit");
-            const named = commits.map(({ body }) => (body as Record<string, unknown>).answers);
-            expect(named).toEqual([before]);
-            expect(answersOf(SESSION)).toEqual({ results: [], tools: [], sessions: [] });
-        } finally {
-            forgetRequest(SESSION);
-        }
+        const looks = async () => {
+            order.push("directory");
+            return ROOT;
+        };
+        const { execute, transport } = asking(() => order.push("question"), looks, { answersAt });
+        expect(await execute(createArgs("Keep it lit."), "call-names")).toContain("applied");
+        expect(order.slice(0, 3)).toEqual([`${SESSION} call-names`, "directory", "question"]);
+        const commits = transport.calls.filter(({ method }) => method === "kernel.commit");
+        expect(commits.map(({ body }) => (body as Record<string, unknown>).answers)).toEqual([
+            answers,
+        ]);
+        order.length = 0;
+        await execute({ action: "get", objectIds: ["mem_a"] }, "call-list");
+        expect(order).toEqual(["directory"]);
     });
 
     function question(action: EidnaraMemoryAction, ids = {}) {

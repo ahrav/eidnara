@@ -7,7 +7,6 @@ import {
 } from "../../plugin/rust-tool-backends";
 import { MemoryInputError } from "../../shared/kernel-client/anti-memory";
 import { CANDIDATES_PAGE_MAX } from "../../shared/kernel-client/wire";
-import { answersOf } from "../../shared/request-answers";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
 import {
     actionList,
@@ -149,8 +148,6 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
             objectId: eidnaraMemoryArgsShape.objectId.describe(objectIdDescription(primaryActions)),
         },
         async execute(rawArgs: EidnaraMemoryArgs, toolContext) {
-            // Ahead of each wait, in which the user can stop the turn and send the next request.
-            const answers = answersOf(toolContext.sessionID);
             try {
                 const parsed = eidnaraMemoryArgsSchema.safeParse(rawArgs);
                 let args = (parsed.success ? parsed.data : rawArgs) as EidnaraMemoryArgs;
@@ -171,6 +168,12 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 }
                 const action = rawAction as EidnaraMemoryAction;
                 args.action = action;
+                const answers = isEidnaraMemoryMutation(action)
+                    ? await deps.answersAt?.(
+                          toolContext.sessionID,
+                          toolCallIdFromContext(toolContext),
+                      )
+                    : undefined;
                 assertEidnaraMemoryWriteShape(args);
                 const directory = deps.resolveSessionDirectory
                     ? await deps.resolveSessionDirectory(

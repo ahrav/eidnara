@@ -796,7 +796,7 @@ export interface CaptureSourceOptions {
 
 /** What the daemon is told of the results that each message answers, read in their order behind `ahead`. */
 function callsReader(ahead: readonly unknown[] = []) {
-    const { answeredIn } = answerReader();
+    const answeredIn = answerReader();
     for (const row of ahead) answeredIn(row);
     return (row: unknown) => {
         const calls = answeredIn(row);

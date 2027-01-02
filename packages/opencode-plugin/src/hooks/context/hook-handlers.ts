@@ -243,12 +243,14 @@ export function createToolExecuteAfterHook(args: {
         sessionId: string;
         stateJson: string;
         ownerMessageId: string;
+        callId?: string;
     }) => Promise<unknown>;
 }) {
     return async (input: unknown) => {
         const typedInput = input as {
             tool?: string;
             sessionID?: string;
+            callID?: string;
             args?: unknown;
             agent?: string;
         };
@@ -282,14 +284,14 @@ export function createToolExecuteAfterHook(args: {
             (typeof rawArgs.message_id === "string" && rawArgs.message_id) ||
             (typeof (typedInput as { messageID?: unknown }).messageID === "string" &&
                 (typedInput as { messageID: string }).messageID) ||
-            (typeof (typedInput as { callID?: unknown }).callID === "string" &&
-                (typedInput as { callID: string }).callID) ||
+            (typeof typedInput.callID === "string" && typedInput.callID) ||
             typedInput.sessionID;
         void args
             .todoStateSet({
                 sessionId: todoSessionId,
                 stateJson: normalizedTodos,
                 ownerMessageId,
+                callId: typedInput.callID,
             })
             .catch((error) => {
                 sessionLog(todoSessionId, "rust todo_state.set failed (ignored):", error);

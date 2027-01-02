@@ -78,13 +78,7 @@ import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-tur
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
-import {
-    callsOf,
-    forgetRequest,
-    noteRequestBegun,
-    noteRequestRead,
-    noteRequestUnread,
-} from "../../shared/request-answers";
+import { type AnsweredCall, answerReader, noteRequest } from "../../shared/request-answers";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -143,7 +137,6 @@ import {
     createRustModeTransform,
     NO_HISTORY_ELSEWHERE_NOTICE,
     noHistoryNotice,
-    openCodeHostView,
 } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { createRefusals } from "./refusals";
@@ -278,8 +271,6 @@ export interface EidnaraDeps {
     };
     /** The loader's word on the files that `config` came from. */
     admission: ConfigAdmission;
-    /** Whether the user's list of transient tools names one or cannot be read. */
-    withholdsResults: boolean;
     /** Registration owns `promptSurfaceRuntime` and shares it with the tool registry. */
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     foldAuthority: PluginFoldAuthority;
@@ -1187,6 +1178,24 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return false;
         }
     };
+    /** The newest `limit` messages of the session as OpenCode has stored them, or all. */
+    const readMessages = async (id: string, limit?: number, directory?: string) =>
+        normalizeSDKResponse(
+            await withTimeout(
+                Promise.resolve(
+                    deps.client.session.messages({
+                        path: { id },
+                        query: { directory, limit },
+                    } as never),
+                ),
+                HOST_SDK_READ_TIMEOUT_MS,
+                "memory capture transcript read timed out",
+            ),
+            [] as unknown[],
+            { preferResponseOnMissingData: true },
+        );
+    /** Ends once each to-do list so far has been read for what it answers, so that they are sent in their order. */
+    let listsRead: Promise<unknown> = Promise.resolve();
     /** Answers `"no_daemon"` where its offer failed so that the session waits, and nothing else. */
     const checkpointMemory = async (sessionId: string, isFurther = false) => {
         // A close makes attempts of its own, which are further checkpoints.
@@ -1234,21 +1243,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // What was typed by now is acknowledged first, so the transcript read does not resend it.
             await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
             if (guard.stop()) return;
-            const readTranscript = async (limit?: number): Promise<unknown[]> =>
-                normalizeSDKResponse(
-                    await withTimeout(
-                        Promise.resolve(
-                            deps.client.session.messages({
-                                path: { id: sessionId },
-                                query: { directory, limit },
-                            } as never),
-                        ),
-                        HOST_SDK_READ_TIMEOUT_MS,
-                        "memory capture transcript read timed out",
-                    ),
-                    [] as unknown[],
-                    { preferResponseOnMissingData: true },
-                );
+            const readTranscript = (limit?: number) => readMessages(sessionId, limit, directory);
             // The first checkpoint offers the whole recent transcript; later ones read only the
             // tail past the last final message this process already offered.
             const watermark = captureWatermark.get(sessionId);
@@ -1612,7 +1607,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         offset,
                         note_id: noteId,
                     },
-                    answers: answers,
+                    answers,
                 },
             });
         },
@@ -2038,12 +2033,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     ): Promise<void> => {
         const messages = readOwnDataProperty(output, "messages") as MessageLike[];
         const sessionId = resolveSessionId(messages);
-        if (!sessionId) return noteRequestUnread();
+        if (!sessionId) return;
         // Nobody waits for it here, where a stop of the turn or another array could come in between.
         void meetSession(sessionId);
-        // A held session's request goes out as well, and its writes wait for the answer on its deletion.
-        noteRequestBegun(sessionId, deps.withholdsResults);
-        noteRequestRead(sessionId, messages, openCodeHostView(messages).idAt);
         if (deletedSessions.has(sessionId)) return;
         const outcome = await rustTransform.run(sessionId, output);
         void noticeFolder(sessionId);
@@ -2148,7 +2140,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             markCheckpointsDeleted(sessionId);
             if (directory) namedDirectoryBySession.set(sessionId, directory);
             rustTransform.clearSession(sessionId);
-            forgetRequest(sessionId);
+            noteRequest(sessionId);
             foreignWarned.delete(sessionId);
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);
@@ -2338,9 +2330,17 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         "tool.execute.after": createToolExecuteAfterHook({
             subagentSessions,
             client: deps.client,
-            todoStateSet: async ({ sessionId, stateJson, ownerMessageId }) => {
-                // The next request can go out during the waits below.
-                const calls = callsOf(sessionId);
+            todoStateSet: async ({ sessionId, stateJson, ownerMessageId, callId }) => {
+                const readCalls = async (): Promise<readonly AnsweredCall[]> => {
+                    if (!callId) return [];
+                    const directory = await sessionDirectoryFor(sessionId);
+                    const rows = await readMessages(sessionId, CAPTURE_TAIL_MESSAGES, directory);
+                    return rows.flatMap(answerReader(callId));
+                };
+                // What cannot be read names nothing, and the list is stored.
+                const inOrder = Promise.all([readCalls().catch(() => []), listsRead]);
+                listsRead = inOrder;
+                const [calls] = await inOrder;
                 await meetSession(sessionId);
                 if (deletedSessions.has(sessionId) || subagentSessions.has(sessionId)) {
                     return undefined;

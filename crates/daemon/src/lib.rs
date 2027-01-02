@@ -8705,13 +8705,10 @@ impl HandlerCore {
             return false;
         };
         let (session, store) = (binding.session.clone(), self.store());
-        if binding.config.transient_tools.is_empty() {
-            let is_told = self.wait_is_told(&session);
-            if !is_told
-                || matches!(self.ask_lineage(&session, &binding).await, Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved")
-            {
-                return false;
-            }
+        if binding.config.transient_tools.is_empty()
+            && (!self.wait_is_told(&session) || self.is_anothers(&session, &binding).await)
+        {
+            return false;
         }
         let read = move || store.map(|store| store.load_meta(&session));
         match kernel_routes::blocking(read).await {
@@ -8740,11 +8737,29 @@ impl HandlerCore {
         let (Some(answers), Ok(binding)) = (answers, self.facade_binding(channel)) else {
             return false;
         };
-        let (store, tools) = (self.store(), binding.config.transient_tools.clone());
-        let lists_one = !tools.is_empty();
-        let names_one =
-            move || store.is_none_or(|store| answers.name_one(&tools, &store, &binding.session));
-        lists_one && kernel_routes::blocking(names_one).await.unwrap_or(true)
+        let tools = &binding.config.transient_tools;
+        if tools.is_empty() || answers.tools.iter().any(|tool| tools.matches(tool)) {
+            return !tools.is_empty();
+        }
+        let store = self.store();
+        let waits = move |one: &String| {
+            (store.as_ref()).is_none_or(|store| store.load_transient_wait(one).unwrap_or(true))
+        };
+        let read = move || Vec::from_iter(answers.sessions.into_iter().filter(waits));
+        let Ok(waiting) = kernel_routes::blocking(read).await else {
+            return true;
+        };
+        for session in waiting {
+            if !self.is_anothers(&session, &binding).await {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether the route of `binding` is refused `session`, as one of another root or person.
+    async fn is_anothers(&self, session: &str, binding: &SessionBinding) -> bool {
+        matches!(self.ask_lineage(session, binding).await, Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved")
     }
 
     async fn handle_todo_state_set_value(
@@ -15994,10 +16009,8 @@ impl HandlerCore {
             .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
             .unwrap_or("read");
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
-        let Ok(answers) = request
-            .get("answers")
-            .map_or(Ok(None), transient::read_answers)
-        else {
+        let said = request.get("answers");
+        let Ok(answers) = said.map_or(Ok(None), transient::read_answers) else {
             return invalid_params_error("eidnara_note carries malformed answers");
         };
         // Ahead of the look for a waiting step: a first pass behind that can leave one.

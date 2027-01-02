@@ -65,7 +65,6 @@ import {
     inTurn,
     type Turn,
 } from "../../shared/notice-turn";
-import { answersOf, noteRequestRead } from "../../shared/request-answers";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -405,7 +404,6 @@ function createDeps(overrides: Partial<EidnaraDeps> = {}): EidnaraDeps {
         rustModeModuleClient: createFakeModuleClient().client,
         // The terminal client's server, so that no hook test runs as an `opencode run`.
         processArgv: ["bun", "/$bunfs/root/src/cli/tui/worker.js"],
-        withholdsResults: false,
         ...overrides,
     };
 }
@@ -11287,37 +11285,51 @@ describe("eidnara hook", () => {
         ]);
     });
 
-    it("names the calls that the step of a todowrite answers, of the request that it came from", async () => {
+    it("names the calls that the step of a todowrite answers, and sends the lists in their order", async () => {
         useTempDataHome("hook-todo-answers-");
         const fake = createFakeModuleClient();
-        const hook = requireHook(
-            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
-        );
+        const client = createClientMock();
         const sessionID = "ses-todo-answers";
-        const time = { created: 1, completed: 2 };
-        const row = (id: string, parts: object[], role = "assistant") => ({
-            info: { id, role, sessionID, time },
+        const row = (id: string, parts: object[], completed?: number) => ({
+            info: { id, role: "assistant", sessionID, time: { created: 1, completed } },
             parts: [{ type: "step-start" }, ...parts],
         });
-        const state = { status: "completed", input: {}, output: "made" };
-        const part = { type: "tool", callID: "call-1", tool: "vault", state };
-        const messages = [row("m0", [{ type: "text", text: "Look." }], "user"), row("m1", [part])];
-        const todos = async () => {
-            const args = { todos: [{ status: "pending", priority: "high", content: "Keep it" }] };
-            await hook["tool.execute.after"]({ tool: "todowrite", sessionID, args });
+        const tool = (callID: string, name: string, status: string) => {
+            return { type: "tool", callID, tool: name, state: { status, input: {} } };
         };
-        const transform = hook["experimental.chat.messages.transform"];
-        await transform({}, { messages: messages as never });
-        // OpenCode waits for the hook, and the next request can go out ahead of the call that it leaves.
-        await todos();
-        messages.push(row("m2", [{ type: "text", text: "Seven." }]));
-        await transform({}, { messages: messages as never });
-        await todos();
+        const ahead = [
+            row("m0", [tool("call-0", "vault", "completed")], 2),
+            row("m1", [tool("call-1", "ledger", "completed")], 2),
+        ];
+        const beside = tool("call-2", "vault", "completed");
+        const first = [...ahead, row("m2", [beside, tool("todo-1", "todowrite", "running")])];
+        const reads = [Promise.withResolvers(), Promise.withResolvers(), Promise.withResolvers()];
+        let begun = 0;
+        client.session.messages = mock(() => reads[begun++]?.promise) as never;
+        const deps = createDeps({ client, rustModeModuleClient: fake.client });
+        const hook = requireHook(createEidnaraHook(deps));
+        for (const callID of ["todo-1", "todo-2", "todo-3"]) {
+            const args = { todos: [{ status: "pending", priority: "high", content: callID }] };
+            await hook["tool.execute.after"]({ tool: "todowrite", sessionID, callID, args });
+        }
+        const ended = row("m2", [beside, tool("todo-1", "todowrite", "running")], 2);
+        const second = [...ahead, ended, row("m3", [tool("todo-2", "todowrite", "running")])];
+        reads[2]?.reject(new Error("made"));
+        reads[1]?.resolve({ data: second });
         await Bun.sleep(0);
-        const sets = fake.calls.filter(({ method }) => method === "todo_state.set");
-        expect(sets.map(({ body }) => (body as Record<string, unknown>).answered_calls)).toEqual([
-            [{ id: "call-1", tool: "vault" }],
-            undefined,
+        const sent = () =>
+            fake.calls
+                .filter(({ method }) => method === "todo_state.set")
+                .map(({ body }) => body as Record<string, unknown>)
+                .map(({ owner_message_id: id, answered_calls: calls }) => [id, calls]);
+        expect(sent()).toEqual([]);
+        reads[0]?.resolve({ data: first });
+        await Bun.sleep(0);
+        // The result beside the first list is one that the next step answers. The third list could not be read for it.
+        expect(sent()).toEqual([
+            ["todo-1", [{ id: "call-1", tool: "ledger" }]],
+            ["todo-2", [{ id: "call-2", tool: "vault" }]],
+            ["todo-3", undefined],
         ]);
     });
 
@@ -15487,7 +15499,6 @@ describe("rust-mode guidance fetch", () => {
                     processArgv?: string[];
                     /** What the instances of one process share. */
                     live?: ReturnType<typeof createLiveSessionState>;
-                    withholdsResults?: boolean;
                 } = {},
             ) {
                 const home = client.home ?? useTempDataHome("hook-noted-");
@@ -15497,18 +15508,13 @@ describe("rust-mode guidance fetch", () => {
                 const daemon = { answers: Promise.resolve(), claimed: Promise.resolve() };
                 /** What reached the daemon, each with its session. */
                 const sent: string[] = [];
-                /** What each note named of its request. */
-                const named: unknown[] = [];
                 const fake = createFakeModuleClient((call) => {
                     const { method, sessionId } = call;
                     sent.push(`${method} ${sessionId}`);
                     // No daemon answers within the call.
                     if (method === "session.status")
                         return Promise.resolve().then(() => client.status?.(call));
-                    if (method === "eidnara_note") {
-                        named.push((call.body as { answers?: unknown }).answers);
-                        return { result: "Noted." };
-                    }
+                    if (method === "eidnara_note") return { result: "Noted." };
                     if (method !== "memory.capture.next") return { state: "accepted" };
                     return daemon.claimed.then(() => ({ state: "ready" }));
                 });
@@ -15518,7 +15524,7 @@ describe("rust-mode guidance fetch", () => {
                     const failure = failing.get(sessionId);
                     if (failure) throw failure;
                 };
-                const { store, processArgv, live, withholdsResults } = client;
+                const { store, processArgv, live } = client;
                 const host = createClientMock(undefined, client.at ?? project);
                 host.session.messages = mock(async ({ path }: { path: { id: string } }) => {
                     const time = { created: Date.now() };
@@ -15535,7 +15541,6 @@ describe("rust-mode guidance fetch", () => {
                             rustModeModuleClient,
                             ...(processArgv && { processArgv }),
                             ...(live && { liveSessionState: live }),
-                            ...(withholdsResults && { withholdsResults }),
                         }),
                     ),
                 );
@@ -15558,7 +15563,6 @@ describe("rust-mode guidance fetch", () => {
                     home,
                     failing,
                     daemon,
-                    named,
                     /** What was sent since it was asked last. */
                     sent: () => sent.splice(0),
                     told: () => showToast.mock.calls.map(([{ body }]) => body.message),
@@ -15749,27 +15753,6 @@ describe("rust-mode guidance fetch", () => {
                     expect(behind).toContain(`${method} ${BACK}`);
                 expect(behind).not.toContain(`session.delete ${BACK}`);
                 expect([noted(), told().includes(HELD)]).toEqual([1, false]);
-            });
-
-            // Rejects a hook that reads a request only for a session that is not held: the note waits for the answer on the
-            // deletion, and the daemon was shown nothing of its request.
-            it("says in a note whose request went out while its session was held what that request held", async () => {
-                const { hook, daemon, note, requests, writes, named } = laterProcess({
-                    withholdsResults: true,
-                });
-                await note(BACK);
-                const answer = Promise.withResolvers<void>();
-                daemon.answers = answer.promise;
-                await requests(BACK);
-                const written = writes(BACK);
-                // A newer request that begins while the note waits says nothing of the note's own.
-                noteRequestRead(BACK, [{ role: "toolResult", toolName: "vault" }], () => "newer");
-                answer.resolve();
-                expect(await written).toBe("Noted.");
-                expect(named).toEqual([{ results: [], tools: [], sessions: [] }]);
-                const properties = { info: { id: BACK } };
-                await hook.event({ event: { type: "session.deleted", properties } });
-                expect(answersOf(BACK)).toBeUndefined();
             });
 
             // Rejects a prompt that is lost to a deletion under way, and a second one beside that.

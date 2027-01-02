@@ -1,6 +1,7 @@
 import type { SessionDirectoryResolver } from "../../hooks/context/session-directory";
 import type { KernelClientResolver } from "../../shared/kernel-client";
 import type { AntiMemoryPayload } from "../../shared/kernel-client/anti-memory";
+import type { Answers } from "../../shared/request-answers";
 import type { ImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
 
 export const EIDNARA_MEMORY_ACTIONS = [
@@ -82,4 +83,6 @@ export interface EidnaraMemoryToolDeps {
     captureOff?: (sessionId: string, route: string) => string | undefined;
     /** Whether the user's file names a person, for the description and the schema alone. */
     namesPerson?: boolean;
+    /** What a write says that a call of the session makes, where the user lists a tool. */
+    answersAt?: (sessionId: string, callId: string | undefined) => Promise<Answers>;
 }
