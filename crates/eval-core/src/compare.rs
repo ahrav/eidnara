@@ -55,6 +55,10 @@ pub struct ComparisonManifest {
     /// Each start of the run's workflow, this run's own the last.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts: Option<Vec<ComparedStart>>,
+    /// How the means of a cell, which stand in `asked` as they were lived, and the tasks that stand side
+    /// by side in a session were ordered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<LivedOrder>,
     pub build: BinaryDigest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binaries: Option<Vec<ComparedBinary>>,
@@ -76,6 +80,13 @@ pub struct ComparisonManifest {
 pub enum ComparisonKind {
     Development,
     HeldOut,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LivedOrder {
+    AsWritten,
+    Turned,
 }
 
 /// A start of a comparison, kept or thrown away.
@@ -232,6 +243,8 @@ pub struct LivedRun {
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub sessions: Option<LivedSessions>,
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub waits: Option<LivedWaits>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub stored_memories: Option<StoredMemories>,
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub work_turns: Option<WorkTurns>,
@@ -279,6 +292,17 @@ pub struct LivedSessions {
     pub count: u64,
     pub open_ms: u64,
     pub paused_ms: u64,
+}
+
+/// How long the driver waited behind the arm's turns for the work that each left, and how many of them had
+/// not ended within the period of a turn.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LivedWaits {
+    pub turns: u64,
+    pub total_ms: u64,
+    pub longest_ms: u64,
+    pub late: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -416,6 +440,10 @@ pub enum Upkeep {
     },
     Index {
         store: StoreBytes,
+        /// The pages of the stores times their page size: what they hold, whatever their logs do at that
+        /// moment. Left out by a run of before this member, whose files are no measure of it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<u64>,
         processor_ms: u64,
         product_calls: u64,
     },
@@ -1403,10 +1431,7 @@ impl MeansScores {
             ComparisonScore::IndexUpkeep => match &self.index_upkeep {
                 Upkeep::None => return None,
                 Upkeep::Log { bytes } => ((*bytes).into(), 1),
-                Upkeep::Index { store, .. } => {
-                    let files = [store.file, store.wal, store.shm];
-                    (files.into_iter().map(i128::from).sum(), 1)
-                }
+                Upkeep::Index { size, .. } => ((*size)?.into(), 1),
             },
         };
         let most = (!lower).then_some((numerator + untold, denominator));

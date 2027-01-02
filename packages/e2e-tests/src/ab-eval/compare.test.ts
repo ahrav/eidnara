@@ -17,8 +17,10 @@ import {
     type RecordRow,
     recordText,
     shareOut,
+    turned,
 } from "./compare";
 import { type HarnessFile, readHarness } from "./harness-file";
+import type { WorkflowTurn } from "./workflow";
 
 const FIXTURE = resolve(
     import.meta.dir,
@@ -57,6 +59,7 @@ describe("recordText", () => {
             searchAdmission: { waiting: 0, state: "invented" },
             fusedSearches: [true, false],
             sessions: { count: 2, open_ms: 9_000, paused_ms: 4_000 },
+            waits: { late: 1, longest_ms: 500, total_ms: 700, turns: 3 },
             workTurns: [turn("0:0", 2, 2048, 512), turn("1:4", 1, 4096, 1024)],
             marks: [{ task: "task-1", cutAttempts: 1 }],
         };
@@ -80,6 +83,7 @@ describe("recordText", () => {
         expect(livedRun(arm("keyed", ""), nothing, { history: [], indexes: [] })).toEqual({
             sandbox: "off",
             sessions: told.sessions,
+            waits: told.waits,
             work_turns: lived.work_turns,
             indexes: [],
         });
@@ -188,6 +192,17 @@ const RECORD: Comparison["stated"] = {
 
 const HARNESSES = resolve(import.meta.dir, "../../harnesses");
 const OPENCODE = readHarness(join(HARNESSES, "opencode.json"));
+
+describe("turned", () => {
+    it("turns the tasks that stand side by side about, and moves none across a turn of history", () => {
+        const [a, b, c, d] = ["a", "b", "c", "d"].map((task) => ({ task })) as { task: string }[];
+        const [one, two] = ["One.", "Two."].map((user) => ({ user, steps: [{ text: "Noted." }] }));
+        const order = (...turns: object[]) => turned(turns as WorkflowTurn[]) as object[];
+        expect(order(a!, b!, one!, c!, d!)).toEqual([b!, a!, one!, d!, c!]);
+        expect(order(one!, two!, a!, two!)).toEqual([one!, two!, a!, two!]);
+        expect([order(), order(a!), order(one!)]).toEqual([[], [a!], [one!]]);
+    });
+});
 
 describe("armPlace", () => {
     // A harness prints its working directory into its requests, so a place of `<age>-<means>` hands the model the name

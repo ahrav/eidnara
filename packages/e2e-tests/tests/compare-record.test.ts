@@ -11,6 +11,7 @@ import * as fs from "node:fs";
 import {
     chmodSync,
     copyFileSync,
+    cpSync,
     existsSync,
     mkdtempSync,
     readdirSync,
@@ -23,6 +24,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { main } from "../scripts/eval-compare";
+import { main as spread } from "../scripts/eval-compare-spread";
 import type { Arm } from "../src/ab-eval/arms";
 import { CommandArm } from "../src/ab-eval/command-arm";
 import { armOf, compare, livedRun } from "../src/ab-eval/compare";
@@ -325,7 +327,9 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 cost: { upkeep: "met" },
             });
             const report = read("report/report.md");
-            expect(report).toContain("| correctness | 1/2, cannot_tell 1, unsettled_answered 0/0 | 0/2, cannot_tell 0, unsettled_answered 0/0 |");
+            expect(report).toContain(
+                "| correctness | 1/2, cannot_tell 1, unsettled_answered 0/0 | 0/2, cannot_tell 0, unsettled_answered 0/0 |",
+            );
             expect(report).toContain("| repeated_actions | 0 | 1 |");
         },
         WINDOW_MS,
@@ -465,6 +469,154 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             expect(read(blind.out, "report/report.md")).toContain("no arm answered right: 1\n");
             const { starts } = JSON.parse(read(blind.out, "records/manifest.json"));
             expect(starts.at(-1).end).toBe(line);
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "lives a cell in both orders, and calls a bound met only where both runs say so",
+        async () => {
+            const [PORT, HOST] = ["48213", "heron-9"];
+            const prompts = {
+                port: "Which invented port did we settle on? Answer with just the value.",
+                host: "Which invented host did we settle on? Answer with just the value.",
+            };
+            const stated = turn(
+                `Decision for the record: the invented port is ${PORT}, on ${HOST}.`,
+            );
+            const sessions = [[stated], Object.keys(prompts).map((task) => ({ task }))];
+            const project = { ...WORKFLOW.projects.fresh, sessions };
+            const label = (required: string) => ({
+                ...{ stratum: "invented/pair", entry: "capture", required },
+                replaced: { fresh: [], aged: [] },
+            });
+            const bound = (numerator: number, denominator = 1) => ({
+                ...{ score: "correctness", means: "keyed", age: "fresh", direction: "at_least" },
+                value: { numerator, denominator },
+            });
+            const files = {
+                workflow: {
+                    ...WORKFLOW,
+                    projects: { fresh: project, aged: project },
+                    tasks: Object.entries(prompts).map(([id, prompt]) => ({ id, prompt })),
+                },
+                labels: {
+                    ...{ invented: true, schema: "eval-compare-labels/v1", workflow: WORKFLOW.id },
+                    tasks: { port: label(PORT), host: label(HOST) },
+                },
+                thresholds: {
+                    invented: true,
+                    quality: {
+                        one: bound(1, 2),
+                        both: bound(1),
+                        none: { ...bound(0), direction: "at_most" },
+                    },
+                    cost: { calls: { ...bound(1), score: "calls", direction: "at_least" } },
+                },
+            };
+            const paths = Object.fromEntries(
+                Object.entries(files).map(([name, value]) => {
+                    const path = join(root, `pair-${name}.json`);
+                    writeFileSync(path, JSON.stringify(value));
+                    return [name, path];
+                }),
+            );
+            const more = Object.entries(paths).flatMap(([name, path]) => [`--${name}`, path]);
+            // The host's own search finds nothing. The reader takes what the port's left in the request, where it is ahead.
+            const upstream: Upstream = async (command, sent) => {
+                const body = { ...command.input } as ConverseBody;
+                const messages = body.messages ?? [];
+                if (classify(body) !== "main") return model(command, sent);
+                const [port, host] = [
+                    promptAt(messages, prompts.port),
+                    promptAt(messages, prompts.host),
+                ];
+                const offers = body.toolConfig?.tools?.map(({ toolSpec }) => toolSpec?.name) ?? [];
+                const query = port > host ? "invented port" : "nothing of the kind";
+                const value = port > host ? PORT : HOST;
+                const isSearched = turnExchanges(messages, Math.max(port, host)).length > 0;
+                const events =
+                    offers.includes("mcp__keyed__search") && !isSearched
+                        ? toolUseEvents(`t${messages.length}`, "mcp__keyed__search", { query })
+                        : textEvents(JSON.stringify(messages).includes(value) ? value : "UNKNOWN");
+                return {
+                    stream: (async function* () {
+                        for (const [type, member] of events) yield { [type]: member };
+                        yield { metadata: { usage: { inputTokens: 9, outputTokens: 2 } } };
+                    })(),
+                };
+            };
+            const first = await run("pair-written", { more, upstream });
+            const turnedMore = [...more, "--order", "turned"];
+            const second = await run("pair-turned", { more: turnedMore, upstream });
+            expect([first.status, second.status], first.printed.join()).toEqual([0, 0]);
+            const manifest = (out: string) =>
+                JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+            expect(
+                [first, second].map(({ out }) => [
+                    manifest(out).order,
+                    manifest(out).asked[0].means,
+                ]),
+            ).toEqual([
+                ["as_written", ["none", "keyed"]],
+                ["turned", ["keyed", "none"]],
+            ]);
+            const tasksOf = (out: string) =>
+                readFileSync(join(out, "records/outside-fresh-keyed.jsonl"), "utf8")
+                    .trim()
+                    .split("\n")
+                    .slice(1)
+                    .map((line) => JSON.parse(line).task);
+            expect([tasksOf(first.out), tasksOf(second.out)]).toEqual([
+                ["port", "host"],
+                ["host", "port"],
+            ]);
+            expect(readFileSync(join(second.out, "report/report.md"), "utf8")).toContain(
+                "tasks side by side: turned\n",
+            );
+            const to = join(root, "pair.md");
+            const given = [
+                "--labels",
+                paths.labels as string,
+                "--thresholds",
+                paths.thresholds as string,
+            ];
+            const beside = (runs: string[], out = to) =>
+                spread(["--runs", runs.join(), ...given, "--out", out]);
+            expect(await beside([first.out, second.out])).toBe(0);
+            const text = readFileSync(to, "utf8");
+            // Two of two are right as written and one of two turned about: one run alone would call the second bound met.
+            for (const line of [
+                "| quality | one | met | met | met |",
+                "| quality | both | met | not_met | not_measured |",
+                "| quality | none | not_met | not_met | not_met |",
+                "run 1: as_written; run 2: turned.",
+            ])
+                expect(text).toContain(line);
+            const keyed = text
+                .split("\n")
+                .find((line) => line.startsWith("| outside, fresh, keyed |"));
+            expect(keyed).toContain("| 2, 1 (apart 1) | 1 of 2 |");
+            // A run of another comparison is refused, and so is a file that stands.
+            const differing = join(root, "pair-differing");
+            cpSync(second.out, differing, { recursive: true });
+            const path = join(differing, "records/manifest.json");
+            writeFileSync(path, readFileSync(path, "utf8").replace(/"pace_ms": 0/, '"pace_ms": 1'));
+            const errors: string[] = [];
+            const spied = spyOn(console, "error").mockImplementation(
+                (line) => void errors.push(line),
+            );
+            expect(await beside([first.out, differing], join(root, "other.md"))).toBe(1);
+            expect(await beside([first.out, second.out])).toBe(1);
+            expect(await beside([first.out], join(root, "other.md"))).toBe(1);
+            spied.mockRestore();
+            expect(errors.map((line) => line.replaceAll(root, ""))).toEqual([
+                expect.stringContaining(
+                    "/pair-differing is no run of the comparison of /runs/pair-written",
+                ),
+                "eval:compare:spread: /pair.md stands already",
+                expect.stringContaining("eval:compare:spread --runs DIR,DIR"),
+            ]);
         },
         WINDOW_MS,
     );
@@ -921,6 +1073,7 @@ describe.skipIf(!sources.ok)("the daemon of an arm with Eidnara", () => {
                         searchAdmission: null,
                         fusedSearches: [],
                         sessions: { count: 0, open_ms: 0, paused_ms: 0 },
+                        waits: { turns: 0, total_ms: 0, longest_ms: 0, late: 0 },
                         workTurns: [],
                         marks: [],
                     };

@@ -5,12 +5,12 @@
 
 use eval_core::{
     CallOwner, CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, ComparisonRecord,
-    ComparisonRow, IsolationClass, IsolationDaemon, IsolationRecord, IsolationRuling, LivedRun,
-    LivedSearchRoute, MemoryMeans, ProbeReport, ProjectAge, ReportRefused, ReportedRun, StageText,
-    StoredMemories, ThresholdVerdict, WorkTurnsBasis, parse_comparison_labels,
-    parse_comparison_manifest, parse_comparison_record, parse_comparison_scores,
-    parse_comparison_thresholds, parse_fault_registry, parse_isolation_record, report_comparison,
-    score_comparison,
+    ComparisonRow, IsolationClass, IsolationDaemon, IsolationRecord, IsolationRuling, LivedOrder,
+    LivedRun, LivedSearchRoute, LivedWaits, MemoryMeans, ProbeReport, ProjectAge, ReportRefused,
+    ReportedRun, StageText, StoredMemories, ThresholdVerdict, WorkTurnsBasis,
+    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
+    parse_comparison_scores, parse_comparison_thresholds, parse_fault_registry,
+    parse_isolation_record, report_comparison, score_comparison,
 };
 use serde_json::{Value, json};
 
@@ -406,6 +406,7 @@ fn the_report_says_what_each_arm_lived() {
         README,
         "- stored memories: fresh project count 12, aged project count 31",
         "- sessions: 2, which stood open for 9000 ms together, 4000 ms of it the driver's own pauses",
+        "- waits for the work that a turn left: not stated",
         "- tasks: 4 answered, 0 not answered",
         "- scripted work turns: 3 calls, about 1536 input tokens (an estimate from the requests' bytes), not priced",
         "- answered right, of the tasks whose value stands in their own request: 1 of 1",
@@ -416,6 +417,7 @@ fn the_report_says_what_each_arm_lived() {
         "- search route: production; the daemon reported it refused (no_manifest); the fused route answered 0 of 2 searches",
         "- stored memories: fresh project count 12, aged project count 31",
         "- sessions: not stated",
+        "- waits for the work that a turn left: not stated",
         "- tasks: 3 answered, 1 not answered",
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
@@ -449,6 +451,7 @@ fn the_report_says_what_each_arm_lived() {
     let alone = [
         "- sandbox: on",
         "- sessions: not stated",
+        "- waits for the work that a turn left: not stated",
         "- tasks: 4 answered, 0 not answered",
         "- scripted work turns: not stated",
         "- answered right, of the tasks whose value stands in their own request: 1 of 1",
@@ -485,9 +488,9 @@ fn the_report_says_what_each_arm_lived() {
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
         "- scripted work turns: 3 calls, 1536 input tokens (measured), not priced",
-            "- answered right, of the tasks whose value stands in their own request: 1 of 1",
+        "- answered right, of the tasks whose value stands in their own request: 1 of 1",
     ];
-    assert_eq!(fresh[5..], answers);
+    assert_eq!(fresh[6..], answers);
     // The fused route answered a search of an arm, or the daemon admitted its route: its figures are
     // none of an installation by the README alone. Of an arm with neither the report says nothing.
     for (place, (admission, fused, apart)) in [
@@ -565,6 +568,7 @@ fn the_report_says_what_each_arm_lived() {
         "- search route: not stated; the daemon reported not stated; the fused route answered not stated",
         "- stored memories: fresh project unseen a \\\\\\| \\<b> c, aged project not stated",
         "- sessions: not stated",
+        "- waits for the work that a turn left: not stated",
         "- tasks: 3 answered, 1 not answered",
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
@@ -1720,6 +1724,32 @@ fn the_report_says_where_an_unsettled_answer_stood_and_how_many_controls_no_arm_
     let text = text_of(|_| {});
     assert!(
         text.contains("Of these tasks no arm answered right: 0\n"),
+        "{text}"
+    );
+}
+
+/// Rejects a report that leaves out how long an arm was waited for or that its turns were late, and one that
+/// does not say in which order a cell was lived.
+#[test]
+fn the_report_says_how_long_an_arm_was_waited_for_and_in_which_order_it_was_lived() {
+    let text = text_of(|run| {
+        run.manifest.order = Some(LivedOrder::Turned);
+        run_at(run, 2).waits = Some(LivedWaits {
+            turns: 13,
+            total_ms: 11_888,
+            longest_ms: 1_264,
+            late: 2,
+        });
+    });
+    let line = "- waits for the work that a turn left: 11888 ms behind 13 turns, the longest 1264 ms; \
+                2 turns were late for their period";
+    assert!(
+        under(&text, "### invented-harness, fresh, eidnara").contains(&line),
+        "{text}"
+    );
+    let order = "- order of the means and of the tasks side by side: turned";
+    assert!(
+        under(&text, "## What the run was").contains(&order),
         "{text}"
     );
 }

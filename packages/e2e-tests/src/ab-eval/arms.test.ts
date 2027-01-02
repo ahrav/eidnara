@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, it, jest, spyOn } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -519,6 +520,42 @@ describe("what an arm reads of its processes and its stores", () => {
             const { enabled, memory: written } = JSON.parse(readFileSync(path, "utf8"));
             rmSync(root, { recursive: true, force: true });
             expect([enabled, written.enabled]).toEqual([true, memory === "eidnara"]);
+        }
+    });
+
+    it("reads what the stores hold by their pages, wherever the log of one stands", () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-oc-arm-"));
+        try {
+            const arm = armAt(root);
+            const stores = join(root, "host-data/eidnara/context");
+            mkdirSync(join(stores, "kernel"), { recursive: true });
+            expect(() => arm.storeSize()).toThrow();
+            const open = [join(stores, "store.db"), join(stores, "kernel/kernel.sqlite")].map(
+                (path) => {
+                    const store = new Database(path);
+                    store.run("PRAGMA page_size = 4096");
+                    store.run("PRAGMA journal_mode = WAL");
+                    store.run("PRAGMA wal_autocheckpoint = 0");
+                    store.run("CREATE TABLE kept (text)");
+                    return store;
+                },
+            );
+            const fill = (store: Database, rows: number) => {
+                for (let row = 0; row < rows; row++)
+                    store.run("INSERT INTO kept VALUES (?)", ["x".repeat(3_000)]);
+            };
+            for (const store of open) fill(store, 50);
+            const held = arm.storeSize();
+            const { file, wal } = arm.storeBytes();
+            // All of it stands in the logs, each page more than once. 100 rows of 3,000 bytes take a page each.
+            expect([file < 50_000, wal > 2 * held]).toEqual([true, true]);
+            expect(held).toBeWithin(100 * 4_096, 110 * 4_096);
+            for (const store of open) store.run("PRAGMA wal_checkpoint(TRUNCATE)");
+            expect(arm.storeSize()).toBe(held);
+            expect(arm.storeBytes()).toMatchObject({ file: held, wal: 0 });
+            for (const store of open) store.close();
+        } finally {
+            rmSync(root, { recursive: true, force: true });
         }
     });
 

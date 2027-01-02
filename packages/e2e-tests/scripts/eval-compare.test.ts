@@ -876,6 +876,7 @@ describe("eval:compare", () => {
         searchAdmission: null,
         fusedSearches: [],
         sessions: { count: 0, open_ms: 0, paused_ms: 0 },
+        waits: { turns: 0, total_ms: 0, longest_ms: 0, late: 0 },
         workTurns: [],
         marks: [],
         ...change,

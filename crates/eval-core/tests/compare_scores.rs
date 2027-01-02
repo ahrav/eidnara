@@ -892,6 +892,7 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             "history_upkeep": {"product_calls": 1, "estimated": false, "tokens_in": 500, "tokens_out": 30, "lower_bound": false},
             "index_upkeep": {"index": {
                 "store": {"file": 8192, "wal": 0, "shm": 0},
+                "size": 12288,
                 "processor_ms": 21,
                 "product_calls": 3,
             }},
@@ -1024,7 +1025,7 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
     use ThresholdVerdict::{Met, NotMeasured, NotMet};
     // The harness alone was given no value of an earlier session.
     let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed, MemoryMeans::None]);
-    // Eidnara's one call that was cut off is whole here, it makes its one tool call three times and once more in the last task, and its store ends with 512 and 256 bytes beside the file.
+    // Eidnara's one call that was cut off is whole here, it makes its one tool call three times and once more in the last task, and its stores hold 8,960 bytes, whatever their logs are.
     let eidnara = &mut run.records[0].rows;
     eidnara[2].model_calls[0].tokens_out = Some(0);
     let repeated = eidnara[1].tool_calls[0].clone();
@@ -1032,8 +1033,8 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
         .tool_calls
         .extend([repeated.clone(), repeated.clone()]);
     eidnara[3].tool_calls = vec![repeated];
-    if let Upkeep::Index { store, .. } = &mut eidnara[3].upkeep {
-        (store.wal, store.shm) = (512, 256);
+    if let Upkeep::Index { store, size, .. } = &mut eidnara[3].upkeep {
+        (store.wal, *size) = (5_000_000, Some(8_960));
     }
     // The keyed means answers one task more, reads the value of one task, makes no tool call and keeps a log of 900 bytes.
     let keyed = &mut run.records[1].rows;
@@ -1083,6 +1084,13 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
             assert_eq!(judged, NotMeasured, "{score:?}");
         }
     }
+    // The files of a store are no measure of what it holds: a record with no size has no figure.
+    let Upkeep::Index { size, .. } = &mut run.records[0].rows[3].upkeep else {
+        panic!("Eidnara keeps an index")
+    };
+    *size = None;
+    let most = ratio(1_000_000_000, 1);
+    assert_eq!(run.verdict(IndexUpkeep, None, AtMost, most), NotMeasured);
 
     // Three of the four answers are right. 4 x 6755399441055743 is one less than
     // 3 x 9007199254740991, so the bound lies below 3/4 by one part in 36028797018963964, and a
@@ -1311,8 +1319,8 @@ fn a_count_past_the_limit_of_a_ratio_is_judged_exactly() {
     use ThresholdVerdict::{Met, NotMet};
     const LIMIT: u64 = 9_007_199_254_740_991;
     let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
-    if let Upkeep::Index { store, .. } = &mut run.records[0].rows[3].upkeep {
-        (store.file, store.wal) = (LIMIT, 2);
+    if let Upkeep::Index { size, .. } = &mut run.records[0].rows[3].upkeep {
+        *size = Some(LIMIT + 2);
     }
     run.records[1].rows[3].upkeep = Upkeep::Log { bytes: LIMIT + 1 };
     let keyed = Some(MemoryMeans::Keyed);

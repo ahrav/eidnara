@@ -101,6 +101,7 @@ function parseCompareArgs(argv: readonly string[]) {
             .map((word) => oneOf("means", files.MEANS, word)),
         thresholds: path("thresholds"),
         kind: get("kind") ? oneOf("kind", driver.KINDS, get("kind")) : undefined,
+        order: get("order") ? oneOf("order", driver.ORDERS, get("order")) : undefined,
         cause: get("cause"),
         payloadManifest: path("payload-manifest"),
         bound: version
@@ -338,6 +339,7 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
         workflow,
         harnesses,
         means,
+        order: asked.order,
         inputs,
         fixtureBin,
         gatewayBin,

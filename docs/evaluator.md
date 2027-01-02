@@ -4715,8 +4715,11 @@ the report read it.
 | `workflows` | The `id` of each and its `outcome`: the `rule` that grades an answer (`whole_word`) and the `abstain` word that answers a task with nothing settled, which is not empty and has no white space at an end. |
 | `asked` | The cells asked for (`harness`, `workflow`, `age`), each with its `means` and, where the run compares a means that the harness's file does not hold, those as `not_offered`. |
 
-`fixed` states what is held equal. `time` (the commit date, the pace between
-turns, the gap between sessions, the history and task deadlines, and the pause
+`order`, optional, is `as_written` or `turned`: the means of a cell, which stand in
+`asked` in the order in which they were lived, and the tasks that stand side by side in a
+session, were then lived from the last to the first. `fixed` states what is held equal.
+`time` (the commit date, the pace of the turns, which is the period from the start of one
+to the start of the next (`pace_from`), the gap between sessions, the history and task deadlines, and the pause
 that the driver puts ahead of each task, `index_pause_ms`),
 `permissions` (the workspace, the principal, the sandbox, and the tools offered
 to each means, which the manifest states for each harness and a head for its
@@ -4761,7 +4764,11 @@ task's last request holds whether the fused route gave it. `sessions` holds the
 `count` of the arm's sessions, `open_ms`, how long they stood open together, and
 `paused_ms`, how much of that the driver's own pauses took. The pauses that it asks for
 are the same in each arm of a cell, and the figure is of the time that they took. The rest is the harness's time, the model's and, with
-Eidnara, the wait for the product's own work. `stored_memories` is
+Eidnara, the wait for the product's own work. `waits` says of that wait how long it was
+behind the arm's `turns` (`total_ms`), the `longest_ms` of one turn, and how many turns
+were `late`: their work had not ended within the period. A late turn is waited for to its
+end and the next one starts at once, so an arm with late turns did not live the pace that
+the others did. Without `waits` nothing says how unequal the arms' time was. `stored_memories` is
 a `count` of the distinct texts among the statements that memory serves to a
 search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
 `estimated`, and in `turns` for each scripted turn of history its `turn`,
@@ -4793,7 +4800,7 @@ upkeep:
 | `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. Each of the four token figures is a count, or null where it never arrived, as when a deadline cuts a call off. A finished call whose answer leaves out a cache figure states 0 for it. |
 | `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
 | `stages` | `capture`, `retrieval`, `selection`, `model_input`, and `final_action`, and optionally `own_input`, the part of the model input that is the task's own, each a `text` or `unseen` with a reason. An empty text is a stage that was seen and held nothing. |
-| `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: `none` for the harness alone, `log` for `keyed`, `index` for `eidnara`; for `eidnara_off` a reader takes any one of them, and the driver writes `index`. A writer never states a reading that failed as another kind, as zeros, or as the reading before it: a run that cannot take one leaves no record for that means. |
+| `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes on disk (`file`, `wal`, `shm`), optionally the `size` of what the stores hold, the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: `none` for the harness alone, `log` for `keyed`, `index` for `eidnara`; for `eidnara_off` a reader takes any one of them, and the driver writes `index`. A writer never states a reading that failed as another kind, as zeros, or as the reading before it: a run that cannot take one leaves no record for that means. |
 
 A writer reads the stages and the upkeep of a task once the daemon has finished
 the work that the task caused, and leaves that wait out of `elapsed_ms`. No
@@ -5090,10 +5097,13 @@ doubles rounds it.
 A bound is on one figure of its score, compared exactly: a share; the count of
 duplicate or of repeated actions; the median of `latency` in milliseconds; the model calls and tool
 calls of `calls` together; the tokens in and out together; for `index_upkeep` the
-bytes of the store's three files or of the log. A count is the record's total and
-not a figure a task. The store's bytes are those on disk at the last row's reading,
-the write-ahead log with them, so a checkpoint ahead of that reading can move the
-figure. Up to half of a record's tasks can have been stopped at the deadline while
+`size` of the store or the bytes of the log. `size` is the pages of the daemon's two
+stores and of each search index that stands, times their page size: what they hold,
+whatever stands in their write-ahead logs at that moment. The name of the score is as it
+was and its figure is exacter: a record that leaves `size` out has no figure, since a
+checkpoint alone can change the bytes of a store's three files by a multiple of what the
+store holds. A count is the record's total and
+not a figure a task. The store's size is that at the last row's reading. Up to half of a record's tasks can have been stopped at the deadline while
 the median keeps an `at_most` value: `latency.censored` counts them, and none is
 correct. No bound is on the count of the product's own model calls or on its
 processor time, which the output holds for an `index` upkeep alone; their absence
@@ -5243,6 +5253,26 @@ The first is the sandbox that hides each arm from the others. The second is what
 5.17 of the isolation target needs, whose program that user starts from the checkout's
 build: without it the target's record reports the probe as
 not run, the case `revoked-membership` is short, and no object is written.
+
+### A cell lived twice
+
+One run says nothing of how far two runs of one arm differ. So a result that stands is of
+two runs of the same build, workflow, harness files and inputs, one of them with
+`--order turned`, which lives the means of a cell and the tasks side by side in a session
+from the last to the first: what an arm owes to its place shows then as a difference, and
+so does a task that is answered from what the one ahead of it left in the request.
+
+```
+bun run --cwd packages/e2e-tests eval:compare:spread --runs "$FIRST,$SECOND" --labels "$LABELS" --thresholds "$THRESHOLDS" --out "$FILE"
+```
+
+It scores each run by itself with the scoring step above and writes two tables. The first
+gives each bound the word of each run and the one that the runs prove together: `met`,
+`not_met` or `cannot_tell` only where each says so, and `not_measured` else. The second
+gives each arm's figures in each run and how far they lie apart, its right answers among
+them, and in how many tasks the two answers differ in their words. It repeats no answer. It
+refuses runs whose `build`, `fixed`, harnesses, workflows or cells differ. The verdicts in
+a run's own report are of that run alone.
 
 ### A harness as a file
 

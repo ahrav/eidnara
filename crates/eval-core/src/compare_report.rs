@@ -11,11 +11,11 @@ use crate::censoring::{LatencySummary, PercentileBound};
 use crate::compare::{
     AskedCell, COMPARISON_SCORES_SCHEMA, CallOwner, CellDisagreement, ComparedModelCall,
     ComparisonFault, ComparisonKind, ComparisonManifest, ComparisonRecord, ComparisonRefused,
-    ComparisonScores, FixedInput, LivedRun, LivedSandbox, LivedSearchRoute, MeansScores,
-    MemoryMeans, ProjectAge, StoredMemories, Tally, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
-    calls_cost, calls_of, equal_inputs, history_calls, history_upkeep, latency_cost, names_once,
-    parse_row, prompts, records_agree, refuse_if, refused, tokens_cost, upkeep_cost,
-    upkeep_tokens_cost,
+    ComparisonScores, FixedInput, LivedRun, LivedSandbox, LivedSearchRoute, LivedWaits,
+    MeansScores, MemoryMeans, ProjectAge, StoredMemories, Tally, Upkeep, WorkTurn, WorkTurns,
+    WorkTurnsBasis, calls_cost, calls_of, equal_inputs, history_calls, history_upkeep,
+    latency_cost, names_once, parse_row, prompts, records_agree, refuse_if, refused, tokens_cost,
+    upkeep_cost, upkeep_tokens_cost,
 };
 
 /// The gate's names of the isolation target's cases, from case 1 on.
@@ -526,6 +526,10 @@ fn what_the_run_was(manifest: &ComparisonManifest, workflow: &str) -> String {
         ("binaries", stated(manifest.binaries.as_ref())),
         ("harnesses", list(harnesses)),
         ("workflows", list(workflows)),
+        (
+            "order of the means and of the tasks side by side",
+            stated(manifest.order),
+        ),
         ("time", input(&fixed.time)),
         ("permissions", input(&fixed.permissions)),
         ("evidence", input(&fixed.evidence)),
@@ -690,6 +694,11 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
         format!("{count}, which stood open for {open} ms together, {paused} ms of it the driver's own pauses")
     });
     text += &format!("- sessions: {}\n", stated(sessions));
+    let waits = run.waits.as_ref().map(|at| {
+        let LivedWaits { turns, total_ms, longest_ms, late } = at;
+        format!("{total_ms} ms behind {turns} turns, the longest {longest_ms} ms; {late} turns were late for their period")
+    });
+    text += &format!("- waits for the work that a turn left: {}\n", stated(waits));
     let answers = record.rows.iter().filter_map(|row| row.answer.as_ref());
     let answered = answers.count();
     let unanswered = tasks - answered;
@@ -1073,7 +1082,8 @@ is kept, and not its ordinary one. Each of those calls counts under `product_cal
 `history_upkeep` as one of the product's own does, its tokens estimated from the request's bytes.\n";
 
 const WHAT_THE_SCORES_LEAVE_OUT: &str = "\
-- each arm was lived once; this run does not measure how far two runs of one arm differ
+- each arm was lived once, so this run alone does not say how far two runs of one arm differ: `eval:compare:spread` lays \
+a second run beside it, lived in the other order, and a bound stands only where both say so
 ";
 
 /// For a record that lists none of the calls behind the turns of history.
@@ -1084,8 +1094,9 @@ const HOW_TO_READ: &str = "**How to read the scores.** `latency` is the time of 
 product's work behind the turn; with fewer than 20 tasks its p95 is the slowest one. `calls` and `tokens` are the \
 harness's own, for the tasks alone, and `tokens_in` counts cached tokens in full. The product's own stand under \
 `product_calls` and `upkeep_tokens`, for the tasks and the turns of history together, and `history_upkeep` says how \
-much of the two was the history's. Under `index_upkeep`, `store` is bytes on disk at the last task, and \
-`processor_ms` is a running total of the daemon and not of the tasks. `indexes` names each search index that stood \
+much of the two was the history's. Under `index_upkeep`, `size` is what the daemon's stores hold at the last task, the \
+count of their pages times the size of one, and a bound on `index_upkeep` is on it; a record that leaves it out has no \
+such figure. `store` is the bytes of their files at that moment, and `processor_ms` is a running total of the daemon and not of the tasks. `indexes` names each search index that stood \
 behind some turn, with the largest size it was seen at and how long it stood. More is better for `correctness`, and \
 less for every other score. `replaced_entered` counts missed tasks alone, so a zero does not say that no replaced \
 value reached the model.";

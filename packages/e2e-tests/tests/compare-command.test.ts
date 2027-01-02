@@ -181,7 +181,7 @@ describe("a harness from outside the tree", () => {
             expect(input.split("\n").slice(0, 3)).toEqual([HERE, "Noted.", ASKED]);
             // One call a turn of history in order, with nothing of Eidnara, which was not there.
             expect(head.run).toMatchObject({ sandbox: "off", work_turns: { basis: "estimated" } });
-            const members = ["sandbox", "sessions", "work_turns", "indexes"];
+            const members = ["sandbox", "sessions", "waits", "work_turns", "indexes"];
             expect(Object.keys(head.run ?? {})).toEqual(members);
             expect(
                 head.run?.work_turns.turns.map(({ turn, requests }) => [turn, requests]),
@@ -401,10 +401,70 @@ describe("a harness from outside the tree", () => {
         );
     });
 
+    it(
+        "starts each turn a period behind the one ahead, whatever the product still does, and counts the late ones",
+        async () => {
+            const { prompt } = CommandArm.prototype;
+            const starts: Record<string, number[]> = {};
+            // The work that the product does behind a turn of this arm, as the gateway tells of it: 300 ms of each.
+            const worked = async function (this: CommandArm, text: string, ms: number) {
+                (starts[this.ctx.root] ??= []).push(performance.now());
+                const answered = await prompt.call(this, text, ms);
+                if (this.spec.memory === "keyed") {
+                    this.main.inFlight++;
+                    setTimeout(() => this.main.inFlight--, 300);
+                }
+                return answered;
+            };
+            const spied = spyOn(CommandArm.prototype, "prompt").mockImplementation(worked);
+            const sessions = [["One.", "Two.", "Three."].map(turn)].map((turns) => [
+                ...turns,
+                { task: "task-1" },
+            ]);
+            const livedAt = async (name: string, pace_ms: number) => {
+                const inputs = inventedInputs(WINDOW_MS);
+                inputs.time.pace_ms = pace_ms;
+                await lived(name, {
+                    means: ["none", "keyed"],
+                    inputs,
+                    workflow: workflowOf(sessions),
+                });
+                return (["none", "keyed"] as const).map((means) => record(name, means).head);
+            };
+            try {
+                const [alone, keyed] = await livedAt("period", 700);
+                for (const begun of Object.values(starts))
+                    for (const [i, at] of begun.slice(1).entries())
+                        expect(at - (begun[i] as number)).toBeWithin(690, 900);
+                expect(alone?.run?.waits).toMatchObject({ turns: 4, late: 0 });
+                expect(keyed?.run?.waits).toMatchObject({ turns: 4, late: 0 });
+                const { total_ms = 0, longest_ms = 0 } = keyed?.run?.waits ?? {};
+                expect([total_ms >= 1_000, longest_ms >= 250, longest_ms <= total_ms]).toEqual([
+                    true,
+                    true,
+                    true,
+                ]);
+                expect(alone?.run?.waits.total_ms).toBeLessThan(total_ms / 2);
+                expect(keyed?.fixed.time.value).toMatchObject({
+                    pace_ms: 700,
+                    pace_from: "the start of a turn",
+                });
+                // A turn is lived to its end where its period is too short, and no period is set by a pace of 0.
+                const [, late] = await livedAt("late", 250);
+                expect(late?.run?.waits).toMatchObject({ turns: 4, late: 4 });
+                const [, free] = await livedAt("free", 0);
+                expect(free?.run?.waits).toMatchObject({ turns: 4, late: 0 });
+            } finally {
+                spied.mockRestore();
+            }
+        },
+        WINDOW_MS,
+    );
+
     it("lists the tool call of an answer that went out ahead of the one past the limit, as the tool's server does", async () => {
         const inputs = inventedInputs(WINDOW_MS);
         inputs.budget.max_tool_calls = 1;
-        inputs.time.pace_ms = 40;
+        inputs.time.pace_ms = 400;
         const [first, second] = ["first", "second"].map((query) =>
             toolUseEvents(query, SEARCH, { query }),
         );
@@ -428,10 +488,14 @@ describe("a harness from outside the tree", () => {
                     : model(command, sent),
         });
         const { head, rows } = record("two-tools", "keyed");
-        // A pause behind each turn of the project, within the time that its sessions stood open.
+        // A period for each turn of the project, part of which its sessions stood open and paused.
         const turns = WORKFLOW.projects.fresh.sessions.flat().length;
         const { paused_ms = 0, open_ms = 0 } = head.run?.sessions ?? {};
-        expect([paused_ms >= 40 * turns - turns, paused_ms < open_ms]).toEqual([true, true]);
+        expect([open_ms >= 400 * turns - turns, paused_ms > 0, paused_ms < open_ms]).toEqual([
+            true,
+            true,
+            true,
+        ]);
         const [row] = rows;
         expect(row).toMatchObject({ censored: "max_tool_calls", tool_calls: [{ name: SEARCH }] });
         expect(row?.tool_calls.length).toBe(1);

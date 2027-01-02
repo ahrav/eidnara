@@ -76,11 +76,19 @@ export interface GivenInputs {
     };
 }
 
+export const ORDERS = ["as_written", "turned"] as const;
+export type Order = (typeof ORDERS)[number];
+
 export interface Comparison {
     workflow: Workflow;
     harnesses: readonly HarnessFile[];
     /** Each harness lives those of them that its file holds. */
     means: readonly Means[];
+    /**
+     * `turned` lives the means of a cell from the last to the first, and so the tasks that stand side by side in a session.
+     * Of two runs of a cell one is turned, so that a figure which goes with a place shows as a difference.
+     */
+    order?: Order;
     inputs: GivenInputs;
     /** Answers every call that an arm's gateways forward. */
     upstream: Upstream;
@@ -140,6 +148,11 @@ export interface LivedRun {
     fused_searches?: boolean[];
     /** The arm's sessions: how long they stood open together, and how much of that the driver's own pauses took. */
     sessions: { count: number; open_ms: number; paused_ms: number };
+    /**
+     * How long the driver waited behind the arm's turns for the work that each left, and how many of them had not ended
+     * within a turn's period (`pace_ms`). Such a turn is lived to its end, and the next one starts at once behind it.
+     */
+    waits: { turns: number; total_ms: number; longest_ms: number; late: number };
     /** The distinct texts among the statements that memory serves to a search behind the last task. */
     stored_memories?: { count: number };
     work_turns: {
@@ -198,6 +211,7 @@ export interface RecordRow {
         | {
               index: {
                   store: { file: number; wal: number; shm: number };
+                  size: number;
                   processor_ms: number;
                   product_calls: number;
               };
@@ -210,13 +224,13 @@ const ORDER = `
     fixed time permissions evidence model budget digest value
     task_budgets max_model_calls max_tool_calls max_tokens_in max_tokens_out hard_deadline_ms
     max_no_progress_iterations context_window_tokens
-    run sandbox search_route search_admission fused_searches sessions stored_memories count
+    run sandbox search_route search_admission fused_searches sessions waits stored_memories count
     open_ms paused_ms
-    work_turns basis turns turn requests request_bytes input_tokens history_calls indexes tasks
+    work_turns basis turns total_ms longest_ms late turn requests request_bytes input_tokens history_calls indexes tasks
     task prompt_digest answer censored ended_by
     owner tokens_in cache_read cache_write tokens_out elapsed_ms model_calls tool_calls name key
     stages upkeep capture retrieval selection model_input own_input final_action text unseen
-    log bytes stood_ms index store file wal shm processor_ms product_calls`.split(/\s+/);
+    log bytes stood_ms index store size file wal shm processor_ms product_calls`.split(/\s+/);
 
 /** The members that hold any JSON, whose own members stand by their names. */
 const OPEN = ["value", "search_admission"];
@@ -277,6 +291,8 @@ function fixedInputs(comparison: Comparison, cell?: Cell): FixedInputs {
         time: digest({
             commit_date: age ? dates[age] : dates,
             ...inputs.time,
+            // In a run of before this member the pace was a pause behind each turn and what it left.
+            pace_from: "the start of a turn",
             index_pause_ms: indexPauseMs(comparison),
         }),
         permissions: digest({
@@ -307,6 +323,8 @@ export type Heard = CallRecord & { reported?: ReportedUsage };
 interface LivingArm {
     arm: Arm;
     calls: Heard[];
+    /** How long the driver waited in the open turn for the product's work. */
+    waited: number;
     /** The calls of the harness's in turns of history that wrote a message down. */
     written: ModelCall[];
     /** Each index that stood at some look, by its name and when it was made: a rebuild takes the same place again. */
@@ -395,14 +413,21 @@ async function indexed(arm: Arm): Promise<void> {
     await waitFor("the search index's end", look, SETTLE_MS, () => host.hostLog());
 }
 
+async function waiting(living: LivingArm, work: () => Promise<void>): Promise<void> {
+    const from = performance.now();
+    await work();
+    living.waited += performance.now() - from;
+}
+
 /** Lives one turn, with the wait for what it caused behind it and outside its time. A turn of history has no `budget`. */
 async function live(
-    { arm, calls, indexes }: LivingArm,
+    living: LivingArm,
     key: string,
     turn: ArmTurn,
     deadlineMs: number,
     budget?: TaskBudget,
 ) {
+    const { arm, calls, indexes } = living;
     const isCaptured = hasPlugin(arm.spec) && arm.spec.memory === "eidnara";
     const done = isCaptured ? (await captured(arm)).done : 0;
     calls.length = 0;
@@ -414,7 +439,7 @@ async function live(
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
     const isQueued = isCaptured && arm.main.mainTurn(key) !== undefined;
-    await settled({ arm, calls }, isQueued ? done + 1 : 0);
+    await waiting(living, () => settled({ arm, calls }, isQueued ? done + 1 : 0));
     for (const { name, bytes, made } of arm.indexes()) {
         const index = `${name} ${made}`;
         const largest = Math.max(bytes, indexes.get(index)?.bytes ?? 0);
@@ -675,6 +700,7 @@ function upkeepOf(arm: Arm): RecordRow["upkeep"] {
     return {
         index: {
             store,
+            size: arm.storeSize(),
             // The daemon's own process since its start, with its answers to this driver and without the harnesses that
             // it runs for its model calls.
             processor_ms: Math.round(processor.cpuMs),
@@ -805,6 +831,7 @@ export interface ArmReport {
     /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
     fusedSearches: boolean[];
     sessions: LivedRun["sessions"];
+    waits: LivedRun["waits"];
     workTurns: WorkTurn[];
     /**
      * One for each task and each turn of history that has one, as `marks.json` in the arm's directory under `results/`
@@ -868,10 +895,22 @@ export function fusedOf(exchanges: readonly ToolExchange[]): boolean[] {
     return searches.map(({ output }) => output.includes("match=fused"));
 }
 
+/** The turns of a session with each row of tasks that stand side by side turned about. What a turn of history states stays ahead. */
+export function turned(turns: readonly WorkflowTurn[]): WorkflowTurn[] {
+    const done: WorkflowTurn[] = [];
+    for (let at = 0; at < turns.length; ) {
+        let end = at;
+        while (end < turns.length && "task" in (turns[end] as WorkflowTurn)) end++;
+        done.push(...turns.slice(at, end).reverse(), ...turns.slice(end, end + 1));
+        at = end + 1;
+    }
+    return done;
+}
+
 /** Lives the sessions of the project of one age: a row for each task they ask, and what the report says of them. */
 async function livedSessions(
     living: LivingArm,
-    { workflow, inputs }: Comparison,
+    { workflow, inputs, order }: Comparison,
     { harness, age }: Cell,
 ) {
     const { arm } = living;
@@ -883,6 +922,7 @@ async function livedSessions(
     let searchAdmission: unknown = null;
     let storedCount: number | undefined;
     const sessions = { count: 0, open_ms: 0, paused_ms: 0 };
+    const waits = { turns: 0, total_ms: 0, longest_ms: 0, late: 0 };
     const paused = async (ms: number) => {
         const from = performance.now();
         await Bun.sleep(ms);
@@ -890,17 +930,20 @@ async function livedSessions(
     };
     const pauseMs = indexPauseMs(arm.ctx);
     const isIndexed = pauseMs > 0 && hasPlugin(arm.spec) && arm.spec.memory === "eidnara";
-    for (const [session, turns] of workflow.projects[age].sessions.entries()) {
+    for (const [session, written] of workflow.projects[age].sessions.entries()) {
+        const turns = order === "turned" ? turned(written) : written;
         await arm.openSession(session);
         const opened = performance.now();
         for (const [index, turn] of turns.entries()) {
             const at = { id: `${session}:${index}`, session, turn: index };
+            const from = performance.now();
+            living.waited = 0;
             if ("task" in turn) {
                 const task = workflow.tasks.find((task) => task.id === turn.task);
                 if (!task) throw new Error(`the workflow holds no task ${turn.task}`);
-                if (isIndexed) await indexed(arm);
+                if (isIndexed) await waiting(living, () => indexed(arm));
                 await paused(pauseMs);
-                if (isIndexed) await indexed(arm);
+                if (isIndexed) await waiting(living, () => indexed(arm));
                 const asked = await taskRow(living, at, task, inputs, harness.name);
                 const { row, stored } = asked;
                 storedCount = stored;
@@ -911,7 +954,13 @@ async function livedSessions(
             } else {
                 workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms, marks));
             }
-            await paused(time.pace_ms);
+            waits.turns += 1;
+            waits.total_ms += living.waited;
+            waits.longest_ms = Math.max(waits.longest_ms, living.waited);
+            // The next turn starts a period behind this one, and behind a late one at once.
+            const left = time.pace_ms - (performance.now() - from);
+            if (left < 0 && time.pace_ms > 0) waits.late += 1;
+            await paused(Math.max(0, left));
         }
         if (hasPlugin(arm.spec)) {
             searchAdmission = (await ask(arm, "session.status")).search_admission ?? null;
@@ -924,7 +973,9 @@ async function livedSessions(
     }
     sessions.open_ms = Math.round(sessions.open_ms);
     sessions.paused_ms = Math.round(sessions.paused_ms);
-    const told = { searchAdmission, fusedSearches, sessions, workTurns, marks };
+    waits.total_ms = Math.round(waits.total_ms);
+    waits.longest_ms = Math.round(waits.longest_ms);
+    const told = { searchAdmission, fusedSearches, sessions, waits, workTurns, marks };
     return { rows, storedCount, told };
 }
 
@@ -934,11 +985,12 @@ export function livedRun(
     { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows">,
     { history, indexes }: { history: ModelCall[]; indexes: LivedRun["indexes"] },
 ): LivedRun {
-    const { searchAdmission, fusedSearches, sessions, workTurns } = told;
+    const { searchAdmission, fusedSearches, sessions, waits, workTurns } = told;
     const route = ctx.productionSearchManifest ? "production" : "fixture_scan";
     return {
         sandbox: ctx.sandboxDir ? "on" : "off",
         sessions,
+        waits,
         ...(runsEidnara(spec) && {
             search_route: isByTools(spec) ? "tool_mode" : route,
             ...(searchAdmission !== null && { search_admission: searchAdmission }),
@@ -971,9 +1023,13 @@ export function armOf({ driver }: HarnessFile, memory: Means, name: string): Arm
     return { name, harness: DRIVEN[driver], memory, stripClosureTemperature: false };
 }
 
-/** Those of the run's means that the harness can run. */
-export function meansOf({ means }: Pick<Comparison, "means">, { memory }: HarnessFile): Means[] {
-    return means.filter((kind) => memory.includes(kind));
+/** Those of the run's means that the harness can run, in the order in which they are lived. */
+export function meansOf(
+    { means, order }: Pick<Comparison, "means" | "order">,
+    { memory }: HarnessFile,
+): Means[] {
+    const kept = means.filter((kind) => memory.includes(kind));
+    return order === "turned" ? kept.reverse() : kept;
 }
 
 /** Those of the run's means that the harness cannot be given, or nothing where it can be given all. */
@@ -1043,7 +1099,7 @@ async function runArm(
         },
     };
     const arm = harness.command ? new CommandArm(spec, context, harness) : makeArm(spec, context);
-    const living: LivingArm = { arm, calls, written: [], indexes: new Map() };
+    const living: LivingArm = { arm, calls, waited: 0, written: [], indexes: new Map() };
     let lived: Awaited<ReturnType<typeof livedSessions>>;
     try {
         await arm.start();
@@ -1225,6 +1281,7 @@ export async function compare(given: Comparison): Promise<ArmReport[]> {
         build: binaryDigest(fixtureBin),
         ...stated,
         fixed: inOrder(fixedInputs(comparison)),
+        order: comparison.order ?? "as_written",
         harnesses: harnesses.map(({ name, version }) => ({ name, version })),
         workflows: [{ id: workflow.id, outcome: workflow.outcome }],
         asked: cells.map(({ harness, age }) => ({

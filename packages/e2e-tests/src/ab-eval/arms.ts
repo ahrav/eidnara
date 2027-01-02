@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { spawn } from "node:child_process";
 import {
     closeSync,
@@ -497,10 +498,33 @@ export abstract class Arm {
         });
     }
 
+    private storeFiles(): string[] {
+        const stores = join(this.hostDataDir, "eidnara/context");
+        return [...STORES.map((name) => join(stores, name)), ...this.indexFiles()];
+    }
+
+    /**
+     * What the daemon's stores hold: the pages of each times its page size, which a reader of the database sees whatever
+     * the log holds. The read is a second connection, and the daemon can cut its logs short at another moment for it.
+     */
+    storeSize(): number {
+        return this.storeFiles().reduce((bytes, path) => {
+            const store = new Database(path, { readonly: true });
+            try {
+                const [pages, size] = ["page_count", "page_size"].map((name) =>
+                    Number(store.query(`PRAGMA ${name}`).values()[0]?.[0]),
+                ) as [number, number];
+                return bytes + pages * size;
+            } finally {
+                store.close();
+            }
+        }, 0);
+    }
+
     /** What the daemon's stores hold on disk by kind; a store that is not there throws. */
     storeBytes(): { file: number; wal: number; shm: number } {
+        const paths = this.storeFiles();
         const stores = join(this.hostDataDir, "eidnara/context");
-        const paths = [...STORES.map((name) => join(stores, name)), ...this.indexFiles()];
         const sum = (suffix: string) =>
             paths.reduce((total, path) => {
                 const stat = statSync(`${path}${suffix}`, {

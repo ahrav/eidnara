@@ -9,11 +9,11 @@ use eval_core::{
     ComparedBinary, ComparedCheckout, ComparedModelCall, ComparedStages, ComparedStart,
     ComparedToolCall, ComparisonFault, ComparisonKind, ComparisonRecord, ComparisonRefused,
     ComparisonRow, ComparisonStage, LatencySummary, LivedIndex, LivedRun, LivedSandbox,
-    LivedSearchRoute, LivedSessions, MemoryMeans, PercentileBound, Reachability, Stage, StageKind,
-    StageText, StoreBytes, StoredMemories, TokensCost, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
-    calls_cost, cell_agreement, history_upkeep, latency_cost, parse_comparison_labels,
-    parse_comparison_manifest, parse_comparison_record, tokens_cost, upkeep_cost,
-    upkeep_tokens_cost,
+    LivedSearchRoute, LivedSessions, LivedWaits, MemoryMeans, PercentileBound, Reachability, Stage,
+    StageKind, StageText, StoreBytes, StoredMemories, TokensCost, Upkeep, WorkTurn, WorkTurns,
+    WorkTurnsBasis, calls_cost, cell_agreement, history_upkeep, latency_cost,
+    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record, tokens_cost,
+    upkeep_cost, upkeep_tokens_cost,
 };
 use serde_json::{Value, json};
 
@@ -65,6 +65,7 @@ fn index(file: u64, processor_ms: u64, product_calls: u64) -> Upkeep {
             wal: 0,
             shm: 0,
         },
+        size: Some(file + 4_096),
         processor_ms,
         product_calls,
     }
@@ -405,6 +406,7 @@ fn upkeep_is_the_last_reading_and_the_sum_of_the_products_calls() {
     );
     let read = |file, wal, shm, processor_ms, product_calls| Upkeep::Index {
         store: StoreBytes { file, wal, shm },
+        size: None,
         processor_ms,
         product_calls,
     };
@@ -939,6 +941,12 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
             count: 2,
             open_ms: 9_000,
             paused_ms: 4_000,
+        }),
+        waits: Some(LivedWaits {
+            turns: 3,
+            total_ms: 700,
+            longest_ms: 500,
+            late: 1,
         }),
         stored_memories: Some(StoredMemories::Count(7)),
         work_turns: Some(WorkTurns {
