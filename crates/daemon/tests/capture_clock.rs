@@ -634,14 +634,18 @@ async fn a_change_of_the_users_file_ahead_of_the_clock_holds_back_what_arrived_a
         return;
     }
     let config_home = std::path::PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap());
-    let write = |text| std::fs::write(config_home.join("eidnara/eidnara.jsonc"), text).unwrap();
+    let write = async |text| {
+        // Each change has a stamp of its own.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        std::fs::write(config_home.join("eidnara/eidnara.jsonc"), text).unwrap();
+    };
     // The file system stamps by the machine's clock, so here that is the one that ran ahead.
     for ahead_ms in [HOUR_MS, 8 * DAY_MS] {
         let daemon = host_daemon(None).await;
         let pi = daemon.bind_another(9, "pi").await;
-        write(NO);
+        write(NO).await;
         assert_eq!(capture(&daemon, "the no").await, "disabled");
-        write(YES);
+        write(YES).await;
         passed_over_for(&daemon, HOST).await;
         kernel::test_clock::step(-ahead_ms);
         let queued = hand_in(&daemon, HOST, "the yes", clock()).await;
@@ -650,12 +654,12 @@ async fn a_change_of_the_users_file_ahead_of_the_clock_holds_back_what_arrived_a
         let waits_ms = passed_over_for(&daemon, pi).await.unwrap();
         assert!((ahead_ms / 2..=ahead_ms + 2_000).contains(&waits_ms));
 
-        write(YES);
+        write(YES).await;
         for (queued, which) in [(0, "first"), (1, "next")] {
             let handed_in = hand_in(&daemon, HOST, "the change", clock()).await;
             assert_eq!(handed_in, queued, "the {which} one");
         }
-        write(YES);
+        write(YES).await;
         let host = (daemon.bind_another(11, daemon::OBSERVATIONAL_HARNESS)).await;
         // The gateway cuts the time of an arrival to a date that can be a millisecond too early.
         assert_eq!(hand_in(&daemon, host, "the bind", clock() - 1).await, 1);
