@@ -1852,6 +1852,8 @@ pub struct HistorySummarizerAssemblySnapshot {
     pub revert_epoch: u64,
     pub history_segment_set_generation: HistorySegmentSetGeneration,
     pub chunk_retry: Option<HistorySummarizerChunkRetry>,
+    /// The blocks whose text an operator's erase took, since it held words of an erased memory.
+    pub erased_blocks: BTreeSet<String>,
 }
 
 /// Result of a deterministic revert re-cut. The caller must use the returned
@@ -14559,8 +14561,9 @@ impl MemoryStore {
         session_id: &str,
         reference_rows: usize,
     ) -> Result<HistorySummarizerAssemblySnapshot, MemoryStoreError> {
-        let (meta_json, mut newest_history_segments, max_end_message, max_sequence) =
+        let (meta_json, mut newest_history_segments, max_end_message, max_sequence, erased_blocks) =
             self.inner.with_conn(|conn| {
+                let erased_blocks = erase_cut::erased_blocks(conn, session_id)?;
                 let meta_json = conn
                     .query_row(
                         "SELECT meta FROM cache_state WHERE session_id = ?1",
@@ -14583,7 +14586,13 @@ impl MemoryStore {
                     params![session_id],
                     |row| row.get::<_, i64>(0),
                 )?;
-                Ok((meta_json, newest, max_end_message, max_sequence))
+                Ok((
+                    meta_json,
+                    newest,
+                    max_end_message,
+                    max_sequence,
+                    erased_blocks,
+                ))
             })?;
         newest_history_segments.reverse();
         let (revert_epoch, chunk_retry) = match meta_json {
@@ -14600,6 +14609,7 @@ impl MemoryStore {
             revert_epoch,
             history_segment_set_generation: HistorySegmentSetGeneration::new(max_sequence),
             chunk_retry,
+            erased_blocks,
         })
     }
 

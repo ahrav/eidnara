@@ -2618,3 +2618,62 @@ async fn an_archive_recalls_no_pass_under_way_and_refuses_its_failed_command() {
     judged().await;
     assert_eq!(rows().await, 2, "the rule and the failed command");
 }
+
+/// A harness holds a message that said what an operator erased, and sends it again at each turn. The fold behind the erase
+/// takes it: the summarizer is given the marker in its place and in that of a tool's result that said it too, and the other
+/// messages whole. The control is the same fold with no erase, which is given the words of both. Rejects a fold that reads
+/// the messages as they came, or the results, and one that leaves out more than the two.
+#[tokio::test]
+async fn a_fold_behind_an_erase_is_given_none_of_the_erased_words() {
+    const RULE: &str = "The staging deploy port is 4321zq.";
+    for erased in [false, true] {
+        let (handler, producer, store, dir, project) = session_over(Some(WHOLE)).await;
+        let kernel = handler.kernel.kernel_store().unwrap();
+        seed_memories(&kernel, &project, &[("mem-b", RULE)]);
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.eidnara_folds = Some(true);
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        let mut messages = wrapup_messages(80, 800);
+        messages[2] = wire_with_role("m3", 3, "user", &format!("Remember: {RULE} Go on."));
+        // Too little for a fold of its own.
+        let mut pass = serde_json::to_value(capture_transform_request(&messages[..4])).unwrap();
+        pass["tool_present"] = json!(true);
+        let served = call_transform_request(&handler, pass).await;
+        assert_eq!(served["status"], "ok", "{served}");
+        assert!(producer.prompts.lock().unwrap().is_empty());
+        // The result of a tool, behind them, as a later turn numbers it.
+        messages[5] = assistant_tool_call("call-1", 6);
+        messages[6] = tool_result("result-1", 7, &format!("config: {RULE}"));
+        let result = format!(
+            "INSERT INTO tags(session_id,tag_number,block_id,kind,token_count,created_at_ms,source_bytes)
+             VALUES ('ses',99,'result-1#0','tool_result',9,1,CAST('config: {RULE}' AS BLOB))"
+        );
+        store.execute_tag_sql_for_test(&result).unwrap();
+        if erased {
+            let erase = json!({"op": "erase_decision", "object_id": "mem-b", "operator_id": "me"});
+            let erase = kernel_route_fixtures::commit_request(
+                &project,
+                "ses",
+                "erase",
+                vec![erase],
+                vec![],
+            );
+            let answer = tool_body(handler.dispatch_value(test_route(7), erase).await);
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        }
+        cache_wrapup_messages(&handler, messages);
+        let wrapup = json!({"method": "session.wrapup", "session_id": "ses"});
+        let answer = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
+        assert_eq!(answer["disposition"], "completed", "{answer}");
+        let prompts = producer.prompts.lock().unwrap().concat();
+        // The memory's own line stands in each prompt of the control.
+        let prompts = prompts.replace(&format!("mem-b: {RULE}"), "");
+        let times = ["4321zq", "[redacted:operator]"].map(|it| prompts.matches(it).count());
+        assert_eq!(times, if erased { [0, 2] } else { [2, 0] }, "{prompts}");
+        assert!(prompts.contains("message 2 word") && prompts.contains("message 4 word"));
+        drop((kernel, dir));
+    }
+}

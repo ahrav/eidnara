@@ -1069,6 +1069,13 @@ pub fn assemble_history_summarizer_firing(
         &config.session_id,
         crate::history_summarizer_prompt::SESSION_REF_WINDOW,
     )?;
+    let mut live = Cow::Borrowed(live);
+    if !snapshot.erased_blocks.is_empty() {
+        for block in live.to_mut() {
+            block.erased = snapshot.erased_blocks.contains(&block.id);
+        }
+    }
+    let live = &*live;
     let history_segments = snapshot.newest_history_segments;
     let expected_revert_epoch = snapshot.revert_epoch;
     let history_segment_set_generation = snapshot.history_segment_set_generation;
@@ -1463,7 +1470,7 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
             BlockKind::Text { text } => {
                 let shown = block.shown_text(message.blocks.iter().copied());
                 // A shell line's command is the user's own, whatever it holds.
-                let cleaned = if message.role == "user" && !block.transient {
+                let cleaned = if message.role == "user" && !block.transient && !block.erased {
                     if marks && let Some(range) = not_typed_range(block, has_a_prompt) {
                         with_a_mark(text, range)
                     } else {
@@ -1486,8 +1493,10 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
                     0 => 0,
                     bytes => (bytes + native.len()).saturating_sub(text.len()),
                 };
-                let is_typed = (native.get(..typed_bytes))
-                    .is_some_and(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed));
+                let is_typed = !block.erased
+                    && (native.get(..typed_bytes)).is_some_and(|typed| {
+                        !typed.is_empty() && is_typed_text(&block.wire, typed)
+                    });
                 let typed = is_typed.then_some((native, typed_bytes));
                 (!normalized.is_empty()).then_some((normalized, typed))
             }
@@ -1586,7 +1595,10 @@ fn tool_parts(
                 let (name, input) = crate::tool_outcome::answered_call(pairs, &block.id, tool_name);
                 let (call, outcome) = (
                     digest_call(name, input),
-                    crate::tool_outcome::shown_outcome(block.transient, output),
+                    match block.erased {
+                        true => memory_store::erased_words::ERASED.to_owned(),
+                        false => crate::tool_outcome::shown_outcome(block.transient, output),
+                    },
                 );
                 parts.push((crate::tool_outcome::digest(&call, &outcome), true));
             }

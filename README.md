@@ -2242,8 +2242,10 @@ An erase finds the memory in the stored sessions by its words, in any case and w
 paraphrase, as where a summary says the same in other words. Nor does it reach a part of the text that is shorter than
 eight words in a row, or than three in four of a text with fewer words and never than four; a text of up to three words
 it takes only where it stands alone between line breaks or punctuation, unless one of them has twelve letters or more.
-And a session that is still open sends what its harness holds again: a summary that is made of it behind the erase can
-hold the words once more. An erase does not reach a note that the agent wrote, a page that
+And a session that is still open sends what its harness holds again. A summary that is made of it behind the erase gets
+`[redacted:operator]` in the place of each message and tool result whose stored text held the words. It can still hold
+them from what Eidnara had stored no text of: the arguments of a tool call, a message that comes for the first time behind
+the erase, and any message of a session that does not have the tool `eidnara_reduce`. An erase does not reach a note that the agent wrote, a page that
 an earlier build freed in the store's file, or a gap that a moved row left there. Until the erase prints `done`, the log of the store that
 holds your sessions can keep the words, unless the daemon has ended by a stop or Eidnara has deleted a session.
 A source message that the memory cites, which is stored only where source

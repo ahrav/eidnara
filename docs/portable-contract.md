@@ -2321,7 +2321,7 @@ says so.
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, a paraphrase of the record in a session's stored history, a part
   of its text that Section 7.16 of `docs/host-wire-protocol.md` does not look for, what a session that is still open sends
-  again behind the erase, a note, a cited source message while a live source descriptor or
+  again behind the erase and the store held no text of, a note, a cited source message while a live source descriptor or
   another live row still cites it, staged review facts, review proposals that wrote no revision of the record, a
   statement record (the store's own record of words that it approved as the user's own statement) that stands under
   another scope than the record and on whose approval a revision of the record was admitted, host copies such as

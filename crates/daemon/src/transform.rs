@@ -10034,10 +10034,16 @@ fn tag_mint_rows(
         .collect()
 }
 
+/// Whether the store keeps no text of the row's block: it had no room for it, or an erase took it.
+fn has_no_text(row: &TagRow) -> bool {
+    let text = &row.source_bytes;
+    text.is_empty() || *text == memory_store::erased_words::ERASED.as_bytes()
+}
+
 /// The count of `row`, the tag row of `block`, and nothing where the text that it is of was withheld and has gone since.
 pub(crate) fn count_as_it_stands(block: &FlatBlock, row: &TagRow) -> i64 {
     let has_text = taggable_source(block).is_some_and(|(_, text)| !text.is_empty());
-    let is_withheld = block.transient || row.source_bytes.is_empty();
+    let is_withheld = block.transient || has_no_text(row);
     if is_withheld && !has_text {
         0
     } else {
@@ -10114,7 +10120,7 @@ fn newest_active_tag_block_ids(
             // The store keeps no text of a block that it has no room for. Such a row speaks for a block of its size alone.
             // A transient result is compared by its kind alone.
             let is_of_this_text = block.transient
-                || if row.source_bytes.is_empty() && row.token_count > 0 {
+                || if has_no_text(row) && row.token_count > 0 {
                     crate::token_cache::cached_estimate_tokens(source) as i64 == row.token_count
                 } else {
                     // The row of a shell line that was transient as it came has no output, also once it is durable.

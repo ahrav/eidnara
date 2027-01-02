@@ -7,12 +7,12 @@ use std::time::{Duration, Instant};
 use rusqlite::{OptionalExtension, functions::Context, params, types::ValueRef};
 use storage::GuardedConn;
 
-use crate::erased_words::ErasedWords;
+use crate::erased_words::{ERASED, ErasedWords};
 use crate::memory_reviewer_jobs::close_reserved_jobs_of_identity_tx;
 use crate::{MemoryStore, MemoryStoreError, ModuleMeta, current_time_ms, refuse_serde};
 
-/// The columns of a session's rows that can hold words of what was said, by their table. The texts of `tags` go whole
-/// instead, and so do the rows of [`PACKED_TEXTS`]. A note and the answer that told of it are the user's own and stay.
+/// The columns of a session's rows that can hold words of what was said, by their table. A text of `tags` goes whole
+/// instead, for [`ERASED`], and so do the rows of [`PACKED_TEXTS`]. A note and the answer that told of it are the user's own and stay.
 pub(crate) const SESSION_TEXTS: [(&str, &[&str]); 12] = [
     ("cache_state", &["core_state", "meta"]),
     (
@@ -255,15 +255,29 @@ fn cut_session(tx: &GuardedConn<'_>, session: &str, texts: &str) -> rusqlite::Re
             cut += tx.execute_cached(&update, params![session, texts])?;
         }
     }
-    // A row with no text and a count is what the store keeps of a block that it had no room for.
-    let tags = "UPDATE tags SET source_bytes = X''
+    // The harness holds the message and sends it again, and the mark tells which one it was: [`erased_blocks`].
+    let tags = "UPDATE tags SET source_bytes = ?3
                  WHERE session_id = ?1 AND erased_cut(?2, source_bytes) IS NOT NULL";
-    cut += tx.execute_cached(tags, params![session, texts])?;
+    cut += tx.execute_cached(tags, params![session, texts, ERASED.as_bytes()])?;
     if cut > 0 {
         let next = "UPDATE cache_state SET row_version = row_version + 1 WHERE session_id = ?1";
         tx.execute_cached(next, [session])?;
     }
     Ok(())
+}
+
+/// The ids of the session's blocks whose text an erase took out of `tags`. What is made of a later request that sends them
+/// again is not to have their words.
+pub(crate) fn erased_blocks(
+    conn: &GuardedConn<'_>,
+    session: &str,
+) -> rusqlite::Result<BTreeSet<String>> {
+    // The length spares the read of each other text.
+    let erased = "SELECT block_id FROM tags
+                   WHERE session_id = ?1 AND length(source_bytes) = length(?2) AND source_bytes = ?2";
+    let mut erased = conn.prepare_cached(erased)?;
+    let erased = erased.query_map(params![session, ERASED.as_bytes()], |row| row.get(0))?;
+    erased.collect()
 }
 
 /// Ends the summarizer's run of a session, as a reset of its history does, and takes its [`PACKED_TEXTS`].
@@ -421,7 +435,7 @@ mod tests {
             let cell = cell.unwrap();
             let json = r#"{"units":[{"text":"They say: [redacted:operator]."}]}"#;
             let expected = match &*column {
-                "tags.source_bytes" => "",
+                "tags.source_bytes" => ERASED,
                 "cache_state.row_version" => "6",
                 "pass_trace.scheduler_history" | "pass_trace.scheduler_interesting_history" => {
                     &format!("[{json}]")
