@@ -2290,16 +2290,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         protectedTags: deps.config.protected_tags,
     });
 
+    /** Whether Eidnara makes the summaries of the session: so until a pass says otherwise. OpenCode makes those of a subagent. */
+    const summarizes = (sessionId: string): boolean => {
+        if (subagentSessions.has(sessionId)) return false;
+        const pass = rustTransform.getState(sessionId);
+        if (pass.nativeAuthority || pass.isUnfoldedByFile) return false;
+        // Its requests go out as OpenCode made them. Those of a folded session may yet have their summary back.
+        const isBare = declined.peek(sessionId) !== undefined;
+        return !isBare || (pass.hasFolded === true && !deps.liveSessionState?.foldsNothing?.());
+    };
     const hooks = {
-        /** Whether Eidnara makes the summaries of the session: so until a pass says otherwise. OpenCode makes those of a subagent. */
-        summarizes: (sessionId: string): boolean => {
-            if (subagentSessions.has(sessionId)) return false;
-            const pass = rustTransform.getState(sessionId);
-            if (pass.nativeAuthority || pass.isUnfoldedByFile) return false;
-            // Its requests go out as OpenCode made them. Those of a folded session may yet have their summary back.
-            const isBare = declined.peek(sessionId) !== undefined;
-            return !isBare || (pass.hasFolded === true && !deps.liveSessionState?.foldsNothing?.());
-        },
         "experimental.chat.messages.transform": messagesTransform,
         "experimental.chat.system.transform": systemPromptHash.handler,
         "experimental.session.compacting": async (input: { sessionID: string }) => {
@@ -2371,7 +2371,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         closeMemoryCapture: () => Promise<void>;
         checkpointWaitingSessions: () => Promise<void>;
         drainForOpening: (sessionId: string) => void;
+        summarizes: (sessionId: string) => boolean;
     };
+    Object.defineProperty(hooksWithBackends, "summarizes", { value: summarizes });
     Object.defineProperty(hooksWithBackends, "rustToolBackends", {
         value: rustToolBackends,
         enumerable: false,
