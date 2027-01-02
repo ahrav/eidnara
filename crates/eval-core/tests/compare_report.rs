@@ -183,6 +183,19 @@ fn both_outputs_of_the_invented_run_are_the_stored_ones() {
 /// host is named and whose contract is not.
 #[test]
 fn the_report_says_what_the_run_was_and_what_ran() {
+    // A report is made ahead of its own run's end, and says so; of an earlier start it says what nobody stated.
+    let unended = text_of(|run| {
+        for start in run.manifest.starts.as_mut().unwrap() {
+            start.end = None;
+        }
+    });
+    let starts: Vec<&str> = unended
+        .lines()
+        .filter(|line| line.starts_with("- start "))
+        .collect();
+    assert!(starts[0].ends_with("end: not stated"), "{starts:?}");
+    let behind = "end: written into `records/manifest.json` behind this report";
+    assert!(starts[1].ends_with(behind), "{starts:?}");
     let asked = |harness: &str, age: &str| format!("- {harness}, invented-workflow, {age}: ");
     let text = text_of(|_| {});
     let expected = [
@@ -582,7 +595,7 @@ fn the_report_names_the_limit_that_stopped_a_task_and_a_latency_that_is_a_lower_
     let two_limits = text_of(|run| {
         for row in &mut run.records[0].rows[..2] {
             row.censored = Some(CensorReason::MaxToolCalls);
-            row.refused = Some(CallOwner::Harness);
+            row.ended_by = Some(CallOwner::Harness);
         }
         rescore(run);
     });
@@ -596,7 +609,7 @@ fn the_report_names_the_limit_that_stopped_a_task_and_a_latency_that_is_a_lower_
         let sides = [CallOwner::Harness, CallOwner::Product];
         for (row, side) in run.records[0].rows.iter_mut().zip(sides) {
             row.censored = Some(CensorReason::MaxModelCalls);
-            row.refused = Some(side);
+            row.ended_by = Some(side);
         }
         rescore(run);
     });

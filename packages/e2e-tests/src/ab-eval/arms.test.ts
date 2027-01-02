@@ -1,12 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from "bun:test";
-import { spawn } from "node:child_process";
+import { afterEach, beforeEach, describe, expect, it, jest, spyOn } from "bun:test";
+import { spawn, spawnSync } from "node:child_process";
 import {
+    linkSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
     realpathSync,
     rmSync,
+    statSync,
     symlinkSync,
     writeFileSync,
 } from "node:fs";
@@ -14,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import lock from "../../../../release/production-inputs.lock.json";
+import * as opencodeRunner from "../opencode-runner/spawn";
 import { PiRpcProtocol } from "../pi-runner/rpc-client";
 import { processStartTimeMs } from "../rust-runner/hermetic-host";
 import {
@@ -333,16 +336,28 @@ describe("a session's set-up", () => {
         ["Pi", "home/.pi/agent/models.json"],
         ["Pi", "home/.pi/agent/mcp.json"],
         ["Pi", "home/.pi/agent"],
+        ["Pi", "home/.pi"],
+        ["Pi", "home"],
         ["Pi", "home/config/eidnara"],
+        ["OpenCode", "home"],
         ["OpenCode", "sbin"],
         ["OpenCode", "sbin/opencode"],
         ["OpenCode", "home/config/opencode.json"],
         ["OpenCode", "home/config/eidnara/eidnara.jsonc"],
-    ])("is written through no link that stands in an arm of %s at %s", async (harness, place) => {
+        // The daemon reads this name where no file of the other stands, and the driver writes there then.
+        ["OpenCode", "home/config/eidnara/eidnara.json"],
+    ])("is written through no link and into no pipe that stands in an arm of %s at %s", async (harness, place) => {
         const run = realpathSync(mkdtempSync(join(tmpdir(), "ab-set-up-")));
         const [root, next] = [join(run, "0-this"), join(run, "1-next")];
         const context = {
-            ...{ root, resultsDir: run, workdir: run, sandboxDir: "", enforceWindow: false },
+            // The root is the same directory however it is written.
+            ...{
+                root: `${root}/./`,
+                resultsDir: run,
+                workdir: run,
+                sandboxDir: "",
+                enforceWindow: false,
+            },
             ...{ onCall: () => {}, fixtureBin: "/nonexistent/fixture" },
         };
         mkdirSync(next);
@@ -355,12 +370,61 @@ describe("a session's set-up", () => {
             rmSync(join(root, place), { recursive: true, force: true });
             mkdirSync(dirname(join(root, place)), { recursive: true });
             const isFile = /\.json|sbin\/opencode$/.test(place);
-            symlinkSync(isFile ? join(next, "theirs") : next, join(root, place));
-            await expect(arm.openSession(1)).rejects.toThrow(`${join(root, place)} is a link`);
+            const theirs = join(next, "theirs");
+            const planted = {
+                link: () => symlinkSync(isFile ? theirs : next, join(root, place)),
+                // Of a directory's place, a file.
+                pipe: () =>
+                    void (isFile
+                        ? spawnSync("mkfifo", [join(root, place)])
+                        : writeFileSync(join(root, place), "")),
+                second: () => isFile && linkSync(theirs, join(root, place)),
+            };
+            for (const plant of Object.values(planted)) {
+                // A place of a directory takes no second name.
+                if (plant() === false) continue;
+                await expect(arm.openSession(1)).rejects.toThrow(
+                    `${join(root, place)} is a link or no ${isFile ? "file" : "directory"}`,
+                );
+                rmSync(join(root, place));
+            }
             expect(readdirSync(next)).toEqual(["theirs"]);
             expect(readFileSync(join(next, "theirs"), "utf8")).toBe("The next arm's own.");
         } finally {
             rmSync(run, { recursive: true, force: true });
+        }
+    });
+
+    it("starts OpenCode from a launcher of this session's own, and nothing of the PATH where that one does not run", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "ab-launcher-")));
+        const context = {
+            ...{ root, resultsDir: root, workdir: root, sandboxDir: root, enforceWindow: false },
+            ...{ onCall: () => {}, fixtureBin: "/nonexistent/fixture" },
+        };
+        const started: [string, number, string][] = [];
+        const spawned = spyOn(opencodeRunner, "spawnOpencode").mockImplementation(
+            async ({ binary = "" }) => {
+                started.push([binary, statSync(binary).mode & 0o777, readFileSync(binary, "utf8")]);
+                throw new Error("an invented end");
+            },
+        );
+        const arm = new OpencodeArm(armSpec("oc-off"), context);
+        try {
+            await arm.main.start();
+            mkdirSync(join(root, "sbin"));
+            writeFileSync(join(root, "sbin/opencode"), "#!/bin/sh\n", { mode: 0o644 });
+            await expect(arm.openSession(1)).rejects.toThrow("an invented end");
+            expect(started).toEqual([
+                [
+                    join(root, "sbin/opencode"),
+                    0o755,
+                    expect.stringContaining(join(root, "sandbox.sh")),
+                ],
+            ]);
+        } finally {
+            spawned.mockRestore();
+            await arm.main.stop();
+            rmSync(root, { recursive: true, force: true });
         }
     });
 });

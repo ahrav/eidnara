@@ -30,7 +30,7 @@ fn row() -> ComparisonRow {
         prompt_digest: "0".repeat(64),
         answer: None,
         censored: None,
-        refused: None,
+        ended_by: None,
         elapsed_ms: 0,
         model_calls: Vec::new(),
         tool_calls: Vec::new(),
@@ -102,6 +102,11 @@ fn a_censored_attempt_stays_in_the_latency_count() {
         summary(&fixture_rows()),
         ((4, 1), vec![(50, rank_2, point), (95, rank_4, lower)])
     );
+    // A budget's own end is read with its owner.
+    let of_budget = r#""censored":"max_tokens_in","ended_by":"product""#;
+    let of_budget = planted(RECORD, 1, r#""censored":null"#, of_budget);
+    let row = &parse_comparison_record(&of_budget).unwrap().rows[0];
+    assert_eq!(row.ended_by, Some(CallOwner::Product));
     let shell_stop = r#""censored":"timeout""#;
     let stopped = planted(RECORD, 1, r#""censored":null"#, shell_stop);
     assert_eq!(
@@ -665,24 +670,30 @@ fn a_refused_value_is_named_by_its_row_and_member_and_not_repeated() {
             r#""elapsed_ms":999,"upkeep""#,
             "elapsed_ms",
         ),
-        // Nobody's call was refused where nothing ended the task, or where its deadline did.
+        // No call ended a task that nothing ended, or one that its deadline or the shell's own did.
         (
             1,
             r#""censored":null"#,
-            r#""censored":null,"refused":"product""#,
-            "refused",
+            r#""censored":null,"ended_by":"product""#,
+            "ended_by",
         ),
         (
             3,
             r#""hard_deadline_ms""#,
-            r#""hard_deadline_ms","refused":"harness""#,
-            "refused",
+            r#""hard_deadline_ms","ended_by":"harness""#,
+            "ended_by",
         ),
         (
             1,
             r#""censored":null"#,
-            r#""censored":"max_tokens_in","refused":null"#,
-            "refused",
+            r#""censored":"timeout","ended_by":"harness""#,
+            "ended_by",
+        ),
+        (
+            1,
+            r#""censored":null"#,
+            r#""censored":"max_tokens_in","ended_by":null"#,
+            "ended_by",
         ),
         (3, r#"_ms":300"#, r#"_ms":299"#, "elapsed_ms"),
         (3, r#"_ms":300"#, r#"_ms":301"#, "elapsed_ms"),
@@ -893,6 +904,7 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
     // No reader holds the instant to a form, the version to those served, or the checkout to clean.
     let mut form: Value = serde_json::from_str(STATED_MANIFEST).unwrap();
     form["started_at"] = json!("an invented start");
+    form["starts"][1]["started_at"] = json!("an invented start");
     form["contract_version"] = json!(0);
     form["checkout"]["clean"] = json!(false);
     assert!(parse_comparison_manifest(&form.to_string()).is_ok());
@@ -984,6 +996,24 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
         let outcome = parse_comparison_manifest(&without(&form, at, member)).unwrap_err();
         refused(outcome, member, MissingMember);
     }
+    // The list is of one workflow, and the run's own start is its last.
+    for (at, other) in [
+        ("/starts", json!([])),
+        ("/starts/1/started_at", json!("2026-01-02T03:04:06Z")),
+        ("/starts/1/kind", json!("development")),
+        (
+            "/workflows",
+            json!([form["workflows"][0], form["workflows"][0]]),
+        ),
+    ] {
+        let mut changed = form.clone();
+        match changed.pointer_mut(at) {
+            Some(held) => *held = other,
+            None => changed["starts"][1]["kind"] = other,
+        }
+        let outcome = parse_comparison_manifest(&changed.to_string()).unwrap_err();
+        refused(outcome, "starts", value);
+    }
     // A `Value` writes `digest` ahead of `name`, so the entry does not end with it.
     form["binaries"][1]["digest"]["reason"] = json!(["PLANTED"]);
     let outcome = parse_comparison_manifest(&form.to_string()).unwrap_err();
@@ -1045,6 +1075,21 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
         let short = format!("{}\n{row}", without(&form, at, member));
         let outcome = parse_comparison_record(&short).unwrap_err();
         refused(outcome, member, MissingMember);
+    }
+    // Sessions pause within the time that they stand open.
+    for (count, open_ms, paused_ms, is_read) in [
+        (2, 9_000, 9_000, true),
+        (0, 0, 0, true),
+        (2, 9_000, 9_001, false),
+        (0, 1, 0, false),
+    ] {
+        form["run"]["sessions"] =
+            json!({"count": count, "open_ms": open_ms, "paused_ms": paused_ms});
+        let read = parse_comparison_record(&format!("{form}\n{row}"));
+        match is_read {
+            true => assert!(read.is_ok()),
+            false => refused(read.unwrap_err(), "sessions", value),
+        }
     }
     form["run"]["work_turns"] = Value::Null;
     let outcome = parse_comparison_record(&format!("{form}\n{row}")).unwrap_err();

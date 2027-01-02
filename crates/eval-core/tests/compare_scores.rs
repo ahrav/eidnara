@@ -36,7 +36,7 @@ fn row(answer: &str) -> ComparisonRow {
         prompt_digest: "0".repeat(64),
         answer: Some(answer.to_string()),
         censored: None,
-        refused: None,
+        ended_by: None,
         elapsed_ms: 0,
         model_calls: Vec::new(),
         tool_calls: Vec::new(),

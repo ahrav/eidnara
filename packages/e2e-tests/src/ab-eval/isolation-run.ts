@@ -2,9 +2,10 @@
  * The isolation target as a run of a comparison starts it: its six case tests, each of which leaves its record in the
  * run's directory. What a record holds is `docs/evaluator.md`'s to say.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { armRoot } from "./arms";
+import { readUnlinked } from "./keyed-log";
 
 /** The case tests in the order of the cases' numbers, the first of which is 1. */
 const CASES = [
@@ -43,15 +44,26 @@ function isolationStart(records: string): Start {
 
 /** A line for the cases that left no record in `records`, and one for each record in which a probe did not run, with the reasons. */
 function shortCases(records: string): string[] {
-    const names = readdirSync(records).sort();
     const own = CASES.map((_, at) => `case-${at + 1}-build.json`);
-    const absent = own.filter((name) => !names.includes(name));
+    const absent = own.filter((name) => !existsSync(join(records, name)));
     const lines =
         absent.length > 0 ? [`the isolation set is not whole: no ${absent.join(", ")}`] : [];
-    const open = names.flatMap((name) => {
-        const text = readFileSync(join(records, name), "utf8");
-        const open = text.match(/"[^"]+":\{"not_run":"(\\.|[^"\\])*"\}/g);
-        return open ? [`the isolation set is not whole, ${name}: ${open.join(", ")}`] : [];
+    const open = own.flatMap((name) => {
+        if (absent.includes(name)) return [];
+        // The report's step reads the record by its form, and names the fault of one that is cut.
+        let probes: [string, unknown][] = [["the record", { not_run: "it is not read as one" }]];
+        try {
+            probes = Object.entries(
+                JSON.parse(readUnlinked(join(records, name)).toString()).probes,
+            );
+        } catch {}
+        const open = probes.filter(([, report]) => Object.hasOwn(Object(report), "not_run"));
+        const told = open.map(
+            ([probe, report]) => `${probe}: ${(report as { not_run: string }).not_run}`,
+        );
+        return told.length > 0
+            ? [`the isolation set is not whole, ${name}: ${told.join(", ")}`]
+            : [];
     });
     return [...lines, ...open];
 }

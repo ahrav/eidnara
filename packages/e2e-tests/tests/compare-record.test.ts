@@ -171,6 +171,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
         WINDOW_MS,
     );
 
+    const BEHIND = "written into `records/manifest.json` behind this report";
     /** The arguments of a run of record. No arm of this harness starts a daemon, so no payload is read. */
     const ofRecord = () =>
         ["--kind", "held_out", "--payload-manifest", given.files.payload].concat(
@@ -200,12 +201,14 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                     .map((line) => line.replace(/ [\d-]{10}T[\d:.]+Z,/, ""));
                 expect(starts.slice(-2)).toEqual([
                     "- start 1 of 2 of this workflow: kind not stated; cause: the first start; end: whole",
-                    "- start 2 of 2 of this workflow: kind held_out; cause: an invented cause; end: whole",
+                    `- start 2 of 2 of this workflow: kind held_out; cause: an invented cause; end: ${BEHIND}`,
                 ]);
                 const NOT_RUN = { not_run: "an invented reason" };
-                const short = `the isolation set is not whole, case-1-build.json: "1.8":${JSON.stringify(NOT_RUN)}`;
-                const lacking: [string, string, Asked["plant"], string?][] = [
-                    ["absent", '"records":[]', () => {}],
+                const short = `the isolation set is not whole, case-1-build.json: 1.8: ${NOT_RUN.not_run}`;
+                const names = [1, 2, 3, 4, 5, 6].map((number) => `case-${number}-build.json`);
+                const noRecord = `the isolation set is not whole: no ${names.join(", ")}`;
+                const lacking: [string, string, Asked["plant"], string][] = [
+                    ["absent", '"records":[]', () => {}, noRecord],
                     // Only the fixture daemon's records stand, a whole set of them.
                     [
                         "fixture",
@@ -214,6 +217,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                             for (let number = 1; number <= 6; number++)
                                 record(records, number, "fixture", { [`${number}.1`]: "same" });
                         },
+                        noRecord,
                     ],
                     // A record of the fixture daemon, as one of another day, stands for no probe that the build left out.
                     [
@@ -232,7 +236,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                     expect({ name, status: none.status, heard: none.heard }).toEqual({
                         name,
                         status: 1,
-                        heard: [...(line ? [line] : []), "the run has no gate object"],
+                        heard: [line, "the run has no gate object"],
                     });
                     expect(readdirSync(join(none.out, "report"))).toEqual(["report.md"]);
                     const { no_gate } = JSON.parse(none.printed.at(-1) ?? "");
@@ -407,8 +411,12 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
         const scored = ["--labels", given.files.labels, "--out", scores];
         step("compare-score", "--run", join(out, "records"), ...scored);
         step("compare-report", "--run", out, "--scores", scores, "--out", join(byHand, "report"));
-        for (const file of ["scores.json", "report/report.md"])
-            expect(readFileSync(join(out, file))).toEqual(readFileSync(join(byHand, file)));
+        // A report that is made again names the run's own end, which the command wrote behind its own report.
+        const text = (at: string, file: string) => readFileSync(join(at, file), "utf8");
+        expect(text(byHand, "scores.json")).toBe(text(out, "scores.json"));
+        const own = text(out, "report/report.md");
+        expect(own).toContain(`end: ${BEHIND}\n`);
+        expect(text(byHand, "report/report.md")).toBe(own.replace(BEHIND, "whole"));
     });
 });
 
@@ -537,7 +545,13 @@ process.exitCode = await main(process.argv.slice(2), {
                         captures: [{ category: "PROJECT_RULES", quote: SETTLED }],
                     }),
                 });
-                expect({ status, heard }).toEqual({ status: 0, heard: [] });
+                // No isolation target ran here, and the command says so and leaves all else whole.
+                expect({ status, heard }).toEqual({
+                    status: 1,
+                    heard: [
+                        expect.stringMatching(/^the isolation set is not whole: no case-1-build/),
+                    ],
+                });
                 const cells = ["aged", "fresh"].flatMap((age) =>
                     ["eidnara", "keyed", "none"].map((means) => `${age}-${means}`),
                 );
