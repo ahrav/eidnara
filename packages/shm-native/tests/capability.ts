@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { machine } from "node:os";
 import { fileURLToPath } from "node:url";
 import {
         activeNativeChannels,
@@ -16,6 +15,8 @@ assert.equal(supportsNativePlatform("linux", "arm64"), true);
 assert.equal(supportsNativePlatform("darwin", "x64"), false);
 assert.equal(supportsNativePlatform("darwin", "arm64"), false);
 assert.equal(activeNativeChannels(), 0);
+/** The processor as Rust names it. Bun's `os.machine()` says `arm64`, where Node.js says `aarch64`. */
+const processor = ({ x64: "x86_64", arm64: "aarch64" } as Record<string, string>)[process.arch];
 const capability = probeCapabilities();
 const claimedTarget = process.env.EIDNARA_SHM_NATIVE_CLAIMED_TARGET === "1";
 // The record names the artifact and runtime that produced it, so a pass or a recorded
@@ -29,7 +30,7 @@ const runtime = {
 if (claimedTarget) {
         assert.ok(artifact, "claimed native target loaded no addon");
         assert.equal(artifact.buildProfile, "release");
-        assert.equal(artifact.buildTarget, `linux-${machine()}`);
+        assert.equal(artifact.buildTarget, `linux-${processor}`);
         assert.equal(artifact.qualifiedTestProfile, QUALIFIED_TEST_PROFILE);
         // The addon must be built from this checkout's sources, not merely at its layout.
         const root = fileURLToPath(new URL("../../..", import.meta.url));
