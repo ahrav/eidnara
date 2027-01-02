@@ -234,9 +234,8 @@ impl Starter {
         run.rooms.extend(self.open_rooms(&run.project));
         let factory = Arc::clone(&self.factory);
         let usage = Arc::clone(&self.model_usage);
-        let bindings = Arc::clone(&self.bindings);
         let _ = self.admission.spawn(async move {
-            let failed = run.judge(&slot, factory.as_ref(), &usage, &bindings).await;
+            let failed = run.judge(&slot, factory.as_ref(), &usage).await;
             let judging = Arc::clone(&slot.judging);
             drop(slot);
             if let Some(class) = failed {
@@ -372,16 +371,15 @@ impl Run {
     /// daemon's token cancelled while a call waited, or because the user's
     /// file permits no request or no mark any more. A run whose batch was
     /// refused ends with the class [`Run::isolate`] returns.
-    /// It begins no batch while no route of its project is open: the rows that it has not asked about wait for a later run.
+    /// No open route is asked for: the wire document promises that the run goes on after the calling harness exits.
     async fn judge(
         &self,
         slot: &Slot,
         factory: &dyn HistorySummarizerProducerFactory,
         usage: &ModelUsage,
-        bindings: &Mutex<RouteBindings>,
     ) -> Option<&'static str> {
         for batch in 0..MAX_BATCHES {
-            if self.cancel.is_cancelled() || !self.has_open_route(bindings) {
+            if self.cancel.is_cancelled() {
                 return None;
             }
             // This read tells whether the run has work. The rows a prompt
@@ -406,7 +404,7 @@ impl Run {
                     refused: Some(rows),
                 }) => {
                     return self
-                        .isolate(&slot.judging, factory, usage, bindings, rows, class)
+                        .isolate(&slot.judging, factory, usage, rows, class)
                         .await;
                 }
                 Err(failed) => return Some(failed.class),
@@ -465,13 +463,11 @@ impl Run {
     /// The rows that were not asked about leave the asked set then, those of
     /// the parts and what a read left out of the last one, so a later run asks
     /// about them.
-    /// It is none too where no route of the project is open ahead of a part's call: the rows of that part and of those behind it leave the asked set.
     async fn isolate(
         &self,
         judging: &Arc<Judging>,
         factory: &dyn HistorySummarizerProducerFactory,
         usage: &ModelUsage,
-        bindings: &Mutex<RouteBindings>,
         rows: Vec<Statement>,
         batch_class: &'static str,
     ) -> Option<&'static str> {
@@ -488,11 +484,6 @@ impl Run {
                 break;
             };
             if self.cancel.is_cancelled() {
-                return None;
-            }
-            if !self.has_open_route(bindings) {
-                let unasked = parts.iter().chain([&part]);
-                unasked.for_each(|part| judging.forget_asked(&self.mark_ids(part)));
                 return None;
             }
             let only: HashSet<String> = self.mark_ids(&part).into_iter().collect();
@@ -520,13 +511,6 @@ impl Run {
             }
         }
         Some(batch_class)
-    }
-
-    /// Whether a route of the run's project is open that takes part in background work, one with memory off among them: its user is there, and the marks serve the project's later sessions. With none, nobody is there for what a further call would sort.
-    fn has_open_route(&self, bindings: &Mutex<RouteBindings>) -> bool {
-        let bindings = bindings.lock().expect("bindings mutex");
-        let mut open = bindings.participating();
-        open.any(|(_, bound)| bound.kernel_project.digest() == self.project.digest())
     }
 
     /// Whether capture is on by the user's file, which this waits for.

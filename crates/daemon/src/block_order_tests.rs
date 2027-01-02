@@ -658,78 +658,64 @@ fn leave_the_project_in_a_call(
 }
 
 /// The last session of the project closes while the first call of a run is at work. A route that only looks on stays
-/// open, and so does the route of another project. That call's marks are recorded and the run begins no second call.
-/// The run of the next session's drain asks about the rows that were left.
+/// open, and so does the route of another project. The run goes on with nobody there: to the last unjudged row, to its
+/// four batches at the most, and no further than the user's file permits.
 #[tokio::test]
-async fn a_run_begins_no_call_without_a_route_of_its_project_and_a_later_run_asks_what_was_left() {
-    let (handler, producer, _dir, project) = project().await;
-    let looks_on = (OBSERVATIONAL_HARNESS, "looks-on");
-    bind_as(
-        &handler,
-        OTHER_HARNESS,
-        &project,
-        looks_on,
-        capture_config(),
-    );
-    seed(&handler, &project, 0..45);
-    let all_standing: String = (1..=40).map(|n| format!("{n} standing\n")).collect();
-    script(&producer, &all_standing);
-    script(&producer, "1 episode\n2 episode\n3 episode\n");
-    leave_the_project_in_a_call(&handler, &producer, &project, false);
-    drained_next(&handler).await;
-    settle(&handler).await;
-    assert_eq!(attempts(&producer).len(), 1, "nobody is there");
-    assert_eq!(stored_marks(&handler, &project).len(), 40);
-    assert!(handler.block_order.failed().is_empty());
-
-    bind(&handler, WRITER, &project, "writer", capture_config());
-    drained_next(&handler).await;
-    settle(&handler).await;
-    let calls = attempts(&producer);
-    let left: Vec<String> = (40..45).map(convention).collect();
-    assert_eq!(calls.len(), 2);
-    assert_eq!(calls[1].prompt, numbered(&left));
-    assert_eq!(stored_marks(&handler, &project).len(), 43);
+async fn a_run_goes_on_behind_the_exit_of_the_last_session_of_its_project() {
+    let all: String = (1..=40).map(|n| format!("{n} standing\n")).collect();
+    let five = "1 episode\n2 episode\n3 episode\n4 episode\n5 episode\n";
+    let first = "1 standing\n";
+    let on = usize::MAX;
+    // The rows, the replies, how many looks at the file find a yes, and then the calls and the marks of the run.
+    for (rows, replies, yeses, calls, marks) in [
+        (45, vec![all.as_str(), five], on, 2, 45),
+        (201, vec![first; 5], on, 4, 4),
+        (45, vec![all.as_str(), five], 4, 1, 40),
+    ] {
+        let case = format!("{rows} {yeses}");
+        let (handler, producer, _dir, project) = project().await;
+        let looks_on = (OBSERVATIONAL_HARNESS, "looks-on");
+        bind_as(
+            &handler,
+            OTHER_HARNESS,
+            &project,
+            looks_on,
+            capture_config(),
+        );
+        seed(&handler, &project, 0..rows);
+        for reply in replies {
+            script(&producer, reply);
+        }
+        handler.capture_yeses.store(yeses, Ordering::SeqCst);
+        leave_the_project_in_a_call(&handler, &producer, &project, false);
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(attempts(&producer).len(), calls, "{case}");
+        assert_eq!(stored_marks(&handler, &project).len(), marks, "{case}");
+        assert!(handler.block_order.failed().is_empty(), "{case}");
+    }
 }
 
 /// The same inside the halves of a refused batch, where the sessions close during the refused call or during the call
-/// of its first half, which marks one of its two rows. The run asks about no further half, that half's mark is
-/// recorded, and the run of the next session's drain asks about the halves that were not asked about and no other row.
+/// of its first half: the run asks about the other half too.
 #[tokio::test]
-async fn a_refused_batch_is_asked_about_in_no_further_half_without_a_route_of_its_project() {
+async fn a_refused_batch_is_asked_about_in_halves_behind_the_exit_of_the_last_session() {
     let rows = |range: std::ops::Range<usize>| numbered(&range.map(convention).collect::<Vec<_>>());
     for in_the_first_half in [false, true] {
         let (handler, producer, _dir, project) = project().await;
         seed(&handler, &project, 0..4);
         refuse_run(&producer);
-        let mut expected = vec![rows(0..4)];
-        if in_the_first_half {
-            script(&producer, "1 standing\n");
-            expected.push(rows(0..2));
+        for _ in 0..2 {
+            script(&producer, "1 standing\n2 standing\n");
         }
         leave_the_project_in_a_call(&handler, &producer, &project, in_the_first_half);
         drained_next(&handler).await;
         settle(&handler).await;
-        let asked = || -> Vec<String> {
-            let calls = attempts(&producer).into_iter();
-            calls.map(|call| call.prompt).collect()
-        };
-        let marked = usize::from(in_the_first_half);
-        assert_eq!(asked(), expected, "nobody is there");
-        assert_eq!(stored_marks(&handler, &project).len(), marked);
-        assert!(handler.block_order.failed().is_empty());
-
-        bind(&handler, WRITER, &project, "writer", capture_config());
-        script(
-            &producer,
-            "1 standing\n2 standing\n3 standing\n4 standing\n",
-        );
-        drained_next(&handler).await;
-        settle(&handler).await;
-        let left = if in_the_first_half { 2..4 } else { 0..4 };
-        expected.push(rows(left.clone()));
-        assert_eq!(asked(), expected);
-        assert_eq!(stored_marks(&handler, &project).len(), marked + left.len());
+        let calls = attempts(&producer).into_iter();
+        let asked: Vec<String> = calls.map(|call| call.prompt).collect();
+        assert_eq!(asked, [rows(0..4), rows(0..2), rows(2..4)]);
+        assert_eq!(stored_marks(&handler, &project).len(), 4);
+        assert_eq!(handler.block_order.failed(), ["model_failed"]);
     }
 }
 
