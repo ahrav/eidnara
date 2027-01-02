@@ -8,8 +8,12 @@ const CONTRACT = "docs/portable-contract.md";
 export const PAGES = ["README.md", CONTRACT, "docs/host-wire-protocol.md"];
 
 export interface Unit {
+    /** Of its page, its heading, its words, and its count among the same words there from the second one on. */
+    id: string;
     page: string;
     heading: string;
+    /** The headings above it, from the page's own down to `heading`: the same words under others are another unit. */
+    path: string;
     text: string;
     /** Whether it is a sentence of the text, and no heading or line of a code block. */
     prose: boolean;
@@ -22,41 +26,59 @@ function sentences(text: string): string[] {
     return [0, ...ends].map((start, at) => text.slice(start, ends[at]).trim()).filter((sentence) => sentence !== "");
 }
 
-/** The page's sentences in their order, however they are wrapped. A heading and a line of a code block count as one each. */
+/** The page's sentences in their order, however they are wrapped. A heading and a line of a code block are one each. */
 export function units(page: string, content: string): Unit[] {
     const found: Unit[] = [];
-    let [heading, fence, paragraph] = ["", "", ""];
+    const [above, counts]: [string[], Map<string, number>] = [[], new Map()];
+    let [heading, fence, paragraph, isHidden] = ["", "", "", false];
+    const add = (text: string, prose = false) => {
+        const key = `${page}\n${heading}\n${text}`;
+        const count = (counts.get(key) ?? 0) + 1;
+        counts.set(key, count);
+        const hash = new Bun.CryptoHasher("sha256").update(count > 1 ? `${key}\n${count}` : key);
+        found.push({ id: hash.digest("hex").slice(0, 8), page, heading, path: above.join(" > "), text, prose });
+    };
     const flush = () => {
-        for (const text of sentences(paragraph.replace(/\s+/g, " "))) found.push({ page, heading, text, prose: true });
+        const spaced = paragraph.replace(/`[^`]*`|\s+/g, (piece) => (piece.startsWith("`") ? piece : " "));
+        for (const text of sentences(spaced)) add(text, true);
         paragraph = "";
     };
+    /** What of a line stands in no comment, which no reader sees. A comment can end on a later line. */
+    const shown = (rest: string): string => {
+        const ahead = isHidden ? "" : (/^(?:`[^`]*`|(?!<!--)[^])*/.exec(rest)?.[0] ?? "");
+        if (ahead === rest) return ahead;
+        const end = rest.indexOf("-->", ahead.length);
+        isHidden = end < 0;
+        return isHidden ? ahead : ahead + shown(rest.slice(end + 3));
+    };
     for (const raw of content.split("\n")) {
-        const line = raw.trim();
+        const line = (fence === "" ? shown(raw) : raw).trim();
         const sign = /^(`{3,}|~{3,})/.exec(line)?.[1] ?? "";
         if (fence !== "" ? line === sign && sign.startsWith(fence) : sign !== "") {
             flush();
             fence = fence === "" ? sign : "";
         } else if (fence !== "") {
-            if (line !== "") found.push({ page, heading, text: line, prose: false });
+            if (line !== "") add(raw);
         } else if (/^#{1,6} /.test(line)) {
             flush();
             heading = line.replace(/^#+ /, "");
-            found.push({ page, heading, text: line, prose: false });
+            above.splice(line.indexOf(" ") - 1, above.length, heading);
+            add(line);
         } else {
-            // A blank line, a list's item and a table's row each begin anew.
-            if (line === "" || /^([-*+]|\d+\.) |^\|/.test(line)) flush();
-            const bare = line.startsWith("|") ? line.replace(/\|$/, "") : line.replace(/^([-*+]|\d+\.) /, "");
-            if (!/^\|[-:| ]+$/.test(line)) paragraph += ` ${bare}`;
+            // A blank line, a list's item, a footnote and each cell of a table's row begin anew.
+            if (line === "" || /^([-*+]|\d+\.) |^\||^\[\^[^\]]+\]:/.test(line)) flush();
+            for (const cell of line.startsWith("|") ? line.split(/(?<!\\)\|/) : []) {
+                paragraph = /^[-: ]*$/.test(cell) ? "" : cell;
+                flush();
+            }
+            if (!line.startsWith("|")) paragraph += ` ${line.replace(/^([-*+]|\d+\.) /, "")}`;
         }
     }
     flush();
     return found;
 }
 
-export interface Taken extends Unit {
-    id: string;
-    now: string;
-}
+export type Taken = Unit & { now: string };
 
 const words = (text: string) => new Set(text.toLowerCase().match(/`[^`]*`|[\w^]+/g));
 
@@ -64,7 +86,7 @@ const words = (text: string) => new Set(text.toLowerCase().match(/`[^`]*`|[\w^]+
 export function taken(before: Unit[], after: Unit[]): Taken[] {
     const width = after.length + 1;
     const common = new Uint16Array((before.length + 1) * width);
-    const same = (i: number, j: number) => before[i]?.text === after[j]?.text;
+    const same = (i: number, j: number) => before[i]?.text === after[j]?.text && before[i]?.path === after[j]?.path;
     const at = (i: number, j: number) => common[i * width + j] ?? 0;
     for (let i = before.length - 1; i >= 0; i -= 1) {
         for (let j = after.length - 1; j >= 0; j -= 1) {
@@ -75,15 +97,12 @@ export function taken(before: Unit[], after: Unit[]): Taken[] {
     let [gone, come]: [Unit[], Unit[]] = [[], []];
     const close = () => {
         for (const unit of gone) {
-            const { page, heading, text } = unit;
-            const old = words(text);
+            const old = words(unit.text);
             const shared = (one: Unit) => [...words(one.text)].filter((word) => old.has(word)).length;
             const nearest = come.toSorted((one, other) => shared(other) - shared(one))[0];
-            const moved = after.find((one) => one.text === text && one.heading !== heading);
+            const moved = after.find((one) => one.text === unit.text && one.path !== unit.path);
             const heir = nearest?.text ?? "(nothing stands in its place)";
-            const now = moved ? `(the same words, under "${moved.heading}")` : heir;
-            const id = new Bun.CryptoHasher("sha256").update(`${page}\n${heading}\n${text}`).digest("hex").slice(0, 8);
-            found.push({ ...unit, id, now });
+            found.push({ ...unit, now: moved ? `(the same words, under "${moved.path}")` : heir });
         }
         [gone, come] = [[], []];
     };
@@ -150,12 +169,17 @@ function unitsAt(commit: string, page: string, cwd?: string): Unit[] {
 /** The contract's sections on what a client does and on how a version changes: a new sentence there can bind old clients. */
 const BINDING = new Set(["Client rules", "Evolution"]);
 
-/** What the commits of `head` take from the pages, and what they add to those sections. A page that goes loses each. */
+/** What the commits of `head` take from the pages of `base`, and what they add to those sections. A page that goes loses each. */
 export function between(base: string, head: string, cwd?: string): { named: Taken[]; binding: Unit[] } {
     const from = git(cwd, ["merge-base", base, head]).trim();
-    const pages = PAGES.map((page) => ({ before: unitsAt(from, page, cwd), after: unitsAt(head, page, cwd) }));
+    const changed = PAGES.filter((page) => git(cwd, ["diff", "--name-only", from, head, "--", page]) !== "");
+    const pages = changed.map((page) => ({ page, before: unitsAt(from, page, cwd), after: unitsAt(head, page, cwd) }));
     return {
-        named: pages.flatMap(({ before, after }) => taken(before, after)),
+        named: pages.flatMap(({ page, before, after }) => {
+            // What the target no longer says either, this change does not take from it.
+            const stands = new Set(unitsAt(base, page, cwd).map(({ path, id }) => path + id));
+            return taken(before, after).filter(({ path, id }) => stands.has(path + id));
+        }),
         binding: pages.flatMap(({ before, after }) => {
             const stood = new Set(before.map(({ text }) => text));
             return after.filter((one) => one.page === CONTRACT && BINDING.has(one.heading) && !stood.has(one.text));

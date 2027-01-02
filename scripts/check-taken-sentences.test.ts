@@ -4,8 +4,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Signing, hooks, and merge settings in a developer's git config can fail these commits.
-const ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+// Signing, hooks, and merge settings in a developer's git config can fail these commits, and a variable such as
+// `GIT_DIR` would turn them to another repository.
+const own = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"));
+const ENV = { ...Object.fromEntries(own), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 const SCRIPT = join(import.meta.dir, "check-taken-sentences.ts");
 const CONTRACT = "docs/portable-contract.md";
 const WIRE = "docs/host-wire-protocol.md";
@@ -92,14 +94,23 @@ test("an altered sentence is named with its new words until a line gives its rea
 });
 
 test("each kind of sentence is named where it goes, and one that is moved as well", () => {
+    const none = "(nothing stands in its place)";
     const moved = README.replace("It is small.\n\n", "").replace("Nothing stays", "It is small.\n\nNothing stays");
     for (const [page, was] of [
-        [README.replace(" So is this one.", ""), [["So is this one.", "(nothing stands in its place)"]]],
+        [README.replace(" So is this one.", ""), [["So is this one.", none]]],
         [README.replace("Do not resend.", "Resend."), [["Do not resend.", "Resend."]]],
         [README.replace("host start", "host restart"), [["host start", "host restart"]]],
-        [README.replace("## Leave", "## Leave it"), [["## Leave", "## Leave it"]]],
+        [README.replace("Each item", "Each\tone"), [["Each item is read.", "Each one is read."]]],
+        [
+            README.replace("## Leave", "## Leave it"),
+            [
+                ["## Leave", "## Leave it"],
+                ["Nothing stays behind.", '(the same words, under "Eidnara > Leave it")'],
+            ],
+        ],
+        [README.replace(/^\| `denied.*\n/m, ""), [["`denied`", none], ["Stop.", none], ["Do not resend.", none]]],
         [README.replace(" says:", " says now:"), [["Run it as `a. B` says:", "Run it as `a. B` says now:"]]],
-        [moved, [["It is small.", '(the same words, under "Leave")']]],
+        [moved, [["It is small.", '(the same words, under "Eidnara > Leave")']]],
     ] as const) {
         commit({ "README.md": page });
         expect(check()).toMatchObject({ status: 1, was });
@@ -141,9 +152,45 @@ test("a new sentence in a section that binds clients is shown for its author, an
 });
 
 test("only what the change itself takes is named, whatever landed beside it", () => {
-    commit({ "README.md": README.replace("It is small.", "It is tiny.") });
+    commit({ "README.md": README.replace("It is small.", "It is tiny."), [WIRE]: "A frame has a kind.\n" });
     git("checkout", "-q", "main");
-    commit({ [CONTRACT]: "# Contract\n\nIt landed beside the change.\n" });
+    // The target took the same words as one commit of its own, as where the change below this one was squashed.
+    commit({ [CONTRACT]: "# Contract\n\nIt landed beside the change.\n", [WIRE]: "A frame has a kind.\n" });
     git("checkout", "-q", "change");
     expect(check().was).toEqual([["It is small.", "It is tiny."]]);
+});
+
+test("words that stand are named where a heading or a comment takes them from their reader", () => {
+    const contract = (text: string) => `# Contract\n\n## Client rules\n\n${text}\n`;
+    const rule = "The client must wait.";
+    git("checkout", "-q", "main");
+    commit({ [CONTRACT]: contract(rule) });
+    git("checkout", "-q", "-B", "change");
+    for (const [text, was] of [
+        [`## Examples\n\n${rule}`, [[rule, '(the same words, under "Contract > Examples")']]],
+        [`### Examples\n\n${rule}`, [[rule, '(the same words, under "Contract > Client rules > Examples")']]],
+        [`# Old words\n\n## Client rules\n\n${rule}`, [[rule, '(the same words, under "Old words > Client rules")']]],
+        [`<!--\n\n${rule}\n\n-->`, [[rule, "(nothing stands in its place)"]]],
+        [`It waits. <!-- ${rule} --> It acts.`, [[rule, "It waits."]]],
+        [`A comment begins with \`<!--\`.\n\n${rule} <!-- a note -->`, []],
+        [`\`\`\`html\n<!--\n\`\`\`\n\n${rule}`, []],
+    ] as const) {
+        commit({ [CONTRACT]: contract(text) });
+        expect(check()).toMatchObject({ was });
+        git("reset", "-q", "--hard", "main");
+    }
+});
+
+test("equal sentences, footnotes and the spaces of code each count for themselves", () => {
+    const text = (one: string, other: string) => `${one}\n\n[^a]: Stop.\n[^b]: Wait.\n\n${other}`;
+    const page = (body: string) => `# Eidnara\n\n${body}\n`;
+    const yaml = "```yaml\npolicy:\n  enabled: false\n```";
+    git("checkout", "-q", "main");
+    commit({ "README.md": page(text("Follow no link.", "Follow no link. It is `a  b`.")), [WIRE]: page(yaml) });
+    git("checkout", "-q", "-B", "change");
+    commit({ "README.md": page("It is `a b`."), [WIRE]: page(yaml.replace("  enabled", "enabled")) });
+    const { ids, was } = check();
+    const old = ["Follow no link.", "[^a]: Stop.", "[^b]: Wait.", "Follow no link.", "It is `a  b`.", "  enabled: false"];
+    expect(was.map(([words]) => words)).toEqual(old);
+    expect(new Set(ids).size).toBe(6);
 });
