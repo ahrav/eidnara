@@ -201,6 +201,8 @@ export interface LazyManagedDemandStartOptions {
     onAbsentConnectionFile?: (file: string) => void;
     /** Receives the {@link networkNotice} of a daemon that reaches the providers by another way than this process. */
     onNetworkNotice?: (notice: string) => void;
+    /** Receives the directory of the store where a start found none and begins one, also of a start whose caller has left. */
+    onNewStore?: (directory: string) => void;
     /** The environment that decides how the daemon's model calls reach a provider; by default the one this process was started with. */
     startedEnvironment?: () => Readonly<Record<string, string | undefined>>;
 }
@@ -460,7 +462,7 @@ export function createLazyManagedDemandStart(
             );
         const { onLateRefusal, ...asked } = request;
         const outcome = await attempt
-            .demandStart({ ...asked, cameAt, startupEnvelope })
+            .demandStart({ ...asked, cameAt, startupEnvelope, onNewStore: options.onNewStore })
             .catch((error: unknown) => {
                 if (onLateRefusal && error instanceof WaiterDetachedError)
                     // The pause comes ahead of the notice, which can fail. No caller is left to hear of either.

@@ -1,5 +1,5 @@
 import { describe, expect, mock, onTestFinished, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
@@ -207,6 +207,66 @@ describe("daemon command contract", () => {
         for (const env of [{ HOME: "relative" }, spelled("a/../b")]) {
             expect(await shown(env, ["status"])).not.toContain("Data root");
         }
+    });
+
+    test("start and restart say on their second line that they begin a new store, and a second start says nothing", async () => {
+        const scratch = realpathSync(mkdtempSync(join(tmpdir(), "new-store-")));
+        onTestFinished(() => rmSync(scratch, { recursive: true, force: true }));
+        const answer = (command: LifecycleCommand, reason: DaemonReason, proof: "current" | null) =>
+            result(command, { reason, versions: { ...result(command).versions, proof } });
+        const started = {
+            start: answer("start", "started", "current"),
+            restart: answer("restart", "started", "current"),
+        };
+        const launcher = join(scratch, "launcher.sh");
+        writeFileSync(
+            launcher,
+            `#!/bin/sh\ncase "$1" in\nprobe) echo '${JSON.stringify(answer("status", "healthy", null))}';;\n` +
+                `restart) echo '${JSON.stringify(started.restart)}';;\n*) echo '${JSON.stringify(started.start)}';;\nesac\n`,
+            { mode: 0o700 },
+        );
+        const printed = async (env: Record<string, string>, ...args: string[]) => {
+            const h = harness(result);
+            h.dependencies.env = env;
+            h.dependencies.createPolicy = () =>
+                new HostLifecyclePolicy({
+                    env,
+                    launchTarget: { kind: "test-binary", path: launcher },
+                    platformReaders: {
+                        platform: "linux",
+                        arch: "x64",
+                        kernelRelease: () => "6.1.0",
+                        glibcVersion: () => "2.34",
+                        procSelfFdUsable: () => true,
+                    },
+                });
+            expect(await runDaemonCommand(args, h.dependencies)).toBe(0);
+            expect(h.stderr).toEqual([]);
+            return h.stdout.join("\n");
+        };
+        // The data home is a link to a directory that is not there.
+        symlinkSync(join(scratch, "unmounted"), join(scratch, "data-home"));
+        const linked = { XDG_DATA_HOME: join(scratch, "data-home") };
+        for (const [env, command, root] of [
+            [linked, "start", "unmounted"],
+            [linked, "restart", "unmounted"],
+            [{ HOME: join(scratch, "home") }, "start", "home/.local/share"],
+            [{ XDG_DATA_HOME: join(scratch, "a\u001b[2Kb") }, "start", "a\\u001b[2Kb"],
+        ] as const) {
+            const [first, second, ...rest] = (await printed(env, command)).split("\n");
+            expect(first).toBe(`Daemon ${command}: running (started)`);
+            expect(second).toBe(
+                `Eidnara found no store at ${scratch}/${root}/eidnara/context and begins a new, empty one. If you had memory ` +
+                    "here before, the disk that holds it may not be mounted, or `XDG_DATA_HOME` is not set here as it was then: " +
+                    "close every harness, run `eidnara daemon stop`, mount the disk or set the variable, and open the harness again.",
+            );
+            expect(rest.join("\n")).not.toContain("store");
+            expect(JSON.parse(await printed(env, command, "--json"))).toEqual(started[command]);
+        }
+        mkdirSync(join(scratch, "unmounted/eidnara/context"), { recursive: true });
+        writeFileSync(join(scratch, "unmounted/eidnara/context/store.db"), "");
+        for (const command of ["start", "restart"] as const)
+            expect(await printed(linked, command)).not.toContain("Eidnara found");
     });
 
     test("default human output reports an operational failure and exits 1", async () => {

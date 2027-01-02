@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, onTestFinished, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import {
     chmodSync,
@@ -43,6 +43,7 @@ import {
     type WaiterDetachedError,
     zoneName,
 } from "./policy";
+import { createStartRefusalAnnouncer } from "./start-notice";
 import { setSessionOutdated, unconfirmedDaemon } from "./unconfirmed-daemon";
 
 function tempDir(prefix: string): string {
@@ -3750,5 +3751,153 @@ describe("the zone handed to the daemon", () => {
             ["/usr/share/zoneinfo/../../../home/u/zone", undefined],
         ])
             expect([value, zoneName(value)]).toEqual([value, name]);
+    });
+});
+
+describe("a start that begins a new store", () => {
+    const STARTED = startResultJson("start");
+    const demand = { origin: "managed-default", capability: "context" } as const;
+
+    /**
+     * A policy over a data home that is a link to a directory which is not there, and the directory of its store. The
+     * launcher makes the store as the daemon does, and then gives `answer`, once nothing holds it.
+     */
+    function overNoStore(
+        answer: string,
+        options: ConstructorParameters<typeof HostLifecyclePolicy>[0] = {},
+    ) {
+        const scratch = fs.realpathSync(tempDir("eidnara-policy-new-store-"));
+        const at = (name: string) => path.join(scratch, name);
+        const store = at("unmounted/eidnara/context");
+        fs.symlinkSync(at("unmounted"), at("data-home"));
+        writeFileSync(at("calls"), "");
+        writeFileSync(at("answer.json"), answer);
+        writeFileSync(
+            at("launcher.sh"),
+            `#!/bin/sh
+cd ${shellQuote(scratch)} || exit 1
+echo "$1" >> calls
+until [ ! -e held ] || ! kill -0 "$PPID" 2>/dev/null; do sleep 0.01; done
+{ mkdir -p unmounted/eidnara/context && : > unmounted/eidnara/context/store.db; } 2>/dev/null
+cat answer.json
+grep -q '"ok":true' answer.json`,
+            { mode: 0o700 },
+        );
+        const policy = policyFor({
+            env: { XDG_DATA_HOME: at("data-home") },
+            launchTarget: { kind: "test-binary", path: at("launcher.sh") },
+            storageProbe: async () => "ready",
+            ...options,
+        });
+        const hold = () => writeFileSync(at("held"), "");
+        const letGo = () => rmSync(at("held"), { force: true });
+        const ends = () => waitFor(() => policy.inflightStartCount === 0, "the end of the start");
+        onTestFinished(async () => {
+            letGo();
+            await ends();
+            if (existsSync(path.dirname(store))) chmodSync(path.dirname(store), 0o700);
+            rmSync(scratch, { recursive: true, force: true });
+        });
+        return { policy, store, hold, letGo, ends, starts: () => invocations(at("calls")).length };
+    }
+
+    // Rejects a look behind the start, which finds the store that the daemon made, one for the directory, in which OpenCode
+    // has written by then, one that takes each failed look for a new store, a word on a start that made no daemon, and a
+    // member of the result.
+    test.each([
+        ["start", "nothing", "started", true],
+        ["restart", "nothing", "started", true],
+        ["start", "a directory without a store", "started", true],
+        ["start", "a store", "started", false],
+        ["start", "a directory that is closed", "started", false],
+        ["start", "a file where a directory belongs", "started", false],
+        ["start", "nothing", "already_running", false],
+        ["start", "nothing", "harness_unavailable", false],
+    ] as const)("%s over %s, answered with %s: %p", async (command, found, reason, isNew) => {
+        // A closed directory is open to root.
+        if (found === "a directory that is closed" && process.getuid?.() === 0) return;
+        const answer =
+            reason === "harness_unavailable"
+                ? harnessUnavailableResultJson()
+                : startResultJson(command).replace('"started"', `"${reason}"`);
+        const { policy, store } = overNoStore(answer);
+        if (found !== "nothing") mkdirSync(path.dirname(store), { recursive: true });
+        if (found === "a file where a directory belongs") writeFileSync(store, "");
+        else if (found !== "nothing") mkdirSync(store);
+        if (found === "a store") writeFileSync(path.join(store, "store.db"), "");
+        if (found === "a directory that is closed") chmodSync(path.dirname(store), 0);
+        const result = await policy[command]();
+        expect(policy.newStore(result)).toBe(isNew ? store : undefined);
+        expect(JSON.stringify(result)).toBe(JSON.stringify(parseDaemonResult(answer)));
+    });
+
+    /** A session over `policy`: its demand start, each store that its callback hears of, and what the person is told. */
+    function sessionOver(policy: HostLifecyclePolicy) {
+        const factory = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue(
+            policy,
+        );
+        onTestFinished(() => factory.mockRestore());
+        const heard: string[] = [];
+        const told: unknown[] = [];
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
+        announcer.listen((...message) => void told.push(message));
+        const start = createLazyManagedDemandStart({
+            declaringModuleUrl: import.meta.url,
+            parentPackageName: "@eidnara/pi",
+            startedEnvironment: () => ({}),
+            onNewStore: (directory) => {
+                heard.push(directory);
+                announcer.newStore(directory);
+            },
+        });
+        return { start, heard, told };
+    }
+
+    /** The notice as it is shown and as it is logged. Eidnara is not off with it. */
+    const noticeOf = (store: string) => [
+        expect.stringContaining(`Eidnara found no store at ${store} and begins a new`),
+        "Eidnara found no store and begins a new, empty one.",
+        false,
+    ];
+
+    // Rejects a word to each demand that waits, and one at every start.
+    test("tells ten demands of a session once, and a second start tells nothing", async () => {
+        const { policy, store, hold, letGo, starts } = overNoStore(STARTED);
+        const { start, heard, told } = sessionOver(policy);
+        hold();
+        const ten = Array.from({ length: 10 }, () => start(demand));
+        letGo();
+        for (const outcome of await Promise.all(ten))
+            expect(outcome).toMatchObject({ ok: true, reason: "started" });
+        expect(heard).toEqual([store]);
+        expect(told).toEqual([noticeOf(store)]);
+        await start(demand);
+        expect([starts(), heard.length]).toEqual([2, 1]);
+    });
+
+    // Rejects a word that is made from the caller's outcome, since neither caller gets one.
+    test("tells of it where the caller left before the start answered", async () => {
+        const { policy, store, hold, letGo, ends } = overNoStore(STARTED);
+        const { start, told } = sessionOver(policy);
+        hold();
+        const late = { cause_kind: "deadline" };
+        await expect(start({ ...demand, deadlineMs: 20 })).rejects.toMatchObject(late);
+        expect(told).toEqual([]);
+        letGo();
+        await ends();
+        expect(told).toEqual([noticeOf(store)]);
+    });
+
+    // Rejects one that is made from the start which a caller's error carries: behind the start's end it carries none.
+    test("tells of it where the caller leaves while the new daemon is asked for its build", async () => {
+        const compatibilityProbe = () => new Promise<never>(() => {});
+        const { policy, store, ends } = overNoStore(STARTED, { compatibilityProbe });
+        const { start, told } = sessionOver(policy);
+        const caller = new AbortController();
+        const left = start({ ...demand, signal: caller.signal });
+        await ends();
+        caller.abort();
+        await expect(left).rejects.toMatchObject({ cause_kind: "aborted" });
+        expect(told).toEqual([noticeOf(store)]);
     });
 });

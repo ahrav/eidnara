@@ -225,6 +225,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),
             "no history": noHistoryNotice("a prompt of mine ".repeat(40)),
             "no history elsewhere": NO_HISTORY_ELSEWHERE_NOTICE,
+            "a new store": starts.newStoreNotice("/srv/eidnara/context"),
         };
         for (const { refusedFor, servedLastApplied } of casesOf({
             refusedFor: ["half", "form", "large", "changed", "failed"],

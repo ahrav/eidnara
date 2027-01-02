@@ -678,8 +678,12 @@ describe("Pi start notice delivery order", () => {
         delete process.env[EIDNARA_PI_SUBAGENT_ENV];
         const started = { ok: true, reason: "started", remediation: null, checks: [] };
         let outcome: unknown = { result: started, storage: "ready" };
+        let newStore: string | undefined;
         const policySpy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
-            demandStart: async () => outcome,
+            demandStart: async (request: { onNewStore?: (directory: string) => void }) => {
+                if (newStore !== undefined) request.onNewStore?.(newStore);
+                return outcome;
+            },
             obstacle: () => "What it knew of '/srv/data'.",
         } as never);
         const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
@@ -695,7 +699,8 @@ describe("Pi start notice delivery order", () => {
             };
             activeTest = module.__test;
             module.__test.clearPiEidnaraActive();
-            await module.default(orderedPi().pi);
+            const { pi, handlers } = orderedPi();
+            await module.default(pi);
             const demandStart = configureSpy.mock.calls.at(-1)?.[0];
             if (demandStart === undefined)
                 throw new Error("the extension configured no demand start");
@@ -778,6 +783,21 @@ describe("Pi start notice delivery order", () => {
             clientSpy.mock.calls.at(-1)?.[1]?.({}, Uint8Array.of(1));
             module.showPendingStartNotices(ctx);
             expect(notify).toHaveBeenCalledTimes(shown);
+
+            // A session that is open hears once of a start that begins a new store, as the start ends, and the log has no path.
+            for (const handler of handlers.get("session_start") ?? [])
+                await (async () => handler({}, ctx))().catch(() => undefined);
+            const opened = notify.mock.calls.length;
+            outcome = { result: started, storage: "ready" };
+            newStore = "/srv/data/eidnara/context";
+            await demandStart(demand);
+            await demandStart(demand);
+            expect(notify.mock.calls.slice(opened)).toEqual([
+                [expect.stringContaining(`no store at ${newStore} and begins a new`), "warning"],
+            ]);
+            expect(warned.mock.calls.at(-1)).toEqual([
+                "[eidnara] Eidnara found no store and begins a new, empty one.",
+            ]);
         } finally {
             clientSpy.mockRestore();
             logSpy.mockRestore();

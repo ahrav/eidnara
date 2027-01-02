@@ -205,6 +205,21 @@ export const SESSION_UNRESOLVED_NOTICE =
     "Eidnara leaves this session's requests as they are, so the session goes on here without Eidnara's summaries and " +
     "memory (session_unresolved):";
 
+/** What the log has of a {@link newStoreNotice}. It names no path. */
+const NEW_STORE_LOGGED = "Eidnara found no store and begins a new, empty one.";
+const NEW_STORE_LEAD = "Eidnara found no store at ";
+
+/** Of a start that found no store in `directory` and begins one there, on a terminal and as a notice. */
+export const newStoreNotice = (directory: string): string =>
+    `${NEW_STORE_LEAD}${shownFilePath(directory, Number.POSITIVE_INFINITY)} and begins a new, empty one. ` +
+    "If you had memory here before, the disk that holds it may not be mounted, or `XDG_DATA_HOME` is not set here as it " +
+    "was then: close every harness, run `eidnara daemon stop`, mount the disk or set the variable, and open the harness " +
+    "again.";
+
+/** The title of a {@link newStoreNotice}, with which Eidnara is not off, or `undefined` of another notice. */
+export const newStoreTitle = (notice: string): string | undefined =>
+    notice.startsWith(NEW_STORE_LEAD) ? "Eidnara began a new store" : undefined;
+
 /** Why the daemon composed no project memory where the user can do something about its Kernel store. */
 export type KernelStoreRefusal = "store_unsupported" | "store_unavailable";
 
@@ -319,6 +334,8 @@ export function createStartRefusalAnnouncer(
                 CONNECTION_FILE_ABSENT_NOTICE,
             ),
         network: (notice: string) => once("network", notice),
+        newStore: (directory: string) =>
+            once("new store", newStoreNotice(directory), false, NEW_STORE_LOGGED),
         kernelRefused: (refusal: KernelStoreRefusal) =>
             once(`kernel ${refusal}`, KERNEL_NOTICES[refusal]),
         listen(listener: NonNullable<typeof deliver>): void {

@@ -17,6 +17,7 @@ import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/netwo
 import {
     adviceBeside,
     harnessHint,
+    newStoreNotice,
     unconfirmedDaemon,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import {
@@ -53,6 +54,8 @@ interface DaemonPolicy {
     doctor(): Promise<DaemonResultV1>;
     /** What the refusal of `result` knew beside its reason. It can name a path, so the JSON object holds none. */
     obstacle?(result: DaemonResultV1): string | undefined;
+    /** The directory in which the start or restart of `result` begins a new store. The JSON object holds none here either. */
+    newStore?(result: DaemonResultV1): string | undefined;
 }
 
 export interface DaemonCommandDependencies {
@@ -434,8 +437,10 @@ export async function runDaemonCommand(
             const policyRefusedAwsSource =
                 result.reason === "harness_unavailable" && result.state === "unavailable";
             const cause = policyRefusedAwsSource ? harnessHint(dependencies.env) : "";
+            const newStore = policy.newStore?.(result);
             obstacle =
-                shownPlainText(cause, Number.POSITIVE_INFINITY) || obstacleOf(policy, result);
+                shownPlainText(cause, Number.POSITIVE_INFINITY) ||
+                (newStore ? newStoreNotice(newStore) : obstacleOf(policy, result));
         }
     } catch {
         dependencies.stderr(

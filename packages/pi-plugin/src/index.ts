@@ -253,6 +253,10 @@ const managedDemandStart = createLazyManagedDemandStart({
         startRefusals.network(notice);
         showCurrentStartNotices();
     },
+    onNewStore: (directory) => {
+        startRefusals.newStore(directory);
+        showCurrentStartNotices();
+    },
 });
 
 /** Notices stay queued until a live UI accepts them. */

@@ -182,6 +182,7 @@ describe("automatic startup notices", () => {
         obstacle?: string,
     ) => void;
     let tellNetwork: (notice: string) => void;
+    let tellNewStore: (directory: string) => void;
     let reportAbsentFile: (file: string) => void;
     let reportStorage: () => void;
     const sockets: WebSocket[] = [];
@@ -214,6 +215,7 @@ describe("automatic startup notices", () => {
             (options) => {
                 refuseStart = (...refusal) => options.onRefusal?.(...refusal);
                 tellNetwork = (notice) => options.onNetworkNotice?.(notice);
+                tellNewStore = (directory) => options.onNewStore?.(directory);
                 reportAbsentFile = (file) => options.onAbsentConnectionFile?.(file);
                 reportStorage = () => options.onStorageUnavailable?.();
                 return async () => ({
@@ -740,6 +742,39 @@ describe("automatic startup notices", () => {
             ]);
             const second = await tui(directory, "ses_B");
             expect(toasts(second.notifications)).toEqual([]);
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    // Rejects the title and the doctor's sentence of a start that failed, a text that is clipped under the longest data
+    // root that a daemon takes, and a notice that the very start which began the store drops.
+    test("a new store is a toast of its own, held for the first TUI through the start that began it", async () => {
+        realRpcServer = true;
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        const store = `/srv/${"d".repeat(79)}/eidnara/context`;
+        try {
+            tellNewStore(store);
+            tellNewStore(store);
+            managedStartOk = true;
+            await configuredDemandStart()({ origin: "plugin" as never, capability: "context" });
+
+            const first = await tui(directory, "ses_A");
+            expect(toasts(first.notifications)).toMatchObject([
+                {
+                    title: "⚠️ Eidnara began a new store",
+                    message:
+                        `Eidnara found no store at ${store} and begins a new, empty one. If you had memory here before, the ` +
+                        "disk that holds it may not be mounted, or `XDG_DATA_HOME` is not set here as it was then: close every " +
+                        "harness, run `eidnara daemon stop`, mount the disk or set the variable, and open the harness again.",
+                },
+            ]);
+            const second = await tui(directory, "ses_B");
+            expect(toasts(second.notifications)).toEqual([]);
+            expect(logLines(logErrorSpy, "Eidnara found no store")).toEqual([
+                "[eidnara] Eidnara found no store and begins a new, empty one.",
+            ]);
         } finally {
             await disposeInstance(hooks, directory);
         }

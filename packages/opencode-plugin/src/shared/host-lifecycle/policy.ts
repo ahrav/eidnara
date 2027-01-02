@@ -79,6 +79,7 @@ import {
     type DataRootResolution,
     holdsUnfinishedCopy,
     lifecycleDirPath,
+    newStoreDirectory,
     resolveLifecycleDataRoot,
     rootFaultOf,
     runtimeDirPath,
@@ -418,6 +419,11 @@ export interface DemandStartRequest {
     /** When the caller came, by {@link monotonicNow}, where this process prepared the start ahead of the call. `deadlineMs` counts from then. */
     cameAt?: number;
     startupEnvelope?: NativeStartupEnvelope;
+    /**
+     * Hears the {@link HostLifecyclePolicy.newStore} of the start that this demand makes, once that start ends and also
+     * where the caller has left by then. A demand that joins a start of another hears nothing.
+     */
+    onNewStore?: (directory: string) => void;
 }
 
 /** Said of a start that got no daemon where a copy of its files is not done. One that was cut off lies there as well. */
@@ -588,6 +594,8 @@ export class HostLifecyclePolicy {
     private stagingFault: StagingFault | undefined;
     /** The directory at which a command's look at the data root ended, under the refusal that this command answered. */
     private readonly rootFaults = new WeakMap<DaemonResultV1, StagingFault>();
+    /** The directory in which a start or a restart begins a new store, under the result that it answered. */
+    private readonly newStores = new WeakMap<DaemonResultV1, string>();
     private readonly platformReaders: PlatformReaders | undefined;
     private readonly admissionIo: AdmissionIo | undefined;
     private readonly storageProbe: (
@@ -719,6 +727,11 @@ export class HostLifecyclePolicy {
         );
     }
 
+    /** The directory of the store that the start or restart of `result` begins, where none was. It names a path, so no result carries it. */
+    newStore(result: DaemonResultV1): string | undefined {
+        return this.newStores.get(result);
+    }
+
     /**
      * Managed demand-start with KTD17 coalescing. Only `managed-default`
      * origin is accepted; the shared native start is keyed by data root,
@@ -796,6 +809,8 @@ export class HostLifecyclePolicy {
                             settled.reason,
                             rootResolution.ok ? rootResolution.root : undefined,
                         );
+                    const store = this.newStore(settled);
+                    if (store !== undefined) request.onNewStore?.(store);
                 },
                 () => logFailedStart("internal_error"),
             );
@@ -1155,12 +1170,15 @@ export class HostLifecyclePolicy {
             const reason = this.bootstrapFailure ?? "native_payload_missing";
             return localResult(command, false, state, reason);
         }
+        // Ahead of the launcher, whose daemon makes the file.
+        const store = command === "stop" ? undefined : newStoreDirectory(preflight.root);
         const { result, daemonMayHaveChanged } = await this.invokeMutation(
             command,
             preflight,
             startupEnvelope,
         );
         if (daemonMayHaveChanged) this.lifecycleGeneration += 1;
+        if (store !== undefined && result.reason === "started") this.newStores.set(result, store);
         return result;
     }
 

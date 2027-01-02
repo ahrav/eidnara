@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
-import { getTestBackstopDataRoot, needsTestBackstop } from "../data-path";
+import { getTestBackstopDataRoot, needsTestBackstop, storageSubtreePath } from "../data-path";
 import { hasParentPathComponent } from "../path-spelling";
 import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
 import { shellQuote } from "../shell-quote";
@@ -248,6 +248,19 @@ function lookAt(entry: string): Stats | undefined {
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
         throw error;
+    }
+}
+
+/**
+ * The directory of the Memory Store under `dataRoot` where a start would begin a new one, since no store's file is there.
+ * `undefined` where one is, and where the look failed for any reason but "no such file", which is no sign of a new store.
+ */
+export function newStoreDirectory(dataRoot: string): string | undefined {
+    const directory = storageSubtreePath(dataRoot);
+    try {
+        return lookAt(path.join(directory, "store.db")) === undefined ? directory : undefined;
+    } catch {
+        return undefined;
     }
 }
 

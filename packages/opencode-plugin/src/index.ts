@@ -63,6 +63,7 @@ import { closeProcessHostClients } from "./shared/host-client/owner";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
+    newStoreTitle,
     SESSION_OUTDATED,
     START_NOTICE_REMEDY,
     STOP_THE_DAEMON,
@@ -118,6 +119,7 @@ const lazyDemandStart = createLazyManagedDemandStart({
         startRefusals.connectionFileAbsent(file);
     },
     onNetworkNotice: (notice) => startRefusals.network(notice),
+    onNewStore: (directory) => startRefusals.newStore(directory),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
     const result = await lazyDemandStart(request);
@@ -145,6 +147,10 @@ const LONG_NOTICE_DURATION_MS = 20_000;
 const isUnfolded = (config: Parameters<typeof foldsNothing>[0]): boolean =>
     foldsNothing(config, { harnessUnavailable: "no_daemon" });
 
+/** The title of a notice that a good start brings, or `undefined` of one with which Eidnara is off. */
+const goodStartTitle = (notice: string): string | undefined =>
+    networkNoticeTitle(notice) ?? newStoreTitle(notice);
+
 /** The remedy leads the message, so a clipped notice still shows it. Behind it comes what to do where nothing folds. */
 function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
     const byHarness = startNoticeRemedy("opencode");
@@ -157,14 +163,14 @@ function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
     const at = notice.lastIndexOf(` ${remedy}`);
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
     const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
-    // `eidnara doctor` checks no daemon that `host.connection_file` names.
-    const leads = !notice.includes("host.connection_file");
+    // `eidnara doctor` checks no daemon that `host.connection_file` names, and finds nothing wrong with a new store.
+    const leads = !notice.includes("host.connection_file") && newStoreTitle(notice) === undefined;
     const message = (lead: string): string =>
         [leads && lead, unfolded && TYPE_COMPACT, shown].filter(Boolean).join("\n");
     // The doctor's sentence is two words shorter without its harness, and leads where the one with it finds no room.
     const isTooLong = remedy === byHarness && wordsIn(message(remedy)) > MAX_NOTICE_WORDS;
     return {
-        title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
+        title: `⚠️ ${goodStartTitle(notice) ?? "Eidnara is off"}`,
         message: message(isTooLong ? START_NOTICE_REMEDY : remedy),
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
@@ -241,8 +247,8 @@ const server: Plugin = async (ctx) => {
         log.error(`[eidnara] ${logged}`);
         const unfolded = saysNoDaemon && isUnfolded(loadedPluginConfig.config);
         const toast = startRefusalToast(notice, unfolded);
-        // A start that tells of the network settings is a successful one, so its notice does not go stale by it.
-        const isOfGoodStart = networkNoticeTitle(notice) !== undefined;
+        // A start that tells of the network settings or of a new store is a successful one, so its notice does not go stale by it.
+        const isOfGoodStart = goodStartTitle(notice) !== undefined;
         // It does not wait: a later one says more, and nothing works meanwhile.
         const isShown = showLong(toast);
         if (saysNoDaemon) isRefusalShown = isShown;
