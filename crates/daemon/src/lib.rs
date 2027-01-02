@@ -12809,16 +12809,19 @@ impl HandlerCore {
         }
         diagnostics.refused_models = self.refused_models_report(&env.binding);
         response.history_summarizer = Some(diagnostics);
-        // Only an answer with a composed block names the project: a host needs the name to tell whether that block holds.
+        // Only an answer with a composed block names the list and the project in it: a host needs both to tell whether
+        // that block holds. A block that no read of this store composed, or whose list cannot be named, is vouched for
+        // by nothing, and the answer says nothing of its rows either.
         let composed = response.project_memory.as_ref();
-        if composed
-            .and_then(memory_store::ProjectMemoryComposition::revision)
-            .is_some()
-        {
-            let scope_id = env.binding.kernel_project.scope_id();
-            response.taken_back_project = Some(kernel::taken_back_entry(&scope_id));
-            let store = self.kernel.kernel_store().ok();
-            response.taken_back_list = store.and_then(|store| store.taken_back_list().ok());
+        let composed = composed.and_then(memory_store::ProjectMemoryComposition::revision);
+        let store = composed.and_then(|_| self.kernel.kernel_store().ok());
+        match store.and_then(|store| store.taken_back_list().ok()) {
+            Some(list) => {
+                let scope_id = env.binding.kernel_project.scope_id();
+                response.taken_back_project = Some(kernel::taken_back_entry(&scope_id));
+                response.taken_back_list = Some(list);
+            }
+            None => response.taken_back_rows = None,
         }
         let Some(output_revision) = self.output_revisions.allocate() else {
             return revision_exhausted_error();
@@ -56807,7 +56810,7 @@ mod tests {
         // And the list by the name that the store has for it, which is that of the file beside the store.
         let list = kernel.taken_back_list().unwrap();
         assert_eq!(response["taken_back_list"], list, "{response}");
-        assert_eq!(list.len(), 32, "{list}");
+        assert_eq!(list.len(), 48, "{list}");
         assert_eq!(
             response["history_summarizer"]["project_memory"],
             json!({

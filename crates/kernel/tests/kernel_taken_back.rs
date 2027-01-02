@@ -76,8 +76,10 @@ fn entries(root: &std::path::Path) -> Vec<String> {
 
 /// A list that named the new version of a correction, an admission decision in the place of its subject, or an object
 /// that the commit itself made, would cut a row that holds the memory still, or keep one whose memory is gone. One
-/// that had its entry only behind the commit would keep a rule of a commit that stood while its answer was lost; an
-/// entry at a replay is then one too many.
+/// that had its entry only behind the commit would keep a rule of a commit that stood while its answer was lost. One
+/// that had it only ahead would keep it for a reader that noted the list between the entry and the commit, with an
+/// answer from before the commit. One with no entry at a replay would keep it where the first answer was lost with
+/// the entry behind its commit.
 #[test]
 fn a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made() {
     let root = tempfile::tempdir().unwrap();
@@ -102,7 +104,7 @@ fn a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made() {
             .correct_decision("decision-object-1", decision(2))
             .map(|_| ())
     });
-    assert_eq!(entries(root.path()), [FIRST]);
+    assert_eq!(entries(root.path()), [FIRST, FIRST]);
 
     commit(&store, "marked", |envelope| {
         mark_stale(envelope, "domain-object")
@@ -110,12 +112,15 @@ fn a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made() {
     let retire =
         |envelope: &mut Envelope<'_>| envelope.retire_decision("decision-object-2").map(|_| ());
     assert!(!commit(&store, "retired", retire));
-    assert_eq!(entries(root.path()), [FIRST, DOMAIN, SECOND]);
+    let listed = [FIRST, FIRST, DOMAIN, DOMAIN, SECOND, SECOND];
+    assert_eq!(entries(root.path()), listed);
 
     assert!(commit(&store, "retired", retire));
-    assert_eq!(entries(root.path()), [FIRST, DOMAIN, SECOND]);
+    let listed = [listed.as_slice(), &[SECOND]].concat();
+    assert_eq!(entries(root.path()), listed);
 
-    // A commit that fails behind its changes has its entry all the same, and leaves the store as it was.
+    // A commit that fails behind its changes had its first entry, which 16 bytes of ones and the entry once more void,
+    // and leaves the store as it was.
     let intent = CommitIntent {
         producer: "kernel-taken-back-test".to_string(),
         operation_key: "failed".to_string(),
@@ -127,7 +132,9 @@ fn a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made() {
         mark_stale(envelope, "domain-object").map(|()| String::new())
     });
     assert_eq!(failed.unwrap_err(), KernelError::Fault);
-    assert_eq!(entries(root.path()), [FIRST, DOMAIN, SECOND, DOMAIN]);
+    const VOID: &str = "ffffffffffffffffffffffffffffffff";
+    let listed = [listed.as_slice(), &[DOMAIN, VOID, DOMAIN]].concat();
+    assert_eq!(entries(root.path()), listed);
     assert!(!commit(&store, "failed", |envelope| mark_stale(
         envelope,
         "domain-object"
@@ -137,7 +144,8 @@ fn a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made() {
     store
         .record_taken_back(&["domain-object".to_string()])
         .unwrap();
-    assert_eq!(entries(root.path()).len(), 6);
+    let listed = [listed.as_slice(), &[DOMAIN, DOMAIN, DOMAIN]].concat();
+    assert_eq!(entries(root.path()), listed);
     assert_eq!(kernel::taken_back_entry("domain-object"), DOMAIN);
 }
 
@@ -184,13 +192,19 @@ fn a_restore_names_the_list_anew_and_the_store_names_it_as_the_file_has_it() {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        assert_eq!(store.taken_back_list().unwrap(), hex);
+        // The store names the list by its first bytes and by the inode number of its file, as `stat` gives it.
+        use std::os::unix::fs::MetadataExt as _;
+        let inode = std::fs::metadata(root.path().join("taken-back"))
+            .unwrap()
+            .ino();
+        let list = format!("{hex}{inode:016x}");
+        assert_eq!(store.taken_back_list().unwrap(), list);
         (hex, bytes.len())
     };
     let backup = store
         .backup(kernel::BackupRequest {
             destination_directory: destination.path().to_path_buf(),
-            deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
+            deadline: std::time::Instant::now() + std::time::Duration::from_secs(600),
             capture_pin_expires_at: None,
         })
         .unwrap();

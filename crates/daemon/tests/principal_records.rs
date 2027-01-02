@@ -326,10 +326,11 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
             let read_at = read_at.as_i64().unwrap();
             assert!((laid..=daemon.tip()).contains(&read_at), "{read_at}");
             // Each answer names its own project and its own store's list, as the Kernel's list of taken-back objects does.
-            for member in ["taken_back_project", "taken_back_list"] {
+            // The project in 32 digits, and the list in 48: its name and the inode number of its file.
+            for (member, digits) in [("taken_back_project", 32), ("taken_back_list", 48)] {
                 let name = answer[member].take();
                 let name = name.as_str().unwrap().to_owned();
-                let is_entry = name.len() == 32
+                let is_entry = name.len() == digits
                     && name.bytes().all(|byte| b"0123456789abcdef".contains(&byte));
                 assert!(is_entry, "{member}: {name}");
                 named.push(name);

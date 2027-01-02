@@ -930,12 +930,38 @@ fn subagent_block_stands(core: &CoreState, ctx: &ProducerContext<'_>) -> bool {
 /// oversized form past [`MAX_M0_INVENTORY_BYTES`].
 fn m0_inventory_unit(ctx: &ProducerContext<'_>, is_subagent: bool) -> FrozenUnit {
     let mut inventory = match ctx.injected_memory() {
-        Some(CanonicalMemoryRead::Available(read)) if is_subagent => read.memory_inventory(),
-        Some(CanonicalMemoryRead::Available(read)) => read.inventory().clone(),
+        Some(CanonicalMemoryRead::Available(read)) => {
+            let mut inventory = match is_subagent {
+                true => read.memory_inventory(),
+                false => read.inventory().clone(),
+            };
+            inventory.rests_on = read.rests_on(is_subagent);
+            inventory
+        }
         _ => MemoryInventory::default(),
     };
     inventory.project = ctx.memory_project.to_owned();
     inventory_unit(&inventory)
+}
+
+/// What each row of the block rests on, for the answer of a pass whose record of the block is `composed`: as the
+/// inventory that `core` holds says it, and else by the pass's own read where the block is of that read. A folding
+/// session stores no inventory, and its block is rebuilt wherever the read's revision has moved. `None` where neither
+/// says it, as for an inventory of an earlier build or an oversized one behind another read.
+fn block_rests_on(
+    core: &CoreState,
+    composed: Option<&ProjectMemoryComposition>,
+    ctx: &ProducerContext<'_>,
+    is_subagent: bool,
+) -> Option<Vec<Vec<String>>> {
+    let stored = m0_inventory(core).map(|inventory| inventory.rests_on);
+    stored.filter(|rows| !rows.is_empty()).or_else(|| {
+        let Some(CanonicalMemoryRead::Available(read)) = ctx.injected_memory() else {
+            return None;
+        };
+        let is_of_it = composed?.revision()? == read.revision();
+        is_of_it.then(|| read.rests_on(is_subagent))
+    })
 }
 
 /// `inventory` as the frozen unit [`m0_inventory`] reads, or its oversized form past
@@ -1954,6 +1980,11 @@ pub struct TransformResponse {
     /// the list by itself, and a list under another name is not the one of the store that gave this answer.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub taken_back_list: Option<String>,
+    /// For each row of the `<project-memory>` block that the answer's output holds, in the block's order, the entries
+    /// under which that list names what the row rests on: its own object and each memory whose words it quotes. A host
+    /// leaves a row out by them. Absent where the stored block has no such record.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub taken_back_rows: Option<Vec<Vec<String>>>,
     /// The module omits `descent_edge_id` on ordinary, subagent, defer-only protocol-error, and pending-build-skew responses.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub lineage_switch_consumed_id: Option<u64>,
@@ -2028,6 +2059,7 @@ impl TransformResponse {
             project_memory_epoch: None,
             taken_back_project: None,
             taken_back_list: None,
+            taken_back_rows: None,
             lineage_switch_consumed_id: None,
             lineage_descent_disposition: None,
             cache_ttl: None,
@@ -4514,6 +4546,12 @@ fn apply_additive_only(
         && meta.lineage_descent_edge_id == req.descent_edge_id)
         .then_some(req.descent_edge_id);
 
+    let composed = if epoch_hold == Some(EpochHold::Withheld) {
+        ctx.project_memory_composition()
+    } else {
+        meta.project_memory.clone()
+    };
+    let rests_on = block_rests_on(&core, composed.as_ref(), ctx, req.is_subagent);
     Ok(TransformWithProjection {
         tag_numbers: BTreeMap::new(),
         projection,
@@ -4547,16 +4585,13 @@ fn apply_additive_only(
             surface_state: SurfaceState::Inactive,
             committed: commit_required,
             boundary: None,
-            project_memory: if epoch_hold == Some(EpochHold::Withheld) {
-                ctx.project_memory_composition()
-            } else {
-                meta.project_memory.clone()
-            },
+            project_memory: composed,
             project_memory_epoch: (epoch_held
                 && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
             .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),
             taken_back_project: None,
             taken_back_list: None,
+            taken_back_rows: rests_on,
             lineage_switch_consumed_id: replayed_edge,
             lineage_descent_disposition: replayed_edge
                 .map(|_| LineageDescentDisposition::Replay.as_str().to_string()),
@@ -7251,6 +7286,12 @@ fn apply_once(
     timings.finalize = elapsed_ms(finalize_started_at);
     record_token_cache_delta(&mut timings, token_cache_stats_at_start, &projection);
     timings.total = elapsed_ms(total_started_at);
+    let composed = if serves_own_m0 {
+        ctx.project_memory_composition()
+    } else {
+        meta.project_memory.clone()
+    };
+    let rests_on = block_rests_on(&core, composed.as_ref(), ctx, req.is_subagent);
     Ok(TransformWithProjection {
         tag_numbers,
         projection,
@@ -7282,16 +7323,13 @@ fn apply_once(
             surface_state,
             committed: commit_required,
             boundary: None,
-            project_memory: if serves_own_m0 {
-                ctx.project_memory_composition()
-            } else {
-                meta.project_memory.clone()
-            },
+            project_memory: composed,
             project_memory_epoch: (epoch_held
                 && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
             .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),
             taken_back_project: None,
             taken_back_list: None,
+            taken_back_rows: rests_on,
             lineage_switch_consumed_id: lineage_state.acknowledge_edge,
             lineage_descent_disposition: lineage_state.disposition.map(str::to_string),
             cache_ttl: None,

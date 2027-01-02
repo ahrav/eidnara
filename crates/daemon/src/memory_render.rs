@@ -353,9 +353,27 @@ pub(crate) fn render_memory_block_without_named_files(
     wrapper: &str,
     handle: RowHandle,
 ) -> String {
-    render_block_of(memories, wrapper, None, handle, |memory| {
-        memory.category != NAMED_FILES_SECTION && memory.category != UNREAD_DOCS_SECTION
-    })
+    render_block_of(memories, wrapper, None, handle, is_no_file)
+}
+
+/// Whether the block of [`render_memory_block_without_named_files`] renders a row of this category.
+pub(crate) fn is_no_file(memory: &CanonicalMemory) -> bool {
+    memory.category != NAMED_FILES_SECTION && memory.category != UNREAD_DOCS_SECTION
+}
+
+/// The rows of `memories` that a block renders, those that `keep` admits and whose category ranks, in the order in
+/// which it renders them.
+pub(crate) fn rendered_rows(
+    memories: &[CanonicalMemory],
+    keep: impl Fn(&CanonicalMemory) -> bool,
+) -> Vec<&CanonicalMemory> {
+    let mut ordered = memories
+        .iter()
+        .filter(|memory| keep(memory))
+        .filter_map(|memory| Some((memory_category_rank(&memory.category)?, memory)))
+        .collect::<Vec<_>>();
+    ordered.sort_by(memory_render_order);
+    ordered.into_iter().map(|(_, memory)| memory).collect()
 }
 
 /// `render_block` uses the `render_memory_block` format and places a
@@ -378,15 +396,10 @@ fn render_block_of(
     handle: RowHandle,
     keep: impl Fn(&CanonicalMemory) -> bool,
 ) -> String {
-    let mut ordered = memories
-        .iter()
-        .filter(|memory| keep(memory))
-        .filter_map(|memory| Some((memory_category_rank(&memory.category)?, memory)))
-        .collect::<Vec<_>>();
+    let ordered = rendered_rows(memories, keep);
     if ordered.is_empty() {
         return String::new();
     }
-    ordered.sort_by(memory_render_order);
     // Unescaped bytes, with every row opening and closing its category; escapes and marks can grow past it.
     // A line counts the handle it writes: its id, at most 20 digits of a number, or none.
     let handle_bytes = |memory: &CanonicalMemory| match handle {
@@ -396,7 +409,7 @@ fn render_block_of(
     };
     let len_hint = ordered
         .iter()
-        .map(|(_, memory)| {
+        .map(|memory| {
             handle_bytes(memory) + memory_line_content(memory).len() + 2 * memory.category.len() + 9
         })
         .sum::<usize>()
@@ -409,7 +422,7 @@ fn render_block_of(
     block.push('>');
     let mut open_category: Option<&str> = None;
     let mut numbered = 0usize;
-    for (_, memory) in ordered {
+    for memory in ordered {
         if open_category != Some(memory.category.as_str()) {
             if let Some(category) = open_category {
                 block.push_str("\n</");

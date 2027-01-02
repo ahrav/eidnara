@@ -1613,6 +1613,27 @@ async fn a_statement_that_replaced_an_assistants_report_is_delivered_with_both_d
         "{block}"
     );
     assert!(!block.contains("it replaces a value"), "{block}");
+    // An answer to OpenCode names what each row of its block rests on, as the Kernel's list of taken-back objects
+    // would name it: for the statement's row its own object and the memory that its mark quotes. One list stands
+    // for each row of the block.
+    bind(&handler, CHILD, &project, "s4", capture_config());
+    let mut request = request_with_usage(vec![ck("m1", 1, "Go on.")], 1_000, 200_000);
+    request["session_id"] = json!("s4");
+    request["serializer_profile"] = json!("opencode-aisdk");
+    let served = call_transform_request_on_channel(&handler, CHILD, request).await;
+    let block = served["native_messages"][0]["parts"][0]["text"].as_str();
+    let block = block
+        .expect("the first message of OpenCode's session")
+        .to_owned();
+    assert!(block.contains(&format!("\"{observation}\"")), "{block}");
+    let quoted = [stated(TUESDAY), observation.clone()]
+        .map(|summary| kernel::taken_back_entry(&memory_id(&handler, &project, &summary)));
+    let rests_on = served["taken_back_rows"].as_array().expect("the rows");
+    assert!(rests_on.contains(&json!(quoted)), "{served}");
+    let is_row = |line: &&str| !line.starts_with('<') && !line.starts_with("  ");
+    // The history ahead of the block is one line, and the block's closing note is no row.
+    let rows = block.lines().filter(is_row).count() - 2;
+    assert_eq!(rests_on.len(), rows, "{block}");
     assert_eq!(
         contested["replaces_observation"],
         json!({"recorded_seq": report_seq})

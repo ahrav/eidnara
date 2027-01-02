@@ -376,13 +376,14 @@ async fn archive_and_restore_sent_again_change_nothing() {
     let line = format!("{{\"state\":\"archived\",\"at\":\"{at}\"}}\n");
     assert_eq!(first, (0, line, ARCHIVED.to_owned()));
     assert_eq!((copies(), elsewhere()), (stood.clone(), held.clone()));
-    // A holder of an older answer reads the archive in the list, at the first answer and at each repeat of it. A list
+    // A holder of an older answer reads the archive in the list, ahead of its commit and behind it, at the first answer
+    // and at each repeat of it. A list
     // that a restore wrote to would take the block from a session that was served behind the archive.
-    assert_eq!(listed(&root), 1);
+    assert_eq!(listed(&root), 2);
     for operator in ["operator-2", "operator-1"] {
         assert_eq!(act(&root, "archive", SUBJECT, operator), first);
     }
-    assert_eq!(listed(&root), 3);
+    assert_eq!(listed(&root), 6);
     let restored = (0, OPEN.to_owned(), RESTORED.to_owned());
     assert_eq!(act(&root, "restore", "workspace-b", OPERATOR), restored);
     assert_eq!(acts(&root).len(), 1);
@@ -390,11 +391,11 @@ async fn archive_and_restore_sent_again_change_nothing() {
         assert_eq!(act(&root, "restore", SUBJECT, "operator-2"), restored);
     }
     assert_eq!(acts(&root).len(), 2);
-    assert_eq!(listed(&root), 3);
+    assert_eq!(listed(&root), 6);
     assert_eq!((copies(), elsewhere()), (stood.clone(), held.clone()));
     let again = act(&root, "archive", SUBJECT, "operator-1");
     assert_eq!((again.0, again.2.as_str()), (0, ARCHIVED));
-    assert_eq!(listed(&root), 4);
+    assert_eq!(listed(&root), 8);
     let states: Vec<String> = acts(&root)
         .iter()
         .map(|act| act[..2].join(" by "))

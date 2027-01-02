@@ -1625,21 +1625,23 @@ fn run_and_settle(
         // A cancel ends the project's batches and claims between two commits, and a repeat takes what is left.
         Order::EraseProject => {
             let by = (operator_id, receipt.commit_seq);
-            // A delete takes the block of each session of the project: its batches name the memories, and no commit
-            // names a file that the block holds. So the list names the project ahead of the first batch, at each repeat.
+            // A delete takes the block of each session of the project: its batches name the memories, and the list names
+            // the project ahead of the first batch and behind the last, at each repeat. A pass that began between the
+            // two can hold a block of before.
+            let named = [project.scope_id()];
             store
-                .record_taken_back(&[project.scope_id()])
+                .record_taken_back(&named)
                 .and_then(|()| {
                     super::erase::erase_project(store, project, by, waiting, data_home, budget)
                 })
-                .map(|erase| ("erase", erase))
+                .and_then(|erase| store.record_taken_back(&named).map(|()| ("erase", erase)))
         }
         Order::SetArchived(archived) => {
             let may_restore = plan.reporter.harness == crate::OBSERVATIONAL_HARNESS;
             let act = (operator_id, archived, may_restore);
             let set = super::archive::set(store, project, act, waiting, bindings, budget);
-            // An archive takes the block of each session of the project and changes no row, so the list names the project
-            // behind an archive that was written, at each repeat of it.
+            // The archive's own transaction names the project in the list ahead of its commit. Behind an archive that
+            // was written the list names it once more: a pass that began between the two can hold a block of before.
             set.and_then(|archive| {
                 let named = archived.then(|| project.scope_id());
                 let listed = store.record_taken_back(named.as_slice());

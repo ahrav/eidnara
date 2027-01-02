@@ -2263,7 +2263,10 @@ fn commit_prepared_with_writer(
 
     if let Some(receipt) = stored_receipt(&tx, &intent, refuse_remediated)? {
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
+        let taken_back = taken_back_ids(&tx, receipt.commit_seq)?;
         tx.commit().map_err(map_sqlite)?;
+        // A replay names them once more: the first answer can have been lost with the entries behind its commit.
+        store.record_taken_back(&taken_back)?;
         if repair_alignment {
             // The commit is already durable, so a stopped or failed repair cannot change its outcome.
             let _ = match stopped {
@@ -2380,10 +2383,14 @@ fn commit_prepared_with_writer(
         }
     }
     // The list has its entries as soon as the commit's changes stand in the transaction, and so ahead of the commit: a
-    // commit that stood without them would leave a reader of the list with a rule that is gone.
-    if !envelope.changes.is_empty() {
-        store.record_taken_back(&taken_back_ids(&tx, commit_seq)?)?;
-    }
+    // commit that stood without them would leave a reader of the list with a rule that is gone. It has them again behind
+    // the commit: a reader that noted the list between the two can hold an answer from before the commit. Where the
+    // transaction ends ahead of its commit, the first entries are taken back.
+    let taken_back = match envelope.changes.is_empty() {
+        true => Vec::new(),
+        false => taken_back_ids(&tx, commit_seq)?,
+    };
+    let listed = store.list_taken_back(&taken_back)?;
     after_events()?;
     for (index, change) in envelope.changes.iter().enumerate() {
         let ordinal = i64::try_from(index).map_err(|_| KernelError::InvalidInput)?;
@@ -2448,8 +2455,11 @@ fn commit_prepared_with_writer(
     if rebuild_alignment {
         super::slice::rebuild_alignment_tx(&tx)?;
     }
+    // A commit that the store refuses can still come to stand behind a process exit, so its entries stay from here on.
+    listed.stands();
     tx.commit().map_err(settle_refusal(writer, lease_epoch))?;
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
+    store.record_taken_back(&taken_back)?;
     store.record_acknowledged(commit_seq)?;
     Ok(CommitReceipt {
         commit_seq,

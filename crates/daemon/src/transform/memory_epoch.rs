@@ -371,6 +371,11 @@ fn an_epoch_between_injected_revisions_keeps_m0_and_reports_it_held_once() {
         // Every row is served byte for byte, under the composition m0 was frozen with.
         assert_eq!(served(&held), served(&s.first), "{profile}");
         assert_eq!(held.project_memory, frozen.project_memory, "{profile}");
+        // The answer names what each row of that block rests on, and not the rows of the read that the pass held
+        // back: the first 16 bytes of the SHA-256 of `mem_first`, by `sha256sum`.
+        let rests_on = Some(vec![vec!["160c0e784ea390915fcceb1d817bc520".to_owned()]]);
+        assert_eq!(s.first.taken_back_rows, rests_on, "{profile}");
+        assert_eq!(held.taken_back_rows, rests_on, "{profile}");
         let meta = s.meta();
         assert_eq!(meta.project_memory, frozen.project_memory, "{profile}");
         assert!(meta.m1_external_revision != frozen.m1_external_revision);
@@ -757,11 +762,12 @@ fn a_stored_inventory_reads_back_as_written_and_an_oversized_one_is_marked() {
         oversized: false,
         lines: vec![7, u64::MAX],
         own: Vec::new(),
+        rests_on: vec![vec!["a1".repeat(16), "b2".repeat(16)], Vec::new()],
     };
     let unit = inventory_unit(&inventory);
     assert_eq!(
         unit.frozen_payload,
-        r#"{"project":"9f9f","oversized":false,"lines":[7,18446744073709551615]}"#
+        r#"{"project":"9f9f","oversized":false,"lines":[7,18446744073709551615],"rests_on":[["a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"],[]]}"#
     );
     s.rewrite_core(|core| {
         core.frozen_units

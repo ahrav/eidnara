@@ -645,6 +645,9 @@ impl KernelStore {
             if fault_before_displace {
                 return Err(KernelError::Fault);
             }
+            // Ahead of the store that stands being displaced: a reader of the list of what was taken back from it
+            // learns nothing from that list once another store can stand in its place, wherever this ends.
+            self.taken_back.make_anew()?;
             displace_family(&self.db_path, &recovery)?;
             displaced = true;
             // The family is out of reach of any pathname, so the fenced section
@@ -703,8 +706,6 @@ impl KernelStore {
                 // Behind the hand-over, because connections closed at an error let SQLite remove the
                 // installed `-wal`, and behind the generation, because the error must refuse old tokens.
                 let removed = remove_restore_marker(&self.db_path, &recovery.root);
-                // The store is another now: the list of what was taken back from the one before is emptied and named anew.
-                let removed = removed.and(self.taken_back.make_anew());
                 #[cfg(feature = "test-support")]
                 let removed = match fault {
                     Some(RestoreFault::MarkerRemoval) => removed.and(Err(KernelError::Io)),

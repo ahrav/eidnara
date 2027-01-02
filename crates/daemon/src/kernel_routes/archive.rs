@@ -206,6 +206,12 @@ pub(super) fn set(
     }
     let committed =
         store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
+            // An archive takes the block of each session of the project and changes no row, so the list of taken-back
+            // objects names the project here, where the transaction stands and ahead of its commit: a failure behind
+            // the commit leaves the archive written.
+            if archived {
+                store.record_taken_back(&[project.scope_id()])?;
+            }
             // The log holds this commit too by now, so what stood is what the others say.
             let mut commits = envelope.commits_of(PRODUCER, digest)?;
             commits.retain(|commit| commit.operation_key != operation_key);

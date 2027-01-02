@@ -228,6 +228,8 @@ pub(crate) struct ReadResponse {
     /// What a memory pass says of the statements among `rows`, by `object_id`: the minute at which each was recorded, its
     /// contest, or the value it replaced. A read leaves it empty.
     pub(crate) line_marks: HashMap<String, String>,
+    /// The memory whose words the mark of a statement quotes, by the statement's `object_id`. A read leaves it empty.
+    pub(crate) line_quotes: HashMap<String, String>,
 }
 
 /// The rows a read admits before [`MAX_READ_ROWS`] and [`MAX_READ_ROW_BYTES`] apply, so a bounded read spends its budget only on rows the caller can use rather than on the rest of the project's surface.
@@ -1526,6 +1528,7 @@ pub(crate) fn read_visible_page(
         truncated,
         decisions,
         line_marks: HashMap::new(),
+        line_quotes: HashMap::new(),
     })
 }
 
@@ -3310,6 +3313,7 @@ mod tests {
             truncated: true,
             decisions: HashMap::from([(populated.object.object_id.clone(), decision.clone())]),
             line_marks: HashMap::new(),
+            line_quotes: HashMap::new(),
         };
         let page = Page::from(response);
         assert_eq!((page.known_as_of, page.tip, page.truncated), (41, 42, true));
@@ -3648,6 +3652,7 @@ mod tests {
                 truncated: false,
                 decisions: ids.iter().map(|id| (id.clone(), decision(id))).collect(),
                 line_marks: HashMap::new(),
+                line_quotes: HashMap::new(),
             };
             answer(read, before, &mut response)?;
             Ok(response)

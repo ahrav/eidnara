@@ -297,13 +297,14 @@ async fn a_delete_that_worked_answers_done_at_its_first_call() {
         consumer.join().unwrap();
         assert_eq!(first["receipt"]["replayed"], false, "{key}");
         assert_gone(root, &texts);
-        // Each delete names the project in the Kernel's list of taken-back objects ahead of its batches: a block of the
+        // Each delete names the project in the Kernel's list of taken-back objects ahead of its batches and behind them: a
+        // block of the
         // project can hold a file's line, which no batch names.
         let scope = format!("project:{}", daemon.project_digest());
         let named = &sha2::Sha256::digest(scope)[..16];
         let list = std::fs::read(root.join("eidnara/context/kernel/taken-back")).unwrap();
         let listed = list[16..].chunks(16).filter(|entry| entry == &named);
-        assert_eq!(listed.count(), times + 1, "{key}");
+        assert_eq!(listed.count(), 2 * (times + 1), "{key}");
     }
 }
 

@@ -113,6 +113,7 @@ pub(super) async fn pass_on(handler: &Handler, route: RouteHandle, request: Valu
     // Each handler has a project and a store of its own, which the answer names where it has a block.
     fields.remove("taken_back_project");
     fields.remove("taken_back_list");
+    fields.remove("taken_back_rows");
     response
 }
 
@@ -1536,6 +1537,7 @@ async fn pi_entry_identity_on_the_row_decides_capture_and_never_the_response() {
             "previous_output_revision",
             "taken_back_project",
             "taken_back_list",
+            "taken_back_rows",
         ];
         for field in own {
             response.as_object_mut().unwrap().remove(field);

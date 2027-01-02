@@ -76,6 +76,10 @@ pub struct MemoryInventory {
     /// the store serves them no more.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub own: Vec<String>,
+    /// What [`CanonicalMemorySnapshot::rests_on`] gives for the block: for each row as it is rendered, the entries by
+    /// which a host leaves it out. Empty for an inventory of an earlier build, and for an oversized one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rests_on: Vec<Vec<String>>,
 }
 
 /// What stands in [`MemoryInventory::own`] ahead of the ids without a line: no object has this id.
@@ -195,6 +199,9 @@ struct Candidates {
     taken_up: Vec<String>,
     /// Those that the common read passed over as statements of its own session, and that were not taken up behind it.
     own: Vec<String>,
+    /// The memories whose words a row of the block quotes, by the row's `object_id`: the contesting memory of a
+    /// statement's mark, and the new rule in the line of a changed one.
+    quoted: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 impl PartialEq for Candidates {
@@ -210,9 +217,11 @@ impl Candidates {
     fn with_own(&self, own: &Self) -> Arc<Self> {
         let asked: std::collections::HashSet<_> = own.taken_up.iter().collect();
         let passed_over = self.own.iter().filter(|id| !asked.contains(id));
+        let quoted = self.quoted.iter().chain(&own.quoted);
         Arc::new(Self {
             taken_up: own.taken_up.iter().chain(&self.taken_up).cloned().collect(),
             own: passed_over.cloned().collect(),
+            quoted: quoted.map(|(id, by)| (id.clone(), by.clone())).collect(),
         })
     }
 
@@ -397,6 +406,20 @@ impl CanonicalMemorySnapshot {
     pub(crate) fn with_inventory(mut self, inventory: MemoryInventory) -> Self {
         self.inventory = inventory;
         self
+    }
+
+    /// For each row of the block, in the order in which it renders them, the entries under which the Kernel's list of
+    /// taken-back objects names what the row rests on: its own object, and each memory whose words it quotes. A host
+    /// that serves the block once more leaves a row out by them. `without_files` gives the rows of a subagent's block.
+    pub(crate) fn rests_on(&self, without_files: bool) -> Vec<Vec<String>> {
+        let keep = |row: &CanonicalMemory| !without_files || crate::memory_render::is_no_file(row);
+        let rows = crate::memory_render::rendered_rows(&self.rows, keep);
+        let entries = |row: &&CanonicalMemory| {
+            let quoted = self.candidates.quoted.get(&row.object_id);
+            let ids = std::iter::once(&row.object_id).chain(quoted.into_iter().flatten());
+            ids.map(|id| kernel::taken_back_entry(id)).collect()
+        };
+        rows.iter().map(entries).collect()
     }
 
     /// The inventory of the block's memories alone, without the files that it names: newer uses of
@@ -1054,6 +1077,7 @@ pub(crate) fn with_own_statements(
         truncated: false,
         decisions: std::collections::HashMap::new(),
         line_marks: std::collections::HashMap::new(),
+        line_quotes: std::collections::HashMap::new(),
     };
     // The ids of the rows that the reads returned, and of the statements behind the newest ones or that no read comes to.
     // Neither proves a change.
@@ -1144,6 +1168,18 @@ pub(crate) fn with_own_statements(
         let of = (kernel, &*store, project, &lists);
         // A failure proves nothing of any of them.
         let found = changes_of(of, &gone, &block, &limit).unwrap_or_default();
+        // The line of a rule that was replaced can quote the new one.
+        let replaced = gone
+            .iter()
+            .zip(&found.0)
+            .filter_map(|(id, became)| match became {
+                Became::Replaced {
+                    by,
+                    is_quoted: true,
+                } => Some((id.clone(), vec![by.clone()])),
+                _ => None,
+            });
+        Arc::make_mut(&mut block.candidates).quoted.extend(replaced);
         let (told, changed) = told_changes(gone, found, lines);
         kept.extend(changed);
         if !told.is_empty() {
@@ -1606,6 +1642,7 @@ fn deliver(
         truncated: false,
         decisions: std::collections::HashMap::new(),
         line_marks: std::collections::HashMap::new(),
+        line_quotes: std::collections::HashMap::new(),
     };
     let mut pending = candidates;
     let mut pages = 0;
@@ -1980,7 +2017,12 @@ fn show_contests(
             let parts = [summary.as_str(), &line, quotes];
             let shown = crate::served_text::served_parts(&parts, "").swap_remove(0);
             *summary = shown.map_or_else(|| served(&parts.concat()).into(), |text| text.into());
-            response.line_marks.insert(mark.statement, line);
+            response.line_marks.insert(mark.statement.clone(), line);
+            // The mark quotes the contesting memory where that one's text was served for it.
+            if let Some(contest) = mark.contest.as_ref().filter(|_| !quotes.is_empty()) {
+                let quoted = contest.memory.clone();
+                response.line_quotes.insert(mark.statement, quoted);
+            }
         }
     }
     Ok(())
@@ -2294,6 +2336,7 @@ fn injectable_snapshot_with(
         truncated,
         decisions,
         line_marks,
+        line_quotes,
         ..
     } = response;
     let mut lasting = Vec::new();
@@ -2335,12 +2378,15 @@ fn injectable_snapshot_with(
     let current_work: Vec<CanonicalMemory> =
         current_work.into_iter().map(|(_, memory)| memory).collect();
     let lasting = crate::block_order::order(lasting, marks);
-    fitted(
+    let mut snapshot = fitted(
         (known_as_of, truncated),
         [unread_docs, named_files, lasting, current_work, Vec::new()],
         memory_budget_tokens,
         row_handle,
-    )
+    );
+    let quoted = line_quotes.into_iter().map(|(id, by)| (id, vec![by]));
+    Arc::make_mut(&mut snapshot.candidates).quoted = quoted.collect();
+    snapshot
 }
 
 /// The snapshot of the rows that [`injectable_snapshot_with`] trims, each kind in its order. `told` has the lines of an
@@ -2421,7 +2467,7 @@ fn fitted(
     let entries = lasting.into_iter().chain(current_work);
     snapshot.candidates = Arc::new(Candidates {
         taken_up: entries.map(|entry| entry.object_id).collect(),
-        own: Vec::new(),
+        ..Candidates::default()
     });
     snapshot
 }
@@ -2784,6 +2830,7 @@ mod tests {
                 .map(|decision| (decision.object_id.clone(), decision))
                 .collect::<HashMap<_, _>>(),
             line_marks: HashMap::new(),
+            line_quotes: HashMap::new(),
         }
     }
 
@@ -2935,10 +2982,6 @@ mod tests {
         for harness in ["pi", "opencode", "claude-code"] {
             assert_eq!(session_row_handle(false, harness), RowHandle::ObjectId);
         }
-        // OpenCode's plugin reads the ids of a last form's rows from its block (`withoutMemoryRows`), to tell by the
-        // Kernel's list whether one was taken back. A build that numbers them has to name the ids to it in another way.
-        let built = session_row_handle(crate::config::NUMBERED_BLOCK, "opencode");
-        assert_eq!(built, RowHandle::ObjectId);
     }
 
     /// A numbered read serves the rows a read of object ids serves when the
@@ -5303,6 +5346,49 @@ mod tests {
         assert_eq!(below.rows(), &snapshot.rows()[..1]);
     }
 
+    /// A host leaves a row out of a block by what the answer names for it. A list in another order than the block's
+    /// would take another row out, one without what a row quotes would leave a taken-back memory's words in it, and
+    /// one with a file's row in a subagent's block, which renders none, would shift every row behind it.
+    #[test]
+    fn what_each_row_rests_on_stands_in_the_blocks_order_with_what_the_row_quotes() {
+        let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
+            object_id: object_id.to_owned(),
+            category: category.to_owned(),
+            mark: String::new(),
+            content: content.to_owned(),
+        };
+        let files = crate::memory_render::NAMED_FILES_SECTION;
+        let rows = vec![
+            row("mem_z", "NAMING", "Z."),
+            row("stm_w", CURRENT_WORK_SECTION, "W."),
+            row("file_1", files, "src/main.rs"),
+            row("mem_a", "PROJECT_RULES", "A."),
+        ];
+        let mut snapshot = CanonicalMemorySnapshot::new(1, false, rows);
+        let quoted = &mut Arc::make_mut(&mut snapshot.candidates).quoted;
+        quoted.insert("mem_a".to_owned(), vec!["mem_q".to_owned()]);
+        // The block has the file first, then the rule, the name and the work.
+        let block = crate::memory_render::render_delivered_memory_block(snapshot.rows());
+        let at = |line: &str| {
+            block
+                .find(line)
+                .unwrap_or_else(|| panic!("{line}: {block}"))
+        };
+        let order = ["src/main.rs", "mem_a: A.", "mem_z: Z.", "stm_w: W."].map(at);
+        assert!(order.is_sorted(), "{block}");
+        // The first 16 bytes of the SHA-256 of each id, by `printf '%s' <id> | sha256sum`.
+        let [file, rule, quoted, name, work] = [
+            "a7be244085e5f6c392ddae2bd069d95f",
+            "62718ca258bedcc7cab2cfd8b3494ef5",
+            "02b64aa5bd47d4402bf1222c0b820355",
+            "205916b0cdab3f6a384742796e394b31",
+            "3a4b4c30e2ced033d994642be0efd4be",
+        ];
+        let memories = [vec![rule, quoted], vec![name], vec![work]];
+        assert_eq!(snapshot.rests_on(true), memories);
+        let with_files = [[vec![file]].as_slice(), &memories].concat();
+        assert_eq!(snapshot.rests_on(false), with_files);
+    }
     /// The inventory holds the digest of each line the block renders for a stored object, whatever
     /// the source revision the read served it at, and of no row the block does not render.
     #[test]
