@@ -1,0 +1,6 @@
+{
+  "state": {
+    "kind": "available"
+  },
+  "summary": "staging wants DB_PASSWORD=<REDACTED:db_password> in its file"
+}

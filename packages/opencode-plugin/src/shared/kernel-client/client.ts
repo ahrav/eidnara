@@ -44,6 +44,7 @@ import {
     parseQueryResponse,
     parseReadResponse,
     parseStaleMarks,
+    parseStoredSummary,
     type QueryPayload,
     type ReadPayload,
     type ReadRow,
@@ -1041,6 +1042,23 @@ export class KernelClient {
         const first = await this.previewOnce(args, deadline);
         if (!isSnapshotDiverged(first.state)) return first;
         return await this.previewOnce(args, deadline);
+    }
+
+    /** The summary that an insert of `spec` would store, each secret that the daemon's scan finds in it masked. Nothing is written. */
+    async storedSummary(
+        spec: DecisionSpecInput,
+        args: MutationArgs,
+    ): Promise<KernelResult<{ summary: string }>> {
+        const deadline = this.deadline(args);
+        if (!(deadline instanceof Deadline)) return { state: deadline };
+        const insert = { ...args, operations: [{ op: "insert_decision" as const, spec }] };
+        const { result } = await this.call(
+            "kernel.commit",
+            () => this.commitBody(insert, [], deadline, true),
+            { signal: args.signal, deadline, reissuable: true },
+            parseStoredSummary,
+        );
+        return result;
     }
 
     create(spec: DecisionSpecInput, args: MutationArgs): Promise<CommitResult> {

@@ -38,6 +38,7 @@ import {
 import { earlierDeliveryText } from "../../shared/kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { keptFor, shownPersonName } from "../../shared/named-person";
+import { MASK } from "../../shared/redaction";
 import {
     MAX_RENDER_FIELD_BYTES,
     OBJECT_ID,
@@ -844,22 +845,27 @@ function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
  * new call id, which no receipt answers. The answer is a memory of the tool's lineage with the category of `spec` whose
  * text holds the create's words, whatever its reason, that the route is served, that is no rejected approach past its
  * expiry at the read and again when it is chosen, that reaches everyone whom the new memory would reach, that no mark
- * holds stale or disputed, and that is still the live head of its chain when the marks are asked. `held` says whether a
- * row holds the create's words. `keptForPerson` says whether the new memory is kept for the route's person, and is asked
- * behind each read, which can open the route.
+ * holds stale or disputed, and that is still the live head of its chain when the marks are asked. `heldAs` says of a
+ * summary whether a row holds its words. Where no row holds those of the call and one holds a mask, the rows are
+ * compared with the summary as the daemon would store it, which the daemon alone can tell: where the two are equal, the
+ * create would store the same text again. `keptForPerson` says whether the new memory is kept for the route's person,
+ * and is asked behind each read, which can open the route.
  *
- * The answer is "not_compared" where the daemon did not serve every row or every mark that it rests on. The row that this call's own id wrote ends the look, since the receipt answers its redelivery; where that
+ * The answer is "not_compared" where the daemon did not serve every row, every mark or the masked summary that it
+ * rests on. The row that this call's own id wrote ends the look, since the receipt answers its redelivery; where that
  * row is no longer served, an equal one answers it. Two creates in flight do not see each other.
  */
 async function findEqualMemory(
     client: KernelClient,
-    spec: Pick<DecisionSpecInput, "object_id" | "source_id" | "decision_kind">,
-    held: (row: ReadRow) => boolean,
+    spec: DecisionSpecInput,
+    heldAs: (summary: string) => (row: ReadRow) => boolean,
     keptForPerson: () => boolean,
-    signal?: AbortSignal,
+    mutation: MutationArgs,
 ): Promise<ReadRow | "not_compared" | undefined> {
-    const bounds = signal ? { signal } : {};
-    const equal: ReadRow[] = [];
+    const bounds = mutation.signal ? { signal: mutation.signal } : {};
+    const held = heldAs(spec.payload.summary);
+    // The rows of the call's words, and those that hold a mask.
+    const rows: ReadRow[] = [];
     let connection: string | undefined;
     let position: ScanPosition | undefined;
     do {
@@ -879,20 +885,26 @@ async function findEqualMemory(
         if (read.rows.some((row) => row.object.object_id === spec.object_id)) return undefined;
         const isOwn = keptForPerson();
         const nowMs = Date.now();
-        equal.push(
+        rows.push(
             ...read.rows.filter(
                 (row) =>
                     isMemoryDecisionRow(row) &&
                     row.object.source_id === spec.source_id &&
                     row.decision.decision_kind === spec.decision_kind &&
                     reachesReadersOf(isOwn, row) &&
-                    held(row) &&
+                    (held(row) || MASK.test(row.decision.payload.summary)) &&
                     isServedMemoryDecisionRow(row, nowMs),
             ),
         );
         position = read.truncated ? positionBehind(read) : undefined;
         if (read.truncated && !position) return "not_compared";
     } while (position);
+    let equal = rows.filter(held);
+    if (equal.length === 0 && rows.length > 0) {
+        const stored = await client.storedSummary(spec, mutation);
+        if (!isAvailable(stored)) return "not_compared";
+        equal = rows.filter(heldAs(stored.summary));
+    }
     // Only a labeled row can be marked.
     const unlabeled = equal.find((row) => !row.labeled);
     if (unlabeled) return unlabeled;
@@ -919,11 +931,12 @@ async function findEqualMemory(
     return isWhole ? undefined : "not_compared";
 }
 
-/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. `isOwn` says that the create was for the route's person alone, and `wouldExpire` when a rejected approach of this call that stated no expiry would have expired. */
+/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. `isMasked` says that the row holds the words as the daemon would mask them, `isOwn` that the create was for the route's person alone, and `wouldExpire` when a rejected approach of this call that stated no expiry would have expired. */
 function renderStoredOutcome(
     client: KernelClient,
     action: EidnaraMemoryAction,
     row: ReadRow,
+    isMasked: boolean,
     isOwn: boolean,
     wouldExpire?: number | null,
 ): string {
@@ -954,6 +967,9 @@ function renderStoredOutcome(
         wouldExpire == null
             ? null
             : parseAntiMemoryContent(row.decision?.payload.summary ?? "").expiresAt;
+    const masked = isMasked
+        ? " The stored text holds a mask in the place of a value that Eidnara keeps out, so the value itself was not compared."
+        : "";
     const fields = [
         `category ${ANTI_MEMORY_CATEGORY}`,
         "this antiMemory",
@@ -970,7 +986,7 @@ function renderStoredOutcome(
         knownAsOf: row.token.known_as_of,
         ...written,
         rationale: boundedText(row.decision?.payload.rationale ?? "", MAX_RENDER_FIELD_BYTES),
-        note: `${written.note} These words are stored already as ${id}; nothing was written.${kept} ${reason}`,
+        note: `${written.note} These words are stored already as ${id}; nothing was written.${masked}${kept} ${reason}`,
         objects: [objectId],
     });
 }
@@ -1183,27 +1199,31 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             sourceRevision: 1,
         });
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
-        // A memory in plain words is compared with its white space folded, and a stored text that holds a mask is the same memory only where the call states that mask itself, since what the mask stands for is not served. A rejected approach is compared field by field: the stored one is read and rendered anew, under this call's expiry where the call states none and the stored one can have been generated, as `replayMatchesRow` compares a replay. An expiry that the call states has to be the stored one, and a stored text that does not read as a rejected approach is none.
-        const text = args.antiMemory ? spec.payload.summary : foldedText(spec.payload.summary);
-        const held = (row: ReadRow): boolean => {
-            const stored = row.decision?.payload.summary ?? "";
-            if (!args.antiMemory) return foldedText(stored) === text;
-            try {
-                const { expiresAt, ...fields } = parseAntiMemoryContent(stored);
-                const wanted = args.antiMemory.expiresAt;
-                if (!generatedExpiry && expiresAt !== wanted) return false;
-                if (generatedExpiry && !plausiblyGeneratedExpiry(expiresAt, wanted)) return false;
-                return renderAntiMemoryContent({ ...fields, expiresAt: wanted }) === text;
-            } catch {
-                return false;
-            }
+        // A memory in plain words is compared with its white space folded. A rejected approach is compared field by field: the stored one is read and rendered anew, under this call's expiry where the call states none and the stored one can have been generated, as `replayMatchesRow` compares a replay. An expiry that the call states has to be the stored one, and a stored text that does not read as a rejected approach is none.
+        const heldAs = (summary: string) => {
+            const text = args.antiMemory ? summary : foldedText(summary);
+            return (row: ReadRow): boolean => {
+                const stored = row.decision?.payload.summary ?? "";
+                if (!args.antiMemory) return foldedText(stored) === text;
+                try {
+                    const { expiresAt, ...fields } = parseAntiMemoryContent(stored);
+                    const wanted = args.antiMemory.expiresAt;
+                    if (!generatedExpiry && expiresAt !== wanted) return false;
+                    if (generatedExpiry && !plausiblyGeneratedExpiry(expiresAt, wanted))
+                        return false;
+                    return renderAntiMemoryContent({ ...fields, expiresAt: wanted }) === text;
+                } catch {
+                    return false;
+                }
+            };
         };
-        const equal = await findEqualMemory(client, spec, held, keptForPerson, signal);
+        const equal = await findEqualMemory(client, spec, heldAs, keptForPerson, createMutation);
         const isOwn = keptForPerson();
         if (isMoved) return MOVED_ROUTE;
         if (typeof equal === "object") {
             const wouldExpire = generatedExpiry ? args.antiMemory?.expiresAt : undefined;
-            return renderStoredOutcome(client, action, equal, isOwn, wouldExpire);
+            const isMasked = !heldAs(spec.payload.summary)(equal);
+            return renderStoredOutcome(client, action, equal, isMasked, isOwn, wouldExpire);
         }
         if (isOwn) spec.principal_only = true;
         // The commit can open the route anew. It goes out only over a route that names the person whom the memory is kept for, or nobody where it is the project's because the route named nobody, as the user's mark goes out under the name that it was previewed under; a call that says `forProject` asks for no name. The executor sends the create's operation itself, since the client's `create` takes no such name.

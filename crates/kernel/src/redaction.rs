@@ -77,6 +77,15 @@ pub(super) fn redact(value: &str) -> Result<RedactedField, KernelError> {
     Ok(redact_lossy(value))
 }
 
+/// The text that a write of `value` as a decision's summary or rationale stores: a secret that the durable scan finds stands masked.
+///
+/// # Errors
+///
+/// [`KernelError::InvalidInput`] where the write would refuse `value` for its length.
+pub fn stored_text(value: &str) -> Result<String, KernelError> {
+    Ok(redact(value)?.text)
+}
+
 /// Lookup keys, primary keys, and dedup identities must not contain detected secrets because redaction can alias distinct values.
 pub(super) fn identity(value: &str) -> Result<String, KernelError> {
     let redaction = redact_durable_text(value);

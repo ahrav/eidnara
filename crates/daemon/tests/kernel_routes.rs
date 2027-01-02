@@ -5575,6 +5575,49 @@ async fn a_disposition_preview_reports_visibility_per_surface_and_writes_nothing
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// The preview of one insert answers the summary that the commit then stores and a read serves: a secret stands masked
+/// in it, and every other text comes back as it was sent. It writes nothing, and its key stays free.
+#[tokio::test]
+async fn an_insert_preview_answers_the_summary_as_it_would_be_stored_and_writes_nothing() {
+    let daemon = Daemon::start().await;
+    let receipts = receipt_count(&daemon);
+    let tip = daemon.store().tip().unwrap();
+    let secret = ["DB_PASS", "WORD=q7RzKp2vX9mT"].concat();
+    for (index, text, stored) in [
+        (1, "no secret  in\n it".to_owned(), None),
+        (
+            2,
+            format!("staging wants {secret} in its file"),
+            Some("staging wants DB_PASSWORD=<REDACTED:db_password> in its file"),
+        ),
+    ] {
+        let key = format!("insert-{index}");
+        let insert = insert_decision_with_summary(index, &text);
+        let previewed = daemon.preview(&key, vec![insert.clone()]).await;
+        let expected = json!({
+            "state": {"kind": "available"},
+            "summary": stored.unwrap_or(&text),
+        });
+        assert_eq!(previewed, expected);
+        if index == 2 {
+            assert_matches_route_fixture(&previewed, "commit-available-insert-preview.json");
+        }
+        assert_eq!(receipt_count(&daemon), receipts + index - 1);
+        assert_eq!(daemon.store().tip().unwrap(), tip + index - 1);
+        let committed = daemon.commit(&key, vec![insert], vec![]).await;
+        assert_eq!(committed["receipt"]["replayed"], false, "{committed}");
+        let read = daemon.read("explicit_search", None).await;
+        assert_eq!(
+            read["rows"][0]["decision"]["payload"]["summary"],
+            expected["summary"]
+        );
+    }
+    let long = insert_decision_with_summary(3, &"x".repeat(512 * 1024 + 1));
+    let long = daemon.preview("long", vec![long]).await;
+    assert_state(&long, "invalid", Some("invalid_input"));
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// Operations in one request are judged in order against the same envelope, so
 /// a later operation on an object sees the earlier one's decision as its prior.
 /// A preview must carry that forward: `quarantine` then `mark_stale` on one
@@ -5854,7 +5897,10 @@ async fn a_disposition_preview_reports_denials_and_refusals_like_the_commit() {
         &daemon.project,
         SESSION,
         "insert",
-        vec![insert_decision(2)],
+        vec![
+            insert_decision(2),
+            disposition("decision-object-1", "quarantine"),
+        ],
         vec![],
     );
     with_insert["preview"] = json!(true);
@@ -5864,7 +5910,7 @@ async fn a_disposition_preview_reports_denials_and_refusals_like_the_commit() {
         .await;
     assert!(
         matches!(error, PreparedOutcome::Error { .. }),
-        "a preview of an insert is malformed: {error:?}"
+        "a preview of an insert beside another operation is malformed: {error:?}"
     );
     assert_eq!(admission_row_count(&daemon), admission_rows);
     daemon.handler.shutdown().await.unwrap();

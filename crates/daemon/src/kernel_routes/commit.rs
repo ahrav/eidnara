@@ -59,8 +59,8 @@
 //! `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a decision whose text was
 //! erased since, because a replay would confirm a guess of that text; and any commit but the user's own mark and an
 //! erase, while the newest committed window of the session holds a transient result that no message answers,
-//! `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same
-//! name its commit would. That last refusal and the one of a route whose memory is off come ahead of the receipt
+//! `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview of dispositions answers the
+//! same name its commit would. That last refusal and the one of a route whose memory is off come ahead of the receipt
 //! lookup. Behind it, an `insert_decision` without `principal_only: false` in a session that other principals' routes
 //! alone served answers `principal_mismatch`.
 //! On a route of an archived project every harness, `cli` too, is refused with `admission_policy`, but for the
@@ -149,7 +149,8 @@ struct CommitRequest {
     deadline_ms: Option<u64>,
     /// Judges each disposition operation without writing: no commit-log row,
     /// no receipt, and no token check, so the intent is parsed but never
-    /// recorded. Refused for every other operation kind.
+    /// recorded. One insert alone is answered with its summary as the store would hold it. Refused for every other
+    /// operation kind.
     #[serde(default)]
     preview: bool,
 }
@@ -1814,13 +1815,23 @@ impl HandlerCore {
                     "{OPERATION} preview checks no tokens; send none"
                 ));
             }
+            if let [Operation::InsertDecision { spec }] = plan.operations.as_slice() {
+                let summary = spec.payload.summary.clone();
+                return match blocking(move || kernel::stored_text(&summary)).await {
+                    Ok(Ok(summary)) => {
+                        kernel_response(&KernelOutcome::Available, json!({"summary": summary}))
+                    }
+                    Ok(Err(error)) => state_only(error.into()),
+                    Err(outcome) => state_only(outcome),
+                };
+            }
             if plan
                 .operations
                 .iter()
                 .any(|operation| !matches!(operation, Operation::Disposition { .. }))
             {
                 return crate::invalid_params_error(format!(
-                    "{OPERATION} preview supports disposition operations only"
+                    "{OPERATION} preview supports disposition operations, or one insert_decision alone"
                 ));
             }
             return match blocking(move || preview(&store, &plan)).await {

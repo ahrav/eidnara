@@ -1,6 +1,6 @@
 /**
  * The rows of a create that is asked again under a new call, which the test files of OpenCode and of Pi run at their
- * own tool: a rejected approach is stored once.
+ * own tool: a rejected approach and a memory of masked words are stored once.
  */
 
 import { HostCallError } from "../shared/host-client/errors";
@@ -196,6 +196,37 @@ export const ASKED_AGAIN: Row[] = [
                     NOT_COMPARED,
                     3,
                 ],
+            ];
+        }),
+    ],
+    /** The daemon masks the value of `DB_PASSWORD=`, in a memory in plain words and in a field of a rejected approach, whose text has another expiry two days later. */
+    [
+        "a memory and a rejected approach of masked words are each stored once, also two days later and with another value",
+        atNoon(async (door) => {
+            const words = ["DB_PASS", "WORD="].join("");
+            door.kernel.masked = (summary) =>
+                summary.replace(/(DB_PASSWORD=)\w+/g, "$1<REDACTED:db_password>");
+            const said = (value: string) => [
+                { action: "create", category: "NAMING", content: `Use ${words}${value} there.` },
+                {
+                    ...REJECTED,
+                    antiMemory: { ...APPROACH, rejectedStrategy: `${words}${value} in a file` },
+                },
+            ];
+            const outcomes: string[] = [];
+            const told: boolean[] = [];
+            for (const [day, value] of ["first", "first", "second"].entries()) {
+                door.clock(NOON + day * DAY);
+                for (const [at, args] of said(value).entries()) {
+                    const answer = await ask(door, args, `call-${day}-${at}`);
+                    outcomes.push(answer.outcome);
+                    told.push(answer.note.includes("so the value itself was not compared"));
+                }
+            }
+            const stood = Array(4).fill("already stored");
+            return [
+                [outcomes, told, live(door)],
+                [["applied", "applied", ...stood], [false, false, true, true, true, true], 2],
             ];
         }),
     ],

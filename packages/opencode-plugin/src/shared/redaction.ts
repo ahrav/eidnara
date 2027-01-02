@@ -1,5 +1,8 @@
 import { homedir, userInfo } from "node:os";
 
+/** The two shapes of a mask that stands for a secret: a copy of `REDACTION_TOKEN_MARKERS` in `crates/context-core/src/redaction.rs`, to be changed with it. */
+export const MASK = /<REDACTED:|_REDACTED>/;
+
 /** Escape a literal string for interpolation into a RegExp. */
 export function escapeRegex(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

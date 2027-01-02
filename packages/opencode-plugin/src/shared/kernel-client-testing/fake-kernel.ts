@@ -445,6 +445,8 @@ export class FakeKernel {
     filteredReadRowCap: number | null = null;
     /** Runs after the client's read and before the commit's token check, standing in for a concurrent writer. */
     beforeCommit: (() => void) | null = null;
+    /** What the store makes of a summary that it takes in, standing in for the daemon's scan, which masks a secret. */
+    masked: (summary: string) => string = (summary) => summary;
     /** Whether routes of other names alone served the session: the daemon then takes no insert that does not say `principal_only: false`. */
     servedAnother = false;
     /** The `scope_id` that a read serves for an object in place of its project's. */
@@ -834,6 +836,7 @@ export class FakeKernel {
             (this.decisionIds.has(spec.decision_id) || stagedDecisionIds.has(spec.decision_id));
         const insert = (spec: Record<string, unknown>, sensitivity: Sensitivity): void => {
             const objectId = spec.object_id as string;
+            const payload = spec.payload as { summary: string; rationale: string };
             if (typeof spec.decision_id === "string") stagedDecisionIds.add(spec.decision_id);
             staged.set(objectId, {
                 object_id: objectId,
@@ -852,7 +855,7 @@ export class FakeKernel {
                 project_root: projectRoot,
                 decision: {
                     decision_kind: spec.decision_kind as string,
-                    payload: spec.payload as { summary: string; rationale: string },
+                    payload: { ...payload, summary: this.masked(payload.summary) },
                 },
             });
             touched.add(objectId);
@@ -1056,8 +1059,15 @@ export class FakeKernel {
         if (tokens.length > 0)
             throw invalidParams("kernel.commit preview checks no tokens; send none");
         const operations = (body.operations as Operation[] | undefined) ?? [];
+        const [inserted] = operations;
+        if (operations.length === 1 && inserted?.op === "insert_decision") {
+            const { payload } = inserted.spec as { payload: { summary: string } };
+            return { state: { kind: "available" }, summary: this.masked(payload.summary) };
+        }
         if (operations.some((operation) => operation.op !== "disposition")) {
-            throw invalidParams("kernel.commit preview supports disposition operations only");
+            throw invalidParams(
+                "kernel.commit preview supports disposition operations, or one insert_decision alone",
+            );
         }
         const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;

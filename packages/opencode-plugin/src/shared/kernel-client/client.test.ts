@@ -212,6 +212,7 @@ describe("KernelClient gating", () => {
                 ...intent,
                 operations: [mark("mark_stale"), { op: "insert_decision", spec }],
             }),
+            off.storedSummary(spec, intent),
         ];
         for (const { state } of await Promise.all(gated)) {
             expect(state).toEqual({ kind: "disabled" });
@@ -1733,6 +1734,29 @@ describe("KernelClient mutations", () => {
         expect(bodies).toHaveLength(2);
         expect(bodies[1]).toEqual(bodies[0]);
         expect(bodies[0]).toMatchObject({ preview: true, tokens: [] });
+    });
+
+    // Rejects a preview of an insert that goes out as the commit, one that is given up at a lost answer, and an answer without a summary taken for an empty one.
+    test("a stored summary is asked for by a preview, once more behind a lost answer", async () => {
+        const available = { state: { kind: "available" } };
+        const transport = new FakeTransport().queue(
+            new HostCallError("outcome_unknown", "dropped", "connection_dropped"),
+            { ...available, summary: "as stored" },
+            available,
+        );
+        const c = client(transport);
+        expect(await c.storedSummary(spec, intent)).toEqual({ ...available, summary: "as stored" });
+        const [first, second] = transport.bodies("kernel.commit");
+        expect(second).toEqual(first);
+        expect(first).toMatchObject({
+            preview: true,
+            tokens: [],
+            operations: [{ op: "insert_decision", spec }],
+        });
+        expect((await c.storedSummary(spec, intent)).state).toEqual({
+            kind: "invalid",
+            reason: "unrecognized_state",
+        });
     });
 
     test("a second connection identity refusal on a preview is returned as snapshot_diverged", async () => {

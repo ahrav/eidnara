@@ -508,6 +508,14 @@ export function parsePreviewResponse(raw: unknown): Parsed<PreviewPayload> {
     };
 }
 
+/** The answer to the preview of an insert: the summary as the store would hold it. */
+export function parseStoredSummary(raw: unknown): Parsed<{ summary: string }> {
+    const { state, payload } = parseKernelResponse(raw);
+    if (state.kind !== "available") return { state, payload: null };
+    if (typeof payload.summary !== "string") return failed();
+    return { state, payload: { summary: payload.summary } };
+}
+
 export function parseCommitResponse(raw: unknown): Parsed<CommitPayload> {
     const { state, payload } = parseKernelResponse(raw);
     if (state.kind !== "available") return { state, payload: null };

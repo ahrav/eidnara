@@ -3,6 +3,7 @@ import commitAvailableCreate from "../../../../../crates/daemon/tests/fixtures/k
 import commitAvailableDispositionDenied from "../../../../../crates/daemon/tests/fixtures/kernel-routes/commit-available-disposition-denied.json";
 import commitAvailableDispositionPreview from "../../../../../crates/daemon/tests/fixtures/kernel-routes/commit-available-disposition-preview.json";
 import commitAvailableDispositionQuarantine from "../../../../../crates/daemon/tests/fixtures/kernel-routes/commit-available-disposition-quarantine.json";
+import commitAvailableInsertPreview from "../../../../../crates/daemon/tests/fixtures/kernel-routes/commit-available-insert-preview.json";
 import commitAvailableMerge from "../../../../../crates/daemon/tests/fixtures/kernel-routes/commit-available-merge.json";
 import commitConflictAdvanced from "../../../../../crates/daemon/tests/fixtures/kernel-routes/commit-conflict-known-as-of-advanced.json";
 import commitInvalidAdmissionPolicy from "../../../../../crates/daemon/tests/fixtures/kernel-routes/commit-invalid-admission-policy.json";
@@ -586,6 +587,20 @@ describe("FakeKernel matches the daemon replies recorded in kernel_routes.rs", (
             previews: [],
         });
         expect(replayed).toMatchObject({ receipt: { replayed: true }, previews: [] });
+    });
+
+    // Rejects a client that takes another member for the summary, and one that sends the insert itself.
+    test("the preview of an insert answers the summary as it would be stored and writes nothing", async () => {
+        const h = harness();
+        const secret = ["DB_PASS", "WORD=q7RzKp2vX9mT"].join("");
+        h.kernel.masked = (summary) =>
+            summary.replace(secret, "DB_PASSWORD=<REDACTED:db_password>");
+        const summary = `staging wants ${secret} in its file`;
+        const spec = { ...decisionSpec(2), payload: { summary, rationale: "" } };
+        const stored = await h.client().storedSummary(spec, intent("insert-2"));
+        expect(h.transport.lastReply()).toEqual(commitAvailableInsertPreview);
+        expect(stored).toEqual(commitAvailableInsertPreview as typeof stored);
+        expect([h.kernel.tip, h.kernel.receipts.size]).toEqual([SEEDED_TIP, 0]);
     });
 
     test("a body project_root other than the bound root is project_mismatch", async () => {

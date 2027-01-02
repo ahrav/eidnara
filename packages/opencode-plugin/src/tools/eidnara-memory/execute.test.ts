@@ -30,6 +30,7 @@ const ANTI_MEMORY = {
 interface Commit {
     intent: { operation_key: string };
     operations: { spec: object }[];
+    preview?: boolean;
 }
 
 interface CommitReply {
@@ -704,18 +705,54 @@ describe("a create asked again under another call id", () => {
         expect(client.tokens.size(PROJECT)).toBe(1);
     });
 
-    // The store masks the value, and the plugin does not hold the store's rules: a wrong guess would take one text for another.
-    test("a memory whose stored words are masked is stored again at each new call", async () => {
-        const { kernel, client } = harness();
-        const content = ["passphrase", ": ", "'blue horse nine'"].join("");
-        const masked = ["passphrase", ": ", "<PASSPHRASE_REDACTED>"].join("");
-        for (const call of ["call-1", "call-2"]) {
-            const answer = await create(client, { ...ARGS, content }, call);
-            expect(answer).toMatchObject({ outcome: "applied", note: NOTE });
-            const stored = kernel.objects.get(answer.objectId)?.decision;
-            if (!stored) throw new Error("the create stored no decision");
-            stored.payload = { ...stored.payload, summary: masked };
+    /** The store of these tests masks what stands in single quotes behind `passphrase: `. */
+    const masked = (summary: string) =>
+        summary.replace(/(passphrase: )'[^']*'/g, "$1<PASSPHRASE_REDACTED>");
+    const secret = (value: string) => ["passphrase", ": ", `'${value}'`].join("");
+    const KEPT_OUT =
+        "nothing was written. The stored text holds a mask in the place of a value that Eidnara keeps out, so the value itself was not compared. Its reason";
+
+    // Rejects a memory of masked words that is stored at each new call, as the build before stored it; a plugin that guesses at the daemon's masks; an answer that is silent about the value; and a preview that is asked where no stored text holds a mask.
+    test("a memory whose stored words are masked is stored once, also where the masked value is another", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.masked = masked;
+        const content = `The door: ${secret("blue horse nine")}, and ask twice.`;
+        const first = await create(client, { ...ARGS, content }, "call-1");
+        expect(first).toMatchObject({ outcome: "applied", note: NOTE });
+        expect(transport.methods()).toEqual(["kernel.read", "kernel.commit"]);
+        for (const value of ["blue horse nine", "red cow ten"]) {
+            transport.calls.length = 0;
+            const words = { ...ARGS, content: `The door: ${secret(value)}, and\nask twice.` };
+            const again = await create(client, words, `call-${value}`);
+            const stands = { outcome: "already stored", objectId: first.objectId };
+            expect(again).toMatchObject(stands);
+            expect(again.note).toContain(KEPT_OUT);
+            const previews = sentCommits(transport).map(({ preview }) => preview);
+            expect(previews).toEqual([true]);
         }
+        // Another word beside the mask is another memory, and so is the mask's place without the value.
+        for (const other of [content.replace("twice", "once"), "The door: , and ask twice."]) {
+            expect((await create(client, { ...ARGS, content: other }, other)).outcome).toBe(
+                "applied",
+            );
+        }
+        // A call that states the mask itself has the stored words, so nothing is asked and nothing is left to say.
+        transport.calls.length = 0;
+        const stated = await create(client, { ...ARGS, content: masked(content) }, "call-stated");
+        expect(stated).toMatchObject({ outcome: "already stored", note: STANDS(first.objectId) });
+        expect(transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        expect(kernel.liveRows()).toHaveLength(3);
+    });
+
+    // Rejects an answer that is silent where the daemon does not say how it would store the words.
+    test("beside a stored mask a create whose own masks are not told is stored, and says that it was not compared", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.masked = masked;
+        const args = { ...ARGS, content: secret("blue horse nine") };
+        await create(client, args, "call-0");
+        answersAt(transport, "kernel.commit", 1, BUSY);
+        const answer = await create(client, args, "call-1");
+        expect(answer).toMatchObject({ outcome: "applied", note: NOT_COMPARED });
         expect(kernel.liveRows()).toHaveLength(2);
     });
 

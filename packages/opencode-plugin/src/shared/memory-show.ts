@@ -29,6 +29,7 @@ import {
     unreadList,
 } from "./memory-list";
 import { markableId } from "./memory-mark-command";
+import { MASK } from "./redaction";
 
 const NOT_RECORDED = "not recorded";
 const MARKS_UNREAD = "Whether it is marked stale or disputed could not be read.";
@@ -36,8 +37,6 @@ const SPEAKER = new Map<unknown, string>(
     Object.entries({ user: "the user", other: "not the user" }),
 );
 
-/** The two shapes of a mask that stands for a secret: a copy of `REDACTION_TOKEN_MARKERS` in `crates/context-core/src/redaction.rs`, to be changed with it. */
-const MASK = /<REDACTED:|_REDACTED>/;
 /** Nothing, or blanks that hold a line end. */
 const LINE_END = /^(?:$|[\p{White_Space}\uFEFF]*\n)/u;
 
