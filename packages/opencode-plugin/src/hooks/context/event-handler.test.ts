@@ -194,6 +194,21 @@ describe("createEventHandler — session.created", () => {
         expect(deps.internalChildSessions?.size).toBe(1);
     });
 
+    // Rejects a line that names the title: an agent writes that of a subagent that it starts, and the log would keep it.
+    it("names no title in the log of an internal child", async () => {
+        const debug = spyOn(logger.sessionLog, "debug").mockImplementation(() => {});
+        try {
+            const { handle } = buildHarness();
+            const created = sessionCreated("child-1", "parent-1", "eidnara-made up words");
+            await handle("session.created", created);
+            const ofChild = debug.mock.calls.filter(([session]) => session === "child-1");
+            expect(ofChild.length).toBeGreaterThan(0);
+            expect(JSON.stringify(debug.mock.calls)).not.toContain("made up words");
+        } finally {
+            debug.mockRestore();
+        }
+    });
+
     it("keeps only the newest 1000 children in each set", async () => {
         const { deps, handle } = buildHarness();
         await handle("session.created", sessionCreated("child-0", "parent-1", "eidnara-0"));

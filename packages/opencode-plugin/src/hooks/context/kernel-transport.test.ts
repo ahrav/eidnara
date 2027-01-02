@@ -1314,7 +1314,14 @@ describe("createKernelClient token-cache scoping", () => {
         const refused = { kind: "invalid", reason: "unsupported_retention", path: "memory_write" };
         const transport = { ...inertTransport(), call: async () => ({ state: refused }) };
         for (const [retention, state] of [
+            // A list that cannot be read is not in the configuration, and is every tool.
             [{ transient_scope: "session" }, { ...refused, toTheEnd: true }],
+            [
+                { transient_scope: "session", transient_tools: ["vault"] },
+                { ...refused, toTheEnd: true },
+            ],
+            // A list that reads and names no tool holds to no session's end.
+            [{ transient_scope: "session", transient_tools: [] }, refused],
             [{ transient_scope: "answer" }, refused],
             [undefined, refused],
         ] as const) {

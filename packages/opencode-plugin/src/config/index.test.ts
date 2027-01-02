@@ -2868,8 +2868,13 @@ describe("transient-tools fixture", () => {
             }
             const { config, withholdsResults } = load();
             const isTold = row.cause !== undefined || row.scope_fault === true;
-            const isWithheld = isTold || (row.transient ?? []).length > 0;
+            // A scope that cannot be read leaves the list as it reads, which can name no tool.
+            const isWithheld = row.cause !== undefined || (row.transient ?? []).length > 0;
             // A member read from the parsed list says no where the list cannot be read, since its key is taken out.
+            if (row.scope_fault)
+                expect(config.retention?.transient_tools ?? [], row.name).toEqual(
+                    row.transient ?? [],
+                );
             expect(withholdsResults, row.name).toBe(isWithheld);
             const warnings = config.configWarnings ?? [];
             // No reference in the list is replaced, so none takes another setting with it or has a file read.
@@ -2889,8 +2894,12 @@ describe("transient-tools fixture", () => {
             // a refused write go by it.
             const written = config.retention?.transient_scope ?? "answer";
             expect(written, row.name).toBe(row.scope ?? "answer");
-            // The status has its line where a list that reads names a tool under the scope of the session, and no other file.
-            const holds = !isTold && row.scope === "session" && (row.transient ?? []).length > 0;
+            // The status has its line where a list that reads names a tool under the scope of the session, also one that
+            // only counts as that, and no other file.
+            const holds =
+                row.cause === undefined &&
+                row.scope === "session" &&
+                (row.transient ?? []).length > 0;
             expect(toTheEndNotice(config.retention), row.name).toBe(holds ? TO_THE_END : undefined);
             if (!isTold) continue;
             expect(warnings[0], row.name).toBe(named[0]);
@@ -2905,6 +2914,32 @@ describe("transient-tools fixture", () => {
             {},
         );
         expect(config.configWarnings?.[0]).toContain("every tool's result is transient");
+    });
+
+    it("a file that cannot be opened holds to the session's end, over an eidnara.json beside it too", () => {
+        for (const beside of [
+            "{}",
+            '{ "retention": { "transient_tools": ["vault"], "transient_scope": "answer" } }',
+        ]) {
+            const xdg = mkdtempSync(join(tmpdir(), "eidnara-config-test-"));
+            const projectDir = mkdtempSync(join(tmpdir(), "eidnara-config-proj-"));
+            const fs = require("node:fs") as typeof import("node:fs");
+            fs.mkdirSync(join(xdg, "eidnara"));
+            // A link that names itself cannot be looked up.
+            fs.symlinkSync("eidnara.jsonc", join(xdg, "eidnara", "eidnara.jsonc"));
+            writeFileSync(join(xdg, "eidnara", "eidnara.json"), beside);
+            const origXdg = process.env.XDG_CONFIG_HOME;
+            process.env.XDG_CONFIG_HOME = xdg;
+            try {
+                const { config, withholdsResults } = loadPluginConfigDetailed(projectDir);
+                // Nobody can tell whether such a file names the scope, and the words of a refused write go by it.
+                expect(config.retention?.transient_scope, beside).toBe("session");
+                expect(withholdsResults, beside).toBe(true);
+            } finally {
+                if (origXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+                else process.env.XDG_CONFIG_HOME = origXdg;
+            }
+        }
     });
 
     it("a project's list draws the project's warning alone, also where it cannot be read", () => {

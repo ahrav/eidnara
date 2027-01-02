@@ -360,7 +360,7 @@ function notifyTodowriteTaken(ctx: ExtensionContext): void {
     shown[PI_TODOWRITE_NOTICE_SHOWN] = true;
 }
 
-/** As the ones above, for the notice of a list of transient tools that cannot be read. */
+/** As the ones above, for the notice of a list of transient tools, or of a scope of theirs, that cannot be read. */
 const PI_UNREAD_LIST_NOTICE_SHOWN = Symbol.for("eidnara.pi.unread-list-notice-shown");
 
 /** The process's set of the warnings on a name that Pi has shown. `/reload` empties it, since a file can have been corrected ahead of it. */

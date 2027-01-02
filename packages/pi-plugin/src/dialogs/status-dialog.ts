@@ -114,7 +114,7 @@ export interface StatusDialogDeps {
     standingNotice?: string | undefined;
     /**
      * Names a project settings file in the session's directory that Pi does not read and, on a line of its own behind it,
-     * says that the user's list of transient tools cannot be read; empty where neither stands.
+     * says that the user's list of transient tools or their scope cannot be read; empty where neither stands.
      */
     unreadFileNotice?: string | undefined;
     /** Whether a new session begins with memories, by the user's settings. */

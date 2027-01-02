@@ -264,6 +264,26 @@
             "scope_fault": true
         },
         {
+            "name": "a scope of another value beside a list that names no tool",
+            "user": "{\"retention\":{\"transient_tools\":[],\"transient_scope\":\"sesion\"}}",
+            "transient": [],
+            "kept": [
+                "vault"
+            ],
+            "scope": "session",
+            "scope_fault": true
+        },
+        {
+            "name": "a scope of another value and no list",
+            "user": "{\"retention\":{\"transient_scope\":\"sesion\"}}",
+            "transient": [],
+            "kept": [
+                "vault"
+            ],
+            "scope": "session",
+            "scope_fault": true
+        },
+        {
             "name": "a list that cannot be read under the scope of the session",
             "user": "{\"retention\":{\"transient_tools\":\"vault\",\"transient_scope\":\"session\"}}",
             "cause": "/retention/transient_tools is not an array",

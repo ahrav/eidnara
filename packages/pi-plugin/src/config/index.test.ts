@@ -11,7 +11,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import {
@@ -3321,8 +3321,13 @@ describe("transient-tools fixture", () => {
             }
             const { config, warnings, withholdsResults } = loadPiConfigDetailed({ cwd });
             const isTold = row.cause !== undefined || row.scope_fault === true;
-            const isWithheld = isTold || (row.transient ?? []).length > 0;
+            // A scope that cannot be read leaves the list as it reads, which can name no tool.
+            const isWithheld = row.cause !== undefined || (row.transient ?? []).length > 0;
             // A member read from the parsed list says no where the list cannot be read, since its key is taken out.
+            if (row.scope_fault)
+                expect(config.retention?.transient_tools ?? [], row.name).toEqual(
+                    row.transient ?? [],
+                );
             expect(withholdsResults, row.name).toBe(isWithheld);
             // No reference in the list is replaced, so none takes another setting with it or has a file read.
             expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
@@ -3338,6 +3343,26 @@ describe("transient-tools fixture", () => {
             const written = config.retention?.transient_scope ?? "answer";
             expect(written, row.name).toBe(row.scope ?? "answer");
             if (isTold) expect(warnings[0], row.name).toBe(named[0] as string);
+        }
+    });
+
+    it("a file that cannot be opened holds to the session's end, over an eidnara.json beside it too", () => {
+        for (const beside of [
+            "{}",
+            '{ "retention": { "transient_tools": ["vault"], "transient_scope": "answer" } }',
+        ]) {
+            const cwd = makeTempRoot("eidnara-pi-cwd-");
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            const path = writeUserConfig(home, "{}");
+            // A directory in the file's place cannot be read.
+            rmSync(path);
+            mkdirSync(path);
+            writeFileSync(join(dirname(path), "eidnara.json"), beside);
+            const { config, withholdsResults } = loadPiConfigDetailed({ cwd });
+            // Nobody can tell whether such a file names the scope, and the words of a refused write go by it.
+            expect(config.retention?.transient_scope, beside).toBe("session");
+            expect(withholdsResults, beside).toBe(true);
         }
     });
 

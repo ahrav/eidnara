@@ -25,7 +25,7 @@ export interface EidnaraSearchToolDeps {
     resolveSessionDirectory?: SessionDirectoryResolver;
     /** Searches the summaries of the session. Absent where Eidnara folds none, so that source finds nothing there. */
     summaries?: SummarySearch;
-    /** Whether results of any tool are kept nowhere, as the load of the project at `projectRoot` read the user's file. Asked at each search, since a session of Pi can move to another project. A search that finds nothing says so. */
+    /** Whether results of any tool are kept nowhere, as the load of the project at `projectRoot` read the user's file: its list names a tool or cannot be read. Asked at each search, since a session of Pi can move to another project. A search that finds nothing says so. */
     withholdsResults?: (projectRoot: string) => boolean;
     /** Whether the caller is offered `eidnara_memory`, whose `get` a cut text names. The context researcher is not. Pi asks its registry at each search and not the active tools, so a session in which the tool is registered and switched off is still named the read, as the host wire protocol says (section 7.9). True where it is left out. */
     hasGet?: () => boolean;

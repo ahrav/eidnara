@@ -57,7 +57,11 @@ import {
     redactConfigIssuePath,
     redactConfigValue,
 } from "@eidnara/opencode/config/schema/issue-path";
-import { takeUnreadTransientTools } from "@eidnara/opencode/config/transient-tools";
+import {
+    settleTransientTools,
+    takeUnreadTransientTools,
+    type UnreadTransientTools,
+} from "@eidnara/opencode/config/transient-tools";
 import {
     type SubstituteFailure,
     substituteConfigVariables,
@@ -89,14 +93,14 @@ export interface LoadPiConfigResult {
     unreadUserFile?: string;
     warnings: string[];
     /**
-     * What says that the user's list of transient tools cannot be read. `shown` is the loader's sentence, which
+     * What says that the user's list of transient tools or their scope cannot be read. `shown` is the loader's sentence, which
      * `warnings` holds behind `[user config] `, after {@link nameWarnings} alone. `stored` is that sentence for the status, whose text Pi's session
      * keeps: it names the file with no directory.
      */
     unreadTransientTools?: { shown: string; stored: string } | undefined;
     /** What {@link takeNameWarnings} says of a name that is not in force as it was meant; `warnings` holds each first, behind its prefix. */
     nameWarnings: string[];
-    /** Whether results of any tool are withheld: the user's list of transient tools names one or cannot be read. */
+    /** Whether results of any tool are withheld: the user's list of transient tools names one or cannot be read. A scope that cannot be read beside a list that names none withholds nothing. */
     withholdsResults: boolean;
     loadedFromPaths: string[];
     admission: ConfigAdmission;
@@ -129,8 +133,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     authorityRejections: string[];
     /** Whether the file is no JSONC as it is written, where `config` was read behind the replacement of its tokens. */
     unread?: boolean;
-    /** The warning on the user's file where its list of transient tools cannot be read. */
-    unreadTransientTools?: string;
+    /** What the user's file says where its list of transient tools or their scope cannot be read, with the warning on it. */
+    unreadTransientTools?: UnreadTransientTools;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
     /** The line of {@link readTierFile} on the `eidnara.json` beside a file that gives an object as it is written. */
@@ -208,14 +212,13 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         const failure = error instanceof Error ? error.message : String(error);
         const message = [...(read?.rejections ?? []), failure].join("; ");
         const warning = `${path}: failed to load config: ${message}; using defaults for this file.`;
-        const config: Record<string, unknown> =
-            scope === "user" && writesPrincipal(read?.rawText ?? "") ? { principal: null } : {};
         return {
             path,
             writtenText: "",
             tokensSubstituted: scope === "user",
             scope,
-            config,
+            config:
+                scope === "user" && writesPrincipal(read?.rawText ?? "") ? { principal: null } : {},
             ...optOutsBeside(beside),
             unreadPath: path,
             warnings: [warning],
@@ -225,7 +228,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
                 scope,
                 path,
                 read?.rejections.length === 0 ? read.rawText : undefined,
-                config,
+                {},
             ),
             loadOutcome:
                 typeof (error as { code?: unknown }).code === "string"
@@ -559,19 +562,18 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     }
     // As a file that could not be read. The refusal says the fault, and the tier's own warnings hold none, so that one line
     // says the fault. The line on tool results stands beside it, as for every file of the user that is not read.
-    const unlooked: Record<string, unknown> = {};
     if (fault)
         loadedFiles.push({
             path: fault.file,
             writtenText: "",
             tokensSubstituted: true,
             scope: "user",
-            config: unlooked,
+            config: {},
             warnings: [],
             substitutionFailures: [],
             authorityRejections: [fault.sentence],
             loadOutcome: "project-file-io-error",
-            unreadTransientTools: takeUnreadTransientTools("user", fault.file, undefined, unlooked),
+            unreadTransientTools: takeUnreadTransientTools("user", fault.file, undefined, {}),
         });
 
     let rawConfig: Record<string, unknown> = {};
@@ -667,9 +669,11 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     );
     for (const { scope, unreadBeside } of loadedFiles)
         if (unreadBeside) warnings.unshift(`[${scope} config] ${unreadBeside}`);
-    const unread = userLoaded?.unreadTransientTools;
+    const unreadTools = userLoaded?.unreadTransientTools;
+    const unread = unreadTools?.warning;
     const unreadFile = userLoaded?.unreadPath ?? userLoaded?.path ?? "";
     if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);
+    const withholdsResults = settleTransientTools(parsed.config, unreadTools);
     const person = userLoaded ? namedPerson(parsed.config.principal, userLoaded.path) : undefined;
     const projectLoaded = loadedFiles.find(({ scope }) => scope === "project");
     const userRead = userLoaded && { ...userLoaded, outcome: userLoaded.loadOutcome };
@@ -697,7 +701,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
                 ? undefined
                 : { shown: unread, stored: unread.replace(unreadFile, basename(unreadFile)) },
         nameWarnings,
-        withholdsResults: !!unread || !!parsed.config.retention?.transient_tools?.length,
+        withholdsResults,
         // No user's file was looked for under a fault.
         loadedFromPaths: loadedFiles.map(({ path }) => path).filter((path) => path !== fault?.file),
         loadOutcome: combinedOutcome({

@@ -62,7 +62,11 @@ import {
     redactConfigIssuePath,
     redactConfigValue,
 } from "./schema/issue-path";
-import { takeUnreadTransientTools } from "./transient-tools";
+import {
+    settleTransientTools,
+    takeUnreadTransientTools,
+    type UnreadTransientTools,
+} from "./transient-tools";
 import { type SubstituteFailure, substituteConfigVariables } from "./variable";
 
 export type { ConfigAdmission } from "./fold-authority";
@@ -96,7 +100,7 @@ export interface LoadResultDetailed {
     isHomeDeclined: boolean;
     /** The person that the user's file names. */
     person: NamedPerson | undefined;
-    /** Whether results of any tool are withheld: the user's list of transient tools names one or cannot be read. */
+    /** Whether results of any tool are withheld: the user's list of transient tools names one or cannot be read. A scope that cannot be read beside a list that names none withholds nothing. */
     withholdsResults: boolean;
     loadOutcome: LoadOutcome;
     admission: ConfigAdmission;
@@ -121,8 +125,8 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
     authorityRejections: string[];
     /** Whether the file is no JSONC as it is written, where `config` was read behind the replacement of its tokens. */
     unread?: boolean;
-    /** The warning on the user's file where its list of transient tools cannot be read. */
-    unreadTransientTools?: string;
+    /** What the user's file says where its list of transient tools or their scope cannot be read, with the warning on it. */
+    unreadTransientTools?: UnreadTransientTools;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
     /** The line of {@link readTierFile} on the `eidnara.json` beside a file that gives an object as it is written. */
@@ -136,18 +140,17 @@ function failedLoad(
     outcome: LoadOutcome,
     writtenText?: string,
 ): LoadedConfigFileDetailed {
-    const config = {};
     return {
         path: configPath,
         writtenText: "",
         tokensSubstituted: source === "user",
-        config,
+        config: {},
         warnings: [warning],
         outcome,
         source,
         substitutionFailures: [],
         authorityRejections: [warning],
-        unreadTransientTools: takeUnreadTransientTools(source, configPath, writtenText, config),
+        unreadTransientTools: takeUnreadTransientTools(source, configPath, writtenText, {}),
     };
 }
 
@@ -741,7 +744,8 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     for (const file of [projectLoaded, userLoaded])
         if (file?.unreadBeside) allWarnings.unshift(`[${file.source} config] ${file.unreadBeside}`);
     const unread = userLoaded?.unreadTransientTools;
-    if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
+    if (unread !== undefined) allWarnings.unshift(`[user config] ${unread.warning}`);
+    const withholdsResults = settleTransientTools(config, unread);
     const person = userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined;
     takeNameWarnings(allWarnings, person, projectLoaded?.path, userLoaded);
 
@@ -775,7 +779,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userLoaded?.config.allow_home_project === false,
         person,
-        withholdsResults: !!unread || !!config.retention?.transient_tools?.length,
+        withholdsResults,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,
         sources,

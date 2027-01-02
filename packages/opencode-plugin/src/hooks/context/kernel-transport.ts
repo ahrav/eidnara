@@ -120,8 +120,11 @@ export interface KernelClientConfig {
     /** The files that turned memory off, which a plugin's loader adds and no configuration file sets. It moves no switch. */
     memoryOffSources?: readonly MemoryOffSource[];
     host?: { connection_file?: string };
-    /** The scope as the plugin's loader left it: `"session"` wherever the daemon counts it so. */
-    retention?: { transient_scope?: string };
+    /**
+     * The scope as the plugin's loader left it, `"session"` wherever the daemon counts it so, beside the list. A list that
+     * reads and names no tool holds to no session's end; one that cannot be read is every tool, and is not here.
+     */
+    retention?: { transient_scope?: string; transient_tools?: readonly string[] };
 }
 
 interface SharedKernelState {
@@ -406,7 +409,9 @@ export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
         tokens,
         enabled,
         memoryOffSources: args.config.memoryOffSources,
-        toTheEnd: args.config.retention?.transient_scope === "session",
+        toTheEnd:
+            args.config.retention?.transient_scope === "session" &&
+            args.config.retention.transient_tools?.length !== 0,
         sessionId: args.sessionId,
         projectRoot,
     });
