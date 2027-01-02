@@ -22,8 +22,8 @@
     {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "t", "versions": [2], "sources": ["host_team", "host_references"], "operations": ["reach"], "expect": {"bound": {}}}},
     {"reach": {"gateway": "h", "sources": [{"source": "host_references", "workspace": "e"}], "expect": "denied"}},
     {"reach": {"gateway": "h", "sources": [{"source": "host_team", "workspace": "e"}], "expect": {"refused": "directory_unresolved"}}},
-    {"bind": {"gateway": "i", "workspace": "a", "principal": "p", "host_session": "u", "versions": [2], "sources": ["hosts"], "operations": ["find", "reach"], "expect": {"bound": {}}}},
-    {"reach": {"gateway": "i", "sources": [{"source": "hosts", "workspace": "b"}], "expect": "reached"}},
-    {"find": {"gateway": "i", "query": "delta", "sources": ["hosts"], "limit": 5, "deadline_ms": 5000, "expect": {"count": 1, "includes": ["in-b"], "sources": [{"source": "hosts", "outcome": "complete", "freshness": "current"}]}}}
+    {"bind": {"gateway": "i", "workspace": "a", "principal": "p", "host_session": "u", "versions": [2], "sources": ["hosts", "x_host"], "operations": ["find", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "i", "sources": [{"source": "hosts", "workspace": "b"}, {"source": "x_host", "workspace": "d"}], "expect": "reached"}},
+    {"find": {"gateway": "i", "query": "delta", "sources": ["hosts", "x_host"], "limit": 5, "deadline_ms": 5000, "expect": {"count": 2, "includes": ["in-b", "in-d"], "sources": [{"source": "hosts", "outcome": "complete", "freshness": "current"}, {"source": "x_host", "outcome": "complete", "freshness": "current"}]}}}
   ]
 }

@@ -6280,6 +6280,7 @@ async fn a_late_call_for_the_hosts_records_is_told_that_no_call_sends_one() {
     let arrivals = [call(1, now), call(2, now - Duration::from_secs(9))];
     let (_, replies, _) = tool_replies_to(&mut fixture, bind, arrivals).await;
     assert_eq!(fixture.calls(), [Call::Open]);
+    assert_eq!(replies.len(), 2);
     for (reply, report) in replies.iter().zip([complete(), outcome("unavailable")]) {
         let result = &reply["result"];
         let report = host_records_scripted::of_host(report);
