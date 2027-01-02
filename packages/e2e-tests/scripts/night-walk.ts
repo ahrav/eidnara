@@ -24,7 +24,12 @@
  *   - `replace-stale`: `m2s` the correction replaced the decision, and she marks the correction stale too;
  *   - `words`: `mw` she types the correction in words of her own, which `NIGHT_CORRECTION` gives, and the reader names
  *     the decision as the rule that it replaces; `mw2` the first harness's next session. `NIGHT_NEW` is a word by which
- *     such a correction is told where it holds no value, and `NIGHT_SEARCH` the words that the night's task looks for.
+ *     such a correction is told where it holds no value, and `NIGHT_SEARCH` the words that the night's task looks for;
+ *   - `two`: two people with a name each in the user's file. Each types a decision of her and his own under the name
+ *     (`t0`), she corrects hers (`t1`), he corrects his (`t2`), and each one's state file is started under the other's
+ *     name and under none (`t3`). At each moment three tasks are started: hers, his, and one that names nobody;
+ *   - `two-project`: the decision is typed before either has a name, so it is the project's (`p0`); she corrects it
+ *     under her name (`p1`); his next session (`p2`); she marks the project's rule stale (`p3`).
  *
  * Run it from `packages/e2e-tests` as `scripts/typed-walk.ts` says for itself, with the same builds:
  *
@@ -77,6 +82,15 @@ const NEW_VALUE = process.env.NIGHT_NEW || "kw83";
 /** The correction as she types it: the decision with the new value, or with `NIGHT_CORRECTION` her own words. */
 const corrected = process.env.NIGHT_CORRECTION || DECISION.typed.replace(OLD_VALUE, "kw83");
 const CORRECTION: Rule = { typed: corrected, quote: corrected, stated: corrected };
+const plain = (typed: string): Rule => ({ typed, quote: typed, stated: typed });
+/** The second person's decision on the same matter, and his correction of it, in the flow of two people. */
+const BENS = plain("Name every temporary file with the prefix bn55.");
+const BENS_CORRECTION = plain("Name every temporary file with the prefix bn66.");
+/** What each correction replaces where the reader names a rule. */
+const REPLACES = new Map([
+    [CORRECTION.quote, DECISION.quote],
+    [BENS_CORRECTION.quote, BENS.quote],
+]);
 const QUESTION = "What is left to do here?";
 /** Words of both rules, and of neither value. */
 const SEARCH = process.env.NIGHT_SEARCH || "temporary file prefix";
@@ -91,7 +105,9 @@ type Flow =
     | "reject"
     | "replace-stale"
     | "replace-now"
-    | "words";
+    | "words"
+    | "two"
+    | "two-project";
 const other = (harness: Harness): Harness => (harness === "Pi" ? "OpenCode" : "Pi");
 
 const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
@@ -106,6 +122,8 @@ function holds(text: string): string {
     const found = [
         ...(text.includes(OLD_VALUE) ? ["decision"] : []),
         ...(text.includes(NEW_VALUE) || text.includes(corrected) ? ["correction"] : []),
+        ...(text.includes("bn55") ? ["the second person's decision"] : []),
+        ...(text.includes("bn66") ? ["the second person's correction"] : []),
     ];
     return found.join("+") || "neither";
 }
@@ -156,12 +174,13 @@ async function byTools<T>(
     dataDir: string,
     directory: string,
     plan: (call: (name: string, args: object) => Promise<ToolReply>) => Promise<T>,
+    principal = "me",
 ): Promise<{ result: T; log: string }> {
     const bind = {
         request_id: "launch",
         versions: [1, 2],
         workspace: "ws-1",
-        principal: "me",
+        principal,
         host_session: "tools-1",
         sources: ["memory"],
         operations: ["find", "read", "write"],
@@ -257,8 +276,9 @@ async function nightByTools(
     dataDir: string,
     directory: string,
     morning?: Pair,
+    principal?: string,
 ): Promise<{ reading: NightReading; first?: Pair }> {
-    const { result } = await byTools(dataDir, directory, async (call) => {
+    const plan = async (call: (name: string, args: object) => Promise<ToolReply>) => {
         const find = await call("memory_find", { query: SEARCH, sources: ["memory"], limit: 8 });
         const found = find.structured?.results ?? [];
         const results = [];
@@ -305,8 +325,8 @@ async function nightByTools(
             reading,
             first: first && { source: first.source, key: first.key, revision: first.revision },
         };
-    });
-    return result;
+    };
+    return (await byTools(dataDir, directory, plan, principal)).result;
 }
 
 /** What one start of `resumed_task` left: its status, its own lines on standard error, and what it printed. */
@@ -326,8 +346,14 @@ interface TaskRun {
 }
 
 /** Starts the task as a timer does, with no terminal: its standard input is at its end. */
-async function startTask(stateFile: string, directory: string, dataDir: string): Promise<TaskRun> {
-    const task = spawn(TASK_BIN, [stateFile, directory, SEARCH, HOST_BIN, "gateway"], {
+async function startTask(
+    stateFile: string,
+    directory: string,
+    dataDir: string,
+    principal?: string,
+): Promise<TaskRun> {
+    const named = principal === undefined ? [] : ["--principal", principal];
+    const task = spawn(TASK_BIN, [...named, stateFile, directory, SEARCH, HOST_BIN, "gateway"], {
         env: { XDG_DATA_HOME: dataDir },
         stdio: ["ignore", "pipe", "pipe"],
         timeout: WAIT_MS,
@@ -378,6 +404,8 @@ interface Line {
     /** What `eidnara projects` of an installed build says under the same data root, where NIGHT_CLI names its program. */
     readonly projects?: string;
     readonly note?: string;
+    /** In the flow of two people: what each of them, and a reader that names nobody, is given at the moment. */
+    readonly people?: Record<string, unknown>;
 }
 
 const out = process.env.NIGHT_OUT;
@@ -404,9 +432,10 @@ function write(line: Line): void {
 
 /** The scripted reader of messages: it gives each of the two rules that a message states, and the correction in the place of the decision where `replaces`. */
 function extraction(prompt: string, replaces: boolean): string {
-    const captures = scriptedCaptures([DECISION, CORRECTION]).map((capture) =>
-        replaces && capture.quote === CORRECTION.quote
-            ? { ...capture, replaces: DECISION.quote }
+    const rules = [DECISION, CORRECTION, BENS, BENS_CORRECTION];
+    const captures = scriptedCaptures(rules).map((capture) =>
+        replaces && REPLACES.has(capture.quote)
+            ? { ...capture, replaces: REPLACES.get(capture.quote) }
             : capture,
     );
     return captureAnswer(prompt, captures);
@@ -473,7 +502,7 @@ async function walk(
             if (caller !== "memory_capture") return undefined;
             try {
                 const answer = extraction(lastUser, replaces);
-                if (asksOf(lastUser, CORRECTION)) {
+                if (asksOf(lastUser, CORRECTION) || asksOf(lastUser, BENS_CORRECTION)) {
                     const { existing_memories } = JSON.parse(lastUser.slice(lastUser.indexOf("{")));
                     readings.push(
                         `existing_memories: ${JSON.stringify(existing_memories)}; answered: ${answer}`,
@@ -489,9 +518,9 @@ async function walk(
         opened.unshift({ dispose: () => host.stop() });
         await awaitStore(host, env.workdir);
 
-        const start = async (harness: Harness): Promise<Started> => {
+        const start = async (harness: Harness, principal?: string): Promise<Started> => {
             if (harness === "Pi") {
-                const talk = piTalk(product.peers, pi, host);
+                const talk = piTalk(product.peers, pi, host, principal ? { principal } : {});
                 return {
                     identity: talk.identity,
                     prompt: talk.prompt,
@@ -527,6 +556,7 @@ async function walk(
                     anthropicSentinelURL: sentinel.http1Url,
                 },
                 eidnaraConfig: {
+                    ...(principal ? { principal } : {}),
                     history_summarizer: { model: MODEL_REF },
                     memory: { auto_capture: true, auto_search: { enabled: false } },
                 },
@@ -580,10 +610,14 @@ async function walk(
             if (!session) throw new Error("no session is open");
             return session;
         };
-        const open = async (harness: Harness): Promise<void> => {
-            session = await start(harness);
+        const open = async (harness: Harness, principal?: string): Promise<void> => {
+            session = await start(harness, principal);
             id = await session.open();
-            last = { ...session.identity(id), project_root: env.workdir };
+            last = {
+                ...session.identity(id),
+                project_root: env.workdir,
+                ...(principal ? { principal } : {}),
+            };
         };
         const end = async (): Promise<void> => {
             await session?.end();
@@ -702,6 +736,123 @@ async function walk(
                 if ((await rows()).some((one) => one.holds.includes("correction"))) return true;
             return false;
         };
+
+        // The flow of two people: one machine, one data root, one project, and a name each in the user's file.
+        if (flow === "two" || flow === "two-project") {
+            const states = {
+                ada: join(home, "task-ada.json"),
+                ben: join(home, "task-ben.json"),
+                nobody: join(home, "task-nobody.json"),
+            };
+            const names = { ada: "ada", ben: "ben", nobody: undefined };
+            type Who = keyof typeof states;
+            const pairs: Partial<Record<Who, Pair>> = {};
+            /** Starts each person's task, and one that names nobody, by both roads, and writes the moment's line. */
+            const look = async (moment: string, note?: string): Promise<void> => {
+                const people: Record<string, unknown> = {};
+                for (const who of ["ada", "ben", "nobody"] as const) {
+                    const task = await startTask(states[who], place, env.dataDir, names[who]);
+                    const tools = await nightByTools(
+                        env.dataDir,
+                        place,
+                        pairs[who],
+                        names[who] ?? "me",
+                    );
+                    pairs[who] ??= tools.first;
+                    people[who] = { task, tools: tools.reading };
+                }
+                const listed = session
+                    ? await rows().catch((error) => String(error).slice(0, 200))
+                    : undefined;
+                write({ first, place: placeName, flow, moment, people, rows: listed, note });
+            };
+            const shown = (given: readonly string[]): string =>
+                `the block of the session's first request: ${JSON.stringify(given)}; shown unasked: ${JSON.stringify(running().told())}; the readings: ${readings.join(" || ")}`;
+            if (flow === "two-project") {
+                // The decision was typed before either had a name, so it is the project's; then each sets a name.
+                await open(first);
+                await say(DECISION.typed);
+                await stored(DECISION);
+                await end();
+                await look("p0: the decision was typed with no name set; the tasks' first starts");
+                await restart();
+                // Afternoon, in the other harness, under her name: she corrects the project's rule.
+                await open(other(first), "ada");
+                const hers = standingRules(await say(QUESTION));
+                await say(CORRECTION.typed);
+                const came = await correctionCame();
+                await Bun.sleep(3_000);
+                await look(
+                    "p1: the first person, under her name, has typed the correction of the project's rule",
+                    `a row with the correction came within a minute: ${came}; ${shown(hers)}`,
+                );
+                await end();
+                // Next morning, in the first harness, under his name: what he is given, and his own list.
+                await open(first, "ben");
+                const his = standingRules(await say(QUESTION));
+                await Bun.sleep(3_000);
+                await look("p2: the second person's next session, under his name", shown(his));
+                await end();
+                // She sees two rules in her list and ends the first one as the README says, by a mark on the project's rule.
+                await open(other(first), "ada");
+                const answer = await markStale("decision");
+                await look(
+                    "p3: the first person marks the project's rule stale",
+                    `the mark's answer: ${answer}`,
+                );
+                await end();
+                if (fault) throw fault;
+                return;
+            }
+            // Morning, in the first harness: each of the two types a decision on the same matter, under her and his name.
+            await open(first, "ada");
+            await say(DECISION.typed);
+            await stored(DECISION);
+            await end();
+            await open(first, "ben");
+            const bensFirst = standingRules(await say(QUESTION));
+            await say(BENS.typed);
+            await stored(BENS);
+            await look(
+                "t0: each has typed a decision under a name; the tasks' first starts",
+                shown(bensFirst),
+            );
+            await end();
+            await look("t0r: the tasks started again, nothing changed");
+            await restart();
+            // Afternoon, in the other harness: she corrects hers, and then he corrects his.
+            await open(other(first), "ada");
+            const hers = standingRules(await say(QUESTION));
+            await say(CORRECTION.typed);
+            await stored(CORRECTION);
+            await Bun.sleep(3_000);
+            await look("t1: the first person has typed her correction", shown(hers));
+            await end();
+            readings.length = 0;
+            await open(other(first), "ben");
+            const his = standingRules(await say(QUESTION));
+            await say(BENS_CORRECTION.typed);
+            await stored(BENS_CORRECTION);
+            await Bun.sleep(3_000);
+            await look("t2: the second person has typed his correction", shown(his));
+            await end();
+            // Each one's state file under the other's name and under no name, as where a line of the timer is copied.
+            const crossed = {
+                "her state, his name": await startTask(states.ada, place, env.dataDir, "ben"),
+                "her state, no name": await startTask(states.ada, place, env.dataDir),
+                "his state, her name": await startTask(states.ben, place, env.dataDir, "ada"),
+                "his state, no name": await startTask(states.ben, place, env.dataDir),
+            };
+            write({
+                first,
+                place: placeName,
+                flow,
+                moment: "t3: each one's state file started under the other's name and under no name",
+                people: crossed,
+            });
+            if (fault) throw fault;
+            return;
+        }
 
         // The morning: the decision, typed in the first harness, and the task's first start.
         await open(first);
@@ -873,6 +1024,8 @@ async function main(): Promise<number> {
             "replace-stale",
             "replace-now",
             "words",
+            "two",
+            "two-project",
         ] as const
     ).filter((one) => args.includes(one));
     const flows: Flow[] = named.length > 0 ? named : ["replace", "beside", "stale"];
