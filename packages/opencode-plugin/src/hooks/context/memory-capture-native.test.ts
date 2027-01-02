@@ -89,6 +89,8 @@ function harness(overrides: {
     abortedAnswer?: boolean;
     /** The private root is created without `git`; the harness skips the `.git` expectation. */
     gitless?: boolean;
+    /** What OpenCode answers for the private session by its id: the session's row, with all that it took. */
+    row?: unknown;
 }): Harness {
     const directories: string[] = [];
     const disposed: string[] = [];
@@ -175,6 +177,12 @@ function harness(overrides: {
                         ],
                     },
                 };
+            },
+            get: async (input: { path: { id: string }; query: { directory: string } }) => {
+                expect(sessions.get(input.path.id)).toBe(input.query.directory);
+                // The row is read while the session stands.
+                expect(calls).not.toContain(`delete ${input.path.id}`);
+                return overrides.row ?? { error: { name: "UnknownError" } };
             },
             abort: async (input: { path: { id: string }; query: { directory: string } }) => {
                 expect(sessions.get(input.path.id)).toBe(input.query.directory);
@@ -616,13 +624,26 @@ describe("OpenCode native memory capture executor", () => {
     // asked hears the same call's figures as OpenCode has them: its cost, and the reasoning beside the output. Rejects
     // a cost that is worked out here, an output that holds the reasoning, no figure for an answer that only reasoned
     // or that a filter ended with an error, and a figure with a cost that is no amount, with no tokens at all, or
-    // beside a private session that OpenCode would not delete and so counts by itself.
+    // beside a private session that OpenCode would not delete and so counts by itself. Where OpenCode answers for the
+    // private session, the figure is that session's own, with each step of it: rejects the last answer's figure
+    // there, a row's figure beside another model's answer, and a row without a whole count in the answer's place.
     it("reports what OpenCode says the call took, in the wire's four counts, and nothing where it names none", async () => {
         const tokens = { input: 31, output: 13, reasoning: 4, cache: { read: 5, write: 2 } };
         const none = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } };
         const filtered = { finish: "content-filter", error: { name: "ContentFilterError" } };
         const took = [0.25, 31, 13, 4, 5, 2];
+        // Three steps of the same size, as the session's row adds them up.
+        const steps = { input: 93, output: 39, reasoning: 12, cache: { read: 15, write: 6 } };
+        const whole = { data: { id: "native-child-1", cost: 0.75, tokens: steps } };
+        const all = [0.75, 93, 39, 12, 15, 6];
+        const rows = new Map<unknown, unknown>([
+            [all, whole],
+            [took, { data: { cost: 0.75, tokens: { ...steps, input: 92.5 } } }],
+        ]);
         for (const [info, end, isReported, figure, isKept] of [
+            [{ tokens, cost: 0.25 }, undefined, true, all, false],
+            [{ tokens, cost: 0.25, finish: "length" }, "output_limit", true, all, false],
+            [{ tokens, finish: "length", modelID: "other" }, "model_failed", false, whole, false],
             [{ tokens, cost: 0.25 }, undefined, true, took, false],
             [{ tokens, cost: 0.25, finish: "length" }, "output_limit", true, took, false],
             [{ tokens, cost: 0.25, finish: "content-filter" }, "model_failed", true, took, false],
@@ -650,7 +671,9 @@ describe("OpenCode native memory capture executor", () => {
             const kept = isKept
                 ? { delete: async () => ({ error: { name: "UnknownError" } }) }
                 : {};
-            const h = harness({ answered: answerOf(info), ...kept });
+            // `whole` in the figure's place: the row holds a figure, and none is handed on.
+            const row = figure === whole ? whole : rows.get(figure);
+            const h = harness({ answered: answerOf(info), ...kept, row });
             lastClient = h.client;
             const executor = openCodeMemoryCaptureExecutor(
                 h.client as never,
@@ -668,7 +691,27 @@ describe("OpenCode native memory capture executor", () => {
             expect(reported).toEqual(
                 isReported ? [{ input: 31, output: 17, cache_read: 5, cache_write: 2 }] : [],
             );
-            expect(figures).toEqual(figure ? [["asked", figure]] : []);
+            expect(figures).toEqual(figure && figure !== whole ? [["asked", figure]] : []);
+        }
+    });
+
+    // Rejects a failure of OpenCode's totals that takes the reading's answer, that leaves its project counted as busy
+    // for good, or that nobody hears of.
+    it("keeps a reading's answer and frees its project where the totals throw", async () => {
+        const tokens = { input: 31, output: 13, reasoning: 4, cache: { read: 5, write: 2 } };
+        const h = harness({ answered: answerOf({ tokens, cost: 0.25 }) });
+        lastClient = h.client;
+        const warn = spyOn(logger.log, "warn").mockImplementation(() => {});
+        try {
+            const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN, {}, () => {
+                throw new Error("no room");
+            });
+            const ended = await executor(work, new AbortController().signal, undefined, "asked");
+            expect(ended).toEqual({ model: "custom/m", text: '{"ok":true}' });
+            expect(warn.mock.calls.map(([, failures]) => failures)).toEqual([["totals: no room"]]);
+            expect(__nativeCaptureTest.state.inFlight).toBe(0);
+        } finally {
+            warn.mockRestore();
         }
     });
 

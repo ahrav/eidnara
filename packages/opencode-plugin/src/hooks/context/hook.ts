@@ -1403,10 +1403,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Has what waits read as a session opens, so that a later request of it can carry that. Nobody waits for it, and it
      * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon, but for
      * a session that came back, whose own deletion is tried first in any case. The sentence of the session's folder goes
-     * ahead of all that, also where capture is off, and so does the question for OpenCode's totals, at each hello of a
-     * session that has a route until the daemon has answered it once. */
+     * ahead of all that, also where capture is off, and so does the write for OpenCode's totals of what the session's
+     * summaries took, at each hello of a session that has a route until the daemon has answered it once. */
     const drainForOpening = (sessionId: string): void => {
-        void totals.ask(sessionId);
+        void totals.open(sessionId);
         askRootAgain(sessionDirectoryDeps, sessionId);
         void noticeFolder(sessionId);
         if (isCaptureClosing || openedSessions.has(sessionId)) return;
@@ -1925,8 +1925,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         client: deps.client,
         // Where the daemon is up: a session without a route asks nothing, and so starts none.
         status: async (id) =>
-            moduleClient.hasSessionRoute?.(id) ? statusAtRefusal(id) : undefined,
-        directory: sessionDirectoryFor,
+            moduleClient.hasSessionRoute?.(id)
+                ? { ...(await statusAtRefusal(id)), root: await projectRootForLiveSession(id) }
+                : undefined,
+        // What OpenCode named for the session, and not the directory that a failed read of it falls back to.
+        directory: async (id) => (await sessionDirectoryFor(id)) && namedDirectoryBySession.get(id),
         readings: readingsTaken,
         own: (childId) => void addBoundedSession(internalChildSessions, childId),
     });

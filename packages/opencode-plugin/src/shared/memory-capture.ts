@@ -1845,14 +1845,7 @@ export async function flushMemoryCapture(
         let usage: NativeCaptureUsage | undefined;
         try {
             result = await withTimeout(
-                execute(
-                    work,
-                    controller.signal,
-                    (said) => {
-                        usage = said;
-                    },
-                    input.sessionId,
-                ),
+                execute(work, controller.signal, (said) => void (usage = said), input.sessionId),
                 work.maxDurationMs + EXECUTOR_CLEANUP_GRACE_MS,
                 "native capture timed out",
             );

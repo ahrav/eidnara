@@ -63,24 +63,27 @@ describe.skipIf(!rustPrereqs.ok)("OpenCode's own accounting of a session's readi
             all(`SELECT ${TOTALS} FROM session WHERE id = ?`, id)[0];
         const { input_tokens: input, output_tokens: output } = USAGE;
         const times = (n: number) => ({ input: n * input, output: n * output });
+        /** The readings that stood in the child behind the turn before. */
+        let before = 0;
         try {
             for (const [turn, prompt] of [
                 "Use port 4321 for the staging deploys.",
                 "Go on.",
             ].entries()) {
                 await h.sendPrompt(session, prompt);
+                // At rest, with a reading of this turn, and the child holds each reading: nothing else ends the wait.
                 const kept = async () => {
-                    const readings = (await readingsAtRest(session)) ?? 0;
+                    const readings = await readingsAtRest(session);
                     const held = JSON.stringify(row(children()[0]?.id));
-                    return held === JSON.stringify(times(readings)) ? readings : undefined;
+                    const isNew = readings !== undefined && readings > before;
+                    return isNew && held === JSON.stringify(times(readings)) ? readings : undefined;
                 };
-                const read = await waitFor("the readings in the child", kept, 90_000, () =>
+                before = await waitFor("the readings in the child", kept, 90_000, () =>
                     h.diagnosticLog(),
                 );
                 const titles = children().map(({ title }) => title?.slice(0, 14));
                 expect(titles).toEqual(["eidnara-usage:"]);
                 expect(row(session)).toEqual(times(turn + 1));
-                expect(read).toBeGreaterThan(turn);
             }
             const parts = all("SELECT data FROM part WHERE session_id = ?", children()[0]?.id);
             const reasons = parts.map(({ data }) => JSON.parse(data ?? "{}").reason);

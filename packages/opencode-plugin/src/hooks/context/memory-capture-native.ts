@@ -641,6 +641,18 @@ function usageOf(tokens: AnswerTokens | undefined) {
     };
 }
 
+/** What OpenCode says an answer or a session took, as a figure: whole counts, a finite cost of at least zero, and
+ * something above zero. An answer without reported tokens adds nothing, and neither does a cost that is no amount. */
+function figureOf(held: { cost?: unknown; tokens?: unknown } | undefined): Figure | undefined {
+    const { cost = 0, tokens } = held ?? {};
+    const { input, output, reasoning, cache } = (tokens ?? {}) as Partial<AnswerTokens>;
+    const counts = [input, output, reasoning, cache?.read, cache?.write];
+    const isTold = counts.every(isTokenCount) && typeof cost === "number" && cost >= 0;
+    return isTold && cost < Infinity && cost + Math.max(...counts) > 0
+        ? [cost, ...counts]
+        : undefined;
+}
+
 /**
  * Captures run in a warm private project; only the session is per capture. `pluginUrl` is the address of
  * this plugin's file as OpenCode runs it, by which a private project loads it. Without a file nothing is
@@ -663,18 +675,15 @@ export function openCodeMemoryCaptureExecutor(
     onFigure?: (sessionId: string, figure: Figure) => void,
 ): NativeCaptureExecutor {
     return async (work, signal, reportUsage, sessionId) => {
-        /** What OpenCode says the answer took, for its totals; it waits there until the reading's own session is gone. */
+        /** What OpenCode says the answer took, for its totals, where the reading's own session does not say it. */
         let figure: Figure | undefined;
+        /** The answer names another model than the lease: OpenCode's totals get nothing of it. */
+        let isOther = false;
         /** The daemon gets its report, and the totals OpenCode's own figure, also where nothing was written but reasoning. */
         const tell = (info: { cost?: number; tokens?: AnswerTokens } | undefined): void => {
             const usage = usageOf(info?.tokens);
             if (usage) reportUsage?.(usage);
-            const { cost = 0, tokens } = info ?? {};
-            const { read, write } = tokens?.cache ?? {};
-            const counts = [tokens?.input, tokens?.output, tokens?.reasoning, read, write];
-            // An answer without reported tokens adds nothing, and neither does one whose cost is no amount.
-            const isTold = counts.every(isTokenCount) && Number.isFinite(cost) && cost >= 0;
-            if (isTold && cost + Math.max(...counts) > 0) figure = [cost, ...counts];
+            figure = figureOf(info);
         };
         const separator = work.model.indexOf("/");
         const providerID = work.model.slice(0, separator);
@@ -795,7 +804,7 @@ export function openCodeMemoryCaptureExecutor(
             );
             // Another model's or provider's answer is the model's failure, however it ended. One that names none is
             // judged by its error.
-            const isOther =
+            isOther =
                 (result?.info?.modelID ?? modelID) !== modelID ||
                 (result?.info?.providerID ?? providerID) !== providerID;
             const error = result?.info?.error;
@@ -852,18 +861,33 @@ export function openCodeMemoryCaptureExecutor(
             }
         } finally {
             signal.removeEventListener("abort", abort);
-            if (session)
-                // A session that stays holds what it took in OpenCode's store by itself: the call counts once.
-                await deleteChildSession(client, session, undefined, directory).then(
-                    () => figure && sessionId !== undefined && onFigure?.(sessionId, figure),
-                    (error) => {
-                        cleanupFailures.push(`delete: ${describeFailure(error)}`);
-                    },
+            let took: Figure | undefined;
+            if (session) {
+                // What OpenCode counted for the reading's own session, each step of it; else what the answer took.
+                const asked = { path: { id: session }, query: { directory } } as never;
+                const own = await withTimeout(
+                    Promise.resolve().then(() => client.session.get(asked)),
+                    CLEANUP_MS,
+                    "capture session read timed out",
+                ).catch(() => undefined);
+                const whole = isOther ? undefined : figureOf(normalizeSDKResponse(own, undefined));
+                // A session that stays holds what it took in OpenCode's store by itself, until a later start of
+                // OpenCode takes it away: the call counts once at the most.
+                took = await deleteChildSession(client, session, undefined, directory).then(
+                    () => whole ?? figure,
+                    (error) => void cleanupFailures.push(`delete: ${describeFailure(error)}`),
                 );
+            }
             project.inFlight -= 1;
             state.inFlight -= 1;
             // Projects that were all busy at admission become evictable only now.
             evictIdleProjects(client);
+            // The totals hear of it behind the cleanup, and a failure of theirs is none of the reading's.
+            try {
+                if (took && sessionId !== undefined) onFigure?.(sessionId, took);
+            } catch (error) {
+                cleanupFailures.push(`totals: ${describeFailure(error)}`);
+            }
             // Cleanup failures never change the capture outcome; the answer is already final.
             if (cleanupFailures.length > 0)
                 log.warn("[eidnara] native memory capture cleanup incomplete", cleanupFailures);

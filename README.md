@@ -2842,13 +2842,15 @@ In OpenCode, Eidnara keeps what these two kinds of calls took in a session of it
 OpenCode's list of sessions does not show the entry. It stands among your session's subagents, and `opencode stats`
 counts it in its totals, though not in its table by model. A reading counts for the session whose turn or opening had
 it made, also where the message is from another session of the project, with the cost and the tokens that OpenCode has
-for it, when it is made or at the end of that session's next turn. A summary counts at the base price that OpenCode
+for the reading's own session, when it is made or at the end of that session's next turn. A summary counts at the end
+of your session's next turn, with a reading, or when OpenCode next opens the session, at the base price that OpenCode
 lists for the model, and with no cost where it lists none. Nothing is kept while the daemon does not answer for your
-session, for a reading whose own session OpenCode could not delete, which `opencode stats` then counts by itself, or
-for a summary whose model the daemon's count does not name; a reading that is not kept when OpenCode ends stays out.
-Deleting your session deletes the entry, and a fork begins one of its own. OpenCode documents no way for a plugin to
-add to its accounting; where a release refuses the entry, `opencode stats` leaves these calls out, and
-`/eidnara-status` still counts them.
+session, or for a summary whose model the daemon's count does not name. A reading whose own session OpenCode did not
+delete in time is not kept either: `opencode stats` counts that session by itself while it stands. A reading that is
+not kept when OpenCode ends stays out, and so does what the daemon counted for a summary and Eidnara had not kept when
+the daemon stops, starts again or lets your session's count go. Deleting your session deletes the entry, and a fork
+begins one of its own. OpenCode documents no way for a plugin to add to its accounting; where a release refuses the
+entry, `opencode stats` leaves these calls out, and `/eidnara-status` still counts them.
 
 A sorting and a reading of your messages for memory go on when you press your harness's stop key. A message is read for
 memory also where you stopped its answer. Escape cancels `/eidnara-aug` while it prepares, where its notice names the
