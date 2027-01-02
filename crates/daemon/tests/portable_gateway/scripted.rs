@@ -3534,8 +3534,8 @@ async fn a_find_with_candidates_is_malformed() {
 /// PC5: the budget is read before each row is matched, so a page whose matching outlasts the budget stops
 /// within it with `deadline`. The clock here moves one millisecond at each reading, as matching takes time; a
 /// scan that read the clock only between calls would answer this page `complete`. The budget is read ahead of the
-/// query's terms too, and twice for the look for a waiting message, which the page's time limit shows, and a query with no
-/// term answers on the first of these readings and on its own. The budget is read again behind the keys, and for the gap of a kept row whose id the gateway does not
+/// query's terms too, and twice for the look for a waiting message, the first time ahead of the terms, which the page's time
+/// limit shows, and a query with no term answers on the first two of these readings and on its own. The budget is read again behind the keys, and for the gap of a kept row whose id the gateway does not
 /// name.
 #[tokio::test]
 async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
@@ -3609,11 +3609,11 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
             "{case}: no row is named in a call"
         );
     }
-    // A query with no term reads the clock at the receipt, at the check ahead of the terms and at its own check:
-    // at a deadline of 2 ms the first check leaves 1 ms and its own none, so it is `unavailable`, which a search
-    // with no check ahead of the terms, or a branch that answers `complete` on a spent budget, fails; at 3 ms it is
+    // A query with no term reads the clock at the receipt, at the two checks ahead of the terms and at its own check:
+    // at a deadline of 3 ms the checks leave 1 ms and its own none, so it is `unavailable`, which a search
+    // with no check ahead of the terms, or a branch that answers `complete` on a spent budget, fails; at 4 ms it is
     // `complete`.
-    for (deadline_ms, report) in [(2, outcome("unavailable")), (3, complete())] {
+    for (deadline_ms, report) in [(3, outcome("unavailable")), (4, complete())] {
         let found = fixture
             .find(&find_request(&handle, "", 2, deadline_ms))
             .await;
@@ -6379,22 +6379,26 @@ async fn a_tool_call_the_daemon_does_not_take_names_another_build_once() {
 }
 
 /// A look for a waiting message has a quarter of the time left and is made ahead of the first record. What it answers is
-/// told beside the records, which stand as they would without it: also where it fails, where it holds no count, and where it
+/// told beside the records, which stand as they would without it: also where it fails, where it holds no such word, and where it
 /// hangs, which leaves three quarters to them and says `unknown`. A daemon that is lost at it answers nothing. A query with
 /// no term and a source that is no memory make no look. It rejects a look with the whole budget as its limit, on which the
-/// Find of the hung queue is `unavailable`, one whose failure is the Find's, and one whose failure reads as `none`.
+/// Find of the hung queue is `unavailable`, one whose failure is the Find's, one whose failure reads as `none`, and one that
+/// takes a project for empty that was archived as it looked.
 #[tokio::test]
 async fn a_look_for_a_waiting_message_costs_the_records_a_quarter_of_the_time_at_most() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     let double = &fixture.double;
-    let told = |waits| Ok(json!({"state": "available", "pending": 3, "typed_waits": waits}));
+    let told = |waits| Ok(json!({"state": "available", "typed_waits": waits}));
     #[rustfmt::skip]
     let rows = [
         (0, told(false), "none"),
         (0, told(true), "some"),
         (100, told(true), "some"),
-        (0, Ok(json!({"state": "available", "pending": 0})), "unknown"),
+        (0, Ok(json!({"state": "available"})), "unknown"),
         (0, Ok(json!({"state": "store_failed"})), "unknown"),
+        (0, Ok(json!({"state": "store_failed", "typed_waits": false})), "unknown"),
+        // The memory was off at the look, and a record is served behind it: an archive was restored between the two.
+        (0, Ok(json!({"state": "available", "typed_waits": false, "memory_off": true})), "unknown"),
         (0, Err(CallFailed::Answered), "unknown"),
         (0, Err(CallFailed::InvalidParams), "unknown"),
         (5_000, told(true), "unknown"),

@@ -425,7 +425,7 @@ pub trait Daemon: Sync {
         self.chain(route, ids, limit)
     }
 
-    /// `memory.capture.status`, for what waits to become memory in the route's project. The default, for an
+    /// `memory.capture.status` with `typed_waits`, for what waits to become memory in the route's project. The default, for an
     /// implementation that holds no queue, fails, which a Find and a Read answer as not known.
     fn waiting(
         &self,
@@ -583,7 +583,8 @@ impl Daemon for Wire {
     }
 
     async fn waiting(&self, route: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
-        let body = route.body("memory.capture.status");
+        let mut body = route.body("memory.capture.status");
+        body["typed_waits"] = json!(true);
         route.call(&body, limit).await
     }
 

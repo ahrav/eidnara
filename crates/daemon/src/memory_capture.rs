@@ -3040,7 +3040,7 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed","accepted":[]})))
     }
 
-    pub(crate) async fn handle_memory_capture_status(
+    pub(crate) fn handle_memory_capture_status(
         &self,
         channel: RouteHandle,
         request: &Value,
@@ -3052,25 +3052,48 @@ impl HandlerCore {
             };
         if !binding.memory_on() {
             return respond(
-                json!({"state":"available","pending":0,"prepared":0,"completed":0,"failed":0,"typed_waits":false}),
+                json!({"state":"available","pending":0,"prepared":0,"completed":0,"failed":0}),
             );
         }
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        let queue = capture_project(&binding);
-        // A gateway asks this ahead of each Find and Read, so the wait for the store's connection holds no runtime thread.
-        let read = kernel_routes::blocking(move || {
-            let typed_waits = store.typed_message_waits(&queue)?;
-            let status = store.memory_capture_status(&queue)?;
-            Ok::<_, memory_store::MemoryStoreError>((status, typed_waits))
-        });
-        match read.await {
-            Ok(Ok((status, typed_waits))) => respond(
-                json!({"state":"available","pending":status.pending,"prepared":status.prepared,"completed":status.completed,"failed":status.failed,"typed_waits":typed_waits}),
+        match store.memory_capture_status(&capture_project(&binding)) {
+            Ok(status) => respond(
+                json!({"state":"available","pending":status.pending,"prepared":status.prepared,"completed":status.completed,"failed":status.failed}),
             ),
-            _ => respond(json!({"state":"store_failed"})),
+            Err(_) => respond(json!({"state":"store_failed"})),
         }
+    }
+
+    /// `memory.capture.status` with `typed_waits`, which a gateway asks ahead of the records of each Find and Read: so it
+    /// counts no source that is done with, and its wait for the store's connection holds no runtime thread.
+    pub(crate) async fn handle_typed_waits(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        const METHOD: &str = "memory.capture.status";
+        let bound = self.memory_capture_binding(channel, request, METHOD, &["typed_waits"]);
+        let binding = match bound {
+            Ok((_, binding)) => binding,
+            Err(error) => return error,
+        };
+        if request["typed_waits"] != true {
+            return invalid_params_error("`typed_waits` takes `true`".to_owned());
+        }
+        if !binding.memory_on() {
+            return respond(json!({"state":"available","typed_waits":false,"memory_off":true}));
+        }
+        let Some(store) = self.store() else {
+            return store_unavailable_error();
+        };
+        let queue = capture_project(&binding);
+        let asked = kernel_routes::blocking(move || store.typed_message_waits(&queue)).await;
+        respond(match asked {
+            Ok(Ok(waits)) => json!({"state":"available","typed_waits":waits}),
+            _ => json!({"state":"store_failed"}),
+        })
     }
 
     /// Drops what waits to become a memory, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`. A count

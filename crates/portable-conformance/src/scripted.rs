@@ -172,6 +172,8 @@ struct Store {
     /// The parts handed in under a workspace's id, a principal and a host session, each once and in their order. They
     /// outlive the gateway that took them and a restart.
     parts: HashMap<[String; 3], Vec<Part>>,
+    /// The memory that those parts become: that of the last binding that handed one in under the three names.
+    parts_of: HashMap<[String; 3], Owner>,
     /// How many of those parts, from the first, wait no more: those of a piece that came back with an output, usable or not,
     /// or `refused`. Behind `cancelled` and `failed` the parts wait again.
     worked: HashMap<[String; 3], usize>,
@@ -396,11 +398,10 @@ impl ScriptedProvider {
     /// Whether a part of the user's waits in the memory that `source` reads, which an `offer` handed in under the
     /// binding's principal. Every part names one, so a binding of version 1 is told of none.
     fn waiting(&self, binding: &Binding, source: &str) -> Waiting {
-        let own = Owner::Workspace(binding.request.workspace.clone());
-        let owner = binding.aliases.get(source).unwrap_or(&own);
+        let owner = binding.reached(source);
         let waits = self.store.parts.iter().any(|(of, parts)| {
             let worked = self.store.worked.get(of).copied().unwrap_or(0);
-            *owner == Owner::Workspace(of[0].clone())
+            self.store.parts_of.get(of) == Some(owner)
                 && binding.reader() == Some(&of[1])
                 && parts[worked..].iter().any(|part| part.by == Author::User)
         });
@@ -1299,6 +1300,7 @@ impl Provider for ScriptedProvider {
                 let owner = binding.owner.clone();
                 match request.form {
                     CaptureForm::Offer(OfferForm { parts }) => {
+                        self.store.parts_of.insert(of.clone(), owner);
                         let held = self.store.parts.entry(of).or_default();
                         for mut part in parts {
                             // A kept part is content of `memory`, whether or not it says so, and is told again without it.
@@ -1558,6 +1560,42 @@ mod tests {
         match answer.expect("the call completes").body {
             BindBody::Bound { handle, .. } => handle,
             refused => panic!("{refused:?}"),
+        }
+    }
+
+    /// A part is told as waiting where the memory that it becomes is read: under each workspace's id that is mapped to the
+    /// one project, and not in the memory that an id has of its own. It rejects a provider that goes by the id under which
+    /// the part was handed in.
+    #[test]
+    fn a_part_waits_in_the_memory_that_it_becomes() {
+        let mut provider = ScriptedProvider::optional_operations();
+        let words = "find capture infer";
+        let apart = bound(&mut provider, "apart", ["w", "p", "s"], words);
+        provider.store.directories.insert("/kiln".into());
+        let handle = bound(&mut provider, "g", ["w", "p", "s"], words);
+        let beside = bound(&mut provider, "beside", ["v", "p", "t"], words);
+        let kite = [["a-kite", "user", "delta"]];
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), ACCEPTED);
+        for (gateway, waiting) in [
+            (("g", &handle), Waiting::Some),
+            (("beside", &beside), Waiting::Some),
+            (("apart", &apart), Waiting::None),
+        ] {
+            let request = FindRequest {
+                request_id: "f".into(),
+                handle: gateway.1.clone(),
+                query: "delta".into(),
+                sources: vec![MEMORY_SOURCE.into()],
+                limit: 1,
+                deadline_ms: 1000,
+                candidates: None,
+            };
+            let extra = Map::new();
+            let found = provider.find(gateway.0, &Sent { request, extra });
+            let FindBody::Found { sources, .. } = found.expect("the call completes").body else {
+                panic!("a well-formed Find is answered");
+            };
+            assert_eq!(sources[0].waiting, Some(waiting), "{}", gateway.0);
         }
     }
 

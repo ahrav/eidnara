@@ -974,8 +974,9 @@ async fn a_memory_that_is_gone_at_the_references_last_read_is_no_result() {
 }
 
 /// A restore that lands behind the references' page, which an archive left empty, and ahead of the memory's leaves a memory
-/// and no reference: the references do not say `complete`. The next Find names both. Rejects a page at 0 that is taken for
-/// the state that the memory was then read at.
+/// and no reference: the references do not say `complete`, and the look for a waiting message, which the archive answered
+/// too, does not say that none waits beside a memory. The next Find names both. Rejects a page at 0 that is taken for
+/// the state that the memory was then read at, and a look at an archived project that is taken for one at an empty queue.
 #[tokio::test]
 async fn a_restore_between_the_references_and_the_memory_is_told() {
     let daemon = Daemon::start().await;
@@ -992,7 +993,7 @@ async fn a_restore_between_the_references_and_the_memory_is_told() {
     let landing = order(&daemon, MemoryAct::Restore);
     let answer = meanwhile(host.find(both.clone()), &waits, landing).await;
     assert_eq!(keys_of(&answer), [&*memory]);
-    let current = json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}});
+    let current = json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "unknown"}});
     let torn = partial("read_interrupted");
     assert_eq!(answer["sources"], json!([current, torn]));
     let answer = host.find(both).await;

@@ -11,7 +11,9 @@ use portable_contract::{
     ReadRequest, Waiting,
 };
 
-use crate::find::{Budget, Chain, Clock, Met, Row, Source, lookup, names_fit, page, waiting};
+use crate::find::{
+    Budget, Chain, Clock, Met, Row, Source, lookup, names_fit, out_of_reach, page, waiting,
+};
 use crate::route::{Daemon, Rows};
 
 /// Answers `request` from `source`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
@@ -29,12 +31,15 @@ pub(crate) async fn read<D: Daemon>(
     let Some(budget) = Budget::starting(received, request.deadline_ms, clock, met) else {
         return UNAVAILABLE;
     };
-    let Ok(told) = waiting(daemon, std::slice::from_ref(source), &budget).await else {
+    let told = waiting(daemon, std::slice::from_ref(source), &budget, budget.left());
+    let Ok(told) = told.await else {
         return UNAVAILABLE;
     };
     let judged = judged(daemon, source, &budget, (&request.key, request.revision)).await;
     match judged.filter(|_| !budget.left().is_zero()) {
-        Some((outcome @ ReadOutcome::Content { .. }, _)) => (outcome, told.first().copied()),
+        Some((outcome @ ReadOutcome::Content { .. }, _)) => {
+            (outcome, told[0].or_else(|| Some(out_of_reach(true))))
+        }
         Some((outcome, _)) => (outcome, None),
         None => UNAVAILABLE,
     }

@@ -817,8 +817,9 @@ principal or of another workspace, and of one that the provider gave up or that 
 does it say how many wait, what one says, or what became of one that waits no more. The provider looks for such messages
 ahead of the first record that it reads for the answer, since one that became memory between the two reads would else be
 told neither as waiting nor as a record: so beside `none`, what each message that had arrived by then gave was stored
-ahead of the state that the records were read at. A binding that reaches no memory answers `none`, as a binding of a
-workspace that holds none does.
+ahead of the state that the records were read at. A binding that reaches no memory answers `none`, as one of a workspace
+with no record and no such message does. Where the memory came back between the look and the records, as behind the
+restore of an archived workspace, a source that serves a record answers `unknown`: what had waited there waits again.
 
 The gaps:
 

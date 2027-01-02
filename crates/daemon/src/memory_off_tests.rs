@@ -486,8 +486,15 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
             json!({}),
             ("/pending", json!(1)),
             whole(
-                json!({"state": "available", "pending": 0, "prepared": 0, "completed": 0, "failed": 0, "typed_waits": false}),
+                json!({"state": "available", "pending": 0, "prepared": 0, "completed": 0, "failed": 0}),
             ),
+        ),
+        main(
+            "2 typed",
+            "memory.capture.status",
+            json!({"typed_waits": true}),
+            ("/typed_waits", json!(true)),
+            whole(json!({"state": "available", "typed_waits": false, "memory_off": true})),
         ),
         main(
             "3",

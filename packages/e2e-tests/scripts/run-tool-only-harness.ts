@@ -137,6 +137,10 @@ function parsed({ find, read }: Answers, ...dropped: string[]): unknown {
 /** The one member that the tool mode's answer holds beside the contract's, in either form of a result. */
 const NEXT_STEPS = "next_steps";
 
+/** What an answer tells of a message that waits. The case states none of it, and a look that came late does not know, so
+ * two askers of one store can be told two words. */
+const WAITING = "waiting";
+
 /** The verdict of a run. The case states no `label`, so the reference client's answers alone hold the harness's. */
 export function checks(
     expected: ReturnType<typeof expectedAnswers>,
@@ -145,12 +149,12 @@ export function checks(
 ) {
     return {
         "the harness's results are the case's": isDeepStrictEqual(
-            parsed(harness, "label", NEXT_STEPS),
+            parsed(harness, "label", NEXT_STEPS, WAITING),
             expected,
         ),
         "the reference client gave the same answers": isDeepStrictEqual(
-            parsed(reference),
-            parsed(harness, NEXT_STEPS),
+            parsed(reference, WAITING),
+            parsed(harness, NEXT_STEPS, WAITING),
         ),
     };
 }
@@ -163,7 +167,7 @@ export function passes(verdict: ReturnType<typeof checks>): boolean {
 const ANSWER_MEMBERS = [
     ...["request_id", "refusal", "results", "source", "key", "revision", "label", "sources"],
     ...["outcome", "freshness", "gap", "content", "category", "summary", "rationale"],
-    ...["provenance", "source_kind", "lineage", "scope", "waiting"],
+    ...["provenance", "source_kind", "lineage", "scope", WAITING],
 ];
 
 /** An answer as the script prints it: the members above alone, in their order. */

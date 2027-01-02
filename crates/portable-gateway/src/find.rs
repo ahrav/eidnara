@@ -1093,36 +1093,53 @@ const WAITING_SHARE: u32 = 4;
 /// Whether a message waits to become memory in each of `sources`, asked ahead of the first record that a Find or a Read
 /// reads. The daemon takes a message out of its queue once what it gave is stored, so where none waits the records hold
 /// what each message gave that had arrived by then. Asked behind them, a message could leave the queue between the two
-/// reads, and the answer would tell neither of it nor of its memory. A call that fails or outlasts the share tells
-/// nothing. [`Lost`] is the daemon's loss alone; the source's own is found again by the read behind this.
+/// reads, and the answer would tell neither of it nor of its memory. A call that fails or outlasts the share of the time
+/// `left` tells nothing. It is `None` of a source whose route reached no memory then, of which [`out_of_reach`] says what
+/// is told. [`Lost`] is the daemon's loss alone; the source's own is found again by the read behind this.
 pub(crate) async fn waiting<D: Daemon>(
     daemon: &D,
     sources: &[Source<'_, D::Route>],
     budget: &Budget<'_>,
-) -> Result<Vec<Waiting>, Lost> {
+    left: Duration,
+) -> Result<Vec<Option<Waiting>>, Lost> {
     #[derive(Deserialize)]
     struct Status {
+        state: String,
         typed_waits: bool,
+        #[serde(default)]
+        memory_off: bool,
     }
     let share = Budget {
-        deadline: budget.deadline - budget.left() / WAITING_SHARE * (WAITING_SHARE - 1),
+        deadline: budget.deadline - left / WAITING_SHARE * (WAITING_SHARE - 1),
         ..*budget
     };
-    let mut told = vec![Waiting::Unknown; sources.len()];
+    let mut told = vec![Some(Waiting::Unknown); sources.len()];
     for (source, told) in sources.iter().zip(&mut told) {
         let left = share.left();
         if left.is_zero() {
             break;
         }
         let answer = daemon.waiting(source.route, left).await;
-        match decoded(&share, source.is_own, answer, |_: &Status| true) {
-            Ok(Some(Status { typed_waits: true })) => *told = Waiting::Some,
-            Ok(Some(_)) => *told = Waiting::None,
+        let keep = |it: &Status| it.state == AVAILABLE;
+        match decoded(&share, source.is_own, answer, keep) {
+            Ok(Some(it)) if it.typed_waits => *told = Some(Waiting::Some),
+            Ok(Some(it)) => *told = (!it.memory_off).then_some(Waiting::None),
             Ok(None) | Err(Lost::Source) => {}
             Err(Lost::Daemon) => return Err(Lost::Daemon),
         }
     }
     Ok(told)
+}
+
+/// What is told of a source whose route reached no memory at the look ([`waiting`]): that none waits, as of a workspace that
+/// holds nothing. Where a record of it `is_served` all the same, the memory came back since, as behind an archive's restore,
+/// and with it what had waited there.
+pub(crate) fn out_of_reach(is_served: bool) -> Waiting {
+    if is_served {
+        Waiting::Unknown
+    } else {
+        Waiting::None
+    }
 }
 
 /// What the scan of one source gives.
@@ -1225,10 +1242,15 @@ pub(crate) async fn search<D: Daemon>(
     let ranked = (query.candidates).and_then(|sent| candidates(query, &budget, sent));
     let of_candidates = (ranked.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
     let mut hosted = ranked.unwrap_or_default();
-    // A query with no term reads no record, and nothing is asked of the daemon for it.
-    let mut told = vec![Waiting::Unknown; sources.len()];
-    if !query.terms().1.is_empty() {
-        match waiting(daemon, sources, &budget).await {
+    // A query with no term reads no record, and nothing is asked of the daemon for it. Its terms are read for a source alone.
+    let mut told = vec![Some(Waiting::Unknown); sources.len()];
+    let left = if sources.is_empty() {
+        Duration::ZERO
+    } else {
+        budget.left()
+    };
+    if !left.is_zero() && !query.terms().1.is_empty() {
+        match waiting(daemon, sources, &budget, left).await {
             Ok(asked) => told = asked,
             Err(_) => return unavailable(),
         }
@@ -1383,10 +1405,15 @@ pub(crate) async fn search<D: Daemon>(
         Report::Decided(coverage) => coverage,
         Report::Open(gap) => coverage(gap, false),
     });
+    let results: Vec<FindResult> = places.into_iter().flatten().collect();
+    let waiting = sources.iter().zip(told).map(|(source, told)| {
+        let is_served = || results.iter().any(|result| result.source == source.name);
+        told.unwrap_or_else(|| out_of_reach(is_served()))
+    });
     Searched {
         coverages: coverages.collect(),
-        waiting: told,
-        results: places.into_iter().flatten().collect(),
+        waiting: waiting.collect(),
+        results,
         of_candidates,
         of_references: referred.coverage(),
     }

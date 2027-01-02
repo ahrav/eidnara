@@ -19,8 +19,8 @@ use portable_contract::{
     KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
     NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WorkResult,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
+    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, Waiting,
+    WorkResult, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
     decode_request,
 };
 use serde::Serialize;
@@ -2127,10 +2127,13 @@ fn found(
             }
         }
     }
-    // What a report says of a waiting message is compared where the case states it: an earlier build says nothing.
+    // What a case states of a waiting message is true of the store, and a report may say less of it: an earlier build says
+    // nothing, and one that could not look in time says that it is not known. None says the contrary.
     let is_stated = |(told, stated): (&SourceReport, &SourceReport)| {
-        let waiting = stated.waiting.is_none() || told.waiting == stated.waiting;
-        told.source == stated.source && told.coverage == stated.coverage && waiting
+        let knows = |report: &SourceReport| report.waiting.filter(|it| *it != Waiting::Unknown);
+        let words = knows(told).zip(knows(stated));
+        let is_contrary = words.is_some_and(|(told, stated)| told != stated);
+        told.source == stated.source && told.coverage == stated.coverage && !is_contrary
     };
     if let Some(expected) = &expect.sources
         && !(sources.len() == expected.len() && sources.iter().zip(expected).all(is_stated))

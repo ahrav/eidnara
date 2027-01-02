@@ -100,15 +100,11 @@ async fn asked(gateway: &Gateway, handle: &str, deadline_ms: u32) -> (Value, Str
     )
 }
 
-/// The Find's answer while the daemon serves the binding: the one record, with `complete` coverage.
-fn served() -> (Value, String) {
-    served_telling("none")
-}
-
-/// Whether `round` was served beside a stopped peer. Its look for a waiting message can stand in the stall for as long as
-/// it may take, which the answer then says.
+/// Whether `round` is the answer of a daemon that serves the binding: the Find's one record, with `complete` coverage, and
+/// the Read's content. Its look for a waiting message can stand in a stall for as long as it may take, which the answer then
+/// says.
 fn is_served(round: &(Value, String)) -> bool {
-    [served(), served_telling("unknown")].contains(round)
+    ["none", "unknown"].map(served_telling).contains(round)
 }
 
 fn served_telling(waiting: &str) -> (Value, String) {
@@ -171,12 +167,12 @@ async fn bound_gateway() -> BoundGateway {
     };
     let asked_at = Instant::now();
     let mut before = asked(&watched, &handle, DEADLINE_MS).await;
-    if before != served() && asked_at.elapsed() >= Duration::from_millis(DEADLINE_MS.into()) {
+    if !is_served(&before) && asked_at.elapsed() >= Duration::from_millis(DEADLINE_MS.into()) {
         // A round that ran out its deadline, as behind a pause of the machine, is asked once more.
         eprintln!("the round before the peer ran out its deadline: {before:?}");
         before = asked(&watched, &handle, DEADLINE_MS).await;
     }
-    assert_eq!(before, served(), "before the peer");
+    assert!(is_served(&before), "before the peer: {before:?}");
     BoundGateway {
         fixture,
         writer,

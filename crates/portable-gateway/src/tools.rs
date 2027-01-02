@@ -555,8 +555,9 @@ fn result(answered: &Answered, tool: &Tool, puts: bool, at: u64, ends: bool) -> 
 
 /// What a `waiting` of `some` asks, in the terms of an agent: its own copy of the word's row in the contract's table.
 const WAITING_STEP: &str = "A message that the user typed in this workspace waits to be read for memory, and it can \
-    correct what a record says: before an act rests on a record, tell the user that it waits. It is read once the agent \
-    has ended the turn in which it was typed or, where that harness was closed, once it is opened in the project again.";
+    correct what a record says: before an act rests on a record, tell the user that it waits. Pi and OpenCode read \
+    what was typed there once the agent has ended that turn or, where they were closed, once they are opened in the \
+    project again; what another program handed in waits until that program has it read.";
 
 /// The sentence of a Read's `content` whose rejected approach had expired when the call was received, in the place of
 /// the word's row, which calls the content current, and of [`OUTDATED_CONTENT`].

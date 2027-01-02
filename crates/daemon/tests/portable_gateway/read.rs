@@ -808,7 +808,8 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     head["gated"] = json!(false);
     head["object_ids"] = json!(["h-1"]);
     // Each Read looks for a waiting message ahead of its lookup, whatever it answers.
-    let look = on_route("memory.capture.status");
+    let mut look = on_route("memory.capture.status");
+    look["typed_waits"] = json!(true);
     // The first is the read behind the open, by which the gateway asks where the daemon resolved the route's root.
     assert_eq!(
         sent,

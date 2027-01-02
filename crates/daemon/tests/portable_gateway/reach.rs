@@ -334,7 +334,7 @@ impl Seam for Workspaces {
 
     /// No message waits in any workspace, and the look for one is no call of those that the store lists.
     async fn waiting(&self, _route: &Opened, _limit: Duration) -> Result<Vec<u8>, CallFailed> {
-        Ok(br#"{"typed_waits":false}"#.to_vec())
+        Ok(br#"{"state":"available","typed_waits":false}"#.to_vec())
     }
 
     async fn chain(

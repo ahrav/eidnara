@@ -2459,12 +2459,7 @@ ends this way changes no queue row. No model tool sends this call; both plugins 
 `/eidnara-memory-mark drop-waiting`.
 
 `memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` counts
-of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. Beside them `typed_waits` is `true` where a source of
-role `user` is pending in the project, of whatever harness, from a route that names the same principal or from one that
-names none, whose memories the calling route would both read. It is read ahead of the counts, and a source is pending
-until the Kernel holds its memories, so a `kernel.read` or a `kernel.chain` that is sent behind a `false` reads what each
-message that had been queued by then gave. The portable contract's gateway asks it so, ahead of each Find and Read. On a
-route whose memory is off (Section 7.12) the operation reads no store and returns `available` with `typed_waits` `false` and
+of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
 those that the user dropped, that a `session.delete` ended, that an `erase_project` abandoned (Section 7.17) or that the
 restore of an archived project abandoned (Section 7.20), which count as neither, as the record of a refused message
@@ -3361,6 +3356,17 @@ string delimiters. It uses the largest such charge among the batch's sources. Th
 optional failure lines and pasted blocks. The store still checks the actual size and secrets at freeze. No nonce or
 lease token enters the model text. The system instructions, source message ids, work envelope and durable plan format
 are unchanged.
+
+With the member `typed_waits`: `true` in its request, `memory.capture.status` answers that question and holds none of these
+counts. `state` is `available`, or `store_failed` with no further member. `typed_waits` is `true` where a source of role
+`user` is pending in the project, of whatever harness, from a route that names the same principal as this one or from one
+that names none, whose memories this route would both read, and `false` otherwise. A source is pending until the Kernel
+holds its memories, so a `kernel.read` or a `kernel.chain` that is sent behind a `false` reads what each message that had
+been queued by then gave. On a route whose memory is off (Section 7.12) the answer is `false` with `memory_off`: `true`, and
+reads no store: what waited in a project as it was archived waits there again behind the restore. Any other value of the
+request's member is `invalid_params`. The portable contract's gateway asks this on the route of each source of memory
+ahead of the first record that it reads there, for a Find whose query has a term and for a Read; a request that it
+answers with no such record sends none.
 
 The daemon reads `retention.transient_tools` from the user's own configuration when the route binds; it ignores a
 project value with a warning, and each plugin strips it from the project tier before merging. The setting takes up to

@@ -2507,7 +2507,7 @@ async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logg
         assert_eq!(answer["sources"][0]["outcome"], "unavailable", "{answer}");
     }
     let asked: Vec<bool> = (host.script.requests.lock().unwrap().iter())
-        .filter(|request| request["method"] == "kernel.read")
+        .filter(|request| request["method"] != "memory.capture.status")
         .map(|request| request.get("top").is_some())
         .collect();
     assert_eq!(

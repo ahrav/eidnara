@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use super::find::find_request;
 use super::label::{read, read_request};
 use super::support::direct_host::request_json;
-use super::{Daemon, decoded, find, handle_of, mapped, route_on, start, tools};
+use super::{Daemon, Unhurried, decoded, find, handle_of, mapped, route_on, start, tools};
 use crate::support::gateway_process::GatewayProcess as Process;
 
 const MODEL: &str = "glasshouse/teallantern";
@@ -160,7 +160,7 @@ async fn a_correction_that_waits_is_told_until_it_is_stored() {
 
     let mut gateways = Vec::new();
     for version in [1, 2] {
-        gateways.push(bound(daemon.gateway(), &directory, (version, "p-1")).await);
+        gateways.push(bound(daemon.unhurried(), &directory, (version, "p-1")).await);
     }
     let (told, pairs) = found(&gateways[0].0, &gateways[0].1).await;
     assert_eq!(told, report("none"));
@@ -203,10 +203,6 @@ async fn a_correction_that_waits_is_told_until_it_is_stored() {
         let corrected = vec![(key.clone(), first + 1)];
         assert_eq!(found(gateway, handle).await, (report("none"), corrected));
     }
-
-    for (gateway, _) in gateways {
-        gateway.close().await;
-    }
 }
 
 /// What was typed and is unread is told while the harness in which it was typed is open and once it was closed, by a
@@ -219,7 +215,7 @@ async fn a_waiting_message_is_told_with_its_harness_open_and_closed_and_by_the_t
     let directory = checkout(&daemon, "staging");
     let pi = Session::open(&daemon, &directory, ["pi", "pi-1"], None).await;
     pi.state(&rule(4321)).await;
-    let (gateway, handle) = bound(daemon.gateway(), &directory, (1, "p-1")).await;
+    let (gateway, handle) = bound(daemon.unhurried(), &directory, (1, "p-1")).await;
     let (_, pairs) = found(&gateway, &handle).await;
     let [(key, first)] = pairs.as_slice() else {
         panic!("one rule: {pairs:?}");
@@ -235,8 +231,19 @@ async fn a_waiting_message_is_told_with_its_harness_open_and_closed_and_by_the_t
         let content = read_at(&gateway, &handle, (key, revision)).await;
         assert_eq!(content["waiting"], json!({"outcome": waiting}), "{moment}");
         let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch]);
-        let find = tools::result(&mut server, &tools::find_call(1, "staging server"));
-        let read = tools::result(&mut server, &tools::read_call(2, &json!(key), revision));
+        // The process gives its look the time that it has, so a call whose look came late is made again.
+        let mut id = 0;
+        let mut settled = |call: &dyn Fn(u64) -> String| loop {
+            id += 1;
+            let result = tools::result(&mut server, &call(id));
+            let answer = &result["structuredContent"];
+            let told = [&answer["sources"][0], answer].map(|it| &it["waiting"]["outcome"]);
+            if id > 8 || told.iter().all(|word| **word != "unknown") {
+                break result;
+            }
+        };
+        let find = settled(&|id| tools::find_call(id, "staging server"));
+        let read = settled(&|id| tools::read_call(id, &json!(key), revision));
         assert_eq!(
             find["structuredContent"]["sources"][0],
             report(waiting),
@@ -271,7 +278,6 @@ async fn a_waiting_message_is_told_with_its_harness_open_and_closed_and_by_the_t
     let reading = later.reading().await;
     later.hand_back(reading).await;
     told("read", "none", first + 1).await;
-    gateway.close().await;
 }
 
 /// Each row is one waiting message in a project of its own, and the bindings of that project that are told of it: under
@@ -296,21 +302,19 @@ async fn a_message_is_told_to_its_own_person_and_where_it_names_nobody() {
         let opened = Session::open(&daemon, &directory, session, principal).await;
         opened.hand_in(role, &rule(4321)).await;
         for (bind, told) in binds.into_iter().zip(expected) {
-            let (gateway, handle) = bound(daemon.gateway(), &directory, bind).await;
+            let (gateway, handle) = bound(daemon.unhurried(), &directory, bind).await;
             let (of_memory, _) = found(&gateway, &handle).await;
             assert_eq!(of_memory, report(told), "{session:?} to {bind:?}");
-            gateway.close().await;
-            let (gateway, handle) = bound(daemon.gateway(), &elsewhere, bind).await;
+            let (gateway, handle) = bound(daemon.unhurried(), &elsewhere, bind).await;
             let (of_memory, _) = found(&gateway, &handle).await;
             assert_eq!(of_memory, report("none"), "{session:?} elsewhere");
-            gateway.close().await;
         }
     }
 }
 
 /// The fixture daemon's seam, which stores the one waiting message ahead of the call that `ahead` others go before.
 struct StoresBetween<'a> {
-    wire: Wire,
+    wire: Unhurried,
     session: &'a Session<'a>,
     reading: Arc<Mutex<Option<Value>>>,
     ahead: AtomicUsize,
@@ -363,7 +367,7 @@ async fn no_answer_says_none_waits_beside_a_record_that_the_message_corrected() 
     let directory = checkout(&daemon, "staging");
     let session = Session::open(&daemon, &directory, ["pi", "pi-1"], None).await;
     session.state(&rule(4000)).await;
-    let (plain, handle) = bound(daemon.gateway(), &directory, (1, "p-1")).await;
+    let (plain, handle) = bound(daemon.unhurried(), &directory, (1, "p-1")).await;
     let (_, pairs) = found(&plain, &handle).await;
     let [(key, first)] = pairs.as_slice() else {
         panic!("one rule: {pairs:?}");
@@ -376,7 +380,7 @@ async fn no_answer_says_none_waits_beside_a_record_that_the_message_corrected() 
                 .await;
             let reading = Arc::new(Mutex::new(Some(session.reading().await)));
             let seam = StoresBetween {
-                wire: Wire::at(&daemon.fixture.connection_file()),
+                wire: Unhurried(Wire::at(&daemon.fixture.connection_file())),
                 session: &session,
                 reading: Arc::clone(&reading),
                 ahead: AtomicUsize::new(*calls),

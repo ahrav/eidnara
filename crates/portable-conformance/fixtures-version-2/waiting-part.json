@@ -1,5 +1,5 @@
 {
-  "name": "a part that the user typed is told as waiting to the principal it was handed in for, in the workspace's memory and an alias of it, until its work was handed back, and an assistant's part and a find with no term tell of none",
+  "name": "a part that the user typed is told as waiting to the principal it was handed in for, in the workspace's memory and an alias of it, until its work was handed back, and no report says that none waits while it does, or that one does of an assistant's part or of another principal's",
   "capability": {"source": "memory", "operation": "capture"},
   "steps": [
     {"workspace": {"name": "a"}},
@@ -13,7 +13,7 @@
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-word", "by": "user", "text": "kappa is the word for a river imp"}]}}, "expect": "accepted"}},
     {"find": {"gateway": "g", "query": "kappa", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "some"}}]}}},
     {"find": {"gateway": "other", "query": "kappa", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]}}},
-    {"find": {"gateway": "g", "query": "", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "unknown"}}]}}},
+    {"find": {"gateway": "g", "query": "", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "some"}}]}}},
     {"find": {"gateway": "beside", "query": "kappa", "sources": ["memory", "team"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}, {"source": "team", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "some"}}]}}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "imp"}}, "expect": "work"}},
     {"find": {"gateway": "g", "query": "kappa", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "some"}}]}}},

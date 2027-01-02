@@ -194,14 +194,8 @@ fn a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pi
     assert!(daemon.ends_within(WAIT), "the daemon outlived its kill");
 
     own_start(&scene);
-    // The pinned build knows no `waiting`, and no message waits in this root.
     let own = answers(&scene, Path::new(OWN), SERVED, &seven);
-    let none_waits = r#","waiting":{"outcome":"none"}"#;
-    assert!(own.iter().any(|line| line.contains(none_waits)), "{own:?}");
-    let own: Vec<String> = own
-        .iter()
-        .map(|line| line.replace(none_waits, ""))
-        .collect();
+    let own: Vec<String> = own.iter().map(|line| without_waiting(line)).collect();
     assert_eq!(own, first);
     let stopped = scene.lifecycle(&["stop"]);
     assert_eq!(stopped["reason"], "stopped", "{stopped}");
@@ -210,6 +204,26 @@ fn a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pi
     assert_eq!(filled_by(&provider, &scene), pinned);
     let again = answers(&scene, &launcher, RELEASED, &seven);
     assert_eq!(again, first);
+}
+
+/// `line` as the pinned build writes it, which knows no `waiting`: without that member of each searched source and of a
+/// Read's `content`, which each have to hold it. No message waits in this root, and a look that came late does not know.
+fn without_waiting(line: &str) -> String {
+    let answer: Value = serde_json::from_str(line).expect("JSON");
+    let reports = answer["sources"].as_array().into_iter().flatten();
+    let told = (reports.chain([&answer])).filter(|place| {
+        matches!(
+            place["outcome"].as_str(),
+            Some("complete" | "partial" | "content")
+        )
+    });
+    let members = line.matches(r#","waiting":{"outcome":""#).count();
+    assert_eq!(members, told.count(), "{line}");
+    ["none", "unknown"]
+        .iter()
+        .fold(line.to_owned(), |bare, word| {
+            bare.replace(&format!(r#","waiting":{{"outcome":"{word}"}}"#), "")
+        })
 }
 
 #[test]

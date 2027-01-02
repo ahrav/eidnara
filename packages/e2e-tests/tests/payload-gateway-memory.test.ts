@@ -359,8 +359,10 @@ describe.skipIf(!PAYLOAD_DIR)(
                     limit: 8,
                     deadline_ms: 5_000,
                 });
-                expect(found.sources).toMatchObject([
-                    { source: "memory", outcome: "complete", freshness: "current" },
+                // No message waits by now, and a look that came late does not know.
+                const waiting = { outcome: expect.stringMatching(/^(none|unknown)$/) };
+                expect(found.sources).toEqual([
+                    { source: "memory", outcome: "complete", freshness: "current", waiting },
                 ]);
                 const results = found.results as {
                     source: string;
