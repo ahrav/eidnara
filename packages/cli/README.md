@@ -46,7 +46,8 @@ writes:
   That dialog opens by itself, and only the typed word `yes` is an answer to it.
   When Eidnara compaction is on (the default), setup also turns off OpenCode's
   native `compaction.auto` and `compaction.prune`. Where only a project's file
-  names Eidnara, both go into that file. When
+  names Eidnara, both go into that file. A project's file keeps them until you
+  run setup or `eidnara doctor --force` in that project again. When
   Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
   is `true`, or `compaction.enabled` is `false` in `eidnara.jsonc`), setup sets
   `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an
