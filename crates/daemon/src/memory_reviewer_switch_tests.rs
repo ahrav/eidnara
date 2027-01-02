@@ -4217,30 +4217,41 @@ async fn a_pasted_block_is_no_subject_of_a_review() {
 /// A later statement about the same subject brings a statement to review. The user then states the earlier one again while
 /// a message of the other harness waits, so capture records the repeat on its row. The repeat is the user's latest word,
 /// and the later statement's source was published ahead of it, so the statement comes to no review, a rule and a plan
-/// alike. A statement published behind the repeat brings it to review again. A selection that takes no floor from a
-/// recorded repeat reviews what the user said last against what was said before it, and one that passes over a repeated
-/// statement for good reviews it no more.
+/// alike, and also where the repeat's own message says what speaks against the rule, so that its row holds a contest
+/// beside the repeat. A statement published behind the repeat brings it to review again. A selection that takes no floor
+/// from a recorded repeat reviews what the user said last against what was said before it, and one that passes over a
+/// repeated statement for good reviews it no more.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_recorded_repeat_sets_the_floor_under_a_statements_evidence() {
     const OPENCODE: u16 = 34;
-    for (class, repeated) in [
-        ("lasting", false),
-        ("lasting", true),
-        ("current_work", false),
-        ("current_work", true),
+    const DOUBT: &str = "The release branch of this week was cut from main on a Wednesday.";
+    for (class, repeated, doubted) in [
+        ("lasting", false, false),
+        ("lasting", true, false),
+        ("lasting", true, true),
+        ("current_work", false, false),
+        ("current_work", true, false),
     ] {
         let rig = Rig::open(ReviewApply::Contest).await;
+        let again = match doubted {
+            true => format!("{THURSDAY} {DOUBT}"),
+            false => THURSDAY.to_owned(),
+        };
         let state = |id: &'static str| {
-            let rig = &rig;
+            let (rig, again) = (&rig, &again);
             async move {
+                let text = if id == "m0" { THURSDAY } else { again };
                 memory_auto_delivery_tests::capture(
                     &rig.handler,
                     FIRST,
                     "s1",
-                    &[(id, "user", THURSDAY)],
-                    |text, _| {
-                        let first = memory_auto_delivery_tests::classed(text, class);
-                        Vec::from_iter((id == "m0").then_some(first))
+                    &[(id, "user", text)],
+                    |_, existing| match (id, doubted) {
+                        ("m0", _) => vec![memory_auto_delivery_tests::classed(THURSDAY, class)],
+                        (_, false) => Vec::new(),
+                        (_, true) => memory_auto_delivery_tests::repeated_and_doubted(
+                            THURSDAY, DOUBT, existing,
+                        ),
                     },
                 )
                 .await;
@@ -4260,28 +4271,39 @@ async fn a_recorded_repeat_sets_the_floor_under_a_statements_evidence() {
                 .bind_route(test_route(OPENCODE), SessionBinding { config, ..binding });
             let waits = [("w0", "user", "Use pnpm for installs in this repository.")];
             memory_auto_delivery_tests::enqueue(&rig.handler, OPENCODE, "waits", &waits).await;
+            if doubted {
+                rig.publish("s1", "m1", "user", 1_700_000_050_000, &again)
+                    .await;
+                rig.settle_capture().await;
+            }
             state("m1").await;
         }
         let last = memory_id(&rig, &stated(THURSDAY)).await;
         assert_eq!(last != first, repeated, "{class}: the repeat is recorded");
+        assert_eq!(rig.block().await.contains("contested"), doubted, "{class}");
+        // The repeat's own message is a later source of the other statement where it is stored.
+        let reviews = || {
+            let of_it = |attempt: &&ProducerAttempt| {
+                let state: Value = serde_json::from_str(&attempt.prompt).unwrap();
+                state["memory"]["text"] == stated(THURSDAY)
+            };
+            rig.attempts().iter().filter(of_it).count()
+        };
         rig.decides(&[KEEP]);
+        assert_eq!(rig.drain().await, usize::from(!repeated || doubted));
         assert_eq!(
-            rig.drain().await,
+            reviews(),
             usize::from(!repeated),
-            "{class}, repeated: {repeated}"
+            "{class}, repeated: {repeated}, doubted: {doubted}"
         );
         if repeated {
             const WEDNESDAY: &str =
                 "We cut release branches from main every Wednesday now, not Thursday.";
             rig.user_states_later("later-2", 1_700_000_100_000, WEDNESDAY)
                 .await;
-            rig.decides(&[KEEP]);
+            rig.decides(&[KEEP, KEEP, KEEP]);
             rig.drain().await;
-            let reviewed = rig.attempts().iter().any(|attempt| {
-                let state: Value = serde_json::from_str(&attempt.prompt).unwrap();
-                state["memory"]["text"] == stated(THURSDAY)
-            });
-            assert!(reviewed, "{class}: a later source reviews the statement");
+            assert_eq!(reviews(), 1, "{class}: a later source reviews it");
         }
     }
 }

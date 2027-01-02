@@ -10671,6 +10671,20 @@ fn work_lines(block: &str) -> Vec<&str> {
     work.lines().skip(1).collect()
 }
 
+/// What a message that states `rule` again and doubts it gives: the repeat, and the passing remark `doubt` against it.
+pub(super) fn repeated_and_doubted(rule: &str, doubt: &str, existing: &[Value]) -> Vec<Extracted> {
+    let named = ids_of(existing, &[&stated(rule)]);
+    let repeat = Extracted {
+        duplicate_of: named.first().cloned(),
+        ..fact(rule)
+    };
+    let doubts = Extracted {
+        contests: named,
+        ..classed(doubt, "status")
+    };
+    vec![repeat, doubts]
+}
+
 /// The id of the memory on explicit search whose summary is `summary`.
 fn memory_id(handler: &Handler, project: &Path, summary: &str) -> String {
     let rows = memory_rows(handler, project);
@@ -23823,6 +23837,8 @@ async fn a_statement_follows_where_the_contest_through_it_is_not_recorded() {
     assert_ne!(doubted, moved);
     let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
     assert_eq!(day["contested_by"]["memory"], doubted, "{day}");
+    // The correction waits on, so the repeat of this message is recorded.
+    set_retry_at(&store, &[jobs[0].as_str()], now_ms() + 60_000);
     let jobs = enqueue(&handler, SECOND, "s2", &messages[2..]).await;
     drain(&handler, SECOND, "s2", &messages[2..], |_, existing| {
         let id = |s: &str| ids_of(existing, &[&stated(s)]);
@@ -23840,7 +23856,14 @@ async fn a_statement_follows_where_the_contest_through_it_is_not_recorded() {
     .await;
     assert!(job_outcome(&store, &jobs[0]).0, "the repeat commits");
     let (again, _, record) = stored_row(&handler, &project, &stated(TUESDAY));
-    assert_eq!(record.get("contested_by"), None, "{record}");
+    assert_eq!(
+        (
+            &record["stated_again"]["message"],
+            record.get("contested_by")
+        ),
+        (&json!("m4"), None),
+        "{record}"
+    );
     assert_ne!(again, doubted);
     let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
     assert_eq!(day["contested_by"]["memory"], again, "{day}");

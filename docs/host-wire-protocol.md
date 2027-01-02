@@ -3613,7 +3613,7 @@ the message contradicts. A quotation under `Assistant reported:` or `Relayed tex
 records no contest, even through `duplicate_of`, if the lookup above fails, finds
 a rejected or quarantined match but no approved match, or reaches a bound without
 finding either. A contest recorded through live work in progress
-names that fact's id, so the rule below no longer shows it once a commit ends the work in progress or replaces it with a newer plan. A commit that contests the work in progress, settles it or records a repeat on it supersedes it too, and the contest is then still shown only where the contested fact follows the work in progress to its new row (below). The contests of a commit are recorded after its other writes, and a target the commit replaced, retired, or settled is passed over. A target that the commit recorded a repeat on, with no contest of it to settle, takes the contest on the row that the repeat writes, which then holds `stated_again` and `contested_by` both. A contest recorded through a duplicated fact that the commit retires as
+names that fact's id, so the rule below no longer shows it once a commit ends the work in progress or replaces it with a newer plan. A commit that contests the work in progress, settles it or records a repeat on it supersedes it too, and the contest is then still shown only where the contested fact follows the work in progress to its new row (below). The contests of a commit are recorded after its other writes, and a target the commit replaced, retired, or settled is passed over. A repeat that settles no contest records the same message's otherwise eligible contest on its successor, which then holds `stated_again`, `stated_seq` and `contested_by`. A contest recorded through a duplicated fact that the commit retires as
 a restated memory is dropped, and its target keeps its row. A governing stale
 or disputed mark on the observation's final row in the write transaction also
 prevents the contest. The target keeps its row and any existing contest; an
@@ -3634,7 +3634,7 @@ no citation keeps the reason it was recorded with. When one commit contests
 a statement and also contests the fact that contests it, the first names the
 row that superseded the second; contests that name each other in a ring are
 left unrecorded, and a contest that names a fact of such a ring records that
-fact's unchanged row. A stored plan whose fact names more than four contests
+fact's row, which a recorded repeat of the same commit alone writes anew. A stored plan whose fact names more than four contests
 is refused as invalid. A fact the Kernel does not serve as approved, or serves above normal
 sensitivity, is left as it is, so a contest returns no fact to `auto_inject`. A later
 eligible contest by another fact supersedes the statement again and names
