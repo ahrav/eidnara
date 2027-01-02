@@ -606,6 +606,7 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         lineage: "reference".to_owned(),
         author: None,
         own: false,
+        lapsed: false,
     };
     let put = Statement::Put {
         workspace: workspace.to_owned(),
@@ -1066,6 +1067,7 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
                 lineage: "kept".to_owned(),
                 author: None,
                 own: false,
+                lapsed: false,
             },
         };
         (provider.seed(&put).expect("the put is stored")).expect("a put returns its pair")
@@ -1873,6 +1875,7 @@ fn recorded_put(workspace: &str) -> Statement {
             lineage: "seed".to_owned(),
             author: None,
             own: false,
+            lapsed: false,
         },
     }
 }
@@ -3564,6 +3567,7 @@ fn a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway() {
         lineage: "restart".to_owned(),
         author: None,
         own: false,
+        lapsed: false,
     };
     let put = Statement::Put {
         workspace: "ws".to_owned(),
@@ -4313,6 +4317,7 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
         lineage: "kept".to_owned(),
         author: None,
         own: false,
+        lapsed: false,
     };
     let stored = (provider.seed(&Statement::Put { workspace, memory }))
         .expect("the memory is written")

@@ -287,7 +287,8 @@ pub struct WorkspaceStatement {
 
 /// A memory of a declared workspace, under a new name (`check_refuses_each_case_no_answer_can_meet`). With `author` it
 /// is written in that principal's name, and with `own` beside it that principal alone finds and reads it, on a binding of
-/// version 2.
+/// version 2. With `lapsed` a Read says so of it until a correction; on a build of this product it is then one of capture's,
+/// whose `writer` is `assistant` and whose `lineage` is `memory_capture`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PutStatement {
@@ -302,6 +303,8 @@ pub struct PutStatement {
     pub author: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lapsed: bool,
 }
 
 /// A correction keeps the memory's key, workspace, category, writer, lineage and author, and whose own it is, gives it
@@ -3416,11 +3419,13 @@ impl WriteCall {
                 new_name(&mut declared.memories, memory)?;
                 let grant = &declared.bound[&self.gateway];
                 let home = grant.workspace.clone();
+                let content = content.as_stored();
                 let text = [content.summary.as_str(), &content.rationale];
                 declared.put(memory, &home, &content.category, text);
             }
             WriteCallForm::Correct { content, .. } => {
                 declared.categorize(memory, &content.category);
+                let content = content.as_stored();
                 declared.correct(memory, &content.summary, &content.rationale);
             }
             WriteCallForm::Retire { .. } => declared.retire(memory),

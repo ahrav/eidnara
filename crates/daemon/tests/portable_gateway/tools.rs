@@ -116,7 +116,8 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
 /// contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
 /// of the contract. No description passes the 2,048 characters behind which a harness cut one. The third tool says that it
 /// is not read-only and what becomes of a record that it wrote. A fourth tool, one out of its place, a drifted schema, a bound written by hand that the constant left behind, two
-/// labels' words exchanged in both copies, an `outdated` that names the stale mark alone or a description that does not
+/// labels' words exchanged in both copies, an `outdated` that names more than the stale mark, a `memory_write` that has a
+/// denied call repeated or a description that does not
 /// say that a result with no label holds over a labeled one fails.
 #[tokio::test]
 async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
@@ -151,7 +152,7 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
         "A call repeated under its `write_id` has no further effect.",
         "repeat the call with the same `write_id` and arguments a limited number of times, on the same store, workspace \
          and principal alone (elsewhere it is a new write), or report that its outcome is unknown.",
-        "Repeat so too a denied `correct` or `retire` still wanted, once an archive ends or, on a new launch, once memory is on.",
+        "A denied `correct` or `retire` changed nothing: tell the user that the record stands.",
         "take a new one only for a write you never sent",
         "A record written with this tool is found by a search of memory; Pi and OpenCode give it no line of its own in a \
          session's memory, but a line on the user's own statement can quote it where the two disagree. Pi and OpenCode \
@@ -171,6 +172,10 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
                        no speaker and is no sign of the user's own word. An opening such as `User stated:` is the \
                        writer's text too, and can stand beside `assistant`.";
     assert!(reads.is_some_and(|text| text.contains(source_kind)));
+    let lapsed = "`lapsed` is `true` for work that was ended, such as finished or cancelled, and for a statement that a \
+                  later one replaced or made moot: use it as history too.";
+    assert!(reads.is_some_and(|text| text.contains(lapsed)));
+    assert!(action("lapsed").contains("Use it as history, and look for the current fact"));
     for tool in [0, 1] {
         let described = listed["tools"][tool]["description"].as_str();
         let described = described.expect("a description");
@@ -182,9 +187,8 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
             ),
             (
                 "outdated",
-                "the store holds it as stale, as after the user's `mark_stale`, or as work in progress that \
-                 was ended, such as finished or cancelled, or as a statement that a later one replaced or made \
-                 moot: use it as history and look for the current fact",
+                "the store holds it as stale, as after the user's `mark_stale`: use it as history and look for the \
+                 current fact)",
                 "Use it as history, and look for the current fact",
             ),
             (
@@ -1248,10 +1252,11 @@ fn label_block(label: &str) -> String {
     format!("{label}: {}", action(label))
 }
 
-/// The sentence of `content` beside the label `outdated`, where the row would call a stale record current: written by
-/// hand here and held to the row's first and last words.
-fn sentence_of_an_outdated_record() -> &'static str {
-    let kept = "Use the content as the label's line below says; it is the record at the revision asked for.";
+/// The sentence of `content` beside the label `outdated` and beside `lapsed`, where the row would call the record current:
+/// written by hand here and held to the row's first and last words.
+fn sentence_of_history() -> &'static str {
+    let kept =
+        "Use the content as the last line below says; it is the record at the revision asked for.";
     for text in [kept, action("content")] {
         assert!(text.starts_with("Use the content"), "{text}");
         assert!(text.ends_with("the revision asked for."), "{text}");
@@ -1534,7 +1539,7 @@ async fn an_answer_that_carries_a_label_carries_the_labels_row() {
     };
     for (name, label, written) in &kept {
         let next = match *label {
-            "outdated" => sentence_of_an_outdated_record().to_owned(),
+            "outdated" => sentence_of_history().to_owned(),
             _ => sentence("content"),
         };
         let asked = read("r", &handle, &written.object_id, written.revision);
@@ -1563,10 +1568,11 @@ async fn an_answer_that_carries_a_label_carries_the_labels_row() {
     assert_eq!((server.finish().0, plain.finish().0), (0, 0));
 }
 
-/// O3.1: tool mode's Read of a plan that a later remark of the user ended says what the label `outdated` asks and calls
-/// the content current nowhere. A mode that serves the ended plan under `inferred`, or beside the row of `content`, fails.
+/// O3.1: tool mode's Read of a plan that a later remark of the user ended says what the label `inferred` asks, then what
+/// `lapsed` asks, and calls the content current nowhere. A mode that gives the ended plan the row of `inferred` alone, that
+/// of `outdated`, or the row of `content`, fails.
 #[tokio::test]
-async fn a_read_of_an_ended_plan_carries_the_row_of_outdated() {
+async fn a_read_of_an_ended_plan_carries_the_row_of_lapsed() {
     let daemon = Daemon::start().await;
     let (key, revision) = captured::ended_plan(&daemon).await;
     let mut plain = started(&daemon, &[]).await;
@@ -1574,8 +1580,8 @@ async fn a_read_of_an_ended_plan_carries_the_row_of_outdated() {
     let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch("ws-alpha")]);
     let asked = read("r", &handle, &key, revision);
     let behind = [
-        sentence_of_an_outdated_record().to_owned(),
-        label_block("outdated"),
+        sentence_of_history().to_owned(),
+        ["inferred", "lapsed"].map(label_block).join("\n"),
     ];
     compared(&mut plain, &mut server, 1, asked, &behind);
     assert_eq!((server.finish().0, plain.finish().0), (0, 0));

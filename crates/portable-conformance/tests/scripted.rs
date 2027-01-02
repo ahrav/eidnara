@@ -471,6 +471,7 @@ fn put_content(
         lineage: "test".into(),
         author: None,
         own: false,
+        lapsed: false,
     };
     put_memory(provider, workspace, memory)
 }
@@ -777,6 +778,7 @@ fn an_unavailable_store_takes_no_memory_write() {
         lineage: "test".into(),
         author: None,
         own: false,
+        lapsed: false,
     };
     let writes = [
         Statement::Put {
@@ -1106,6 +1108,7 @@ fn a_field_past_its_bound_hides_the_memory_and_one_at_the_bound_keeps_it() {
                 lineage,
                 author: None,
                 own: false,
+                lapsed: false,
             },
         )
     };
@@ -1942,6 +1945,7 @@ impl Provider for Broken {
                     lineage,
                     author: None,
                     own: false,
+                    lapsed: false,
                 };
                 (entry.key.clone(), memory)
             })
@@ -2105,6 +2109,7 @@ impl Provider for Broken {
                     scope: Scope::Workspace,
                     author: None,
                     applies_to: None,
+                    lapsed: false,
                 },
             };
             let (request_id, body) = (

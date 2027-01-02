@@ -126,9 +126,9 @@ pub(crate) fn read(file: &[u8]) -> Result<(&str, Vec<Revision>), &'static str> {
     }
 }
 
-/// Whether each of `revisions` holds the words that [`Revision`] gives its members, a category, a lineage and ids that are
-/// not blank, and ids that no other holds, and each corrected one alone is replaced, once, by a later line of the same
-/// record.
+/// Whether each of `revisions` holds the words that [`Revision`] gives its members, a category that is not empty, a lineage
+/// and ids that are not blank, and ids that no other holds, and each corrected one alone is replaced, once, by a later line
+/// of the same record.
 fn are_records(revisions: &[Revision]) -> bool {
     let (mut keys, mut second_ids) = (HashSet::new(), HashSet::new());
     let mut corrected: HashMap<&str, &Revision> = HashMap::new();
@@ -143,13 +143,13 @@ fn are_records(revisions: &[Revision]) -> bool {
         if row.state == RevisionState::Corrected {
             corrected.insert(&row.object_id, row);
         }
-        let ids = [&row.object_id, &row.decision_id];
-        let words = [&row.lineage, &row.category];
+        let ids = [&row.object_id, &row.decision_id, &row.lineage];
         follows
             && row.revision >= 0
             && SOURCE_KINDS.contains(&row.source_kind.as_str())
             && ["normal", "sensitive"].contains(&row.sensitivity.as_str())
-            && ids.iter().chain(&words).all(|word| !word.trim().is_empty())
+            && ids.iter().all(|word| !word.trim().is_empty())
+            && !row.category.is_empty()
             && (row.own.iter().chain(&row.author)).all(|term| is_term(term, "principal:"))
             && keys.insert(&row.object_id)
             && second_ids.insert(&row.decision_id)

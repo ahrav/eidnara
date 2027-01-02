@@ -14,8 +14,8 @@
 //! at its start. It is its owner's alone, and it takes the place of no file that came to stand there meanwhile.
 //!
 //! Where the state file stands, the task sends a Read of the saved pair and follows `changed` within the client rules'
-//! bound. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
-//! one it was given, and takes the first result with no label. It prints one JSON line: `told`, the word that the Read
+//! bound. Behind `missing`, and behind content that is marked `outdated` or has lapsed, it finds again by the saved query,
+//! not by the one it was given, and takes the first result with no label. It prints one JSON line: `told`, the word that the Read
 //! of the saved pair answered, the record's `source`, `key`, `revision` and `content`, and its `label` where it has one,
 //! which a host shows with the content. Standard error says each follow and the new Find. The task ends here and leaves
 //! the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
@@ -81,6 +81,8 @@ struct Used {
     revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     label: Option<Label>,
+    #[serde(skip)]
+    lapsed: bool,
     content: MemoryContent,
 }
 
@@ -255,14 +257,15 @@ impl Gateway {
         })
     }
 
-    /// The second half: what the saved record says now or, where it is gone or outdated, the query's first result with
+    /// The second half: what the saved record says now or, where it is gone, outdated or lapsed, the query's first result with
     /// no label.
     fn resumed(&mut self, saved: &Saved) -> Result<Used, Fault> {
         let (told, used) = self.read(&saved.source, &saved.key, saved.revision)?;
-        if let Some(used) = used.filter(|used| used.label != Some(Label::Outdated)) {
+        let stands = |used: &Used| used.label != Some(Label::Outdated) && !used.lapsed;
+        if let Some(used) = used.filter(stands) {
             return Ok(used);
         }
-        say("the record is gone or marked outdated; finding again");
+        say("the record is gone, marked outdated or lapsed; finding again");
         let results = self.find(&saved.query)?;
         let mut label = results.iter().find_map(|result| result.label);
         for found in results.iter().filter(|result| result.label.is_none()) {
@@ -336,6 +339,7 @@ impl Gateway {
                         key: read.key,
                         revision,
                         label: provenance.label,
+                        lapsed: provenance.lapsed,
                         content,
                     };
                     return Ok((told, Some(used)));

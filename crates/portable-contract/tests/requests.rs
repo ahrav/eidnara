@@ -567,17 +567,11 @@ fn each_value_of_a_write_is_held_to_its_bound() {
         ] {
             holds(with(category, summary, rationale), is_inside);
         }
-        for (category, is_inside) in [
-            (" ", false),
-            (r"\t\n", false),
-            ("\u{3000}", false),
-            // It is no `White_Space` of Unicode, though JavaScript trims it.
-            ("\u{feff}", true),
-            (" x ", true),
-        ] {
+        // White space is text as any other.
+        for category in [" ", r"\t\n", "\u{3000}", "\u{feff}", " x "] {
             let named = format!(r#""category":"{category}""#);
             let form = form.replace(r#""category":"DECISION""#, &named);
-            holds(write(&form), is_inside);
+            holds(write(&form), true);
         }
     }
 }

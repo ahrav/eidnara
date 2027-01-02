@@ -2108,6 +2108,7 @@ fn the_scripted_provider_refuses_a_caution_or_a_hide_at_a_pair_its_memory_no_lon
         lineage: "l".into(),
         author: None,
         own: false,
+        lapsed: false,
     };
     let put = Statement::Put {
         workspace: "a".into(),

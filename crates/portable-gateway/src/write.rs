@@ -145,7 +145,7 @@ const fn refused(refusal: Refusal) -> WriteBody {
     WriteBody::Refused { refusal }
 }
 
-/// The memory of `content` as the memory tool writes one.
+/// The memory of `content`, as [`MemoryContent::as_stored`] gives it, as the memory tool writes one.
 fn tool_memory(content: &MemoryContent) -> SeedMemory<'_> {
     SeedMemory {
         rationale: &content.rationale,
@@ -271,7 +271,8 @@ impl<D: Daemon> Sending<'_, D> {
     }
 
     async fn put(&self, content: &MemoryContent) -> Option<WriteBody> {
-        let memory = tool_memory(content);
+        let content = content.as_stored();
+        let memory = tool_memory(&content);
         let (spec, new) = decision(&self.key, &memory, 1, false);
         let operation = json!({"op": "insert_decision", "spec": spec});
         let written = written(&new.object_id, new.revision);
@@ -351,7 +352,8 @@ impl<D: Daemon> Sending<'_, D> {
             let commit = self.commit(operation, SOURCE_KIND, known, is_look_up, change.written());
             return commit.await;
         };
-        let mut memory = tool_memory(content);
+        let content = content.as_stored();
+        let mut memory = tool_memory(&content);
         let mut is_own = false;
         if let Some((_, kept)) = head {
             (memory.source_kind, memory.lineage) = (&kept.source_kind, &kept.lineage);

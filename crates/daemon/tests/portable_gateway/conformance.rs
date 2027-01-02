@@ -427,12 +427,13 @@ impl Provider for Library {
             Statement::Put { workspace, memory } => {
                 store.puts += 1;
                 let name = format!("put-{}", store.puts);
+                let rationale = memory.seeded_rationale();
                 let put = SeedStatement::Put {
                     name: &name,
                     memory: SeedMemory {
                         category: &memory.content.category,
                         summary: &memory.content.summary,
-                        rationale: &memory.content.rationale,
+                        rationale: &rationale,
                         source_kind: &memory.writer,
                         lineage: &memory.lineage,
                     },
@@ -1049,6 +1050,7 @@ fn the_library_s_erase_and_delete_are_an_operator_s_commits() {
             lineage: "test".to_owned(),
             author: None,
             own: false,
+            lapsed: false,
         };
         let workspace = workspace.to_owned();
         let put = Statement::Put {
@@ -1114,6 +1116,7 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
         lineage: "test".to_owned(),
         author: None,
         own: false,
+        lapsed: false,
     };
     let put = Statement::Put {
         workspace: "w".to_owned(),

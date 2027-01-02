@@ -761,7 +761,7 @@ fn load_decision_payload_sizes(
 
 /// A stored decision payload as this store's reads decode one: its two texts, borrowed from the payload's bytes where they
 /// hold no escape, and the two names. A name that is no string, `null` among them, or that stands twice is an error, as
-/// a missing text is: read as absent, a broken `applies_to` would say that the store names no principal the decision applies to.
+/// a missing text is: read as absent, a broken `applies_to` would say that the decision applies to its whole project.
 pub struct StoredDecision<'a> {
     pub summary: Cow<'a, str>,
     pub rationale: Cow<'a, str>,

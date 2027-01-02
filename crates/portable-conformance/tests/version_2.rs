@@ -16,13 +16,13 @@ use portable_conformance::{
     fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    Attribution, Author, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
-    CaptureOutcome, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label, LeasedWork,
-    MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
-    RetireForm, Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES, WriteAnswer, WriteBody,
-    WriteForm, WriteOutcome, WriteRequest,
+    Attribution, Author, BindAnswer, BindBody, BindRequest, CALLER_WROTE, Candidate, CaptureAnswer,
+    CaptureBody, CaptureOutcome, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest,
+    FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label,
+    LeasedWork, MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Retention, RetireForm, Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES,
+    WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -33,7 +33,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 100);
+    assert_eq!(own, 102);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -339,8 +339,17 @@ enum Fault {
     /// The `write` of this number answers `denied`, or `missing`, and takes effect in the workspace that the case's
     /// memories stand in.
     AppliesADeniedWrite(usize),
-    /// This category of white space alone is taken for one that names something.
-    TakesABlankCategory(&'static str),
+    /// A `put` or a `correct` of this category is taken as one of the other: the empty one is refused, and the other names
+    /// something.
+    TakesTheCategoryFor(&'static str, &'static str),
+    /// A Read answers this summary of a `write` with its mark taken off, or with the mark twice.
+    ReadsTheOpeningUnmarked(&'static str),
+    MarksAMarkedSummary,
+    /// A Read on this gateway leaves `lapsed` out.
+    LeavesLapsedOut(&'static str),
+    /// A Read says `lapsed` of every memory, or of a lapsed one still behind its correction.
+    SaysLapsedOfEach,
+    SaysLapsedOfACorrection,
     /// A Read answers, at the pair that stands, the text of a `correct` of its key that was denied: a text written in
     /// place, which no Find shows, since none holds a rationale.
     ServesTheTextOfADeniedCorrect,
@@ -1152,12 +1161,32 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     // What a `write` that its binding allows leaves behind it.
     let (older, later) = ("write-at-an-older-revision", "write-at-a-later-revision");
     let blank = "write-of-a-blank-category";
+    let opens = "write-that-opens-as-a-capture";
+    let lapsed = "record-that-has-lapsed";
     let effects = [
-        (Fault::TakesABlankCategory(" "), blank, 4),
-        (Fault::TakesABlankCategory("\u{85}"), blank, 6),
-        (Fault::AppliesADeniedWrite(1), blank, 8),
-        (Fault::AppliesADeniedWrite(2), blank, 8),
-        (Fault::SpendsAWriteIdInVain, blank, 5),
+        (Fault::TakesTheCategoryFor(" ", ""), blank, 3),
+        (Fault::TakesTheCategoryFor(" ", "DECISION"), blank, 4),
+        (Fault::TakesTheCategoryFor("\t\u{85}", ""), blank, 5),
+        (Fault::TakesTheCategoryFor("\t\u{85}", " "), blank, 6),
+        (Fault::TakesTheCategoryFor("", " "), blank, 8),
+        (Fault::AppliesADeniedWrite(3), blank, 10),
+        (Fault::AppliesADeniedWrite(4), blank, 10),
+        (Fault::SpendsAWriteIdInVain, blank, 9),
+        (
+            Fault::ReadsTheOpeningUnmarked("User stated: delta echo"),
+            opens,
+            3,
+        ),
+        (
+            Fault::ReadsTheOpeningUnmarked(" \n User stated: delta foxtrot"),
+            opens,
+            6,
+        ),
+        (Fault::MarksAMarkedSummary, opens, 8),
+        (Fault::LeavesLapsedOut("g"), lapsed, 5),
+        (Fault::LeavesLapsedOut("h"), lapsed, 8),
+        (Fault::SaysLapsedOfEach, lapsed, 6),
+        (Fault::SaysLapsedOfACorrection, lapsed, 11),
         (Fault::StoresNothing("put"), "write-put", 5),
         (Fault::StoresItsContentTwice, "write-put", 5),
         (Fault::AnswersAStandingKey, "write-put", 4),
@@ -2720,6 +2749,7 @@ fn the_loader_holds_an_own_memory_to_its_reader() {
         lineage: "l".into(),
         author: None,
         own: true,
+        lapsed: false,
     };
     for (author, stores) in [(None, false), (Some("alice"), true)] {
         memory.author = author.map(str::to_owned);
@@ -3341,6 +3371,7 @@ fn copy_in(workspace: &str, content: &MemoryContent, author: Option<&str>) -> St
             lineage: "by-a-write".into(),
             author: author.map(str::to_owned),
             own: author.is_some(),
+            lapsed: false,
         },
     }
 }
@@ -3380,6 +3411,7 @@ impl Faulty {
                 lineage: "by-an-offer".into(),
                 author: None,
                 own: false,
+                lapsed: false,
             },
         })?;
         Ok(())
@@ -4096,11 +4128,12 @@ impl Provider for Faulty {
             WriteForm::Refer(form) => ("refer", Some((&form.key, form.revision))),
         };
         let mut told = sent.clone();
-        if let Some(Fault::TakesABlankCategory(blank)) = self.fault
-            && let WriteForm::Put(PutForm { content }) = &mut told.request.form
-            && content.category == blank
+        if let Some(Fault::TakesTheCategoryFor(sent, taken)) = self.fault
+            && let WriteForm::Put(PutForm { content })
+            | WriteForm::Correct(CorrectForm { content, .. }) = &mut told.request.form
+            && content.category == sent
         {
-            content.category = "DECISION".to_owned();
+            content.category = taken.to_owned();
         }
         if let Some(Fault::TellsAResendBy(what)) = self.fault {
             let by = match what {
@@ -4732,9 +4765,9 @@ impl Provider for Faulty {
             answer.request_id = Some("another".into());
         }
         if let ReadOutcome::Content {
+            content,
             provenance,
             revision,
-            ..
         } = outcome
         {
             if self.has(Fault::ReadsAnotherRevision) {
@@ -4749,6 +4782,13 @@ impl Provider for Faulty {
             if self.has(Fault::ReadsUnderAnotherLabel) {
                 provenance.label = Some(Label::Outdated);
             }
+            if self.has(Fault::LeavesLapsedOut("g")) && gateway == "g"
+                || self.has(Fault::LeavesLapsedOut("h")) && gateway == "h"
+            {
+                provenance.lapsed = false;
+            }
+            provenance.lapsed |= self.has(Fault::SaysLapsedOfEach)
+                || self.has(Fault::SaysLapsedOfACorrection) && content.summary.ends_with("again");
             if self.has(Fault::CallsAReadRecordShared) {
                 provenance.scope = Scope::Workspace;
             }
@@ -4757,6 +4797,15 @@ impl Provider for Faulty {
             }
             if self.has(Fault::AppliesANoteToItsAuthor) {
                 provenance.applies_to.clone_from(&provenance.author);
+            }
+        }
+        if let ReadOutcome::Content { content, .. } = outcome
+            && let Some(sent) = content.summary.strip_prefix(CALLER_WROTE)
+        {
+            if self.has(Fault::MarksAMarkedSummary) && sent.ends_with("golf") {
+                content.summary.insert_str(0, CALLER_WROTE);
+            } else if matches!(self.fault, Some(Fault::ReadsTheOpeningUnmarked(it)) if it == sent) {
+                content.summary = sent.to_owned();
             }
         }
         let is_corrected = self.corrects(&sent.request.key);

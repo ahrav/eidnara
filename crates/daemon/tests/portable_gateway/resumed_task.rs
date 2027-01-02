@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use serde_json::Value;
 
 /// What the example says where it finds again.
-pub const FINDING_AGAIN: &str = "the record is gone or marked outdated; finding again";
+pub const FINDING_AGAIN: &str = "the record is gone, marked outdated or lapsed; finding again";
 
 /// The lines on standard error that hold `phrases`, one each.
 pub fn said(phrases: &[&str]) -> Vec<String> {

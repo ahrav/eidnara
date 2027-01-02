@@ -364,6 +364,23 @@ pub struct Memory {
     pub author: Option<String>,
     /// Whether the author alone finds and reads the memory, under version 2 alone, and it applies to that principal.
     pub own: bool,
+    /// Whether a Read says `lapsed` of the memory, until a correction.
+    pub lapsed: bool,
+}
+
+impl Memory {
+    /// The rationale that a build of this product is seeded with: for a memory that has lapsed the record that its capture
+    /// keeps of work that was ended, of which a Read answers the quotation alone.
+    #[must_use]
+    pub fn seeded_rationale(&self) -> String {
+        let said = &self.content.rationale;
+        if !self.lapsed {
+            return said.clone();
+        }
+        let end = json!({"memory": "mem_later", "session": "s"});
+        json!({"source": "memory_capture", "lifetime": "current_work", "quote": said, "ended_by": end})
+            .to_string()
+    }
 }
 
 /// What a put that keeps a memory for one principal is refused with where it names none.

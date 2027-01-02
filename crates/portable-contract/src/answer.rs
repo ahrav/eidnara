@@ -436,7 +436,7 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
 
 /// The `scope`, `author` and `applies_to` of a provenance; `None` where it holds no scope, or another of the three with
 /// no value of its type. Such a name does not read as an absent one: under version 2, an absent `applies_to` says that
-/// the store names no principal the record applies to.
+/// the record applies to the whole workspace.
 fn attribution([scope, author, applies_to]: [Option<Option<Text>>; 3]) -> Option<Attribution> {
     let scope = named(scope??)?;
     if matches!((&author, &applies_to), (Some(None), _) | (_, Some(None))) {
@@ -488,7 +488,7 @@ fn source_report(
 impl Sealed for ReadAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut outcome, mut revision, mut key) = (None, None, None, None);
-        let (mut content, mut provenance) = ([None; 3], [None; 6]);
+        let (mut content, mut provenance, mut lapsed) = ([None; 3], [None; 6], false);
         let members = [
             "request_id",
             "outcome",
@@ -516,6 +516,7 @@ impl Sealed for ReadAnswer {
                         "scope",
                         "author",
                         "applies_to",
+                        "lapsed",
                     ];
                     let bounds = [
                         (0, MAX_SOURCE_KIND_BYTES),
@@ -525,7 +526,15 @@ impl Sealed for ReadAnswer {
                         NAME_BYTES,
                         NAME_BYTES,
                     ];
-                    provenance = strings(line, names, bounds)?;
+                    line.object(&names, |line, member| {
+                        let Some(bounds) = bounds.get(member) else {
+                            lapsed = line.raw()? == "true";
+                            return Some(());
+                        };
+                        let text = line.string()?;
+                        provenance[member] = Some(text.filter(|text| text.within(*bounds)));
+                        Some(())
+                    })?;
                 }
                 _ => return None,
             }
@@ -571,6 +580,7 @@ impl Sealed for ReadAnswer {
                         scope: attribution.scope,
                         author: attribution.author,
                         applies_to: attribution.applies_to,
+                        lapsed,
                     },
                 }
             }
@@ -1341,6 +1351,20 @@ pub struct MemoryContent {
     pub rationale: String,
 }
 
+impl MemoryContent {
+    /// The content that a provider stores of a `put` or a `correct` that sends this one. A summary that opens with
+    /// [`USER_STATED`](crate::USER_STATED), behind white space or none, is a capture's reading, so the caller's stands
+    /// behind [`CALLER_WROTE`](crate::CALLER_WROTE).
+    #[must_use]
+    pub fn as_stored(&self) -> Self {
+        let mut stored = self.clone();
+        if self.summary.trim_start().starts_with(crate::USER_STATED) {
+            stored.summary.insert_str(0, crate::CALLER_WROTE);
+        }
+        stored
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Provenance {
     /// The kind of writer that recorded the memory, as the writer named it.
@@ -1369,6 +1393,10 @@ pub struct Provenance {
         deserialize_with = "present"
     )]
     pub applies_to: Option<String>,
+    /// Whether the product's own record of the memory says that the work it states was ended, or that a later statement of
+    /// the user replaced it or made it moot. It stands beside the label and is no part of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lapsed: bool,
 }
 
 /// Three stored values of a record, each answered as stored and none derived from another. Neither `author` nor
@@ -1385,7 +1413,7 @@ pub struct Attribution {
         deserialize_with = "present"
     )]
     pub author: Option<String>,
-    /// The one principal the record applies to; absent where the store names none, and under version 1.
+    /// The one principal the record applies to; absent where it applies to the whole workspace, and under version 1.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1637,6 +1665,7 @@ mod tests {
                     scope: Scope::Principal,
                     author: Some(text()),
                     applies_to: Some(text()),
+                    lapsed: true,
                 },
             },
             ReadOutcome::Changed {

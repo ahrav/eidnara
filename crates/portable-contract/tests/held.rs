@@ -182,6 +182,7 @@ fn held(summary: &str, label: Option<Label>) -> Option<HeldContent> {
         source_kind: "agent".to_owned(),
         lineage: "tool".to_owned(),
         label,
+        lapsed: false,
     })
 }
 
@@ -259,6 +260,30 @@ fn held_content_stands_beside_the_latest_finds_result_under_its_label_alone() {
         assert_eq!(client.held(result), None, "the latest Find contradicts");
     }
     assert!(!format!("{client:?}").contains("port 4321"));
+    drop(client);
+    peer.join().unwrap();
+}
+
+/// A Find does not say that a record has lapsed, so content that stands beside its result says what the last Read of the
+/// pair said. Fails a client that leaves it out, under which ended work stands as a claim alone, one that keeps the first
+/// Read's word and one that takes another word for a contradiction.
+#[test]
+fn held_content_says_lapsed_as_the_last_read_of_its_pair_did() {
+    let mut lapsed = content(4, "port 4321");
+    lapsed["provenance"]["label"] = json!("inferred");
+    lapsed["provenance"]["lapsed"] = json!(true);
+    let named = result("memory", "k-1", 4, Some(Label::Inferred));
+    let found = found(std::slice::from_ref(&named));
+    let (mut client, peer) = connect(vec![lapsed, found, content(4, "port 4321")]);
+    let of = |lapsed| {
+        let held = held("port 4321", Some(Label::Inferred));
+        held.map(|held| HeldContent { lapsed, ..held })
+    };
+    read(&mut client, "k-1", 4);
+    find(&mut client);
+    assert_eq!(client.held(&named), of(true));
+    read(&mut client, "k-1", 4);
+    assert_eq!(client.held(&named), of(false));
     drop(client);
     peer.join().unwrap();
 }

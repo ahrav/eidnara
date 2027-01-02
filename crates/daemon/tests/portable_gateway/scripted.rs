@@ -540,6 +540,13 @@ fn with_rationale(mut row: Value, rationale: &str) -> Value {
     row
 }
 
+/// `row` under the lineage and the source kind of the rows that the product's capture writes.
+fn of_capture(mut row: Value) -> Value {
+    row["object"]["source_id"] = json!("memory_capture");
+    row["object"]["source_kind"] = json!("assistant");
+    row
+}
+
 fn unlabeled(mut row: Value) -> Value {
     row["labeled"] = json!(false);
     row["visibility"] = json!("visible");
@@ -5389,8 +5396,7 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     assert_eq!(fixture.calls(), [], "no call is sent with no time left");
 }
 
-/// But for a record of what holds no longer, the label is the word the chain lookup gave the head, whatever mark the scanned row carries: a
-/// row scanned with the labeled mark whose lookup gives no caution, and whose head the tip serves with no labeled mark,
+/// The label is the word the chain lookup gave the head, whatever mark the scanned row carries: a row scanned with the labeled mark whose lookup gives no caution, and whose head the tip serves with no labeled mark,
 /// has no label,
 /// and a head served with no labeled mark is labeled `disputed` or `outdated` as its lookup says. A caution word the
 /// gateway does not know decodes as `disputed`, as the contract crate decodes an unknown label. Read labels its
@@ -5510,19 +5516,20 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
 }
 
-/// Ended work and a changed statement are labeled `outdated` by their head's own row, found and read, with no call
-/// beyond the lookup and the read of the head. The record of ended work is that of the plugins' standing tests of
+/// Ended work and a changed statement are said to have lapsed by a Read, from their head's own row, with no call beyond the
+/// lookup and the read of the head. The label beside it, in a Find too, is the word of the lookup. The record of ended work is that of the plugins' standing tests of
 /// their scan, member for member (`route-search.test.ts`, the object 2), and the next is the same with JSON escapes
 /// in its strings. A change is `replaced` or `moot`, and names the later memory or none, as the scan's tests have
-/// both. A record that holds both marks is labeled too, and where one of them is no whole mark it goes by the other.
-/// Every other row keeps the word of its lookup: a record with no whole mark, `ended_by` on what is no `current_work`
-/// or an unknown `effect` among them, a record of another source, a rationale that is no JSON, a head whose caution
-/// is another word and a head served with no labeled mark. It rejects a gateway that labels every inferred head
-/// `outdated`, one that goes by `ended_by` alone or by the word `current_work` anywhere in the record, one that reads
+/// both. A record that holds both marks has lapsed too, and where one of them is no whole mark it goes by the other.
+/// Of no other row is it said: a record with no whole mark, `ended_by` on what is no `current_work`
+/// or an unknown `effect` among them, a record of another source, a rationale that is no JSON, a head served with
+/// no labeled mark, and a row of another lineage or source kind than capture's, as a caller's `put` with such a rationale
+/// is. It rejects a gateway that labels one of them `outdated`, one that calls every inferred head lapsed, one that takes a
+/// caller's rationale for capture's record, one that goes by `ended_by` alone or by the word `current_work` anywhere in the record, one that reads
 /// no string that holds a JSON escape, one that takes a list for a mark's object, one that asks a change for a memory
 /// or for a `lifetime`, one that lets a broken mark hide the other, and one that fails on a rationale it cannot read.
 #[tokio::test]
-async fn what_holds_no_longer_is_labeled_outdated_by_its_heads_own_record() {
+async fn what_holds_no_longer_has_lapsed_by_its_heads_own_record() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.calls();
     let end = json!({"memory": format!("mem_{:032}", 1), "session": "s2"});
@@ -5578,32 +5585,24 @@ async fn what_holds_no_longer_is_labeled_outdated_by_its_heads_own_record() {
         "current_work, ended_by a remark".to_owned(),
         format!("{whole} and a note behind it"),
     ];
+    let (moot, disputed) = (changed(moot), Some("disputed"));
     let mut rows = vec![
-        (whole.clone(), inferred, true, Some("outdated")),
-        (escaped, inferred, true, Some("outdated")),
-        (changed(moot.clone()), inferred, true, Some("outdated")),
-        (changed(replaced), inferred, true, Some("outdated")),
-        (both, inferred, true, Some("outdated")),
-        (broken_end.to_string(), inferred, true, Some("outdated")),
-        (
-            with("changed_by", change("settled")),
-            inferred,
-            true,
-            Some("outdated"),
-        ),
-        (
-            changed(moot.clone()),
-            Some("disputed"),
-            true,
-            Some("disputed"),
-        ),
-        (changed(moot), inferred, false, inferred),
-        (whole.clone(), Some("disputed"), true, Some("disputed")),
-        (whole.clone(), inferred, false, inferred),
-        (whole, None, false, None),
+        (whole.clone(), inferred, true, true),
+        (escaped, inferred, true, true),
+        (moot.clone(), inferred, true, true),
+        (changed(replaced), inferred, true, true),
+        (both, inferred, true, true),
+        (broken_end.to_string(), inferred, true, true),
+        (with("changed_by", change("settled")), inferred, true, true),
+        (moot.clone(), disputed, true, true),
+        (moot, inferred, false, false),
+        (whole.clone(), disputed, true, true),
+        (whole.clone(), Some("outdated"), true, true),
+        (whole.clone(), inferred, false, false),
+        (whole.clone(), None, false, false),
     ];
-    rows.extend(kept.map(|rationale| (rationale, inferred, true, inferred)));
-    for (rationale, caution, labeled, label) in rows {
+    rows.extend(kept.map(|rationale| (rationale, inferred, true, false)));
+    for (rationale, caution, labeled, lapsed) in rows {
         let marked = |row: Value| if labeled { row } else { unlabeled(row) };
         let mut served = heads(0, &["m-1"]);
         let row = marked(memory(SCANNED, "m-1", "the head"));
@@ -5615,7 +5614,7 @@ async fn what_holds_no_longer_is_labeled_outdated_by_its_heads_own_record() {
         ]);
         let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
         let mut expected = json!({"source": "memory", "key": "first-m-1", "revision": 1});
-        if let Some(label) = label {
+        if let Some(label) = caution {
             expected["label"] = json!(label);
         }
         assert_eq!(found, answer(vec![expected], complete()), "{rationale}");
@@ -5623,14 +5622,30 @@ async fn what_holds_no_longer_is_labeled_outdated_by_its_heads_own_record() {
 
         fixture.script(vec![
             with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, caution),
-            head_rows(vec![with_rationale(marked(head("h-1", 7)), &rationale)]),
+            head_rows(vec![of_capture(with_rationale(
+                marked(head("h-1", 7)),
+                &rationale,
+            ))]),
         ]);
         let read = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
         assert_eq!(read["outcome"], "content", "{read}");
         let provenance = read["provenance"].as_object().expect("a provenance");
-        let label = label.map(|label| json!(label));
+        let label = caution.map(|label| json!(label));
         assert_eq!(provenance.get("label"), label.as_ref(), "{rationale}");
+        let said = lapsed.then_some(&Value::Bool(true));
+        assert_eq!(provenance.get("lapsed"), said, "{rationale}");
         assert_eq!(fixture.calls().len(), 2, "{rationale}");
+    }
+    for (member, value) in [("source_id", "eidnara_memory"), ("source_kind", "model")] {
+        let mut row = of_capture(with_rationale(head("h-1", 7), &whole));
+        row["object"][member] = json!(value);
+        fixture.script(vec![
+            with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, inferred),
+            head_rows(vec![row]),
+        ]);
+        let read = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+        assert_eq!(read["provenance"]["label"], "inferred", "{read}");
+        assert_eq!(read["provenance"].get("lapsed"), None, "{read}");
     }
 }
 

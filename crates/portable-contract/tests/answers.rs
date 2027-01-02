@@ -262,6 +262,7 @@ fn read_answers_decode_and_encode_back() {
                     scope: Scope::Workspace,
                     author: None,
                     applies_to: None,
+                    lapsed: false,
                 },
             }),
         }
@@ -1435,8 +1436,38 @@ fn first_provenance(answer: FindAnswer) -> Option<Attribution> {
     results.remove(0).provenance
 }
 
+/// `lapsed` is a boolean: absent it is `false`, which encodes to nothing. A value that is none is passed over, since a field
+/// that a later build adds makes no line undecodable.
+#[test]
+fn lapsed_is_a_boolean_that_an_answer_leaves_out_where_it_is_false() {
+    let lapsed = |line: &str| match decode_answer::<ReadAnswer>(line.as_bytes()).map(read_outcome) {
+        Some(ReadOutcome::Content { provenance, .. }) => Some(provenance.lapsed),
+        other => other.map(|other| panic!("{other:?}")),
+    };
+    let plain = content_with(r#""label":"inferred","scope":"workspace""#);
+    assert_eq!(lapsed(&plain), Some(false));
+    for (value, read) in [
+        ("true", Some(true)),
+        ("false", Some(false)),
+        ("null", None),
+        ("1", None),
+        (r#""true""#, None),
+        ("[true]", None),
+        (r#"{"lapsed":true}"#, None),
+    ] {
+        let line = content_with(&format!(
+            r#""label":"inferred","scope":"workspace","lapsed":{value}"#
+        ));
+        assert_eq!(lapsed(&line), Some(read == Some(true)), "{line}");
+        if let Some(read) = read {
+            let encoded = serde_json::to_string(&decoded::<ReadAnswer>(&line)).unwrap();
+            assert_eq!(encoded, if read { line } else { plain.clone() });
+        }
+    }
+}
+
 /// A provenance with no scope, and a name that is no string of 1 to 256 bytes, make the line undecodable: read as
-/// absent, a broken `applies_to` would say that the store names no principal the record applies to. The derive is no
+/// absent, a broken `applies_to` would say that the record applies to the whole workspace. The derive is no
 /// step of the decoder and holds no length. It reads a line that decodes as the decoder does, and takes no `null` for a
 /// name or for the provenance: one that took its default for an optional member would read it as absent.
 #[test]
@@ -2153,6 +2184,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                 scope: Scope::Workspace,
                 author: None,
                 applies_to: None,
+                lapsed: false,
             },
         }),
     };

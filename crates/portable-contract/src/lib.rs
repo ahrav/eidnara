@@ -155,6 +155,12 @@ pub const WRITE_CATEGORY_BYTES: (usize, usize) = (1, 256);
 /// The most bytes of the three texts of a `write`'s content together.
 pub const MAX_WRITE_CONTENT_BYTES: usize = 128 * 1024;
 
+/// How a summary opens that is a capture's reading of what the user said.
+pub const USER_STATED: &str = "User stated:";
+
+/// What a provider stores ahead of a summary that opens so and that a caller sent in a `write`.
+pub const CALLER_WROTE: &str = "(as a caller wrote it) ";
+
 /// The most parts of an `offer`, which holds one at least.
 pub const MAX_OFFER_PARTS: usize = 32;
 

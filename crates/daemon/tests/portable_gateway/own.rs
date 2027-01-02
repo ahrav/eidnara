@@ -12,9 +12,11 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
+use super::captured::capture_for;
 use super::memory_off::checkout;
 use super::process::{place_marker, seeded};
 use super::scripted::{find_request, read_request};
+use super::write_effects::{Writer, pair_of, put};
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, start};
 
 const WORKSPACE: &str = "ws-alpha";
@@ -366,6 +368,71 @@ async fn a_result_and_a_read_answer_the_three_stored_values() {
     assert_eq!(found["results"], by_bob);
     for reader in [hers, bob, earlier] {
         reader.gateway.close().await;
+    }
+}
+
+/// An absent `applies_to` says that the record applies to the whole workspace. So of the records of each writer, the
+/// product's capture on a route that names nobody and on one that names alice, its memory tool, the seeding mode and a
+/// `write`, one that alice reads with no `applies_to` is read by bob, under version 1 and for a principal that the store
+/// never heard of with the same words, and one that is kept for her names her and is read by nobody else. Rejects a writer
+/// that keeps a record for one principal and leaves her name out, and one that names her on a record of them all.
+#[tokio::test]
+async fn a_record_of_any_writer_that_names_nobody_is_read_by_the_whole_workspace() {
+    for principal in [None, Some("alice")] {
+        let daemon = Daemon::start().await;
+        capture_for(&daemon, principal).await;
+        daemon
+            .plugin_put(Path::new(ALPHA_ROOT), "a tin lantern")
+            .await;
+        let writer = Writer::bound(&daemon, "alice", "s-1").await;
+        pair_of(&writer.write("lantern", put("a velvet lantern")).await);
+        for (name, standing) in [
+            ("glass", SeedStanding::Unnamed),
+            ("paper", SeedStanding::Own),
+        ] {
+            let text = format!("a {name} lantern");
+            let stated = state(&daemon, "alice", &note(name, &text, "alice"), standing).await;
+            stated.expect("the note is written");
+        }
+        let hers = Reader::bound(&daemon, "alice", 2).await;
+        let others = [("bob", 2), ("alice", 1), ("carol", 2)];
+        let mut readers = Vec::new();
+        for (name, version) in others {
+            readers.push(Reader::bound(&daemon, name, version).await);
+        }
+        let mut told = BTreeSet::new();
+        for query in ["lantern", "signing", "gateway", "plugin"] {
+            let found = decoded(&hers.find(query, 32).await);
+            for result in found["results"].as_array().expect("results") {
+                let key = result["key"].as_str().expect("a key");
+                let revision = result["revision"].as_u64().expect("a revision");
+                let read = hers.read(key, revision).await;
+                let named = read["provenance"].get("applies_to");
+                assert_eq!(result["provenance"].get("applies_to"), named, "{read}");
+                for reader in &readers {
+                    let theirs = reader.read(key, revision).await;
+                    match named {
+                        None => assert_eq!(theirs["content"], read["content"], "{theirs}"),
+                        Some(name) => assert_eq!((name, theirs), (&json!("alice"), missing())),
+                    }
+                }
+                told.insert((query, named.is_some()));
+            }
+        }
+        // Capture's records are kept for her where its route names her, and else for them all.
+        let of_capture = principal.is_some();
+        let expected = [
+            ("gateway", of_capture),
+            ("lantern", false),
+            ("lantern", true),
+            ("plugin", false),
+            ("signing", of_capture),
+        ];
+        assert_eq!(told, BTreeSet::from(expected));
+        hers.gateway.close().await;
+        for reader in readers {
+            reader.gateway.close().await;
+        }
     }
 }
 

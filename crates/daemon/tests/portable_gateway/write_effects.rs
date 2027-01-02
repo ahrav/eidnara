@@ -615,7 +615,11 @@ async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
 
 /// The first pass of a session of the harness `pi` that starts now at the workspace's root, as its plugin asks for it:
 /// its whole answer, and the memory's block in it.
-async fn first_pass(daemon: &Daemon, session: &str, principal: Option<&str>) -> (String, String) {
+pub(super) async fn first_pass(
+    daemon: &Daemon,
+    session: &str,
+    principal: Option<&str>,
+) -> (String, String) {
     let route = named_route(daemon, "pi", session, principal).await;
     let asked = json!([{"kind": {"type": "text", "text": "what holds here?"}}]);
     let pass = json!({
@@ -909,29 +913,100 @@ async fn a_put_alone_creates_the_memory_of_an_unmapped_workspace() {
     assert_eq!(reader.found("velvet").await, [key]);
 }
 
-/// A summary that opens as capture's readings of a user do is stored as the caller sent it, and labeled as any `put` is. A
-/// rationale in the form that capture stores is answered, and matched, as a captured record's is: by what was said. Another
-/// principal of the workspace reads the same, and is told by the author, the lineage and the label that no capture wrote it.
+/// A summary that opens with "User stated:" is the reading of a capture, so one that a caller sends is stored, found and
+/// read behind a mark that tells it as the caller's, whatever white space stands ahead of the opening, in a `put` as in a
+/// `correct`. The write is known again by what was sent, and a caller that sends back what it read gets no second mark. A
+/// text that holds the words elsewhere is stored as sent. A rationale in the form that capture stores is answered, and
+/// matched, as a captured record's is: by what was said. Its marks of an end and of a change are the caller's words as
+/// well: the label is that of any `put`, and nothing is said to have lapsed. Another principal of the workspace reads the
+/// same. Rejects a gateway that stores the opening as sent, one that marks a `put` alone, one that looks at the first byte
+/// alone, one that marks a marked text anew, one that tells the write by what it stored, and one that takes a record's
+/// standing from a caller's rationale.
 #[tokio::test]
-async fn a_put_that_reads_as_captures_own_is_the_callers_text() {
+async fn a_write_that_reads_as_captures_own_is_told_as_the_callers() {
     let daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
     let other = Writer::bound(&daemon, "p-2", "s-2").await;
     let summary = "User stated: the harbor is velvet";
+    let marked = format!("(as a caller wrote it) {summary}");
     let mut form = put(summary);
-    let record = json!({"source": "memory_capture", "lead": "a brass bell", "quote": "rings twice", "turn": "kestrel"});
+    let record = json!({"source": "memory_capture", "lead": "a brass bell", "quote": "rings twice", "turn": "kestrel",
+        "lifetime": "current_work", "ended_by": {"memory": "mem_1", "session": "s"},
+        "changed_by": {"effect": "moot", "session": "s", "message": "m"}});
     form["put"]["content"]["rationale"] = json!(record.to_string());
-    let pair = pair_of(&writer.write("put", form).await);
-    let content = json!({"category": "DECISION", "summary": summary,
+    let pair = pair_of(&writer.write("put", form.clone()).await);
+    let content = json!({"category": "DECISION", "summary": marked,
         "rationale": "a brass bell [\u{2026}] rings twice"});
     let provenance = json!({"author": "p-1", "label": "inferred", "lineage": "eidnara_memory",
         "scope": "workspace", "source_kind": "assistant"});
-    for reader in [writer, other] {
+    for reader in [&writer, &other] {
         let read = reader.read(&pair).await;
         assert_eq!(read["content"], content, "{read}");
         assert_eq!(read["provenance"], provenance, "{read}");
-        assert_eq!(reader.found("brass").await, [&*pair.0]);
+        for word in ["brass", "caller", "velvet"] {
+            assert_eq!(reader.found(word).await, [&*pair.0], "{word}");
+        }
         assert_eq!(reader.found("kestrel").await, [""; 0]);
+    }
+    assert_eq!(writer.write("put", form).await, named("written", &pair));
+
+    let mut pair = pair;
+    for (sent, stored) in [
+        (&*marked, &*marked),
+        (
+            "\n\u{3000}User stated: a quay",
+            "(as a caller wrote it) \n\u{3000}User stated: a quay",
+        ),
+        ("User stated:", "(as a caller wrote it) User stated:"),
+        (
+            "The note: User stated: a quay",
+            "The note: User stated: a quay",
+        ),
+        ("User stated a quay", "User stated a quay"),
+    ] {
+        let form = correct(&pair, sent);
+        let written = writer.write(sent, form.clone()).await;
+        assert_eq!(written, named("written", &next(&pair)), "{sent:?}");
+        assert_eq!(writer.write(sent, form).await, written, "{sent:?}");
+        pair = next(&pair);
+        assert_eq!(writer.read(&pair).await["content"]["summary"], stored);
+    }
+}
+
+/// A category is any text of 1 to 256 bytes: one of white space alone is written, found and read as it was sent, by a
+/// `put` and by a `correct`, and the write is known again. Rejects a store that takes no such category, one that trims or
+/// replaces it, and one that takes a `put` of it alone.
+#[tokio::test]
+async fn a_category_of_white_space_alone_is_kept_as_sent() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let of = |mut form: Value, category: &str| {
+        let member = form.as_object_mut().unwrap().values_mut().next().unwrap();
+        member["content"]["category"] = json!(category);
+        form
+    };
+    let longest = " ".repeat(256);
+    for (at, category) in [" ", "\t \n", "\u{85}", "\u{3000}", &longest]
+        .into_iter()
+        .enumerate()
+    {
+        let form = of(put("a velvet harbor"), category);
+        let first = pair_of(&writer.write(&format!("put-{at}"), form.clone()).await);
+        let again = writer.write(&format!("put-{at}"), form).await;
+        assert_eq!(again, named("written", &first));
+        let read = writer.read(&first).await;
+        assert_eq!(read["content"]["category"], category, "{read}");
+        assert_eq!(writer.found("velvet").await, [&*first.0]);
+        let of_a_word = writer
+            .write(&format!("word-{at}"), correct(&first, "a quay"))
+            .await;
+        let second = pair_of(&of_a_word);
+        let form = of(correct(&second, "a pier"), category);
+        let third = pair_of(&writer.write(&format!("correct-{at}"), form).await);
+        let read = writer.read(&third).await;
+        assert_eq!(read["content"]["category"], category, "{read}");
+        let retired = writer.write(&format!("retire-{at}"), retire(&third)).await;
+        assert_eq!(retired, named("written", &third));
     }
 }
 

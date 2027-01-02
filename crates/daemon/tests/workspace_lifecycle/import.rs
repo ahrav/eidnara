@@ -32,7 +32,7 @@ const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 const DROP: &str = "--drop-unnamed-authors";
 const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
-const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot\n";
+const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, and says that it has lapsed where it is work that was ended or a statement that a later one replaced or made moot\n";
 const LEFT_BEHIND: &str =
     "eidnara-host workspace: left behind are records kept for a person whom no --principal named\n";
 
@@ -571,7 +571,11 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
             relined(6, "\"eidnara_memory\"", "\"\\t\""),
             form,
         ),
-        ("a blank category", relined(6, "\"DECISION\"", "\"\""), form),
+        (
+            "an empty category",
+            relined(6, "\"DECISION\"", "\"\""),
+            form,
+        ),
         (
             "a null in the place of a person",
             relined(7, &format!("\"own\":\"{ALICE}\""), "\"own\":null"),
@@ -1066,10 +1070,11 @@ async fn an_imported_correction_stands_as_one_that_the_daemon_made() {
 }
 
 /// A memory of each source kind that the daemon takes stands in the file and is read in from it. So does one whose
-/// `Expires at` has passed: the file has it as a live one, and a Find leaves it out under either data root.
+/// `Expires at` has passed: the file has it as a live one, and a Find leaves it out under either data root. So does one
+/// whose category is white space alone, as a `write` can store it.
 ///
-/// Rejects a reader of the file that knows fewer source kinds than the daemon writes, and an export or an import that
-/// takes an expired memory for an ended one.
+/// Rejects a reader of the file that knows fewer source kinds than the daemon writes, an export or an import that takes an
+/// expired memory for an ended one, and a reader that takes no such category.
 #[tokio::test]
 async fn an_import_takes_every_source_kind_and_an_expired_memory() {
     let roots = roots();
@@ -1087,9 +1092,12 @@ async fn an_import_takes_every_source_kind_and_an_expired_memory() {
     expired["spec"]["payload"]["summary"] =
         json!("Trigger: model0001\nRejected strategy: none\nRejection reason: none\nExpires at: 1");
     put(&daemons[0], &project, "expired", vec![expired]).await;
+    let mut blank = insert("blank", "blank");
+    blank["spec"]["decision_kind"] = json!(" ");
+    put(&daemons[0], &project, "blank", vec![blank]).await;
     let file = exported(&roots.from, &NAMED, &roots.file);
     assert_eq!(revisions(&file)[4]["state"], "live", "{file}");
-    assert_eq!(import_in(&roots.to, &roots.file, &[]), done([5, 5, 0], 0));
+    assert_eq!(import_in(&roots.to, &roots.file, &[]), done([6, 6, 0], 0));
     let again = roots.state.path().join("again");
     assert_eq!(exported(&roots.to, &NAMED, &again), file);
     for root in [&roots.from, &roots.to] {
@@ -1101,8 +1109,10 @@ async fn an_import_takes_every_source_kind_and_an_expired_memory() {
             .map(|result| &result["key"])
             .collect();
         assert_eq!(keys, ["model"], "{found}");
-        let read = read_as(root, &json!({}), "ada", &[("expired".to_owned(), 1)]);
-        assert_eq!(served(&read), [0]);
+        let keys = ["expired", "blank"].map(|key| (key.to_owned(), 1));
+        let read = read_as(root, &json!({}), "ada", &keys);
+        assert_eq!(served(&read), [0, 1]);
+        assert_eq!(parsed(&read)[1]["content"]["category"], " ", "{read:?}");
     }
     for daemon in daemons {
         daemon.shutdown();
@@ -1541,7 +1551,7 @@ async fn first_pass(daemon: &FixtureProcess, project: &Path, person: &str) -> St
 /// A sentence that a person typed stands in the first block of another session of hers under the first root. Behind the
 /// import her new name's session under the second has no line of it, and a Read and a search there find it, labeled as a
 /// statement that the seeding mode wrote there is. Work that was ended, in the form that capture keeps its record, is
-/// read `outdated` there.
+/// read there as lapsed.
 ///
 /// Rejects an import that carries the approval of a sentence, one that stores a memory which no search finds, and one
 /// that loses the record of an end.
@@ -1585,7 +1595,8 @@ async fn an_imported_record_reads_as_a_seeded_statement_does() {
     let [read, seeded, plan] = &parsed(&read_as(&roots.to, &json!({}), "ada", &keys))[..] else {
         panic!("not three answers");
     };
-    assert_eq!(plan["provenance"]["label"], "outdated", "{plan}");
+    assert_eq!(plan["provenance"]["label"], "inferred", "{plan}");
+    assert_eq!(plan["provenance"]["lapsed"], true, "{plan}");
     assert!(
         read["content"]["summary"]
             .as_str()

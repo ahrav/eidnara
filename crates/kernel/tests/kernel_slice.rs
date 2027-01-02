@@ -1394,6 +1394,47 @@ fn a_decision_commit_bounds_its_object_id_and_its_lineage() {
         .unwrap();
 }
 
+/// A decision's kind is its writer's text: one of white space alone is stored and read as it is, by an insert and by a
+/// correction, and the empty one is refused. Rejects a store that takes the one for the other, and one that trims it.
+#[test]
+fn a_decision_kind_of_white_space_alone_is_stored_as_it_is() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    let of = |index: i64, kind: &str| DecisionSpec {
+        decision_kind: kind.to_string(),
+        ..decision(index)
+    };
+    let written = |key: &str, replaced: Option<&str>, spec: DecisionSpec| {
+        store.commit(intent(key, '1'), |envelope| {
+            match replaced {
+                None => envelope.insert_decision(spec)?,
+                Some(id) => envelope.correct_decision(id, spec)?,
+            };
+            Ok(String::new())
+        })
+    };
+    let (first, second) = (of(1, " "), of(2, "\t\u{85}"));
+    let ids = [first.object_id.clone(), second.object_id.clone()];
+    written("insert", None, first).unwrap();
+    for (key, replaced) in [
+        ("no-kind", None),
+        ("no-kind-of-a-correction", Some(&*ids[0])),
+    ] {
+        let refused = written(key, replaced, of(3, "")).unwrap_err();
+        assert_eq!(refused, KernelError::InvalidInput, "{key}");
+    }
+    written("correct", Some(&ids[0]), second).unwrap();
+    for (id, kind) in ids.iter().zip([" ", "\t\u{85}"]) {
+        let query = format!("SELECT decision_kind FROM decisions WHERE object_id='{id}'");
+        let path = directory.path().join("kernel.sqlite");
+        let connection =
+            Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let stored: String = connection.query_row(&query, [], |row| row.get(0)).unwrap();
+        assert_eq!(stored, kind);
+    }
+}
+
 /// A fact an earlier build stored past a bound, with a lineage of 8,193 bytes or an object id of 513, keeps it: a
 /// replacement that names the stored long lineage is refused, as a successor and as a fold, and so is a fold whose
 /// replacement names the stored long id; the fact of the long lineage still folds into a live fact of that lineage
@@ -1595,7 +1636,7 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
         r#"{"summary":"s","rationale":"r","author":7}"#,
         r#"{"summary":"s","rationale":"r","applies_to":["alice"]}"#,
         r#"{"summary":"s","rationale":"r","author":"a","author":"a"}"#,
-        // A `null` name is refused: read as absent, `applies_to` would say that the store names no principal the decision applies to.
+        // A `null` name is refused: read as absent, `applies_to` would say that the decision applies to its whole project.
         r#"{"summary":"s","rationale":"r","author":null,"applies_to":"bob"}"#,
         r#"{"summary":"s","rationale":"r","author":"bob","applies_to":null}"#,
     ] {

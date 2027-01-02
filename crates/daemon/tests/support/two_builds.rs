@@ -66,6 +66,7 @@ pub fn put(provider: &mut BuildProvider, workspace: &str, summary: &str) -> Stor
         lineage: "eidnara_memory".to_owned(),
         author: None,
         own: false,
+        lapsed: false,
     };
     let workspace = workspace.to_owned();
     let put = Statement::Put { workspace, memory };

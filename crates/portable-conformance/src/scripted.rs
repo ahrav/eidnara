@@ -43,9 +43,9 @@ use portable_contract::{
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent,
     NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
     ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
-    Request, ResultForm, Retention, RetireForm, Scope, SourceReport, WorkForm, WorkOutcome,
-    WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
-    decode_request, expired, has_host_prefix, query_terms, rank,
+    Request, ResultForm, Retention, RetireForm, Scope, SourceReport, USER_STATED, WorkForm,
+    WorkOutcome, WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    choose_version, decode_request, expired, has_host_prefix, query_terms, rank,
 };
 use serde_json::json;
 
@@ -57,7 +57,6 @@ use crate::provider::{
     Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider,
     ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
 };
-use crate::suite::USER_STATED;
 
 /// A source served from derived state: a copy of the memory the binding reaches, which Find searches. While a case
 /// holds the copy behind the records, each Find whose query holds a term compares the binding's own visible records
@@ -502,6 +501,7 @@ impl ScriptedProvider {
                         lineage,
                         author,
                         own,
+                        lapsed: false,
                     },
                 )
             }
@@ -535,6 +535,7 @@ impl ScriptedProvider {
         row.revision = corrected;
         row.written = written;
         row.caution = None;
+        row.memory.lapsed = false;
         Ok(row)
     }
 
@@ -782,6 +783,7 @@ impl Row {
             scope: stated.scope,
             author: stated.author,
             applies_to: stated.applies_to,
+            lapsed: self.memory.lapsed,
         }
     }
 
@@ -1243,7 +1245,13 @@ impl Provider for ScriptedProvider {
                     Some(outcome) => outcome,
                     None => {
                         let (owner, author, _) = identity.clone();
-                        let written = self.apply(owner, Some(author), request.form.clone())?;
+                        let mut form = request.form.clone();
+                        if let WriteForm::Put(PutForm { content })
+                        | WriteForm::Correct(CorrectForm { content, .. }) = &mut form
+                        {
+                            *content = content.as_stored();
+                        }
+                        let written = self.apply(owner, Some(author), form)?;
                         let receipt = (request.form.clone(), written.clone());
                         self.store.receipts.insert(identity, receipt);
                         let Stored { key, revision } = written;

@@ -57,6 +57,7 @@ pub(super) fn put(
         lineage: "test".to_owned(),
         author: author.map(str::to_owned),
         own: author.is_some(),
+        lapsed: false,
     };
     let workspace = name.to_owned();
     let stored = provider.seed(&Statement::Put { workspace, memory });

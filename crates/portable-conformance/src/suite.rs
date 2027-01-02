@@ -19,8 +19,8 @@ use portable_contract::{
     KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
     NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WorkResult,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
+    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, USER_STATED,
+    WorkResult, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
     decode_request,
 };
 use serde::Serialize;
@@ -47,9 +47,6 @@ pub const NO_BINDING: &str = "conformance-no-binding";
 
 /// Starting with `UNWRITTEN_KEY`, the suite selects a key that no put of the case returned and no `refer` handed in.
 pub const UNWRITTEN_KEY: &str = "conformance-unwritten";
-
-/// How the summary of a statement opens that a provider stored as the user's own.
-pub(crate) const USER_STATED: &str = "User stated:";
 
 /// The `result` of a step that names no piece, whose `work_id` no provider gives out.
 pub(crate) fn unleased() -> ResultForm {
@@ -401,6 +398,7 @@ impl Remembered {
         self.issued.push(revision);
         self.caution = None;
         self.memory.content = content;
+        self.memory.lapsed = false;
         let held = &self.memory;
         if !within_bounds(&held.content, &held.writer, &held.lineage) {
             self.past_bound.insert(revision);
@@ -599,6 +597,7 @@ impl Run<'_> {
                     lineage: put.lineage.clone(),
                     author: put.author.clone(),
                     own: put.own,
+                    lapsed: put.lapsed,
                 };
                 let workspace = state.workspaces[&put.workspace].id.clone();
                 let statement = Statement::Put {
@@ -1521,7 +1520,7 @@ impl CaseState {
                 let stored = Stored { key, revision };
                 match &write.form {
                     WriteCallForm::Put(PutForm { content }) => {
-                        let content = content.clone();
+                        let content = content.as_stored();
                         let (writer, lineage) = (String::new(), String::new());
                         let own = false;
                         let put = Memory {
@@ -1530,12 +1529,13 @@ impl CaseState {
                             lineage,
                             author,
                             own,
+                            lapsed: false,
                         };
                         self.remember(memory, &home, put, stored)?.is_unstated = true;
                     }
                     WriteCallForm::Correct { content, .. } => {
                         let corrected = self.memories.get_mut(memory).expect("checked");
-                        corrected.corrected(stored, content.clone())?;
+                        corrected.corrected(stored, content.as_stored())?;
                         corrected.memory.author = author;
                     }
                     WriteCallForm::Retire { .. } => {
@@ -2293,6 +2293,11 @@ fn read_met(
                 Err("the content is not the memory's text".into())
             } else if stated || cautioned {
                 Err("the provenance's label is not the one the memory is served with".into())
+            } else if provenance.lapsed != memory.lapsed {
+                Err(
+                    "the provenance says `lapsed` of a memory that has not, or not of one that has"
+                        .into(),
+                )
             } else if !remembered.is_unstated && provenance.source_kind != memory.writer {
                 Err("the provenance's source kind is not the memory's writer".into())
             } else if !remembered.is_unstated && provenance.lineage != memory.lineage {

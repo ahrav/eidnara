@@ -924,6 +924,7 @@ impl Provider for Stub {
                             scope: Scope::Workspace,
                             author: None,
                             applies_to: None,
+                            lapsed: false,
                         },
                     },
                     None if self.is(Fault::InventsChange) => ReadOutcome::Changed {
@@ -1033,6 +1034,7 @@ impl Stub {
                 },
                 author: None,
                 applies_to: None,
+                lapsed: false,
             },
         }
     }

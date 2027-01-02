@@ -790,12 +790,15 @@ impl RedactedDecision {
                 &spec.decision_id,
                 &spec.object_id,
                 &spec.domain_id,
-                &spec.decision_kind,
                 &spec.source_kind,
                 &spec.source_id,
             ],
             spec.source_revision,
         )?;
+        // A category is its writer's text: one of white space alone is kept as it is.
+        if spec.decision_kind.is_empty() {
+            return Err(KernelError::InvalidInput);
+        }
         if (spec.object_id.len() > MAX_DECISION_OBJECT_ID_BYTES
             || spec.source_id.len() > MAX_DECISION_LINEAGE_BYTES)
             && !crate::earlier_build_ids::admitted()

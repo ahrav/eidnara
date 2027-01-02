@@ -14,11 +14,11 @@ use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use portable_gateway::SeedStanding;
+use portable_gateway::{SeedMemory, SeedStanding, SeedStatement};
 use serde_json::{Value, json};
 
 use super::label::put;
-use super::own::{note, state};
+use super::own::state;
 use super::resumed_task::{ended, is_of_the_log};
 use super::{ALPHA_ROOT, Daemon, insert_decision};
 use crate::support::cargo_build::example_of;
@@ -159,17 +159,31 @@ impl Host {
         let daemon = Daemon::start().await;
         let last = put(&daemon, "ws-alpha", "last", "harbor").await.object_id;
         daemon.verified(&last, NIGHT_KEY, NIGHT);
-        let own = note("own", BENS, "ben");
+        // Ben's own note is a record of capture's, of work of his that was ended.
+        let end = json!({"memory": "mem_1", "session": "s"});
+        let record =
+            json!({"source": "memory_capture", "lifetime": "current_work", "ended_by": end});
+        let own = SeedStatement::Put {
+            name: "own",
+            memory: SeedMemory {
+                lineage: "memory_capture",
+                rationale: &record.to_string(),
+                ..SeedMemory::tool("DECISION", BENS)
+            },
+            writer: "ben",
+        };
         let own = state(&daemon, "ben", &own, SeedStanding::Own).await;
         let memory = |key: &str, text| json!({"source": "memory", "key": key, "revision": 1, "told": "content", "text": text, "label": "inferred"});
         let mut night = memory(NIGHT_KEY, NIGHT);
         night.as_object_mut().expect("a memory").remove("label");
+        let mut of_ben = memory(&own.expect("ben's note").object_id, BENS);
+        of_ben["lapsed"] = json!(true);
         Self {
             daemon,
             program: example_of(&PACKAGE, "live_question"),
             night: [night],
             last: [memory(&last, "harbor")],
-            of_ben: [memory(&own.expect("ben's note").object_id, BENS)],
+            of_ben: [of_ben],
             scan_bound: "1000",
         }
     }

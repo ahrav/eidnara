@@ -459,7 +459,8 @@ impl<'a> Call<'a> {
 
 /// The result of a call of `tool`: the contract's answer as it is, twice, what its word, its results or its fault ask of
 /// the caller and, in a last block where the answer carries a label, a line for each of its labels, in the order of
-/// [`label_step`], with what the label asks. A `written` is told for whom the change is, by whether the call `puts`.
+/// [`label_step`], with what the label asks, and one behind them where a Read says `lapsed`. A `written` is told for whom
+/// the change is, by whether the call `puts`.
 fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
@@ -469,12 +470,13 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
         memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default())
     });
     let of_read = &answer["provenance"]["label"];
+    let has_lapsed = answer["provenance"]["lapsed"] == true;
     let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
     let is_malformed = answered.outcome == word(&Refusal::MalformedRequest);
     let next = if is_malformed {
         refused_step(&serde_json::to_value(answered.fault)?, tool)
-    } else if of_read == "outdated" {
-        OUTDATED_CONTENT.to_owned()
+    } else if of_read == "outdated" || has_lapsed {
+        HISTORY_CONTENT.to_owned()
     } else if answered.outcome == "written" {
         let readers = if puts {
             "What this `put` recorded is for every user of the workspace; a `put` of this tool records nothing for one user alone."
@@ -500,10 +502,13 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
         .map(|label| (label_step(label), label))
         .collect();
     if !labels.is_empty() {
-        let lines: Vec<String> = labels
+        let mut lines: Vec<String> = labels
             .iter()
             .map(|((_, step), label)| format!("{label}: {step}"))
             .collect();
+        if has_lapsed {
+            lines.push(format!("lapsed: {LAPSED_STEP}"));
+        }
         blocks.push(json!({"type": "text", "text": lines.join("\n")}));
     }
     let mut result = json!({});
@@ -515,10 +520,15 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
     Ok(result)
 }
 
-/// The sentence of a Read's `content` beside the label `outdated`, in the place of the word's row, which calls the
-/// content current.
-const OUTDATED_CONTENT: &str =
-    "Use the content as the label's line below says; it is the record at the revision asked for.";
+/// The sentence of a Read's `content` beside the label `outdated` or beside `lapsed`, in the place of the word's row, which
+/// calls the content current.
+const HISTORY_CONTENT: &str =
+    "Use the content as the last line below says; it is the record at the revision asked for.";
+
+/// What `lapsed` asks of the caller: its row of "The caller's action for each word" in `docs/portable-contract.md`. A record
+/// that has lapsed has a label too, whose line stands ahead of it.
+const LAPSED_STEP: &str = "The work that the record states was ended, or a later statement of the user replaced it or made it \
+    moot. Use it as history, and look for the current fact before relying on it.";
 
 /// What a label asks of the caller, the third column of its row of "The caller's action for each word" in
 /// `docs/portable-contract.md`, behind the row's place among the labels. A label without a row reads as `disputed`, as
@@ -585,8 +595,8 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
 }
 
 /// What the caller does at an answer word of a `write` of `memory`: what the word's row of "The caller's action for each
-/// word" in `docs/portable-contract.md` says of one, for `denied` behind the row's first sentence and with what is owed in
-/// the caller's terms, and for `unavailable` less the members of a reference and the new request id, which the mode gives
+/// word" in `docs/portable-contract.md` says of one, for `denied` behind the row's first sentence and less what it says of a
+/// host's references, and for `unavailable` less the members of a reference and the new request id, which the mode gives
 /// each call. An unknown outcome reads as `unavailable`, as the table has it. [`refused_step`] has `malformed_request`.
 fn write_step(word: &str) -> &'static str {
     match word {
@@ -606,13 +616,10 @@ fn write_step(word: &str) -> &'static str {
         "denied" => {
             "Do not resend; the binding does not allow the request. For a `write`: the binding does \
              not allow this write of this source, was made while memory was off, or its workspace is archived; no `reach` \
-             makes the write allowed, and a new binding does not lift an archive. Against these first words, the last \
-             `correct` or `retire` of a key that is still wanted and that is `denied` because memory was off or the \
-             workspace was archived is still owed. No answer names that cause or tells that it has ended, so tell the \
-             person, and send it again with the same `write_id`, form, pair and content, on a binding of the same store, \
-             workspace identity and principal, once the workspace is restored or, where memory was off, once memory is \
-             on and this server is launched anew. Where the same write was sent before and answered `unavailable`, this \
-             `denied` leaves open whether that send took effect."
+             makes the write allowed, and a new binding does not lift an archive. A `correct` or a `retire` of `memory` that \
+             is so denied is over: it changed nothing and no second send of it is owed, so tell whoever asked for it. \
+             Who still wants the change once a binding allows it reads the pair there and decides anew. Where the same \
+             write was sent before and answered `unavailable`, this `denied` leaves open whether that send took effect."
         }
         "write_id_reused" => {
             "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the \
@@ -777,8 +784,7 @@ fn write_tool() -> Value {
         &["category", "summary", "rationale"],
         json!({
             "category": {"type": "string", "description": format!(
-                "A word for the kind of record, such as \"ARCHITECTURE\", {fewest_category} to {most_category} bytes and \
-                 not blank."
+                "A word for the kind of record, such as \"ARCHITECTURE\", {fewest_category} to {most_category} bytes."
             )},
             "summary": {"type": "string", "description": "What the record says, in the words a search would use. Not empty."},
             "rationale": {"type": "string", "description": "Why it holds. Required, and it may be an empty text."},
@@ -822,9 +828,9 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
     available. Each result is a pointer (`source`, `key`, `revision`, and optional caution `label`; under version 2 also \
     `provenance` with `scope`, `author` and `applies_to`), not record text; \
     pass its `source`, `key`, and `revision` unchanged to this server's `memory_read`. `label` is `inferred` (no \
-    verification or approval stands behind the record: a claim to check), `outdated` (the store holds it as stale, as \
-    after the user's `mark_stale`, or as work in progress that was ended, such as finished or cancelled, or as a \
-    statement that a later one replaced or made moot: use it as history and look for the current fact) \
+    verification or approval stands behind the record: a claim to check; `memory_read` tells of one that was ended, \
+    replaced or made moot), `outdated` (the store holds it as stale, as \
+    after the user's `mark_stale`: use it as history and look for the current fact) \
     or `disputed` (rely on it only \
     where another source confirms it); a result \
     without one is served with no caution and holds over a labeled one, whatever their order; where one labeled \
@@ -840,18 +846,18 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
 const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the workspace bound when this server started. \
     Pass the `source`, `key`, and `revision` from a `memory_find` result. The portable JSON answer has `request_id` and \
     either `outcome` or `refusal`; a refusal may omit `request_id`. For `content`, use `content` (`category`, \
-    `summary`, `rationale`) with `provenance` (`source_kind`, `lineage`, `scope`, optional caution `label`; under \
+    `summary`, `rationale`) with `provenance` (`source_kind`, `lineage`, `scope`, optional caution `label` and `lapsed`; under \
     version 2 also `author` and `applies_to`, unverified names) at the \
     returned `revision`. `source_kind` is the kind of writer that recorded the memory, as the writer named it: it names \
     no speaker and is no sign of the user's own word. An opening such as `User stated:` is the writer's text too, and \
     can stand beside `assistant`. `label` is \
     `inferred` (no verification or approval stands behind the record: a claim to \
-    check), `outdated` (the store holds it as stale, as after the user's `mark_stale`, or as work in progress \
-    that was ended, such as finished or cancelled, or as a statement that a later one replaced or made moot: use it as \
+    check), `outdated` (the store holds it as stale, as after the user's `mark_stale`: use it as \
     history and look for the current fact) or `disputed` (rely on \
     it only where another source confirms it); a result without one is served with no caution and holds over a labeled \
     one, whatever their order; where one labeled `inferred` on the same matter says something else, tell \
-    the user that both stand. For `changed`, read \
+    the user that both stand. `lapsed` is `true` for work that was ended, such as finished or cancelled, and for a \
+    statement that a later one replaced or made moot: use it as history too. For `changed`, read \
     again with the same `source` and both returned values, `key` and `revision`, at most three follows per original \
     Read. For `missing`, drop the saved key without inferring why it is missing. For `denied`, do not resend; ask the \
     operator to check the binding if access was expected. For `unavailable`, retry only a limited number of times or \
@@ -869,8 +875,8 @@ const WRITE_DESCRIPTION: &str = "Write to the memory of the workspace bound when
     use a new `write_id`. For `missing`, nothing was written: drop the saved key. For `denied`, do not resend; ask the \
     operator to check the binding. For `unavailable`, or where a call ends with no answer, the write may stand: repeat \
     the call with the same `write_id` and arguments a limited number of times, on the same store, workspace and \
-    principal alone (elsewhere it is a new write), or report that its outcome is unknown. Repeat so too a denied \
-    `correct` or `retire` still wanted, once an archive ends or, on a new launch, once memory is on. For \
+    principal alone (elsewhere it is a new write), or report that its outcome is unknown. A denied `correct` or `retire` \
+    changed nothing: tell the user that the record stands. For \
     `write_id_reused`, this call wrote nothing, since an earlier write holds the `write_id`: take a new one only for a \
     write you never sent; for `record_protected`, nothing was written either: do not resend. For `malformed_request`, \
     fix the arguments. A record written with this tool is found by a search of memory; Pi and OpenCode give it no line \

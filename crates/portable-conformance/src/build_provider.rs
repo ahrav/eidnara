@@ -952,7 +952,7 @@ fn arguments(mut text: &str) -> Vec<&str> {
 
 fn text(memory: &Memory) -> Value {
     let content = &memory.content;
-    json!({"category": content.category, "summary": content.summary, "rationale": content.rationale,
+    json!({"category": content.category, "summary": content.summary, "rationale": memory.seeded_rationale(),
         "source_kind": memory.writer, "lineage": memory.lineage})
 }
 
@@ -1092,6 +1092,7 @@ impl Provider for BuildProvider {
                 let mut kept = self.take(key, *revision)?;
                 kept.memory.content.summary.clone_from(summary);
                 kept.memory.content.rationale.clone_from(rationale);
+                kept.memory.lapsed = false;
                 let correct =
                     json!({"correct": {"predecessor": kept.head, "memory": text(&kept.memory)}});
                 let head = self.seeded(&kept.workspace, &kept.memory, correct)?;

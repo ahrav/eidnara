@@ -19,7 +19,7 @@
 //! `changed` and a record by `record`. One JSON line, `{"results":[...],"sources":[...]}`, is in the Find's order.
 //!
 //! A result holds `source`, `key`, `revision` and `text` as the second reading gave them, a memory's text being its
-//! summary, the `label` of a memory that has one, and `told`: `content`, or `changed` where that reading gave another
+//! summary, the `label` of a memory that has one, `lapsed` where it has lapsed, and `told`: `content`, or `changed` where that reading gave another
 //! key or revision than the ranking. What is gone is left out, and nothing takes a memory's place. A record that is gone
 //! from a list of 32 can have held the place of a match behind the cut: the Find is sent again without it, at most
 //! twice, and where one is gone from a full list behind the last Find, the host's word for the records is `partial`.
@@ -344,6 +344,9 @@ fn read(client: &mut Client, handle: &str, ranked: FindResult) -> Result<Option<
                 });
                 if let Some(label) = provenance.label {
                     shown["label"] = json!(label);
+                }
+                if provenance.lapsed {
+                    shown["lapsed"] = json!(true);
                 }
                 return Ok(Some(shown));
             }

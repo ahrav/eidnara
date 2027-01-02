@@ -730,6 +730,7 @@ impl Provider for Faulty {
                     lineage,
                     author: None,
                     own: false,
+                    lapsed: false,
                 };
                 let workspace = self.binds[gateway].0.workspace.clone();
                 self.inner.seed(&Statement::Put { workspace, memory })?;

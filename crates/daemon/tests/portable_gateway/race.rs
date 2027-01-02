@@ -119,6 +119,7 @@ fn write(provider: &mut dyn Provider, pairs: &mut Pairs, write: &Write) {
                 lineage: format!("l-{}", pairs.len()),
                 author: None,
                 own: false,
+                lapsed: false,
             },
         },
         Write::Correct(at, text) => {

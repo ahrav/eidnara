@@ -373,6 +373,7 @@ pub fn generate(seed: u64) -> Sequence {
                     writer: writer.to_owned(),
                     author: None,
                     own: false,
+                    lapsed: false,
                 })
             }
             _ if !lost && roll < 40 && !live.is_empty() => {
@@ -716,6 +717,7 @@ impl Side<'_> {
                     lineage: put.lineage.clone(),
                     author: put.author.clone(),
                     own: put.own,
+                    lapsed: false,
                 };
                 self.stored(&put.memory, &Statement::Put { workspace, memory })
             }

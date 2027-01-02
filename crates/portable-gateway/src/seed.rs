@@ -247,6 +247,12 @@ async fn seed_on(
     {
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
+    // The README's rule of a statement, which the daemon does not hold: a `write` may send such a category.
+    if let SeedStatement::Put { memory, .. } | SeedStatement::Correct { memory, .. } = statement
+        && memory.category.trim().is_empty()
+    {
+        return Err(SeedError::Rejected("invalid: invalid_input".to_owned()));
+    }
     if identity
         .route_principal()
         .is_some_and(|principal| principal != writer_of(statement))

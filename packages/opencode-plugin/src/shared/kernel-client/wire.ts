@@ -289,7 +289,7 @@ function parseReadDecision(raw: unknown): ReadDecision | undefined | null {
     const payload = raw.payload;
     if (!isRecord(payload)) return null;
     if (typeof payload.summary !== "string" || typeof payload.rationale !== "string") return null;
-    // A name that is present is a string: read as absent, a broken `applies_to` would say that the store names no principal the record applies to.
+    // A name that is present is a string: read as absent, a broken `applies_to` would say that the record applies to the whole workspace.
     const { author, applies_to } = payload;
     if (author !== undefined && typeof author !== "string") return null;
     if (applies_to !== undefined && typeof applies_to !== "string") return null;

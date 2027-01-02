@@ -587,6 +587,7 @@ fn an_erase_of_a_memory_leaves_the_reference_under_the_same_key() {
         lineage: "test".to_owned(),
         author: None,
         own: false,
+        lapsed: false,
     };
     let workspace = WORKSPACE.to_owned();
     let put = provider.seed(&Statement::Put { workspace, memory });

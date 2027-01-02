@@ -1696,6 +1696,16 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         reused,
         "a reused name with another source kind is no replay"
     );
+    // The README has a statement name its memory's category.
+    for category in ["", " \t"] {
+        let unnamed = SeedStatement::Put {
+            name: "unnamed",
+            memory: SeedMemory::tool(category, "tabs, not spaces"),
+            writer: "agent:seeder",
+        };
+        let invalid = Err(SeedError::Rejected("invalid: invalid_input".to_owned()));
+        assert_eq!(seed(&config, &request, &unnamed).await, invalid);
+    }
     assert_eq!(daemon.tip().await, tip, "a rejected put writes nothing");
     // A second name is a second memory, also with the first one's category, text and writer.
     let named_apart = SeedStatement::Put {

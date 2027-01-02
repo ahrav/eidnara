@@ -27,6 +27,8 @@ pub struct HeldContent {
     pub lineage: String,
     /// The label of the Find's result, not the one the Read answered.
     pub label: Option<Label>,
+    /// What the last Read of the pair said of `lapsed`, which no Find says.
+    pub lapsed: bool,
 }
 
 /// A source, and a key and a revision within it.
@@ -79,7 +81,7 @@ impl Held {
     /// revision asked for alone, where the record fits beside what is held. A pair that is held already keeps its
     /// record. Where the answer differs from
     /// it, the provider has broken the rule that a pair names one content, one scope, one author and one principal it applies
-    /// to, and nothing it answers is held any more. Nothing is kept of a source that an `end` named.
+    /// to, and nothing it answers is held any more. `lapsed` is no part of that: the record takes the later answer's. Nothing is kept of a source that an `end` named.
     ///
     /// An answer that takes a record from the binding withdraws what is held of it, as the contract has a caller do:
     /// a `missing` drops what is held under the request's source and key, at every revision, and a `denied` what is
@@ -108,7 +110,8 @@ impl Held {
         let (source_kind, lineage) = (&provenance.source_kind, &provenance.lineage);
         let attribution = provenance.attribution();
         let pair = (request.source.clone(), request.key.clone(), *revision);
-        if let Some(record) = self.records.get(&pair) {
+        if let Some(record) = self.records.get_mut(&pair) {
+            record.held.lapsed = provenance.lapsed;
             let held = &record.held;
             if (&held.content, &held.source_kind, &held.lineage) != (content, source_kind, lineage)
                 || record.attribution != attribution
@@ -147,6 +150,7 @@ impl Held {
             source_kind: source_kind.clone(),
             lineage: lineage.clone(),
             label: None,
+            lapsed: provenance.lapsed,
         };
         self.records.insert(
             pair,
