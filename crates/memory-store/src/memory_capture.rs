@@ -722,7 +722,7 @@ pub struct BesideFragment<'a> {
     pub lead: &'a str,
     pub tail: &'a str,
     /// The name of the command that the user typed ahead of the text, with its slash, empty where none is. It is scanned
-    /// with the text and stored beside it, and it makes the id of the job one of its own ([`named_job_id`]).
+    /// with the text and stored beside it, and it makes the id of the job one of its own.
     pub command: &'a str,
 }
 
