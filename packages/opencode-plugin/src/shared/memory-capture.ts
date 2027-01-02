@@ -2070,6 +2070,17 @@ export function foreignSessionNotice(): string {
 export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
     "Another session goes on that Eidnara keeps for another folder, or under another name or none, so what is typed in it, the last message included, is not kept for new memory. To save memory there, start a new session there and type it again.";
 
+/** When and as what a conversation began: a digest of its id and of what its harness `fixed` then, so it is the same wherever
+ * the conversation is opened and another for a second conversation of the id. The folder of today is no part of it. */
+export function conversationBeginning(
+    harness: "opencode" | "pi",
+    sessionId: string,
+    ...fixed: (string | number)[]
+): string {
+    const whole = JSON.stringify([harness, sessionId, ...fixed]);
+    return createHash("sha256").update(whole).digest("hex");
+}
+
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.
  * `"disabled"` means the daemon wrote nothing of the batch it answers, whatever it took of an earlier
@@ -2087,6 +2098,8 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         sessionId: string;
         projectRoot: string;
         model?: string;
+        /** {@link conversationBeginning}, where the harness has told it. */
+        began?: string;
         messages: Iterable<CaptureMessage>;
         /** Consulted before every daemon call; a multi-batch checkpoint must not outlive its session. */
         stop?: () => boolean;
@@ -2123,6 +2136,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                         session_id: input.sessionId,
                         project_root: input.projectRoot,
                         model: input.model,
+                        began: input.began,
                         messages: batch,
                     },
                     ...(signal ? { signal } : {}),

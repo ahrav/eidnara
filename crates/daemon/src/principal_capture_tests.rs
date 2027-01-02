@@ -127,6 +127,24 @@ impl Rig {
         body(answer.await)
     }
 
+    /// [`Self::offer_all`] with what the harness says of when the conversation `began`.
+    async fn offer_begun(
+        &self,
+        (channel, session, _): Route,
+        began: &Value,
+        messages: &[(&str, &str, &str)],
+    ) -> PreparedOutcome {
+        let messages: Vec<Value> = (messages.iter())
+            .map(|(id, role, text)| json!({"id": id, "role": role, "text": text}))
+            .collect();
+        let request = json!({
+            "method": "memory.capture", "session_id": session, "began": began, "messages": messages,
+        });
+        self.handler
+            .handle_memory_capture(test_route(channel), &request)
+            .await
+    }
+
     async fn next(&self, (channel, session, _): Route) -> Value {
         let request = json!({"method": "memory.capture.next", "session_id": session});
         let answer = self
@@ -2254,13 +2272,16 @@ async fn a_session_of_another_folder_says_that_it_is_refused_once_it_is_given_a_
     assert_eq!(said, [json!("refused"), json!("refused")]);
 }
 
-/// A session's id can stand in two projects. A row of the one where the session has no transform keeps nothing of the other's
-/// session out, whose own transforms show that it is another conversation, and the status says so as the queue does.
+/// A session's id can stand in two projects. A row of the one keeps nothing of the other's session out once both have told
+/// when their conversation began and it is not one, and the status says so as the queue does. Until then a transform of the
+/// other's shows nothing.
 #[tokio::test]
 async fn a_session_that_shares_its_id_with_another_projects_is_not_called_refused() {
     // Fails where the status asks for any row of another project, and not by the queue's own rule.
     let rig = Rig::new().await;
-    assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
+    let [first, second] = ["1", "2"].map(|digit| json!(digit.repeat(64)));
+    let theirs = rig.offer_begun(NOBODY, &first, &[("m1", "user", RULE)]);
+    assert_eq!(body(theirs.await)["state"], "accepted");
     rig.forget_lineage();
     let elsewhere = rig._dir.path().join("elsewhere");
     std::fs::create_dir(&elsewhere).unwrap();
@@ -2271,9 +2292,84 @@ async fn a_session_that_shares_its_id_with_another_projects_is_not_called_refuse
     assert_eq!(capture_said(&rig.handler, other).await, refused);
     let served = serve(&rig.handler, other.0, other.1).await;
     assert_eq!(served["status"], "ok", "{served}");
+    assert_eq!(capture_said(&rig.handler, other).await, refused);
+    let own = rig.offer_begun(other, &second, &[("m2", "user", PNPM)]);
+    assert_eq!(body(own.await)["state"], "accepted");
     let on = [Value::Null, json!("on")];
     assert_eq!(capture_said(&rig.handler, other).await, on);
-    assert_eq!(rig.offer(other, "m2", PNPM).await["state"], "accepted");
+}
+
+/// One conversation that goes on in a second project is refused there for what is typed and for what is answered. Another
+/// one under its id is taken there, both of it, though the first has the session's transforms and one of them withheld a
+/// text: an answer waits for no transform, which that project would be refused. Each goes its own way then, and the deletion
+/// of the first leaves the second. What a transform stores counts as of the conversation that its route handed in last.
+///
+/// Fails for a look at the queue's rows or at the lineage alone, for an answer that waits for a transform of this project, for
+/// a transform whose sources tell no beginning, and for a deletion by the id. A beginning of another form is none.
+#[tokio::test]
+async fn a_conversation_that_began_apart_goes_its_own_way_under_one_id() {
+    let rig = Rig::new().await;
+    let [first, second] = ["1", "2"].map(|digit| json!(digit.repeat(64)));
+    let says = |id: &'static str| [(id, "user", RULE), ("answer", "assistant", PNPM)];
+    let accepted = |outcome| {
+        let answer = body(outcome);
+        assert_eq!(answer["state"], "accepted", "{answer}");
+        answer["jobs"].as_array().unwrap().len()
+    };
+    let taken = rig.offer_begun(NOBODY, &first, &[("m1", "user", RULE)]);
+    assert_eq!(accepted(taken.await), 1);
+    let messages = [
+        capture_ingress("m1", "user", RULE, 1),
+        capture_ingress("m2", "assistant", "It is written.", 2),
+    ];
+    let mut window = serde_json::to_value(capture_transform_request(&messages)).unwrap();
+    window["session_id"] = json!(NOBODY.1);
+    let served = call_transform_request_on_channel(&rig.handler, NOBODY.0, window).await;
+    assert_eq!(served["status"], "ok", "{served}");
+    rig.handler.tasks.close();
+    rig.handler.tasks.wait().await;
+    rig.handler.tasks.reopen();
+    assert!(
+        rig.queue_rows()
+            .iter()
+            .any(|row| row.contains("It is written."))
+    );
+    let withheld = "UPDATE cache_state SET meta=json_set(meta,'$.has_withheld',json('true'))";
+    rig.store.execute_tag_sql_for_test(withheld).unwrap();
+
+    let other = (41, NOBODY.1, None);
+    rig.open_at(other, &rig.beside_the_project());
+    for malformed in [json!(1), json!("1"), json!("A".repeat(64)), Value::Null] {
+        let refused = rig.offer_begun(other, &malformed, &says("m1")).await;
+        assert_eq!(error_code(refused), "invalid_params", "{malformed}");
+    }
+    let mismatch = json!({"state": "project_mismatch", "accepted": []});
+    for id in ["m1", "m3"] {
+        let same = rig.offer_begun(other, &first, &says(id)[..1]).await;
+        assert_eq!(body(same), mismatch, "{id}");
+    }
+    let apart = rig.offer_begun(other, &second, &says("m1")).await;
+    assert_eq!(accepted(apart), 2);
+    let on = rig
+        .offer_begun(NOBODY, &first, &[("m4", "user", PNPM)])
+        .await;
+    assert_eq!(accepted(on), 1);
+
+    let delete = json!({"method": "session.delete", "session_id": NOBODY.1});
+    let deleted = answer_on(&rig.handler, NOBODY.0, delete).await;
+    assert!(deleted.contains("true"), "{deleted}");
+    let left = rig.queue_rows();
+    let key = kernel_routes::ProjectBinding::new(&rig.beside_the_project());
+    let its = left.iter().filter(|row| row.starts_with(key.digest()));
+    assert_eq!(
+        its.count(),
+        3,
+        "two messages and the record of the beginning: {left:?}"
+    );
+    assert!(
+        !left.iter().any(|row| row.contains("It is written.")),
+        "{left:?}"
+    );
 }
 
 /// A drop of what waits keeps the session's capture identity, and so does a message that a model has read: the session stays

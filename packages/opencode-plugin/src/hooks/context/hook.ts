@@ -42,6 +42,7 @@ import {
     type CaptureMessage,
     type CaptureOffer,
     captureNoStands,
+    conversationBeginning,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     currentExtractionNotice,
@@ -507,7 +508,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return showCaptureWarning(notice, holds, 20_000);
         },
     );
-    const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
+    const sendCapture = createMemoryCaptureCheckpoint(captureClient);
+    /** OpenCode gives a session that it imports or moves the folder of today, and leaves it the time of its creation. */
+    const captureCheckpoint: typeof sendCapture = (input) => {
+        const createdAt = ownSessionCreatedAt(input.sessionId);
+        const began =
+            createdAt === undefined
+                ? undefined
+                : conversationBeginning("opencode", input.sessionId, createdAt);
+        return sendCapture({ began, ...input });
+    };
     // The names of this instance's commands, so that capture takes a part's mark only for one: those it
     // ran, and those the server lists, read once a transcript is to be offered.
     const knownCommands = new Set<string>();

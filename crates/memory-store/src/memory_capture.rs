@@ -252,7 +252,9 @@ fn pending_capture_counts(
 
 fn prune_terminal_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Result<usize> {
     tx.execute(
-        "DELETE FROM memory_capture_jobs WHERE (commit_seq IS NOT NULL AND created_at_ms<?1) OR abandoned_at_ms<?1",
+        &format!("DELETE FROM memory_capture_jobs WHERE ((commit_seq IS NOT NULL AND created_at_ms<?1) OR abandoned_at_ms<?1) AND NOT ({IS_BEGINNING}
+            AND (EXISTS(SELECT 1 FROM memory_capture_jobs AS kept WHERE kept.session_id=memory_capture_jobs.session_id AND kept.project=memory_capture_jobs.project AND kept.message_id<>'')
+                OR EXISTS(SELECT 1 FROM transform_session_roots AS kept WHERE kept.session_id=memory_capture_jobs.session_id)))"),
         [now_ms.saturating_sub(CAPTURE_REPLAY_RETENTION_MS)],
     )
 }
@@ -948,6 +950,8 @@ pub struct CaptureRoute<'a> {
     is_elsewhere: Box<dyn Fn() -> bool + 'a>,
     /// The store takes nothing of this route and answers what it does not refuse as if it had.
     pub refuses_only: bool,
+    /// When and as what the conversation began, as its harness tells it: 64 hexadecimal digits.
+    pub began: Option<&'a str>,
 }
 
 /// `None` where `rows` leave the session to a route whose root goes by the names `own` and that names `person`. Else, as they
@@ -1062,11 +1066,83 @@ pub(crate) fn refuses_deletion(
     }
 }
 
+/// The record that a queue took messages of one conversation of a session, by its beginning. It is a mark with a harness of
+/// its own, so what passes over the marks of deletions passes over it too. It stands for as long as a message of the
+/// session does in its queue, or lineage of the session anywhere.
+const IS_BEGINNING: &str = "(message_id='' AND harness='began')";
+
+/// The conversations of `session_id` whose messages the queues of each project took, by the beginning that their harness
+/// told. An empty one is there for a message that came with none.
+fn conversations(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+) -> rusqlite::Result<BTreeMap<String, BTreeSet<String>>> {
+    let mut statement = tx.prepare_cached(&format!("SELECT project,substr(job_id,65) FROM memory_capture_jobs WHERE session_id=?1 AND {IS_BEGINNING}"))?;
+    let mut known = BTreeMap::<_, BTreeSet<_>>::new();
+    for row in statement.query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?)))? {
+        let (key, began): (String, String) = row?;
+        known
+            .entry(queue_project(&key).to_owned())
+            .or_default()
+            .insert(began);
+    }
+    Ok(known)
+}
+
+/// Whether what `project` holds of the session is of other conversations than those that began as `began`: each message there
+/// came with its beginning, and so did these.
+fn is_of_others(
+    known: &BTreeMap<String, BTreeSet<String>>,
+    project: &str,
+    began: &BTreeSet<String>,
+) -> bool {
+    let tells = |began: &BTreeSet<String>| !began.is_empty() && !began.contains("");
+    tells(began) && (known.get(project)).is_some_and(|held| tells(held) && held.is_disjoint(began))
+}
+
+/// Leaves the record of the conversation of a source that its queue is about to take, and one of an unknown conversation where
+/// the queue holds messages of the session with no record, as an earlier build left them. A source with no beginning in a
+/// queue with no record leaves none: that says the same.
+fn record_beginning(
+    tx: &GuardedConn<'_>,
+    source: &CaptureSource<'_>,
+    began: Option<&str>,
+    now_ms: i64,
+) -> rusqlite::Result<()> {
+    let holds = |which: &str| {
+        let sql = format!(
+            "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project=?2 AND {which})"
+        );
+        tx.query_row_cached(&sql, [source.session_id, source.project], |row| {
+            row.get::<_, bool>(0)
+        })
+    };
+    let is_recorded = holds(IS_BEGINNING)?;
+    let is_unknown = !is_recorded && began.is_some() && holds("message_id<>''")?;
+    let own = (is_recorded || began.is_some()).then(|| began.unwrap_or_default());
+    let named = format!(
+        "eidnara-memory-capture-beginning-v1\n{}\n{}",
+        source.project, source.session_id
+    );
+    for began in is_unknown.then_some("").into_iter().chain(own) {
+        tx.execute_cached(
+            "INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms) VALUES (?1,?2,'began',?3,'','user','',?4,?5,?5) ON CONFLICT(job_id) DO NOTHING",
+            params![format!("{:x}{began}", Sha256::digest(&named)), source.project, source.session_id, CAPTURE_DROPPED, now_ms],
+        )?;
+    }
+    Ok(())
+}
+
 /// Whether a row that the queue holds under `session_id` keeps a new source of the session out of the queue `key`. One of
-/// the same project under another principal, or none, does. One of another project does where the session has lineage on
-/// that project, or on none: then nothing shows that the two are not one conversation. The mark of a deletion keeps none out,
+/// the same project under another principal, or none, does. One of another project does unless both tell when their
+/// conversation began and it is not one. The mark of a deletion keeps none out,
 /// nor does another project's record of a refusal, which is of no conversation there.
-fn is_held_elsewhere(tx: &GuardedConn<'_>, session_id: &str, key: &str) -> rusqlite::Result<bool> {
+fn is_held_elsewhere(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    key: &str,
+    began: &BTreeSet<String>,
+) -> rusqlite::Result<bool> {
     let mut statement = tx.prepare_cached(&format!(
         "SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2 AND NOT {IS_MARK}
             AND (last_error IS NOT ?3 OR abandoned_at_ms IS NULL OR substr(project||':',1,length(?4)+1)=?4||':')"
@@ -1077,9 +1153,24 @@ fn is_held_elsewhere(tx: &GuardedConn<'_>, session_id: &str, key: &str) -> rusql
     if others.is_empty() {
         return Ok(false);
     }
-    let lineage = lineage_projects(tx, session_id)?;
+    let known = conversations(tx, session_id)?;
     let mut others = others.iter().map(|other| queue_project(other));
-    Ok(others.any(|p| p == queue_project(key) || lineage.is_empty() || lineage.contains(p)))
+    Ok(others.any(|other| other == own || !is_of_others(&known, other, began)))
+}
+
+/// Whether the lineage of `session_id` is of other projects than that of the queue `key`, and of other conversations than
+/// the one that began as `began`.
+fn has_others_lineage(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    key: &str,
+    began: &BTreeSet<String>,
+) -> rusqlite::Result<bool> {
+    let lineage = lineage_projects(tx, session_id)?;
+    let known = conversations(tx, session_id)?;
+    let is_others =
+        |project: &String| project != queue_project(key) && is_of_others(&known, project, began);
+    Ok(!lineage.is_empty() && lineage.iter().all(is_others))
 }
 
 /// What a deletion of a session takes from the queue.
@@ -1096,7 +1187,7 @@ pub(crate) struct DeletedCaptures {
 
 /// The one rule of which rows of the queue a deletion of `session_id` takes, sent on a route whose queues are `own`. Where
 /// the host's lineage rule has proven the session on the route's project, `is_proven`, and the store still holds its
-/// lineage, it is every row of the session but the marks of deletions. Another deletion can have taken the lineage since the host asked. Else
+/// lineage, it is every row of the session but the marks of deletions and what other projects hold of other conversations. Another deletion can have taken the lineage since the host asked. Else
 /// nothing shows that the route's session is the one of another project's rows, and it is the rows of `own`, with those
 /// of the same project that name nobody, which the route's person can have queued ahead of their name.
 /// These alone are the route's own rows, whichever others it takes. The call stands ahead of the session's sweep, which
@@ -1111,12 +1202,23 @@ pub(crate) fn captures_of_deletion(
         (own.iter()).any(|key| queue == key || queue == queue_project(key))
     };
     let mut rows: Vec<_> = tx
-        .prepare_cached(&format!("SELECT project,job_id,last_error IS NOT '{CAPTURE_REFUSED}',commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?
+        .prepare_cached(&format!("SELECT project,job_id,last_error IS NOT '{CAPTURE_REFUSED}' AND NOT {IS_BEGINNING},commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND ({IS_BEGINNING} OR NOT {IS_MARK})"))?
         .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let lineage = is_proven.then(|| lineage_projects(tx, session_id));
     let mut projects = lineage.transpose()?.unwrap_or_default();
-    rows.retain(|row| !projects.is_empty() || is_own(row));
+    let known = conversations(tx, session_id)?;
+    let began = own
+        .iter()
+        .filter_map(|key| known.get(queue_project(key)))
+        .flatten()
+        .cloned()
+        .collect();
+    let is_others = |project: &str| {
+        own.iter().all(|key| queue_project(key) != project) && is_of_others(&known, project, &began)
+    };
+    rows.retain(|row| is_own(row) || (!projects.is_empty() && !is_others(queue_project(&row.0))));
+    projects.retain(|project| !is_others(project));
     let own_rows = rows.iter().filter(|row| row.2 && is_own(row)).count();
     let waiting = rows.iter().filter(|(.., waits)| *waits);
     let queues = own.iter().chain(waiting.map(|(queue, ..)| queue));
@@ -1317,6 +1419,7 @@ impl MemoryStore {
             own,
             is_elsewhere: Box::new(is_elsewhere),
             refuses_only: false,
+            began: None,
         })
     }
 
@@ -1594,6 +1697,8 @@ impl MemoryStore {
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
         let is_unread = route.is_some_and(|route| route.refuses_only);
+        let began = route.and_then(|route| route.began);
+        let conversation = began.map(Into::into).into_iter().collect();
         let mut pruned = None;
         let mut said = None;
         let enqueued = write.execute(&self.inner, |tx| {
@@ -1618,11 +1723,14 @@ impl MemoryStore {
                     self.first_marks.fetch_add(u64::from(gives_lineage), Ordering::SeqCst);
                     // A root that is no text is none here, and refuses nothing by itself.
                     let by_root = !route.lineage.root.is_empty();
-                    refusal(&rows, &route.own, route.lineage.person).filter(|marks| by_root || !marks.is_empty()).or((has_no_root && (route.is_elsewhere)()).then(Vec::new))
+                    let refusal = refusal(&rows, &route.own, route.lineage.person).filter(|marks| by_root || !marks.is_empty());
+                    let is_by_root = refusal.as_ref().is_some_and(Vec::is_empty);
+                    let is_others = is_by_root && has_others_lineage(tx, source.session_id, source.project, &conversation)?;
+                    refusal.filter(|_| !is_others).or((has_no_root && (route.is_elsewhere)()).then(Vec::new))
                 }
                 None => None,
             };
-            if refusal.is_some() || is_held_elsewhere(tx, source.session_id, source.project)? {
+            if refusal.is_some() || is_held_elsewhere(tx, source.session_id, source.project, &conversation)? {
                 let marks = refusal.unwrap_or_default();
                 self.record_refused(tx, &source, &marks, now_ms)?;
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
@@ -1651,6 +1759,7 @@ impl MemoryStore {
                 "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project=?2 AND message_id=?3)",
                 params![source.session_id, source.project, source.message_id], |row| row.get(0),
             )?;
+            record_beginning(tx, &source, began, now_ms)?;
             let rowid = self.next_capture_rowid(tx)?;
             tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms,rowid])?;
@@ -2668,7 +2777,8 @@ impl MemoryStore {
         Ok(ended.len() as u64)
     }
 
-    /// Whether an enqueue for `session_id` under `project` finds [`CaptureEnqueue::ProjectMismatch`] by the queue's own rows. The
+    /// Whether an enqueue for `session_id` under `project`, of the conversation whose messages the project holds, finds
+    /// [`CaptureEnqueue::ProjectMismatch`] by the queue's own rows. The
     /// enqueue refuses by the session's lineage as well, and this asks nothing of it. The enqueue expires old
     /// rows ahead of its question and this read expires none, so it can still say yes where the last such row is due to go.
     pub fn refuses_capture_of(
@@ -2676,9 +2786,24 @@ impl MemoryStore {
         session_id: &str,
         project: &str,
     ) -> Result<bool, MemoryStoreError> {
-        self.inner
-            .with_conn(|conn| is_held_elsewhere(conn, session_id, project))
-            .map_err(Into::into)
+        let asks = |conn: &GuardedConn<'_>| {
+            let own = conversations(conn, session_id)?.remove(queue_project(project));
+            is_held_elsewhere(conn, session_id, project, &own.unwrap_or_default())
+        };
+        self.inner.with_conn(asks).map_err(Into::into)
+    }
+
+    /// Whether all lineage of the session is another conversation's than the one that began as `began`, and of other projects
+    /// than that of the queue `key`. Then what another route's pass withheld says nothing of this one's messages.
+    pub fn lineage_is_of_others(
+        &self,
+        session_id: &str,
+        key: &str,
+        began: Option<&str>,
+    ) -> Result<bool, MemoryStoreError> {
+        let began = began.map(Into::into).into_iter().collect();
+        let asks = |conn: &GuardedConn<'_>| has_others_lineage(conn, session_id, key, &began);
+        self.inner.with_conn(asks).map_err(Into::into)
     }
 
     pub fn memory_capture_status(
@@ -8468,22 +8593,26 @@ mod tests {
         }
     }
 
-    /// A row of another project keeps a source out where the session has lineage on that project or on none, and lineage on
-    /// another root alone keeps it out whichever project's row stands there. A rule that
-    /// goes by the lineage of the source's own project alone fails at the session with lineage on both, one by the id
-    /// alone at the first case, one that takes a row for its whole key's project at those that name a principal, and one
+    /// A row of another project keeps a source out wherever the session has lineage, and lineage on
+    /// another root alone keeps it out whichever project's row stands there. A rule that goes by the lineage fails at the
+    /// session with lineage on the source's own project alone, one that takes a row for its whole key's project at those that name a principal, and one
     /// that asks the waiting rows alone at the finished one. A refusal leaves a record on each queue of the source's own
     /// project that holds the session and on no other: a record at every refusal fails at the rows of another project.
     #[test]
-    fn a_row_of_another_project_refuses_by_the_sessions_lineage() {
+    fn a_row_of_another_project_refuses_wherever_the_lineage_is() {
         let [alice, bob] = ["principal:alice", "principal:bob"];
         let (acme_alice, acme_bob) = (format!("{ACME}:{alice}"), format!("{ACME}:{bob}"));
         let globex_bob = format!("{GLOBEX}:{bob}");
         // The last member is `None` where the source is taken, and else the queues that keep a record of it.
         for (roots, held, offered, records) in [
-            (&["/acme"][..], &[(GLOBEX, true)][..], ACME, None),
-            (&["/acme"], &[(&globex_bob, true)], &acme_alice, None),
-            (&["/initech"], &[(GLOBEX, true)], ACME, Some(&[] as &[&str])),
+            (
+                &["/acme"][..],
+                &[(GLOBEX, true)][..],
+                ACME,
+                Some(&[] as &[&str]),
+            ),
+            (&["/acme"], &[(&globex_bob, true)], &acme_alice, Some(&[])),
+            (&["/initech"], &[(GLOBEX, true)], ACME, Some(&[])),
             (&["/globex"], &[(GLOBEX, true)], ACME, Some(&[])),
             (&["/acme", "/globex"], &[(GLOBEX, false)], ACME, Some(&[])),
             (
@@ -8548,6 +8677,171 @@ mod tests {
                 "{case}: the rows behind the offer"
             );
         }
+    }
+
+    /// Offers the message `id` of the conversation `began` at `root`, the user's or an answer, as the daemon does.
+    fn says(
+        store: &MemoryStore,
+        root: &str,
+        began: Option<&str>,
+        (id, role): (&str, &'static str),
+    ) -> CaptureEnqueue {
+        let lineage = route_of(root, None);
+        let mut route = store.capture_route("session", lineage, || false).unwrap();
+        route.began = began;
+        let offer = CaptureSource {
+            project: &format!("{:x}", Sha256::digest(root)),
+            message_id: id,
+            role,
+            ..source("Run the linter before each commit.")
+        };
+        let beside = BesideFragment::default();
+        store
+            .enqueue_memory_capture_fragment(offer, beside, None, Some(&route), 5)
+            .unwrap()
+    }
+
+    /// Sets the lineage of the session to `roots` alone, as an earlier build or an opening of the store can leave it.
+    fn sets_lineage(store: &MemoryStore, roots: &[&str]) {
+        let rows = roots.iter().map(|root| {
+            format!("INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session','{root}',1);")
+        });
+        let sql = "DELETE FROM transform_session_roots WHERE session_id='session';".to_owned();
+        let sql: String = [sql].into_iter().chain(rows).collect();
+        store.execute_tag_sql_for_test(&sql).unwrap();
+    }
+
+    /// Two promises meet at a session's id, and each cell names the one that it holds. `KEPT_OUT`: "A conversation previously
+    /// captured under a different project cannot be captured here while any of its capture identities is retained." `APART`:
+    /// two conversations of one id do not interfere. The beginning that the harness tells parts the two, for what a person types
+    /// and for what is answered, for a message that both hold and for another, and wherever the session has lineage. Where one
+    /// side does not tell it, nothing shows two conversations.
+    ///
+    /// Fails for a rule by the lineage, one by the id alone, one that refuses the message alone that both hold, one that lets an answer or a
+    /// line of the user's pass by its role, one that takes an untold beginning for another one, one that forgets what an
+    /// earlier build left beside a told one, and one that asks the queue's rows or the lineage alone.
+    #[test]
+    fn a_conversation_is_told_from_another_of_its_id_by_its_beginning() {
+        const KEPT_OUT: bool = false;
+        const APART: bool = true;
+        let [first, second] = ["1", "2"].map(|digit| digit.repeat(64));
+        let (first, second) = (Some(&*first), Some(&*second));
+        for lineage in [&["/acme"][..], &["/acme", "/globex"], &["/globex"], &[]] {
+            for (there, here, holds) in [
+                (&[first][..], first, KEPT_OUT),
+                (&[first], second, APART),
+                (&[None], second, KEPT_OUT),
+                (&[first], None, KEPT_OUT),
+                (&[None, first], second, KEPT_OUT),
+                (&[first, None], second, KEPT_OUT),
+                (&[first, second], second, KEPT_OUT),
+            ] {
+                for role in ["user", "assistant"] {
+                    let case =
+                        format!("lineage on {lineage:?}, {there:?} there, {here:?} here, {role}");
+                    let dir = tempfile::tempdir().unwrap();
+                    let store = MemoryStore::open_for_test(dir.path(), "capture");
+                    for (n, began) in there.iter().enumerate() {
+                        accepted(says(&store, "/globex", *began, (&format!("m-{n}"), "user")));
+                    }
+                    sets_lineage(&store, lineage);
+                    for id in ["m-0", "later"] {
+                        let is_taken = says(&store, "/acme", here, (id, role))
+                            != CaptureEnqueue::ProjectMismatch;
+                        assert_eq!(is_taken, holds, "{case}: {id}");
+                    }
+                    let refuses = store.refuses_capture_of("session", ACME).unwrap();
+                    assert_eq!(!refuses, holds, "{case}: what the status says");
+                    if holds == APART {
+                        accepted(says(&store, "/globex", first, ("goes on", role)));
+                        assert_eq!(
+                            says(&store, "/globex", here, ("crosses", role)),
+                            CaptureEnqueue::ProjectMismatch,
+                            "{case}: this conversation there"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// A person of one project is no other project: her conversation keeps another person's out, whenever his began.
+    #[test]
+    fn another_persons_conversation_in_one_project_is_refused_whenever_it_began() {
+        let (_dir, store) = session_of(&["/acme"], &[]);
+        let [hers, his] = ["1", "2"].map(|digit| digit.repeat(64));
+        let offers = |person, began: &str, id: &str| {
+            let mut route = store
+                .capture_route("session", route_of("/acme", person), || false)
+                .unwrap();
+            route.began = Some(began);
+            let offer = CaptureSource {
+                project: &format!("{ACME}:{}", person.unwrap()),
+                message_id: id,
+                ..source("Run the linter before each commit.")
+            };
+            let beside = BesideFragment::default();
+            store
+                .enqueue_memory_capture_fragment(offer, beside, None, Some(&route), 5)
+                .unwrap()
+        };
+        accepted(offers(ALICE, &hers, "m-1"));
+        assert_eq!(offers(BOB, &his, "m-2"), CaptureEnqueue::ProjectMismatch);
+    }
+
+    /// A deletion that is proven takes every queue of the conversation, and with them the record of its beginning. What
+    /// another project holds of another conversation of the id stays, with its record, and no mark keeps its messages out.
+    #[test]
+    fn a_deletion_leaves_another_conversation_of_its_id() {
+        let [first, second] = ["1", "2"].map(|digit| digit.repeat(64));
+        for (here, is_apart) in [(&first, false), (&second, true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            // The queue of a conversation that goes on here has its own messages, from before the other project took any.
+            accepted(says(&store, "/acme", Some(here), ("m-1", "user")));
+            let mine = "UPDATE memory_capture_jobs SET session_id='held-back';";
+            store.execute_tag_sql_for_test(mine).unwrap();
+            sets_lineage(&store, &[]);
+            accepted(says(&store, "/globex", Some(&first), ("m-2", "user")));
+            let back = "UPDATE memory_capture_jobs SET session_id='session';";
+            store.execute_tag_sql_for_test(back).unwrap();
+            sets_lineage(&store, &["/acme", "/globex"]);
+            deletes(&store, &[ACME.to_owned()], true, 9).unwrap();
+            let marks = marks_of(&store).into_iter().map(|(key, _)| key);
+            let (marked, left): (&[&str], &[&str]) = match is_apart {
+                true => (&[ACME], &[ACME, GLOBEX, GLOBEX]),
+                false => (&[ACME, GLOBEX], &[ACME, GLOBEX]),
+            };
+            assert_eq!(marks.collect::<Vec<_>>(), marked);
+            assert_eq!(queues_of(&store), left, "apart: {is_apart}");
+        }
+    }
+
+    /// The record of a beginning stands past its 30 days while a message of the session stands in its queue, or lineage of
+    /// the session anywhere, and a prune takes it behind both.
+    #[test]
+    fn a_beginning_is_kept_as_long_as_what_it_tells_of() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let began = "1".repeat(64);
+        accepted(says(&store, "/acme", Some(&began), ("m-1", "user")));
+        let mut at = 31 * DAY_MS;
+        let mut rows = || {
+            // The first prune keeps its reading alone, and each one goes by that of the one before.
+            for _ in 0..3 {
+                at += CAPTURE_PRUNE_INTERVAL_MS;
+                store.sweep_memory_captures(at).unwrap();
+            }
+            queues_of(&store).len()
+        };
+        let planned = "UPDATE memory_capture_jobs SET prepared_json='{}' WHERE message_id<>'';";
+        store.execute_tag_sql_for_test(planned).unwrap();
+        assert_eq!(rows(), 2, "a message with a plan waits");
+        let gone = "DELETE FROM memory_capture_jobs WHERE message_id<>'';";
+        store.execute_tag_sql_for_test(gone).unwrap();
+        assert_eq!(rows(), 1, "lineage");
+        sets_lineage(&store, &[]);
+        assert_eq!(rows(), 0);
     }
 
     /// Offers the message `id` on the route that `lineage` is of, as the daemon does: the queue is the bound root's, and the
@@ -8903,7 +9197,7 @@ mod tests {
         let his_own = hand_in(&store, route_of("/globex", BOB), "his");
         assert!(!is_replay(his_own));
 
-        // A job that waits in the earlier folder with the refusal's word is no record, so the message is hers to send.
+        // A job that waits in the earlier folder with the refusal's word is no record, so it keeps the conversation there.
         let (_dir, store) = session_of(&["/acme"], &[]);
         accepted(hand_in(&store, route_of("/acme", ALICE), "typed"));
         let waits = format!(
@@ -8913,7 +9207,7 @@ mod tests {
         );
         store.execute_tag_sql_for_test(&waits).unwrap();
         let hers = hand_in(&store, route_of("/globex", ALICE), "typed");
-        assert!(!is_replay(hers));
+        assert_eq!(hers, CaptureEnqueue::ProjectMismatch);
     }
 
     /// Where a person's mark stands without a root's row, what the daemon's process holds says whose the session is: on
@@ -9105,7 +9399,7 @@ mod tests {
         let read = |conn: &GuardedConn<'_>| {
             conn.prepare(
                 "SELECT project,abandoned_at_ms FROM memory_capture_jobs
-                  WHERE message_id='' AND text='' AND last_error='dropped_by_user' ORDER BY project",
+                  WHERE message_id='' AND harness='none' AND text='' AND last_error='dropped_by_user' ORDER BY project",
             )?
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect()
@@ -9443,21 +9737,24 @@ mod tests {
     }
 
     /// A lineage root that is stored as bytes and is no text keeps no session from its deletion, and it counts as lineage
-    /// that is on neither project: beside the route's own root a source is taken, and alone it refuses one and lets a proven
-    /// deletion take every queue. Fails for a rule that reads the roots as text.
+    /// that is on neither project: beside the route's own root it refuses no source, and alone it refuses one and lets a
+    /// proven deletion take every queue. Fails for a rule that reads the roots as text.
     #[test]
     fn a_root_that_is_no_text_keeps_no_session_from_its_deletion() {
         // `printf '\x2f\xff' | sha256sum`
         const NO_TEXT: &str = "ce4db70e8ac268d1711ce53fb3a1493dc5c2281b6141bdd0036b8076a7fdbbb2";
         for roots in [&["/acme"][..], &[]] {
-            let (_dir, store) = session_of(roots, &[(ACME, true), (GLOBEX, true)]);
+            let (_dir, store) = session_of(roots, &[(ACME, true)]);
             let root = "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session',X'2FFF',1);";
             store.execute_tag_sql_for_test(root).unwrap();
             let answer = hand_in(&store, route_of("/acme", None), "typed");
             let is_refused = answer == CaptureEnqueue::ProjectMismatch;
             assert_eq!(is_refused, roots.is_empty(), "{roots:?}");
+            let elsewhere =
+                format!("UPDATE memory_capture_jobs SET project='{GLOBEX}' WHERE job_id='{ACME}';");
+            store.execute_tag_sql_for_test(&elsewhere).unwrap();
             let deleted = deletes(&store, &[ACME.to_owned()], true, 5);
-            assert_eq!(deleted.unwrap().rows, 2 + 2 * roots.len(), "{roots:?}");
+            assert_eq!(deleted.unwrap().rows, 1 + 2 * roots.len(), "{roots:?}");
             let marks = [ACME, GLOBEX, NO_TEXT];
             assert_eq!(queues_of(&store), marks, "{roots:?}: the marks");
         }

@@ -195,7 +195,7 @@ struct FinishRequest {
     upload_id: String,
 }
 
-fn is_sha256_hex(value: &str) -> bool {
+pub(crate) fn is_sha256_hex(value: &str) -> bool {
     is_lower_hex(value, 64)
 }
 

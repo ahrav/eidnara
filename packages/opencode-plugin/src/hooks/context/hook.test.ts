@@ -11912,6 +11912,51 @@ describe("eidnara hook", () => {
         }
     });
 
+    // OpenCode leaves a session the time of its creation where it imports or moves it, and gives it the folder of today. Rejects
+    // that folder in what an offer says of the conversation's beginning, and the id alone. The digests are sha256sum's of
+    // `["opencode","ses_1",1700000000000]` and of the same a millisecond later.
+    it("tells with each message when its conversation began, and not in which folder it goes on", async () => {
+        useTempDataHome("hook-began-");
+        const tree = checkoutTree();
+        try {
+            const told: unknown[] = [];
+            for (const [directory, created] of [
+                [tree.first, 1_700_000_000_000],
+                [tree.plain, 1_700_000_000_000],
+                [tree.plain, 1_700_000_000_001],
+            ] as const) {
+                const fake = createFakeModuleClient(() => ({ ok: true, state: "accepted" }));
+                const client = createClientMock(undefined, directory);
+                client.session.get = mock(async () => ({
+                    data: hostSession("ses_1", directory, { time: { created, updated: created } }),
+                })) as never;
+                const rig = createDeps({ client, directory, rustModeModuleClient: fake.client });
+                const hook = requireHook(createEidnaraHook(rig));
+                const message = { id: "m-1", sessionID: "ses_1", role: "user" };
+                const time = { created: Date.now() };
+                const parts = [{ type: "text", text: "Always run clippy." }];
+                await hook["chat.message"](
+                    { sessionID: "ses_1" },
+                    { message: { ...message, time }, parts },
+                );
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: "ses_1" } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                const offers = fake.calls.filter(({ method }) => method === "memory.capture");
+                told.push(...offers.map(({ body }) => (body as { began?: string }).began));
+            }
+            const began = "e719b6d94936998610c077fdba380ae06696fedffaf4d9a36526508057662980";
+            expect(told).toEqual([
+                began,
+                began,
+                "506fbab1ff29b32b0652472bd81d5cd7cb7e9dd54c7817b1c2c30a76fafffc7c",
+            ]);
+        } finally {
+            tree.remove();
+        }
+    });
+
     // At the end of an instance the folder's question stays out for two of the quit's three seconds, and its answer decides;
     // with none by then the message is handed in under the checkout's root, in the last second, where its call stands in the
     // transport. Rejects an offer that is handed in unasked at the start of the quit, one that asks for the whole wait, one

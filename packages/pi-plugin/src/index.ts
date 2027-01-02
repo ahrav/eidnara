@@ -100,6 +100,7 @@ import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     captureOffCause,
+    conversationBeginning,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     foreignSessionNotice,
@@ -1698,7 +1699,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const sendCapture = createMemoryCaptureCheckpoint(captureClient);
     const captureCheckpoint: typeof sendCapture = (input) =>
         sendCapture({ signal: endOverdue.signal, ...input });
-    function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
+    function captureScope(
+        ctx: ExtensionContext,
+    ): (MemoryCaptureScope & { began?: string }) | undefined {
         captureContext = ctx;
         const sessionId = ctx.sessionManager.getSessionId();
         if (!sessionId) return undefined;
@@ -1706,8 +1709,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // An empty `projectIdentity` marks a home-directory session for which Pi skips its turn checkpoint and memory extraction.
         if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) return undefined;
         const isUnattended = !ctx.hasUI;
+        // Pi leaves the header as it was written, wherever the session is opened, and writes a fork and a clone their own.
+        const header = ctx.sessionManager.getHeader?.();
         return {
             sessionId,
+            began:
+                header?.id === sessionId
+                    ? conversationBeginning("pi", sessionId, header.timestamp, header.cwd)
+                    : undefined,
             projectRoot: deps.projectDir,
             model: captureModelHint(ctx.model),
             isUnattended: () => isUnattended,

@@ -2605,6 +2605,8 @@ pub(crate) struct CaptureCheckpoint {
     queues: Vec<String>,
     reader: ProjectBinding,
     harness: String,
+    /// The beginning that the route's last hand-in told of its conversation.
+    pub(crate) began: Option<String>,
     pin: MemoPin,
     fragments: Vec<PendingFragment>,
 }
@@ -2622,6 +2624,7 @@ impl CaptureCheckpoint {
             queues,
             reader,
             harness,
+            began,
             pin,
             fragments,
         } = self;
@@ -2639,9 +2642,10 @@ impl CaptureCheckpoint {
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
             let kept = session_in(&project, &session);
             // The pass that handed the fragments over has shown what this process holds of the session.
-            let Ok(route) = capture_route(&store, &session, &reader, None) else {
+            let Ok(mut route) = capture_route(&store, &session, &reader, None) else {
                 return 0;
             };
+            route.began = began.as_deref();
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
             // The epoch ends what was handed off ahead of a deletion.
             let is_current = (memo.lock().expect("capture memo mutex")).matches(&kept, epoch);
@@ -2845,6 +2849,7 @@ impl HandlerCore {
             queues: capture_queues(binding),
             reader: binding.reader(),
             harness: binding.harness.clone(),
+            began: None,
             pin: MemoPin {
                 memo: Arc::clone(&self.capture_memo),
                 project,
@@ -2899,7 +2904,7 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture",
-            &["messages", "model", "told_ms"],
+            &["messages", "model", "told_ms", "began"],
         ) {
             Ok(value) => value,
             Err(error) => return error,
@@ -2958,6 +2963,17 @@ impl HandlerCore {
                 );
             }
         };
+        let began = match request.get("began") {
+            None => None,
+            Some(Value::String(began)) if kernel_routes::ingest::is_sha256_hex(began) => {
+                Some(began.clone())
+            }
+            _ => {
+                return invalid_params_error(
+                    "memory.capture began must be a SHA-256 in 64 lowercase hexadecimal digits",
+                );
+            }
+        };
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
@@ -2967,11 +2983,13 @@ impl HandlerCore {
             reader: binding.reader(),
             harness: binding.harness.clone(),
             session,
+            began,
             consent: (self.capture_consent).for_session(&binding.config.session_keys),
         });
         let gate = Arc::clone(&self.capture_commit_gate);
         let last_restore = self.last_restore(&binding);
         let hold = self.route_hold(channel).unwrap_or_default();
+        lock_hold(&hold).began.clone_from(&queue.began);
         let is_served = self.process_serves(&queue.session, &binding.reader(), false);
         let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
         let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())
@@ -3001,7 +3019,12 @@ impl HandlerCore {
                         && !crate::refuses_person(&marks, reader.principal_term())
                 })
             };
-            let is_anothers = tools.is_empty() && !is_served && !is_own();
+            let is_of_others =
+                store.lineage_is_of_others(&queue.session, &queue.project, queue.began.as_deref());
+            let Ok(is_of_others) = is_of_others else {
+                return respond(json!({"state":"store_failed","accepted":[]}));
+            };
+            let is_anothers = tools.is_empty() && !is_served && !is_of_others && !is_own();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
@@ -3039,12 +3062,14 @@ impl HandlerCore {
             let withholds = !tools.is_empty()
                 || is_anothers
                 || match store.load_meta(&queue.session) {
-                    Ok(meta) => meta.has_withheld,
+                    // What another conversation's pass withheld says nothing of this one's words.
+                    Ok(meta) => meta.has_withheld && !is_of_others,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
                 };
             let Ok(mut route) = route else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
+            route.began = queue.began.as_deref();
             // What waits for a pass on another person's route is that person's until a pass has shown it, and is refused here
             // in memory alone. What a pass of this person has shown ahead of that is this person's.
             let theirs = Self::held_for_others(&routes, &binding);
@@ -3239,8 +3264,7 @@ impl HandlerCore {
     /// the last look at the user's own file, which each call of capture takes, the open of the store and each status that a user
     /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"refused"`,
     /// with a look or without, where the store keeps a capture identity of the session that keeps its messages out here: under
-    /// another project where the store holds transform lineage of the session on that other project or holds no transform
-    /// lineage row for the session, under a principal the route does not name, or under none where the route names one. It
+    /// another project that is not known to hold another conversation than this one's, under a principal the route does not name, or under none where the route names one. It
     /// is nothing where the store does not answer that. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
     /// took no look says neither. A session with other keys than the daemon's, or whose

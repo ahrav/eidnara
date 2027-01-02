@@ -110,6 +110,8 @@ pub(super) struct Queue {
     pub(super) reader: ProjectBinding,
     pub(super) harness: String,
     pub(super) session: String,
+    /// When and as what the conversation began, as the harness told it.
+    pub(super) began: Option<String>,
     pub(super) consent: UserConsent<CaptureWord>,
 }
 
@@ -122,6 +124,8 @@ pub(crate) fn lock_hold(hold: &RouteHold) -> std::sync::MutexGuard<'_, Hold> {
 
 #[derive(Default)]
 pub(crate) struct Hold {
+    /// The beginning that the route's last hand-in told, for what a pass on the route stores.
+    pub(crate) began: Option<String>,
     fragments: Vec<Arc<Offered>>,
     /// What the newest committed pass of the session showed.
     shown: Arc<Shown>,
@@ -189,8 +193,8 @@ impl Hold {
     /// An empty hold for another route of the session and the same list, which knows what the passes have shown.
     pub(crate) fn beside(&self) -> RouteHold {
         Arc::new(Mutex::new(Self {
-            fragments: Vec::new(),
             shown: Arc::clone(&self.shown),
+            ..Self::default()
         }))
     }
 
@@ -426,6 +430,9 @@ impl HandlerCore {
                     // An end of the route, an erase of the project or a task ahead of this one can have taken it.
                     if !lock_hold(hold).fragments.iter().any(is_it) {
                         continue;
+                    }
+                    if let Some(route) = &mut route {
+                        route.began = fragment.queue.began.as_deref();
                     }
                     let said_at_ms = fragment.beside.said_at_ms;
                     let is_read = read_from.is_some_and(|from| from.takes(said_at_ms));

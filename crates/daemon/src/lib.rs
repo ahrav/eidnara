@@ -11564,13 +11564,18 @@ impl HandlerCore {
         // learns a fragment only once the store accepted it, so a checkpoint
         // that never runs replays on the next sync. A drain answers `pending`
         // for this project until the checkpoint has run.
-        let checkpoint = self.capture_checkpoint(
+        let mut checkpoint = self.capture_checkpoint(
             Arc::clone(&store),
             &binding,
             &parsed,
             parsed.messages.len(),
             entry.meter.reserve(),
         );
+        if let (Some(checkpoint), Some(hold)) = (&mut checkpoint, self.route_hold(channel)) {
+            checkpoint
+                .began
+                .clone_from(&memory_capture::lock_hold(&hold).began);
+        }
         // On a route with a transient tool, and in a session that has withheld something, no message is a source until a pass that holds it has committed.
         // What an offer left here, or on another route of this list, while the root held no lineage of the session waits for one too.
         let after_commit = if !withholds && !self.holds_a_fragment(&binding) {

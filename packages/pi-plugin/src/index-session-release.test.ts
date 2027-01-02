@@ -8992,6 +8992,43 @@ describe("Pi daemon transport across runtime teardown", () => {
             writeFileSync(file, lines.join("\n"));
         }
 
+        // Each offer says when its conversation began, by the header that Pi wrote then: one and the same where the session
+        // goes on in another folder, and another for a fork. Rejects the folder of today in it, and the id alone.
+        it("tells when its conversation began, and not where it goes on", async () => {
+            const { parent, file, other, sessions } = parentSession();
+            const fork = SessionManager.forkFrom(file, other, sessions);
+            const offers: [string, unknown][] = [];
+            for (const session of [
+                reopen(parent),
+                SessionManager.open(file, sessions, other),
+                fork,
+            ]) {
+                await (await started(session, "startup")).type(FIRST);
+                const [{ body, projectRoot }] = call.mock.calls
+                    .map(
+                        ([input]) => input as { method: string; body: object; projectRoot: string },
+                    )
+                    .filter(({ method }) => method === "memory.capture")
+                    .slice(-1) as [{ body: { began?: string }; projectRoot: string }];
+                offers.push([projectRoot, body.began]);
+            }
+            const beginningOf = (session: SessionManager) => {
+                const { id, timestamp, cwd } = session.getHeader() ?? {
+                    id: "",
+                    timestamp: "",
+                    cwd: "",
+                };
+                const told = `["pi","${id}","${timestamp}",${JSON.stringify(cwd)}]`;
+                return createHash("sha256").update(told).digest("hex");
+            };
+            expect(offers).toEqual([
+                [parent.getCwd(), beginningOf(parent)],
+                [other, beginningOf(parent)],
+                [other, beginningOf(fork)],
+            ]);
+            expect(beginningOf(fork)).not.toBe(beginningOf(parent));
+        });
+
         it.each([
             "own",
             "other",
