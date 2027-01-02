@@ -488,10 +488,11 @@ export function readSearch(
         .split("\n")
         .map((line) => line.replace(/^§\d+§ /, ""))
         .filter((line) => line.startsWith("Memory: "));
-    // The heading repeats the words and names the project's path, so what was found is read from the results alone.
+    // The heading repeats the words and names the project's path, as the lines ahead of it can, so what was found is read
+    // from the results alone, and what was left out from the words behind the heading.
     const { results, outside } = readSearchAnswer(text);
     const found = results.flatMap(({ texts }) => texts.map((shown) => shown.text.toLowerCase()));
-    const said = outside.replace(heading[0], "");
+    const said = outside.slice(heading.index + heading[0].length);
     return {
         isHit: words.split(" ").some((word) => found.some((shown) => shown.includes(word))),
         isMiss: heading[1] === "No results" && results.length === 0,

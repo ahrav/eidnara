@@ -25,9 +25,9 @@ const HEAD =
     /^\[\d+\] \[(?:memory|anti-memory warning)\] score=\S+ id=("(?:[^"\\]|\\.)*"|\S+) .*$|^A model wrote these summaries\. .*$/gm;
 /** The mark that opens the first text of a memory, which stands on a line of its own or behind the words of a warning. */
 const MARK_OF_A_MEMORY = /\n(?:⚠ Previously rejected: <(stored(?:-\d+)?)>|<(stored(?:-\d+)?)>\n)/y;
-/** The mark that opens the first text of the summaries: of a title behind its range or of a snippet, where the title is empty. */
-const MARK_OF_A_SUMMARY = /^(?:\[messages \d+-\d+\] )?<(stored(?:-\d+)?)>/gm;
-/** The text behind it in a build that had no marks: on lines that stand two spaces in, or on one bare line. */
+/** The mark that opens the first text of the summaries: of a title behind its range, or of a snippet where the title is empty. */
+const MARK_OF_A_SUMMARY = /\n{1,2}(?:\[messages \d+-\d+\] )?\n?<(stored(?:-\d+)?)>/y;
+/** A memory's text in a build that had no marks: on lines that stand two spaces in, or on one bare line. */
 const UNMARKED = /\n(?: {2}(.*(?:\n {2}.*)*)|(.*))/y;
 
 /**
@@ -53,7 +53,7 @@ export function readSearchAnswer(answer: string): { results: SearchResult[]; out
         UNMARKED.lastIndex = at;
         const mark = firstMark.exec(answer);
         const name = mark?.[1] ?? mark?.[2];
-        const unmarked = name === undefined ? UNMARKED.exec(answer) : null;
+        const unmarked = id !== undefined && name === undefined ? UNMARKED.exec(answer) : null;
         if (unmarked) {
             const [all, indented, bare = ""] = unmarked;
             texts.push({ text: indented?.replaceAll("\n  ", "\n") ?? bare, isCut: false });

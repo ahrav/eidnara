@@ -243,9 +243,7 @@ export async function executeEidnaraSearch(
                     lead,
                 );
                 over =
-                    kept === 0
-                        ? 0
-                        : kept + tokensWithBlankLine(packed.counted) - MAX_RENDERED_RESULT_TOKENS;
+                    kept && kept + tokensWithBlankLine(packed.counted) - MAX_RENDERED_RESULT_TOKENS;
             } while (over > 0 && packed.delivered.length > 0);
             const text = lead + packed.text;
             if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };

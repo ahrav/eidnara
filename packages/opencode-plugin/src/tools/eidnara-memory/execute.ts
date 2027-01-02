@@ -133,16 +133,21 @@ function serializedBytes(view: Record<string, unknown>): number {
     return Buffer.byteLength(JSON.stringify(view), "utf8");
 }
 
-/** A raw per-field cap does not bound the serialized view: JSON escaping multiplies a field's bytes (a control character costs six), and an anti-memory repeats its summary across `content` and every parsed field. The cap is therefore searched for, as the widest whose serialized view fits the response budget. The search takes a view for one that grows with the cap; it shrinks by the truncation marker where a field comes to fit whole, so the cap can lie that much below the widest. `null` means that no cap of a byte or more fits, which only an oversized unbounded field such as the object id or category can cause. */
+/** A raw per-field cap does not bound the serialized view: JSON escaping multiplies a field's bytes (a control character costs six), and an anti-memory repeats its summary across `content` and every parsed field. The cap therefore halves until the serialized view fits the response budget; `null` means no cap fits, which only an oversized unbounded field such as the object id or category can cause. The cap that fits is then widened into what `echoBytes`, those of the requested ids that no row answers, leave of the budget: a search shows as much of a field as the first cap, and names this read for more. */
 function boundedMemoryViewWithinBudget(
     row: ReadRow,
     budgetBytes: number,
+    echoBytes: number,
 ): Record<string, unknown> | null {
-    const fieldBytes = binarySearchLargestFit(
-        budgetBytes,
-        (bytes) => serializedBytes(boundedMemoryView(row, bytes)) <= budgetBytes,
+    const isWithin = (fieldBytes: number, bytes: number) =>
+        serializedBytes(boundedMemoryView(row, fieldBytes)) <= bytes;
+    let fieldBytes = MAX_RENDER_FIELD_BYTES;
+    while (fieldBytes >= 1 && !isWithin(fieldBytes, budgetBytes)) fieldBytes >>= 1;
+    if (fieldBytes < 1) return null;
+    const more = binarySearchLargestFit(budgetBytes - fieldBytes, (bytes) =>
+        isWithin(fieldBytes + bytes, budgetBytes - echoBytes),
     );
-    return fieldBytes < 1 ? null : boundedMemoryView(row, fieldBytes);
+    return boundedMemoryView(row, fieldBytes + Math.max(more, 0));
 }
 
 /** Retains the leading rows whose serialized views fit `budgetBytes` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the serialized views never exceed it; the row is elided only when no field cap fits. */
@@ -150,6 +155,7 @@ function packMemoryViews(
     rows: readonly ReadRow[],
     viewOf: (row: ReadRow) => Record<string, unknown>,
     budgetBytes: number,
+    echoBytes: number,
 ): { views: Record<string, unknown>[]; elidedRows: ReadRow[] } {
     const views: Record<string, unknown>[] = [];
     let usedBytes = 0;
@@ -158,7 +164,7 @@ function packMemoryViews(
         const cost = serializedBytes(view);
         if (usedBytes + cost > budgetBytes) {
             if (views.length > 0) return { views, elidedRows: rows.slice(index) };
-            const bounded = boundedMemoryViewWithinBudget(row, budgetBytes);
+            const bounded = boundedMemoryViewWithinBudget(row, budgetBytes, echoBytes);
             if (bounded === null) return { views, elidedRows: rows.slice(index) };
             views.push(bounded);
             return { views, elidedRows: rows.slice(index + 1) };
@@ -1108,11 +1114,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const budgetBytes =
             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
             (notes.length > 0 ? serializedBytes({ notes }) : 0);
-        // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
-        const packed = packMemoryViews(found, memoryView, budgetBytes);
-        const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
-        // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
+        // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named. A row that has to be cut leaves them their room.
         const notServed = wanted.filter((id) => !answered.has(id));
+        const echoBytes = packEchoedIds(notServed, Number.POSITIVE_INFINITY).usedBytes;
+        // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
+        const packed = packMemoryViews(found, memoryView, budgetBytes, echoBytes);
+        const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // A truncated read cannot prove an absent id is missing — it can live beyond the daemon's row cap — so such ids report as unresolved. An id the daemon did return and the served-row filter hid is known missing even on a truncated read.
         const hidden = notServed.filter((id) => returnedIds.has(id));
         const absent = notServed.filter((id) => !returnedIds.has(id));

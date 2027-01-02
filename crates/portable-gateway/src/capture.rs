@@ -6,7 +6,8 @@ use portable_contract::{
     Author, CaptureBody, CaptureForm, CaptureOutcome, CaptureRequest, LeasedWork, OfferForm, Part,
     Refusal, ResultForm, Retention, WorkForm, WorkOutcome, WorkResult,
 };
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::Received;
 use crate::find::{Budget, Clock, Met};
@@ -147,9 +148,8 @@ enum Prompt {
     },
 }
 
-/// A stored memory as a host is shown it: what the daemon's route tells of its place in the store is read and left out.
+/// A stored memory as a host is shown it, without its place in the store.
 #[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 struct ShownMemory {
     can_replace: bool,
     category: String,
@@ -160,19 +160,9 @@ struct ShownMemory {
     current_work: bool,
     id: String,
     user_statement: bool,
-    #[serde(default, deserialize_with = "told", skip_serializing)]
-    created_commit_seq: Option<i64>,
-    #[serde(default, deserialize_with = "told", skip_serializing)]
-    source_revision: Option<i64>,
-}
-
-/// A number that stands in the prompt, where `null` is none.
-fn told<'de, D: Deserializer<'de>>(number: D) -> Result<Option<i64>, D::Error> {
-    i64::deserialize(number).map(Some)
 }
 
 #[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 struct Message {
     id: String,
     role: Role,
@@ -187,27 +177,22 @@ enum Role {
 }
 
 #[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 struct Delivered {
     id: String,
     text: String,
 }
 
-/// The daemon's `prompt` as the gateway hands it to a contract host, whom no answer may tell a position in the store. One
-/// with nothing to leave out stands byte for byte. `None` for a prompt that has not a form that the gateway knows.
+/// The daemon's `prompt` as the gateway hands it to a contract host, whom no answer may tell a position in the store: what
+/// the gateway reads of it, in the form in which the daemon writes that. So a member that it does not know of a memory, of a
+/// message or of a delivered text is left out. A prompt that holds nothing else stands byte for byte. `None` for one that has
+/// not the parts of a form that the gateway knows.
 pub fn for_a_host(prompt: String) -> Option<String> {
-    let known = serde_json::from_str(&prompt).ok()?;
-    match &known {
-        Prompt::Extraction {
-            existing_memories, ..
-        } if (existing_memories.iter()).any(|memory| {
-            memory.created_commit_seq.is_some() || memory.source_revision.is_some()
-        }) =>
-        {
-            serde_json::to_string(&known).ok()
-        }
-        _ => Some(prompt),
+    let read: Prompt = serde_json::from_str(&prompt).ok()?;
+    let whole: Value = serde_json::from_str(&prompt).ok()?;
+    if serde_json::to_value(&read).ok()? == whole {
+        return Some(prompt);
     }
+    serde_json::to_string(&read).ok()
 }
 
 /// What the gateway reads of the daemon's answer to a step. The daemon's counts are none of it.

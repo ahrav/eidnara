@@ -1433,8 +1433,50 @@ describe("eidnara_memory response byte budget", () => {
         );
         expect(got.memories).toHaveLength(1);
         expect(got.memories[0].content.endsWith("… [truncated]")).toBeTrue();
-        expect(got.memories[0].content).toMatch(/^x{16000,}… \[truncated\]$/);
+        // The one row fills the 16 KiB to the last byte.
+        expect(Buffer.byteLength(JSON.stringify(got.memories[0]))).toBe(16 * 1024);
         expect(got.elidedObjectIds).toBeUndefined();
+    });
+
+    test("get leaves the ids that it does not find their room beside a row that it cuts", async () => {
+        const kernel = new FakeKernel();
+        const summary = "x".repeat(64 * 1024);
+        kernel.seedDecision({ object_id: "mem_huge", decision_kind: "ARCHITECTURE", summary });
+        const gone = Array.from({ length: 10 }, (_, at) => `mem_${at}${"g".repeat(1_000)}`);
+        const got = parseJson<ReadJson & { elidedRequestedIdCount?: number }>(
+            await harness(kernel).execute(
+                { action: "get", objectIds: ["mem_huge", ...gone] },
+                "call-get-huge-and-gone",
+            ),
+        );
+        expect(got.missingObjectIds).toEqual(gone);
+        expect(got.elidedRequestedIdCount).toBeUndefined();
+        expect(got.memories[0].content).toMatch(/^x{4000,}… \[truncated\]$/);
+    });
+
+    test("get gives a row that fits at one cut alone", async () => {
+        const rowFor = async (object_id: string, summary: string) => {
+            const kernel = new FakeKernel();
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "ARCHITECTURE",
+                summary,
+                rationale: "no",
+            });
+            const answer = await harness(kernel).execute(
+                { action: "get", objectIds: [object_id] },
+                "call-get-at-one-cut",
+            );
+            return parseJson<ReadJson>(answer).memories[0];
+        };
+        // At two bytes a field the rationale stands whole, without the 15 bytes of a marker, and the row has 16 KiB to the
+        // byte. At one byte and at three it has more.
+        const frame = Buffer.byteLength(JSON.stringify(await rowFor("i", "x"))) - "ixno".length;
+        const id = "i".repeat(16 * 1024 - frame - "xx… [truncated]no".length - 2);
+        expect(await rowFor(id, "x".repeat(64 * 1024))).toMatchObject({
+            content: "xx… [truncated]",
+            rationale: "no",
+        });
     });
 });
 

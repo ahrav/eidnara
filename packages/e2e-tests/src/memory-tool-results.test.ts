@@ -129,6 +129,11 @@ describe("the one reader of an answer of eidnara_search", () => {
             [[undefined, "The tide is high."]],
         ],
         [
+            "no text of a summary that it shows bare, though one opens with the word of a mark",
+            `${answered("q")}\n\nA model wrote these summaries. A later one holds.\n\n[messages 1-2] Harbor\n<stored> denotes an element.`,
+            [[undefined]],
+        ],
+        [
             "rows that stand two spaces in, of the build behind it",
             'Found 2 results for "q":\n\n[1] [memory] score=1.00 id=mem_1 category=NAMING match=lexical\n  One.\n    in\n\n[2] [memory] score=0.90 id=mem_2 category=NAMING match=lexical\n  Two.',
             [

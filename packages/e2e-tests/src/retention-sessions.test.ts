@@ -144,6 +144,11 @@ describe("what the plugin's search answered", () => {
             miss.replace("/work/quay", "/work/omitted to fit"),
             [false, true, false],
         ],
+        [
+            "nothing, in a directory that is named so, which the lines ahead of the heading tell",
+            `Memory search and the memory tool go by the memories of /work/quay; this session's block, capture and list go by /work/quay/omitted to fit.\nThe user can run /eidnara-memory in neither.\n\n${miss}`,
+            [false, true, false],
+        ],
         ["nothing, and that results are withheld", `${miss}\n${withheld}`, [false, true, true]],
         [
             "nothing, with another trailer",

@@ -283,7 +283,7 @@ async function findByPlugin(session: PluginSession, text: string) {
     const rows = readSearchAnswer(result).results;
     expectEqual("the texts of the plugin's search", rows.map(firstLine), [text]);
     const { header = "", id = "" } = rows[0] ?? {};
-    if (!/^mem_[0-9a-f]{32}$/.test(id))
+    if (!/ id=mem_[0-9a-f]{32} /.test(header))
         throw new Error(`the plugin's row has another id: ${header}`);
     if (!header.includes(" trust=[labeled] ") || header.includes("inferred"))
         throw new Error(`the plugin's row has another label: ${header}`);

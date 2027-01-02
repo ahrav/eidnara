@@ -335,11 +335,13 @@ async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
 }
 
 /// Of a stored memory that the daemon's prompt shows under the memory's own id, a host gets neither the commit nor the
-/// revision; all else of the prompt stands. A prompt with none of these, and one of a reading, is handed on byte for byte.
-/// A prompt of any other form is `unavailable`: no document, another member at its root or in a memory, one of them twice, a
-/// message of a third role, and a memory that is no object, lacks a member or has an object in the place of a text.
-/// Rejects a gateway that hands each prompt on as it came, one that takes out the two members alone or those of the first
-/// memory alone, one that looks for their names in a text, and one that writes each prompt anew.
+/// revision, nor a member that the gateway does not know, of a memory or of a message; all else of the prompt stands. A
+/// memory that came as a list and a role that came as an object are handed on in the daemon's form. A prompt with none of
+/// these, and one of a reading, is handed on byte for byte. A prompt of any other form is `unavailable`: no document, another
+/// member at its root, a known one twice, a message of a third role, and a memory that is a text, lacks a member or has an
+/// object in the place of a text. Rejects a gateway that hands each prompt on as it came, one that takes out the two members
+/// alone or those of the first memory alone, one that looks for their names in a text, one that writes each prompt anew, and
+/// one that hands on what it read in another form than it read it in.
 #[tokio::test]
 async fn a_hosts_prompt_tells_no_place_of_a_memory_in_the_store() {
     let message = json!({"id": "s1", "role": "user", "text": "what is \"created_commit_seq\": 7?"});
@@ -371,45 +373,85 @@ async fn a_hosts_prompt_tells_no_place_of_a_memory_in_the_store() {
         prompt(&[&stored])[1..].to_owned(),
         "[]".to_owned(),
         r#"{"message": "a text", "commit": 41}"#.to_owned(),
-        r#"{"message": "a text", "delivered": [{"id": "s1", "text": "b", "commit": 41}]}"#.to_owned(),
         r#"{"message": "a text", "delivered": null}"#.to_owned(),
-        json!({"existing_memories": [], "messages": [{"id": "s1", "role": "at 41", "text": "a"}]}).to_string(),
+        json!({"existing_memories": [], "messages": [{"id": "s1", "role": "at 41", "text": "a"}]})
+            .to_string(),
         json!({"existing_memories": {"mem_1": stored}, "messages": []}).to_string(),
         json!({"existing_memories": [], "messages": [], "commit": 41}).to_string(),
-        json!({"existing_memories": [], "messages": [{"id": "s1", "role": "user", "text": "a", "commit": 41}]}).to_string(),
         format!(r#"{{"existing_memories": [{stored}], "existing_memories": [], "messages": []}}"#),
-        prompt(&[&stored]).replace("\"source_revision\":3", "\"source_revision\":3,\"source_revision\":4"),
         prompt(&[&stored]).replace("\"id\":\"mem_1\"", "\"id\":\"mem_1\",\"id\":\"mem_2\""),
-        prompt(&[&shown, &changed("later", Some(json!(9)))]),
-        prompt(&[&shown, &changed("source_revision", Some(json!(null)))]),
         prompt(&[&shown, &json!("mem_2 at 41")]),
         prompt(&[&shown, &with_objects]),
         prompt(&[&shown, &changed("user_statement", None)]),
         prompt(&[&shown, &changed("contested", Some(json!("at 41")))]),
     ];
+    let in_a_list = json!([
+        true,
+        "NAMING",
+        "source_revision is 3",
+        true,
+        true,
+        "mem_1",
+        false
+    ]);
+    let twice = "\"source_revision\":3,\"source_revision\":4";
+    let of_a_memory = [
+        prompt(&[&stored]),
+        prompt(&[&changed("created_commit_seq", None)]),
+        prompt(&[&changed("later", Some(json!(9)))]),
+        prompt(&[&changed("source_revision", Some(json!(null)))]),
+        prompt(&[&stored]).replace("\"source_revision\":3", twice),
+        prompt(&[&in_a_list]),
+    ];
+    let of_a_message = |message: Value| json!({"existing_memories": [], "messages": [message]});
+    let message_told = of_a_message(json!({"id": "s1", "role": "user", "text": "a"}));
     let filtered = [
         (
             prompt(&[&plain, &stored, &shown, &stored]),
-            Some(prompt(&[&plain, &shown, &shown, &shown])),
+            serde_json::from_str(&prompt(&[&plain, &shown, &shown, &shown])).unwrap(),
         ),
         (
-            prompt(&[&changed("created_commit_seq", None)]),
-            Some(prompt(&[&shown])),
+            of_a_message(json!({"id": "s1", "role": "user", "text": "a", "commit": 41}))
+                .to_string(),
+            message_told.clone(),
+        ),
+        (
+            of_a_message(json!({"id": "s1", "role": {"user": null}, "text": "a"})).to_string(),
+            message_told,
+        ),
+        (
+            r#"{"message": "a text", "delivered": [{"id": "s1", "text": "b", "commit": 41}]}"#
+                .to_owned(),
+            json!({"message": "a text", "delivered": [{"id": "s1", "text": "b"}]}),
         ),
     ];
-    let same = same.map(|prompt| (prompt.to_owned(), Some(prompt.to_owned())));
+    let memory_told: Value = serde_json::from_str(&prompt(&[&shown])).unwrap();
+    let filtered = (of_a_memory
+        .map(|sent| (sent, memory_told.clone()))
+        .into_iter())
+    .chain(filtered);
+    let told = (same
+        .map(|sent| (sent.to_owned(), serde_json::from_str(sent).unwrap()))
+        .into_iter())
+    .chain(filtered)
+    .map(|(sent, told)| (sent, Some(told)));
     let unknown = unknown.map(|prompt| (prompt, None));
     let double = Workspaces::default();
     let mut bound = capturing(&double).await;
-    for (sent, handed_on) in filtered.into_iter().chain(same).chain(unknown) {
+    for (sent, told) in told.chain(unknown) {
         let leased = json!({"state": "work", "lease": LEASE, "system": "a system", "prompt": sent,
             "max_output_tokens": 8192});
         double.store().step_answers.push_back(Ok(leased));
         let requests = [Request::Capture(capture_of(&bound.handle, work()))];
         let (_, answers, _) = bound.serve(&requests).await;
-        let word = handed_on.as_ref().map_or("unavailable", |_| "work");
+        let word = told.as_ref().map_or("unavailable", |_| "work");
         assert_eq!(answers[0]["outcome"], word, "{sent}");
-        assert_eq!(answers[0]["prompt"], json!(handed_on), "{sent}");
+        let handed_on = answers[0]["prompt"].as_str();
+        let read = handed_on.map(|prompt| serde_json::from_str::<Value>(prompt).unwrap());
+        assert_eq!(read, told, "{sent}");
+        if same.contains(&sent.as_str()) {
+            assert_eq!(handed_on, Some(sent.as_str()));
+        }
     }
 }
 
