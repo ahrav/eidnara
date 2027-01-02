@@ -12,7 +12,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
@@ -54,6 +54,8 @@ struct Held {
     raw: Option<(&'static str, &'static str)>,
     /// A change that it makes once, behind its answer to the request of this name.
     change: Option<(&'static str, Change)>,
+    /// When a change that asks for it was made, in Unix milliseconds.
+    turned_at: u64,
     log: String,
 }
 
@@ -89,6 +91,11 @@ impl Held {
             _ => panic!("no request of the service: {asked}"),
         }})
     }
+}
+
+fn unix_ms() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    now.as_millis() as u64
 }
 
 struct Service {
@@ -184,8 +191,7 @@ impl Host {
             .args(["--scan-bound", self.scan_bound])
             .env_clear()
             .env("XDG_DATA_HOME", self.daemon.fixture.root());
-        let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-        let before = now().as_millis() as u64;
+        let before = unix_ms();
         let (code, mut printed, mut said) = ended(command);
         assert_eq!((code, printed.len()), (0, 1), "{said:?}");
         assert!(!said.concat().contains("harbor"), "{said:?}");
@@ -196,7 +202,7 @@ impl Host {
         let fetched = report.remove("fetched_at_ms").map(|at| at.as_u64());
         let searched = ["complete", "partial"].contains(&report["outcome"].as_str().unwrap());
         assert_eq!(fetched.is_some(), searched, "{line}");
-        let run = Some(before)..=Some(now().as_millis() as u64);
+        let run = Some(before)..=Some(unix_ms());
         assert!(fetched.is_none_or(|at| run.contains(&at)), "{fetched:?}");
         line
     }
@@ -320,9 +326,11 @@ async fn no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories()
 
 /// Of 34 memories and her two best records the Find's one list holds 32, so the records take the places of two memories.
 /// Her third record holds one term, as the memories at the cut do, falls behind it and moves no word of the report.
-/// The row `gone` with this full list: a record that is gone held a memory's place, so the Find is sent again without
-/// it, and where one is gone at each of three Finds the third list lacks a memory and the word is `partial`. Rejects an
-/// example that leaves the place empty under `complete`, one that asks a fourth time, and one that stops at the second.
+/// The row `gone` with this full list: a record that is gone held a memory's place, so the records are asked for anew and
+/// the Find is sent again without it. Where all are gone behind the fetch, the memories fill the list. Where the service
+/// lists each record again that it calls gone, one is gone at each of three Finds, the third list lacks a memory and the
+/// word is `partial`. Rejects an example that leaves the place empty under `complete`, one that asks a fourth time, and one
+/// that stops at the second.
 #[tokio::test]
 async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories() {
     let host = Host::start().await;
@@ -355,17 +363,133 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
     assert_eq!(memories(&whole), 31);
     assert_eq!(whole["results"][1], content(BUOY));
     assert_eq!(whole["sources"][1]["outcome"], "complete");
-    assert_eq!(gone.held().log.matches(';').count(), 5);
-    // With two terms the third record stands in the list too, and every record is gone behind the fetch.
-    let mut held = Held::new();
-    held.put(CRANE, 5, "harbor quay crane");
-    held.change = Some(("records", |held| held.records.clear()));
-    let emptied = Service::start(held);
-    let lacking = host.ask(&emptied, "ada").await;
-    let shown = lacking["results"].as_array().expect("results").len();
-    assert_eq!((memories(&lacking), shown), (31, 31));
-    assert_eq!(lacking["sources"][1]["outcome"], "partial");
-    assert_eq!(emptied.held().log.matches(';').count(), 5);
+    assert_eq!(gone.held().log.matches(';').count(), 7);
+    // With two terms the third record stands in the list too.
+    let empties: Change = |held| held.change = Some(("records", |held| held.records.clear()));
+    let lists_on: Change = |held| held.raw = Some(("record", r#"{"given":null}"#));
+    for (set, kept, outcome, asked) in [(empties, 32, "complete", 5), (lists_on, 31, "partial", 9)]
+    {
+        let mut held = Held::new();
+        held.put(CRANE, 5, "harbor quay crane");
+        set(&mut held);
+        let service = Service::start(held);
+        let answer = host.ask(&service, "ada").await;
+        let shown = answer["results"].as_array().expect("results").len();
+        assert_eq!((memories(&answer), shown), (kept, kept), "{outcome}");
+        assert_eq!(answer["sources"][1]["outcome"], outcome);
+        assert_eq!(service.held().log.matches(';').count(), asked, "{outcome}");
+    }
+}
+
+/// Her access to two of three records ends behind the first list, and the third has another text.
+fn narrows(held: &mut Held) {
+    std::thread::sleep(Duration::from_millis(2));
+    held.turned_at = unix_ms();
+    held.readers.insert("ada", vec![BUOY]);
+    held.put(BUOY, 3, "harbor buoy anew");
+}
+
+/// The first record goes behind the list, and `then` befalls the service behind the word that it is gone.
+fn loses_one(held: &mut Held, then: Change) {
+    held.records.remove(TIDE);
+    held.change = Some(("record", then));
+}
+
+/// A scripted gateway ranks a record that is gone ahead of 31 memories, so the Find is sent again. The candidates of both
+/// Finds are read from the gateway's own input: the second one holds what the service gives her then, without the record
+/// that was gone, also where the service lists it again, and none where she is denied or the service gives no usable
+/// answer. In the last row the gateway ranks the gone record again that it was not sent, and the third Find is the last one.
+/// Rejects an example that sends what it holds of the first list or its time, one that sends the gone record again, one
+/// that takes the second list without the first one's checks, and one that counts the gone records and not its Finds.
+#[test]
+fn a_find_sent_again_holds_what_the_service_gives_her_then_and_no_record_that_was_gone() {
+    let serve = r#"while read -r l; do printf '%s\n' "$l" >> "$0"; [ $# -gt 0 ] || exit 0; printf '%s\n' "$1"; shift; done"#;
+    let report = |source, outcome| json!({"source": source, "outcome": outcome});
+    let searched =
+        |source| json!({"source": source, "outcome": "complete", "freshness": "current"});
+    let (memory, records) = (searched("memory"), searched("host_records"));
+    let silent = report("host_records", "unavailable");
+    let mut full = vec![json!({"source": "host_records", "key": TIDE, "revision": 3})];
+    full.extend(
+        (0..31).map(|at| json!({"source": "memory", "key": format!("m{at}"), "revision": 1})),
+    );
+    let candidate = |key: &str, revision, text: &str| json!({"source": "host_records", "key": key, "revision": revision, "fields": [text]});
+    let (buoy, crane) = (
+        candidate(BUOY, 2, "harbor quay buoy"),
+        candidate(CRANE, 5, "harbor crane"),
+    );
+    type Row<'a> = (&'a str, Change, Value, Vec<&'a Value>, &'a str, usize);
+    #[rustfmt::skip]
+    let rows: [Row<'_>; 6] = [
+        ("narrowed", |held| held.change = Some(("records", narrows)), json!([candidate(BUOY, 3, "harbor buoy anew")]), vec![&memory, &records], "complete", 5),
+        ("listed again", |held| held.raw = Some(("record", r#"{"given":null}"#)), json!([buoy, crane]), vec![&memory, &records], "partial", 5),
+        ("denied", |held| held.change = Some(("records", |held| loses_one(held, |held| held.readers.clear()))), Value::Null, vec![&memory], "denied", 4),
+        ("silent", |held| held.change = Some(("records", |held| loses_one(held, |held| held.closes_at = Some("access")))), Value::Null, vec![&memory, &silent], "unavailable", 4),
+        ("over", |held| held.change = Some(("records", |held| loses_one(held, |held| drop(held.readers.insert("ada", vec![BUOY; 1025]))))), Value::Null, vec![&memory, &silent], "unavailable", 5),
+        ("ranked again", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), json!([buoy, crane]), vec![&memory, &records], "partial", 9),
+    ];
+    let program = example_of(&PACKAGE, "live_question");
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    for (row, set, candidates, reports, outcome, asked) in rows {
+        let mut held = Held::new();
+        set(&mut held);
+        let service = Service::start(held);
+        let requests = scratch.path().join(row);
+        let mut command = Command::new(&program);
+        command.args([&service.address.to_string(), "ada", "ws-alpha", QUERY]);
+        command.args(["sh", "-c", serve]).arg(&requests);
+        let ranks_again = row == "ranked again";
+        let ranked = json!({"results": full, "sources": [memory, records]});
+        let mut answers = vec![
+            json!({"version": 2, "handle": "h", "scope": {"workspace": "ws-alpha", "principal": "ada"}, "capabilities": [
+                {"source": "memory", "operations": ["find", "read"]}, {"source": "host_records", "operations": ["find"], "candidates": true},
+            ]}),
+            ranked.clone(),
+        ];
+        if ranks_again {
+            answers.extend([ranked.clone(), ranked]);
+            // The example reads each memory of its last list.
+            answers.extend(vec![json!({"outcome": "missing"}); 31]);
+        } else {
+            answers.push(json!({"results": [], "sources": reports}));
+        }
+        for (at, mut answer) in answers.into_iter().enumerate() {
+            answer["request_id"] = json!(format!("c{}", at + 1));
+            command.arg(answer.to_string());
+        }
+        let (code, printed, said) = ended(command);
+        let phrases = if row == "over" {
+            vec![OVER_BOUND]
+        } else {
+            vec![]
+        };
+        assert_eq!(
+            (code, said),
+            (0, phrases.iter().map(|said| said.to_string()).collect()),
+            "{row}"
+        );
+        let sent = std::fs::read_to_string(&requests).expect("the gateway's input");
+        let sent: Vec<Value> = sent
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("JSON"))
+            .collect();
+        let finds = sent.iter().filter(|line| line["find"].is_object()).count();
+        assert_eq!(finds, if ranks_again { 3 } else { 2 }, "{row}");
+        let [first, second] = [1, 2].map(|at| &sent[at]["find"]["candidates"]);
+        let first = first.as_array().expect("candidates").iter();
+        let first: Vec<&Value> = first.map(|candidate| &candidate["key"]).collect();
+        assert_eq!(first, [TIDE, BUOY, CRANE], "{row}");
+        assert_eq!(*second, candidates, "{row}");
+
+        let of_service = &printed[0]["sources"][1];
+        assert_eq!(of_service["outcome"], outcome, "{row}");
+        let fetched_at = of_service["fetched_at_ms"].as_u64();
+        assert!(
+            fetched_at.is_none_or(|at| at >= service.held().turned_at),
+            "{row}"
+        );
+        assert_eq!(service.held().log.matches(';').count(), asked, "{row}");
+    }
 }
 
 #[test]
