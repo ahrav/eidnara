@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
@@ -157,6 +158,11 @@ function baseOptions(root: string, cwd: string, prompts: MockPrompts): RunDoctor
                 source: "home",
             }),
             getPiVersion: () => "1.10.0",
+            // The package that `writeHealthyFiles` lays under `root`, or where it laid none the one that `--force` registers.
+            installedPiPackage: () => {
+                const laid = join(root, "eidnara-install", "node_modules", "@eidnara", "pi");
+                return existsSync(laid) ? laid : installedPiPackage();
+            },
             runner: {
                 whyNotPinned: () => undefined,
                 root: () => ({ root: process.env.XDG_DATA_HOME ?? root }),
@@ -908,8 +914,10 @@ describe("Pi doctor", () => {
         const run = async (cwd: string, force: boolean) => {
             let reads = 0;
             const prompts = new MockPrompts();
+            const options = baseOptions(root, cwd, prompts);
             const ran = await runCapturing({
-                ...baseOptions(root, cwd, prompts),
+                ...options,
+                deps: { ...options.deps, ...(force ? { installedPiPackage } : {}) },
                 prompts,
                 force,
                 daemonStorage: observeDaemonStorage(async () => {
@@ -937,6 +945,7 @@ describe("Pi doctor", () => {
         rmSync(join(root, ".config", "eidnara", "eidnara.jsonc"));
         writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
         const repaired = await run(below, true);
+        expect(repaired.output).not.toContain(" is another install than ");
         expect(repaired.output).toContain("Repair attempted; 2 item(s) changed");
         expect(repaired.output).toContain(
             `PASS @eidnara/pi is registered at ${installedPiPackage()}`,
@@ -2611,6 +2620,88 @@ describe("Pi doctor", () => {
         expect(output).toContain(`PASS @eidnara/pi is registered at ${checkout}`);
         expect(output).toContain("PASS No conflicting Eidnara entries in Pi packages[]");
         expect(output).not.toContain("Added ");
+    });
+
+    // Rejects a doctor that passes every entry that loads and says no more, one that fails a checkout registered on
+    // purpose, and one that compares the paths as text. The line names the entry's own path, since `pi remove` finds it
+    // by that one and not by the real path behind a link.
+    it("the_doctor_warns_of_an_entry_that_names_another_install_than_its_own", async () => {
+        const root = realpathSync(makeTempRoot());
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        const own = join(root, "eidnara-install", "node_modules", "@eidnara", "pi");
+        const older = join(root, "older-install");
+        mkdirSync(older);
+        writeFileSync(join(older, "package.json"), JSON.stringify({ name: "@eidnara/pi" }));
+        const toOwn = join(root, "link-to-own");
+        symlinkSync(own, toOwn);
+        const toOlder = join(root, "link-to-older");
+        symlinkSync(older, toOlder);
+        const run = async (
+            entry: string,
+            installed: (() => string) | undefined,
+            filters?: Record<string, string[]>,
+        ) => {
+            const packages = [filters ? { source: entry, ...filters } : entry];
+            const settings = JSON.stringify({ packages });
+            writeFileSync(join(agentDir, "settings.json"), settings);
+            const prompts = new MockPrompts();
+            const options = baseOptions(root, cwd, prompts);
+            const deps = { ...options.deps, installedPiPackage: installed };
+            if (installed === undefined) delete deps.installedPiPackage;
+            const { code } = await runCapturing({ ...options, prompts, deps } as typeof options & {
+                prompts: MockPrompts;
+            });
+            const at = prompts.messages.indexOf(
+                `success:PASS @eidnara/pi is registered at ${entry}`,
+            );
+            expect(at).toBeGreaterThan(-1);
+            expect(code).toBe(0);
+            expect(readFileSync(join(agentDir, "settings.json"), "utf-8")).toBe(settings);
+            const warnings = prompts.messages.filter((line) =>
+                line.includes(" is another install than "),
+            );
+            return { behind: prompts.messages[at + 1], warnings };
+        };
+        const told = (path: string, here = own, out = `with \`pi remove ${path}\``) =>
+            `warn:WARN @eidnara/pi at ${path} is another install than this CLI's, which has it at ${here}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out ${out} and run \`eidnara setup --harness pi\``;
+
+        for (const entry of [older, toOlder]) {
+            const another = await run(entry, () => own);
+            expect(another.behind).toBe(told(entry));
+            expect(another.warnings).toEqual([told(entry)]);
+        }
+
+        // A filter on the extensions can leave the entry's extension off, and nobody says then that Pi loads it.
+        expect((await run(older, () => own, { extensions: [] })).warnings).toEqual([]);
+        expect((await run(older, () => own, { skills: [] })).warnings).toEqual([told(older)]);
+        const entries = [older, { source: own, extensions: [] }];
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: entries }));
+        const prompts = new MockPrompts();
+        await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
+        expect(prompts.messages).toContain(told(older));
+        const named = join(root, "old\nest");
+        symlinkSync(older, named);
+        const shown = told(named.replace("\n", String.raw`\u000a`), own, "of packages[]");
+        expect((await run(named, () => own)).warnings).toEqual([shown]);
+        const spaced = join(root, "old one's");
+        symlinkSync(older, spaced);
+        const [line = ""] = (await run(spaced, () => own)).warnings;
+        const [, command = ""] = line.match(/Take it out with `(.+?)` and run/) ?? [];
+        const sh = ["-c", `pi() { printf '%s\n' "$@"; }; ${command}`];
+        expect(execFileSync("/bin/sh", sh, { encoding: "utf-8" })).toBe(`remove\n${spaced}\n`);
+
+        // Where a test sets no directory, the doctor goes by the package beside this CLI.
+        const real = await run(older, undefined);
+        expect(real.warnings).toEqual([told(older, installedPiPackage())]);
+
+        // One directory by two names is one install, whichever side the link is on.
+        expect((await run(toOwn, () => own)).warnings).toEqual([]);
+        expect((await run(own, () => toOwn)).warnings).toEqual([]);
+        // With no package beside this CLI there is nothing to compare with, and the entry is told as before.
+        const alone = await run(older, () => installedPiPackage(pathToFileURL(root).href));
+        expect(alone.warnings).toEqual([]);
     });
 
     it.each([
