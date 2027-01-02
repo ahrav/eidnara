@@ -616,7 +616,8 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                 other.stderr().slice(-3_000),
             ).toContain(modelID);
             const research = askedOf("context_researcher");
-            expect(research.map((asked) => asked.modelId)).toEqual([MODEL]);
+            // The search, and the answer behind it.
+            expect(research.map((asked) => asked.modelId)).toEqual([MODEL, MODEL]);
             expect(research[0]?.toolNames).toContain("task");
         } finally {
             await other.kill();
