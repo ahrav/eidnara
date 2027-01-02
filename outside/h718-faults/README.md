@@ -87,6 +87,8 @@ process of the same user (`kernel.yama.ptrace_scope` 0), `sqlite3`, `jq` and Bun
 - `pathdiff2.ts`: `pathdiff.ts` with the data root's own paths among the lookups (`H718_DATA_ROOT_TOO=1`).
 - `packages/e2e-tests/tests/h718-git-lookup-pi.test.ts` (outside this directory, since it takes the package's own
   harness): a real Pi session started in a folder below a checkout whose file turns memory off, with the lookup of the
-  checkout's `.git` failing. Its two cases fail at the tip: the memory tool answers `applied`, and a typed rule waits
-  to be read for memory (`evidence/pi-session.txt`). It needs `bun run --cwd packages/pi-plugin build` and
+  checkout's `.git` failing. Three of its cases fail at the tip: the memory tool answers `applied`, a typed rule waits
+  to be read for memory, and with memory on a create said again during one failed lookup is stored a second time. The
+  fourth holds: a rule typed while the lookup fails is taken in at the next turn, under the checkout's project
+  (`evidence/pi-session-all.txt`: 1 pass, 3 fail). It needs `bun run --cwd packages/pi-plugin build` and
   `bun run --cwd packages/shm-native build:native` first.
