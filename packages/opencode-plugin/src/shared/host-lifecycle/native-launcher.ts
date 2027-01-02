@@ -76,15 +76,18 @@ const CHILD_MAY_HAVE_ACTED_BY_CODE: Readonly<Record<NativeLaunchFailureCode, boo
 export class NativeLaunchError extends Error {
     /** True when a native child may have begun its command, so effects are unknown. */
     readonly childMayHaveActed: boolean;
+    /** The system's code, as `EACCES`, where the spawn gave no child. */
+    readonly systemCode: string | undefined;
 
     constructor(
         readonly code: NativeLaunchFailureCode,
         message: string,
-        options: { childMayHaveActed?: boolean } = {},
+        options: { childMayHaveActed?: boolean; systemCode?: string | undefined } = {},
     ) {
         super(message);
         this.name = "NativeLaunchError";
         this.childMayHaveActed = options.childMayHaveActed ?? CHILD_MAY_HAVE_ACTED_BY_CODE[code];
+        this.systemCode = options.systemCode;
     }
 }
 
@@ -284,7 +287,7 @@ function collectChild(
         child.once("spawn", () => {
             spawned = true;
         });
-        child.on("error", (error) => {
+        child.on("error", (error: NodeJS.ErrnoException) => {
             if (settled) return;
             settled = true;
             clearTimeout(teller);
@@ -293,6 +296,7 @@ function collectChild(
             reject(
                 new NativeLaunchError("spawn_failed", `native spawn failed: ${error.name}`, {
                     childMayHaveActed: spawned,
+                    systemCode: spawned ? undefined : error.code,
                 }),
             );
         });
@@ -464,8 +468,10 @@ export async function runNativeLifecycle(
             // Ctrl+C or Ctrl+Z typed there, do not reach it.
             detached: late !== undefined,
         });
-    } catch {
-        throw new NativeLaunchError("spawn_failed", "native spawn threw synchronously");
+    } catch (error) {
+        throw new NativeLaunchError("spawn_failed", "native spawn threw synchronously", {
+            systemCode: (error as NodeJS.ErrnoException).code,
+        });
     }
     // A child that already exited or failed to exec makes this write raise
     // EPIPE/ERR_STREAM_DESTROYED on stdin. Without a listener that stream
