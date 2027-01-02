@@ -18,9 +18,11 @@
  *   beside OpenCode's own compaction, what a session is given and told there, and the way back by setup.
  * - `WALK_OFF_ON=from|to`: a walk of its own with one build alone: the README's section "Turning Eidnara off" done whole,
  *   with the harness's own compaction set back in its step 3, and Eidnara then turned on again by changing the file.
- * - `WALK_TERMINAL=from|to|to-bare`: a walk of its own with one build alone: the harness at a pseudo terminal where a
- *   summarizer is named beside the harness's own compaction; what opens by itself, and Enter, Esc and the typed word yes
- *   at it. `to-bare` runs no `eidnara setup`, so OpenCode has no terminal plugin of Eidnara's.
+ * - `WALK_TERMINAL=from|to|to-bare|refused`: a walk of its own: the harness at a pseudo terminal. With `from` and `to`
+ *   one build alone, where a summarizer is named beside the harness's own compaction: what opens by itself, and Enter, Esc
+ *   and the typed word yes at it; `to-bare` runs no `eidnara setup`, so OpenCode has no terminal plugin of Eidnara's.
+ *   With `refused` the later build's packages over the release's running daemon, as behind an update with no stop:
+ *   what the terminal draws of the refused start, ahead of a typed message and behind two.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -1058,6 +1060,8 @@ async function main(): Promise<void> {
     // ---- A walk of its own: what the harness's own terminal draws where a summarizer is named beside the harness's own compaction.
     if (process.env.WALK_TERMINAL) {
         const build = process.env.WALK_TERMINAL.startsWith("to") ? TO : FROM;
+        /** The other state: the release's daemon left running under the later build's packages, as behind an update without a stop. */
+        const isRefused = process.env.WALK_TERMINAL === "refused";
         const withSetup = !process.env.WALK_TERMINAL.endsWith("-bare");
         install.replaceWith(build);
         note("terminal: the build", { sha256sum: manifest(build), "setup was run": withSetup });
@@ -1117,7 +1121,7 @@ async function main(): Promise<void> {
                     [
                         ...new Set(
                             since().match(
-                                /[^\n]*(?:Eidnara|eidnara|conflict|compaction|Memory)[^\n]*/g,
+                                /[^\n]*(?:Eidnara|eidnara|conflict|compaction|Memory|daemon|incompatible)[^\n]*/g,
                             ) ?? [],
                         ),
                     ]
@@ -1165,8 +1169,17 @@ async function main(): Promise<void> {
                     screen.lines(),
             };
         };
-        note("terminal: the harness's own compaction turned on", { set: home.ownCompaction(true) });
-        const sign = HARNESS === "Pi" ? "" : "Eidnara Disabled";
+        if (isRefused) {
+            install.replaceWith(TO);
+            note("terminal: the later build's packages over the release's running daemon", {
+                sha256sum: manifest(TO),
+                hosts: hostsOf(home.dataDir),
+            });
+        } else
+            note("terminal: the harness's own compaction turned on", {
+                set: home.ownCompaction(true),
+            });
+        const sign = HARNESS === "Pi" || isRefused ? "" : "Eidnara Disabled";
 
         // 1. The start, and a message typed with no answer to anything that opened.
         await attempt("terminal 1", async () => {
@@ -1189,6 +1202,18 @@ async function main(): Promise<void> {
                 });
             }
             note("terminal 1c: a message typed behind it", await typed(screen));
+            if (isRefused) {
+                await sleep(25_000);
+                note("terminal 1e: 25 s later, all that was drawn since that message", {
+                    lines: screen.lines(),
+                });
+                note("terminal 1f: a second message", await typed(screen));
+                await sleep(15_000);
+                note("terminal 1g: 15 s behind it", {
+                    lines: screen.lines(),
+                    drawn: screen.since().slice(-1_500),
+                });
+            }
             if (HARNESS === "Pi") {
                 await screen.say("/eidnara-status");
                 await sleep(6_000);
