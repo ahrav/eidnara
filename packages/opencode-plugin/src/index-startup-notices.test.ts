@@ -728,6 +728,27 @@ describe("automatic startup notices", () => {
         }
     });
 
+    test("a managed start that succeeds keeps the held word on a full daemon for the next hello, once", async () => {
+        realRpcServer = true;
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const demandStart = configuredDemandStart();
+            refuseStart("connections_full", "close_a_terminal");
+            managedStartOk = true;
+            await demandStart({ origin: "plugin" as never, capability: "context" });
+            refuseStart("connections_full", "close_a_terminal");
+
+            const first = await tui(directory, "ses_A");
+            expect(toasts(first.notifications)).toHaveLength(1);
+            expect(JSON.stringify(first.notifications)).toContain("(connections_full)");
+            const second = await tui(directory, "ses_B");
+            expect(toasts(second.notifications)).toEqual([]);
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
     test.each([
         [
             "the user's certificates",

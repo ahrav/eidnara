@@ -63,6 +63,7 @@ import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-st
 import { closeProcessHostClients } from "./shared/host-client/owner";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
+    CONNECTIONS_FULL_NOTICE,
     createStartRefusalAnnouncer,
     newStoreTitle,
     SESSION_OUTDATED,
@@ -92,13 +93,19 @@ const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode")
  */
 let isWithoutDaemon = false;
 /** A notice that no terminal was there to take. Any instance hands it to the first one that says hello. */
-let heldRefusal: { toast: TuiToast; saysNoDaemon: boolean; isOfGoodStart: boolean } | undefined;
+let heldRefusal:
+    | { toast: TuiToast; saysNoDaemon: boolean; isOfGoodStart: boolean; isOfFull: boolean }
+    | undefined;
 /** Whether a terminal has taken the newest notice that this process gets no daemon. A daemon that serves takes it back. */
 let isRefusalShown = false;
-/** Behind a good start or the answer to a route, what was said of a start before it is over. */
-function endRefusal(): void {
+/**
+ * Behind a good start or the answer to a route, what was said of a start before it is over. A good start says nothing of a
+ * project that has all of its connections, which the next route finds.
+ */
+function endRefusal(isByRoute = false): void {
     isRefusalShown = false;
-    if (!heldRefusal?.isOfGoodStart) heldRefusal = undefined;
+    if (heldRefusal?.isOfGoodStart || (heldRefusal?.isOfFull && !isByRoute)) return;
+    heldRefusal = undefined;
 }
 /** The notice of a new store until it has had its time on the screen. No later start tells of that store. */
 let newStoreToast: TuiToast | undefined;
@@ -292,7 +299,8 @@ const server: Plugin = async (ctx) => {
         if (saysNoDaemon) isRefusalShown = isShown;
         // A start that only ran out of its time says less than what waits, and the notice of a good start comes once.
         else if (!isShown && !isOfGoodStart && heldRefusal !== undefined) return;
-        heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart };
+        const isOfFull = notice === CONNECTIONS_FULL_NOTICE;
+        heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart, isOfFull };
     });
     const pluginConfig = loadedPluginConfig.config;
     // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
@@ -402,7 +410,7 @@ const server: Plugin = async (ctx) => {
                 named,
             );
             isWithoutDaemon = false;
-            endRefusal();
+            endRefusal(true);
             // Without the addresses the route claims no credential that the daemon has.
             isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
             // The hook is made with this client, whose first answer cannot come ahead of it.
