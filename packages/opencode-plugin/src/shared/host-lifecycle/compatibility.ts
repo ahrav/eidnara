@@ -72,7 +72,9 @@ function inHalfOpenRange(
     return compareTriples(version, min) >= 0 && compareTriples(version, max) < 0;
 }
 
-export function evaluateDaemonCompatibility(peer: AuthenticatedPeer): CompatibilityVerdict {
+export function evaluateDaemonCompatibility(
+    peer: Pick<AuthenticatedPeer, "daemonVer">,
+): CompatibilityVerdict {
     const authenticatedDaemonVer = peer.daemonVer;
     const raw = authenticatedDaemonVer.startsWith(DAEMON_VERSION_PREFIX)
         ? authenticatedDaemonVer.slice(DAEMON_VERSION_PREFIX.length)
@@ -103,6 +105,15 @@ export function evaluateWire(wireDigest: string | undefined): CompatibilityVerdi
         reason: "incompatible_daemon",
         detail: "daemon is of another build: its wire word is not this build's",
     };
+}
+
+/** Both of the above: whether a daemon with this version and this wire word is of this build. */
+export function evaluateDaemonBuild(
+    peer: Pick<AuthenticatedPeer, "daemonVer">,
+    wireDigest: string | undefined,
+): CompatibilityVerdict {
+    const version = evaluateDaemonCompatibility(peer);
+    return version.ok ? evaluateWire(wireDigest) : version;
 }
 
 const FIXED_MODULES: ReadonlyArray<{
@@ -240,10 +251,8 @@ export const COMPATIBILITY_STAGES = [
     {
         stage: "daemon",
         checkId: "compatibility.daemon",
-        evaluate: (input: CompatibilityInput): CompatibilityVerdict => {
-            const version = evaluateDaemonCompatibility(input.authenticatedPeer);
-            return version.ok ? evaluateWire(input.wireDigest) : version;
-        },
+        evaluate: (input: CompatibilityInput): CompatibilityVerdict =>
+            evaluateDaemonBuild(input.authenticatedPeer, input.wireDigest),
     },
     {
         stage: "modules",

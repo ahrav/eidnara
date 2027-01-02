@@ -759,7 +759,14 @@ describe("native invocation mapping", () => {
         ["start", "already_running"],
         ["restart", "started"],
     ] as const)("a %s answered with %s is refused where the daemon is of another wire word than this build", async (command, reason) => {
-        for (const wire of [WIRE_DIGEST, "0".repeat(64), null, undefined]) {
+        const own = { wire: WIRE_DIGEST, daemon: hostRelease.versions.daemon };
+        for (const [isOwn, named] of [
+            [true, own],
+            [false, { ...own, wire: "0".repeat(64) }],
+            [false, { ...own, wire: null }],
+            [false, { ...own, wire: undefined }],
+            [false, { ...own, daemon: "eidnara-host/0.2.0" }],
+        ] as const) {
             const native = JSON.parse(startResultJson(command));
             // A launcher of another build can have judged its daemon under the same id.
             const passed = { status: "pass", reason: "healthy", remediation: null };
@@ -767,10 +774,9 @@ describe("native invocation mapping", () => {
                 ...native,
                 reason,
                 checks: [{ id: "compatibility.daemon", ...passed }],
-                versions: { ...native.versions, wire },
+                versions: { ...native.versions, ...named },
             });
             const result = await policy[command]();
-            const isOwn = wire === WIRE_DIGEST;
             expect(result).toMatchObject({
                 ok: isOwn,
                 state: "running",
@@ -808,6 +814,13 @@ describe("native invocation mapping", () => {
             [healthy, {}, "healthy", null, undefined],
             [ofTwo, another, "incompatible_daemon", "align_versions", TWO_BUILDS],
             [ofTwo, "none", "incompatible_daemon", "align_versions", TWO_BUILDS],
+            [
+                { ...healthy, versions: { ...healthy.versions, daemon: "eidnara-host/0.2.0" } },
+                { authenticatedPeer: authenticatedPeerAt("eidnara-host/0.2.0") },
+                "incompatible_daemon",
+                "align_versions",
+                TWO_BUILDS,
+            ],
             [healthy, another, "incompatible_daemon", "run_daemon_restart", undefined],
             [healthy, { catalog: [] }, "incompatible_module", "align_versions", undefined],
             [

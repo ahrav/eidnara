@@ -45,7 +45,7 @@ import {
     type CompatibilityVerdict,
     compatibilityStageIndex,
     evaluateCompatibility,
-    evaluateWire,
+    evaluateDaemonBuild,
     type ObservedEpochs,
 } from "./compatibility";
 import {
@@ -720,11 +720,12 @@ export class HostLifecyclePolicy {
 
     /**
      * The launcher's answer that its daemon runs and is well, refused where that daemon is of another build than this one.
-     * The launcher held it to itself alone, and names its wire word; one that names none is older than the word. So one answer
-     * tells of two builds in one install, and no daemon that comes between two looks can.
+     * The launcher held it to itself alone, and names its version and its wire word; one that names no word is older than the
+     * word. So one answer tells of two builds in one install, and no daemon that comes between two looks can.
      */
     private ofThisBuild(result: DaemonResultV1): DaemonResultV1 {
-        const verdict = evaluateWire(result.versions.wire ?? undefined);
+        const { daemon, wire } = result.versions;
+        const verdict = evaluateDaemonBuild({ daemonVer: daemon ?? "" }, wire ?? undefined);
         if (!result.ok || verdict.ok) return result;
         const { reason } = verdict;
         const remediation = remediationForReason(reason);
