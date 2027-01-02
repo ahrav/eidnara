@@ -374,6 +374,10 @@ const PI_NAME_WARNINGS_SHOWN = Symbol.for("eidnara.pi.name-warnings-shown");
 /** As the ones above, for the notice that the user's file names another person than the session goes by. */
 const PI_NEW_NAME_NOTICE_SHOWN = Symbol.for("eidnara.pi.new-name-notice-shown");
 
+/** What a run is told once in a session of a file given beside piped input, while the list names a tool or cannot be read. */
+const PIPED_FILE_KEPT =
+    "`retention.transient_tools` does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep a file out from now on, list `read`, leave the file out of the command, and have the agent read it with that tool.";
+
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
 /**
@@ -1339,6 +1343,26 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             }
         } catch (error) {
             warnFailed(readableSessionId(ctx), "name notice not shown:", error);
+        }
+    });
+    const pipedFileNoticed = new Set<string>();
+    // Pi 1.10.0 puts piped input ahead of the files given with it, and the daemon knows a given file at a message's start
+    // alone. Such a run has no interface, and its standard output carries the answer.
+    pi.on("input", ({ text }, ctx) => {
+        try {
+            const at = typeof text === "string" ? text.indexOf('<file name="/') : -1;
+            const isBeside = at > 0 && text.includes("</file>", at) && !ctx.hasUI;
+            const sessionId = sessionIdFromContext(ctx) ?? "";
+            if (!isBeside || pipedFileNoticed.has(sessionId)) return;
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string" || !deps.withholdsResults) return;
+            // A pass goes to the daemon in the home directory too while folding or the reduce tool is on; nothing is kept only where none goes.
+            if (!deps.projectIdentity && !isReduceOffered(deps.config)) return;
+            console.error(`[eidnara] ${PIPED_FILE_KEPT}`);
+            pipedFileNoticed.add(sessionId);
+        } catch {
+            // Nothing of what was thrown is logged: it can quote the message.
+            warn("the notice of a file beside piped input was not shown");
         }
     });
 
@@ -3121,6 +3145,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
+        pipedFileNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
