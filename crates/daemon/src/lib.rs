@@ -15923,7 +15923,7 @@ impl HandlerCore {
             return tool_error_result(format!(
                 "Error: unsupported_retention ({}). {}",
                 transient::NOTE_WRITE,
-                transient::REFUSED_WRITE
+                binding.config.transient_tools.refusal()
             ));
         }
         #[cfg(test)]

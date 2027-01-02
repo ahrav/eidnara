@@ -74,8 +74,8 @@ export type MemoryState =
     | { kind: "unavailable"; reason: UnavailableReason; withoutRemedy?: true }
     | { kind: "conflict"; reason: ConflictReason }
     | { kind: "invalid"; reason: Exclude<InvalidReason, "unsupported_retention"> }
-    /** `path` names the daemon's path that refused. */
-    | { kind: "invalid"; reason: "unsupported_retention"; path?: "memory_write" }
+    /** `path` names the daemon's path that refused. `toTheEnd` is the client's own: the user's file holds the list to the session's end. */
+    | { kind: "invalid"; reason: "unsupported_retention"; path?: "memory_write"; toTheEnd?: true }
     | { kind: "disabled"; sources?: readonly MemoryOffSource[] }
     | { kind: "cancelled" };
 
@@ -240,7 +240,7 @@ export const MEMORY_STATE_GUIDANCE = {
         tool: "The artifact is not live or holds a secret the redactor cannot rewrite.",
     },
     "invalid:unsupported_retention": {
-        tool: "Nothing was written. The user's configuration keeps the result of a tool that this session called out of Eidnara, and a memory or a note could repeat it. Answer first, then try the write once in a later turn, without anything that the result told you. If that is refused as well, do not try again unless the user asks for it: the refusal can hold for the rest of the session.",
+        tool: "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
     },
     "invalid:internal": {
         tool: "Memory hit an internal error; see the plugin log.",
@@ -256,7 +256,13 @@ export const MEMORY_STATE_GUIDANCE = {
     },
 } as const satisfies Record<StateKey, Guidance>;
 
+/** What a refused write says where the list holds to the session's end (`REFUSED_TO_THE_END` in `crates/daemon/src/transient.rs`). */
+const REFUSED_TO_THE_END =
+    "Nothing was written. The user's configuration keeps the result of a tool that this session called out of Eidnara, and a memory or a note could repeat it. Answer first, then try the write once in a later turn, without anything that the result told you. If that is refused as well, do not try again unless the user asks for it: the refusal can hold for the rest of the session.";
+
 export function guidanceFor(state: MemoryState): Guidance {
+    if (state.kind === "invalid" && state.reason === "unsupported_retention" && state.toTheEnd)
+        return { tool: REFUSED_TO_THE_END };
     if (state.kind === "disabled") return { tool: memoryOffSentence(state.sources) };
     if (state.kind === "unavailable" && state.withoutRemedy) return { tool: UNCONFIRMED_CAUSE };
     return MEMORY_STATE_GUIDANCE[stateKey(state)];

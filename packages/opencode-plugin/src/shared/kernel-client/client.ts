@@ -282,6 +282,8 @@ export interface KernelClientOptions {
     enabled: boolean;
     memoryOffSources?: readonly MemoryOffSource[];
     sessionId: string;
+    /** Whether the user's file holds its transient tools to the session's end; a refused write then says so. */
+    toTheEnd?: boolean;
     projectRoot: string;
     /** `intent.producer` on every write; part of the `(producer, operation_key)` identity. */
     producer?: string;
@@ -673,7 +675,13 @@ export class KernelClient {
             if ((undecodable || refusedBehindReissue) && options.mutating) {
                 return { result: { state: nonAvailable(unavailable("outcome_unknown")) } };
             }
-            return { result: { state: nonAvailable(parsed.state) }, ...identity };
+            const isRefused =
+                parsed.state.kind === "invalid" && parsed.state.reason === "unsupported_retention";
+            const state =
+                isRefused && this.options.toTheEnd
+                    ? { ...parsed.state, toTheEnd: true as const }
+                    : parsed.state;
+            return { result: { state: nonAvailable(state) }, ...identity };
         }
         return { result: { state: parsed.state, ...parsed.payload }, ...identity };
     }

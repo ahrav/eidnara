@@ -2882,9 +2882,10 @@ describe("transient-tools fixture", () => {
                     ? [expect.stringMatching(/^\[user config\] \/.*\/eidnara\/eidnara\.jsonc: /)]
                     : [],
             );
-            // A file whose two keys read gives the scope as it is written, and the line's form tells it of another one.
+            // The scope is the one that the daemon counts for the file, also where a key cannot be read: the words of
+            // a refused write go by it.
             const written = config.retention?.transient_scope ?? "answer";
-            if (!isTold) expect(written, row.name).toBe(row.scope ?? "answer");
+            expect(written, row.name).toBe(row.scope ?? "answer");
             if (!isTold) continue;
             expect(warnings[0], row.name).toBe(named[0]);
             expect(named[0], row.name).toEndWith(`/eidnara.jsonc${line}`);

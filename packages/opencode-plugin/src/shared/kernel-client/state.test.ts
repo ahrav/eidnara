@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
     ALL_STATE_KEYS,
     CONFLICT_REASONS,
+    guidanceFor,
     INVALID_REASONS,
     leavesCanonicalRows,
     MEMORY_STATE_GUIDANCE,
@@ -74,6 +75,17 @@ describe("state vocabulary", () => {
     test("admission_policy names both of its causes, the log and the end of retries", () => {
         expect(MEMORY_STATE_GUIDANCE["invalid:admission_policy"].tool).toBe(
             "Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file, or the operator archived it), and then no retry can succeed, or none before the operator's restore.",
+        );
+    });
+
+    test("a refused write has the words of before, and other ones where the list holds to the session's end", () => {
+        const refused = { kind: "invalid", reason: "unsupported_retention" } as const;
+        // The first are the words of the release before the scope, each byte: a person who never set it is told no other.
+        expect(guidanceFor(refused).tool).toBe(
+            "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
+        );
+        expect(guidanceFor({ ...refused, toTheEnd: true }).tool).toBe(
+            "Nothing was written. The user's configuration keeps the result of a tool that this session called out of Eidnara, and a memory or a note could repeat it. Answer first, then try the write once in a later turn, without anything that the result told you. If that is refused as well, do not try again unless the user asks for it: the refusal can hold for the rest of the session.",
         );
     });
 

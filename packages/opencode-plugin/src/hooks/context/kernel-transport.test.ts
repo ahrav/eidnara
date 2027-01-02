@@ -1310,6 +1310,26 @@ describe("createKernelClient token-cache scoping", () => {
         resetKernelClientsForTest();
     });
 
+    test("a client marks a refused write where its configuration holds the list to the session's end", async () => {
+        const refused = { kind: "invalid", reason: "unsupported_retention", path: "memory_write" };
+        const transport = { ...inertTransport(), call: async () => ({ state: refused }) };
+        for (const [retention, state] of [
+            [{ transient_scope: "session" }, { ...refused, toTheEnd: true }],
+            [{ transient_scope: "answer" }, refused],
+            [undefined, refused],
+        ] as const) {
+            const config = { ...(retention && { retention }) };
+            const made = createKernelClient({
+                sessionId: SESSION,
+                projectRoot: PROJECT,
+                config,
+                transport,
+            });
+            const result = await made.read({ surface: "auto_inject" });
+            expect(result.state).toEqual(state as typeof result.state);
+        }
+    });
+
     test("a custom transport without explicit tokens gets a fresh cache per client", () => {
         const transport = inertTransport();
         const first = createKernelClient({

@@ -488,6 +488,21 @@ describe("KernelClient transport mapping", () => {
         }
     });
 
+    test("a write refused beside a transient result is marked where the user's file holds the list to the session's end", async () => {
+        const refused = { kind: "invalid", reason: "unsupported_retention", path: "memory_write" };
+        const missing = { kind: "invalid", reason: "not_found" };
+        for (const [toTheEnd, reply, state] of [
+            [true, refused, { ...refused, toTheEnd: true }],
+            [false, refused, refused],
+            [undefined, refused, refused],
+            [true, missing, missing],
+        ] as const) {
+            const transport = new FakeTransport().queue({ state: reply });
+            const result = await client(transport, true, { toTheEnd }).create(spec, intent);
+            expect(result.state).toEqual(state as typeof result.state);
+        }
+    });
+
     test("an already-expired deadline is deadline_passed before any transport call, and cancelled where the caller aborted", async () => {
         const transport = new FakeTransport().queue(commitReply(5, false, "decision-object-1"));
         const late = { ...intent, deadlineMs: 0 };

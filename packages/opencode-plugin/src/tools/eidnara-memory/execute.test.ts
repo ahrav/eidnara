@@ -1045,11 +1045,20 @@ describe("executeEidnaraMemory", () => {
                 path: "memory_write",
             };
             expect(await run(client, action, args, `call-${action}`)).toBe(
-                "Error: Nothing was written. The user's configuration keeps the result of a tool that this session called out of Eidnara, and a memory or a note could repeat it. Answer first, then try the write once in a later turn, without anything that the result told you. If that is refused as well, do not try again unless the user asks for it: the refusal can hold for the rest of the session.",
+                "Error: Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
             );
             expect(kernel.nextCommitState).toBeNull();
         };
         for (const [action, args] of writes) await refuses(action, args);
+        // A client whose configuration holds the list to the session's end says that the refusal can hold.
+        const options = { transport, enabled: true, sessionId: SESSION, projectRoot: PROJECT };
+        const toTheEnd = new KernelClient({ ...options, toTheEnd: true });
+        for (const [action, args] of writes) {
+            kernel.nextCommitState = { kind: "invalid", reason: "unsupported_retention" };
+            expect(await run(toTheEnd, action, args, `held-${action}`)).toBe(
+                "Error: Nothing was written. The user's configuration keeps the result of a tool that this session called out of Eidnara, and a memory or a note could repeat it. Answer first, then try the write once in a later turn, without anything that the result told you. If that is refused as well, do not try again unless the user asks for it: the refusal can hold for the rest of the session.",
+            );
+        }
         expect(kernel.liveRows()).toHaveLength(2);
         // One that was applied earlier is refused alike, and the answer does not tell that it was.
         kernel.seedDecision({ object_id: "mem_c", decision_kind: "NAMING", summary: "C." });

@@ -208,13 +208,14 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         const failure = error instanceof Error ? error.message : String(error);
         const message = [...(read?.rejections ?? []), failure].join("; ");
         const warning = `${path}: failed to load config: ${message}; using defaults for this file.`;
+        const config: Record<string, unknown> =
+            scope === "user" && writesPrincipal(read?.rawText ?? "") ? { principal: null } : {};
         return {
             path,
             writtenText: "",
             tokensSubstituted: scope === "user",
             scope,
-            config:
-                scope === "user" && writesPrincipal(read?.rawText ?? "") ? { principal: null } : {},
+            config,
             ...optOutsBeside(beside),
             unreadPath: path,
             warnings: [warning],
@@ -224,7 +225,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
                 scope,
                 path,
                 read?.rejections.length === 0 ? read.rawText : undefined,
-                {},
+                config,
             ),
             loadOutcome:
                 typeof (error as { code?: unknown }).code === "string"
@@ -558,18 +559,19 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     }
     // As a file that could not be read. The refusal says the fault, and the tier's own warnings hold none, so that one line
     // says the fault. The line on tool results stands beside it, as for every file of the user that is not read.
+    const unlooked: Record<string, unknown> = {};
     if (fault)
         loadedFiles.push({
             path: fault.file,
             writtenText: "",
             tokensSubstituted: true,
             scope: "user",
-            config: {},
+            config: unlooked,
             warnings: [],
             substitutionFailures: [],
             authorityRejections: [fault.sentence],
             loadOutcome: "project-file-io-error",
-            unreadTransientTools: takeUnreadTransientTools("user", fault.file, undefined, {}),
+            unreadTransientTools: takeUnreadTransientTools("user", fault.file, undefined, unlooked),
         });
 
     let rawConfig: Record<string, unknown> = {};

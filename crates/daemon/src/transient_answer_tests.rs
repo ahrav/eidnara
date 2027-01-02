@@ -3033,7 +3033,15 @@ async fn refuses_writes(is_to_the_end: bool) {
             "tokens": [], "operations": operations, "source_kind": kind, "preview": is_preview });
         tool_body(Box::pin(handler.dispatch_value(route, request)).await)
     };
-    let said = "Error: unsupported_retention (note_write). Nothing was written. The user's configuration keeps the result of a tool that this session called out of Eidnara, and a memory or a note could repeat it. Answer first, then try the write once in a later turn, without anything that the result told you. If that is refused as well, do not try again unless the user asks for it: the refusal can hold for the rest of the session.";
+    // Under the scope of the answer the words are those that stood before there was a scope, each byte.
+    let said = match is_to_the_end {
+        true => {
+            "Error: unsupported_retention (note_write). Nothing was written. The user's configuration keeps the result of a tool that this session called out of Eidnara, and a memory or a note could repeat it. Answer first, then try the write once in a later turn, without anything that the result told you. If that is refused as well, do not try again unless the user asks for it: the refusal can hold for the rest of the session."
+        }
+        false => {
+            "Error: unsupported_retention (note_write). Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you."
+        }
+    };
     let read = note(json!({ "action": "read" })).await;
     // The windows, each from its first message to its end: under the scope of the session also behind one answer and
     // two, and the last three messages alone, as behind a fold.

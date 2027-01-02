@@ -60,7 +60,9 @@ const SHELL_TOOL: &str = "bash";
 pub(crate) const MEMORY_WRITE: &str = "memory_write";
 pub(crate) const NOTE_WRITE: &str = "note_write";
 /// What the note tool answers there. The plugins print the same sentence for the memory tool's refusal (`MEMORY_STATE_GUIDANCE` in `kernel-client/state.ts`).
-pub(crate) const REFUSED_WRITE: &str = "Nothing was written. The user's configuration keeps the result of a tool that this session called out of Eidnara, and a memory or a note could repeat it. Answer first, then try the write once in a later turn, without anything that the result told you. If that is refused as well, do not try again unless the user asks for it: the refusal can hold for the rest of the session.";
+pub(crate) const REFUSED_WRITE: &str = "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.";
+/// What both answer where the list holds to the session's end, so that no later turn's write is taken (`REFUSED_TO_THE_END` in `kernel-client/state.ts`).
+const REFUSED_TO_THE_END: &str = "Nothing was written. The user's configuration keeps the result of a tool that this session called out of Eidnara, and a memory or a note could repeat it. Answer first, then try the write once in a later turn, without anything that the result told you. If that is refused as well, do not try again unless the user asks for it: the refusal can hold for the rest of the session.";
 
 const MAX_ENTRIES: usize = 64;
 const MAX_ENTRY_BYTES: usize = 256;
@@ -188,6 +190,14 @@ impl TransientTools {
             false => self.names.iter().chain(new).cloned().collect(),
         };
         self.to_the_end |= other.to_the_end;
+    }
+
+    /// What the note tool answers to a write that is refused beside a transient result of this list.
+    pub(crate) fn refusal(&self) -> &'static str {
+        match self.to_the_end {
+            true => REFUSED_TO_THE_END,
+            false => REFUSED_WRITE,
+        }
     }
 
     /// The same list for a route that has told the log nothing yet.

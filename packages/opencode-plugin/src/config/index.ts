@@ -136,17 +136,18 @@ function failedLoad(
     outcome: LoadOutcome,
     writtenText?: string,
 ): LoadedConfigFileDetailed {
+    const config = {};
     return {
         path: configPath,
         writtenText: "",
         tokensSubstituted: source === "user",
-        config: {},
+        config,
         warnings: [warning],
         outcome,
         source,
         substitutionFailures: [],
         authorityRejections: [warning],
-        unreadTransientTools: takeUnreadTransientTools(source, configPath, writtenText, {}),
+        unreadTransientTools: takeUnreadTransientTools(source, configPath, writtenText, config),
     };
 }
 
