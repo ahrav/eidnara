@@ -799,13 +799,18 @@ describe("deletions the daemon has not confirmed", () => {
             // An earlier build's name for the one note of a session holds another root of it here.
             const name = `${createHash("sha256").update("back").digest("hex")}.json`;
             const earlier = { sessionId: "back", projectRoot: "/third", notedAt: Date.now() };
-            writeFileSync(join(getEidnaraStorageDir(), "deletions", name), JSON.stringify(earlier));
+            const legacy = join(getEidnaraStorageDir(), "deletions", name);
+            writeFileSync(legacy, JSON.stringify(earlier));
             const open = () =>
                 openDeletionsOf(off(), "back", last).map(({ projectRoot }) => projectRoot);
             expect(open()[0]).toBe("/first");
             expect(new Set(open())).toEqual(new Set(["/first", "/second", "/third"]));
+            // That name's file says nothing of the remembered note, neither read, with the same root in it, nor unread.
+            writeFileSync(legacy, JSON.stringify({ ...earlier, projectRoot: "/first" }));
+            expect(openDeletionsOf(off(), "back", last)[0]).toEqual(last);
+            chmodSync(legacy, 0);
             for (const file of first) rmSync(file);
-            expect(new Set(open())).toEqual(new Set(["/second", "/third"]));
+            expect(open()).toEqual(["/second"]);
             // One for a store that is told apart from the client's is none of its, read or not.
             const own = off(standing("own.json"));
             const gone = off(join(project, "gone.json"));
