@@ -334,6 +334,8 @@ describe("data-path", () => {
             ["/home/u/alice", undefined, alice],
             ["/home/u/bob", "/home/u/bob/.local/share", bob],
             ["/home/u/bob", undefined, bob],
+            // Behind a link that is another home than its text folds to, and no data root is taken from it.
+            ["/home/u/x/../bob", undefined, "data-home-5ecf1d0db1a9e2fc"],
         ] as const;
         const logOf = (home: string, dataHome: string | undefined) => {
             process.env.HOME = home;
@@ -352,12 +354,19 @@ describe("data-path", () => {
         expect(logOf(login, "/srv/globex/data")).toBe(path.join(shared, globex, "eidnara.log"));
         process.env.EIDNARA_TEST_DATA_DIR = " ";
         expect(logOf(login, undefined)).toBe(path.join(shared, "eidnara.log"));
+        // A relative one moves no daemon, so two homes in one directory keep a log and a store each.
+        process.env.EIDNARA_TEST_DATA_DIR = "data";
+        delete process.env.NODE_ENV;
+        for (const [home, directory] of [
+            ["/home/u/alice", alice],
+            ["/home/u/bob", bob],
+        ] as const) {
+            expect(logOf(home, undefined)).toBe(path.join(shared, directory, "eidnara.log"));
+            expect(getEidnaraStorageDir()).toBe(`${home}/.local/share/eidnara/context`);
+        }
         delete process.env.EIDNARA_TEST_DATA_DIR;
         // Where the system has no record of the login, no home is the login's own, and no data home keeps the harness's.
         const noEntry = spyOn(process, "getuid").mockReturnValue(4_294_967_294);
-        const noRecord = spyOn(os, "userInfo").mockImplementation(() => {
-            throw new Error("no record of the login");
-        });
         try {
             const unknown = path.join(os.tmpdir(), "eidnara-4294967294", "pi");
             const digits = createHash("sha256").update(own).digest("hex").slice(0, 16);
@@ -368,8 +377,54 @@ describe("data-path", () => {
                 path.join(unknown, alice, "eidnara.log"),
             );
         } finally {
-            noRecord.mockRestore();
             noEntry.mockRestore();
+        }
+    });
+
+    test("getEidnaraLogPath asks the system once for the home of a login that /etc/passwd does not hold", () => {
+        const scratch = mkdtempSync(path.join(os.tmpdir(), "eidnara-login-record-"));
+        try {
+            // A directory service's record, as `getent` prints it. Its home goes up, and is the launch's where that is written so.
+            const asked = path.join(scratch, "asked");
+            const record = "alice:*:4294967293:100:Alice:/home/u/x/../alice:/bin/sh";
+            writeFileSync(
+                path.join(scratch, "getent"),
+                `#!/bin/sh\necho "$@" >> '${asked}'\necho '${record}'\n`,
+                { mode: 0o755 },
+            );
+            const script = `
+                process.getuid = () => 4294967293;
+                const { getEidnaraLogPath } = await import(process.env.DATA_PATH_MODULE_URL);
+                const logs = ["/home/u/x/../alice", "/home/u/alice", "/home/u/bob"].map((home) => {
+                    process.env.HOME = home;
+                    return getEidnaraLogPath("pi");
+                });
+                console.log(JSON.stringify(logs));
+            `;
+            const { EIDNARA_TEST_DATA_DIR: _, ...env } = process.env;
+            const child = Bun.spawnSync({
+                cmd: [process.execPath, "--eval", script],
+                cwd: scratch,
+                env: {
+                    ...env,
+                    PATH: scratch,
+                    TMPDIR: scratch,
+                    DATA_PATH_MODULE_URL: new URL("./data-path.ts", import.meta.url).href,
+                },
+                stdout: "pipe",
+                stderr: "pipe",
+            });
+            expect(child.exitCode, child.stderr.toString()).toBe(0);
+            const logs = JSON.parse(child.stdout.toString()) as string[];
+            const shared = path.join(scratch, "eidnara-4294967293", "pi");
+            expect(logs).toEqual([
+                path.join(shared, "eidnara.log"),
+                path.join(shared, "data-home-91956b8fe1f2eccb", "eidnara.log"),
+                path.join(shared, "data-home-39dc0e57ce2a38a8", "eidnara.log"),
+            ]);
+            expect(readFileSync(asked, "utf8")).toBe("passwd 4294967293\n");
+        } finally {
+            rmSync(scratch, { recursive: true, force: true });
         }
     });
 

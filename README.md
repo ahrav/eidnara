@@ -601,7 +601,8 @@ lines of both up to then. From then on it is the log of the login's own home, an
 at all: a launch whose data home is the
 `.local/share` of the home that the system records for the login, named or not, goes on in it, and a launch with any
 other data home, named or taken from another `HOME`, neither writes nor reads it any more. Delete it, and an
-`eidnara.log.1` beside it, where those lines are to go: the plugins begin a new one.
+`eidnara.log.1` beside it, where those lines are to go: the plugins begin a new one. Where the system records no home for
+the login, each data home has a log of its own.
 
 ## Install
 

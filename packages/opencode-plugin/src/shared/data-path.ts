@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, type Stats } from "node:fs";
 import * as os from "node:os";
@@ -19,12 +20,18 @@ function configuredDataHome(): string | null {
 }
 
 /**
+ * The absolute home of this launch.
  * `os.homedir()` falls back to the account database when `HOME` is unset, but the daemon reads only the variable and reports no data directory.
  * Windows has no daemon to match and no `HOME`, so `os.homedir()` (`USERPROFILE`) stays the source there.
  */
-function homeDataDir(): string | null {
+function launchHome(): string | null {
     const home = process.platform === "win32" ? os.homedir() : process.env.HOME;
-    return home && path.isAbsolute(home) ? path.join(home, ".local", "share") : null;
+    return home && path.isAbsolute(home) ? home : null;
+}
+
+function homeDataDir(): string | null {
+    const home = launchHome();
+    return home && path.join(home, ".local", "share");
 }
 
 /**
@@ -62,35 +69,61 @@ function getEidnaraTempDir(harness: HarnessId = getHarness()): string {
     return path.join(getEidnaraTempRoot(), harness);
 }
 
+/** The home in the entry of the user id `uid`, of `entries` in the form of `/etc/passwd`. */
+function homeIn(entries: string, uid: string): string | undefined {
+    const fields = entries.split("\n").map((entry) => entry.split(":"));
+    return fields.find((entry) => entry[2] === uid)?.[5] || undefined;
+}
+
+/** What `getent` answered for each user id: a directory service can take its time, so a process asks once. */
+const askedHomes = new Map<string, string | undefined>();
+
 /**
- * The data home of the login's own home, which the system's record of the login gives and no `HOME` of a launch: the
- * entry of the user id in `/etc/passwd`, and where that file holds none, what the runtime says, which under Bun is `HOME`
- * again. `null` where neither serves: no launch then has the harness's directory for its data home.
+ * The home that the system records for the login, and no `HOME` of a launch, which Bun's `os.userInfo()` gives: by the
+ * entry of the user id in `/etc/passwd`, and for a login with none there, as one of a directory service, by `getent`.
+ * `undefined` where neither has one: no launch then has the harness's directory for its data home.
  */
-function loginDataDir(): string | null {
-    let home: string | undefined;
+function loginHome(): string | undefined {
+    const uid = String(process.getuid?.());
     try {
-        const uid = String(process.getuid?.());
-        const entries = readFileSync("/etc/passwd", "utf8").split("\n");
-        home = entries.map((entry) => entry.split(":")).find((fields) => fields[2] === uid)?.[5];
+        const home = homeIn(readFileSync("/etc/passwd", "utf8"), uid);
+        if (home !== undefined) return home;
     } catch {
-        // No such file, as on Windows: what the runtime says stands.
+        // No such file, as on Windows.
     }
-    try {
-        return path.join(home || os.userInfo().homedir, ".local", "share");
-    } catch {
-        return null;
+    if (!askedHomes.has(uid)) {
+        let answer = "";
+        try {
+            answer = execFileSync("getent", ["passwd", uid], {
+                encoding: "utf8",
+                stdio: ["ignore", "pipe", "ignore"],
+                timeout: 2_000,
+            });
+        } catch {
+            // No entry, no such program, or no answer in time.
+        }
+        askedHomes.set(uid, homeIn(answer, uid));
     }
+    return askedHomes.get(uid);
 }
 
 /**
- * The data home that a launch names, as its store takes it: `XDG_DATA_HOME`, and with none that is absolute
- * `EIDNARA_TEST_DATA_DIR`, verbatim unless it is blank, which moves the store outside a test too. `null` with neither.
+ * The data home that a launch names, as its store and its daemon take it: `XDG_DATA_HOME`, and with none that is absolute an
+ * absolute `EIDNARA_TEST_DATA_DIR`, which moves both outside a test too. Verbatim, and `null` with neither. A relative value
+ * would give two homes one place in the directory where both run.
  */
 function namedDataHome(): string | null {
     const testDataDir = process.env.EIDNARA_TEST_DATA_DIR;
-    return configuredDataHome() ?? (testDataDir?.trim() ? testDataDir : null);
+    const isNamed = testDataDir && path.isAbsolute(testDataDir);
+    return configuredDataHome() ?? (isNamed ? testDataDir : null);
 }
+
+const belowHome = (home: string): string => `${home}/.local/share`;
+
+/** The spelling of a data home that names its log. One that goes up with `..` stays as it is written: behind a link that is
+ * another directory than its text folds to. */
+const logSpelling = (dataHome: string): string =>
+    hasParentPathComponent(dataHome) ? dataHome : path.resolve(dataHome);
 
 /**
  * Where this launch's log stands. A launch whose data home is the login's own keeps the harness's directory, where the
@@ -98,20 +131,19 @@ function namedDataHome(): string | null {
  * ({@link namedDataHome}) or taken from another `HOME`, has a daemon and a store of its own, and its lines stand in a
  * directory for it, so two data homes of one login hold no line of each other. The directory is named by the first 16
  * hexadecimal digits of the SHA-256 of the path as written, with a last slash and each `.` folded out. A spelling of
- * a variable that goes up with `..`, from which no data root is taken, has a directory of its own. A link is not
+ * `HOME` or a variable that goes up with `..`, from which no data root is taken, has a directory of its own. A link is not
  * followed: a data home spelled once through a link and once without has two logs, and a link that is turned to another
  * directory keeps its log. A launch with no data home at all keeps the harness's directory. The variables are read at
  * each flush, as `EIDNARA_LOG_PATH` is.
  */
 function getEidnaraLogDir(harness: HarnessId): string {
     const shared = getEidnaraTempDir(harness);
-    const named = namedDataHome();
-    const dataHome = named ?? homeDataDir();
+    const home = launchHome();
+    const dataHome = namedDataHome() ?? (home && belowHome(home));
     if (dataHome === null) return shared;
-    const spelled =
-        named !== null && hasParentPathComponent(named) ? named : path.resolve(dataHome);
-    const ofLogin = loginDataDir();
-    if (ofLogin !== null && spelled === path.resolve(ofLogin)) return shared;
+    const spelled = logSpelling(dataHome);
+    const ofLogin = loginHome();
+    if (ofLogin !== undefined && spelled === logSpelling(belowHome(ofLogin))) return shared;
     const digest = createHash("sha256").update(spelled).digest("hex");
     return path.join(shared, `data-home-${digest.slice(0, 16)}`);
 }
@@ -229,8 +261,8 @@ export function getProjectEidnaraHistorySummarizerDir(directory: string): string
  * Layout: <XDG_DATA_HOME>/eidnara/context/
  *
  * Tests must not resolve the user's shared database path.
- * Without an absolute `XDG_DATA_HOME`, `EIDNARA_TEST_DATA_DIR` overrides the storage root.
- * Without an absolute `XDG_DATA_HOME` or `EIDNARA_TEST_DATA_DIR`, a process of `bun test` uses a memoized throwaway directory.
+ * Without an absolute `XDG_DATA_HOME`, an absolute `EIDNARA_TEST_DATA_DIR` overrides the storage root.
+ * Without an absolute value of either, a process of `bun test` uses a memoized throwaway directory.
  * An absolute `XDG_DATA_HOME` takes precedence over both test overrides.
  */
 export function getEidnaraStorageDir(): string {

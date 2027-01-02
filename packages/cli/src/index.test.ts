@@ -469,9 +469,9 @@ describe("import-safe CLI dispatch", () => {
         const ofLogin = join(loginHome(), ".local", "share");
         for (const launch of launches(root)) {
             const dataHome =
-                launch.XDG_DATA_HOME ??
-                launch.EIDNARA_TEST_DATA_DIR ??
-                join(launch.HOME, ".local", "share");
+                [launch.XDG_DATA_HOME, launch.EIDNARA_TEST_DATA_DIR].find((at) =>
+                    at?.startsWith("/"),
+                ) ?? join(launch.HOME, ".local", "share");
             const digits = createHash("sha256").update(dataHome).digest("hex").slice(0, 16);
             const logDir =
                 dataHome === ofLogin ? harnessDir : join(harnessDir, `data-home-${digits}`);
@@ -519,7 +519,7 @@ describe("import-safe CLI dispatch", () => {
     }, 60_000);
 
     // Two launches name no data home and differ in `HOME` alone, a third moves its store by the test override under the
-    // `HOME` of the first, and one has the login's own home.
+    // `HOME` of the first, and one has the login's own home. In two more the override is relative, in one directory.
     test.each([
         "pi",
         "opencode",
@@ -527,6 +527,11 @@ describe("import-safe CLI dispatch", () => {
         await expectALogEach(harness, (root) => [
             ...["carol", "dave"].map((who) => ({ who, HOME: join(root, who) })),
             { who: "erin", HOME: join(root, "carol"), EIDNARA_TEST_DATA_DIR: join(root, "erin") },
+            ...["frank", "grace"].map((who) => ({
+                who,
+                HOME: join(root, who),
+                EIDNARA_TEST_DATA_DIR: "data",
+            })),
             { who: "the login", HOME: loginHome() },
         ]);
     }, 60_000);
