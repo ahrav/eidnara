@@ -1,8 +1,8 @@
 /**
  * What one task of a comparison may spend, in one count behind both gateways of an arm while the task's row is open: each
  * call that is sent to the model, the harness's own and the product's alike, and each tool call that an answer asks for.
- * What would pass a limit is refused ahead of its send, and everything behind it too. A call can also be found to have
- * passed one by its usage, or by an answer that was cut at what was left.
+ * A call that would pass a limit ends the task, as one does of which the usage shows that it passed it, or whose answer was
+ * cut at what was left. The harness's calls are refused from there on.
  */
 import { canonicalJson } from "../canonical-json";
 import type { GivenInputs, ModelCall } from "./compare";
@@ -33,7 +33,7 @@ export class TaskBudget {
         if (used.tokensIn + estimated > limits.max_tokens_in)
             return this.end("max_tokens_in", owner);
         if (this.outputLeft < 1) return this.end("max_tokens_out", owner);
-        if (this.idle >= limits.max_no_progress_iterations)
+        if (owner === "harness" && this.idle >= limits.max_no_progress_iterations)
             return this.end("max_no_progress_iterations", owner);
         used.calls += 1;
         used.tokensIn += estimated;

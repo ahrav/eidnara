@@ -146,7 +146,7 @@ function checkRecord(asked: Asked, harnesses: files.HarnessFile[], isClean: bool
         refuse("the sandbox (passwordless `sudo` that can create mount and PID namespaces)");
     if (!(given.hasOtherUser ?? sandbox.otherUserAvailable)())
         refuse(
-            "a second system user, named in `PORTABLE_ISOLATION_OTHER_USER` and reached by `sudo -n -u`, for probe 5.17 of the isolation set",
+            "a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, whom `sudo -n -u` reaches and who can read the checkout, for probe 5.17 of the isolation set",
         );
     if (!asked.payloadManifest)
         refuse(
@@ -381,12 +381,25 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
         cause: asked.cause || (earlier.length > 0 ? "not stated" : "the first start"),
     };
     const { started_at } = begun;
+    // The directory was empty at the claim, and serves again.
+    const clear = () => {
+        const records = join(out, "records");
+        rmSync(join(records, "manifest.json"));
+        if (!isUsedRunDir(records)) rmSync(records, { recursive: true });
+        rmSync(join(out, ".claimed"));
+    };
     const onManifest = () => {
         const scratch = mkdtempSync(join(out, "first-scoring-"));
         const status = score(join(scratch, "scores.json"));
         rmSync(scratch, { recursive: true });
         // Another start can have begun while this one was made ready.
-        if (status === 0) startsBefore();
+        if (status === 0)
+            try {
+                if (startsBefore().length > 0) begun.cause = asked.cause || "not stated";
+            } catch (error) {
+                clear();
+                throw error;
+            }
         first = status;
         if (first) fail("the scoring step refused");
         addStart(journal, begun);
@@ -409,11 +422,8 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
         return [];
     });
     if (first) {
-        // The step has said why on its own line. The directory was empty at the claim, and serves again.
-        const records = join(out, "records");
-        rmSync(join(records, "manifest.json"));
-        if (!isUsedRunDir(records)) rmSync(records, { recursive: true });
-        rmSync(join(out, ".claimed"));
+        // The step has said why on its own line.
+        clear();
         return first;
     }
     const registry = join(repo, "crates/eval-core/fault-cases.tsv");
