@@ -7,6 +7,7 @@ import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/
 import { configurePrincipal } from "@eidnara/opencode/hooks/context/module-transport";
 import { NOT_UP_STATUS } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
+import * as askedModels from "@eidnara/opencode/shared/asked-models";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
@@ -358,12 +359,16 @@ describe("Pi /eidnara-status", () => {
             });
             const client = { ...fakeModuleClient(respond).client, hasSessionRoute: () => isNamed };
             registerCtxStatusCommand(withTools, statusDeps(client, compactionOff));
+            const looks = spyOn(askedModels, "userFileMark");
             const { sessionManager } = fakeContext("ses-1", CWD);
             const [entry] = await run("eidnara-status", "", {
                 sessionManager: { ...sessionManager, getSessionFile: () => undefined },
             });
             if (isNamed) expect(entry?.text.split("\n")).toContain(line);
             else expect(entry?.text).toBe(NOT_UP_STATUS);
+            // A disk that does not answer holds no answer on a daemon that is not up.
+            expect(looks.mock.calls.length > 0).toBe(isNamed);
+            looks.mockRestore();
         }
     });
 
@@ -1121,9 +1126,7 @@ describe("Pi /eidnara-status", () => {
             mkdirSync(join(root, "eidnara"));
             writeFileSync(file, '{ "memory": { "auto_capture": true } }');
             const { pi, run } = harness();
-            const { client } = fakeModuleClient(async ({ body }) => {
-                // The times that the kernel gives a file go in steps of some milliseconds.
-                if (body.looks) await Bun.sleep(30);
+            const { client } = fakeModuleClient(({ body }) => {
                 if (body.looks && isAhead) writeFileSync(file, text);
                 return { result: { ...DAEMON_STATUS, ...(body.looks ? { capture: "on" } : {}) } };
             });
@@ -1159,8 +1162,11 @@ describe("Pi /eidnara-status", () => {
             const ahead = isAhead ? behind : [true, false];
             expect(said).toEqual([ahead, ahead, behind, behind]);
             // The text of a status goes by the same.
-            const [entry] = isAhead ? await run("eidnara-status") : [];
-            expect(entry?.text ?? "").not.toContain("Capture is on");
+            if (!isAhead) return;
+            writeFileSync(file, '{ "memory": { "auto_capture": true } }');
+            const [entry] = await run("eidnara-status");
+            expect(entry?.text).toContain("Switched off in your own file eidnara.jsonc");
+            expect(entry?.text).not.toContain("Capture is on");
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;

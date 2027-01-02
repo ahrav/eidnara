@@ -26,6 +26,7 @@ import {
 } from "../hooks/context/event-resolvers";
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { LiveSessionState } from "../hooks/context/live-session-state";
+import { markAhead } from "../hooks/context/not-up";
 import {
     findLastAssistantModelFromOpenCodeDb,
     findLastAssistantUsageFromOpenCodeDb,
@@ -44,7 +45,6 @@ import {
 import { calibrateBuckets, resolveModelCalibration } from "../hooks/context/tokenizer-calibration";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { formatSearchAdmission } from "../shared/admission-status";
-import { userFileMark } from "../shared/asked-models";
 import { cancelAugmentation } from "../shared/augmentation-wait";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { CaptureQueue } from "../shared/capture-queue";
@@ -363,8 +363,10 @@ async function loadRustSessionStatus(
 ): Promise<RustSessionStatus | undefined> {
     if (!client) return undefined;
     const key = pollCacheKey(sessionId, directory, owner);
-    // The daemon's look goes by the user's file, so an answer of before an edit is none for a user who asks behind it.
-    return rustStatusCache.getOrLoad(looks ? `${key}\u001flooks ${userFileMark()}` : key, () =>
+    // The daemon's look goes by the user's file, so an answer of before an edit is none for a user who asks behind it. A
+    // load that is discarded logs the key, so the file's path stays out of it.
+    const mark = looks ? markAhead(client, sessionId)?.split(" ").slice(-4) : undefined;
+    return rustStatusCache.getOrLoad(looks ? `${key}\u001flooks ${mark}` : key, () =>
         fetchRustSessionStatus(client, sessionId, directory, looks),
     );
 }
@@ -1193,9 +1195,9 @@ export function registerRpcHandlers(
         // that its own instance has seen deleted, while that instance still remembers the deletion.
         const offersNothing =
             detail.isSubagent || owner?.liveSessionState.deletedSessions.has(sessionId);
-        const projectOff = offersNothing || !off.isKnown ? undefined : files.projectCaptureOff;
+        const projectOff = offersNothing || !off.tellsLater ? undefined : files.projectCaptureOff;
         const { foldsNothing } = (owner ?? own).liveSessionState;
-        const isUntold = detail.isSubagent || !off.isKnown;
+        const isUntold = detail.isSubagent || !off.tellsSummaries;
         const noFold = isUntold || Boolean(compactionOff) || foldsNothing?.();
         const offers = offersNothing ? undefined : owner?.offersCapture(dir);
         const memory = [

@@ -916,6 +916,7 @@ describe("registerRpcHandlers", () => {
     // Rejects the answer of a moment before an edit, which says that capture is on beside the switch that the edit turned off.
     test("status-detail has the daemon look again once the user's file was edited, and not before", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-status-edited-"));
+        let clock: { mockRestore(): void } | undefined;
         const configHome = process.env.XDG_CONFIG_HOME;
         process.env.XDG_CONFIG_HOME = root;
         try {
@@ -924,6 +925,9 @@ describe("registerRpcHandlers", () => {
             writeFileSync(file, "{}");
             const { handlers, looks } = register({}, { ...DAEMON_STATUS, capture: "on" });
             const ask = () => handlers.get("status-detail")?.({ sessionId: "ses-looked-again" });
+            // The answer is kept for two seconds of the clock, which stands still here.
+            const at = Date.now();
+            clock = spyOn(Date, "now").mockImplementation(() => at);
             await ask();
             await ask();
             expect(looks).toEqual([true]);
@@ -931,6 +935,7 @@ describe("registerRpcHandlers", () => {
             await ask();
             expect(looks).toEqual([true, true]);
         } finally {
+            clock?.mockRestore();
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
             rmSync(root, { recursive: true, force: true });
@@ -982,6 +987,7 @@ describe("registerRpcHandlers", () => {
             );
             const { memory, memoryOffSources, captureOffSources, isOffByUser } =
                 inspectPluginConfig(directory).config;
+            const startMark = userFileMark();
             const sessionId = `ses-handler-switch-${whose}-${capture}`;
             const live = createLiveSessionState();
             if (whose === "a subagent's") live.subagentSessions.add(sessionId);
@@ -994,7 +1000,7 @@ describe("registerRpcHandlers", () => {
                 directory,
                 undefined,
                 undefined,
-                { memoryOffSources, captureOffSources, isOffByUser },
+                { memoryOffSources, captureOffSources, isOffByUser, startMark },
             );
             const said = async () => {
                 const answer = await handlers.get("status-detail")?.({ sessionId });
@@ -1021,7 +1027,9 @@ describe("registerRpcHandlers", () => {
                 JSON.stringify({ ...chain, enabled: false }),
             );
             const own = `Switched off in your own file ${join(root, "config", "eidnara", "eidnara.jsonc")}: \`enabled: false\`.`;
-            expect(await said()).toEqual([[own, ...under].join(" ")]);
+            // With a no of the user's own, nothing tells what can be read later once the project's line is out.
+            const behind = under.map((text) => (text === PROJECT_OFF ? CAPTURE_OFF : text));
+            expect(await said()).toEqual([[own, ...behind].join(" ")]);
         } finally {
             if (hostFlag === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
             else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = hostFlag;

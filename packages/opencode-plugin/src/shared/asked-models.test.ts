@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+    chmodSync,
+    mkdirSync,
+    mkdtempSync,
+    renameSync,
+    rmSync,
+    utimesSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -139,6 +147,30 @@ describe("the models that the daemon can be asked for", () => {
             expect(namesInUserFile()).toContain("anthropic/one");
             rmSync(join(home, "there"), { recursive: true });
         }
+    });
+
+    // Rejects a mark that gives no file and a directory which cannot be searched for one, and so keeps a yes of before it.
+    it.skipIf(process.getuid?.() === 0)(
+        "are not those of no file where the directory cannot be searched",
+        () => {
+            expect(userFileNow().admission?.status).toBe("admitted");
+            chmodSync(join(home, "eidnara"), 0);
+            try {
+                expect(userFileNow().admission?.status).toBe("unresolved");
+            } finally {
+                chmodSync(join(home, "eidnara"), 0o755);
+            }
+        },
+    );
+
+    // Rejects a list that is kept for as long as the file stands where a token names the switch.
+    it("show the switch that a token names now", () => {
+        writeFileSync(file, '{ "memory": { "{env:EIDNARA_TEST_SWITCH}": false } }');
+        for (const name of ["auto_capture", "auto_promote"]) {
+            process.env.EIDNARA_TEST_SWITCH = name;
+            expect(userFileNow().switchesOff?.map((it) => it.name)).toEqual([`memory.${name}`]);
+        }
+        delete process.env.EIDNARA_TEST_SWITCH;
     });
 
     // Rejects a mark of the file by its place, its time of writing and its size alone.

@@ -2,11 +2,12 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     isStatusNotUp,
+    markAhead,
     NOT_UP_STATUS,
     statusTimeoutMs,
 } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
-import { unlessEdited } from "@eidnara/opencode/shared/asked-models";
+import { unlessEdited, userFileMark } from "@eidnara/opencode/shared/asked-models";
 import { newNameLine } from "@eidnara/opencode/shared/changed-name";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { editsAloneText } from "@eidnara/opencode/shared/fold-authority-status";
@@ -126,12 +127,12 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     looks ? statusTimeoutMs(deps.moduleClient, sessionId) : undefined,
                 )) as RustSessionStatus;
 
-            // No look at the home ahead of the call. The clock is cut to a millisecond, and a file's time is not.
-            const askedAt = Date.now() + 1;
+            let mark = markAhead(deps.moduleClient, sessionId);
             let daemonStatus: RustSessionStatus | null = null;
             let statusError: string | undefined;
             try {
                 daemonStatus = await readDaemonStatus(true);
+                mark ??= userFileMark();
             } catch (error) {
                 statusError = clip(getErrorMessage(error), 500);
                 sessionLog(sessionId, `rust session.status failed: ${statusError}`);
@@ -155,7 +156,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     // as it holds.
                     const { capture } = daemonStatus;
                     let found = capture === "on" || capture === "unanswered" ? { capture } : {};
-                    const opened = { ...dialogDeps, askedAt, queue: () => queue };
+                    const opened = { ...dialogDeps, mark, queue: () => queue };
                     const isShown = await showStatusDialog(pi, ctx, opened, {
                         initial: daemonStatus,
                         read: async () => {
@@ -240,13 +241,13 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     lines.push(...notes);
                 }
                 const off = switchedOff(dialogDeps.loadedOff, daemonStatus?.summary);
-                const projectOff = off.isKnown ? dialogDeps.storedProjectCaptureOff : undefined;
+                const projectOff = off.tellsLater ? dialogDeps.storedProjectCaptureOff : undefined;
                 if (off.text) lines.push("", off.text);
                 const memory = [
                     memoryOffBeside(daemonStatus, dialogDeps.storedMemoryOff, projectOff),
                     dialogDeps.standingNotice,
                     captureStatusText(
-                        unlessEdited(daemonStatus, askedAt),
+                        unlessEdited(daemonStatus, mark),
                         dialogDeps.offersCapture === true,
                         !person && !changed,
                     ),
@@ -255,7 +256,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         dialogDeps.memoryNotice,
                         projectOff,
                         undefined,
-                        !off.isKnown || Boolean(deps.compactionOff) || deps.foldsNothing?.(),
+                        !off.tellsSummaries || Boolean(deps.compactionOff) || deps.foldsNothing?.(),
                         dialogDeps.offersCapture === false ? undefined : queue,
                     ),
                 ].filter((text) => text !== undefined);

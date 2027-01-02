@@ -157,7 +157,7 @@ export function switchesSaid(
     return [
         own && `Switched off in your own file ${paths.user}: ${own}.`,
         theirs &&
-            `Switched off in the project's file ${paths.project}, as the file stood when OpenCode started: ${theirs}.`,
+            `Switched off in the project's file ${paths.project}, as the file stood when OpenCode loaded it: ${theirs}.`,
     ]
         .filter(Boolean)
         .join(" ");

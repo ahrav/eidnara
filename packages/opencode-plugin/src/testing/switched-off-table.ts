@@ -56,7 +56,7 @@ const LATER = "can still be read into memory later";
 const inOwn = ({ user }: Paths, says: string): string =>
     `Switched off in your own file ${user}: ${says}.`;
 const inProject = ({ project, harness }: Paths, says: string): string =>
-    `Switched off in the project's file ${project}, as the file stood when ${harness} started: ${says}.`;
+    `Switched off in the project's file ${project}, as the file stood when ${harness} loaded it: ${says}.`;
 
 function save(file: string, settings: Settings | string): void {
     mkdirSync(dirname(file), { recursive: true });
@@ -138,7 +138,9 @@ function rowOf(
         ...((isInDaemons || isInHarnesses) && !isStored ? [paths.user, DAEMON_FILE] : []),
         // The daemon names no switch for a summary that it does not make for want of a model.
         ...(isInDaemons && isDue && !key.startsWith("history")
-            ? [`At the daemon's last look, ${key.split(":")[0]} is off in the user's file`]
+            ? [
+                  `At the daemon's last try at a summary, ${key.split(":")[0]} is off in the user's file`,
+              ]
             : []),
     ];
     const unsaid = [
@@ -195,6 +197,27 @@ export const SWITCHED_OFF_ROWS: readonly SwitchedOffRow[] = [
         "a word for the true of disable",
         { edit: { history_summarizer: { ...CHAIN, disable: "yes" } } },
         (paths) => [inOwn(paths, wrong("history_summarizer.disable"))],
+    ),
+    row(
+        "a word for the false of enabled from the start, which the harness passes over",
+        { user: { enabled: "false" } },
+        (paths) => [inOwn(paths, wrong("enabled")), "Automatic capture is off"],
+    ),
+    row(
+        "a word for the false of a memory switch from the start",
+        { user: { memory: { auto_capture: "no" } } },
+        (paths) => [inOwn(paths, wrong("memory.auto_capture")), SUMMARIZED],
+        [LATER],
+    ),
+    row(
+        "a daemon that says that it has no user's file",
+        { project: OFF_IN_PROJECT },
+        (paths) => [inProject(paths, "`memory.auto_capture: false`"), LATER, SUMMARIZED],
+        ["another file as your own"],
+        () => ({
+            capture: "off",
+            summary: "fold authority eidnara; user config none; session ses",
+        }),
     ),
     row(
         "a user's file that is refused in part from the start",

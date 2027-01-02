@@ -14883,7 +14883,9 @@ describe("eidnara hook", () => {
             expect(answer.split("Switched off in")).toHaveLength(told.length + 1);
             for (const word of row.unsaid) expect(answer).not.toContain(word);
             // While the daemon is starting the answer is a toast, which has no room for a list.
-            expect(await ask(false)).not.toContain("Switched off");
+            const starting = await ask(false);
+            expect(starting).toContain("it is still starting");
+            expect(starting).not.toContain("Switched off");
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;

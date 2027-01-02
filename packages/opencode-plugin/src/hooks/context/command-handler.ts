@@ -1000,8 +1000,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const off = switchedOff(deps.loadedOff?.(sessionId), rustStatus?.summary);
                 if (off.stored) lines.push("", off.stored);
-                const isUntold = isSubagent || !off.isKnown;
-                const projectOff = isUntold ? undefined : deps.projectCaptureOff?.(sessionId);
+                const projectOff =
+                    isSubagent || !off.tellsLater ? undefined : deps.projectCaptureOff?.(sessionId);
+                const isUntold = isSubagent || !off.tellsSummaries;
                 const isRootKnown = named === projectRoot;
                 const counted = statusOfRoot(rustStatus, isRootKnown);
                 const noFold =

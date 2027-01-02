@@ -750,8 +750,8 @@ export type MemoryOffSource = Readonly<{
     unread?: true;
 }>;
 
-/** A switch that a file turns off: what the file says at it, and the file as a text shows it. */
-export type SwitchOff = MemoryOffSource & Readonly<{ says: string }>;
+/** A switch that a file turns off: its name, what the file says at it, and the file as a text shows it. */
+export type SwitchOff = MemoryOffSource & Readonly<{ name: string; says: string }>;
 
 /** What a plugin's load adds to its configuration: the files with a no to memory, and those with one to capture. No file sets it. */
 export interface LoadedOffSources {
@@ -775,16 +775,18 @@ export function switchesOffIn(tiers: readonly MemoryOptOutTier[]): SwitchOff[] {
         if (unread || path === undefined) return [];
         const ofMemory = PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES.map((key) => `memory.${key}`);
         const ofSummaries = tier === "user" && ["compaction.enabled", "history_summarizer.disable"];
-        const says = ["enabled", ...ofMemory, ...(ofSummaries || [])].flatMap((name) => {
+        const says = new Map<string, string>();
+        for (const name of ["enabled", ...ofMemory, ...(ofSummaries || [])]) {
             const [top = "", key] = name.split(".");
             const held = raw[top];
             const [at, value] = key && isPlainObject(held) ? [name, held[key]] : [top, held];
             const on = key !== "disable";
-            if (value === undefined || (value === on && at === name)) return [];
+            if (value === undefined || (value === on && at === name)) continue;
             const isPlainNo = value === !on && at === name;
-            return isPlainNo ? `\`${at}: ${value}\`` : `\`${at}\` (in a wrong form)`;
-        });
-        return [...new Set(says)].map((it) => ({ tier, shownPath: shownFilePath(path), says: it }));
+            says.set(at, isPlainNo ? `\`${at}: ${value}\`` : `\`${at}\` (in a wrong form)`);
+        }
+        const file = { tier, shownPath: shownFilePath(path) };
+        return [...says].map(([name, it]) => ({ ...file, name, says: it }));
     });
 }
 

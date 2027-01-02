@@ -110,8 +110,8 @@ export interface StatusDialogDeps {
     storedProjectCaptureOff?: string;
     /** What `switchedOff` takes of the load, without the project's file outside of a project. */
     loadedOff?: LoadedOffSources;
-    /** When the daemon was asked with its look at the user's file. An edit since then leaves its "on" in doubt. */
-    askedAt?: number;
+    /** The mark of the user's file of ahead of the daemon's look at it. An edit since then leaves the word of that look in doubt. */
+    mark?: string | undefined;
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
@@ -692,7 +692,7 @@ export function buildPiStatusDetail(
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
     const off = switchedOff(deps.loadedOff, daemonStatus?.summary);
-    const projectOff = off.isKnown ? deps.projectCaptureOff : undefined;
+    const projectOff = off.tellsLater ? deps.projectCaptureOff : undefined;
     const memoryText =
         [
             deps.standingNotice,
@@ -701,7 +701,7 @@ export function buildPiStatusDetail(
                 deps.memoryNotice,
                 projectOff,
                 undefined,
-                !off.isKnown || deps.foldsNothing?.(),
+                !off.tellsSummaries || deps.foldsNothing?.(),
                 deps.offersCapture === false ? undefined : deps.queue?.(),
             ),
             off.text || undefined,
@@ -712,7 +712,7 @@ export function buildPiStatusDetail(
     const person = deps.person?.(root);
     const changed = newNameLine(person, "tui");
     const isUnnamed = !person && !changed;
-    const asked = unlessEdited(daemonStatus, deps.askedAt);
+    const asked = unlessEdited(daemonStatus, deps.mark);
     const captureText = captureStatusText(asked, deps.offersCapture === true, isUnnamed);
     const now = Date.now();
     const blockMemories = blockMemoryCount(memory.rows);

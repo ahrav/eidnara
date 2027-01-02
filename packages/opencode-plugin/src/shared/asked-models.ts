@@ -55,7 +55,7 @@ export const userPath = () => (homeFault() ? undefined : resolveEidnaraUserConfi
 
 /**
  * The user's configuration file as it stands: another one has another place, size or time, of its bytes or of any change.
- * One that cannot be reached is none. The start of a harness asks this ahead of the file itself, whose failure has words of its own.
+ * One that cannot be reached is no missing file. The start of a harness asks this ahead of the file itself, whose failure has words of its own.
  */
 export function userFileMark(): string {
     try {
@@ -64,7 +64,9 @@ export function userFileMark(): string {
         if (found) return `${path} ${found.ino} ${found.mtimeMs} ${found.ctimeMs} ${found.size}`;
         // No file is there, or a link to none, which is no missing file.
         if (path && leadsNowhere(path)) return `${path} leads nowhere`;
-    } catch {}
+    } catch {
+        return "out of reach";
+    }
     return "none";
 }
 
@@ -88,17 +90,17 @@ export function namesInUserFile(): string {
 }
 
 /**
- * `status`, whose daemon was asked at `askedAt` with its look at the user's file, or nothing where it says that capture is
- * on and that file was changed since. A daemon that says another word says it by itself.
+ * `status`, whose daemon looked at the user's file behind `mark`, or nothing where its word goes by that look and the file
+ * is another one now. A daemon that says another word says it by itself.
  */
-export function unlessEdited<T extends { capture?: unknown }>(status: T | null, askedAt?: number) {
-    // The time of the last change stands ahead of the size. Where no file is, there is none, and no number.
-    const changedAt = Number(userFileMark().split(" ").at(-2));
-    return status?.capture === "on" && changedAt >= (askedAt ?? Infinity) ? undefined : status;
+export function unlessEdited<T extends { capture?: unknown }>(status: T | null, mark?: string) {
+    const isOfLook = status?.capture === "on" || status?.capture === "unanswered";
+    return isOfLook && mark !== undefined && mark !== userFileMark() ? undefined : status;
 }
 
-/** What the last read of the user's file found, which is made again where the mark of the file changed. */
+/** What the last read of the user's file found, which is made again where its mark changed, and at each look while it `isFleeting`. */
 export function userFileNow() {
+    if (counted.isFleeting) counted.mark = "";
     namesInUserFile();
     return counted;
 }

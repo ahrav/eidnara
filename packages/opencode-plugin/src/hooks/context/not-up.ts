@@ -1,3 +1,4 @@
+import { userFileMark } from "../../shared/asked-models";
 import { caughtField } from "../../shared/guarded-read";
 import {
     SESSION_OUTDATED,
@@ -69,6 +70,14 @@ export function statusTimeoutMs(
     sessionId: string,
 ): number | undefined {
     return client.hasSessionRoute?.(sessionId) === false ? UNSERVED_STATUS_MS : undefined;
+}
+
+/**
+ * The mark of the user's file ahead of a status, by which a later look knows an edit. There is none while the session has
+ * no route: the daemon may not be up then, and no look at a disk goes ahead of {@link NOT_UP_STATUS}.
+ */
+export function markAhead(client: RustModeModuleClient, sessionId: string): string | undefined {
+    return client.hasSessionRoute?.(sessionId) === false ? undefined : userFileMark();
 }
 
 /** Whether a status that failed with `error` is answered with {@link NOT_UP_STATUS}. */
