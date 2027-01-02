@@ -15,7 +15,7 @@ use portable_contract::{
 use portable_gateway::{Arrival, Gateway, Served, ToolLaunch, serve_tools};
 use serde_json::{Map, Value, json};
 
-use super::memory_off::{ON, checkout, off, project_tier, switch_memory};
+use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
 use super::{ALPHA_ROOT, Daemon, captured, label, served_to_tools};
 use crate::support::gateway_process::{
@@ -1841,7 +1841,8 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
         ("memory_read", r#"{"source":"memory","key":"zebrine","revision":1,"deadline_ms":1}"#, read_takes),
         ("memory_read", r#"{"source":"zebrine!","key":"zebrine","revision":1}"#, "The argument `source` is out of its range."),
         ("memory_read", r#"{"source":"memory","key":"zebrine","key":"zebrine","revision":1}"#, "The argument `key` is given twice."),
-        ("memory_find", r#"{"query":"zebrine \ud800","sources":["memory"],"limit":8}"#, "A string of the arguments holds an escape that stands for no character."),
+        ("memory_find", r#"{"query":"zebrine \ud800","sources":["memory"],"limit":8}"#, "The argument `query` holds an escape that stands for no character."),
+        ("memory_find", r#"{"query":"zebrine","sources":[{"source":"zebrine"}],"limit":8}"#, "The argument `sources[0]` is of the wrong type."),
         ("memory_find", r#"{"query":"request_id zebrine","sources":["memory"]}"#, "The argument `limit` is missing."),
         ("memory_find", r#"{"query":"zebrine","limit":8}"#, "The argument `sources` is missing."),
         ("memory_find", &many, "The argument `sources` is out of its range."),
@@ -1856,6 +1857,7 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
         ("memory_find", r#"{"query":"zebrine","sources":["memory"],"limit":8,"request_id":"zebrine"}"#, find_takes),
         ("memory_find", r#"{"query":"zebrine","sources":["memory"],"limit":8,"request\u005fid":"zebrine"}"#, find_takes),
         ("memory_find", &over, "The call's line is over its length bound."),
+        ("memory_find", r#"{"query":"zebrine","sources":["memory"],"limit":8,"\ud800":1}"#, "A string of the arguments holds an escape that stands for no character."),
     ];
     let calls =
         (calls.map(|call| (call, true)).into_iter()).chain(nameless.map(|call| (call, false)));
@@ -2130,9 +2132,11 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     let tip = daemon.tip().await;
     let [found, read, wrote] = answers(&mut bound_off);
     assert_eq!(daemon.tip().await, tip, "a denied write commits nothing");
-    let report = &found["structuredContent"]["sources"][0];
-    assert_eq!(*report, off("memory"), "{found}");
-    assert_eq!(found["content"][1]["text"], NOT_SEARCHED, "{found}");
+    let line = r#"{"request_id":"call-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current","reaches_no_memory":true}]}"#;
+    let texts = [line, NOT_SEARCHED].map(|text| json!({"type": "text", "text": text}));
+    let answer: Value = serde_json::from_str(line).expect("an answer");
+    let unsearched = json!({"content": texts, "structuredContent": answer});
+    assert_eq!(found, unsearched);
     assert_eq!(read["structuredContent"]["outcome"], "missing", "{read}");
     assert_eq!(wrote["structuredContent"]["outcome"], "denied", "{wrote}");
     let [found, read, wrote] = answers(&mut on);

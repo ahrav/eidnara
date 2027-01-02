@@ -1187,6 +1187,38 @@ fn check_refuses_calls_whose_equal_answers_meet_conflicting_expectations() {
     }
 }
 
+/// A source of which the binding reached no memory gives no result, so a Find that states one and names a result of it is
+/// met by no answer, as with a source that is `denied` or `unavailable`. One that states it and no result loads, and so does
+/// one whose results are of another source beside it. Rejects a loader that goes by the outcome alone.
+#[test]
+fn check_refuses_a_result_of_a_source_that_was_not_searched() {
+    let complete = r#""outcome": "complete", "freshness": "current""#;
+    let unreached = format!(r#"{complete}, "reaches_no_memory": true"#);
+    let find = |expect: &str, of_memory: &str| {
+        let sources = format!(r#"{expect}, "sources": [{{"source": "memory", {of_memory}}}]"#);
+        format!(r#"{OTHER}, {{"find": {{{FIND}, "expect": {{{sources}}}}}}}"#)
+    };
+    for expect in [
+        r#""count": 1"#,
+        r#""includes": ["kept"]"#,
+        r#""all_or_none": ["kept", "other"]"#,
+        r#""labels": {"kept": "inferred"}"#,
+    ] {
+        assert_eq!(refusal(&find(expect, complete)), None, "{expect}");
+        let refused = refusal(&find(expect, &unreached));
+        assert!(refused.is_some(), "{expect}");
+    }
+    assert_eq!(refusal(&find(r#""count": 0"#, &unreached)), None);
+    let bind = bind("h", "[1]", r#""expect": {"bound": {"version": 1}}"#);
+    let both = (bind + &find(r#""count": 1"#, &unreached).replace(r#""g""#, r#""h""#))
+        .replace(r#"["memory"]"#, r#"["memory", "derived"]"#)
+        .replace(
+            "true}]",
+            &format!(r#"true}}, {{"source": "derived", {complete}}}]"#),
+        );
+    assert_eq!(refusal(&both), None, "{both}");
+}
+
 #[test]
 fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
     let find = |name: &str, limit: u32, expect: &str| {

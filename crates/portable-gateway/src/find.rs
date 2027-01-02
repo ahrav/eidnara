@@ -754,9 +754,6 @@ impl Referred {
     /// retired, or handed in again, since it was read. The gap is then `read_interrupted`. All are left out where that read
     /// fails, with the same gap, and where the budget has ended behind it, with `deadline`. A gap that was set earlier stays.
     ///
-    /// Where the references were read in a store with no commit and the memory at `memory_at` above 0, the store's first
-    /// commit came between the two, and the gap is `read_interrupted`.
-    ///
     /// The answer is the state that the read stood at, `None` where there was none.
     async fn hold_to_the_tip<D: Daemon>(
         &mut self,
@@ -764,7 +761,6 @@ impl Referred {
         source: &Source<'_, D::Route>,
         budget: &Budget<'_>,
         places: &mut [Option<FindResult>],
-        memory_at: u64,
     ) -> Result<Option<u64>, Lost> {
         let id_of = |place: &Option<FindResult>| {
             let result = place.as_ref().filter(|it| it.source == source.name)?;
@@ -772,12 +768,6 @@ impl Referred {
         };
         let ids: Vec<&str> = places.iter().filter_map(id_of).collect();
         if ids.is_empty() {
-            if let Report::Open(gap) = &mut self.report
-                && self.snapshot.is_none()
-                && memory_at > 0
-            {
-                *gap = gap.or(Some(budget.gap()));
-            }
             return Ok(None);
         }
         let (ids, as_of) = (&ids[..], None);
@@ -816,33 +806,92 @@ impl Referred {
     }
 }
 
-/// The report of `source` for a query with no term, which reads no record: `complete` where its memory is on, while the
-/// budget lasts, and `unavailable` once it is spent. Where the memory is off, and where the store gives no state or the
-/// question failed, so that nothing tells an archive, the binding reached no memory. A daemon that the question finds lost
-/// is the Find's loss on a version 2 binding. On a version 1 binding the answer is `complete` and the gateway serves on, as
-/// release 1's case file of an outage has it.
+/// The report of `source` for a query with no term, which reads no record: `complete` while the budget lasts, and
+/// `unavailable` once it is spent. Beside `complete` it says that the binding reached no memory where the daemon says that
+/// the memory is off. A store that gives no state, and a question that failed, do not say so. A daemon that the question
+/// finds lost is the Find's loss on a version 2 binding. On a version 1 binding the answer is `complete` then and the
+/// gateway serves on, as release 1's case file of an outage has it.
 async fn without_term<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
     budget: &Budget<'_>,
     query: &Query<'_>,
+    begun: &mut Begun,
 ) -> Result<Report, Lost> {
     let (is_version_1, unmarked) = (!query.orders_by_key, Met::default());
     let met = if is_version_1 { &unmarked } else { budget.met };
-    let is_reached = match standing(daemon, source, &Budget { met, ..*budget }).await {
-        Err(_) if is_version_1 => true,
-        told => matches!(told?, Some(Standing::On | Standing::NoCommit)),
+    let is_off = match begun.is_off(source) {
+        Some(is_off) => is_off,
+        None => match standing(daemon, source, &Budget { met, ..*budget }).await {
+            Err(Lost::Daemon) if is_version_1 => false,
+            told => told? == Some(Standing::Off),
+        },
     };
+    begun.told(source, is_off);
     Ok(if budget.left().is_zero() {
         Report::UNAVAILABLE
-    } else if is_reached {
-        Report::Decided(COMPLETE)
-    } else {
+    } else if is_off {
         Report::NoMemory(Freshness::Current)
+    } else {
+        Report::Decided(COMPLETE)
     })
 }
 
+/// What a Find met of its sources ahead of their pages.
+#[derive(Default)]
+struct Begun {
+    /// The store had no commit as the Find began. Then the Find is of that state, where no record exists, and reads no page,
+    /// whatever lands meanwhile.
+    is_bare: bool,
+    /// Whether the memory behind the Bind's own route is off, once the daemon was asked or a page told it. The references and
+    /// `memory` both stand behind it, so what the first of the two met holds for the other, also where an archive or a
+    /// restore lands between them.
+    own_is_off: Option<bool>,
+}
+
+impl Begun {
+    fn is_off<R>(&self, source: &Source<'_, R>) -> Option<bool> {
+        self.own_is_off.filter(|_| source.is_own)
+    }
+
+    fn told<R>(&mut self, source: &Source<'_, R>, is_off: bool) {
+        if source.is_own {
+            self.own_is_off = Some(is_off);
+        }
+    }
+
+    /// How `source` stands ahead of its first page. A gateway that read no page above 0 yet asks the daemon ([`standing`]),
+    /// since a page at 0 does not tell a memory that is off from a store with no commit. Once it knows of a commit, such a
+    /// page is of a memory that is off, and it asks no more.
+    async fn meets<D: Daemon>(
+        &mut self,
+        daemon: &D,
+        source: &Source<'_, D::Route>,
+        budget: &Budget<'_>,
+    ) -> Result<Standing, Lost> {
+        if self.is_off(source) == Some(true) {
+            return Ok(Standing::Off);
+        }
+        if !self.is_bare && budget.met.has_commit.load(Ordering::Relaxed) {
+            return Ok(Standing::On);
+        }
+        let told = match standing(daemon, source, budget).await? {
+            Some(Standing::On) if self.is_bare => Standing::NoCommit,
+            told => told.unwrap_or(Standing::NoStore),
+        };
+        match told {
+            Standing::On => budget.met.has_commit.store(true, Ordering::Relaxed),
+            Standing::NoCommit => self.is_bare = true,
+            Standing::Off => self.told(source, true),
+            Standing::NotTaken => budget.met.another_build.store(true, Ordering::Relaxed),
+            Standing::NoStore => {}
+        }
+        Ok(told)
+    }
+}
+
 /// What the daemon says of the memory behind a route, to a read of no object at state 1.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Standing {
     /// It is on, and the store has a commit.
     On,
@@ -853,6 +902,23 @@ pub(crate) enum Standing {
     Off,
     /// The store gives no state, as one that is not open, and the switch is not told.
     NoStore,
+    /// The daemon refuses the question with `invalid_params`, as one of another build can.
+    NotTaken,
+}
+
+impl Standing {
+    /// The report of a source that stands so and of which no page is to be read, where its coverage has `freshness`; `None`
+    /// where its memory is on. A budget that is spent by then ended ahead of any page.
+    fn ahead_of_a_page(self, budget: &Budget<'_>, freshness: Freshness) -> Option<Report> {
+        let report = match self {
+            Self::On => return None,
+            Self::NoCommit => Report::Decided(Coverage::Complete { freshness }),
+            Self::Off => Report::NoMemory(freshness),
+            Self::NoStore | Self::NotTaken => Report::UNAVAILABLE,
+        };
+        let is_late = budget.left().is_zero();
+        Some(if is_late { Report::UNAVAILABLE } else { report })
+    }
 }
 
 /// Asks the daemon whether memory is on for the route of `source`, with a read that names no object and so reads no
@@ -889,6 +955,9 @@ pub(crate) async fn standing<D: Daemon>(
         as_of: Some(1),
     };
     let answer = daemon.read(source.route, rows, left).await;
+    if answer == Err(CallFailed::InvalidParams) {
+        return Ok(Some(Standing::NotTaken));
+    }
     let page = decoded(budget, source.is_own, answer, |page| told(page).is_some())?;
     Ok(page.as_ref().and_then(told))
 }
@@ -905,23 +974,28 @@ pub(crate) async fn standing<D: Daemon>(
 /// is asked for these rows too, and where it serves one, a reference can be missing and the report is `read_interrupted`. So
 /// it is for a query whose terms leave that word no room, more than 4,087 bytes of them, which is asked alone.
 ///
-/// A first page that fails is `unavailable`. One that stands at 0 is of a store with no commit, or no search where the
-/// memory is off, as the daemon says ([`standing`]); where it says neither, the search was cut. A later page that fails
-/// ends the read with `read_interrupted` and the references of the pages ahead of it, and a budget that ends leaves none.
-/// The first page's state stands in `snapshot` also where the source is lost behind it.
+/// A first page that fails is `unavailable`, and no page is read where the memory is off or the store has no commit
+/// ([`Begun::meets`]). One that stands at 0 is of a memory that is off. A later page that fails ends the read with
+/// `read_interrupted` and the references of the pages ahead of it, and a budget that ends leaves none. The first page's
+/// state stands in `snapshot` also where the source is lost behind it.
 async fn read_references<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
     budget: &Budget<'_>,
     query: &Query<'_>,
     scan_bound: usize,
+    begun: &mut Begun,
     snapshot: &mut Option<u64>,
 ) -> Result<Referred, Lost> {
     if budget.left().is_zero() {
         return Ok(Referred::none(Report::UNAVAILABLE));
     }
     if query.terms().1.is_empty() {
-        let report = without_term(daemon, source, budget, query).await?;
+        let report = without_term(daemon, source, budget, query, begun).await?;
+        return Ok(Referred::none(report));
+    }
+    let met = begun.meets(daemon, source, budget).await?;
+    if let Some(report) = met.ahead_of_a_page(budget, Freshness::Stale) {
         return Ok(Referred::none(report));
     }
     let (terms, matcher) = query.terms();
@@ -947,20 +1021,14 @@ async fn read_references<D: Daemon>(
             break Some(budget.gap());
         };
         if page.is_empty_at(0) {
-            let has_commit = budget.met.has_commit.load(Ordering::Relaxed);
-            let told = if has_commit {
-                Some(Standing::Off)
+            begun.told(source, true);
+            return Ok(Referred::none(if budget.left().is_zero() {
+                Report::Open(Some(Gap::Deadline))
             } else {
-                standing(daemon, source, budget).await?
-            };
-            return Ok(Referred::none(match told {
-                Some(Standing::NoCommit) => Report::Open(None),
-                Some(Standing::Off) => Report::NoMemory(Freshness::Stale),
-                _ => Report::Open(Some(budget.gap())),
+                Report::NoMemory(Freshness::Stale)
             }));
         }
         snapshot.get_or_insert(page.known_as_of);
-        budget.met.has_commit.store(true, Ordering::Relaxed);
         let next = page.read_on_from(cursor.as_ref());
         let is_misplaced = page.is_misplaced(next.as_ref());
         let is_asked = |row: &Row| {
@@ -1060,7 +1128,7 @@ pub(crate) struct Met {
     /// The daemon is of another build: a Bind read another wire word than this build's, or none, or the daemon did not
     /// take a request for a page, which a daemon of this build always takes.
     pub(crate) another_build: AtomicBool,
-    /// A page above 0 was used, so the store has a commit: a first page at 0 is then of a route whose memory is off.
+    /// The daemon gave a state above 0, so the store has a commit: a first page at 0 is then of a route whose memory is off.
     has_commit: AtomicBool,
 }
 
@@ -1162,7 +1230,7 @@ impl<R> Source<'_, R> {
 enum Scan {
     /// The scan read no page it could use, or the budget ended behind one: the source has no row.
     Decided(Coverage),
-    /// The source's first page stood at 0 ([`Page::is_empty_at`]): its memory is off, or the store has no commit.
+    /// The source's first page stood at 0 ([`Page::is_empty_at`]): its memory is off.
     AtZero,
     /// The best rows, as [`Query::kept`] holds them, and the first cause met.
     Read { kept: Vec<Memory>, gap: Option<Gap> },
@@ -1225,7 +1293,7 @@ pub(crate) struct Searched {
 /// them where a scan that ended with `read_interrupted` left the tie open ([`scan`]).
 ///
 /// A daemon lost at a call answers no results, the candidates' among them, and `unavailable` for every source, whatever
-/// time is left. A source whose
+/// time is left, but for a version 1 Find with no term ([`without_term`]). A source whose
 /// own route alone ended, or whose root the daemon refuses, answers `unavailable` with no result, and the others stand.
 /// `search` checks the budget before it reads the query's terms and once more behind them, before matching each row,
 /// behind each scan, once behind the last, after each source's `keys` returns and behind each second read of a source's
@@ -1270,9 +1338,10 @@ pub(crate) async fn search<D: Daemon>(
     let of_candidates = (ranked.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
     let mut hosted = ranked.unwrap_or_default();
     let mut referred = Referred::none(Report::UNAVAILABLE);
+    let mut begun = Begun::default();
     if let Some(source) = references {
-        let pin = &mut referred.snapshot;
-        match read_references(daemon, source, &budget, query, scan_bound, pin).await {
+        let (begun, pin) = (&mut begun, &mut referred.snapshot);
+        match read_references(daemon, source, &budget, query, scan_bound, begun, pin).await {
             Ok(read) => referred = read,
             Err(Lost::Source) => {}
             Err(Lost::Daemon) => return unavailable(),
@@ -1292,6 +1361,7 @@ pub(crate) async fn search<D: Daemon>(
         &budget,
         query,
         scan_bound,
+        &mut begun,
         referred.snapshot,
     )
     .await;
@@ -1370,7 +1440,7 @@ pub(crate) async fn search<D: Daemon>(
     }
     let mut held_at = None;
     if let Some(source) = references {
-        let held = referred.hold_to_the_tip(daemon, source, &budget, &mut places, snapshot);
+        let held = referred.hold_to_the_tip(daemon, source, &budget, &mut places);
         match held.await {
             Ok(read_at) => held_at = read_at,
             Err(Lost::Source) => {
@@ -1444,14 +1514,11 @@ fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<(usize, FindResult)>)
 /// source answered one. [`Lost`] is the daemon's loss alone.
 ///
 /// The sources are scanned one behind another on the one budget, each to its own end ([`scan`]), the first at `snapshot`,
-/// or where there is none at the tip, and every one behind the first that answers a snapshot at that one, whatever then becomes of that source, so the results
-/// are of one state of the store. A source that answered ahead of it stood at 0, as one whose memory is off does and as
-/// every source of a store with no commit does. Nothing was searched of one whose memory is off, and its report says so
-/// ([`no_memory`]): where the gateway has read this store above 0 ahead of the page, and else where [`standing`] has it.
-/// Where that says that the store still has no commit, the source is `complete`. Else the store's first commit or a restore
-/// came behind the source's first page, or nothing tells, and the source is `partial`, since it read a page. Where another
-/// source was read, no one state was searched then: no source has a row in the ranking, and the ones that had answer
-/// `partial`.
+/// or where there is none at the tip, and every one behind the first that answers a snapshot at that one, whatever then
+/// becomes of that source, so the results are of one state of the store. Ahead of its first page [`Begun::meets`] tells a
+/// source whose memory is off, of which nothing is searched ([`no_memory`]), and a store with no commit, which holds no
+/// record: the Find is then of that state, and no source is scanned. A source whose first page stands at 0 all the same has
+/// its memory off since.
 ///
 /// A query with no term reads no row, and each source answers as [`without_term`] gives.
 async fn memories<D: Daemon>(
@@ -1460,40 +1527,34 @@ async fn memories<D: Daemon>(
     budget: &Budget<'_>,
     query: &Query<'_>,
     scan_bound: u64,
+    begun: &mut Begun,
     mut snapshot: Option<u64>,
 ) -> Result<(Vec<(usize, Memory)>, Vec<Report>, u64), Lost> {
-    let every = |coverage| Ok((vec![], vec![Report::Decided(coverage); sources.len()], 0));
     if sources.is_empty() || budget.left().is_zero() {
-        return every(Coverage::Unavailable);
+        return Ok((vec![], vec![Report::UNAVAILABLE; sources.len()], 0));
     }
-    let mut reports = Vec::with_capacity(sources.len());
-    if query.terms().1.is_empty() {
-        for source in sources {
-            reports.push(match without_term(daemon, source, budget, query).await {
-                Ok(report) => report,
-                Err(Lost::Source) => Report::UNAVAILABLE,
-                Err(Lost::Daemon) => return Err(Lost::Daemon),
-            });
-        }
-        return Ok((vec![], reports, 0));
-    }
-    let had_commit = budget.met.has_commit.load(Ordering::Relaxed);
-    // The sources that answered at 0 ahead of the first that answered a snapshot, where the store may have had no commit.
-    let mut at_zero = Vec::new();
-    let mut memories = Vec::new();
+    let has_term = !query.terms().1.is_empty();
+    let (mut memories, mut reports) = (Vec::new(), Vec::with_capacity(sources.len()));
     for (position, source) in sources.iter().enumerate() {
-        let was_open = snapshot.is_none();
-        let scanned = scan(daemon, source, budget, query, scan_bound, &mut snapshot).await;
+        let ahead = if has_term {
+            let met = begun.meets(daemon, source, budget).await;
+            met.map(|met| met.ahead_of_a_page(budget, Freshness::Current))
+        } else {
+            let report = without_term(daemon, source, budget, query, begun).await;
+            report.map(Some)
+        };
+        let scanned = match ahead {
+            Ok(Some(report)) => {
+                reports.push(report);
+                continue;
+            }
+            Ok(None) => scan(daemon, source, budget, query, scan_bound, &mut snapshot).await,
+            Err(lost) => Err(lost),
+        };
         reports.push(match scanned {
             Ok(Scan::Decided(coverage)) => Report::Decided(coverage),
-            Ok(Scan::AtZero) => {
-                at_zero.extend((was_open && !had_commit).then_some(position));
-                if budget.left().is_zero() {
-                    Report::Decided(partial(Gap::Deadline))
-                } else {
-                    Report::NoMemory(Freshness::Current)
-                }
-            }
+            Ok(Scan::AtZero) if budget.left().is_zero() => Report::Decided(partial(Gap::Deadline)),
+            Ok(Scan::AtZero) => Report::NoMemory(Freshness::Current),
             Ok(Scan::Read { kept, gap }) => {
                 let is_late = budget.left().is_zero();
                 if kept.is_empty() || is_late {
@@ -1503,31 +1564,11 @@ async fn memories<D: Daemon>(
                     Report::Open(gap)
                 }
             }
-            Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
+            Err(Lost::Source) => Report::UNAVAILABLE,
             Err(Lost::Daemon) => return Err(Lost::Daemon),
         });
     }
-    let read_at = snapshot.unwrap_or(0);
-    let mut is_explained = true;
-    for position in at_zero {
-        reports[position] = match standing(daemon, &sources[position], budget).await {
-            Ok(Some(Standing::Off)) => continue,
-            Ok(Some(Standing::NoCommit)) if read_at == 0 => Report::Decided(COMPLETE),
-            Ok(_) => Report::Decided(partial(budget.gap())),
-            Err(Lost::Source) => Report::UNAVAILABLE,
-            Err(Lost::Daemon) => return Err(Lost::Daemon),
-        };
-        is_explained = false;
-    }
-    if !is_explained {
-        memories.clear();
-        for report in &mut reports {
-            if let Report::Open(gap) = *report {
-                *report = Report::Decided(partial(gap.unwrap_or_else(|| budget.gap())));
-            }
-        }
-    }
-    Ok((memories, reports, read_at))
+    Ok((memories, reports, snapshot.unwrap_or(0)))
 }
 
 /// Scans the memory of `source` for `query`, at the tip or at `snapshot`, and answers its best rows. The first page it
@@ -1630,7 +1671,6 @@ async fn scan<D: Daemon>(
         };
         has_read = true;
         snapshot.get_or_insert(page.known_as_of);
-        budget.met.has_commit.store(true, Ordering::Relaxed);
         let next = page.read_on_from(cursor.as_ref());
         let misplaced = page.is_misplaced(next.as_ref());
         let cut = page.cut(top);
@@ -1763,8 +1803,9 @@ pub(crate) enum Lost {
 /// names ([`Source::names_scopes_of`]). A ranked page whose call fails is asked for
 /// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
 /// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
-/// replacement of the connection that met the fault, and the next replacement waits. A daemon that refuses an ask with
-/// `invalid_params` and gives no page behind it is marked as another build's.
+/// replacement of the connection that met the fault, and the next replacement waits. A whole page at 0 behind the failed
+/// ask is none: the daemon can have searched the memory for that ask, and an archive come between the two. A daemon that
+/// refuses an ask with `invalid_params` and gives no page behind it is marked as another build's.
 ///
 /// A count on the answer to an ask without `top`, the second ask for a ranked page among them, is dropped, since
 /// nothing asked for it: a page this answers has a count only where it was asked for its best rows.
@@ -1779,7 +1820,7 @@ pub(crate) async fn page<D: Daemon>(
         return Ok(None);
     }
     let mut answer = daemon.read(source.route, rows, left).await;
-    let mut is_refused = answer == Err(CallFailed::InvalidParams);
+    let (mut is_refused, mut is_second) = (answer == Err(CallFailed::InvalidParams), false);
     // The rows of a ranked ask, asked for whole; `None` once the answer is one to an ask without `top`.
     let mut ranked = rows.whole();
     if matches!(
@@ -1791,6 +1832,7 @@ pub(crate) async fn page<D: Daemon>(
         if !left.is_zero() {
             answer = daemon.read(source.route, whole, left).await;
             is_refused |= answer == Err(CallFailed::InvalidParams);
+            is_second = true;
         }
     }
     let keep = |page: &Page| page.well_formed() && source.names_scopes_of(page);
@@ -1798,7 +1840,7 @@ pub(crate) async fn page<D: Daemon>(
     if is_refused && !matches!(answered, Ok(Some(_))) {
         budget.met.another_build.store(true, Ordering::Relaxed);
     }
-    let mut page = answered?;
+    let mut page = answered?.filter(|page| !is_second || !page.is_empty_at(0));
     if ranked.is_none()
         && let Some(page) = &mut page
     {

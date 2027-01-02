@@ -2101,7 +2101,8 @@ fn each_member_at_fault_is_named_with_the_rule_it_broke() {
 
 /// JSON of another outer form than a request is `no_operation`, also where the derived decode reads it, and text that
 /// is no JSON is `not_json`; the typed decode gives most of both one class of error. Neither has a member, but for the one
-/// whose value or name holds an escape that stands for no character, or in whose value the text breaks.
+/// whose value or name holds an escape that stands for no character, or in whose value the text breaks: where an object or
+/// a list lacks its end, that one, and not the whole value that stands last in it.
 #[test]
 fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
     let read = &READ[1..READ.len() - 1];
@@ -2134,6 +2135,13 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
         String::new(),
         format!("{READ} x"),
         READ[..READ.len() - 1].to_owned(),
+        // The request lacks its end, and the last value in it is whole.
+        READ[..READ.len() - 2].to_owned(),
+        format!("{} ", &READ[..READ.len() - 2]),
+        r#"{"find":{"query":"har""#.to_owned(),
+        r#"{"bind":{"versions":[1,2]"#.to_owned(),
+        r#"{"bind":{"sources":["memory"]"#.to_owned(),
+        r#"{"find":{"#.to_owned(),
     ] {
         faults(&line, "not_json", None);
     }
@@ -2143,8 +2151,22 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
         (r#"{"read":{"request_id":"\ud800\u0041"}}"#, "request_id"),
         (r#"{"read":{"request_id":"r-1","\ud800":1}}"#, "#2"),
         (r#"{"read":{"request_id":"r-1","key":"\q"}}"#, "key"),
-        (&READ[..READ.len() - 2], "deadline_ms"),
         (r#"{"find":{"limit":5,"query":"har"#, "query"),
+        (r#"{"find":{"limit":-"#, "limit"),
+        (r#"{"bind":{"versions":[1,2"#, "versions"),
+        (r#"{"bind":{"sources":["memory""#, "sources"),
+        (r#"{"bind":{"sources":["mem"#, "sources[0]"),
+        (r#"{"find":{"candidates":[{"key":"k""#, "candidates[0]"),
+        (r#"{"find":{"candidates":[{"key":"k" "#, "candidates[0]"),
+        (r#"{"find":{"candidates":[{"#, "candidates[0]"),
+        (
+            r#"{"write":{"put":{"content":{"category":"c""#,
+            "put.content",
+        ),
+        (
+            r#"{"write":{"put":{"content":{"category":"c","summary":"s","rationale":""}"#,
+            "put",
+        ),
         (
             r#"{"write":{"put":{"content":{"summary":"\ud800"}}}}"#,
             "put.content.summary",
@@ -2203,6 +2225,32 @@ fn a_fault_of_a_list_or_of_an_object_names_it_and_no_member_of_it() {
         "out_of_range",
         Some("candidates"),
     );
+    // The decode passes over the first entry past the bound, so nothing in it is at fault, and the read for the member goes
+    // as deep into it as the decode did: a read that enters it ends the process on a nest of this depth.
+    let depth = 200_000;
+    let [open, close] = [r#"{"put":"#, "}"].map(|it| it.repeat(depth));
+    let deep = format!("{open}1{close}");
+    for excess in [
+        r#"{"put":{"x":1}}"#,
+        r#"{"parts":[{"x":1}]}"#,
+        &deep,
+        r#"["a",""]"#,
+    ] {
+        for behind in ["", ",7"] {
+            let line = candidates(&format!("{},{excess}{behind}", keys[1..].join(",")));
+            faults(&line, "out_of_range", Some("candidates"));
+            let line = reach(&format!("{},{excess}{behind}", reach_entries(16)));
+            faults(&line, "out_of_range", Some("sources"));
+            let sources = format!("{},{excess}{behind}]", words(16).trim_end_matches(']'));
+            let line = BIND.replace(r#"["memory"]"#, &sources);
+            faults(&line, "out_of_range", Some("sources"));
+            let line = offer(&format!("{},{excess}{behind}", parts(32, 1)));
+            faults(&line, "out_of_range", Some("offer.parts"));
+        }
+    }
+    let line = candidates(&format!("{},{open}", keys[1..].join(",")));
+    let cut = &line[..line.find(&open).unwrap() + open.len()];
+    faults(cut, "not_json", Some("candidates[1024]"));
     // The second of two equal keys is the one at fault.
     faults(
         &candidates(&format!("{whole},{whole}")),
@@ -2211,12 +2259,31 @@ fn a_fault_of_a_list_or_of_an_object_names_it_and_no_member_of_it() {
     );
     let twice = format!("{0},{0}", reach_entries(1));
     faults(&reach(&twice), "out_of_range", Some("sources[1].source"));
-    for entry in [r#"["memory","l",1,[]]"#, r#"["memory","l",1,[],5]"#, "7"] {
+    // An object written as a list holds no member to name, also where one of its values is out of its range.
+    for entry in [
+        r#"["memory","l",1,[]]"#,
+        r#"["memory","l",1,[],5]"#,
+        r#"["memory","",1,[]]"#,
+        r#"["memory","l",1,["","","","","","","","","","","","","","","","",""]]"#,
+        "7",
+    ] {
         let line = candidates(&format!("{whole},{entry}"));
         faults(&line, "wrong_type", Some("candidates[1]"));
     }
-    for entry in [r#"["a","ws"]"#, r#"["a","ws","/w",true]"#] {
+    for entry in [
+        r#"["a","ws"]"#,
+        r#"["a","ws","/w",true]"#,
+        r#"["a","ws","w",true]"#,
+    ] {
         faults(&reach(entry), "wrong_type", Some("sources[0]"));
+    }
+    // An object in a list of strings is at fault itself, whatever it holds.
+    for entry in ["{}", r#"{"source":"memory"}"#, r#" {"heliotrope":1}"#] {
+        let sources = format!(r#"["memory",{entry}]"#);
+        let line = BIND.replace(r#"["memory"]"#, &sources);
+        faults(&line, "wrong_type", Some("sources[1]"));
+        let line = candidates("").replace(r#"["memory"]"#, &sources);
+        faults(&line, "wrong_type", Some("sources[1]"));
     }
     // A `null` that read as absent would fail as a statement with no directory, which is `out_of_range`.
     let null = r#"{"source":"a","workspace":"ws","directory":null,"existing_project":true}"#;
@@ -2236,8 +2303,16 @@ fn a_fault_of_a_list_or_of_an_object_names_it_and_no_member_of_it() {
     ] {
         faults(&write(form), what, Some(member));
     }
-    let listed = offer(&format!(r#"{PART},["p-2","user","t"]"#));
-    faults(&listed, "wrong_type", Some("offer.parts[1]"));
+    for values in [
+        r#"["p-2","user","t"]"#,
+        r#"["p-2","nobody","t"]"#,
+        r#"["","user","t"]"#,
+    ] {
+        let listed = offer(&format!("{PART},{values}"));
+        faults(&listed, "wrong_type", Some("offer.parts[1]"));
+    }
+    let listed = r#""put":{"content":["","s",""]}"#;
+    faults(&write(listed), "wrong_type", Some("put.content"));
     for count in [0, 33, 34] {
         faults(
             &offer(&parts(count, 1)),

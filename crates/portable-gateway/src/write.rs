@@ -177,8 +177,10 @@ impl<D: Daemon> Sending<'_, D> {
         // so each write asks. A store that gives no state does not say that memory is off: the write goes on, and the
         // daemon refuses its commit where an archive stands.
         let standing = standing(self.daemon, &self.writer.source, self.budget).await;
-        if let Standing::Off = standing.ok()?? {
-            return Some(WriteBody::Answered(WriteOutcome::Denied));
+        match standing.ok()?? {
+            Standing::Off => return Some(WriteBody::Answered(WriteOutcome::Denied)),
+            Standing::NotTaken => return None,
+            Standing::On | Standing::NoCommit | Standing::NoStore => {}
         }
         if self.writer.source.name == HOST_REFERENCES_SOURCE {
             return self.hand_in(form).await;

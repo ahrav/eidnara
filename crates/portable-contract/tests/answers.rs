@@ -626,15 +626,18 @@ fn a_memory_that_was_not_searched_is_told_from_a_search_with_no_match() {
         r#"{searched},"reaches_no_memory":true,"reaches_no_memory":true"#
     ));
     assert_eq!(decode_answer::<FindAnswer>(twice.as_bytes()), None);
+    let cut = Coverage::Partial {
+        gap: Gap::Deadline,
+        freshness: Freshness::Current,
+    };
     for (word, coverage) in [
-        ("denied", Coverage::Denied),
-        ("unavailable", Coverage::Unavailable),
-        ("later", Coverage::Unavailable),
+        (r#""partial","gap":"deadline","freshness":"current""#, cut),
+        (r#""denied""#, Coverage::Denied),
+        (r#""unavailable""#, Coverage::Unavailable),
+        (r#""later""#, Coverage::Unavailable),
     ] {
         for value in ["true", "7"] {
-            let line = report(&format!(
-                r#""outcome":"{word}","reaches_no_memory":{value}"#
-            ));
+            let line = report(&format!(r#""outcome":{word},"reaches_no_memory":{value}"#));
             assert_eq!(told(decoded(&line)), (coverage, false), "{line}");
         }
     }

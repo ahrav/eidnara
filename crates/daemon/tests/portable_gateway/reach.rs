@@ -106,7 +106,7 @@ pub(super) struct Store {
     scope_behind: Option<&'static str>,
     /// The name that the payload of the row `own` holds as `null`.
     null_name: Option<&'static str>,
-    /// The time a call takes on the clock, by its route's root.
+    /// The time a call takes on the clock, by its route's root, but for a look, which takes none.
     pub(super) takes: BTreeMap<PathBuf, Duration>,
     pub(super) elapsed: Duration,
     /// The time that passes behind each reading of the clock.
@@ -142,7 +142,8 @@ impl Workspaces {
         );
         store.seam_calls += 1;
         store.calls.push((route.root.clone(), kind));
-        let takes = store.takes.get(&route.root).copied().unwrap_or_default();
+        let takes = store.takes.get(&route.root).copied();
+        let takes = takes.filter(|_| kind != "look").unwrap_or_default();
         store.elapsed += takes.min(limit);
         let mut failing = store.failing.iter();
         match failing.find(|(root, failing, _)| *root == route.root && *failing == kind) {
@@ -977,7 +978,8 @@ async fn a_deadline_ahead_of_the_cut_is_an_earlier_cause_than_a_tie_past_the_bou
         let answer = bound.find(&["a", "b"], "alpha", 1).await;
         assert_eq!(answer, found(&[], reports), "{takes:?}");
         let calls = double.store().calls.clone();
-        assert!(calls.iter().all(|(_, kind)| *kind == "page"), "{calls:?}");
+        let kinds: Vec<_> = calls.iter().map(|(_, kind)| *kind).collect();
+        assert_eq!(kinds, ["look", "page", "page"], "{calls:?}");
     }
 }
 
@@ -1168,8 +1170,8 @@ async fn an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does() {
     double.store().off = [unmapped_root("w-a")].into();
     let one_off = Bound::reached(&double, &[("a", "w-a")]).await;
     let own = ("memory", "own");
-    // The page at 0 ahead of the first snapshot takes one more read to explain, and none once a commit was read.
-    for calls in [&["page", "look"][..], &["page"]] {
+    // A gateway that knows of no commit asks for the memory ahead of a page, and one that does takes the page's word.
+    for calls in [["look"], ["page"]] {
         let reports = vec![off("a"), complete("memory")];
         let answer = one_off.find(&["a", "memory"], "alpha", 4).await;
         assert_eq!(answer, found(&[own], reports));
@@ -1195,120 +1197,182 @@ async fn an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does() {
     }
 }
 
-/// The first commit a store ever has lands between two scans of one Find. Nothing tells it from a restore of the first
-/// source's workspace, so no state was searched whole: no record of the commit is a result or takes the candidate's
-/// place at limit 1, whichever source is read behind it, whether the first source's own workspace holds one, and also
-/// where the read that would tell that source from one whose memory is off fails, loses its route or outlasts the
-/// deadline, and each source that has no other end has a gap. A Find behind the commit is the control.
+/// The first commit a store ever has lands behind the first question of a Find, which is then of the store that held no
+/// record: each source is `complete` with no result, whichever is asked behind it and whoever wrote, in the bytes of a Find
+/// that no commit met. No page is read. A source whose own question fails, loses its route or has its root refused is
+/// `unavailable`, one whose memory is off says so, and the end of the connection answers for every source, the candidates
+/// among them. A Find behind the commit is the control. Rejects a gateway that reads a page first and asks then, whose
+/// answer tells that another workspace wrote, and one that reads the later source above the state of the first.
 #[tokio::test]
-async fn a_find_that_the_stores_first_commit_races_has_a_gap_and_none_of_its_records() {
+async fn a_find_that_the_stores_first_commit_races_is_of_the_store_without_it() {
     for [first, second] in [["a", "b"], ["b", "a"]] {
-        let lost = || [word(first, "unavailable"), interrupted(second)];
-        let both = |report: fn(&str) -> Value| [first, second].map(report);
-        let (failed, ended) = (Some(CallFailed::Answered), Some(CallFailed::RouteEnded));
+        let [own, other] = [first, second].map(|source| format!("w-{source}"));
+        let beside = |of_second| vec![complete(first), of_second, complete(HOST)];
+        let fails = |fails| (other.as_str(), Some(fails));
+        let unread = || beside(word(second, "unavailable"));
+        let lost = [first, second, HOST].map(|source| word(source, "unavailable"));
         let cases = [
-            (true, 0, None, both(interrupted)),
-            (false, 0, None, both(interrupted)),
-            (true, 0, Some(failed), both(interrupted)),
-            (true, 0, Some(ended), lost()),
-            (true, 0, Some(None), lost()),
-            (true, 1000, None, both(late)),
+            (vec![], None, false, beside(complete(second))),
+            (vec!["w-elsewhere"], None, false, beside(complete(second))),
+            (vec![&other], None, false, beside(complete(second))),
+            (vec![&own, &other], None, false, beside(complete(second))),
+            (vec![&own], None, true, beside(off(second))),
+            (
+                vec![&own],
+                Some(fails(Some(CallFailed::Answered))),
+                false,
+                unread(),
+            ),
+            (
+                vec![&own],
+                Some(fails(Some(CallFailed::RouteEnded))),
+                false,
+                unread(),
+            ),
+            (vec![&own], Some(fails(None)), false, unread()),
+            (
+                vec![&own],
+                Some(fails(Some(CallFailed::Unanswered))),
+                false,
+                lost.to_vec(),
+            ),
         ];
-        for (is_in_both, takes_ms, look, [of_first, of_second]) in cases {
+        for (written, failing, is_off, reports) in cases {
             let double = Workspaces::default();
+            double.store().off = is_off.then(|| unmapped_root(&other)).into_iter().collect();
             let mut bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
             bound.candidates = vec![candidate("mine", "alpha")];
-            let [own, other] = [first, second].map(|source| format!("w-{source}"));
+            let failing = failing.and_then(|(workspace, fails)| {
+                fails.map(|fails| (unmapped_root(workspace), "look", fails))
+            });
+            double.store().failing.extend(failing);
+            let in_order = written.clone().into_iter().map(str::to_owned);
+            let in_order: Vec<String> = in_order.collect();
             let commit = move |store: &mut Store| {
-                store.write(&other, 1, "in-second", "alpha");
-                if is_in_both {
-                    store.write(&own, 1, "in-first", "alpha");
+                for workspace in in_order {
+                    store.write(&workspace, 1, &format!("in-{workspace}"), "alpha");
                 }
-                let (root, takes) = (unmapped_root(&own), Duration::from_millis(takes_ms));
-                store.takes.insert(root.clone(), takes);
-                let next = json!({"created_commit_seq": 1, "object_id": "in-first"});
-                let cut = json!({"truncated": true, "next": next});
-                store.alters = Some((root.clone(), "page", cut));
-                let fails = look.map(|fails| (root, "look", fails));
-                store.failing.extend(fails);
-                // A second commit lands behind the page of the second source, in a workspace that no source reaches: the
-                // look is asked at the state that page was read at, and not at the tip.
-                let later = |store: &mut Store| store.write("w-later", 2, "later", "alpha");
-                store.behind = Some((0, "page", Box::new(later)));
             };
-            double.store().behind = Some((0, "page", Box::new(commit)));
+            double.store().behind = Some((0, "look", Box::new(commit)));
             let answer = bound.find(&[first, second, HOST], "alpha", 1).await;
-            let unread = double.store().alters.take();
-            assert!(unread.is_some(), "no matching page is asked again");
-            let reports = vec![of_first, of_second, complete(HOST)];
-            let expected = found(&[(HOST, "mine")], reports);
-            assert_eq!(answer, expected, "{takes_ms} ms, {look:?}");
-            double.store().takes.clear();
-            let behind = [(first, "in-first"), (second, "in-second")];
+            let is_lost = reports[0] != complete(first);
+            let results: &[_] = if is_lost { &[] } else { &[(HOST, "mine")] };
+            assert_eq!(answer, found(results, reports), "{written:?}");
+            assert!(double.store().calls.iter().all(|(_, kind)| *kind == "look"));
+            if is_lost || is_off {
+                continue;
+            }
+            double.store().failing.clear();
             let answer = bound.find(&[first, second], "alpha", 4).await;
-            let reports = both(complete).to_vec();
-            assert_eq!(answer, found(&behind[usize::from(!is_in_both)..], reports));
+            let keys = [first, second].map(|source| (source, format!("in-w-{source}")));
+            let behind = keys.iter().map(|(source, key)| (*source, key.as_str()));
+            let behind = behind.filter(|(source, _)| written.contains(&&*format!("w-{source}")));
+            let behind: Vec<_> = behind.collect();
+            let reports = vec![complete(first), complete(second)];
+            assert_eq!(answer, found(&behind, reports), "{written:?}");
         }
     }
 }
 
-/// A restore of the first source's workspace lands between two scans of a gateway's first Find. The second source's record
-/// was there throughout, so its report says that the search was cut short, and so does that of a Find over the restored
-/// workspace alone. A Find behind the restore is the control.
-/// Rejects a gateway that takes the restore for the store's first commit and calls every source `complete`.
+/// A restore that lands behind the daemon's word on the first source's workspace, the first that a gateway hears or a page
+/// at 0 once it knows of a commit. That source says that nothing of it was searched, as it was not, and the record of the
+/// second one, which was there throughout, is a result. A Find behind the restore is the control. Rejects a gateway that
+/// says of the restored source that nothing in it matched.
 #[tokio::test]
-async fn a_restore_in_the_middle_of_a_cold_find_leaves_a_gap() {
-    let double = Workspaces::default();
-    double.write("w-a", 3, "in-a", "alpha");
-    double.write("w-b", 4, "in-b", "alpha");
-    double.store().archived = [unmapped_root("w-a")].into();
-    let mut bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
-    bound.candidates = vec![candidate("mine", "alpha")];
-    let restore = |store: &mut Store| store.archived.clear();
-    double.store().behind = Some((0, "page", Box::new(restore)));
-    let answer = bound.find(&["a", HOST], "alpha", 4).await;
-    let reports = vec![interrupted("a"), complete(HOST)];
-    assert_eq!(answer, found(&[(HOST, "mine")], reports));
-    double.store().archived = [unmapped_root("w-a")].into();
-    double.store().behind = Some((0, "page", Box::new(restore)));
-    let answer = bound.find(&["a", "b", HOST], "alpha", 4).await;
-    let reports = vec![interrupted("a"), interrupted("b"), complete(HOST)];
-    assert_eq!(answer, found(&[(HOST, "mine")], reports));
-    let answer = bound.find(&["a", "b"], "alpha", 4).await;
-    let reports = vec![complete("a"), complete("b")];
-    assert_eq!(answer, found(&[("b", "in-b"), ("a", "in-a")], reports));
+async fn a_restore_in_the_middle_of_a_find_leaves_its_source_unsearched() {
+    for (is_known, kind) in [(false, "look"), (true, "page")] {
+        let double = Workspaces::default();
+        double.write("w-a", 3, "in-a", "alpha");
+        double.write("w-b", 4, "in-b", "alpha");
+        let bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+        if is_known {
+            bound.find(&["b"], "alpha", 4).await;
+        }
+        for (sources, results) in [(&["a"][..], &[][..]), (&["a", "b"], &[("b", "in-b")])] {
+            double.store().archived = [unmapped_root("w-a")].into();
+            let restore = |store: &mut Store| store.archived.clear();
+            double.store().behind = Some((0, kind, Box::new(restore)));
+            let answer = bound.find(sources, "alpha", 4).await;
+            let reports = [off("a"), complete("b")][..sources.len()].to_vec();
+            assert_eq!(answer, found(results, reports), "{kind}");
+        }
+        let answer = bound.find(&["a", "b"], "alpha", 4).await;
+        let reports = vec![complete("a"), complete("b")];
+        assert_eq!(answer, found(&[("b", "in-b"), ("a", "in-a")], reports));
+    }
 }
 
-/// Behind the store's first commit each source that stood at 0 is looked at by itself. Where one of them has the state by
-/// then, a source whose own call failed keeps that report and every other one has a gap. The end of the connection at
-/// such a look answers for every source, the candidates among them.
+/// The first commit of a store lands behind the question that the references ask. The Find is of the store that they met:
+/// neither source names the memory of that commit, and both are searched whole. Rejects a Find whose references are of the
+/// store without the commit and whose memory is of the one with it.
 #[tokio::test]
-async fn a_look_behind_the_first_commit_keeps_the_reports_of_failed_calls() {
-    let (failed, ended) = (CallFailed::Answered, CallFailed::RouteEnded);
-    let kept = |a, b| vec![a, b, interrupted("c"), complete(HOST)];
-    let unavailable = ["a", "b", "c", HOST].map(|source| word(source, "unavailable"));
-    let (mine, none): (&[_], &[_]) = (&[(HOST, "mine")], &[]);
-    let look = |fails| ("w-a", "look", fails);
-    let (gap, lost) = (interrupted("a"), word("b", "unavailable"));
-    let cases = [
-        (1, look(failed), mine, kept(gap, interrupted("b"))),
-        (
-            0,
-            ("w-b", "page", ended),
-            mine,
-            kept(interrupted("a"), lost),
-        ),
-        (1, look(CallFailed::Unanswered), none, unavailable.to_vec()),
-    ];
-    for (ahead, (workspace, kind, fails), results, reports) in cases {
-        let double = Workspaces::default();
-        let mut bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b"), ("c", "w-c")]).await;
-        bound.candidates = vec![candidate("mine", "alpha")];
-        double.store().failing = vec![(unmapped_root(workspace), kind, Some(fails))];
-        let commit = |store: &mut Store| store.write("w-c", 1, "in-c", "alpha");
-        double.store().behind = Some((ahead, "page", Box::new(commit)));
-        let answer = bound.find(&["a", "b", "c", HOST], "alpha", 1).await;
-        assert_eq!(answer, found(results, reports), "{workspace} {kind}");
+async fn a_first_commit_behind_the_references_is_no_result_of_the_memory_beside_them() {
+    let sources = ["memory", "host_references"];
+    let double = Workspaces::default();
+    let bound = Bound::new(&double, &bind_of("ws-own", &sources[1..])).await;
+    double.store().calls.clear();
+    let commit = |store: &mut Store| store.write("ws-own", 1, "own", "alpha");
+    double.store().behind = Some((0, "look", Box::new(commit)));
+    let mut of_references = complete("host_references");
+    of_references["freshness"] = json!("stale");
+    let reports = vec![complete("memory"), of_references];
+    let answer = bound.find(&sources, "alpha", 4).await;
+    assert_eq!(answer, found(&[], reports.clone()));
+    let own = unmapped_root("ws-own");
+    assert_eq!(double.store().calls, [(own.clone(), "look"), (own, "look")]);
+    let answer = bound.find(&sources, "alpha", 4).await;
+    assert_eq!(answer, found(&[("memory", "own")], reports));
+}
+
+/// The references and `memory` stand behind one route, so the Find hears once whether it is off: a restore that lands behind
+/// the word that the references met leaves both unsearched, with a term and without one, in either order of the request. A
+/// Find behind the restore is the control. Rejects a gateway that asks for each of the two, whose answer holds a record
+/// beside references that it says were not searched.
+#[tokio::test]
+async fn a_restore_behind_the_references_leaves_the_memory_beside_them_unsearched() {
+    const REFERENCES: &str = "host_references";
+    for (query, is_known, kind) in [
+        ("alpha", false, "look"),
+        ("alpha", true, "page"),
+        ("?", false, "look"),
+        ("?", true, "look"),
+    ] {
+        for order in [["memory", REFERENCES], [REFERENCES, "memory"]] {
+            let double = Workspaces::default();
+            double.write("ws-own", 3, "own", "alpha");
+            let bound = Bound::new(&double, &bind_of("ws-own", &[REFERENCES])).await;
+            if is_known {
+                bound.find(&["memory"], "alpha", 4).await;
+            }
+            let freshness = |source| match (source, query) {
+                (REFERENCES, "alpha") => "stale",
+                _ => "current",
+            };
+            let told = |report: fn(&str) -> Value| {
+                let told = order.map(|source| {
+                    let mut report = report(source);
+                    report["freshness"] = json!(freshness(source));
+                    report
+                });
+                told.to_vec()
+            };
+            double.store().archived = [unmapped_root("ws-own")].into();
+            let restore = |store: &mut Store| store.archived.clear();
+            double.store().behind = Some((0, kind, Box::new(restore)));
+            let answer = bound.find(&order, query, 4).await;
+            assert_eq!(answer, found(&[], told(off)), "{query} {kind} {order:?}");
+            let answer = bound.find(&order, query, 4).await;
+            let own: &[_] = if query == "alpha" {
+                &[("memory", "own")]
+            } else {
+                &[]
+            };
+            assert_eq!(
+                answer,
+                found(own, told(complete)),
+                "{query} {kind} {order:?}"
+            );
+        }
     }
 }
 
@@ -1350,7 +1414,7 @@ async fn a_source_lost_behind_its_first_page_leaves_its_state_to_the_next() {
         let reports = vec![word("a", "unavailable"), complete("b")];
         assert_eq!(answer, found(&[("b", "in-b")], reports), "{page}");
         if lost.is_some() {
-            assert_eq!(double.store().asked_at[..2], [None, Some(5)]);
+            assert_eq!(double.store().asked_at[..3], [Some(1), None, Some(5)]);
             let answer = bound.find(&["b"], "alpha", 1).await;
             assert_eq!(answer["results"][0]["key"], "written-behind");
         }
@@ -1483,6 +1547,8 @@ async fn a_deadline_at_the_last_row_ranks_no_memory() {
     let double = Workspaces::default();
     double.write("ws-own", 1, "own", "alpha bravo");
     let mut bound = Bound::new(&double, &bind_of("ws-own", &[])).await;
+    bound.find(&["memory"], "delta", 1).await;
+    double.store().calls.clear();
     double.store().tick = Duration::from_millis(150);
     for text in ["alpha", "alpha bravo charlie"] {
         bound.candidates = vec![candidate("mine", text)];

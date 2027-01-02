@@ -30,8 +30,8 @@ use crate::case::{
     BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, CaseSet,
     EndCall, EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed,
     ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
-    WriteExpect, WriteStep, holds_alike, load_set, may_name, named_by_version_2, one_report,
-    source_name, takes_form,
+    WriteExpect, WriteStep, gives_none, holds_alike, load_set, may_name, named_by_version_2,
+    one_report, source_name, takes_form,
 };
 use crate::provider::{
     Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
@@ -1797,6 +1797,9 @@ impl Run<'_> {
                 _ => false,
             });
             let taking = |source: &String| taking.is_some_and(|takes| takes.contains(source));
+            if (sources.iter()).any(|it| it.reaches_no_memory && taking(&it.source)) {
+                return Err("a source that takes candidates reports that the binding reached no memory of it".into());
+            }
             let of_lost = |source: &String| {
                 state.lost_to(&find.gateway)
                     && (source == HOST_REFERENCES_SOURCE
@@ -2010,14 +2013,7 @@ fn found(
         return Err("the reports do not name the requested sources in order".into());
     }
     let searched = |source: &str| {
-        sources.iter().any(|report| {
-            report.source == source
-                && !report.reaches_no_memory
-                && matches!(
-                    report.coverage,
-                    Coverage::Complete { .. } | Coverage::Partial { .. }
-                )
-        })
+        (sources.iter()).any(|report| report.source == source && !gives_none(report))
     };
     if results.iter().any(|result| !searched(&result.source)) {
         return Err("a result names a source that its report does not show searched".into());

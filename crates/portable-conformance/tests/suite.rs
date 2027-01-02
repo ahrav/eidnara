@@ -2263,6 +2263,22 @@ fn a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory()
             "{fault:?}: {result:?}"
         );
     }
+    // Such a source holds no memory that the binding could fail to reach, so a report of it never says so, also beside no
+    // result.
+    let none = r#""candidates": [], "expect": {"count": 0}"#;
+    let none = with_memory(&format!(
+        ", {bind}{}",
+        find_of("g", r#"["notes"]"#, 5, none)
+    ));
+    let mut stub = Stub::new(notes);
+    assert_eq!(alone(&mut stub, &none), CaseResult::Pass);
+    stub.fault = Some(Fault::ReachesNoMemory);
+    let result = alone(&mut stub, &none);
+    let says = "a source that takes candidates reports that the binding reached no memory";
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains(says)),
+        "{result:?}"
+    );
     // And on another source than the candidate's: a run that matches a candidate by key and revision alone passes.
     let both = case.replace(
         r#""sources": ["notes"]"#,

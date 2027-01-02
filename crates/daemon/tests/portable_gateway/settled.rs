@@ -17,6 +17,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
+use super::scripted::memory_is_on;
 use super::{after_last, bind_request, handle_of};
 
 /// The wall time every Find here is received at.
@@ -150,6 +151,7 @@ impl Daemon for Surface<'_> {
         Ok(match rows {
             Rows::Tip(_) => self.after(None),
             Rows::Next(next, _) => self.after(Some(next)),
+            Rows::Objects { ids: [], .. } => memory_is_on().to_string().into(),
             Rows::Objects { ids, .. } => {
                 let heads = self.entries.iter();
                 Self::page(

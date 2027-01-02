@@ -284,6 +284,7 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
     );
     let no_form = "The call holds no form or more than one; `memory_write` takes `source`, `write_id` and exactly one of \
                    `put`, `correct` and `retire`.";
+    let two_forms = no_form.replace("no form or more than one", "`retire` beside another form");
     let no_rationale = "The argument `put.content.rationale` is missing.";
     let content = r#"{"category":"FACT","summary":"zebrine","rationale":""}"#;
     let good = format!(r#""source":"memory","write_id":"a-lamp","put":{{"content":{content}}}"#);
@@ -310,7 +311,7 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
         (instead(&form, r#","ref\u0065r" : {"key":"k","revision":1,"order":1,"fields":[]}"#), "not_served", unknown.clone()),
         (instead(&form, r#","refer":{"key":"k","revision":1,"order":1,"fields":[]}"#), "not_served", unknown.clone()),
         (instead(r#""rationale":"""#, r#""rationale":"","author":"zebrine""#), "unknown_member", unknown.clone()),
-        (with(r#""retire":{"key":"k","revision":1}"#), "not_one_form", no_form.to_owned()),
+        (with(r#""retire":{"key":"k","revision":1}"#), "not_one_form", two_forms),
         (instead(&form, ""), "not_one_form", no_form.to_owned()),
         (instead(r#""write_id":"a-lamp","#, ""), "missing_member", "The argument `write_id` is missing.".to_owned()),
         (instead(r#","rationale":"""#, ""), "missing_member", no_rationale.to_owned()),
@@ -397,13 +398,13 @@ fn sentence(word: &str) -> String {
                     "these first words, the last `correct` or `retire` of a key that is still wanted",
                 ),
                 (
-                    "of this contract names that cause or tells that it has ended, so the host sends it again, under a new request id \
-                     and with the same `write_id`, form, pair and content, order or fields, on a later binding",
-                    "names that cause or tells that it has ended, so tell the person, and send it again with the same `write_id`, \
-                     form, pair and content, on a binding",
+                    "of this contract names that cause, and none but that of a Find tells that it has ended, as the row \
+                     `reaches_no_memory` gives, so the host sends it again, under a new request id and with the same `write_id`, form, pair and content, order or fields, on a later binding",
+                    "names that cause, and none but that of a search tells that it has ended, so tell the person, and send it \
+                     again with the same `write_id`, form, pair and content, on a binding",
                 ),
                 (
-                    "when it learns of the end in another way or at times of its own choosing.",
+                    "when it learns of the end so or in another way or at times of its own choosing.",
                     "once the workspace is restored or, where memory was off, once memory is on and this server is launched anew.",
                 ),
             ];

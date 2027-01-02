@@ -119,8 +119,10 @@ async fn behind_an_end_of_an_alias_the_gateway_answers_as_one_that_never_reached
     assert_eq!(answers[5..], [answered("ended"), answered("ended")]);
     let calls = double.store().calls.clone();
     let expected = other.store().calls.clone();
-    // The first Find reads a page of each source, and the chain and the heads of its two results.
-    assert_eq!(calls[5..], expected, "{calls:?}");
+    // The first Find asks once whether memory is on and reads a page of each source, and the chain and the heads of its two
+    // results. The first Find of the binding that never reached the alias asks once too.
+    let (looks, expected) = expected.split_at(1);
+    assert_eq!((&calls[..1], &calls[6..]), (looks, expected), "{calls:?}");
     assert_eq!(open(&double), roots(&["ws-own", "w-b"]));
     // The bytes of the two lines, which a comparison of their values does not hold.
     let mut written = Vec::new();
@@ -380,7 +382,7 @@ async fn a_close_that_ends_the_connection_ends_the_gateway_behind_the_answer() {
     let double = Workspaces::default();
     let mut bound = reached(&double, &[("a", "w-a")]).await;
     let failed = Some(CallFailed::Unanswered);
-    double.store().failing = vec![(unmapped_root("ws-own"), "page", failed)];
+    double.store().failing = vec![(unmapped_root("ws-own"), "look", failed)];
     let requests = [find(&bound.handle, &["memory"]), end(&bound.handle, None)];
     let (served, answers, _) = bound.serve(&requests).await;
     assert_eq!((served, answers.len()), (Served::Lost, 1));

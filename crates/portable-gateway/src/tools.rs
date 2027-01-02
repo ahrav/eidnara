@@ -621,8 +621,8 @@ fn write_step(word: &str) -> &'static str {
              not allow this write of this source, was made while memory was off, or its workspace is archived; no `reach` \
              makes the write allowed, and a new binding does not lift an archive. Against these first words, the last \
              `correct` or `retire` of a key that is still wanted and that is `denied` because memory was off or the \
-             workspace was archived is still owed. No answer names that cause or tells that it has ended, so tell the \
-             person, and send it again with the same `write_id`, form, pair and content, on a binding of the same store, \
+             workspace was archived is still owed. No answer names that cause, and none but that of a search \
+             tells that it has ended, so tell the person, and send it again with the same `write_id`, form, pair and content, on a binding of the same store, \
              workspace identity and principal, once the workspace is restored or, where memory was off, once memory is \
              on and this server is launched anew. Where the same write was sent before and answered `unavailable`, this \
              `denied` leaves open whether that send took effect."
@@ -642,10 +642,9 @@ fn write_step(word: &str) -> &'static str {
 }
 
 /// What the caller of `tool` does at a refused call, by its [`Fault`] as the log has it, `null` where the answer has
-/// none: the rule that the call broke and the path of the member at fault, where that is one of the tool's own arguments or
-/// stands inside one. A member that is
-/// neither reads as an unknown one, whose name the fault does not hold. The fault holds no value of the call, so the
-/// sentence holds none.
+/// none: the rule that the call broke and the path of the member at fault, where there is one and it is one of the tool's
+/// own arguments or stands inside one. A member that is neither reads as an unknown one, whose name the fault does not
+/// hold. The fault holds no value of the call, so the sentence holds none.
 fn refused_step(fault: &Value, tool: &Tool) -> String {
     let Tool {
         name, forms, takes, ..
@@ -663,24 +662,31 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
         " or a member of one"
     };
     let alone = if forms.is_empty() { "" } else { NOT_FOR_ONE };
-    let at_fault = |is: &str| format!("The argument `{}` is {is}.", member.unwrap_or_default());
-    let broken = match rule {
-        "unknown_member" => {
+    let at_fault = |is: &str| match member {
+        Some(member) => format!("The argument `{member}` {is}."),
+        None => "The call breaks a rule of the request.".to_owned(),
+    };
+    let no_character = "holds an escape that stands for no character";
+    let broken = match (rule, member) {
+        ("unknown_member", _) => {
             format!(
                 "The call holds an argument{or_within} that `{name}` does not take; it takes {takes}.{alone}"
             )
         }
-        "not_one_form" => {
+        ("not_one_form", Some(second)) => {
+            format!("The call holds `{second}` beside another form; `{name}` takes {takes}.")
+        }
+        ("not_one_form", None) => {
             format!("The call holds no form or more than one; `{name}` takes {takes}.")
         }
-        "out_of_range" => at_fault("out of its range"),
-        "missing_member" => at_fault("missing"),
-        "wrong_type" => at_fault("of the wrong type"),
-        "repeated_member" => at_fault("given twice"),
-        "not_json" => {
-            "A string of the arguments holds an escape that stands for no character.".to_owned()
-        }
-        "unread" => "The call's line is over its length bound.".to_owned(),
+        ("out_of_range", _) => at_fault("is out of its range"),
+        ("missing_member", _) => at_fault("is missing"),
+        ("wrong_type", _) => at_fault("is of the wrong type"),
+        ("repeated_member", _) => at_fault("is given twice"),
+        // The fault of an escape in a member's name holds its place beside the object that holds it.
+        ("not_json", Some(_)) if fault["place"].is_null() => at_fault(no_character),
+        ("not_json", _) => format!("A string of the arguments {no_character}."),
+        ("unread", _) => "The call's line is over its length bound.".to_owned(),
         _ => "The call breaks a rule of the request.".to_owned(),
     };
     format!("{broken} Fix the call; the same call is refused again.")
@@ -820,13 +826,13 @@ fn write_tool() -> Value {
 }
 
 const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound when this server started. Pass search \
-    terms in `query`, source names in `sources` (use `[\"memory\"]` here), and the maximum result count in `limit`. A \
+    terms in `query`, source names in `sources` (here `[\"memory\"]`), and the most results in `limit`. A \
     standing rule is found only where a search term stands in its text; search once for what you are about to change \
     and once for the act, such as a commit or a push. The \
     JSON answer has `request_id` and ranked `results` plus `sources`, or `refusal` with `request_id` when \
     available. Each result is a pointer (`source`, `key`, `revision`, and optional caution `label`; under version 2 also \
     `provenance` with `scope`, `author` and `applies_to`), not record text; \
-    pass its `source`, `key` and `revision` unchanged to `memory_read`. `label` is `inferred` (no \
+    pass its `source`, `key` and `revision` unchanged to this server's `memory_read`. `label` is `inferred` (no \
     verification or approval stands behind the record: a claim to check), `outdated` (the store holds it as stale, as \
     after the user's `mark_stale`, or as work in progress that was ended, such as finished or cancelled, or as a \
     statement that a later one replaced or made moot: use it as history and look for the current fact) \

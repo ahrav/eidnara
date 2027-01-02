@@ -1613,9 +1613,7 @@ impl Declared {
         let joined = steps.len() > 1;
         let refuse =
             |reason: &str| Err(format!("{reason}: the Finds at steps {}", steps.join(", ")));
-        let shut =
-            |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
-        let mut closed: BTreeSet<&str> = (reports.iter().filter(|r| shut(r)))
+        let mut closed: BTreeSet<&str> = (reports.iter().filter(|r| gives_none(r)))
             .map(|report| report.source.as_str())
             .collect();
         for (_, m) in members() {
@@ -3796,9 +3794,7 @@ impl FindExpect {
         {
             return Err("a source the binding does not allow answers denied".into());
         }
-        let searches = |report: &SourceReport| {
-            !matches!(report.coverage, Coverage::Denied | Coverage::Unavailable)
-        };
+        let searches = |report: &SourceReport| !gives_none(report);
         let searched = match &self.sources {
             None => find.sources.iter().any(|source| allowed(source)),
             Some(_) => reports.clone().any(searches),
@@ -3834,7 +3830,7 @@ impl FindExpect {
         }
         let current = |report: &SourceReport| {
             let freshness = Freshness::Current;
-            report.coverage == Coverage::Complete { freshness }
+            report.coverage == Coverage::Complete { freshness } && !gives_none(report)
         };
         let reported = (self.sources.as_ref()).is_some_and(|reports| reports.iter().all(current));
         let puts = declared.memories.len();
@@ -3959,16 +3955,21 @@ impl FindExpect {
     }
 }
 
+/// Whether the source of `report` gives no result: it answered `denied` or `unavailable`, or the binding reached no memory
+/// of it.
+pub(crate) fn gives_none(report: &SourceReport) -> bool {
+    report.reaches_no_memory || matches!(report.coverage, Coverage::Denied | Coverage::Unavailable)
+}
+
 /// Whether a source of the Find can give a result behind the loss of the store: one of no records but `host_references`,
 /// that the binding allows and the case states neither `denied` nor `unavailable`, or such a source, one of records among
 /// them, that an entry of its candidates names.
 fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> bool {
-    let shut = |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
     let open = |source: &String| {
         let mut stated =
             (expect.sources.iter().flatten()).filter(|report| report.source == *source);
         let allowed = grant.is_some_and(|grant| grant.allows(source, Operation::Find));
-        allowed && find.sources.contains(source) && !stated.any(shut)
+        allowed && find.sources.contains(source) && !stated.any(gives_none)
     };
     let stored = |source: &str| {
         source == HOST_REFERENCES_SOURCE || grant.is_some_and(|grant| grant.of_records(source))

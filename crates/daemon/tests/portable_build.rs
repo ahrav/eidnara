@@ -3287,21 +3287,30 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         }
     };
     let rows = rows.map(|each| std::thread::spawn(move || row(each)));
-    // A Find with no term answers `unavailable` in the outage with no read of the daemon, so it gives no leave to
-    // end: the gateway that then ends with status 1 fails the next call.
-    let (_recorded, mut provider) = bound("gone1");
-    provider
-        .set_store(&StoreState::Unavailable)
-        .expect("the store goes down");
-    provider
-        .find("g", &find_by("", 1000))
-        .expect("the gateway answers");
-    let next = provider.find("g", &find_by("", 1000));
-    assert!(
-        next.as_ref()
-            .is_err_and(|error| error.0.contains("ended before it answered")),
-        "{next:?}"
-    );
+    // Under version 1 a Find with no term reads `complete` of a daemon that is gone, so one that is `unavailable` in the
+    // outage found no loss and gives no leave to end: the gateway that then ends with status 1 fails the next call. Under
+    // version 2 it can have found the loss, and both the next call and the gateway's close take the end.
+    for version in [1, 2] {
+        let operations = ["find", "read", "write"].map(str::to_owned).to_vec();
+        let bind = || BindRequest {
+            versions: vec![version],
+            operations: operations.clone(),
+            ..bind_ws()
+        };
+        for closes in [false, true] {
+            let (_recorded, mut provider) = bound_by("gone1", bind());
+            provider
+                .set_store(&StoreState::Unavailable)
+                .expect("the store goes down");
+            let wordless = find_by("", 1000);
+            provider.find("g", &wordless).expect("the gateway answers");
+            let next = match closes {
+                true => provider.close("g").map(drop),
+                false => provider.find("g", &wordless).map(drop),
+            };
+            assert_eq!(next.is_ok(), version == 2, "version {version}: {next:?}");
+        }
+    }
     // Nor does a Find of `host_records` alone whose budget ended, which reads no daemon, or one of both whose
     // `host_records` is complete, which a loss leaves in no answer. One that answers `unavailable` for both does.
     for (gateway, sources, ends) in [

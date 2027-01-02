@@ -1195,7 +1195,7 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Whether a call, or a close behind an `end`, found the connection, or a call Bind's own route, ended; the end of an
-    /// alias's route is no loss of the gateway. [`serve`] takes no line of a lost gateway, and a caller that takes its
+    /// alias's route is no loss of the gateway, and a Find with no term on version 1 tells of none. [`serve`] takes no line of a lost gateway, and a caller that takes its
     /// requests itself ends it there as well.
     pub fn lost(&self) -> bool {
         self.met.lost.load(Ordering::Relaxed)
@@ -1220,6 +1220,13 @@ impl<D: Daemon> Gateway<D> {
     /// fails or the daemon refuses the source's root with time left, the other sources' results stand beside its
     /// `unavailable`. A daemon lost during
     /// the search answers no result, the candidates' among them, and `unavailable` for each source that was searched.
+    ///
+    /// A source of memory or of the references whose memory is off is `complete` with no result, and its report says with
+    /// `reaches_no_memory` that nothing of it was searched. The daemon tells it by a page at the state 0. Until the gateway
+    /// knows that the store holds a commit, it asks for each such source ahead of its first page whether memory is on, since
+    /// a store with no commit stands at 0 too: a Find that meets one is `complete` with no result. It asks so for each
+    /// source of a Find with no term as well, which reads no page; there the daemon's loss makes a version 1 Find no less
+    /// `complete`, and the gateway serves on.
     ///
     /// The references of the binding's principal are read next, by their pages at the tip, and ranked as the candidates are,
     /// by their fields alone and against the same terms. Their source reports `stale` wherever a term was searched. The scan
@@ -1255,7 +1262,8 @@ impl<D: Daemon> Gateway<D> {
     /// the first read by id is returned and none is answered with no label for want of a word. The row that read serves
     /// gives the result its label by that caution, as the section "What Read serves" states. The whole Find has
     /// one budget, `deadline_ms` from `received`, and each call to the daemon gets what is left of it as its time
-    /// limit; a daemon lost at a call answers the Find `unavailable` whatever time is left, a source whose own route
+    /// limit; a daemon lost at a call answers the Find `unavailable` whatever time is left, but for a version 1 Find with
+    /// no term, a source whose own route
     /// alone ended answers `unavailable` beside the others, and a Find whose budget
     /// has ended otherwise answers by the deadline's rule, whatever its last call met. Find writes nothing and keeps
     /// no row beyond its answer, which holds no store position, score or count of rows read.

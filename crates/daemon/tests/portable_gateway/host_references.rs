@@ -649,7 +649,8 @@ async fn a_plugins_list_still_holds_the_memory_behind_a_hundred_references() {
 }
 
 /// The fixture daemon's seam with pages of two rows at most, which waits ahead of the read `at`, counted from 0 in the
-/// order of a gateway's reads, until the test lets it go on, or meets the loss.
+/// order of a gateway's reads, until the test lets it go on, or meets the loss. The question whether memory is on is not
+/// counted.
 struct Paged {
     wire: Unhurried,
     at: usize,
@@ -730,6 +731,9 @@ impl Seam for Paged {
         mut rows: Rows<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
+        if let Rows::Objects { ids: [], .. } = rows {
+            return self.wire.read(route, rows, limit).await;
+        }
         let is_it = self.reads.fetch_add(1, Ordering::SeqCst) == self.at;
         if is_it {
             match self.loss {
@@ -983,33 +987,6 @@ async fn a_memory_that_is_gone_at_the_references_last_read_is_no_result() {
         let sources = json!([of_memory(report.clone()), report]);
         assert_eq!(answer["sources"], sources, "{lands}");
     }
-}
-
-/// A restore that lands behind the references' page, which an archive left empty, and ahead of the memory's leaves a memory
-/// and no reference: the references do not say `complete`. The next Find names both. Rejects a page at 0 that is taken for
-/// the state that the memory was then read at.
-#[tokio::test]
-async fn a_restore_between_the_references_and_the_memory_is_told() {
-    let daemon = Daemon::start().await;
-    let other = Writer::bound(&daemon, "p-1", "s-other").await;
-    let (memory, _) = pair_of(&other.write("standing", put("delta stands")).await);
-    let referring = Host::bound(&daemon, "s-2").await;
-    referring.hand_in(&["doc-1"], "delta").await;
-    let seam = Paged::of(&daemon, PAGE_2, Loss::Nothing);
-    let waits = Arc::clone(&seam.waits);
-    let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
-    let host = Host::of(gateway, "s-1").await;
-    order(&daemon, MemoryAct::Archive).await;
-    let both = json!({"sources": ["memory", SOURCE]});
-    let landing = order(&daemon, MemoryAct::Restore);
-    let answer = meanwhile(host.find(both.clone()), &waits, landing).await;
-    assert_eq!(keys_of(&answer), [&*memory]);
-    let current = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
-    let torn = partial("read_interrupted");
-    assert_eq!(answer["sources"], json!([current, torn]));
-    let answer = host.find(both).await;
-    assert_eq!(keys_of(&answer), [&*memory, "doc-1"]);
-    assert_eq!(answer["sources"][1], complete());
 }
 
 /// What the daemon answers a hand-in is held to what was sent: a word of the other form, a pair or an order that was not

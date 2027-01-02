@@ -820,12 +820,16 @@ const MEMBERS: [&str; 38] = [
     "outcome",
 ];
 
-/// Those of [`MEMBERS`] whose value is an object, and those whose value is a list of objects. The `sources` of a Bind and
-/// of a Find are strings, which the read for the member passes over as such.
+/// Those of [`MEMBERS`] whose value is an object, and those whose value is a list of objects with the most entries that the
+/// decode reads of it. The `sources` of a Bind and of a Find are strings, which the read for the member passes over as such.
 const OBJECTS: [&str; 8] = [
     "put", "correct", "retire", "refer", "offer", "work", "result", "content",
 ];
-const LISTS: [&str; 3] = ["candidates", "sources", "parts"];
+const LISTS: [(&str, usize); 3] = [
+    ("candidates", MAX_CANDIDATES),
+    ("sources", MAX_LIST_ENTRIES),
+    ("parts", MAX_OFFER_PARTS),
+];
 
 /// The fault of a line that [`decode_request`] refuses, given with or without its line feed; `None` for a line it
 /// decodes. The line is decoded for it; a provider that also wants the refusal takes both from
@@ -833,7 +837,8 @@ const LISTS: [&str; 3] = ["candidates", "sources", "parts"];
 ///
 /// A line with several faults names one. An integer past 64 bits is `wrong_type`. A fault has no member where the line
 /// was refused unread, where it holds no request, where a `write` or a `capture` holds no form, and where the line is no
-/// JSON outside of a member's value.
+/// JSON outside of a member's value. An object or a list that lacks its end is the member at fault, and not the last value
+/// that stands whole in it; a number that ends the line counts as whole.
 pub fn request_fault(line: &[u8]) -> Option<Fault> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     checked(line).err().map(|refused| fault_of(line, &refused))
@@ -846,7 +851,11 @@ fn fault_of(line: &[u8], refused: &Refused) -> Fault {
         Refused::Undecoded(error) => undecoded_fault(line, error),
         // The derived decode also reads a request written as a list of its values.
         _ if !holds_request(line) => Fault::of(Rule::NoOperation, None),
-        Refused::OutOfRange(path) => Fault::at(Rule::OutOfRange, path.clone()),
+        // A path names members, which an object that is written as a list does not hold.
+        Refused::OutOfRange(path) => match Walk::over(line, None) {
+            (Stop::Value, listed) => Fault::at(Rule::WrongType, listed.path),
+            _ => Fault::at(Rule::OutOfRange, path.clone()),
+        },
         Refused::Listed => Fault::at(Rule::WrongType, Walk::over(line, None).1.path),
     }
 }
@@ -896,9 +905,12 @@ fn undecoded_fault(line: &[u8], error: &serde_json::Error) -> Fault {
     // a column in bytes, not in characters. The second is how that reader behaves and no promise of its documentation;
     // `a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name` holds it. The column is the count of
     // bytes the decode took, or one more where the error is at a byte it looked at and did not take.
-    let (stop, Walk { mut path, last, .. }) = Walk::over(line, Some(error.column()));
+    let (stop, walk) = Walk::over(line, Some(error.column()));
+    let Walk { mut path, last, .. } = walk;
     let quoted = message.split('`').nth(1).unwrap_or_default();
     match (what, stop) {
+        // What is out of its range there has no name.
+        (Rule::OutOfRange, _) if walk.is_listed => Fault::at(Rule::WrongType, path),
         (Rule::NotOneForm, _) => Fault::at(what, quoted.to_owned()),
         // The error quotes the member, and the decode stopped in the object that lacks or repeats it.
         (Rule::MissingMember | Rule::RepeatedMember, _) => {
@@ -909,7 +921,7 @@ fn undecoded_fault(line: &[u8], error: &serde_json::Error) -> Fault {
         // The list is at fault, and not its first entry past the bound.
         _ if message.starts_with(PAST_ITS_BOUND) => {
             if path.ends_with(']') {
-                path.truncate(path.rfind('[').unwrap_or_default());
+                path.truncate(holder(&path).len());
             }
             Fault::at(what, path)
         }
@@ -919,7 +931,11 @@ fn undecoded_fault(line: &[u8], error: &serde_json::Error) -> Fault {
         },
         // The decode tells a word that a closed list lacks once it has read on to the next member or the object's end.
         (Rule::OutOfRange, Stop::Name(_) | Stop::Behind) => Fault::at(what, last),
-        (Rule::WrongType | Rule::OutOfRange | Rule::NotJson, Stop::Value) => Fault::at(what, path),
+        (Rule::WrongType | Rule::OutOfRange, Stop::Value | Stop::Whole) => Fault::at(what, path),
+        // A lone half of a surrogate pair is told at the end of its string.
+        (Rule::NotJson, Stop::Whole) if is_escape => Fault::at(what, path),
+        (Rule::NotJson, Stop::Whole | Stop::Behind) => Fault::at(what, holder(&path).to_owned()),
+        (Rule::NotJson, Stop::Value | Stop::Name(_)) => Fault::at(what, path),
         _ => Fault::of(what, None),
     }
 }
@@ -938,12 +954,22 @@ fn request_of(line: &[u8]) -> Option<Reader<'_>> {
     (line.peek() == Some(b'{')).then_some(line)
 }
 
-/// Where the typed decode of a request's line stopped: in the value at the walk's path, in the name of the member of this
-/// count, from 1, in the object there, or behind that object.
+/// Where the typed decode of a request's line stopped.
 enum Stop {
+    /// In the value at the walk's path, or at its opening brace.
     Value,
+    /// At the end of that value, which is whole.
+    Whole,
+    /// In the name of the member of this count, from 1, in the object at the path, or where such a name or the object's end
+    /// is due.
     Name(usize),
+    /// At the end of the object at the path, or behind the request.
     Behind,
+}
+
+/// The path of the object or the list that holds the value at `path`, which is empty for the request itself.
+fn holder(path: &str) -> &str {
+    path.rfind(['.', '[']).map_or("", |end| &path[..end])
 }
 
 /// Lays `member` behind `path`.
@@ -962,6 +988,8 @@ struct Walk {
     at: Option<usize>,
     path: String,
     last: String,
+    /// Whether the value at the path is an object that is written as a list.
+    is_listed: bool,
 }
 
 impl Walk {
@@ -980,14 +1008,21 @@ impl Walk {
 
     /// Reads a value whole; one that is no JSON holds the place.
     fn value(&self, line: &mut Reader<'_>) -> Option<Stop> {
-        let is_whole = line.raw().is_some();
-        (!is_whole || self.is_reached(line)).then_some(Stop::Value)
+        match line.raw() {
+            None => Some(Stop::Value),
+            Some(_) => self.is_reached(line).then_some(Stop::Whole),
+        }
     }
 
     fn object(&mut self, line: &mut Reader<'_>) -> Option<Stop> {
         if !line.take(b'{') {
-            let is_listed = self.at.is_none() && line.peek() == Some(b'[');
-            return self.value(line).or(is_listed.then_some(Stop::Value));
+            self.is_listed = line.peek() == Some(b'[');
+            let is_sought = self.is_listed && self.at.is_none();
+            return self.value(line).or(is_sought.then_some(Stop::Value));
+        }
+        // A decode that is given an object where its type is another does not take the brace.
+        if self.at.is_some_and(|at| at < line.at()) {
+            return Some(Stop::Value);
         }
         let outer = self.path.len();
         for count in 1.. {
@@ -1000,10 +1035,11 @@ impl Walk {
                 return Some(Stop::Name(count));
             };
             join(&mut self.path, member);
-            let stop = match member {
-                _ if OBJECTS.contains(&member) => self.object(line),
-                _ if LISTS.contains(&member) => self.list(line),
-                _ => self.value(line),
+            let list = LISTS.iter().find(|(list, _)| *list == member);
+            let stop = match list {
+                Some((_, most)) => self.list(line, *most),
+                None if OBJECTS.contains(&member) => self.object(line),
+                None => self.value(line),
             };
             if stop.is_some() {
                 return stop;
@@ -1013,7 +1049,9 @@ impl Walk {
         self.is_reached(line).then_some(Stop::Behind)
     }
 
-    fn list(&mut self, line: &mut Reader<'_>) -> Option<Stop> {
+    /// Reads a list, and an entry behind the `most` that the decode reads as one value whatever it holds: such an entry can
+    /// nest objects to any depth.
+    fn list(&mut self, line: &mut Reader<'_>, most: usize) -> Option<Stop> {
         if !line.take(b'[') {
             return self.value(line);
         }
@@ -1023,19 +1061,25 @@ impl Walk {
                 break;
             }
             self.path.push_str(&format!("[{entry}]"));
-            let stop = self.object(line);
+            let is_excess = entry >= most;
+            let stop = if is_excess {
+                self.value(line)
+            } else {
+                self.object(line)
+            };
             if stop.is_some() {
                 return stop;
             }
             self.pass(outer, line);
         }
-        self.is_reached(line).then_some(Stop::Value)
+        self.is_reached(line).then_some(Stop::Whole)
     }
 
     /// Goes on behind a value that was read whole, with the path cut to the `outer` bytes of what holds it.
     fn pass(&mut self, outer: usize, line: &mut Reader<'_>) {
         self.last.clone_from(&self.path);
         self.path.truncate(outer);
+        self.is_listed = false;
         line.take(b',');
     }
 }

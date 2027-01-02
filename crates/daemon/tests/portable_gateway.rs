@@ -2236,6 +2236,8 @@ impl HostHandler for Scripted {
         let refuses = *self.0.refuses.lock().unwrap();
         let refused = refuses.is_some_and(|refuses| refuses(&request));
         let is_shown = request["method"] == "kernel.project.show";
+        // The question whether memory is on, which a gateway asks ahead of its first page: the host's memory is.
+        let is_look = request["object_ids"] == json!([]) && request["as_of"] == 1;
         self.0.requests.lock().unwrap().push(request);
         if refused {
             return RequestOutcome::error("invalid_params", "invalid kernel.read");
@@ -2246,6 +2248,7 @@ impl HostHandler for Scripted {
         let compared = || json!({"state": {"kind": "available"}}).to_string();
         let answer = match is_shown {
             true => (self.0.shown.lock().unwrap().clone()).unwrap_or_else(compared),
+            false if is_look => scripted::memory_is_on().to_string(),
             false => self.0.answer.lock().unwrap().clone(),
         };
         let Ok(mut body) = ctx.reserve_output(answer.len()).await else {
@@ -2495,13 +2498,15 @@ async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logg
     let mut gateway = Gateway::new(host.config());
     let handle = handle_of(&gateway.bind(&bind).await);
     host.script.requests.lock().unwrap().clear();
-    *host.script.refuses.lock().unwrap() = Some(|_| true);
+    // The question whether memory is on is taken, and no page is.
+    *host.script.refuses.lock().unwrap() = Some(|request| request.get("object_ids").is_none());
     let (answers, log) =
         serve_all(&mut gateway, &[find(&handle, "f-2"), find(&handle, "f-3")]).await;
     for answer in &answers {
         assert_eq!(answer["sources"][0]["outcome"], "unavailable", "{answer}");
     }
     let asked: Vec<bool> = (host.script.requests.lock().unwrap().iter())
+        .filter(|request| request.get("object_ids").is_none())
         .map(|request| request.get("top").is_some())
         .collect();
     assert_eq!(

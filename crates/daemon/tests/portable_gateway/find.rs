@@ -592,7 +592,7 @@ impl Seam for Shaped {
         rows: Rows<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        let heads = matches!(rows, Rows::Objects { .. });
+        let heads = matches!(rows, Rows::Objects { ids: [_, ..], .. });
         let first = matches!(rows, Rows::Tip(_));
         let body = self.wire.read(route, rows, limit).await?;
         Ok(match self.shape {

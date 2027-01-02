@@ -88,6 +88,9 @@ enum Kind {
     Whole,
     Chain,
     Heads,
+    /// The question whether memory is on. A script that orders none is of a memory that is on: the double then says so, in
+    /// no time and with no call recorded.
+    Look,
 }
 
 /// When a scripted answer reaches the gateway, against the call's time limit.
@@ -383,8 +386,20 @@ impl Daemon for Scripted {
                 page(Some(next), asked)
             }
             Rows::Objects { ids, as_of } => {
+                let is_look = ids.is_empty() && as_of == Some(1);
+                let next = self
+                    .script
+                    .lock()
+                    .unwrap()
+                    .steps
+                    .front()
+                    .map(|step| step.kind);
+                if is_look && next != Some(Kind::Look) {
+                    return Ok(memory_is_on().to_string().into());
+                }
+                let kind = if is_look { Kind::Look } else { Kind::Heads };
                 let ids = ids.iter().map(|id| (*id).to_owned()).collect();
-                self.answer(Call::Heads(ids, as_of, limit), Kind::Heads, limit)
+                self.answer(Call::Heads(ids, as_of, limit), kind, limit)
             }
         }
     }
@@ -1427,6 +1442,11 @@ async fn long_ids_that_begin_alike_are_two_records_of_a_failed_second_pass() {
     assert_eq!(fixture.find(&request).await, expected);
 }
 
+/// What the daemon answers to the question whether memory is on, where it is.
+pub(super) fn memory_is_on() -> Value {
+    edited(vec![], |body| body["known_as_of"] = json!(1)).expect("a page")
+}
+
 /// What the daemon answers to a read of no object at state 1 where the store stands at `known_as_of`, 1 where memory is on
 /// and 0 where it is off, or a state alone with its `reason`.
 fn look(answer: Result<u64, &str>) -> Step {
@@ -1435,33 +1455,38 @@ fn look(answer: Result<u64, &str>) -> Step {
         Err(reason) => Some(json!({"state": {"kind": "unavailable", "reason": reason}})),
     };
     Step {
-        kind: Kind::Heads,
+        kind: Kind::Look,
         ..read(0, body)
     }
 }
 
-/// A query with no term reads no record, so the source's report goes by what the daemon says of the memory alone: it is
-/// `complete` where memory is on, also in a store with no commit. Where memory is off, where the store is not open, so that
-/// an archive is not known, and where the question fails, the report says beside it that the binding reached no memory.
-/// Behind a daemon that is gone a version 1 binding answers `complete` and serves on, as the published case file of an
-/// outage has it, and a version 2 binding answers `unavailable` and is lost. Rejects a build that answers such a query
-/// without a question, as the release of 29 December does, and one that takes a store that is not open for one whose
-/// memory is on.
+/// A query with no term reads no record and is `complete`, and the report says beside it that the binding reached no memory
+/// where the daemon says so, and not where the store gives no state or the question fails: the memory can be on. Behind a
+/// daemon that is gone a version 1 binding answers `complete` and serves on, as the published case file of an outage has it,
+/// and a version 2 binding answers `unavailable` and is lost. A project's root that the daemon refuses is `unavailable` on
+/// either, and the gateway serves on. Rejects a build that answers such a query without a question, as the release of 29
+/// December does, one that takes a failed question for a memory that is off, and one that takes a refused root for a daemon
+/// that is gone.
 #[tokio::test]
 async fn a_query_with_no_term_is_answered_by_what_the_daemon_says_of_the_memory() {
     let failed = Step {
         body: None,
         ..look(Ok(1))
     };
+    let refused = Step {
+        body: Some(json!({"state": {"kind": "invalid", "reason": "project_mismatch"}})),
+        ..look(Ok(1))
+    };
     for (told, of_version_1, of_version_2) in [
         (look(Ok(1)), complete(), complete()),
         (look(Err("snapshot_diverged")), complete(), complete()),
         (look(Ok(0)), off("memory"), off("memory")),
-        (look(Err("store_starting")), off("memory"), off("memory")),
-        (look(Err("store_unavailable")), off("memory"), off("memory")),
-        (failed, off("memory"), off("memory")),
-        (look(Ok(2)), off("memory"), off("memory")),
-        (lost(Kind::Heads), complete(), outcome("unavailable")),
+        (look(Err("store_starting")), complete(), complete()),
+        (look(Err("store_unavailable")), complete(), complete()),
+        (failed, complete(), complete()),
+        (look(Ok(2)), complete(), complete()),
+        (refused, outcome("unavailable"), outcome("unavailable")),
+        (lost(Kind::Look), complete(), outcome("unavailable")),
     ] {
         let is_lost = told.lost.is_some();
         for (version, report) in [(1, of_version_1), (2, of_version_2)] {
@@ -1481,15 +1506,16 @@ async fn a_query_with_no_term_is_answered_by_what_the_daemon_says_of_the_memory(
     }
 }
 
-/// A gateway's first page at 0 is of a memory that is off or of a store with no commit, and the daemon's next word tells
-/// which. Where it says that memory is on by now, a restore or the first commit came between the two, and the search
-/// was cut short. So it was where the word says none of these, where none comes and where the deadline ends the wait
-/// for it. Once a page above 0 was used the store has a commit, and the gateway asks no more. Rejects a build that
-/// takes a page at 0 with no word behind it for a search with no match, as the release of 29 December does, and one
+/// A gateway that read no state above 0 yet asks whether memory is on ahead of its first page, and reads none where the
+/// answer decides the source: a store with no commit is a search with no match, and a memory that is off says so. A question
+/// that fails, and a store that gives no state, leave the source `unavailable`, and so does a deadline that ends the wait for
+/// the answer or passes behind it. Once the daemon said that memory is on, a page at 0 is of a memory that was archived
+/// since, and the gateway asks no more. Behind a page that failed it tells nothing, since the daemon can have searched for
+/// that one. Rejects a build that takes a page at 0 for a search with no match, as the release of 29 December does, and one
 /// that says of a memory that may be on that the binding reached none.
 #[tokio::test]
 async fn a_first_page_at_0_is_no_search_unless_the_store_has_no_commit() {
-    let at_0 = || read(0, edited(vec![], |body| body["known_as_of"] = json!(0)));
+    let page_at_0 = || edited(vec![], |body| body["known_as_of"] = json!(0));
     let failed = Step {
         body: None,
         ..look(Ok(1))
@@ -1498,26 +1524,53 @@ async fn a_first_page_at_0_is_no_search_unless_the_store_has_no_commit() {
         took: limit_ms(1000),
         ..look(Ok(0))
     };
+    let just = |step: Step| Step {
+        when: When::JustInTime,
+        ..step
+    };
     for (told, report) in [
         (look(Err("snapshot_diverged")), complete()),
         (look(Ok(0)), off("memory")),
-        (look(Ok(1)), partial("read_interrupted")),
-        (look(Err("store_unavailable")), partial("read_interrupted")),
-        (failed, partial("read_interrupted")),
-        (late, partial("deadline")),
+        (look(Err("store_unavailable")), outcome("unavailable")),
+        (failed, outcome("unavailable")),
+        (late, outcome("unavailable")),
+        (just(look(Ok(0))), outcome("unavailable")),
+        (just(look(Err("snapshot_diverged"))), outcome("unavailable")),
+        (lost(Kind::Look), outcome("unavailable")),
     ] {
         let (fixture, handle) = Fixture::bound(usize::MAX).await;
         fixture.calls();
-        fixture.script(vec![at_0(), told]);
+        let is_lost = told.lost.is_some();
+        fixture.script(vec![told]);
         let request = find_request(&handle, "alpha", 5, 1000);
         assert_eq!(fixture.find(&request).await, answer(vec![], report));
-        assert_eq!(fixture.calls().len(), 2);
-        fixture.script(vec![read(0, page(vec![], false))]);
-        assert_eq!(fixture.find(&request).await, answer(vec![], complete()));
-        fixture.script(vec![at_0()]);
-        let found = fixture.find(&request).await;
-        assert_eq!(found, answer(vec![], off("memory")));
-        assert_eq!(fixture.calls().len(), 2);
+        let asked = [Call::Heads(vec![], Some(1), limit_ms(1000))];
+        assert_eq!(fixture.calls(), asked);
+        assert_eq!(fixture.gateway.lost(), is_lost);
+    }
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    let request = find_request(&handle, "alpha", 5, 1000);
+    let fails = || Step {
+        body: None,
+        ..read(0, page_at_0())
+    };
+    let whole = |body| Step {
+        kind: Kind::Whole,
+        ..read(0, body)
+    };
+    for (steps, report) in [
+        (vec![look(Ok(1)), read(0, page_at_0())], off("memory")),
+        (vec![read(0, page(vec![], false))], complete()),
+        (vec![read(0, page_at_0())], off("memory")),
+        (vec![just(read(0, page_at_0()))], partial("deadline")),
+        (vec![fails(), whole(page_at_0())], outcome("unavailable")),
+        (vec![fails(), whole(page(vec![], false))], complete()),
+    ] {
+        fixture.calls();
+        let calls = steps.len();
+        fixture.script(steps);
+        assert_eq!(fixture.find(&request).await, answer(vec![], report));
+        assert_eq!(fixture.calls().len(), calls);
     }
 }
 
@@ -3603,6 +3656,9 @@ async fn a_find_with_candidates_is_malformed() {
 #[tokio::test]
 async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    // Behind this Find the gateway knows that memory is on and that the store has a commit, and asks no more.
+    fixture.script(vec![read(0, page(vec![], false))]);
+    fixture.find(&find_request(&handle, "alpha", 2, 50)).await;
     fixture.calls();
     let rows = (1..=90)
         .rev()

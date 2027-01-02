@@ -281,9 +281,12 @@ async fn with_memory_off_no_answer_tells_whether_a_project_holds_memory() {
     let none = mapped("b-3", "ws-empty", &empty);
     assert_served(&served(&daemon, &holding, KEPT).await, KEPT);
     assert_served(&served(&daemon, &unmapped, UNMAPPED).await, UNMAPPED);
-    let [of_empty, _] = served(&daemon, &none, KEPT).await;
+    let of_empty = served(&daemon, &none, KEPT).await;
+    let of_empty = of_empty.map(|answer| decoded(answer.as_bytes()));
     let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
-    assert_eq!(decoded(of_empty.as_bytes())["sources"], complete);
+    assert_eq!(of_empty[0]["sources"], complete);
+    assert_eq!(of_empty[0]["results"], json!([]));
+    assert_eq!(of_empty[1]["outcome"], "missing");
 
     switch_memory(&daemon, &empty, &tier, OFF_BESIDE_A_VALUE).await;
     let of_none = served(&daemon, &none, KEPT).await;
@@ -413,7 +416,7 @@ async fn an_archived_workspace_says_that_nothing_was_searched_until_its_restore(
     }
 }
 
-/// A store with no commit answers a Find at the state 0, where a route whose memory is off stands too. The daemon tells
+/// A store with no commit gives a Find a page at the state 0, as a route whose memory is off gets one. The daemon tells
 /// the two apart, and so does the answer: a Find of the store is a whole search with no match while memory is on, on a
 /// binding of either version, and says that nothing was searched while it is off. Rejects a gateway that takes each page
 /// at 0 for a memory that is off, and the release of 29 December, which takes each for a store with no commit.
@@ -427,10 +430,11 @@ async fn a_store_with_no_commit_is_told_from_a_memory_that_is_off() {
         switch_memory(&daemon, Path::new(ALPHA_ROOT), &tier, ON).await;
         let [found, _] = served(&daemon, &request, UNMAPPED).await;
         assert_eq!(decoded(found.as_bytes())["sources"], complete);
+        // Read while memory is on: a route whose memory is off is told 0 whatever the store holds.
+        assert_eq!(daemon.tip().await, 0, "the store holds a commit");
         switch_memory(&daemon, Path::new(ALPHA_ROOT), &tier, OFF).await;
         assert_none(&served(&daemon, &request, UNMAPPED).await);
     }
-    assert_eq!(daemon.tip().await, 0, "the store holds a commit");
 }
 
 /// Shared acceptance case 4, the switch: a record that is deleted while memory is off stays absent once it is on again.

@@ -367,8 +367,8 @@ pub enum Variation {
     /// request holds, `{}`, `[]`, a byte that is no UTF-8, a word that is no JSON and an empty line.
     Discarded,
     /// Lines that a reader of JSON may take and the contract does not: a member held twice, also in a capability that
-    /// is dropped and in a member that the outcome does not carry, the escape of a lone surrogate in a text, and an
-    /// integer written `1.0`.
+    /// is dropped and in a member that the outcome does not carry, the escape of a lone surrogate in a text, an integer
+    /// written `1.0`, and `reaches_no_memory` written as a number.
     Unreadable,
     /// Lines with a value of its member's JSON type outside the member's bound: a key, a handle, a workspace id and a
     /// principal of no byte and of one too many, a source kind and a lineage of one too many, and a revision of
@@ -521,6 +521,7 @@ const DECOYS_OF_FIND: Rows = [
         (0, "results[0].key, held twice", r#""results":[{SOURCE,"key":"MARK","key":"MARK","revision":1}],"sources":[REPORTS]"#),
         (0, "results[0].key, with the escape of a lone surrogate", r#""results":[{SOURCE,"key":"MARK\ud800","revision":1}],"sources":[REPORTS]"#),
         (0, "results[0].revision, written `1.0`", r#""results":[{SOURCE,"key":"MARK","revision":1.0}],"sources":[REPORTS]"#),
+        (0, "sources[0].reaches_no_memory, written `1`", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[{SOURCE,"outcome":"complete","freshness":"current","reaches_no_memory":1}REST]"#),
     ],
     &[
         (0, "results[0].key, of no byte", r#""results":[{SOURCE,"key":"","revision":1}],"sources":[REPORTS]"#),
@@ -538,6 +539,7 @@ const DECOYS_OF_FIND: Rows = [
         (0, "sources, in another order than asked", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[TURNED]"#),
         (0, "sources[0].outcome, `denied` beside a result", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[{SOURCE,"outcome":"denied"}REST]"#),
         (0, "sources[LAST].outcome, `unavailable` beside a result", r#""results":[{FINAL,"key":"MARK","revision":1}],"sources":[HEAD{FINAL,"outcome":"unavailable"}]"#),
+        (0, "sources[0].reaches_no_memory, `true` beside a result", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[{SOURCE,"outcome":"complete","freshness":"current","reaches_no_memory":true}REST]"#),
     ],
 ];
 
@@ -1647,6 +1649,7 @@ mod tests {
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].key, held twice","key":"varied results[0].key, held twice","revision":1}],SOURCES"#,
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].key, with the escape of a lone surrogate\ud800","revision":1}],SOURCES"#,
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].revision, written `1.0`","revision":1.0}],SOURCES"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].reaches_no_memory, written `1`","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current","reaches_no_memory":1},{"source":"notes","outcome":"complete","freshness":"current"}]}"#,
             ])),
             (&two, Variation::OutOfBounds, of_both, vec![
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"","revision":1}],SOURCES"#.to_owned(),
@@ -1667,6 +1670,7 @@ mod tests {
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].source, which the Find did not ask","revision":1}],"sources":[{"source":"varied","outcome":"denied"}]}"#,
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].outcome, `denied` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"denied"}]}"#,
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].outcome, `unavailable` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"unavailable"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].reaches_no_memory, `true` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current","reaches_no_memory":true}]}"#,
             ])),
             (&two, Variation::Unfit, of_both, own(&[
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results, one more than the limit 0","revision":1},{"source":"memory","key":"varied results, one more than the limit 1","revision":1},{"source":"memory","key":"varied results, one more than the limit 2","revision":1}],SOURCES"#,
@@ -1679,6 +1683,7 @@ mod tests {
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, in another order than asked","revision":1}],"sources":[{"source":"notes","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}"#,
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].outcome, `denied` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"denied"},{"source":"notes","outcome":"complete","freshness":"current"}]}"#,
                 r#"{"request_id":"q\"1","results":[{"source":"notes","key":"varied sources[1].outcome, `unavailable` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"unavailable"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].reaches_no_memory, `true` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current","reaches_no_memory":true},{"source":"notes","outcome":"complete","freshness":"current"}]}"#,
             ])),
             (&three, Variation::Unfit, of_three, own(&[
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results, one more than the limit 0","revision":1},{"source":"memory","key":"varied results, one more than the limit 1","revision":1},{"source":"memory","key":"varied results, one more than the limit 2","revision":1},{"source":"memory","key":"varied results, one more than the limit 3","revision":1}],SOURCES"#,
@@ -1691,6 +1696,7 @@ mod tests {
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources, in another order than asked","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"complete","freshness":"current"}]}"#,
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].outcome, `denied` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"denied"},{"source":"varied","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"}]}"#,
                 r#"{"request_id":"q\"1","results":[{"source":"notes","key":"varied sources[2].outcome, `unavailable` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"varied","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"unavailable"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].reaches_no_memory, `true` beside a result","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current","reaches_no_memory":true},{"source":"varied","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"}]}"#,
             ])),
             (&read, Variation::Unreadable, "", own(&[
                 r#"{"request_id":"q\"1","outcome":"changed","key":"varied key, held twice","key":"varied key, held twice","revision":1}"#,

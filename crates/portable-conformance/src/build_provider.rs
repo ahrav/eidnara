@@ -1378,12 +1378,14 @@ impl Provider for BuildProvider {
         let wait = with_grace(request.request.deadline_ms);
         if let Some(answer) = self.call::<FindAnswer>(gateway, false, &request.line(), wait)? {
             // A gateway finds its daemon lost only where `may_find_a_loss` says so, in an answer to this line,
-            // and only at a read of the daemon. An answer to a query with no term under the build's tokenizer holds
-            // none; one to a query with a term may hold one, or none where its budget was spent before its first page. The
-            // report of `memory` or of an alias alone tells of a read, since a source of the host's own records reads no
+            // and only at a read of the daemon. Under version 1 an answer to a query with no term under the build's
+            // tokenizer holds none, as release 1 has it. Each other may hold one, or none where its budget was spent
+            // before its first read. The report of `memory` or of an alias alone tells of a read, since a source of the host's own records reads no
             // daemon, and a loss leaves no searched source another word.
+            let grant = self.store.gateways[gateway].grant(&request.request.handle);
+            let is_version_2 = grant.is_some_and(|grant| grant.version == Some(CONTRACT_VERSION_2));
             let lost = self.may_find_a_loss(gateway)
-                && !query_terms(&request.request.query).is_empty()
+                && (is_version_2 || !query_terms(&request.request.query).is_empty())
                 && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
                 && matches!(&answer.body, FindBody::Found { sources, .. }
                 if sources.iter().all(|report| {
@@ -1470,10 +1472,9 @@ struct Gateway {
     reports: Receiver<usize>,
     unreported: usize,
     /// `may_end` that the last answer, to the line sent while the provider holds its daemon down or behind a restart of
-    /// the daemon that the gateway's binding stood through, may have found the daemon lost: `memory` or an alias unavailable in a Find whose query has a term, with each other source unavailable or
+    /// the daemon that the gateway's binding stood through, may have found the daemon lost: `memory` or an alias unavailable in a Find whose query has a term or whose binding is of version 2, with each other source unavailable or
     /// denied, a Read, a `capture` or a `write` that the binding allows answered unavailable (a `write` only of a source for which the build's Bind listed `write`, in a form that the source takes), a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
-    /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
-    /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
+    /// answers it with no read of the daemon where its budget is spent before its first one, and so does a Read whose budget is spent before its lookup, neither of which can be told apart on the
     /// wire from one that found the daemon lost.
     may_end: bool,
     /// The handle of its accepted Bind, and what the binding allows behind each `reach` and `end` answered since.
