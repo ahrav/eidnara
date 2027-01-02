@@ -749,6 +749,68 @@ fn a_store_that_lost_an_acknowledged_commit_with_its_log_is_refused_and_a_whole_
     }
 }
 
+/// Behind a writer that ended with no close, a store whose log reads wrong once between the comparison with its record
+/// and the writer's own reading of the log is refused and left as it is. The classification reads the store through a
+/// connection of its own and compares its newest commit with the record; that connection closes, and SQLite reads the
+/// whole log anew for the writer. A frame that reads as zeros there ends the writer's view at the commit ahead of it,
+/// with no error, as a log cut at that frame would. The hook zeroes one frame of the log behind the writer's open, which
+/// is a device that answers wrong bytes for as long as the open reads the log, and the test writes the frame back behind
+/// the refusal: the store then opens and holds every acknowledged commit. A refusal that has written through the writer,
+/// or whose close moved what was left of the log into the store, fails on the bytes, and leaves no log to write back to.
+/// Found by the outside seat `outside-attack-faults` (h705); its run stands in its finding
+/// `OUTSIDE-attack-wrong-read-empties-the-log`.
+#[test]
+fn a_log_that_reads_wrong_behind_the_comparison_with_its_record_is_refused_and_left_as_it_is() {
+    use std::os::unix::fs::FileExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let written = dir.path().join("written");
+    let store = KernelStore::open(&written).unwrap();
+    for key in ["a", "b", "c"] {
+        commit_domain(&store, key).unwrap();
+    }
+    let acknowledged = highest_commit(&written);
+    let root = dir.path().join("left");
+    copy_family(&written, &root);
+    drop(store);
+
+    let log = fs::read(wal_path(&root)).unwrap();
+    let transactions = log_transactions(&log);
+    let page = u32::from_be_bytes(log[8..12].try_into().unwrap()) as usize;
+    // The first frame of the second commit from the end: the commits ahead of it stand, the two behind it do not.
+    let frame = transactions[transactions.len() - 2].start;
+    let mut wrong = log.clone();
+    wrong[frame..frame + 24 + page].fill(0);
+    let files = [core_path(&root), record_path(&root)];
+    let before = files.clone().map(|path| fs::read(path).unwrap());
+
+    let opened = KernelStore::open_with_hook_for_test(&root, |phase| {
+        if phase == OpenPhase::BeforeFirstWrite {
+            let file = fs::OpenOptions::new()
+                .write(true)
+                .open(wal_path(&root))
+                .unwrap();
+            file.write_all_at(&wrong[frame..frame + 24 + page], frame as u64)
+                .unwrap();
+        }
+    })
+    .map(drop);
+    assert_eq!(opened, Err(KernelError::Inconclusive));
+    let behind = files.clone().map(|path| fs::read(path).unwrap());
+    assert!(behind == before, "the refusal wrote to the store");
+    let log_behind = fs::read(wal_path(&root)).unwrap_or_default();
+    assert!(
+        log_behind == wrong,
+        "the refusal left a log of {} bytes where {} stood",
+        log_behind.len(),
+        wrong.len()
+    );
+
+    // The device reads truly again.
+    fs::write(wal_path(&root), &log).unwrap();
+    drop(KernelStore::open(&root).unwrap());
+    assert_eq!(highest_commit(&root), acknowledged);
+}
+
 /// A1: behind a close that follows a read on each pooled reader, `kernel.sqlite` alone holds every acknowledged
 /// commit, no log stands beside it, and the record names the last. A reader that has read nothing holds no lock, so
 /// without the reads a writer closed ahead of the readers would leave no log either.
