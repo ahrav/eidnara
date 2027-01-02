@@ -308,8 +308,9 @@ and `package-lock.json` in the install directory, run `npm install`, and then
 `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that the harness has. The
 JSON object has the remediation `align_versions` beside that reason. A `restart` that
 would lose the daemon's Bedrock address is not made there either, as below, and says
-that alone. The commands find the two builds by the wire document that each package
-was built from, so two builds with the same one are not told apart here.
+that alone. The commands find the two builds by the daemon's version and by the wire
+document that each package was built from, so two builds that agree in both are not
+told apart here.
 
 A build that has not started or stopped a daemon there yet cannot look: its
 `status` and `doctor` say so and name the stop alone, which holds after each update.
