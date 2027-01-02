@@ -1539,7 +1539,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 19] = [
+const OPTIONS: [&str; 20] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1553,6 +1553,7 @@ const OPTIONS: [&str; 19] = [
     "--directory",
     "--key",
     "--principal",
+    "--no-principal",
     "--drop-unnamed-authors",
     "--to",
     "--from",
