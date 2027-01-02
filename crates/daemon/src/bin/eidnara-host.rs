@@ -1006,6 +1006,10 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
         config = config.with_data_root(&root);
     }
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    // The tool mode's lines are no lines of the contract, and no host writes an `end` to it.
+    if tools.is_none() {
+        gateway = gateway.with_ends_ahead(arrivals.ends_ahead());
+    }
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
         let served = match tools {

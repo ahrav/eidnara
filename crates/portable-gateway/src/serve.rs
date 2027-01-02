@@ -3,6 +3,7 @@
 //! [`Ingress`] read ahead of their turn, each with the instant it arrived, and sheds a line whose client has given
 //! it up, as [`serve_arrivals`] states.
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 use std::sync::mpsc::{Receiver, sync_channel};
@@ -254,19 +255,94 @@ pub struct Ingress {
     arrivals: Receiver<io::Result<Arrival>>,
     room: Arc<Room>,
     reader: Option<JoinHandle<()>>,
+    ends: EndsAhead,
+    /// The number of lines handed over, which is the place in the input of the next one.
+    handed: u64,
+}
+
+/// The `end`s that stand in the input behind the line in work: those that an [`Ingress`] has read and not yet handed
+/// over, each with its place in the input, its handle and its source. PROTOTYPE of the outside seat h588.
+///
+/// A host that takes a source from its principal writes the `end` behind whatever it wrote before, and may use no
+/// answer to those earlier lines for that source. A gateway that is given these `end`s by
+/// [`Gateway::with_ends_ahead`](crate::Gateway::with_ends_ahead) does not search such a source for them, so the
+/// `end` does not wait for work whose every result the host drops, and what the host has just taken back does not
+/// cross its pipe for the seconds that the lines ahead would take.
+#[derive(Debug, Clone, Default)]
+pub struct EndsAhead(Arc<Mutex<VecDeque<EndAhead>>>);
+
+/// One `end` that stands ahead: its place in the input, its handle, and its source where it names one.
+#[derive(Debug)]
+struct EndAhead {
+    place: u64,
+    handle: String,
+    source: Option<String>,
+}
+
+/// The bytes below which a line is looked at for an `end` ahead of its turn. An `end` whose members are written
+/// without escapes holds at most 320 bytes of values.
+const END_AHEAD_BYTES: usize = 1024;
+
+impl EndsAhead {
+    /// The `end`s among `lines`, each at its place, as an [`Ingress`] that has read them all and handed none over
+    /// holds them: for a caller that serves lines it holds already.
+    pub fn of_lines<'a>(lines: impl IntoIterator<Item = &'a [u8]>) -> Self {
+        let ends = Self::default();
+        for (place, line) in (0..).zip(lines) {
+            ends.note(place, line);
+        }
+        ends
+    }
+
+    /// Notes the line at `place` where it decodes as an `end`. A line of [`END_AHEAD_BYTES`] or more is not decoded
+    /// here, so that no long Find is decoded twice; an `end` that long is taken up in its turn alone.
+    fn note(&self, place: u64, line: &[u8]) {
+        if line.len() >= END_AHEAD_BYTES {
+            return;
+        }
+        if let Ok(Request::End(end)) = decode_request_or_fault(line) {
+            let mut ends = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            ends.push_back(EndAhead {
+                place,
+                handle: end.handle,
+                source: end.source,
+            });
+        }
+    }
+
+    /// The line at `place` is handed over, so it stands behind no line any more.
+    fn handed_over(&self, place: u64) {
+        let mut ends = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        while ends.front().is_some_and(|noted| noted.place <= place) {
+            ends.pop_front();
+        }
+    }
+
+    /// Whether `is_one` holds of the handle and the source of an `end` that stands ahead.
+    pub(crate) fn any(&self, is_one: impl Fn(&str, Option<&str>) -> bool) -> bool {
+        let ends = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        (ends.iter()).any(|end| is_one(&end.handle, end.source.as_deref()))
+    }
 }
 
 impl Ingress {
+    /// The `end`s that this ingress has read and not yet handed over, for [`Gateway::with_ends_ahead`](crate::Gateway::with_ends_ahead).
+    pub fn ends_ahead(&self) -> EndsAhead {
+        self.ends.clone()
+    }
+
     /// Starts the thread that reads `input`; an error is the thread's failure to start.
     pub fn start(mut input: impl BufRead + Send + 'static) -> io::Result<Self> {
         let (lines, arrivals) = sync_channel(INGRESS_LINES);
         let room = Arc::new(Room::default());
         let shared = Arc::clone(&room);
+        let ends = EndsAhead::default();
+        let noted = ends.clone();
         let reader = std::thread::Builder::new()
             .name("gateway-ingress".to_owned())
             .spawn(move || {
                 let mut buffer = Vec::new();
-                loop {
+                for place in 0_u64.. {
                     let read = match next_line(&mut input, &mut buffer) {
                         Ok(Some(read)) => read,
                         Ok(None) => return,
@@ -285,6 +361,10 @@ impl Ingress {
                         return;
                     }
                     let line = within.then(|| buffer.clone());
+                    // Ahead of the hand-over, so that an `end` is known no later than the line behind it is served.
+                    if let Some(line) = &line {
+                        noted.note(place, line);
+                    }
                     if lines.send(Ok(Arrival { line, at })).is_err() {
                         return;
                     }
@@ -294,6 +374,8 @@ impl Ingress {
             arrivals,
             room,
             reader: Some(reader),
+            ends,
+            handed: 0,
         })
     }
 }
@@ -314,6 +396,9 @@ impl Iterator for Ingress {
         };
         if let Ok(arrival) = &arrival {
             self.room.give(arrival.line.as_ref().map_or(0, Vec::len));
+            // The line that is handed over is taken up next, so it stands ahead of no line any more.
+            self.ends.handed_over(self.handed);
+            self.handed += 1;
         }
         Some(arrival)
     }
@@ -773,8 +858,8 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{
-        Answered, Arrival, Ingress, Line, Note, Served, Trail, held_by_source, next_line, note,
-        serve, serve_arrivals,
+        Answered, Arrival, Ingress, Line, Note, Served, Trail, held_by_source, next_line, serve,
+        serve_arrivals,
     };
     use crate::{Gateway, GatewayConfig};
 
@@ -1598,77 +1683,40 @@ mod tests {
         );
     }
 
-    /// A measurement of the outside seat h588, which no gate runs: the time and the bytes that the trail adds to one
-    /// `answered` line of a Find that held 32 records of two sources, against the same line without it.
-    /// `cargo test --release -p portable-gateway --lib the_trail_costs -- --ignored --nocapture`
+    /// PROTOTYPE of the outside seat h588. An ingress notes each `end` that it has read, with its handle and its
+    /// source, and drops the note when it hands the line over: behind the hand-over of the first `end` the second
+    /// alone stands ahead, and behind the second's none. An `end` of [`END_AHEAD_BYTES`] or more is not looked at. An
+    /// ingress that kept a note past its hand-over would still name `h-1` behind the second line, and one that
+    /// noted a line by its first member alone would name `h-4`, whose line the decoder refuses.
     #[test]
-    #[ignore = "a measurement, run by hand"]
-    fn the_trail_costs() {
-        let results: Vec<_> = (0..32)
-            .map(|at| portable_contract::FindResult {
-                source: if at % 2 == 0 { "memory" } else { "team" }.to_owned(),
-                key: format!("mem_{at:032x}"),
-                revision: 1,
-                label: None,
-                provenance: None,
-            })
-            .collect();
-        let plain = Answered::of(
-            &json!({}),
-            Some("f-12345-678".to_owned()),
-            "complete".to_owned(),
-        )
-        .unwrap();
-        let (took, waited) = (Duration::from_micros(73_409), Duration::from_micros(5));
-        let rounds = 2_000_000_u32;
-        let mut sink = Vec::with_capacity(256);
-        let mut bytes = [0_usize; 2];
-        let mut nanos = [0_u128; 2];
-        for round in 0..6 {
-            let with = round % 2 == 1;
-            let start = Instant::now();
-            for _ in 0..rounds {
-                sink.clear();
-                if with {
-                    let answered = Answered {
-                        trail: Some(Trail {
-                            held: held_by_source(std::hint::black_box(&results)),
-                            ended: None,
-                        }),
-                        ..Answered::of(
-                            &json!({}),
-                            Some("f-12345-678".to_owned()),
-                            "complete".to_owned(),
-                        )
-                        .unwrap()
-                    };
-                    let line = Note::answered(&answered, took, waited)
-                        .with_trail(&answered, 1_798_846_166_390);
-                    note(&mut sink, &line);
-                } else {
-                    let answered = Answered::of(
-                        &json!({}),
-                        Some("f-12345-678".to_owned()),
-                        "complete".to_owned(),
-                    )
-                    .unwrap();
-                    note(&mut sink, &Note::answered(&answered, took, waited));
-                }
-                std::hint::black_box(&sink);
-            }
-            nanos[usize::from(with)] += start.elapsed().as_nanos();
-            bytes[usize::from(with)] = sink.len();
-        }
-        let per = |side: usize| nanos[side] / (3 * u128::from(rounds));
-        println!(
-            "trail-cost plain_ns={} trail_ns={} added_ns={} plain_bytes={} trail_bytes={} added_bytes={}",
-            per(0),
-            per(1),
-            per(1).saturating_sub(per(0)),
-            bytes[0],
-            bytes[1],
-            bytes[1] - bytes[0]
+    fn an_ingress_notes_each_end_it_has_read_and_drops_the_note_at_the_hand_over() {
+        let padding = " ".repeat(super::END_AHEAD_BYTES);
+        let input = [
+            r#"{"read":{"request_id":"r-1","handle":"h-1","source":"team","key":"k","revision":1,"deadline_ms":5}}"#,
+            r#"{"end":{"request_id":"e-1","handle":"h-1","source":"team"}}"#,
+            r#"{"end":{"request_id":"e-2","handle":"h-2"}}"#,
+            &format!(r#"{{"end":{{"request_id":"e-3","handle":"h-3"}}}}{padding}"#),
+            r#"{"end":{"request_id":"e-4","handle":"h-4","source":"memory"}}"#,
+            "no request",
+        ]
+        .join("\n");
+        let read = Arc::new(AtomicUsize::new(0));
+        let counted = Counted(
+            std::io::Cursor::new(input.clone().into_bytes()),
+            Arc::clone(&read),
         );
-        drop(plain);
+        let mut ingress = Ingress::start(BufReader::new(counted)).unwrap();
+        settled(&read, input.len());
+        let ends = ingress.ends_ahead();
+        let stands = |handle: &str, source: Option<&str>| {
+            ends.any(|noted, of| noted == handle && of == source)
+        };
+        assert!(stands("h-1", Some("team")) && stands("h-2", None));
+        assert!(!stands("h-3", None) && !stands("h-4", Some("memory")));
+        assert!(ingress.next().is_some() && ingress.next().is_some());
+        assert!(!stands("h-1", Some("team")) && stands("h-2", None));
+        assert!(ingress.next().is_some());
+        assert!(!stands("h-2", None));
+        assert_eq!(drained(ingress).len(), 3);
     }
 }

@@ -273,7 +273,7 @@ pub use seed::{
     FOREIGN_PUBLICATION, Intent, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory,
     SeedStanding, SeedStatement, Written, seed, seed_as,
 };
-pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
+pub use serve::{ANOTHER_BUILD, Arrival, EndsAhead, Ingress, Served, serve, serve_arrivals};
 pub use show::{Shown, WorkspaceShow};
 pub use tools::{ToolLaunch, serve_tools};
 
@@ -552,6 +552,12 @@ impl<D: Daemon> Binding<D> {
             .filter(|_| self.served.contains(&Operation::Find))
     }
 
+    /// Whether the binding serves a Find of `source`: a memory that it reaches, or its references.
+    fn finds(&self, source: &str) -> bool {
+        self.source(source, Operation::Find).is_some()
+            || (source == HOST_REFERENCES_SOURCE && self.references_to_find().is_some())
+    }
+
     /// The source of memory `name`, where the binding reaches it.
     fn memory_of<'a>(&'a self, name: &'a str) -> Option<Source<'a, D::Route>> {
         let is_own = name == MEMORY_SOURCE;
@@ -683,6 +689,8 @@ pub struct Gateway<D: Daemon = Wire> {
     met: Met,
     /// The gateway's log has named the daemon's other build, which it does once.
     named_another_build: bool,
+    /// The `end`s that the serving has read behind the line in work; none where it reads no line ahead.
+    ends_ahead: EndsAhead,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -728,7 +736,33 @@ impl<D: Daemon> Gateway<D> {
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
+            ends_ahead: EndsAhead::default(),
         }
+    }
+
+    /// This gateway, which leaves unsearched what an `end` among `ends` will end: a Find reports such a source
+    /// `unavailable` with no result of it and searches its other sources, and a Read of it answers `unavailable`,
+    /// each with no call for that source. PROTOTYPE of the outside seat h588.
+    ///
+    /// An `end` counts by the test by which [`Gateway::end`] answers `ended`: its handle names the binding, which is
+    /// of version 2 and whose Bind listed `end`. One that does not pass leaves every line as it is. An `end` of the
+    /// binding counts for each of its sources. So no line is left unsearched for an `end` that is then answered
+    /// `denied`, unless an earlier `end` of the binding ended it first.
+    #[must_use]
+    pub fn with_ends_ahead(self, ends: EndsAhead) -> Self {
+        Self {
+            ends_ahead: ends,
+            ..self
+        }
+    }
+
+    /// Whether an `end` that stands in the input behind the line in work will end `source` for `binding`.
+    fn is_ending(&self, binding: &Binding<D>, source: &str) -> bool {
+        binding.version == CONTRACT_VERSION_2
+            && binding.lists_end
+            && self.ends_ahead.any(|handle, ended| {
+                binding.is_named(handle) && ended.is_none_or(|ended| ended == source)
+            })
     }
 
     /// An unbound gateway that reaches the daemon through `daemon`, so a test can script the daemon's answers.
@@ -1272,7 +1306,10 @@ impl<D: Daemon> Gateway<D> {
             };
         }
         let binding = self.binding(&request.handle).ok();
+        // What an `end` behind this line will end is left unsearched, and reports `unavailable` where it is served.
+        let is_ending = |source: &str| binding.is_some_and(|held| self.is_ending(held, source));
         let memories: Vec<_> = (request.sources.iter())
+            .filter(|source| !is_ending(source))
             .filter_map(|source| binding?.source(source, Operation::Find))
             .collect();
         let asks_host_records = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
@@ -1283,8 +1320,9 @@ impl<D: Daemon> Gateway<D> {
         let candidates = has_candidates.then(|| request.candidates.as_deref().unwrap_or_default());
         let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
         let asks_references = (request.sources.iter()).any(|it| it == HOST_REFERENCES_SOURCE);
-        let references =
-            (binding.filter(|_| asks_references)).and_then(Binding::references_to_find);
+        let references = (binding
+            .filter(|_| asks_references && !is_ending(HOST_REFERENCES_SOURCE)))
+        .and_then(Binding::references_to_find);
         let searched = find::search(
             &self.daemon,
             &memories,
@@ -1304,6 +1342,9 @@ impl<D: Daemon> Gateway<D> {
                 }
                 None if references.is_some() && source == HOST_REFERENCES_SOURCE => {
                     searched.of_references
+                }
+                None if is_ending(source) && binding.is_some_and(|it| it.finds(source)) => {
+                    Coverage::Unavailable
                 }
                 None => Coverage::Denied,
             };
@@ -1351,9 +1392,12 @@ impl<D: Daemon> Gateway<D> {
     /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says for Find.
     #[must_use = "the answer is Read's only output"]
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
-        let source = (self.binding(&request.handle).ok())
-            .and_then(|binding| binding.source(&request.source, Operation::Read));
+        let binding = self.binding(&request.handle).ok();
+        let source = binding.and_then(|binding| binding.source(&request.source, Operation::Read));
+        let is_ending = binding.is_some_and(|held| self.is_ending(held, &request.source));
         let outcome = match source {
+            // An `end` behind this line will end the source, so the Read asks the daemon nothing.
+            Some(_) if is_ending => ReadOutcome::Unavailable,
             Some(source) => {
                 read::read(
                     &self.daemon,

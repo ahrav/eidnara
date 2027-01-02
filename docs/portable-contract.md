@@ -2076,6 +2076,16 @@ says so.
   answered as that section gives, so its answer may hold records of the source. A Bind, a `reach` or an earlier `end`
   ahead of it adds its own time, which the contract does not bound, and so does the release of what an earlier `end`
   ended.
+- No search for a line ahead of an `end` of what that `end` ends, outside the tool mode. The gateway reads its input
+  ahead of the line in work. Where it has read an `end` that the binding allows, by the handle, the version and Bind's
+  `operations`, while a Find or a Read that the host wrote ahead of that `end` still waits for its turn, it asks the
+  daemon nothing for the source that the `end` names, or for any source of the binding where it names none: a Find
+  reports such a source `unavailable` with no result of it and searches its other sources, and a Read of such a source
+  answers `unavailable`. The line in work is answered whole, as the section on End gives, and so is each line that was
+  taken up before the gateway read the `end`. A `write` and a `capture` ahead of an `end` are worked as before, and an
+  `end` of 1,024 bytes or more is read in its turn alone. So an `end` waits for the line in work, for the other
+  sources of the Finds ahead of it and for each `write`, `capture` and `reach` ahead of it, within the bound of the
+  item above.
 - A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
   `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
   version 1 alone in its `versions` is bound as before.
