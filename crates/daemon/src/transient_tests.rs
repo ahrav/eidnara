@@ -1904,6 +1904,53 @@ async fn a_pass_that_descends_from_another_session_keeps_nothing_of_a_listed_too
     }
 }
 
+/// A switch under another edge is no descent where the session has folds of its own. So its pass asks for nothing that another
+/// session withheld, and keeps a result under the same call.
+#[tokio::test]
+async fn an_edge_into_a_session_with_folds_asks_for_nothing() {
+    let (handler, store, _dir, project) = handler_with_store(Arc::default(), default_test_config());
+    for (channel, session, tools) in [(7, SESSION, &[][..]), (9, "made-other", &[VAULT])] {
+        let mut bound = binding(project.to_str().unwrap(), session);
+        bound.config = keeping(listed(tools));
+        handler.bind_route(test_route(channel), bound);
+    }
+    let turn = json!({ "mid": "a1", "ordinal": 9, "ck": { "role": "assistant", "meta": { "harness_id": "a1" }, "content": [
+        { "kind": { "type": "tool_call", "id": "c1", "name": VAULT, "input": {} } },
+        { "kind": { "type": "tool_result", "id": "c1", "tool_name": VAULT,
+            "output": { "kind": { "type": "text", "text": "amber lantern" } } } },
+    ] } });
+    let turn: IngressMessage = serde_json::from_value(turn).unwrap();
+    let sent = |session: &str, window: Vec<IngressMessage>| {
+        serde_json::to_value(native_cache_request(session, window, Vec::new())).unwrap()
+    };
+    let withheld = sent("made-other", vec![turn.clone()]);
+    call_transform_request_on_channel(&handler, 9, withheld).await;
+    let window = Vec::from_iter((1..=8).map(|at| ck(&format!("m{at}"), at, "a turn")));
+    call_transform_request(&handler, sent(SESSION, window.clone())).await;
+    let ends = [stored_comp(1, 1, 4, "m4", "one through four")];
+    store.append_history_segments(SESSION, &ends).unwrap();
+    call_transform_request(&handler, sent(SESSION, window.clone())).await;
+    let meta = store.load(SESSION).unwrap().meta;
+    assert!(!meta.end_unseen && meta.coverage_ordinal.is_some());
+    let mut switched = sent(SESSION, [&window[..], &[turn]].concat());
+    for (member, value) in [
+        ("lineage_switched", json!(true)),
+        ("descent_edge_id", json!(101)),
+        ("prior_conversation_key", json!("made-prior")),
+        ("new_epoch", json!(1)),
+        ("compaction_observed", json!(true)),
+    ] {
+        switched[member] = value;
+    }
+    let served = call_transform_request(&handler, switched).await;
+    assert_ne!(
+        served["lineage_descent_disposition"], "descended",
+        "{served}"
+    );
+    let word = &store.all_block_identities_for_test(SESSION)["a1"][1].byte_fingerprint;
+    assert_ne!(word, TRANSIENT_DIGEST);
+}
+
 /// A route holds the list of its bind. The tool is listed at the second bind and taken off at the third: a result that
 /// comes under the list has a row without its text, and one that came ahead of it keeps the row that it has. The change
 /// of the list is no edit of a result, so what was dropped of the session stays dropped.

@@ -4827,6 +4827,7 @@ async fn a_fork_asks_behind_a_call_that_made_its_state() {
     for call in [
         json!({ "method": "session.flush", "session_id": SESSION }),
         json!({ "method": "todo_state.set", "session_id": SESSION, "state_json": "[]", "owner_message_id": "c9" }),
+        json!({ "method": "state_sync", "session_id": SESSION, "shadow_generation": 0, "expected_shadow_seq": 0 }),
     ] {
         let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
         withheld_first(&handler, &project, &[], &rows_as(WAITING)).await;
