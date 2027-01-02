@@ -3219,8 +3219,11 @@ serve versions 1 and 2 already.
 - Rejected: a member that says what the daemon was shown, the end of its newest window and the tools behind that. It
   refused 18 of the 218, since an unseen request counted against the write, and it hung on what became of each pass.
 - The plugin reads its array as the request goes out, ahead of the pass, so a pass that fails, is cut or loses its answer
-  changes nothing. It reads backward to the last step that ended; the first request of a process reads the whole array once,
-  for the files to which the harness has saved results.
+  changes nothing. It reads the host's array and not what Eidnara's adapters make of it, since a file that another plugin
+  puts in goes out as well. It reads backward to the last step that ended, and on where a result's arguments stand further
+  ahead; the first request of a process reads the whole array once, for the files to which the harness has saved results.
+- The member is the client's own word, as the transcript is. A client that leaves a listed tool out of it gains nothing that
+  a write without the member does not have.
 - A tool takes what its write says as its call begins, ahead of each wait of its own: the user can stop the turn and send
   the next request meanwhile.
 - A read of a saved result brings the tools of that result. The plugin keeps 256 such files for a session, since a tool can
