@@ -3504,3 +3504,16 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+
+### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
+
+- State: in force (#1324). Written on 2027-01-02.
+- Choice: each change still adds its row to `change_event`, with a NULL `payload`. An event with an `audit` keeps the
+  bytes of its outbox row, an admission only where its cited and supporting approval differ, or where it cited an
+  observation and was neither admitted nor promoted. Rows that stand keep what they hold.
+- Reason: no reader of the product asks for an ordinary event's copy, and each start and each backup reads it.
+- Loss, once the outbox is pruned: an operator finds an ordinary event's kind and object with `sqlite3`, and no longer the
+  object's row at that time. No row says which trigger an admission of another kind named, where its subject's rows do
+  not, nor which of two decisions that one commit folded into a third went with which event. No page promises either.
+  To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
+- Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.
