@@ -482,14 +482,17 @@ reordered unit between two of them, and
 `crates/daemon/src/transform.rs#tag_overlay_replays_stably_and_new_tail_gets_next_number`
 compares the text of single messages by their ids. For the carried message
 `crates/daemon/src/transform/latest_words.rs#the_words_stand_in_each_request_behind_a_summary_that_ends_on_them`,
-`crates/daemon/src/transform/latest_words.rs#the_words_stand_as_the_store_has_them_where_the_summary_ends_behind_them`
-and `crates/daemon/src/transform/latest_words.rs#the_words_stand_behind_a_to_do_list_that_no_message_carries`
+`crates/daemon/src/transform/latest_words.rs#the_words_stand_as_the_store_has_them_where_the_summary_ends_behind_them`,
+`crates/daemon/src/transform/latest_words.rs#the_words_stand_behind_a_to_do_list_that_no_message_carries`
+and `crates/daemon/src/transform/latest_words.rs#an_edit_under_a_summary_in_use_comes_behind_the_words_that_it_covered`
 assert its place and that it stands once. No test asserts the ordering rule for
 every pass.
 Guarantee: The served array is `m0?`, `m1?`, the synthetic todo pair where it has
 no anchor, the carried message where a summary ends behind it, then the retained
 non-synthetic tail in request order. A carried message that the summary ends on
-is the window's own and is retained with the tail. Each retained unit is present
+is the window's own and is retained with the tail. Where it was edited since, the
+covered words have the place of the carried message, made of its tag rows, and the
+window's own follows them as the first of the tail. Each retained unit is present
 exactly once, the carried message at most once, and the synthetic todo pair is
 placed at exactly one position.
 Check: `always` - for every accepted pass, assert the emitted sequence without
@@ -509,7 +512,7 @@ confirmed `out.push` happens at exactly five sites, all inside straight-line
 control flow over the live messages of the request. The carried message made of
 its tag rows (`crates/daemon/src/transform.rs#carried_ahead_of_the_window`) is
 inserted once behind the last render, in `crates/daemon/src/transform.rs#apply_once`.
-Existing check: the five tests named under `Exercised`; all inline, and the
+Existing check: the six tests named under `Exercised`; all inline, and the
 first of the two `test-shards` runs them.
 Impact: A duplicated or reordered message is a provider-visible prefix change,
 which busts the prompt cache at best and produces an invalid conversation at

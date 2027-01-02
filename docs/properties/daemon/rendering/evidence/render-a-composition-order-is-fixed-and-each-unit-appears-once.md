@@ -23,7 +23,9 @@ window no longer holds that message, and
 `crates/daemon/src/transform.rs#carried_ahead_of_the_window` makes it of the
 session's tag rows. It is inserted once, behind the synthetic messages that the
 array begins with, so it is no element of `req.messages`. Where the summary ends
-on the message, the tail loop keeps the window's own.
+on the message, the tail loop keeps the window's own. Where that one was edited
+since, the function makes the covered words of the tag rows as well, and the
+window's own stands behind them.
 
 `build_output_with_tags_inner` (`crates/daemon/src/transform.rs:11678-12156`)
 is the only function that builds the served array. `out` is allocated at `:11695`
@@ -103,7 +105,9 @@ duplicate belt, neither of which reaches the bytes.
    and one that ends behind it with an answer left in the tail. Assert on the
    messages of the transform response, in the pass that renders and in the next:
    the words stand once, in the role `user`, behind m0, m1 and a todo pair
-   without an anchor, and ahead of every message behind the boundary.
+   without an anchor, and ahead of every message behind the boundary. Edit the
+   message that the summary ends on: the covered words keep that place, and the
+   edited message follows them.
 
 ## Investigation log
 

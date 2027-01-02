@@ -366,7 +366,10 @@ sessions, and a long session keeps working inside its context window where the h
   the delete that holds no text.
   Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
   was shown, stay in that store until you run `/eidnara-forget`, as
-  [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says. A note that the agent
+  [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says. In Pi without
+  `eidnara_reduce` they include the words of the message that the session's latest summary ends on, where you typed it:
+  the agent still gets them as they were where that message is edited later. They go with the next summary, or with what
+  is stored of the session. A note that the agent
   wrote with `eidnara_note` and dismissed stays in the Memory Store and can still be read with the `dismissed` or `all`
   filter, but not by default. The text of a session's notes also stays when that session is deleted. All of it at once can be deleted, as
   [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the

@@ -1568,7 +1568,9 @@ repository.
   the messages stay, so the model reads the new text. It is the same with what an earlier pass had made of the part of a
   message that is edited, be it dropped, shortened or cleaned: that goes, and a later pass decides about the new text. A
   tool's output that was dropped with its call stays out with it, whatever it is edited to. Under a summary that is in
-  use an edit is not seen. The message that the summary ends on is an exception where it is the one typed last. It is in
+  use an edit is not seen. Where the summary ends on the message typed last, the words that it covered stay beside it as
+  they were, and the edited message goes out behind them. Where no tag holds those words, as in Pi without
+  `eidnara_reduce`, the daemon stores them by themselves for as long as that summary is the latest. A summary is in
   use from the first answer of the daemon that holds it, also where that answer was
   lost on its way and no request had it. The newest answer of a turn is compared once with what an earlier pass had
   taken as settled, and an edit behind that is not seen either. The plugin measures a window on from the size of the
