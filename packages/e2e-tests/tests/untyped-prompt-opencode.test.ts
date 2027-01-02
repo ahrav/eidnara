@@ -210,5 +210,11 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
             ]),
         );
         expect(users).toHaveLength(2);
+        // The mark of a prompt that nobody typed is the request's: what OpenCode stored of the run stays as it was.
+        const stored = (await h.client.session.messages({ path: { id: session?.id ?? "" } })).data;
+        const [prompt] = stored as Array<{ parts: Array<{ text: string; metadata?: unknown }> }>;
+        expect(prompt?.parts).toHaveLength(1);
+        expect(prompt?.parts[0]?.text).toContain(UNTYPED);
+        expect(prompt?.parts[0]?.metadata).toBeUndefined();
     }, 300_000);
 });

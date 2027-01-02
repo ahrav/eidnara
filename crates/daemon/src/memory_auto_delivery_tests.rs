@@ -536,12 +536,11 @@ async fn a_store_says_since_when_the_plugins_leave_a_trace() {
     let stood = MemoryStore::open(&MemoryStore::test_descriptor(&old, "context")).unwrap();
     stood.keep_capture_mark(Default::default()).unwrap();
     drop(stood);
-    let before = now_ms();
     for _ in 0..2 {
         assert_eq!(open(&new).await.traced_since().unwrap(), Some(0));
     }
     let since = open(&old).await.traced_since().unwrap();
-    assert!((before..=now_ms()).contains(&since.unwrap()), "{since:?}");
+    assert!(since > Some(0), "{since:?}");
     tokio::time::sleep(Duration::from_millis(2)).await;
     assert_eq!(open(&old).await.traced_since().unwrap(), since);
 }

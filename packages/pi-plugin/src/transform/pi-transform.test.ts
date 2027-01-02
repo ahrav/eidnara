@@ -3232,6 +3232,8 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         manager.appendCustomEntry(TYPED_RECORD, { seen: 11 });
         const seen = say("Keep the changelog short.", 11);
         const paired = say("Port the parser.", 12);
+        // A message without a time of its own is of its entry's, which is the time of this line.
+        const bare = say("Squash before merging.", undefined as never);
         const typed = (id: string) => (id === paired ? { text: "Port the parser." } : undefined);
         const offers = [...piCaptureMessages(manager.getBranch(), { typed })];
         expect(offers.map(({ id, untraced }) => [id, untraced])).toEqual([
@@ -3239,12 +3241,14 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
             [without, true],
             [seen, undefined],
             [paired, undefined],
+            [bare, true],
         ]);
         // Only the first pass of a process asks for the time.
         for (const [since, marked, passes] of [
-            [10, [without], 1],
-            [10, [without], 2],
-            [0, [before, without], 1],
+            [10, [without, bare], 1],
+            [10, [without, bare], 2],
+            [0, [before, without, bare], 1],
+            [Date.now() + 60_000, [], 1],
             [undefined, [], 1],
         ] as const) {
             const { rows } = await sent(manager, typed, undefined, since, passes);

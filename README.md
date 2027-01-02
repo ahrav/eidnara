@@ -2019,7 +2019,8 @@ session goes on.
    Eidnara stored and uses it again, if its build can open that store and your user
    file does not have Eidnara off. What you typed in the last 48 hours while the plugin was out is read for memory once
    you go on with that session, and is found by a search alone until you say it again, unless you changed your user file
-   in between. A session that you deleted in Pi
+   in between. Behind an update from `eidnara-2026.12.29` or an older release, what you typed before that update still
+   counts as yours. A session that you deleted in Pi
    meanwhile is told of at the first opening behind that install, as behind an off time and where step 4 of
    [Turning Eidnara off](#turning-eidnara-off) says that it is.
 
