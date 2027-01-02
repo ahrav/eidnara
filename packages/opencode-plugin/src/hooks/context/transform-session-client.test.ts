@@ -4381,6 +4381,50 @@ describe("a request that the daemon does not answer", () => {
         );
     });
 
+    // Rejects an end of the wait behind which what was served last is not looked at, though it would have fitted.
+    it.each([
+        ["transform", "the timer"],
+        ["transform", "the clock alone"],
+        ["transform.boundary", "the timer"],
+        ["transform.boundary", "the clock alone"],
+        ["a transform from the first message on", "the timer"],
+    ])("serves what it served last where the wait ends at %s, by %s", async (at, by) => {
+        await onStoppedClock({ jest, spyOn }, async (advance) => {
+            const host = longHost(9);
+            const wait = { forMs: 40, everyMs: 0, lastMs: 0 };
+            const { send, told, looks, passes, asked } = lone(host, wait, false);
+            const answers = foldReply({ mid: "m1", sequence: 1 }, "the summary");
+            const ends = () => {
+                if (by === "the timer") advance(40);
+                const now = performance.now() + (by === "the timer" ? 0 : 40);
+                spyOn(performance, "now").mockImplementation(() => now);
+                throw Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+            };
+            looks.push(page);
+            // Behind a boundary that the array lacks each pass asks for another one first.
+            const lacks = foldReply({ mid: "gone", sequence: 2 }, "the summary");
+            passes.push(answers, at === "transform" ? answers : lacks);
+            expect((await send()).kind).toBe("applied");
+            host.values.push({ id: "m10", text: HUNDRED });
+            expect((await send()).kind).toBe("applied");
+            host.values.push({ id: "m11", text: HUNDRED });
+            if (at === "transform") passes.push(starts, ends);
+            else if (at === "transform.boundary") looks.push(starts, ends);
+            else {
+                looks.push(starts, page);
+                passes.push(ends);
+            }
+            const before = asked().length;
+            let tries = 0;
+            const publicationRejection = () => (tries++ === 0 ? "no room" : null);
+            const outcome = await send({ publicationRejection });
+            expect([outcome.kind, told]).toEqual(["declined", ["starting"]]);
+            expect(asked().slice(before)).toHaveLength(at.startsWith("a ") ? 3 : 2);
+            expect([at, by, outcome]).toMatchObject([at, by, { servedLastApplied: true }]);
+            expect((host.published.at(-1)?.[0] as Row).text).toBe("the summary");
+        });
+    });
+
     // Rejects a wait that is forgotten where nobody was told of it, since no try had time left to ask the daemon.
     it("waits no second time behind a wait in which it never came to ask", async () => {
         await onStoppedClock({ jest, spyOn }, async (advance) => {

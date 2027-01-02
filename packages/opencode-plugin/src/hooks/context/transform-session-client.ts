@@ -1227,6 +1227,10 @@ export function refusedNotice(
     return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
 }
 
+/** Whether a pass ended since the time of its wait was over. */
+const isOfTime = (error: unknown): boolean =>
+    error instanceof PassDeclined && /^(?:summary|answer)_late$/.test(error.reason);
+
 /** What a pass that ended with `error` met of the daemon. */
 const metBy = (error: unknown): Met | undefined =>
     error instanceof PassDeclined ? error.met : metOf(error);
@@ -1827,8 +1831,11 @@ export function createTransformSessionClient(
             ]);
         const waitsUntil = rerun?.ahead?.until ?? rerun?.absent?.until;
         const signal = waitsUntil === undefined ? lease.signal : inTime(waitsUntil);
+        /** The time is read as well, since a timer does not fire within a long synchronous step. */
+        const isTimeUp = (): boolean =>
+            signal.aborted || performance.now() >= (waitsUntil ?? Infinity);
         /** What the pass holds, or what was served last, can still go out behind the time of the wait. */
-        let isLate = false;
+        let isLate = isOfTime(rerun?.ended?.error);
         /** Whether what went out last went out once more, where this attempt has tried that. */
         let hasServedLast: boolean | undefined;
         let rawOverLimitAfterWait = false;
@@ -1852,9 +1859,7 @@ export function createTransformSessionClient(
             if (states.get(sessionId) !== state) throw new PassDeclined(sessionId, "cleared");
             if (lease.signal.aborted) throw new PassDeclined(sessionId, "superseded");
             source.assertCurrent?.();
-            // The time is read as well, since a timer does not fire within a long synchronous step.
-            const isOver = signal.aborted || performance.now() >= (waitsUntil ?? Infinity);
-            if (isOver && !isLate) throw endOfWait(cut);
+            if (isTimeUp() && !isLate) throw endOfWait(cut);
         };
         let hasTold: SummaryWait | undefined;
         /** The log has it too, for a harness that runs without a screen. */
@@ -2587,7 +2592,7 @@ export function createTransformSessionClient(
             assertCurrentPass();
             // The next prompt waits until a stopped pass has given up its place, so no step of one that
             // has waited goes on behind the stop. This one holds nothing that is charged.
-            const directory = await (rerun?.ahead || rerun?.absent
+            const directory = await ((rerun?.ahead || rerun?.absent) && !isLate
                 ? untilAborted(source.preflight(), signal)
                 : source.preflight());
             assertCurrentPass();
@@ -2612,13 +2617,15 @@ export function createTransformSessionClient(
                     boundaryIndex = discovered.index;
                 } catch (error) {
                     const isDeclined =
-                        error instanceof PassDeclined && error.reason === "discovery_declined";
+                        error instanceof PassDeclined &&
+                        (error.reason === "discovery_declined" || isOfTime(error));
                     // What was served last can go out again from where it began, so the pass goes on to the
                     // capture that shows whether it still fits, and ends behind it. `discover` throws one error of the
                     // daemon as it is, its refusal of the session.
                     const last = isDeclined || isHostCallError(error) ? lastServedAt() : undefined;
                     if (!last) throw error;
                     ended = { error };
+                    isLate = isOfTime(error);
                     ({ boundary, index: boundaryIndex } = last);
                 }
                 // The filter of the host's ids is gone with the walk.
@@ -3332,6 +3339,12 @@ export function createTransformSessionClient(
             appliedAt = performance.now();
             finishPass(true);
         } catch (caught) {
+            const error =
+                caught instanceof CaptureBudgetExceeded
+                    ? new PassDeclined(sessionId, "capture_bytes", caught.message)
+                    : !(caught instanceof PassDeclined) && isTimeUp() && !lease.signal.aborted
+                      ? endOfWait(caught)
+                      : caught;
             if (startsAtFirst && !rerun?.ended) {
                 // A pass that was stopped or overtaken says nothing of its request.
                 const isOver = signal.aborted || source.turn?.aborted === true;
@@ -3342,16 +3355,17 @@ export function createTransformSessionClient(
                     else if (isRefused) state.unanswered = "refused";
                 }
                 const isServable =
-                    !(caught instanceof PassDeclined) || LAST_APPLIED_DECLINES.has(caught.reason);
+                    !(error instanceof PassDeclined) || LAST_APPLIED_DECLINES.has(error.reason);
                 // What was served last began at a fold, so the messages from there on have to be looked at.
-                if (isServable && !failOpenSource && !isOver && lastServedAt()?.boundary) {
+                const isLeft = lease.signal.aborted || source.turn?.aborted;
+                if (isServable && !failOpenSource && !isLeft && lastServedAt()?.boundary) {
                     lease.refund();
                     return execute(sessionId, source, lease, {
                         ...rerun,
                         deliveries,
                         timings,
                         startedAt: passStartedAt,
-                        ended: { error: caught },
+                        ended: { error: isOfTime(error) ? error : caught },
                     });
                 }
             }
@@ -3362,12 +3376,6 @@ export function createTransformSessionClient(
                 source.requestTokensAt && !source.summarizes
                     ? host.idAt(host.length - 1)
                     : undefined;
-            const error =
-                caught instanceof CaptureBudgetExceeded
-                    ? new PassDeclined(sessionId, "capture_bytes", caught.message)
-                    : !(caught instanceof PassDeclined) && signal.aborted && !lease.signal.aborted
-                      ? endOfWait(caught)
-                      : caught;
             const reason = error instanceof PassDeclined ? error.reason : undefined;
             isLate ||= reason === "summary_late" || reason === "answer_late";
             if (reason === "summary_late") state.waitedAt = { boundary: state.boundary ?? null };
