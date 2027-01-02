@@ -1107,6 +1107,37 @@ describe("memory capture checkpoint", () => {
         expect(calls).toHaveLength(3);
     });
 
+    // The daemon keeps what it refuses by each message, so it is sent each batch. Rejects an end at the first batch that is held
+    // back, one that is acknowledged, and a whole checkpoint that goes by what held at its beginning.
+    it("sends each batch of what is held back, and offers it again once it is not", async () => {
+        const calls: [held: boolean, first: string | undefined][] = [];
+        let heldBatches = 2;
+        const capture = createMemoryCaptureCheckpoint({
+            call: async (args) => {
+                const { held = false, messages } = args.body as {
+                    held?: boolean;
+                    messages: CaptureMessage[];
+                };
+                calls.push([held, messages[0]?.id]);
+                return { state: held ? "held" : "accepted" };
+            },
+        });
+        // Three batches of 32.
+        const messages = [...Array(96).keys()].map((n) => ({ ...message, id: `said-${n}` }));
+        const isHeld = () => heldBatches-- > 0;
+        expect(await capture({ ...scope, messages, isHeld })).toBe("disabled");
+        expect(calls.splice(0)).toEqual([
+            [true, "said-0"],
+            [true, "said-32"],
+            [false, "said-64"],
+        ]);
+        expect(await capture({ ...scope, messages, isHeld })).toBe("accepted");
+        expect(calls).toEqual([
+            [false, "said-0"],
+            [false, "said-32"],
+        ]);
+    });
+
     it("offers no message again behind an answer that names a job for one of two", async () => {
         const calls: unknown[] = [];
         const capture = createMemoryCaptureCheckpoint({

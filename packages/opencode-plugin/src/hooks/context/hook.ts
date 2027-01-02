@@ -513,7 +513,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return showCaptureWarning(notice, holds, 20_000);
         },
     );
-    const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
+    const sendCapture = createMemoryCaptureCheckpoint(captureClient);
+    /** Whether what is said in the session is held back now, by a broken settings file above its folder. */
+    const isCaptureHeld = (sessionId: string): boolean =>
+        brokenFileAbove(sessionDirectoryDeps, sessionId) !== undefined;
+    const captureCheckpoint: typeof sendCapture = (input) =>
+        sendCapture({ isHeld: () => isCaptureHeld(input.sessionId), ...input });
     // The names of this instance's commands, so that capture takes a part's mark only for one: those it
     // ran, and those the server lists, read once a transcript is to be offered.
     const knownCommands = new Set<string>();
@@ -814,9 +819,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // The private capture project is configured through its own `opencode.json`; without
         // project config layers the capture agent does not exist, so nothing is queued for it.
         if (projectConfigDisabled() || excludedFromCapture(sessionId)) return true;
-        // The daemon keeps what it refuses in another person's session from that person's later offers, so it is asked there.
-        const isAnothers = declined.peek(sessionId)?.sessionUnresolved !== undefined;
-        if (!isAnothers && brokenFileAbove(sessionDirectoryDeps, sessionId)) return true;
         return captureNoStands(deps.config, deps.directory, named, route);
     };
     const heldByFileNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
@@ -922,7 +924,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** The root that an offer is handed in under: the session's own. At the end of its instance the question of its folder
      * is tried again for as long as the quit waits, and its answer alone decides: under the checkout's root a guess would
      * give the words of a folder in use away, and under the folder's key it would keep a fresh one apart. With no answer it
-     * throws as the question did, and the message is offered again at the end of a later turn within 48 hours. */
+     * throws as the question did, and a later turn or compaction can offer the message again within 48 hours of it. */
     const rootForOffer = async (sessionId: string, directory: string) => {
         while (isCaptureClosing && !areQuestionsOver && !hasRoot(sessionId)) {
             askRootAgain(sessionDirectoryDeps, sessionId);
@@ -979,6 +981,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 });
                 return outcome !== "stopped" ? outcome : guard.stop() ? guard.stoppedBy() : "held";
             } finally {
+                tellHeldByFile(sessionId);
                 guard.release();
                 inHand.delete(entry);
             }
@@ -1054,7 +1057,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         log("memory capture took a command's line that was on its way at a close");
                     if (outcome === "closed") closed();
                     else if (outcome === "deleted") stopped("its session was deleted");
-                    else if (outcome === "disabled") tell("capture is off in the daemon");
+                    else if (outcome === "disabled")
+                        tell(
+                            isCaptureHeld(sessionId)
+                                ? "the settings file above the session's folder cannot be read"
+                                : "capture is off in the daemon",
+                        );
                     else if (outcome === "held") tell("capture is off for its session here");
                 },
                 (error) => {
@@ -1091,18 +1099,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             ];
             if (messages.length === 0) return;
             void tellNewName(sessionId).catch(() => undefined);
-            if (isCaptureClosing) return;
-            if (captureDisabled(sessionId)) {
-                tellHeldByFile(sessionId);
-                return;
-            }
-            void offerUserMessages(sessionId, messages).then(
-                () => tellHeldByFile(sessionId),
-                (error) => {
-                    log(`memory capture user checkpoint pending: ${failureMessage(error)}`);
-                    logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
-                },
-            );
+            if (isCaptureClosing || captureDisabled(sessionId)) return;
+            void offerUserMessages(sessionId, messages).catch((error) => {
+                log(`memory capture user checkpoint pending: ${failureMessage(error)}`);
+                logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
+            });
         } catch (error) {
             log(`memory capture user snapshot failed: ${failureMessage(error)}`);
             logFact("capture", { event: "lost", ...errorFields(error) }, sessionId);
@@ -1368,7 +1369,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             guard.release();
             // Draining is what frees a full queue, so a refused checkpoint must not skip it; a
             // session deleted meanwhile must not be drained under, nor one whose capture is off here by now.
-            if (scope && !guard.stop() && !captureDisabled(sessionId) && !scope.isOver?.())
+            const isOff = captureDisabled(sessionId) || isCaptureHeld(sessionId);
+            if (scope && !guard.stop() && !isOff && !scope.isOver?.())
                 memoryCaptureDrain.schedule(scope);
         }
     };
@@ -1389,7 +1391,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // Where one is not confirmed, or capture is off for the session here by its turn, an opening leaves the queue to
             // that, and the next hello of its session asks again: the read above can name no folder yet, and a file can say no.
             const isLeft = () =>
-                (isDeletionOpen(moduleClient, projectRoot) || captureDisabled(sessionId)) &&
+                (isDeletionOpen(moduleClient, projectRoot) ||
+                    captureDisabled(sessionId) ||
+                    isCaptureHeld(sessionId)) &&
                 (openedSessions.delete(sessionId) || true);
             const isOver = () => excludedFromCapture(sessionId) || isLeft();
             const scope = { sessionId, projectRoot, isUnattended, isOpening: true, isOver };
@@ -1523,15 +1527,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (leftMs > 0) nameLinesOnTheirWay();
         // A question can have been out ahead of the close, also for a poll, and tries on by itself. So the pause that a failed
         // try leaves in the transport is ended here for all of them, while a session to hand in has no answer.
+        // A failed try can take the route of a waiting session that the close tries once more, and its question stays out.
+        const admitted = routedSessions();
         const endPause = (): void => {
-            const handedIn = [...[...inHand].map((entry) => entry.sessionId), ...routedSessions()];
+            const handedIn = [...inHand].map((entry) => entry.sessionId);
+            handedIn.push(...admitted.filter((id) => waitingSessions.has(id)));
             if (!handedIn.every(hasRoot)) moduleClient.endBackoff?.();
         };
         const pauses = setInterval(endPause, 250);
         endPause();
         // The close's own try of a waiting session lasts as long as the wait, as the question of its folder does.
         const attempted = attemptAtClose(leftMs);
-        // Nobody else hands in what the user typed last, unless the session is opened again.
+        // Behind this only a later turn or compaction of the session can hand in what the user typed last, within 48 hours of
+        // it, and nothing hands in a command's line.
         if (pendingUserCaptures.size > 0 && leftMs > 0) {
             const taken = new AbortController();
             await Promise.race([
@@ -1916,17 +1924,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             duration: 20_000,
         });
     };
-    /** The sessions of which a request went out under a whole file at the root above their folder. One that is open as that
-     * file breaks keeps the memory that it has, as one does whose memory is turned off. */
+    /** The sessions of which a request went out under a whole file at the root above the folder that OpenCode named for them.
+     * One that is open as that file breaks keeps the memory that it has, as one does whose memory is turned off. */
     const servedUnderFile = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const memoryOffAbove = (sessionId: string): ReturnType<typeof brokenFileAbove> =>
         servedUnderFile.has(sessionId)
             ? undefined
             : brokenFileAbove(sessionDirectoryDeps, sessionId);
-    const memoryEnabledIn = (sessionId: string): boolean | undefined => {
-        if (memoryOffAbove(sessionId)) return false;
-        servedUnderFile.set(sessionId, true);
-        return deps.config.memory?.enabled;
+    const isOffAbove = (sessionId: string): boolean => {
+        if (memoryOffAbove(sessionId)) return true;
+        // Until then the launch's folder stands for the session's, and its file says nothing of the one above that.
+        if (namedDirectoryBySession.has(sessionId)) servedUnderFile.set(sessionId, true);
+        return false;
     };
     const refusals = createRefusals(MAX_LIVE_USAGE_SESSIONS);
     /** Whether no summary can come for the session. The user's file can have changed since this process started. */
@@ -2027,7 +2036,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         minChars: deps.config.terse_text_compression.min_chars ?? 500,
                     }
                   : undefined,
-            memoryEnabled: memoryEnabledIn,
+            memoryEnabled: deps.config.memory?.enabled,
+            isOffAbove,
             autoSearch: {
                 enabled: deps.config.memory?.auto_search?.enabled ?? true,
                 scoreThreshold: deps.config.memory?.auto_search?.score_threshold ?? 0.6,
@@ -2250,7 +2260,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             isOfThisProject(sessionId) ? projectCaptureOffText(deps.config, true) : undefined,
         memoryOff: (sessionId) => sessionMemoryOff(deps.config, isOfThisProject(sessionId), true),
         autoInject: deps.config.memory?.auto_inject?.enabled,
-        offersCapture: (sessionId) => !captureDisabled(sessionId),
+        offersCapture: (sessionId) => !captureDisabled(sessionId) && !isCaptureHeld(sessionId),
         standingNotice: (sessionId) => standingNotices.get(sessionId),
         keepsOldBlock: (sessionId) => {
             const last = declined.peek(sessionId);

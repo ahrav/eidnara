@@ -45,25 +45,25 @@ impl Offered {
         &self,
         store: &MemoryStore,
     ) -> Result<CaptureEnqueue, memory_store::MemoryStoreError> {
-        store.enqueue_memory_capture_fragment(
-            CaptureSource {
-                project: &self.queue.project,
-                harness: &self.queue.harness,
-                session_id: &self.queue.session,
-                message_id: &self.message.id,
-                role: match self.message.role {
-                    CaptureRole::User => "user",
-                    CaptureRole::Assistant => "assistant",
-                },
-                text: &self.message.text,
+        let source = CaptureSource {
+            project: &self.queue.project,
+            harness: &self.queue.harness,
+            session_id: &self.queue.session,
+            message_id: &self.message.id,
+            role: match self.message.role {
+                CaptureRole::User => "user",
+                CaptureRole::Assistant => "assistant",
             },
-            BesideFragment {
-                lead: &self.beside.lead,
-                tail: &self.beside.tail,
-            },
-            self.beside.said_at_ms,
-            now_ms(),
-        )
+            text: &self.message.text,
+        };
+        let beside = BesideFragment {
+            lead: &self.beside.lead,
+            tail: &self.beside.tail,
+        };
+        if self.queue.is_held {
+            return store.refuse_memory_capture_fragment(source, beside, now_ms());
+        }
+        store.enqueue_memory_capture_fragment(source, beside, self.beside.said_at_ms, now_ms())
     }
 
     /// Takes what was read of the files that the user gave with a message of Pi out of its text, where `tools` take it for a
@@ -106,6 +106,8 @@ pub(super) struct Queue {
     pub(super) queues: Vec<String>,
     pub(super) harness: String,
     pub(super) session: String,
+    /// The harness holds the messages back, so none is taken, and only what the queue refuses leaves its record.
+    pub(super) is_held: bool,
     pub(super) consent: UserConsent<CaptureWord>,
 }
 

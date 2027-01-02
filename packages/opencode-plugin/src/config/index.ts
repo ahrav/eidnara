@@ -791,14 +791,19 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
 export function projectFileWithoutObject(root: string): MemoryOffSource | undefined {
     const path = findTierFile(eidnaraProjectConfigBasePath(root));
     if (path === undefined) return undefined;
-    const source = { tier: "project", shownPath: shownFilePath(path), unread: true } as const;
+    let loaded: LoadedConfigFileDetailed | null;
+    let isRefused = false;
     try {
-        if (readTierFile(path, "project").rejections.length > 0) return source;
+        const { rawText, rejections } = readTierFile(path, "project");
+        isRefused = rejections.length > 0;
+        loaded = loadConfigTextDetailed(path, rawText, "project", rejections);
     } catch {
-        // The load below says whether the file is missing or cannot be read.
+        // This says whether the file is missing or cannot be read.
+        loaded = loadConfigFileDetailed(path, "project");
     }
-    const [tier] = optOutTierOf(loadConfigFileDetailed(path, "project"));
-    return tier?.unread ? source : undefined;
+    const [tier] = optOutTierOf(loaded);
+    if (!isRefused && !tier?.unread) return undefined;
+    return { tier: "project", shownPath: shownFilePath(path), unread: true };
 }
 
 function optOutTierOf(loaded: LoadedConfigFileDetailed | null): MemoryOptOutTier[] {

@@ -187,7 +187,8 @@ sessions, and a long session keeps working inside its context window where the h
   holds an empty `.git` of its own. A new project at the path of an earlier one is given the earlier one's statements.
   Marking one stale by its id, or erasing it by its object id as [Erasing one memory](#erasing-one-memory) says, takes
   it out of the block. A session that began in another folder can be refused in this one: its messages are then not
-  queued for new memory. Eidnara says so. So can a
+  queued for new memory. Eidnara says so. In OpenCode so can one whose messages an earlier release took for the checkout, in
+  a folder that stays a project of its own. So can a
   session whose id the data root already keeps under another name; choose another id. Fork the
   session (Pi) or start a new one (OpenCode) to save memory in this folder. A fork saves what you type in it from then
   on: what you typed in the session before the fork is not read into this folder's memory. Replies of the assistant from
@@ -209,11 +210,10 @@ sessions, and a long session keeps working inside its context window where the h
   of named files is not searchable. On Pi and on OpenCode the tool searches the project of the Git worktree
   root that holds the session's directory, or of that directory outside a repository. The block and capture use the same
   one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder itself, also for what is typed
-  in the last seconds of an instance. What is typed in a folder before the daemon has said which of the two it has is
-  handed in behind that answer. With none by the end of the three seconds that a quit waits, or where that hand-in had
-  failed ahead of the quit, as it does while no daemon runs, it may be read for memory only if
-  you go on with that session, at the end of a turn within 48 hours of it, and what you typed behind the name of a command
-  that runs in a subagent is not. The checkout
+  in the last seconds of an instance. What is typed in a folder before the daemon has said which of the two it has waits for
+  that answer. What the daemon has not taken by the end of the three seconds that a quit waits can be read for memory later
+  only where you go on with that session: behind a turn or a compaction, within 48 hours of the message. What you typed
+  behind the name of a command that runs in a subagent is not read then. The checkout
   root's `memory.enabled` opt-out applies to both. In
   OpenCode, while the deletion of a session is not confirmed, its search and its read answer from the project that the
   deletion's note names. In the
@@ -2642,7 +2642,8 @@ new summary and no review where the file is your own: they wait until it is righ
 no new review until the file is right. A harness that starts beside the
 file, and a new session in Pi, take memory for off, and the search hint unless the project's own file turns it on. In
 OpenCode none does for the file at the root of a checkout where the session starts below that root, and nothing that you
-type there is taken while the file is broken, also in a session that was open before; the session says so once. The memory
+type there is queued for memory while the file is broken, also in a session that was open before; the session says so
+once. What such an open session sends can still be kept where `source_capture.enabled` or a summary reads it. The memory
 tools in OpenCode go by the root's own file wherever the session starts, so there an earlier version stands in for that
 one too; Pi goes by the root's own file as well. A file that the daemon refuses for another of its settings keeps its own
 `false`

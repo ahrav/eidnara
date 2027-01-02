@@ -125,9 +125,9 @@ macro_rules! count_where {
 }
 const STATUS_SQL: &str = count_where!("project=?1");
 /// The same of every queue of the project `?1`: its own, and behind a `:` one for each principal. `;` follows `:` in the order
-/// of the bytes, and a longer name of another project can stand ahead of it.
+/// of the bytes, and the name of another project can stand between the first and the others.
 const PROJECT_STATUS_SQL: &str =
-    count_where!("project>=?1 AND project<?1||';' AND substr(project,length(?1)+1,1) IN ('',':')");
+    count_where!("project>=?1 AND project<?1||';' AND (project=?1 OR project>=?1||':')");
 /// The act of an operator on a project that abandons sources of its queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperatorAct {
@@ -252,6 +252,21 @@ fn pending_capture_counts(
 ) -> rusqlite::Result<(i64, i64)> {
     conn.query_row(PENDING_COUNTS_SQL, [project], |row| {
         Ok((row.get(0)?, row.get(1)?))
+    })
+}
+
+fn count_captures(
+    conn: &GuardedConn<'_>,
+    sql: &str,
+    project: &str,
+) -> rusqlite::Result<CaptureQueueStatus> {
+    conn.query_row(sql, [project], |row| {
+        Ok(CaptureQueueStatus {
+            pending: row.get(0)?,
+            prepared: row.get(1)?,
+            completed: row.get(2)?,
+            failed: row.get(3)?,
+        })
     })
 }
 
@@ -1403,6 +1418,28 @@ impl MemoryStore {
         said_at_ms: Option<i64>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
+        self.offer_fragment(source, beside, said_at_ms, true, now_ms)
+    }
+
+    /// [`Self::enqueue_memory_capture_fragment`] of a source that is not to be taken: where the queue refuses it the record of
+    /// that is left, and where it does not, nothing is.
+    pub fn refuse_memory_capture_fragment(
+        &self,
+        source: CaptureSource<'_>,
+        beside: BesideFragment<'_>,
+        now_ms: i64,
+    ) -> Result<CaptureEnqueue, MemoryStoreError> {
+        self.offer_fragment(source, beside, None, false, now_ms)
+    }
+
+    fn offer_fragment(
+        &self,
+        source: CaptureSource<'_>,
+        beside: BesideFragment<'_>,
+        said_at_ms: Option<i64>,
+        is_taken: bool,
+        now_ms: i64,
+    ) -> Result<CaptureEnqueue, MemoryStoreError> {
         if !(CAPTURE_HARNESSES.contains(&source.harness)
             || source.harness == OBSERVATIONAL_CAPTURE_HARNESS)
             || !matches!(source.role, "user" | "assistant")
@@ -1449,6 +1486,9 @@ impl MemoryStore {
             if is_held_elsewhere(tx, source.session_id, source.project)? {
                 self.record_refused(tx, &source, domain, &text, now_ms)?;
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
+            }
+            if !is_taken {
+                return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })));
             }
             // A placeholder can be longer than what it stands for. The bound is one of a new row:
             // a source that has its row, or that is refused, writes no text.
@@ -2483,33 +2523,22 @@ impl MemoryStore {
         &self,
         project: &str,
     ) -> Result<CaptureQueueStatus, MemoryStoreError> {
-        self.count_captures(STATUS_SQL, project)
+        (self.inner)
+            .with_conn(|conn| count_captures(conn, STATUS_SQL, project))
+            .map_err(Into::into)
     }
 
     /// Whether any queue of `project`, a [`queue_project`], holds a source that its [`Self::memory_capture_status`] counts,
-    /// whichever principal it names, or none.
-    pub fn project_holds_captures(&self, project: &str) -> Result<bool, MemoryStoreError> {
-        let counted = self.count_captures(PROJECT_STATUS_SQL, project)?;
-        Ok(counted != CaptureQueueStatus::default())
-    }
-
-    fn count_captures(
+    /// whichever principal it names, or none. The wait for the store and the count end where `stop` says so.
+    pub fn project_holds_captures(
         &self,
-        sql: &str,
         project: &str,
-    ) -> Result<CaptureQueueStatus, MemoryStoreError> {
-        self.inner
-            .with_conn(|conn| {
-                conn.query_row(sql, [project], |row| {
-                    Ok(CaptureQueueStatus {
-                        pending: row.get(0)?,
-                        prepared: row.get(1)?,
-                        completed: row.get(2)?,
-                        failed: row.get(3)?,
-                    })
-                })
-            })
-            .map_err(Into::into)
+        deadline: Instant,
+        stop: impl Fn() -> bool + Send + 'static,
+    ) -> Result<bool, MemoryStoreError> {
+        let counts = |conn: &GuardedConn<'_>| count_captures(conn, PROJECT_STATUS_SQL, project);
+        let counted = self.inner.with_conn_interruptible(deadline, stop, counts)?;
+        Ok(counted != CaptureQueueStatus::default())
     }
 
     /// The roots and the queues of every project, in one snapshot. The wait for the connection and the running statement end
@@ -8697,7 +8726,13 @@ mod tests {
     fn a_project_holds_the_messages_of_each_name_and_none_of_another_project() {
         let bob = format!("{ACME}:principal:bob");
         let longer = format!("{ACME}0");
-        for (held, holds) in [
+        let holds = |store: &MemoryStore, project| {
+            let deadline = Instant::now() + Duration::from_secs(60);
+            store
+                .project_holds_captures(project, deadline, || false)
+                .unwrap()
+        };
+        for (held, told) in [
             (&[][..], [false, false]),
             (&[(ACME, true)], [true, false]),
             (&[(&bob, true)], [true, false]),
@@ -8709,23 +8744,36 @@ mod tests {
             ),
         ] {
             let (_dir, store) = session_of(&[], held);
-            let held_by = |project| store.project_holds_captures(project).unwrap();
-            assert_eq!([ACME, GLOBEX].map(held_by), holds, "{held:?}");
+            assert_eq!(
+                [ACME, GLOBEX].map(|key| holds(&store, key)),
+                told,
+                "{held:?}"
+            );
         }
+        let (_dir, store) = session_of(&[], &[]);
+        let longer = CaptureSource {
+            project: &format!("{ACME}\0more"),
+            ..source("Run the linter before each commit.")
+        };
+        accepted(store.enqueue_memory_capture(longer, 2).unwrap());
+        assert!(!holds(&store, ACME), "a name that goes on behind a NUL");
         let (_dir, store) = session_of(&[], &[(&bob, true)]);
         let ends = |error: &str| {
             let end = format!(
                 "UPDATE memory_capture_jobs SET text='',abandoned_at_ms=2,last_error='{error}'"
             );
             store.execute_tag_sql_for_test(&end).unwrap();
-            store.project_holds_captures(ACME).unwrap()
+            holds(&store, ACME)
         };
         assert!(ends("model_failed"), "a message that was given up");
         assert!(!ends(CAPTURE_DROPPED), "one that its user dropped");
         assert!(!ends(CAPTURE_REFUSED), "the record of a refused one");
         deletes(&store, std::slice::from_ref(&bob), false, 5).unwrap();
         assert_eq!(marks_of(&store).len(), 2, "one for each queue of the route");
-        assert!(!store.project_holds_captures(ACME).unwrap());
+        assert!(!holds(&store, ACME));
+        let stopped =
+            store.project_holds_captures(ACME, Instant::now() + Duration::from_secs(60), || true);
+        assert!(stopped.is_err(), "no answer where the caller has gone");
     }
 
     /// A lineage root that is stored as bytes and is no text keeps no session from its deletion or its hand-ins, and it

@@ -511,6 +511,12 @@ async fn the_routed_read_says_that_somebodys_message_stands_in_the_queue() {
     told["archive"] = archived["archive"].clone();
     assert_eq!(told["archive"]["state"], "archived", "{archived}");
     assert_eq!(daemon.call_on(boris, ask("his")).await, told);
+
+    // A queue that gives no answer is told of by no member, and never by `false`.
+    let queue = Connection::open(daemon.data_home().join(MEMORY_STORE)).unwrap();
+    queue.execute_batch("ALTER TABLE memory_capture_jobs RENAME TO away").unwrap();
+    told.as_object_mut().unwrap().remove("holds_messages");
+    assert_eq!(daemon.call_on(boris, ask("his")).await, told);
 }
 
 /// The command against a host that answers as told. A host that names another wire than the command's is asked for no

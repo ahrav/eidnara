@@ -3066,6 +3066,21 @@ async fn erase_the_project(handler: &Handler, project: &Path) -> Value {
     erased
 }
 
+/// An answer that the harness holds back does not wait for a pass either, which would store it. Fails for a hold of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_that_is_held_back_waits_for_no_pass() {
+    let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    for (is_back, state, waiting) in [(true, "held", vec![]), (false, "accepted", vec!["m0"])] {
+        let request = json!({
+            "method": "memory.capture", "session_id": SESSION, "held": is_back, "messages": [assistant("m0", "say")],
+        });
+        let answer = handler.handle_memory_capture(test_route(7), &request).await;
+        assert_eq!(tool_body(answer)["state"], state);
+        assert_eq!(held(&handler, 7), waiting);
+    }
+    assert_eq!(queued(&dir), [""; 0]);
+}
+
 /// Whether a held fragment is in the queue behind the pass that shows its message, and behind a later one that leaves the
 /// message out: what the first has shown still counts. It is
 /// dropped where the user's word, its time or a row of its session in another person's queue of the project keeps capture

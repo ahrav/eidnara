@@ -2864,12 +2864,19 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture",
-            &["messages", "model", "told_ms"],
+            &["messages", "model", "told_ms", "held"],
         ) {
             Ok(value) => value,
             Err(error) => return error,
         };
-        if !capture_enabled(&binding) {
+        let Ok(is_held) = request
+            .get("held")
+            .map_or(Ok(false), |held| held.as_bool().ok_or(()))
+        else {
+            return invalid_params_error("memory.capture held must be a boolean");
+        };
+        // A route that was bound under the file for which the messages are held back keeps its no, and takes none of them.
+        if !is_held && !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }
         if let Some(told) = request.get("told_ms") {
@@ -2931,11 +2938,17 @@ impl HandlerCore {
             queues: capture_queues(&binding),
             harness: binding.harness.clone(),
             session,
+            is_held,
             consent: (self.capture_consent).for_session(&binding.config.session_keys),
         });
         let gate = Arc::clone(&self.capture_commit_gate);
         let last_restore = self.last_restore(&binding);
-        let hold = self.route_hold(channel).unwrap_or_default();
+        let mut hold = self.route_hold(channel).unwrap_or_default();
+        if is_held {
+            // What waited for a pass would be stored behind it.
+            let beside = lock_hold(&hold).beside();
+            hold = beside;
+        }
         let is_served = self.process_serves(&queue.session, &binding.reader(), false);
         let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
         let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())
@@ -3013,6 +3026,7 @@ impl HandlerCore {
             let mut rest = offered.iter();
             while let Some(offered) = rest.next() {
                 match offered.enqueue(&store) {
+                    Ok(CaptureEnqueue::Accepted { .. }) if is_held => {}
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
@@ -3029,6 +3043,9 @@ impl HandlerCore {
                         return respond(json!({"state":"store_failed","accepted":accepted}));
                     }
                 }
+            }
+            if is_held {
+                return respond(json!({"state":"held"}));
             }
             let mut answer = json!({"state":"accepted","jobs":accepted});
             if let Some(since_ms) = read_from.untold_since() {

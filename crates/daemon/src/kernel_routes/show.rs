@@ -36,11 +36,15 @@ impl HandlerCore {
         }
         let memory = self.store();
         read_unit(entry.runner, move |budget| {
-            // Ahead of the count: a message that becomes a memory meanwhile is told of by one of the two.
-            let holds = memory.and_then(|store| {
-                let held = store.project_holds_captures(scope.project.digest());
+            let holds = || {
+                let (store, deadline, budget) =
+                    (memory.as_ref()?, budget.deadline()?, budget.clone());
+                let stop = move || budget.is_exhausted();
+                let held = store.project_holds_captures(scope.project.digest(), deadline, stop);
                 held.ok()
-            });
+            };
+            // Ahead of the count: a message that becomes a memory meanwhile is told of by one of the two.
+            let ahead = holds();
             let counted = scope.store.preview_within_budget(budget, |preview| {
                 let project = scope.project.scope();
                 let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
@@ -54,7 +58,9 @@ impl HandlerCore {
                         "kept_for_one_principal": count.kept_for_one_principal,
                         "archive": archive,
                     });
-                    if let Some(holds) = holds {
+                    // One can have come since that look, and the last memory have gone ahead of the count.
+                    let is_empty = ahead == Some(false) && count.live == 0;
+                    if let Some(holds) = if is_empty { holds() } else { ahead } {
                         answer["holds_messages"] = json!(holds);
                     }
                     kernel_response(&KernelOutcome::Available, answer)

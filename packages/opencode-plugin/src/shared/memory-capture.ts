@@ -2066,7 +2066,12 @@ export function foreignSessionNotice(): string {
 
 /** What the user is told in a folder below a checkout's root whose settings file gives no object, as they type. */
 export function heldByFileNotice(file: MemoryOffSource): string {
-    return `What you type in this folder is not kept for memory now: ${memoryOffCause([file])}. It is read later only if that file is right again and you go on with this session within 48 hours.`;
+    return `What you type in this folder is not handed in for memory now: ${memoryOffCause([file])}. It is read later only if that file is right again and you go on with this session within 48 hours; what you type behind a command that runs in a subagent is not.`;
+}
+
+/** What leads the list of memories there, in a session whose requests have none. */
+export function offAboveLine(file: MemoryOffSource): string {
+    return `No request of this session has a memory while ${memoryOffCause([file])}. The list shows what this project keeps.`;
 }
 
 /** What a terminal is told that does not show the session. */
@@ -2095,8 +2100,12 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         stop?: () => boolean;
         /** Ends a call that waits in the client, and the wait for the answer of one that was sent. */
         signal?: AbortSignal;
+        /** Whether a batch is not to be taken, asked ahead of each. The daemon is sent it all the same, since what it refuses
+         * of another person's session has to leave its record. `"disabled"` is the answer then. */
+        isHeld?: () => boolean;
         offer?: CaptureOffer;
     }): Promise<"accepted" | "disabled" | "stopped"> => {
+        let held = false;
         let disabled = false;
         let stopped = false;
         let mismatch: Error | undefined;
@@ -2126,6 +2135,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                         session_id: input.sessionId,
                         project_root: input.projectRoot,
                         model: input.model,
+                        ...(input.isHeld?.() ? { held: true } : {}),
                         messages: batch,
                     },
                     ...(signal ? { signal } : {}),
@@ -2144,6 +2154,13 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
             // nothing, so nothing is acknowledged and nothing failed.
             if (state === "disabled") {
                 disabled = true;
+                batch = [];
+                batchKeys = [];
+                bytes = 0;
+                return;
+            }
+            if (state === "held") {
+                held = true;
                 batch = [];
                 batchKeys = [];
                 bytes = 0;
@@ -2199,6 +2216,6 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         if (disabled) return "disabled";
         if (stopped) return "stopped";
         if (mismatch) throw mismatch;
-        return "accepted";
+        return held ? "disabled" : "accepted";
     };
 }

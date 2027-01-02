@@ -209,14 +209,16 @@ export function brokenFileAbove(
     sessionId: string,
 ): ReturnType<typeof projectFileWithoutObject> {
     const held = deps.projectRootBySession?.get(sessionId);
+    const roots = new Set<string>();
     for (const known of [deps.sessionDirectoryBySession, deps.namedDirectoryBySession]) {
         const directory = known?.get(sessionId);
         if (directory === undefined) continue;
-        for (const root of new Set([resolveProjectRootDirectory(directory), held])) {
-            if (typeof root !== "string" || root === physical(directory)) continue;
-            const file = projectFileWithoutObject(root);
-            if (file) return file;
-        }
+        for (const root of [resolveProjectRootDirectory(directory), held])
+            if (typeof root === "string" && root !== physical(directory)) roots.add(root);
+    }
+    for (const root of roots) {
+        const file = projectFileWithoutObject(root);
+        if (file) return file;
     }
     return undefined;
 }
@@ -229,6 +231,7 @@ function folderFileSaysNo(directory: string): boolean {
     const folder = physical(directory);
     try {
         if (!sessionOwnFile(folder, resolveProjectRootDirectory(folder))) return false;
+        if (projectFileWithoutObject(folder)) return true;
         const { memoryOffSources = [], captureOffSources = [] } =
             inspectPluginConfig(folder).config;
         return [...memoryOffSources, ...captureOffSources].some((no) => no.tier === "project");
@@ -275,13 +278,14 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
                 ]);
                 const [note] = (notes.content ?? []) as { text?: string }[];
                 const { reason } = Object(kept.state) as { reason?: string };
-                // The member is missing where the store of the queue gave no answer, which says nothing of the folder.
-                const isCounted = kept.memories !== 0 || typeof kept.holds_messages === "boolean";
-                if (!STORE_OPENS.includes(String(reason)) && isCounted) {
+                if (!STORE_OPENS.includes(String(reason))) {
                     if (kept.memories !== 0 || kept.holds_messages || note?.text !== NO_NOTES)
                         return true;
-                    await client.forgetRoute?.(sessionId, folder);
-                    return false;
+                    // It is missing where the store of the queue gave no answer, which says nothing of the folder.
+                    if (kept.holds_messages === false) {
+                        await client.forgetRoute?.(sessionId, folder);
+                        return false;
+                    }
                 }
             } catch (error) {
                 const isAnswer = isHostCallError(error) && error.kind === "terminal";

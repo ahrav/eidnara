@@ -1546,6 +1546,68 @@ async fn a_session_with_a_retained_source_under_another_name_or_none_is_a_mismat
     assert_eq!(rig.status(BOB)["pending"], 0);
 }
 
+/// What a harness holds back is taken nowhere, whoever typed it: in a session of nobody's, in one that another person was
+/// served and of which the queue holds nothing, and in one whose first messages stand there. In the last alone it is refused,
+/// with the record that keeps it from being captured as the first person's once her name is back. So it is on a route that
+/// was bound with memory off, where a hand-in that is not held back answers `disabled` and leaves no record. The message of
+/// nobody's session is taken once it is held back no more.
+///
+/// Fails for a hand-in that stores what the queue does not refuse, for one that leaves no record, and for one that a route
+/// with memory off answers ahead of that.
+#[tokio::test]
+async fn what_is_held_back_is_taken_nowhere_and_still_refused_for_another_person() {
+    for memory_enabled in [true, false] {
+        let rig = Rig::new().await;
+        let hand_in = async |(channel, session, _): Route, held: Value, id: &str| {
+            let messages = [json!({"id": id, "role": "user", "text": PNPM})];
+            let request = json!({
+                "method": "memory.capture", "session_id": session, "held": held, "messages": messages,
+            });
+            rig.handler
+                .handle_memory_capture(test_route(channel), &request)
+                .await
+        };
+        let in_her_session = (42, ALICE.1, BOB.2);
+        for route in [in_her_session, NOBODY] {
+            let config = DaemonConfig {
+                memory_enabled,
+                ..capture_config()
+            };
+            rig.open_with(route, config);
+        }
+        rig.block(ALICE).await;
+        let back = json!({"state": "held"});
+        for route in [NOBODY, in_her_session] {
+            assert_eq!(body(hand_in(route, json!(true), "typed").await), back);
+            assert_eq!(capture_rows(&rig), 0, "{route:?}");
+        }
+        assert_eq!(rig.offer(ALICE, "hers", RULE).await["state"], "accepted");
+        let refused = json!({"state": "project_mismatch", "accepted": []});
+        let his = hand_in(in_her_session, json!(true), "his").await;
+        assert_eq!(body(his), refused, "memory on: {memory_enabled}");
+        let record: String = rig.stored(ALICE, "his", "last_error");
+        assert_eq!(record, "refused_for_principal");
+        let unheld = body(hand_in(in_her_session, json!(false), "his-too").await);
+        let (state, rows) = match memory_enabled {
+            true => ("project_mismatch", 3),
+            false => ("disabled", 2),
+        };
+        assert_eq!(
+            (&unheld["state"], capture_rows(&rig)),
+            (&json!(state), rows)
+        );
+        // Her harness offers the whole of the session once her name is back.
+        assert_eq!(rig.offer(ALICE, "his", PNPM).await["state"], "accepted");
+        let text: String = rig.stored(ALICE, "his", "text");
+        assert_eq!(text, "", "his words are no memory of hers");
+        rig.open(NOBODY);
+        assert_eq!(rig.offer(NOBODY, "typed", PNPM).await["state"], "accepted");
+        assert_eq!(rig.stored::<String>(NOBODY, "typed", "text"), PNPM);
+        let malformed = hand_in(NOBODY, json!("yes"), "typed").await;
+        assert_eq!(error_code(malformed), "invalid_params");
+    }
+}
+
 /// A refused request names what was taken ahead of its first refusal, whatever the store says of a message behind that:
 /// one that it holds already, or one at which it fails. What stands behind that one leaves its record all the same.
 /// Where the store fails at the first refusal itself, the answer says so, and the request offered again leaves its records.

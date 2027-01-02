@@ -32,6 +32,7 @@ import {
     markOpenCodeCommandParts,
     memoryOffBeside,
     memoryStatusText,
+    offAboveLine,
     type sessionMemoryOff,
     statusOfRoot,
     TYPED_AT,
@@ -611,10 +612,8 @@ async function executeMemoryList(
     request: MemoryListRequest | { objectId: string },
     signal: AbortSignal,
 ): Promise<MemoryList> {
-    const above = deps.memoryOffAbove?.(sessionId);
-    if (!deps.kernelClient || above) {
-        const sources = above ? [above] : deps.memoryOffSources;
-        const text = renderToolStateText({ kind: "disabled", sources });
+    if (!deps.kernelClient) {
+        const text = renderToolStateText({ kind: "disabled", sources: deps.memoryOffSources });
         return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
     }
     const projectRoot = await deps.namedProjectRoot?.(sessionId);
@@ -648,6 +647,8 @@ async function executeMemoryList(
         signal,
     });
     if (list === undefined || isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    const above = deps.memoryOffAbove?.(sessionId);
+    if (above) list.text = `${offAboveLine(above)}\n\n${list.text}`;
     const repeats = deps.rejectedRepeats?.(sessionId);
     if (repeats === undefined) return list;
     // It leads the page, since the list itself shows no rejected memory and a dialog can cut the end.

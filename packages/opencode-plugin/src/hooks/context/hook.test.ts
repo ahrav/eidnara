@@ -12134,6 +12134,7 @@ describe("eidnara hook", () => {
                 [{ holds_messages: true }, tree.below],
                 [{ memories: 1, holds_messages: undefined }, tree.below],
                 [{ note: "- **#1**: Go on with the crane." }, tree.below],
+                [{ note: "- **#1**: Go on.", holds_messages: undefined }, tree.below],
                 [{}, tree.first],
             ] as const) {
                 fake.folders.holds = () => held;
@@ -12224,7 +12225,17 @@ describe("eidnara hook", () => {
                     }
                 }
             }
+            // A file of the folder that the daemon does not read, and the plugin could.
+            writeFileSync(file, Uint8Array.from([...Buffer.from("{} // "), 0xff]));
+            expect(await rootOf("ses-own-no-text")).toBe(tree.below);
+            rmSync(file);
+            writeFileSync(join(tree.base, "linked-own.jsonc"), "{}");
+            symlinkSync(join(tree.base, "linked-own.jsonc"), file);
+            expect(await rootOf("ses-own-link")).toBe(tree.below);
             expect(fake.folders.asked).toHaveLength(asked);
+            rmSync(file);
+            writeFileSync(file, "{}");
+            expect(await rootOf("ses-own-whole")).toBe(tree.first);
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
@@ -12233,7 +12244,7 @@ describe("eidnara hook", () => {
     });
 
     /** A hook in a folder below a checkout, over the file at its root, whose turns say what the daemon was sent. */
-    function belowFile(settings: string, directory?: string) {
+    function belowFile(settings: string) {
         const tree = checkoutTree();
         mkdirSync(join(tree.first, ".eidnara"));
         const path = join(tree.first, ".eidnara", "eidnara.jsonc");
@@ -12245,24 +12256,39 @@ describe("eidnara hook", () => {
             if (isLinked) symlinkSync(at, path);
         };
         writes(settings);
-        const answers: { pass?: () => unknown } = {};
         const fake = createFakeModuleClient(({ method, body }) =>
             method === "transform"
-                ? (answers.pass?.() ?? recipeResponse(body, [], { decision: "PASSTHROUGH" }))
-                : { ok: true, state: "accepted" },
+                ? recipeResponse(body, [], { decision: "PASSTHROUGH" })
+                : { ok: true, state: (body as { held?: boolean }).held ? "held" : "accepted" },
         );
-        const client = createClientMock(undefined, directory ?? tree.below);
+        const client = createClientMock(undefined, tree.below);
         const transcripts = new Map<string, unknown[]>();
         client.session.messages = mock(async ({ path: { id } }: { path: { id: string } }) => ({
             data: [...(transcripts.get(id) ?? [])],
         })) as never;
         const deps = createDeps({
             client,
-            directory: directory ?? tree.below,
+            directory: tree.below,
             rustModeModuleClient: fake.client,
         });
         const open = () => requireHook(createEidnaraHook(deps));
-        /** One turn of the session: the root and the memory switch of each pass, and what was handed in under which root. */
+        /** What the daemon was offered to take, or what was held back from it: each message with its root. */
+        const sent = (isBack: boolean) => [
+            ...new Set(
+                fake.calls
+                    .filter(({ method }) => method === "memory.capture")
+                    .map(({ projectRoot, body }) => ({
+                        projectRoot,
+                        ...(body as { held?: boolean; messages: CaptureMessage[] }),
+                    }))
+                    .filter(({ held = false }) => held === isBack)
+                    .flatMap(({ projectRoot, messages }) =>
+                        messages.map(({ id }) => `${projectRoot} ${id}`),
+                    )
+                    .sort(),
+            ),
+        ];
+        /** One turn of the session: the root, the memory switch and the search hint's of each pass, and what was sent. */
         const turnIn = (hook: ReturnType<typeof open>) => async (sessionID: string, id: string) => {
             const message = { id, sessionID, role: "user", time: { created: Date.now() } };
             const parts = [{ type: "text", text: `Always run clippy, says ${id}.` }];
@@ -12274,34 +12300,32 @@ describe("eidnara hook", () => {
             await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
             await hook.memoryCaptureDrain.settle();
             const passes = fake.calls.filter(({ method }) => method === "transform");
-            const offers = fake.calls.filter(({ method }) => method === "memory.capture");
             return {
-                passes: passes.map(({ projectRoot, body }) => [
-                    projectRoot,
-                    (body as { memory_enabled?: boolean }).memory_enabled,
-                ]),
-                offered: offers
-                    .flatMap(({ projectRoot, body }) =>
-                        (body as { messages: CaptureMessage[] }).messages.map(
-                            ({ id }) => `${projectRoot} ${id}`,
-                        ),
-                    )
-                    .sort(),
+                passes: passes.map(({ projectRoot, body }) => {
+                    const pass = body as {
+                        memory_enabled?: boolean;
+                        auto_search_enabled?: boolean;
+                    };
+                    return [projectRoot, pass.memory_enabled, pass.auto_search_enabled];
+                }),
+                offered: sent(false),
+                back: sent(true),
             };
         };
         const told = () =>
             (client.tui.showToast as ReturnType<typeof mock>).mock.calls.map(
                 ([{ body }]) => body.message,
             );
-        const held = `What you type in this folder is not kept for memory now: Eidnara cannot read the project's file ${shownFilePath(path)}; \`eidnara doctor\` says why. It is read later only if that file is right again and you go on with this session within 48 hours.`;
-        return { tree, writes, answers, fake, client, open, turnIn, told, held };
+        const held = `What you type in this folder is not handed in for memory now: Eidnara cannot read the project's file ${shownFilePath(path)}; \`eidnara doctor\` says why. It is read later only if that file is right again and you go on with this session within 48 hours; what you type behind a command that runs in a subagent is not.`;
+        return { tree, writes, fake, client, open, turnIn, told, held, sent };
     }
 
     // README, of a settings file that gives no JSON object, for which an earlier version can stand in: "In OpenCode none does
     // for the file at the root of a checkout where the session starts below that root." The daemon takes one on the root's
-    // route, where the session's passes go. Rejects a pass that leaves memory on there, of a subagent too, one that goes by
-    // another root, an offer while the file is broken, a loss of what was typed meanwhile, and a file that the plugin can
-    // read and the daemon cannot.
+    // route, where the session's passes go. Rejects a pass that leaves memory or the search hint on there, of a subagent too,
+    // one that goes by another root, an offer to take what is typed while the file is broken, a message that the daemon is
+    // not told of, which could not leave the record of a refusal, a loss of what was typed meanwhile, and a file that the
+    // plugin can read and the daemon cannot.
     it("has memory off in a session that starts in a folder while the settings file at its checkout's root gives no object, and hands in what was typed once it is right", async () => {
         useTempDataHome("hook-broken-root-");
         const { tree, writes, fake, client, open, turnIn, told, held } = belowFile("{}");
@@ -12311,11 +12335,12 @@ describe("eidnara hook", () => {
         })) as never;
         const hook = open();
         const turn = turnIn(hook);
-        const [on, off] = [true, false].map((memory) => [[tree.first, memory]]);
+        const [on, off] = [true, false].map((isOn) => [[tree.first, isOn, isOn]]);
         try {
             expect(await turn("ses-open-at-the-break", "m-1")).toEqual({
                 passes: on,
                 offered: [`${tree.first} m-1`],
+                back: [],
             });
             expect(told()).not.toContain(held);
             const noText = Uint8Array.from([...Buffer.from("{} // "), 0xff]);
@@ -12324,7 +12349,8 @@ describe("eidnara hook", () => {
             ).entries()) {
                 writes(broken, isLinked);
                 const began = await turn(`ses-began-broken-${n}`, `m-broken-${n}`);
-                expect([n, began]).toEqual([n, { passes: off, offered: [] }]);
+                const back = [`${tree.first} m-broken-${n}`];
+                expect([n, began]).toEqual([n, { passes: off, offered: [], back }]);
                 expect((await turn(`ses-child-${n}`, `m-child-${n}`)).passes).toEqual(off);
             }
             expect(told().filter((text) => text === held)).toHaveLength(5);
@@ -12337,7 +12363,10 @@ describe("eidnara hook", () => {
             );
             expect(listed).toContain("Eidnara cannot read the project's file");
             // The session that was open keeps the memory that it has, as one does whose memory is turned off.
-            expect(await turn("ses-open-at-the-break", "m-2")).toEqual({ passes: on, offered: [] });
+            expect(await turn("ses-open-at-the-break", "m-2")).toMatchObject({
+                passes: on,
+                offered: [],
+            });
             // A file that says no is an object, and the daemon reads it on the root's route.
             writes('{ "memory": { "enabled": false } }');
             expect((await turn("ses-began-under-a-no", "m-no")).passes).toEqual(on);
@@ -12345,6 +12374,7 @@ describe("eidnara hook", () => {
             expect(await turn("ses-began-broken-0", "m-later")).toEqual({
                 passes: on,
                 offered: [`${tree.first} m-broken-0`, `${tree.first} m-later`],
+                back: [],
             });
             expect((await turn("ses-open-at-the-break", "m-3")).offered).toEqual([
                 `${tree.first} m-2`,
@@ -12366,7 +12396,7 @@ describe("eidnara hook", () => {
     it("holds an offer by the file at each root that the session's text can go to, and by no other", async () => {
         useTempDataHome("hook-broken-held-root-");
         const nested = belowFile("{}");
-        const unread = belowFile("{}", undefined);
+        const unread = belowFile("{}");
         const healthy = checkoutTree();
         try {
             // A `.git` comes between the folder and the root that the session is held to.
@@ -12382,7 +12412,7 @@ describe("eidnara hook", () => {
             ]);
 
             // The read of the session fails, which leaves it on the launch's route, and an event names its folder.
-            const { client, tree, writes, turnIn, fake } = unread;
+            const { client, tree, writes, turnIn, fake, sent } = unread;
             client.session.get = mock(() => Promise.reject(new Error("starting"))) as never;
             const launched = requireHook(
                 createEidnaraHook(
@@ -12426,26 +12456,103 @@ describe("eidnara hook", () => {
                 { parts: [{ ...part, command: "review" }] },
             );
             await Bun.sleep(20);
-            const handed = fake.calls.filter(({ method }) => method === "memory.capture");
-            expect(handed.map(({ projectRoot }) => projectRoot)).toEqual([healthy.first]);
+            expect([sent(true), sent(false)]).toEqual([
+                [],
+                [expect.stringContaining(healthy.first)],
+            ]);
         } finally {
             for (const made of [nested.tree, unread.tree, healthy]) made.remove();
         }
     });
 
-    // README: what somebody types under another name in a session "is captured under neither name for at least 30 days, also
-    // once the earlier one is set again". The daemon's refusal leaves the record that holds to it. Rejects an offer held by
-    // the plugin alone, behind which the first person's next session would offer the words as hers.
-    it("offers what is typed in another person's session also while the file above the folder is broken, so that the daemon refuses it", async () => {
-        useTempDataHome("hook-broken-root-of-another-");
-        const { tree, answers, open, turnIn } = belowFile("{");
-        answers.pass = () => {
-            throw new HostCallError("terminal", "start anew.", "session_unresolved");
-        };
+    // A pass that went out on the launch's folder, since OpenCode had not named the session's, says nothing of the file above
+    // that. Rejects a session that counts as one that was open ahead of the break by such a pass.
+    it("has memory off in a session below a broken file once OpenCode names its folder, whatever went out ahead of that", async () => {
+        useTempDataHome("hook-broken-named-late-");
+        const { tree, fake, client, turnIn } = belowFile("{");
+        const failing = mock(() => Promise.reject(new Error("starting")));
+        client.session.get = failing as never;
+        const deps = { client, directory: tree.first, rustModeModuleClient: fake.client };
+        const hook = requireHook(createEidnaraHook(createDeps(deps)));
+        const sessionID = "ses-named-late";
         try {
-            const turn = turnIn(open());
-            expect((await turn("ses-of-another", "m-1")).offered).toEqual([`${tree.first} m-1`]);
+            expect((await turnIn(hook)(sessionID, "m-1")).passes).toEqual([
+                [tree.first, true, true],
+            ]);
+            const info = hostSession(sessionID, tree.below);
+            await hook.event({
+                event: { type: "session.updated", properties: { sessionID, info } },
+            });
+            const named = await turnIn(hook)(sessionID, "m-2");
+            expect(named).toMatchObject({ passes: [[tree.first, false, false]], offered: [] });
         } finally {
+            tree.remove();
+        }
+    });
+
+    // Nothing offers a command's line again, and the session can have no other input behind the break. Rejects a line or an
+    // answer that is dropped with no word of it, and one that the daemon is offered to take.
+    it.each([
+        "a command's line",
+        "an answer",
+    ])("says in a session below a broken file that %s is not handed in, where nothing else was typed", async (typed) => {
+        useTempDataHome("hook-broken-first-input-");
+        const { tree, fake, client, open, told, held, sent } = belowFile("{");
+        const sessionID = "ses-first-input";
+        client.session.get = mock(async () => ({
+            data: hostSession(sessionID, tree.below, { time: { created: 1, updated: 1 } }),
+        })) as never;
+        const hook = open();
+        const logged = spyOn(logger, "log");
+        try {
+            if (typed === "an answer") {
+                const said = "Never push on Fridays.";
+                const part = {
+                    id: "prt_1",
+                    sessionID,
+                    messageID: "msg_question",
+                    callID: "call_1",
+                    type: "tool",
+                    tool: "question",
+                    state: {
+                        status: "completed",
+                        input: {
+                            questions: [{ question: "Which?", options: [{ label: "jest" }] }],
+                        },
+                        output: `User has answered your questions: "Which?"="${said}". You can now continue with the user's answers in mind.`,
+                        metadata: { answers: [[said]] },
+                        time: { start: Date.now(), end: Date.now() },
+                    },
+                };
+                await hook.event({ event: { type: "message.part.updated", properties: { part } } });
+            } else {
+                const part = {
+                    type: "subtask",
+                    agent: "general",
+                    description: "d",
+                    prompt: "Review.",
+                };
+                await hook["command.execute.before"](
+                    { command: "review", sessionID, arguments: "Never push on Fridays." },
+                    { parts: [{ ...part, command: "review" }] },
+                );
+            }
+            await Bun.sleep(20);
+            expect(told()).toEqual([held]);
+            expect([sent(false).length, sent(true).length]).toEqual([0, 1]);
+            const lost = logged.mock.calls.filter(([line]) =>
+                String(line).includes("lost a command's line"),
+            );
+            expect(lost.map(([line]) => line)).toEqual(
+                typed === "an answer"
+                    ? []
+                    : [
+                          "memory capture lost a command's line: the settings file above the session's folder cannot be read",
+                      ],
+            );
+            expect(fake.calls.filter(({ method }) => method === "memory.capture.next")).toEqual([]);
+        } finally {
+            logged.mockRestore();
             tree.remove();
         }
     });
@@ -12746,15 +12853,18 @@ describe("eidnara hook", () => {
             const fake = createFakeModuleClient(() => ({ ok: true, state: "accepted" }));
             let isUp = false;
             let pauses = false;
+            let hasRoute = true;
             fake.folders.holds = () => {
                 if (isUp && !pauses) return {};
                 pauses = true;
+                hasRoute = !isClosing;
                 throw Object.assign(new Error("away"), { code: "ECONNREFUSED" });
             };
+            let isClosing = false;
             fake.client.endBackoff = () => {
                 pauses = false;
             };
-            fake.client.hasSessionRoute = () => true;
+            fake.client.hasSessionRoute = () => hasRoute;
             const sessionID = "ses-quit-waiting";
             const client = createClientMock(undefined, tree.below);
             const info = { id: "m-waits", role: "user", sessionID, time: { created: Date.now() } };
@@ -12771,6 +12881,7 @@ describe("eidnara hook", () => {
             setTimeout(() => {
                 isUp = true;
             }, 2_200);
+            isClosing = true;
             await hook.closeMemoryCapture();
             expect(handed()).toEqual([tree.first]);
         } finally {

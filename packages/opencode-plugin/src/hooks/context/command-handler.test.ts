@@ -2415,6 +2415,26 @@ describe("createEidnaraCommandHandler", () => {
             expect(received).toEqual([]);
         });
 
+        // The store keeps the rules, and a session at the checkout's root goes by them. Rejects an answer with no list, and one
+        // that sends the user to start OpenCode anew for a file that is read at each request.
+        it("lists what the project keeps in a session below a broken settings file, behind a word on that file", async () => {
+            const file = {
+                tier: "project",
+                shownPath: "/repo/eidnara.jsonc",
+                unread: true,
+            } as const;
+            const { run } = setup(undefined, {
+                kernelClient: kernelResolver(new FakeKernel()),
+                namedProjectRoot: async () => "/repo/project",
+                memoryOffAbove: (id) => (id === "ses-below" ? file : undefined),
+            });
+            const list = (id: string) => answerOf(run(COMMAND, id, "list"));
+            const other = await list("ses-other");
+            const lead =
+                "No request of this session has a memory while Eidnara cannot read the project's file /repo/eidnara.jsonc; `eidnara doctor` says why. The list shows what this project keeps.";
+            expect(await list("ses-below")).toBe(other.replace("\n\n", `\n\n${lead}\n\n`));
+        });
+
         it("names the rejected memories whose rules the session stated again ahead of the list", async () => {
             const named = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
             const { run } = setup(undefined, {

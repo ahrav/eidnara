@@ -7,6 +7,7 @@
  */
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KernelClient, TokenCache } from "@eidnara/opencode/shared/kernel-client";
@@ -363,15 +364,31 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         const id = memoryId("broken-above");
         const seeded = await h.host.memorySeed(await create(root), id, "PROJECT_RULES", rule);
         expect(seeded.visibility).toBe("automatic");
-        const queued = (word: string) =>
-            captureJobs(h.env.dataDir).some((job) => job.text.includes(word));
-        const isQueued = (word: string) =>
-            waitFor(
+        const digestOf = (at: string) => createHash("sha256").update(at).digest("hex");
+        /** The roots in whose queues a line with `word` stands. */
+        const queued = (word: string) => {
+            const db = new Database(join(h.env.dataDir, "eidnara", "context", "store.db"), {
+                readonly: true,
+            });
+            try {
+                const sql = "SELECT DISTINCT project FROM memory_capture_jobs WHERE instr(text, ?)";
+                const held = db.query<{ project: string }, [string]>(sql).all(word);
+                const named = new Map([root, folder, used].map((at) => [digestOf(at), at]));
+                return held.map(({ project }) => named.get(project) ?? project);
+            } finally {
+                db.close();
+            }
+        };
+        /** Waits until the line stands in a queue, and holds that this is the one of `at` alone. */
+        const isQueued = async (word: string, at = root) => {
+            await waitFor(
                 `"${word}" in the queue`,
-                () => queued(word) || undefined,
+                () => queued(word).length > 0 || undefined,
                 60_000,
                 () => h.diagnosticLog().slice(-4_000),
             );
+            expect([word, queued(word)]).toEqual([word, [at]]);
+        };
         /** Types a line with `word` and answers whether the request held the checkout's rule. */
         const says = async (sessionId: string, word: string): Promise<boolean> => {
             await h.sendPrompt(sessionId, `Name every file with the prefix ${word}.`);
@@ -392,11 +409,11 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         expect(await says(inUsed, "dogwood")).toBe(false);
         expect([rootsOf(below), rootsOf(inUsed)]).toEqual([[root], [used]]);
         // At the root the earlier version stands in, and the session that was open keeps its memory.
-        expect(await says(await h.createSession(root), "elder")).toBe(true);
         expect(await says(open, "fir")).toBe(true);
+        expect(await says(await h.createSession(root), "elder")).toBe(true);
         await isQueued("elder");
         for (const word of ["cedar", "dogwood", "fir"])
-            expect([word, queued(word)]).toEqual([word, false]);
+            expect([word, queued(word)]).toEqual([word, []]);
         writeFileSync(file, "{}");
         expect(await says(below, "gum")).toBe(true);
         await says(open, "hazel");
@@ -410,9 +427,7 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         // The route of the folder in use was bound with memory off, so its session goes on behind a new start.
         await h.restart({ eidnaraConfig: { memory: { auto_capture: true } } });
         await says(inUsed, "ivy");
-        for (const word of ["dogwood", "ivy"]) await isQueued(word);
-        const keptThere = await requestAt(used)({ ...counted, project_root: used });
-        expect(keptThere.pending).toBeGreaterThanOrEqual(3);
+        for (const word of ["dogwood", "ivy"]) await isQueued(word, used);
     }, 600_000);
 
     it("captures what is typed in a resumed session: under the folder that is in use, and under the checkout where nothing was captured before", async () => {
