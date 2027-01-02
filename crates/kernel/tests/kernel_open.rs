@@ -614,6 +614,60 @@ fn a_truncating_checkpoint_says_whether_it_left_an_empty_log() {
     assert_eq!(store.checkpoint_truncate(later()), Err(KernelError::Io));
 }
 
+/// A truncation stays owed where its checkpoint ran but the log could not be shown empty and the store's own: once where
+/// no file stands under the log's name behind SQLite's truncation, and once where another root stands in the held
+/// root's place, whose file under the log's name is not empty. Each answers `Io`, the second for the root: the log
+/// that is synced and measured is the held root's own, which SQLite emptied, and not the file that the store's
+/// pathname leads to, which would answer `Ok(false)`. Behind each the store's maintenance tries once more and then no
+/// more. The missing file stands in for a failed sync, which the test does not make fail. Rejects a truncation that
+/// counts as paid as soon as SQLite has run it, one that is paid under another root's name, and a log that is opened
+/// by the store's pathname.
+#[cfg(feature = "test-support")]
+#[test]
+fn a_truncation_that_could_not_be_shown_stays_owed() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::time::{Duration, Instant};
+    let later = || Instant::now() + Duration::from_secs(5);
+    for replaced_root in [false, true] {
+        let parent = tempfile::tempdir().unwrap();
+        let (root, aside) = (parent.path().join("store"), parent.path().join("aside"));
+        let store = KernelStore::open(&root).unwrap();
+        commit_domain(&store, "a").unwrap();
+        assert!(fs::metadata(wal_path(&root)).unwrap().len() > 0);
+        let (from, to) = match replaced_root {
+            true => (root.clone(), aside.clone()),
+            false => (wal_path(&root), aside.clone()),
+        };
+        fs::rename(&from, &to).unwrap();
+        if replaced_root {
+            fs::create_dir(&root).unwrap();
+            fs::write(wal_path(&root), b"another root's log").unwrap();
+        }
+        assert_eq!(store.checkpoint_truncate(later()), Err(KernelError::Io));
+        let truncated = if replaced_root {
+            wal_path(&aside)
+        } else {
+            aside
+        };
+        assert_eq!(fs::metadata(truncated).unwrap().len(), 0, "SQLite ran it");
+        if replaced_root {
+            fs::remove_dir_all(&root).unwrap();
+        }
+        fs::rename(&to, &from).unwrap();
+        let tries = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&tries);
+        store.on_storage_step_for_test(kernel::ArtifactStorageStep::LogTruncate, move || {
+            counted.fetch_add(1, SeqCst);
+            None
+        });
+        for pass in 0..2 {
+            store.run_staging_maintenance(0).unwrap();
+            assert_eq!(tries.load(SeqCst), 1, "{replaced_root}, pass {pass}");
+        }
+    }
+}
+
 /// A2 and A3: behind a writer that ended with no close, a store that lost an acknowledged commit with a part of its
 /// log is refused and left as it is, and the store with its log whole opens. Once on a store whose log was never
 /// checkpointed, and once on one whose log started over behind a checkpoint, so that frames of the log before stand

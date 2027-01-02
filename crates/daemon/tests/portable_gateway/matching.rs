@@ -35,13 +35,14 @@ const EVERY_WORD: &str = "fewterm endsterm noneterm everyterm trione tritwo trit
 type Pages = HashMap<Option<(u64, String)>, Vec<u8>>;
 
 /// What the scan of one Find read: its pages, those of them that say rows follow and hold none, the rows it was
-/// served, and behind its first page the pages it asked for whole and the times it started again. It counts a scan that
+/// served, the count `ranked_at_most` of its first page, and behind that page the pages it asked for whole and the times it started again. It counts a scan that
 /// sends an ask, for the best rows or for whole pages, and stays zero with
 /// [`Asked::EveryRow`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Read {
     pub(super) pages: (usize, usize),
     pub(super) rows: usize,
+    first_at_most: Option<u64>,
     again: (usize, usize),
 }
 
@@ -125,6 +126,9 @@ impl Seam for Arm<'_> {
             let rows = page["rows"].as_array().unwrap().len();
             let mut read = self.read.lock().unwrap();
             read.pages.0 += 1;
+            if read.pages.0 == 1 {
+                read.first_at_most = page["ranked_at_most"].as_u64();
+            }
             read.pages.1 += usize::from(page["truncated"] == true && rows == 0);
             read.rows += rows;
             return Ok(body);
@@ -461,13 +465,24 @@ async fn two_walks(daemon: &Daemon, newest: impl Fn(usize) -> Value) {
     daemon.commit(alpha, "new", new).await;
 }
 
-/// The members of a memory that the surface hides, for each third of a commit's memories.
-fn each_third_secret(index: usize) -> Value {
-    if index % 3 == 2 {
-        json!({"sensitivity": "secret"})
-    } else {
-        json!({})
+/// Takes the admission of each of the memories `ids` of `ws-alpha`, so that the surface hides it and a page's walk
+/// keeps it where it holds a term. The daemon admits each memory it takes in, so the rows are taken from the store
+/// itself.
+pub(super) fn take_admissions(daemon: &Daemon, ids: impl Iterator<Item = String>) {
+    let mut store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
+    let taking = store.transaction().unwrap();
+    for id in ids {
+        let take = "DELETE FROM admission_decisions WHERE subject_object_id=?1";
+        assert_eq!(taking.execute(take, [&id]), Ok(1), "{id}");
     }
+    taking.commit().unwrap();
+}
+
+/// [`two_walks`] with no admission for each third of the newest memories.
+async fn two_walks_with_hidden_candidates(daemon: &Daemon) {
+    two_walks(daemon, |_| json!({})).await;
+    let hidden = (2..60).step_by(3);
+    take_admissions(daemon, hidden.map(|index| format!("alpha-new-{index:02}")));
 }
 
 /// G2: a hidden record moves no stop of a ranked scan. Of the 60 newest memories 40 are served, so under a bound of 60
@@ -479,14 +494,15 @@ fn each_third_secret(index: usize) -> Value {
 #[tokio::test]
 async fn hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound() {
     let daemon = Daemon::start().await;
-    two_walks(&daemon, each_third_secret).await;
+    two_walks_with_hidden_candidates(&daemon).await;
     let expected = ranked_as(&["alpha-old-19", "alpha-new-00"], scan_bound());
-    for (asker, pages) in [
-        (Asker::bound(&daemon, false, 60).await, (2, 0)),
-        (Asker::ranked(&daemon, 60).await, (5, 0)),
+    for (asker, pages, first_at_most) in [
+        (Asker::bound(&daemon, false, 60).await, (2, 0), None),
+        (Asker::ranked(&daemon, 60).await, (5, 0), Some(60)),
     ] {
         let (found, read) = asker.find("halfterm rareterm", 2).await;
         assert_eq!((found, read.pages), (expected.clone(), pages));
+        assert_eq!(read.first_at_most, first_at_most);
     }
 }
 
@@ -539,13 +555,13 @@ async fn rows_no_scan_counts_move_no_stop_of_a_ranked_scan() {
 }
 
 /// G3: a scan that starts again to count stays at the snapshot of its first pass. On [`two_walks`] with a third of the
-/// newest memories secret, under a bound of 60, the ranked scan starts again at its third read. A memory of both terms
+/// newest memories hidden, under a bound of 60, the ranked scan starts again at its third read. A memory of both terms
 /// written ahead of that read would lead the answer of a scan at the tip. The next Find counts it and stops one row
 /// sooner, at the memory 19 of the oldest commit.
 #[tokio::test]
 async fn a_scan_that_starts_again_reads_the_snapshot_of_its_first_pass() {
     let daemon = Daemon::start().await;
-    two_walks(&daemon, each_third_secret).await;
+    two_walks_with_hidden_candidates(&daemon).await;
     let asker = Asker::ranked(&daemon, 60).await;
     let both = "halfterm rareterm";
     let planted = insert_decision("alpha-planted", both, json!({}));
@@ -555,7 +571,7 @@ async fn a_scan_that_starts_again_reads_the_snapshot_of_its_first_pass() {
         during,
         ranked_as(&["alpha-old-19", "alpha-new-00"], scan_bound())
     );
-    assert_eq!(read.pages, (5, 0));
+    assert_eq!((read.pages, read.first_at_most), ((5, 0), Some(60)));
     let (behind, _) = asker.find(both, 2).await;
     assert_eq!(
         behind,
@@ -793,11 +809,12 @@ fn words(rng: &mut Rng, least: usize, most: usize) -> String {
 
 /// G1, G2: a Find through ranked pages answers byte for byte as a scan of whole pages on the same daemon, for generated
 /// queries of 1 to 6 words at four limits, each fourth under a scan bound of 80. The store holds 8,448 generated
-/// memories, more than one walk tests, of which each seventh is secret and, of the others, each eleventh has a
-/// revision past the contract's; and 64 of another workspace. The counts at the end say that the queries reached what
-/// they are for: answers at their limit and below it, stops at the scan bound, pages asked again whole, scans that
-/// started again, and scans that were served fewer rows. A page is asked again here where the bound falls among the
-/// rows it left out. No row is an expired approach, for which one is asked again too, as
+/// memories, more than one walk tests, of which each seventh is hidden and, of the others, each eleventh has a
+/// revision past the contract's; and 64 of another workspace. Of the hidden ones every second is secret, whose text no
+/// walk tests, and the others have no admission, so a walk keeps those that hold a term. The counts at the end say that
+/// the queries reached what they are for: answers at their limit and below it, stops at the scan bound, pages asked again
+/// whole, scans that started again, and scans that were served fewer rows. A page is asked again here where the bound
+/// falls among the rows it left out. No row is an expired approach, for which one is asked again too, as
 /// [`a_first_page_asked_again_whole_reads_the_snapshot_of_its_ranked_one`] holds, nor a capture's record.
 #[tokio::test]
 async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() {
@@ -808,8 +825,10 @@ async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() 
         let operations = (0..COMMIT_ROWS)
             .map(|row| {
                 let index = commit * COMMIT_ROWS + row;
-                let extra = match (index % 7, index % 11) {
+                let extra = match (index % 14, index % 11) {
                     (3, _) => json!({"sensitivity": "secret"}),
+                    // Hidden for want of an admission, which is taken below.
+                    (10, _) => json!({}),
                     (_, 5) => json!({"source_revision": MAX_REVISION + 2}),
                     _ => json!({}),
                 };
@@ -833,6 +852,7 @@ async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() 
     daemon
         .commit(Path::new(BETA_ROOT), "foreign", foreign)
         .await;
+    take_admissions(&daemon, (10..33 * COMMIT_ROWS).step_by(14).map(key));
 
     let mut askers = Vec::new();
     for scan_bound in [usize::MAX, 80] {

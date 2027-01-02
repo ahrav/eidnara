@@ -2,7 +2,7 @@
 //! not through SQLite.
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use memory_store::memory_capture::{CaptureEnqueue, CaptureSource};
 use memory_store::{MemoryStore, MemoryStoreError, StoreError, StoredHistorySegment};
@@ -180,6 +180,21 @@ fn a_truncation_that_does_not_run_is_an_error() {
     store.truncate_write_ahead_log().unwrap();
 }
 
+/// A deadline further off than SQLite's own timeout can hold, which is 2^31 milliseconds, truncates a free log as any
+/// other does. It rejects a wait that is handed to the engine as a number of milliseconds, where the call panics.
+#[test]
+fn a_truncation_with_a_distant_deadline_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "distant-deadline");
+    store
+        .replace_history_segments("kept", &summaries(KEPT, 1, 1))
+        .unwrap();
+    assert!(family_counts(dir.path(), KEPT).1 > 0);
+    let in_thirty_days = Instant::now() + Duration::from_secs(30 * 24 * 60 * 60);
+    store.truncate_log(Some(in_thirty_days)).unwrap();
+    assert_eq!(family_counts(dir.path(), KEPT).1, 0);
+}
+
 /// The limit of `a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint`.
 /// SQLite's page balancing copies rows to a neighboring page and does not zero the space they leave,
 /// which is no row's and so is out of a later deletion's reach. A later write of such a page
@@ -270,19 +285,39 @@ fn a_dropped_text_leaves_the_files() {
     store.truncate_write_ahead_log().unwrap();
     let row = store.capture_row_for_test("/project", &job);
     assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+    assert_a_drop_leaves_no_marker(&store, dir.path());
+}
+
+/// The same of a frozen plan that is longer than a page and alone holds the marker. A commit that failed writes the row's
+/// pages again.
+#[test]
+fn a_dropped_plan_leaves_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "dropped-plan");
+    let job = queue(&store, "/project", "Keep the walnut on the list.", 1);
+    let row = store.capture_row_for_test("/project", &job);
+    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+    let plan = format!("[\"{}{DELETED}\"]", "walnut ".repeat(1_000));
+    let kept = store.prepare_memory_capture(row, &plan).unwrap();
+    assert_eq!(kept.as_deref(), Some(&*plan));
+    store.truncate_write_ahead_log().unwrap();
+    store
+        .retain_memory_capture_plan(row, (&plan, 1), "kernel_write_failed", 0)
+        .unwrap();
+    assert_a_drop_leaves_no_marker(&store, dir.path());
+}
+
+fn assert_a_drop_leaves_no_marker(store: &MemoryStore, dir: &Path) {
     let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
     assert_eq!(dropped.unwrap().count, 1);
-    let (database, log, _) = family_counts(dir.path(), DELETED);
+    let (database, log, _) = family_counts(dir, DELETED);
     assert!(
         database > 0 && log > 0,
-        "the search finds the text in both files behind the drop: {database}, {log}"
+        "the search finds the marker in both files behind the drop: {database}, {log}"
     );
 
-    assert!(truncates(&store));
-    assert_text_gone(
-        dir.path(),
-        "behind the drop and the truncation that it asks for",
-    );
+    assert!(truncates(store));
+    assert_text_gone(dir, "behind the drop and the truncation that it asks for");
 }
 
 /// The mark goes by the text that a write cleared. A sweep that expires a message leaves it, and so does an enqueue of

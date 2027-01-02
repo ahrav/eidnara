@@ -49,7 +49,7 @@ import {
     type MemoryMarkOutcome,
     markableId,
 } from "./memory-mark-command";
-import { memoryRoots, ownProjectLines } from "./memory-project";
+import { folderNotice, memoryRoots, ownProjectLines } from "./memory-project";
 import { keptFor, MAX_SHOWN_WORDS_CHARS, shownPersonName } from "./named-person";
 import type { SidebarSnapshot } from "./rpc-types";
 
@@ -570,6 +570,8 @@ export async function memoryMarkAnswer({
 interface MemoryListInput {
     client: KernelClient;
     projectRoot: string;
+    /** The session's directory. Where it lies below a checkout's root, the list says ahead of all else whose memory it is. */
+    directory?: string;
     request: MemoryListRequest;
     /** Says why no message is being read for memories, when none is. */
     memoryNotice?: string;
@@ -637,7 +639,9 @@ export async function renderMemoryList(
     const page = await renderPage(input, read);
     if (page === undefined) return undefined;
     const { text: body, shown } = typeof page === "string" ? { text: page, shown: 0 } : page;
-    const text = cause === undefined ? body : `${memoryOffLine(cause, shown)}\n${body}`;
+    const folder = input.directory && folderNotice(input.directory, input.projectRoot);
+    const said = folder ? `${folder}\n${body}` : body;
+    const text = cause === undefined ? said : `${memoryOffLine(cause, shown)}\n${said}`;
     if (input.client.connectionIdentity() === connection) return { title: MEMORY_LIST_TITLE, text };
     // Another daemon can have answered a part of the page, so it is read once more, from the one that is there now.
     return isAgain ? unreadList(unavailable("snapshot_diverged")) : renderMemoryList(input, true);
@@ -717,6 +721,7 @@ async function renderPage(
         // A read of a route whose memory is off gives no row of any kind, as an empty store does, and stands at no snapshot
         // and tells no room. So does a store with nothing in it yet where the block is off, of which this says nothing. The
         // status goes over a route of its own, which can have been opened under another word.
+        // The first holds but for the user's own list of a plugin that reads memory as off too, which the daemon answers with the stored rows.
         const isRouteOff =
             read.known_as_of === 0 && leftOut === undefined && input.autoInject !== false;
         // A status without a look says `off`, `refused` or nothing, so the list speaks of it where it says the first, or where there is none.

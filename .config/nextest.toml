@@ -36,16 +36,29 @@ filter = 'binary(lifecycle_cli) & test(=a_look_that_stalls_withholds_no_refusal)
 slow-timeout = { period = "60s", terminate-after = 2 }
 
 # The planted faults of a client run the release set on twelve real builds at once.
-# The run takes about 25 s on a workstation, beside the test seeder's build, which its bound includes where no test
-# ahead of it built the seeder; at three minutes it ends as a failure.
+# The run takes about 25 s on a workstation. On a hosted runner twelve runs took 113 to 178 s, and a bound of three minutes
+# ended one more. The bound includes the test seeder's build where no test ahead of it built the seeder; at six minutes the
+# run ends as a failure.
 # It runs alone, so the load of other tests moves no answer past a deadline.
 [[profile.default.overrides]]
 filter = 'binary(portable_build) & test(=the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build)'
 threads-required = 'num-test-threads'
-slow-timeout = { period = "60s", terminate-after = 3 }
+slow-timeout = { period = "60s", terminate-after = 6 }
 
 [[profile.default.overrides]]
 filter = 'binary_id(daemon::portable_gateway) & test(/^at_the_daemons_bound_/)'
+threads-required = 'num-test-threads'
+
+# Each of these tests asks for work behind an outcome inside the one or two seconds for which the daemon holds the piece
+# back, by the wall clock. Beside other tests the ask can come behind them, and alone that is less likely and not ruled out.
+[[profile.default.overrides]]
+filter = 'binary_id(daemon::portable_gateway) & test(/^(leases::(an_outcome_stores_nothing|a_piece_waits_behind_each|a_refusal_behind_two_failed_ends)|conformance::every_case_of_version_2_)/)'
+threads-required = 'num-test-threads'
+
+# Each of these runs case files that pause the daemon, so that a request is answered at its deadline: beside other tests
+# the answer can come past the client's grace behind it.
+[[profile.default.overrides]]
+filter = 'binary(portable_build) & (test(=every_case_of_version_2_that_a_real_build_serves_passes_on_it) | test(=version_2s_cases_give_the_same_results_through_a_program_on_a_real_build) | test(=shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build))'
 threads-required = 'num-test-threads'
 
 # This test prints the daemon's log for each state of the user's configuration file, which an operator reads there.

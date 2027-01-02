@@ -403,6 +403,8 @@ describe("EidnaraConfigSchema", () => {
             const invalid = assertKnownConfigKeys({ enabled: "yes" });
             expect(invalid.success).toBe(false);
             if (!invalid.success) {
+                expect(Object.keys(invalid.error)).toEqual(["issues"]);
+                expect("message" in invalid.error).toBe(false);
                 expect(invalid.error.issues.map((issue) => issue.path)).toEqual([["enabled"]]);
             }
         });
@@ -673,7 +675,7 @@ describe("EidnaraConfigSchema", () => {
             );
         });
 
-        it("builds the refusal without serializing the issue list, while the schema's own error does", () => {
+        it("builds the refusal without serializing the issue list, while the message of the schema's own error does", () => {
             const long = "k".repeat(4096);
             const raw = {
                 enabled: "yes",
@@ -683,14 +685,15 @@ describe("EidnaraConfigSchema", () => {
             const written = JSON.stringify(raw);
             const stringify = spyOn(JSON, "stringify");
             const issueLists = () =>
-                stringify.mock.calls.filter(([value]) => Array.isArray(value)).length;
+                stringify.mock.results.filter(({ value }) => String(value).includes(long)).length;
             let error: UnknownConfigKeyError;
             let gateSerializations: number;
             let schemaSerializations: number;
             try {
                 error = refusal(raw, written);
                 gateSerializations = issueLists();
-                EidnaraConfigSchema.safeParse(raw);
+                // Zod builds the message of its own error when the message is first read.
+                void EidnaraConfigSchema.safeParse(raw).error?.message;
                 schemaSerializations = issueLists();
             } finally {
                 stringify.mockRestore();
@@ -889,6 +892,15 @@ describe("EidnaraConfigSchema", () => {
                     input,
                     true,
                 ]);
+        });
+
+        it("holds a transient tool's name to 256 bytes, where Zod's own length check counts code points", () => {
+            const takes = (name: string) =>
+                EidnaraConfigSchema.safeParse({ retention: { transient_tools: [name] } }).success;
+            // 64 and 129 emoji are 256 and 516 bytes; 86 euro signs are 258 bytes in 86 UTF-16 units.
+            expect(takes("\u{1f600}".repeat(64))).toBe(true);
+            expect(takes("\u{1f600}".repeat(129))).toBe(false);
+            expect(takes("\u20ac".repeat(86))).toBe(false);
         });
 
         it("takes a cache TTL that the daemon reads as it is meant", () => {

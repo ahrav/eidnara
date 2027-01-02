@@ -1,11 +1,12 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
 import {
     checkoutTree,
     OWN_PROJECT_SENTENCE,
+    sharedFolderSentence,
     youngCheckoutSentence,
 } from "../testing/checkout-tree";
 import { gitEntryReads } from "../testing/git-entry-reads";
@@ -908,8 +909,6 @@ describe("renderMemoryList", () => {
                 [tree.first, [today]],
                 [tree.linked, [OWN_PROJECT_SENTENCE, today]],
                 [tree.plain, []],
-                // A session of OpenCode below a checkout's root has its list under its own directory, which holds no .git.
-                [tree.below, []],
             ] as const) {
                 const h = harness(true, root);
                 expect(await h.list()).not.toContain("This checkout was made");
@@ -1149,10 +1148,11 @@ describe("renderMemoryList", () => {
         expect(unread).not.toContain("memory tool");
     });
 
-    test("gives no reason below a checkout's root, where the session's search goes by the checkout", async () => {
+    test("does not say in a folder with a memory of its own that a search finds a row of the memory tool", async () => {
         const tree = checkoutTree();
         try {
             const found = " (written with the memory tool; a search finds it)";
+            mkdirSync(join(tree.plain, ".git"));
             for (const [root, reason] of [
                 [tree.first, found],
                 [tree.plain, found],
@@ -1162,9 +1162,26 @@ describe("renderMemoryList", () => {
                 h.byTool(1, "Use tabs.");
                 const row = `- ${id(1)}\n  not in block${reason}: Use tabs.`;
                 expect(await listedMemory(h.client, id(1))).toBe(row);
-                const page = await h.list();
-                expect(page).toContain(`${row}\n`);
-                expect(page.includes("memory tool is kept for search")).toBe(reason === found);
+                expect(await h.list()).toContain(`${row}\n`);
+            }
+        } finally {
+            tree.remove();
+        }
+    });
+
+    test("says ahead of all else in a folder of a checkout that it shares the memory, and at a root nothing", async () => {
+        const tree = checkoutTree();
+        try {
+            for (const [directory, root, ahead] of [
+                [tree.below, tree.first, `${sharedFolderSentence(tree.first)}\n`],
+                [tree.first, tree.first, ""],
+                [tree.plain, tree.plain, ""],
+            ] as const) {
+                const h = harness(true, root);
+                const listed = () => h.list("", undefined, { directory });
+                expect(await listed()).toStartWith(`${ahead}${root} has no memory to list.`);
+                h.capture(1, "User stated: Always run clippy.", false);
+                expect(await listed()).toStartWith(`${ahead}1 memory of ${root}, page 1 of 1.\n`);
             }
         } finally {
             tree.remove();
@@ -1219,7 +1236,7 @@ describe("renderMemoryList", () => {
             expect(await h.list()).toContain(
                 `  block: User stated: Rule 4.\n\n${OWN_PROJECT_SENTENCE}\n${youngCheckoutSentence("today")}\nNext page:\n`,
             );
-            for (const root of [tree.first, tree.below, tree.plain]) {
+            for (const root of [tree.first, tree.plain]) {
                 const other = harness(true, root);
                 other.capture(1, "User stated: Always run clippy.", false);
                 const text = await other.list();

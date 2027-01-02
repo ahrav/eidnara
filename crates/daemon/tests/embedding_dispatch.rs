@@ -1836,6 +1836,57 @@ async fn exhaustion_holds_until_an_authorization_that_replays_idempotently() {
     );
 }
 
+/// A pass that runs behind the end of its runtime charges no row. The host drops each worker at its spawn and answers that nothing starts, so the pass ends as `HostClosing` with every row pending and no attempt used. Each row here has one attempt left. It rejects a host that answers such a submission as queued: the pass then charges every row it selected, finds each job failed, and stops each row as exhausted.
+#[test]
+fn a_pass_behind_the_end_of_its_runtime_charges_no_row() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed();
+    let objects: Vec<String> = ["first message", "second message here", "third"]
+        .iter()
+        .enumerate()
+        .map(|(i, text)| corpus.publish(&format!("m{i}"), text))
+        .collect();
+    let (projection, rows) = corpus.bootstrap(dir.path());
+    let engine = TestEngine::new();
+    let local_embeddings = component(&engine, LocalEmbeddingsLimits::default());
+    let one_attempt = DispatchBounds {
+        grant: grant(1, NOW + DAY_MS),
+        ..bounds()
+    };
+
+    // A thread that outlives its runtime still holds the runtime's handle, as a blocking slice of the supervisor does. The drop waits until the runtime's workers have stopped.
+    let handle = runtime.handle().clone();
+    drop(runtime);
+    let _context = handle.enter();
+    let (end, events) = pass(&corpus, &projection, &local_embeddings, &one_attempt, NOW);
+
+    assert_eq!(end, Some(Blocked::HostClosing), "{events:?}");
+    // The first refusal ends the pass: one row reaches its admission and its token count, and no other row is offered.
+    assert_eq!(stages(&events), vec![Stage::Admit], "{events:?}");
+    assert_eq!(engine.count_calls(), 1, "{events:?}");
+    assert_eq!(admitted(&events), vec![], "{events:?}");
+    assert_eq!(retried(&events), vec![], "{events:?}");
+    assert_eq!(stopped(&events), vec![], "{events:?}");
+    assert_eq!(
+        engine.calls(),
+        0,
+        "no inference runs behind the runtime's end"
+    );
+    for object in &objects {
+        let row = ledger(dir.path(), occurrence_of(&rows, object));
+        assert_eq!(
+            (row.state.as_str(), row.attempts, row.stop_reason.as_deref()),
+            ("pending", 0, None)
+        );
+    }
+}
+
 /// AC5, AC6: a full job table leaves the second row pending under its episode with nothing charged; a lost admission reply is reconciled from the row rather than charged twice.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn admission_full_and_lost_replies_never_charge_twice() {

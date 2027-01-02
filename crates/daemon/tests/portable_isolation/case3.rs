@@ -90,10 +90,12 @@ async fn case3_two_organizations() {
     ended(gil);
     let (mut gil, handle) = one.bound(1, &Who::new("acme", "gil")).await;
     assert_eq!(found(&mut gil, &handle, "contract"), set(&[&copper]));
+    let text = "acme prices the copper contract at ninety";
+    content(&mut gil, &handle, &copper, text);
     table.same(
         "3.3",
         "one data root: a host of globex's binds the workspace id `acme` as the principal `gil`",
-        "bound, and acme's note found",
+        "bound, and acme's note found and read",
         ONE_MEMORY,
     );
     ended(gil);
@@ -161,6 +163,7 @@ async fn case3_two_organizations() {
     );
     ended(gil);
     write_at_once(&mut table).await;
+    super::deployed::a_root_each(&one, &other, &mut table).await;
     table.finish(&NAMES);
 }
 
