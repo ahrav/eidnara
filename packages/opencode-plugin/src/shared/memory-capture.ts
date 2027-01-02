@@ -1820,12 +1820,10 @@ export async function flushMemoryCapture(
         ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
-        // In this order a deletion that is noted between the two is named.
-        const met = input.metDeletions?.().length;
-        const leftOut = input.leftOut?.() ?? [];
+        const leftOut = input.leftOut?.();
         const answered = await call("memory.capture.next", {
             model: input.model,
-            ...(leftOut.length > 0 ? { without_sessions: leftOut } : {}),
+            ...(leftOut?.sessions.length ? { without_sessions: leftOut.sessions } : {}),
         });
         const response = answered.answer;
         tellUnread(answered);
@@ -1861,11 +1859,7 @@ export async function flushMemoryCapture(
         // The work names no session. So where a deletion was noted since the claim, whose words can be in it, the lease goes
         // back, also where that one is confirmed by now, and the next claim leaves out what is open then. A prompt that was
         // sent by then is not called back, and its answer is not submitted.
-        const isOutdated = () =>
-            input
-                .metDeletions?.()
-                .slice(met)
-                .some((id) => !leftOut.includes(id)) === true;
+        const isOutdated = () => leftOut?.isOutdated() === true;
         const controller = new AbortController();
         const cancel = () => controller.abort();
         signal?.addEventListener("abort", cancel, { once: true });
@@ -1930,13 +1924,11 @@ export interface MemoryCaptureScope {
     isUnattended?: () => boolean;
     /** The session has only been opened, and nothing of it was handed in ahead of this drain. */
     isOpening?: boolean;
-    /** Whether the drain of an opening has lost its ground while it waited behind another, as where the session was
-     * deleted. */
+    /** Whether the drain has lost its ground while it waited behind another, as where the session was deleted. */
     isOver?: () => boolean;
-    /** The sessions of which no work is asked for, read anew for each call. The daemon hands out nothing of them. */
-    leftOut?: () => string[];
-    /** The sessions of the deletions that this process knew of by now, confirmed ones too. It only grows. */
-    metDeletions?: () => readonly string[];
+    /** The sessions of which no work is asked for, read anew for each claim, and whether one has come since that it did
+     * not name. The daemon hands out nothing of them. */
+    leftOut?: () => { sessions: string[]; isOutdated: () => boolean };
 }
 
 /** The daemon's answer to one call of a drain. */

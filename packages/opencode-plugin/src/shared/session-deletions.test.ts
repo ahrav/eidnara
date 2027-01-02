@@ -25,8 +25,8 @@ import { resolveLifecycleDataRoot } from "./host-lifecycle/paths";
 import { log, sessionLog } from "./logger";
 import {
     deleteDaemonSession,
-    deletedSessionsOf,
     isDeletionOpen,
+    leftOutOf,
     otherStoreNotice,
     resendDeletions,
     settleDeletions,
@@ -539,7 +539,7 @@ describe("deletions the daemon has not confirmed", () => {
             await expect(deleteDaemonSession(off(storeOf(file)), id, root)).rejects.toThrow("off");
         const sent = Promise.withResolvers<void>();
         const client = daemon(() => sent.promise, storeOf(a));
-        const open = () => deletedSessionsOf(client).sort();
+        const open = () => leftOutOf(client).sessions.sort();
         expect(open()).toEqual(["elsewhere", "twice"]);
         const out = deleteDaemonSession(client, "on-its-way", project);
         for (const file of noteFiles()) rmSync(file);
@@ -570,7 +570,27 @@ describe("deletions the daemon has not confirmed", () => {
         for (const id of [longest, "kept"])
             await expect(deleteDaemonSession(off(unseen[0]), id, project)).rejects.toThrow("off");
         const client = daemon(async () => {}, unseen[1]);
-        expect(deletedSessionsOf(client).sort()).toEqual(["kept", longest]);
+        expect(leftOutOf(client).sessions.sort()).toEqual(["kept", longest]);
+    });
+
+    // Rejects a claim that a deletion for another store sends back, one that a further deletion of a session does which it has
+    // named, and one that goes by what is open alone.
+    it("holds what a claim leaves out against each later deletion for its own store", async () => {
+        const [a, b] = [standing("a.json"), standing("b.json")];
+        const client = daemon(async () => {}, storeOf(a));
+        const noted = (file: string, id: string) =>
+            expect(deleteDaemonSession(off(storeOf(file)), id, project)).rejects.toThrow("off");
+        await noted(a, "named");
+        const claim = leftOutOf(client);
+        expect(claim.sessions).toEqual(["named"]);
+        await noted(a, "named");
+        await noted(b, "of-another-store");
+        expect(claim.isOutdated()).toBe(false);
+        await noted(a, "later");
+        await resendDeletions(client);
+        expect(leftOutOf(client).sessions).toEqual([]);
+        expect(claim.isOutdated()).toBe(true);
+        expect(leftOutOf(client).isOutdated()).toBe(false);
     });
 
     // A mode stops nothing of root's. Rejects a confirmed deletion that is open again once nobody can look for its note.
@@ -581,7 +601,7 @@ describe("deletions the daemon has not confirmed", () => {
         const directory = join(getEidnaraStorageDir(), "deletions");
         chmodSync(directory, 0);
         try {
-            expect(deletedSessionsOf(client)).toEqual([]);
+            expect(leftOutOf(client).sessions).toEqual([]);
         } finally {
             chmodSync(directory, 0o700);
         }
@@ -596,13 +616,13 @@ describe("deletions the daemon has not confirmed", () => {
             const client = daemon(async () => {}, undefined);
             for (const id of ["first", "second"]) await deleteWhileOff(id);
             for (const file of noteFiles()) chmodSync(file, 0);
-            expect(deletedSessionsOf(client).sort()).toEqual(["first", "second"]);
+            expect(leftOutOf(client).sessions.sort()).toEqual(["first", "second"]);
             const [gone = ""] = noteFiles();
             rmSync(gone);
             const directory = dirname(gone);
             chmodSync(directory, 0o400);
             try {
-                expect(deletedSessionsOf(client)).toHaveLength(1);
+                expect(leftOutOf(client).sessions).toHaveLength(1);
             } finally {
                 chmodSync(directory, 0o700);
             }

@@ -137,8 +137,13 @@ function removeNote(file: string): void {
 
 /** What each note holds as far as this process knows, by its file: as it wrote or read it last. */
 const lastKnown = new Map<string, Deletion>();
-/** The session of each deletion that this process noted or found noted, in that order. */
-const metDeletions: string[] = [];
+/** Each deletion that this process noted or found noted, by the one ahead of it. Only a claim that looks back holds one. */
+type Met = { deletion?: Deletion; next?: Met };
+let lastMet: Met = {};
+const meet = (deletion: Deletion) => {
+    lastMet.next = { deletion };
+    lastMet = lastMet.next;
+};
 
 /** Whether a route can name the session: 1 to 256 bytes of whole characters with no NUL. The daemon holds nothing of any
  * other, and refuses a claim whole that names one. */
@@ -165,7 +170,7 @@ function readNote(file: string): Deletion | undefined {
             const { sessionId, projectRoot, notedAt, store } = note;
             const deletion = { sessionId, projectRoot, notedAt, store };
             if (isRoutable(sessionId) && noteNames(deletion).includes(basename(file))) {
-                if (!isDeepStrictEqual(lastKnown.get(file), deletion)) metDeletions.push(sessionId);
+                if (!isDeepStrictEqual(lastKnown.get(file), deletion)) meet(deletion);
                 lastKnown.set(file, deletion);
                 return deletion;
             }
@@ -238,17 +243,21 @@ function openDeletions(): Deletion[] {
     return [...noted, ...[...underWay].map((out) => out.deletion)].filter((note) => !!note);
 }
 
-/** The sessions with an open deletion that may be for the client's store, whatever project it names. A note that this
- * process neither wrote nor could ever read names none. */
-export function deletedSessionsOf(client: DeletingClient): string[] {
-    const open = openDeletions().filter((note) => isForStoreOf(client, note) !== false);
-    return [...new Set(open.map((note) => note.sessionId))];
-}
-
-/** The sessions of the deletions that this process knew of by now, confirmed ones too, each behind those before it. */
-export function metDeletionsOf(client: DeletingClient): readonly string[] {
-    deletedSessionsOf(client);
-    return metDeletions;
+/** What a claim of the client leaves out: the `sessions` with an open deletion that may be for its store, whatever project
+ * it names, and whether another one has come since, a confirmed one too. A note that this process neither wrote nor could
+ * ever read names none. */
+export function leftOutOf(client: DeletingClient) {
+    const isOfStore = (note: Deletion) => isForStoreOf(client, note) !== false;
+    const open = openDeletions().filter(isOfStore);
+    const sessions = [...new Set(open.map((note) => note.sessionId))];
+    const from = lastMet;
+    const isOutdated = () => {
+        openDeletions();
+        const since: Deletion[] = [];
+        for (let at = from.next; at?.deletion; at = at.next) since.push(at.deletion);
+        return since.some((note) => !sessions.includes(note.sessionId) && isOfStore(note));
+    };
+    return { sessions, isOutdated };
 }
 
 /** Whether a deletion is of the session itself, whatever project it names, and may be for the client's store. */
@@ -325,8 +334,8 @@ export async function deleteDaemonSession(
     unnoted = "so it is sent once",
 ): Promise<void> {
     if (!client.deleteSession || !isRoutable(sessionId)) return;
-    metDeletions.push(sessionId);
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
+    meet(deletion);
     const file = join(notesDirectory(), noteNames(deletion)[0]);
     let isNoted = false;
     try {

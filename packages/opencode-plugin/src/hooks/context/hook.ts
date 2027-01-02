@@ -86,10 +86,9 @@ import {
     notifySession,
 } from "../../shared/rpc-notifications";
 import {
-    deletedSessionsOf,
     HELD_NOTICE,
     isDeletionOpen,
-    metDeletionsOf,
+    leftOutOf,
     openDeletionOf,
     otherStoreNotice,
     physical,
@@ -1196,25 +1195,25 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
     };
     /** What a session has said whose deletion is noted goes to no model, and what waits of the others does. */
-    const leavesOut = {
-        leftOut: () => deletedSessionsOf(moduleClient),
-        metDeletions: () => metDeletionsOf(moduleClient),
-    };
+    const leftOut = () => leftOutOf(moduleClient);
     /** At the end of a held session's turn. It hands in nothing of its own, and what waits of the others is read all the
      * same, in the project that the session's own reads go by. */
     const drainForOthers = async (sessionId: string): Promise<void> => {
         const held = heldSessions.get(sessionId);
-        const isStopped = () =>
-            !heldSessions.has(sessionId) || isOfAgent(sessionId) || captureIsOff(sessionId);
-        if (!held || isStopped()) return;
+        if (!held || isOfAgent(sessionId) || captureIsOff(sessionId)) return;
+        // The hold keeps each other read of the session from saying whether it is a subagent's.
+        const origins = { subagentSessions, internalChildSessions, sessionOrigins };
+        if (!sessionOrigins.has(sessionId))
+            await resolveSessionDirectory({ client: deps.client, ...origins }, sessionId);
         const asked = sessionRootFor(sessionId, held.deletion.projectRoot);
         const projectRoot = await asked.catch((error) =>
             sessionLog.warn(sessionId, "what other sessions said waits for a later turn:", error),
         );
-        // That read can say that the session is a subagent's.
-        if (!projectRoot || isStopped()) return;
+        const isOwn = ownSessionCreatedAt(sessionId) !== undefined && !isOfAgent(sessionId);
+        if (!projectRoot || !isOwn || !heldSessions.has(sessionId)) return;
         const model = liveModelKey(sessionId);
-        memoryCaptureDrain.schedule({ sessionId, projectRoot, model, isUnattended, ...leavesOut });
+        const scope = { sessionId, projectRoot, model, isUnattended, leftOut };
+        memoryCaptureDrain.schedule({ ...scope, isOver: () => isDeleted(sessionId) });
     };
     /** Answers `"no_daemon"` where its offer failed so that the session waits, and nothing else. */
     const checkpointMemory = async (sessionId: string, isFurther = false) => {
@@ -1243,7 +1242,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
-            scope = { sessionId, projectRoot, model, isUnattended, ...leavesOut };
+            const isOver = () => isDeleted(sessionId);
+            scope = { sessionId, projectRoot, model, isUnattended, isOver, leftOut };
             // The watermark stays, so the first checkpoint behind the naming offers what was let go.
             const createdAt = await namedOwnSession(sessionId, until, guard.stop);
             if (guard.stop()) return;
@@ -1423,7 +1423,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 (openedSessions.delete(sessionId) || true);
             const isOver = () => excludedFromCapture(sessionId) || isLeft();
             const scope = { sessionId, projectRoot, isUnattended, isOpening: true, isOver };
-            if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule({ ...scope, ...leavesOut });
+            if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule({ ...scope, leftOut });
         } finally {
             if (!hasRoot(sessionId)) openedSessions.delete(sessionId);
             guard.release();

@@ -15937,6 +15937,8 @@ describe("rust-mode guidance fetch", () => {
                     /** What the instances of one process share. */
                     live?: ReturnType<typeof createLiveSessionState>;
                     config?: EidnaraDeps["config"];
+                    /** What OpenCode answers of each session, where it is not one of the user's own. */
+                    named?: () => Promise<unknown>;
                 } = {},
             ) {
                 const home = client.home ?? useTempDataHome("hook-noted-");
@@ -15972,6 +15974,7 @@ describe("rust-mode guidance fetch", () => {
                 };
                 const { store, processArgv, live, config } = client;
                 const host = createClientMock(undefined, client.at ?? project);
+                if (client.named) host.session.get = mock(client.named) as never;
                 host.session.messages = mock(async ({ path }: { path: { id: string } }) => {
                     const time = { created: Date.now() };
                     const info = { id: "native-rule", role: "user", sessionID: path.id, time };
@@ -16208,6 +16211,24 @@ describe("rust-mode guidance fetch", () => {
                 ]);
             });
 
+            // Rejects a claim under a session that is gone by the time that its turn comes, whose route would be opened anew.
+            it("asks for no work under a session that is deleted while its turn waits behind another", async () => {
+                const { hook, daemon, sent } = laterProcess();
+                const claim = Promise.withResolvers<void>();
+                daemon.claimed = claim.promise;
+                for (const sessionID of ["ses-one", "ses-two"])
+                    await hook.event({
+                        event: { type: "session.idle", properties: { sessionID } },
+                    });
+                const properties = { info: { id: "ses-two" } };
+                await hook.event({ event: { type: "session.deleted", properties } });
+                claim.resolve();
+                await hook.memoryCaptureDrain.settle();
+                expect(sent().filter((call) => call.includes("capture.next"))).toEqual([
+                    "memory.capture.next ses-one",
+                ]);
+            });
+
             // Rejects a list that goes by what a hold has kept: what is typed behind the deletion would wait for the held session.
             it("is named no more once another process had it confirmed, though its session is held still", async () => {
                 const { failing, note, prompts, turnEnds, sent } = laterProcess();
@@ -16243,6 +16264,8 @@ describe("rust-mode guidance fetch", () => {
             // project that nobody could tell.
             it.each([
                 "an agent's",
+                "an agent's that nobody has asked of here",
+                "one that OpenCode does not name",
                 "off",
                 "of an unknown project",
             ])("has the turn's end of its held session ask for no work where that is %s", async (whose) => {
@@ -16253,7 +16276,17 @@ describe("rust-mode guidance fetch", () => {
                 if (whose === "an agent's") live.subagentSessions.add(BACK);
                 const { config } = createDeps();
                 const memory = { auto_capture: whose !== "off" };
-                const session = laterProcess({ live, config: { ...config, memory } });
+                // As behind a restart, where the hold keeps every other read of the session from saying it.
+                const named = {
+                    "an agent's that nobody has asked of here": async () => ({
+                        data: hostSession(BACK, "/project", { parentID: "ses-parent" }),
+                    }),
+                    "one that OpenCode does not name": async () => {
+                        throw new Error("no answer");
+                    },
+                }[whose];
+                const own = { live, config: { ...config, memory }, ...(named && { named }) };
+                const session = laterProcess(own);
                 await session.note(BACK);
                 session.failing.set(BACK, off());
                 await session.turnEnds(BACK);

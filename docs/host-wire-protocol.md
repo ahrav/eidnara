@@ -2417,13 +2417,14 @@ such a deletion is noted, also at the end of a turn of a session that is held fo
 its own. Each call of `memory.capture.next` that OpenCode makes, an opening's too, names in
 `without_sessions` (above) each session of which such a note stands, whatever
 project the note names, and each whose deletion is on its way, so none of them hands
-a word of these to a model. A note that it cannot read at that moment counts as its
+a message of these to a model. A memory that was saved from one is its project's, as
+behind a confirmed deletion. A note that it cannot read at that moment counts as its
 process wrote or read it last, and one that the process never knew names no session.
 Where OpenCode notes the deletion of a session that such a call does not name, or finds one
 that another process noted, while that call is out or its work is with the model, it gives
 the lease back with `cancelled` and asks again. A prompt that has gone to the model by then is not called back, and
 its answer is not submitted. What other sessions said in an extraction that goes back so
-waits for its next try (above), in a later drain. Where the daemon refuses the list, as
+waits for its next try (above). Where the daemon refuses the list, as
 one of more than 4,096, OpenCode tells of the failed drain as of any other.
 An opening that a note holds back does not count, so the next time that
 a terminal names the session is its opening. Neither the opening nor a prompt
