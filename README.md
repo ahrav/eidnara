@@ -823,7 +823,8 @@ every command, what setup writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
-the two admission records of the search index, or when a client asks for the model itself. A standard installation has
+the two admission records of the search index, or when a client asks for the model itself, as
+`eidnara-host search compare` does. A standard installation has
 neither, and `eidnara daemon status` then shows `local_embeddings` as `idle`, which is healthy. The agent's
 search of the memories then reads the stored rows, and the answer to a question of 16 words or fewer says so, which is
 how a standard installation runs.
@@ -1787,7 +1788,7 @@ These are the names that the model sees; a headless run denies a call that needs
 ### Ways of search side by side
 
 `eidnara-host search compare --workspace <id>`, with `--directory <directory>` for a project that a harness works in and
-`--principal <name>` for the person whose search it is, lays two ways of search side by side over one workspace's
+`--principal <name>` for the person whose search it is, lays three ways of search side by side over one workspace's
 memory, for questions of your own. Run it while the daemon runs, as [Erasing one memory](#erasing-one-memory) says of
 its command, which also says what the three arguments name. It reads one question a line on standard input and prints one
 JSON line for each. It writes nothing into the store, and its lines hold keys and no stored text. The pinned build of
@@ -1804,9 +1805,14 @@ records that each way shows.
 - **`exact`** shows the memory whose key the query is, and behind it each memory of which one text holds the query as it
   is written, byte for byte, the newest first.
 - **`lexical`** is the contract's own [Find](docs/portable-contract.md#find), which ranks by the query's words.
+- **`semantic`** ranks the stored memories by the daemon's embedding model. It is not the ranked search of the plugins:
+  an installed index of that search cuts and orders otherwise, and holds no memory that is kept for one person. This way
+  reads the stored memories themselves and no index, so an index that is absent or behind takes nothing from it. It
+  always shows the nearest records, also where none is near. So `similarity` stands beside each: the inner product of the
+  two vectors, 1 at most. Of a text longer than 512 tokens the model reads the first 512.
 
 `results` holds each record that a way shows, once, with its `source`, `key` and `revision`, its place in each way that
-shows it, and `not_in`. `not_in` names the ways that do not show the record within the limit. It does not say
+shows it, and `not_in`. `not_in` names the ways that ran and do not show the record within the limit. It does not say
 that such a way cannot find the record: ask again with a higher limit. `ways` says of each way, for each source, how far
 it was read and how fresh it is, by `outcome`, `gap` and `freshness`, in the words of
 [Find's answer](docs/portable-contract.md#finds-answer). The store is read anew for each question. Where memory is off or
@@ -1821,7 +1827,16 @@ says nothing of what else that system holds, or of a change there since. `fetche
 milliseconds, is your word for when you fetched them, and the report repeats it. The references that a host handed in for
 the person, `host_references`, are ranked too, and their report is `stale`, as in each Find.
 
-The status is 0 where each question has its line. A line of the input that is no
+**The model.** It is `gte-modernbert-base-f32`, 596 MB, which the package `@eidnara/host-linux-x64-gnu` of each release
+holds. The first question has the daemon load it, and the daemon then holds about 700 MB of memory more until it stops.
+Where the daemon's build holds no model, the line says `"not_run":"model_missing"` in the place of the semantic way's
+reports and gives the two other ways; `model_loading` and `model_failed` are the words where it holds one that did not
+serve. The model reads each text once in a run, in about 45 ms for a text of 30 to 45 words on the x86-64 machine where
+this was measured: a run over 500 memories of two such texts took 47 seconds. It compares at most 4,096 texts of one
+source with a question, those of the newest memories. Past that the report is `partial` with the gap `scan_bound`, and
+`texts_compared` and `texts` say how many of how many.
+
+The status is 0 where each question has its line, also where the semantic way did not run. A line of the input that is no
 question ends the run with status 1 and a line on standard error that names its place; the answers ahead of it stand.
 No answer tells of a memory that the workspace keeps for another person. The time of a run can: on the x86-64 machine
 where this was measured, each read of the store took 17 ms longer beside 2,500 such memories.

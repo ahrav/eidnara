@@ -1,9 +1,12 @@
-//! Two ways of search side by side for an operator: what an exact and a lexical search find for each question, in one
-//! workspace's memory as one person reads it and among the host's records that the question carries. It is no operation of
-//! the contract and changes no answer of one: the lexical way is the contract's own Find. The exact way reads every row
-//! that such a Find can answer, and not the search index, which lacks each record that is kept for one person and can be
-//! behind the store. An answer holds sources, keys and revisions, and no stored text.
+//! Three ways of search side by side for an operator: what an exact, a lexical and a semantic search find for each
+//! question, in the memory of one workspace as one person reads it and among the host's records that the question carries.
+//! It is no operation of the contract and changes no answer of one: the lexical way is the contract's own Find.
+//!
+//! The two others read every row that such a Find can answer, and the daemon's embedding model compares them for the
+//! semantic one. Neither reads the search index, which lacks each record that is kept for one person and can be behind the
+//! store. An answer holds sources, keys and revisions, and no stored text.
 
+use std::collections::HashMap;
 use std::io;
 
 use portable_contract::{
@@ -17,6 +20,7 @@ use crate::delete::not_opened;
 use crate::find::{Budget, Chain, REFERENCES_DOMAIN, Row, Source, every_row, lookup, named};
 use crate::identity::{decodes, new_handle};
 use crate::route::Route;
+use crate::route::model::{Model, NotRun};
 use crate::{Binding, Gateway, GatewayConfig, MEMORY_SOURCE};
 
 /// The host session of the run's Bind, and the request id of its every request.
@@ -28,7 +32,11 @@ const LIMIT: u32 = 10;
 /// The sources of a question, the last where it carries candidates.
 const SOURCES: [&str; 3] = [MEMORY_SOURCE, HOST_REFERENCES_SOURCE, HOST_RECORDS_SOURCE];
 
-const WAYS: [&str; 2] = ["exact", "lexical"];
+const WAYS: [&str; 3] = ["exact", "lexical", "semantic"];
+
+/// The most texts of one source that the model compares with a question, those of the newest records: about three minutes
+/// of its work where a text takes 50 ms. It is a count, so that two runs over one store give the same line.
+const MOST_TEXTS: usize = 4_096;
 
 /// The time that one read of the store may take.
 const READ_MS: u32 = 30_000;
@@ -88,9 +96,11 @@ impl SearchCompare {
         }
         let answered = async {
             let binding = gateway.binding.as_ref().ok_or(UNREAD)?;
-            let run = Run {
+            let mut run = Run {
                 gateway: &gateway,
                 binding,
+                model: None,
+                vectors: HashMap::new(),
             };
             for (place, line) in questions.enumerate() {
                 let failed = |why: &str| format!("question {}: {why}", place + 1);
@@ -108,9 +118,13 @@ impl SearchCompare {
     }
 }
 
+/// What a run keeps from one question to the next: the vector of each text that the model read, and no row.
 struct Run<'a> {
     gateway: &'a Gateway,
     binding: &'a Binding,
+    /// `None` until the first question that is whole, since the daemon holds the model from then on.
+    model: Option<Result<Model, NotRun>>,
+    vectors: HashMap<String, Vec<f32>>,
 }
 
 /// The records that a way can show, as candidates in the order of [`SOURCES`]: the memories, the newest first and each under
@@ -121,14 +135,14 @@ struct Stored {
     is_withheld: bool,
 }
 
-/// A record by its source's place and its own.
-type Pick = (usize, usize);
+/// A record by its source's place and its own, with its similarity where the model compared it.
+type Pick = (usize, usize, Option<f32>);
 
-/// The records that a way shows, in its order, and a report for each source.
-type Ran = (Vec<Value>, Vec<Value>);
+/// The records that a way shows, in its order, each beside its similarity, and a report for each source.
+type Ran = (Vec<(Value, Option<f32>)>, Vec<Value>);
 
 impl Run<'_> {
-    async fn answer(&self, asked: Question) -> Result<Value, &'static str> {
+    async fn answer(&mut self, asked: Question) -> Result<Value, &'static str> {
         let sources = &SOURCES[..2 + usize::from(asked.candidates.is_some())];
         let find = FindRequest {
             request_id: ACT.to_owned(),
@@ -146,19 +160,28 @@ impl Run<'_> {
         {
             return Err("its query, its limit or a candidate is out of a Find's bounds");
         }
-        let stored = self.stored(&find).await?;
+        // The model can take minutes over texts that are new to it, and the answer is to be of the store behind them.
+        let mut stored = self.stored(&find).await?;
+        if self.learn(&find.query, &stored).await {
+            stored = self.stored(&find).await?;
+            self.learn(&find.query, &stored).await;
+        }
         let exact = self.exact(&find.query, &stored).await?;
-        let exact = self.shown(&find, &stored, exact).await?;
+        let exact = self.shown(&find, &stored, exact, usize::MAX).await?;
+        let semantic = match self.near(&find.query, &stored) {
+            Ok(near) => Ok(self.shown(&find, &stored, near, MOST_TEXTS).await?),
+            Err(not_run) => Err(not_run),
+        };
         let found = self.gateway.find(&find, self.gateway.received()).await;
         let FindBody::Found { results, sources } = found.body else {
             return Err(UNREAD);
         };
-        let results = (results.iter()).map(|it| shown(&it.source, &it.key, it.revision));
+        let results = (results.iter()).map(|it| (shown(&it.source, &it.key, it.revision), None));
         let reports = (sources.iter()).map(|it| serde_json::to_value(it).unwrap_or_default());
         let lexical = (results.collect(), reports.collect());
-        let mut ran = [exact, lexical];
+        let mut ran = [Ok(exact), Ok(lexical), semantic];
         // A report speaks of the candidates alone: nothing here knows what else the host's system holds, or holds still.
-        for report in ran.iter_mut().flat_map(|(_, reports)| reports) {
+        for report in ran.iter_mut().flatten().flat_map(|(_, reports)| reports) {
             if report["source"] == HOST_RECORDS_SOURCE && report["outcome"] != "unavailable" {
                 if report["outcome"] == "complete" {
                     report["outcome"] = json!("partial");
@@ -219,9 +242,9 @@ impl Run<'_> {
             let key = if of == 0 { row.as_deref() } else { Some(query) };
             for (at, record) in records.iter().enumerate() {
                 if key == Some(&*record.key) {
-                    by_key.push((of, at));
+                    by_key.push((of, at, None));
                 } else if record.fields.iter().any(|text| text.contains(query)) {
-                    by_text.push((of, at));
+                    by_text.push((of, at, None));
                 }
             }
         }
@@ -229,22 +252,26 @@ impl Run<'_> {
         Ok(by_key)
     }
 
-    /// The first of `picked` within the limit, each under its key, and the reports of a way that read `stored` whole.
+    /// The first of `picked` within the limit, each under its key, and the reports of a way that compares `most` texts of a
+    /// source with the query.
     async fn shown(
         &self,
         find: &FindRequest,
         stored: &Stored,
         mut picked: Vec<Pick>,
+        most: usize,
     ) -> Result<Ran, &'static str> {
         picked.truncate(find.limit as usize);
-        let rows = picked.iter().filter(|(of, _)| *of == 0);
-        let rows: Vec<&str> = rows.map(|(_, at)| &*stored.records[0][*at].key).collect();
+        let rows = picked.iter().filter(|(of, ..)| *of == 0);
+        let rows: Vec<&str> = rows
+            .map(|(_, at, _)| &*stored.records[0][*at].key)
+            .collect();
         let mut chains = Vec::new().into_iter();
         if !rows.is_empty() {
             chains = self.chains(&rows).await?.into_iter();
         }
         let mut found = Vec::new();
-        for &(of, at) in &picked {
+        for &(of, at, near) in &picked {
             let record = &stored.records[of][at];
             let key = match of {
                 0 => match chains.next() {
@@ -253,22 +280,87 @@ impl Run<'_> {
                 },
                 _ => record.key.clone(),
             };
-            found.push(shown(&record.source, &key, record.revision));
+            found.push((shown(&record.source, &key, record.revision), near));
         }
         let is_short = found.len() < picked.len();
         let report = |(of, source): (usize, &String)| {
             let freshness = if of == 1 { "stale" } else { "current" };
             let mut report =
                 json!({"source": source, "outcome": "complete", "freshness": freshness});
-            if of == 0 && is_short || of == 1 && stored.is_withheld {
-                report["outcome"] = json!("partial");
+            let texts = texts(&stored.records[of]).count();
+            if texts > most {
+                report["gap"] = json!("scan_bound");
+                (report["texts_compared"], report["texts"]) = (json!(most), json!(texts));
+            } else if of == 0 && is_short || of == 1 && stored.is_withheld {
                 report["gap"] = json!("read_interrupted");
+            }
+            if !report["gap"].is_null() {
+                report["outcome"] = json!("partial");
             }
             report
         };
         let reports = find.sources.iter().enumerate().map(report).collect();
         Ok((found, reports))
     }
+
+    /// Has the model read `query` and the texts that it compares with it, where it has not yet, and says whether a text of
+    /// `stored` was among them. A model that fails is asked no more.
+    async fn learn(&mut self, query: &str, stored: &Stored) -> bool {
+        if self.model.is_none() {
+            self.model = Some(Model::beside(&self.binding.memory.route).await);
+        }
+        let compared = stored
+            .records
+            .iter()
+            .flat_map(|of| texts(of).take(MOST_TEXTS));
+        let mut has_read = false;
+        for text in std::iter::once(query).chain(compared.map(|(_, text)| text)) {
+            if let Some(Ok(model)) = &self.model
+                && !self.vectors.contains_key(text)
+            {
+                has_read |= text != query;
+                match model.embed(text).await {
+                    Ok(vector) => drop(self.vectors.insert(text.to_owned(), vector)),
+                    Err(failed) => self.model = Some(Err(failed)),
+                }
+            }
+        }
+        has_read
+    }
+
+    /// Each record that the model compared, the nearest to `query` first: by the nearer of its texts, with the inner product
+    /// of the two vectors, and of equally near ones in the order of `stored`.
+    fn near(&self, query: &str, stored: &Stored) -> Result<Vec<Pick>, NotRun> {
+        if let Some(Err(not_run)) = self.model {
+            return Err(not_run);
+        }
+        let asked = &self.vectors[query];
+        let mut near: Vec<Pick> = Vec::new();
+        for (of, records) in stored.records.iter().enumerate() {
+            for (at, text) in texts(records).take(MOST_TEXTS) {
+                let product = asked
+                    .iter()
+                    .zip(&self.vectors[text])
+                    .map(|(a, b)| a * b)
+                    .sum();
+                match near.last_mut() {
+                    Some((of_last, last, best)) if (*of_last, *last) == (of, at) => {
+                        *best = best.map(|best| best.max(product));
+                    }
+                    _ => near.push((of, at, Some(product))),
+                }
+            }
+        }
+        near.sort_by(|(.., a), (.., b)| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+        Ok(near)
+    }
+}
+
+/// The texts of `records` that are not blank, each beside its record's place.
+fn texts(records: &[Candidate]) -> impl Iterator<Item = (usize, &str)> {
+    let of_each = (records.iter().enumerate())
+        .flat_map(|(at, record)| record.fields.iter().map(move |text| (at, &**text)));
+    of_each.filter(|(_, text)| !text.trim().is_empty())
 }
 
 fn shown(source: &str, key: &str, revision: u64) -> Value {
@@ -277,11 +369,14 @@ fn shown(source: &str, key: &str, revision: u64) -> Value {
 
 /// The answer's line: one list of the records that the ways show, each with its place in each way that shows it, counted
 /// from 1, by the best of its places and of equal ones by the order of [`WAYS`]; and what each way says of itself.
-fn side_by_side(query: &str, ran: [Ran; 2]) -> Value {
+fn side_by_side(query: &str, ran: [Result<Ran, NotRun>; 3]) -> Value {
     let mut results: Vec<(&Value, Value)> = Vec::new();
-    for place in 0..ran[0].0.len().max(ran[1].0.len()) {
-        for (way, (found, _)) in WAYS.iter().zip(&ran) {
-            let Some(record) = found.get(place) else {
+    let found = ran
+        .each_ref()
+        .map(|ran| ran.as_ref().map_or(&[][..], |(found, _)| found));
+    for place in 0..found.iter().map(|found| found.len()).max().unwrap_or(0) {
+        for (way, found) in WAYS.iter().zip(found) {
+            let Some((record, near)) = found.get(place) else {
                 continue;
             };
             let at = results.iter().position(|(it, _)| *it == record);
@@ -289,17 +384,25 @@ fn side_by_side(query: &str, ran: [Ran; 2]) -> Value {
                 results.push((record, record.clone()));
                 results.len() - 1
             });
-            results[at].1[way] = json!(place + 1);
+            let result = &mut results[at].1;
+            result[way] = json!(place + 1);
+            if let Some(near) = near {
+                result["similarity"] = json!(near);
+            }
         }
     }
     for (_, result) in &mut results {
-        let lacks = WAYS.iter().filter(|way| result[**way].is_null());
-        result["not_in"] = lacks.copied().collect();
+        let ways = WAYS.iter().zip(&ran);
+        let lacks = ways.filter(|(way, ran)| ran.is_ok() && result[**way].is_null());
+        result["not_in"] = lacks.map(|(way, _)| *way).collect();
     }
     let results: Vec<Value> = results.into_iter().map(|(_, result)| result).collect();
     let mut line = json!({"query": query, "results": results});
-    for (way, (_, reports)) in WAYS.iter().zip(ran) {
-        line["ways"][way] = json!({"sources": reports});
+    for (way, ran) in WAYS.iter().zip(ran) {
+        line["ways"][way] = match ran {
+            Ok((_, reports)) => json!({"sources": reports}),
+            Err((not_run, reason)) => json!({"not_run": not_run, "reason": reason}),
+        };
     }
     line
 }

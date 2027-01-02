@@ -1469,9 +1469,11 @@ usage: eidnara-host <command>
   search abandon --operator <id> --reason <text>
   search compare --workspace <id> [--directory <dir>] [--principal <name>]
       (answers each line of standard input, a JSON object of query and at most limit, candidates and
-       fetched_at_ms, with the keys that an exact and a lexical search find; writes nothing)
-      (not_in names the ways that do not show a record within the limit)
+       fetched_at_ms, with the keys that an exact, a lexical and a semantic search find; writes nothing)
+      (not_in names the ways that ran and do not show a record within the limit)
       (--principal also searches the memories kept for that principal)
+      (the semantic search ranks the stored memories by the daemon's embedding model and by no search index;
+       it has the daemon load the model, about 700 MB of memory that it holds until it stops)
   workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
       (erases one memory's text; --directory names an existing project, which is then meant)
       (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)

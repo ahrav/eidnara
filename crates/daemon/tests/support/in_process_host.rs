@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use host_runtime::local_embeddings::LocalEmbeddingsComponent;
 use host_runtime::ring_transport::PublishHook;
 use host_runtime::{
     BindOutcome, Client, ClientRoute, CompositeComponent, HealthReport, HostConfig, HostHandler,
@@ -84,7 +85,22 @@ pub async fn start_host(
     handler: daemon::Handler,
     stop: CancellationToken,
 ) -> tokio::task::JoinHandle<Result<(), host_runtime::HostError>> {
-    use host_runtime::local_embeddings::LocalEmbeddingsComponent;
+    start_host_with(
+        root,
+        handler,
+        LocalEmbeddingsComponent::unsupported("no lane"),
+        stop,
+    )
+    .await
+}
+
+/// [`start_host`] with `lane` as the host's embedding module.
+pub async fn start_host_with(
+    root: &Path,
+    handler: daemon::Handler,
+    lane: LocalEmbeddingsComponent,
+    stop: CancellationToken,
+) -> tokio::task::JoinHandle<Result<(), host_runtime::HostError>> {
     use host_runtime::model_execution::ModelExecutionComponent;
     use host_runtime::model_execution::subprocess::group_registry::StateRoot;
     let managed = host_runtime::managed_dir_path(Some(root)).unwrap();
@@ -93,7 +109,7 @@ pub async fn start_host(
     std::fs::set_permissions(&managed, owner_only).unwrap();
     let composite = host_runtime::StaticComposite::new(
         handler,
-        LocalEmbeddingsComponent::unsupported("no lane"),
+        lane,
         ModelExecutionComponent::new(
             Arc::new(NoPublicModel),
             StateRoot::resolve(Some(root)).unwrap(),

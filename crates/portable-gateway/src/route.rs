@@ -7,6 +7,8 @@
 //! request of the contract reaches, each send their request through a [`Route`] of their own: one of [`Wire`], or in the
 //! seeding mode one of a client whose single discovery the mode's latch checks.
 
+pub(crate) mod model;
+
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -791,19 +793,10 @@ impl Route {
             module_id: MODULE.to_owned(),
             kind: TargetKind::ToolProvider,
         };
-        let route_identity = RouteIdentity {
-            project_root: root.to_path_buf(),
-            harness: HARNESS.to_owned(),
-            session: session.to_owned(),
-            principal: principal.map(str::to_owned),
-            consumer_module_id: None,
-            consumer_launch_nonce: None,
-            consumer_capabilities: Vec::new(),
-            admission_facts: None,
-            credential_fingerprints: Default::default(),
-            provider_addresses: Default::default(),
-        };
-        match client.open_route(target, route_identity).await {
+        match client
+            .open_route(target, identity_of(root, session, principal))
+            .await
+        {
             Ok(route) => Ok(Self {
                 client: Arc::clone(client),
                 route,
@@ -882,6 +875,22 @@ impl Route {
     /// Ends the route's client, and with it every route of the connection.
     pub(crate) async fn close(self) {
         let _ = self.client.close().await;
+    }
+}
+
+/// What a route of the gateway tells the daemon of itself.
+fn identity_of(root: &Path, session: &str, principal: Option<&str>) -> RouteIdentity {
+    RouteIdentity {
+        project_root: root.to_path_buf(),
+        harness: HARNESS.to_owned(),
+        session: session.to_owned(),
+        principal: principal.map(str::to_owned),
+        consumer_module_id: None,
+        consumer_launch_nonce: None,
+        consumer_capabilities: Vec::new(),
+        admission_facts: None,
+        credential_fingerprints: Default::default(),
+        provider_addresses: Default::default(),
     }
 }
 
