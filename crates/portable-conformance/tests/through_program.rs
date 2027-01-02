@@ -547,24 +547,28 @@ fn a_program_that_fails_a_bind_of_version_2_is_no_build_that_lacks_it() {
 
 /// A client of version 1 that lacks the rule on a source's name alone, `sed` around the filter that puts the name out of
 /// its form again, passes version 1's case, and the advice names the capability that it keeps. Rejects an advice on
-/// bounds that leaves the name form out.
+/// bounds that leaves the name form out, and one that is not settled where the same program reads `1.0` as an integer.
 #[test]
 fn the_advice_names_a_capability_of_no_source_name() {
     const KEEPS: &str =
         r#""$0" sh -c '"$@" | sed -u "s/Varied/varied_/g"' sh "$@" | sed -u 's/varied_/Varied/g'"#;
-    let scratch = scratch("through-program-named-source");
-    let program = ["sh", "-c", KEEPS].map(OsString::from);
-    let program = [&program[..], &[client_filter().into()]].concat();
-    let inner = ScriptedProvider::new();
-    let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
-    let mut provider = provider.varied(Variation::ALL);
-    let report = run(&mut provider, &bind_and_find(1000), HOST_REVISION);
-    drop(provider);
-    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
-    let kept =
-        "the program failed: the program's answer holds what its decoding does not keep, first at";
-    let said = format!("OutOfBounds: {kept} `capabilities[4]`");
-    assert_eq!((report.passed, report.advice), (true, vec![said]));
+    let reads = KEEPS.replace("varied_/g\"", r#"varied_/g;s/:1\.0/:1/g""#);
+    // A run under `Unreadable` ends the second program at its first Bind, and then asks for no advice.
+    let rules = &[Variation::OutOfBounds, Variation::Unfit][..];
+    for (program, vary) in [(KEEPS, Variation::ALL), (&reads, rules)] {
+        let scratch = scratch("through-program-named-source");
+        let program = ["sh", "-c", program].map(OsString::from);
+        let program = [&program[..], &[client_filter().into()]].concat();
+        let inner = ScriptedProvider::new();
+        let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
+        let mut provider = provider.varied(vary);
+        let report = run(&mut provider, &bind_and_find(1000), HOST_REVISION);
+        drop(provider);
+        std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+        let kept = "the program failed: the program's answer holds what its decoding does not keep, first at";
+        let said = format!("OutOfBounds: {kept} `capabilities[4]`");
+        assert_eq!((report.passed, report.advice), (true, vec![said]));
+    }
 }
 
 /// A program hands on a line written ahead with 70,000 blanks behind it. Rejects a form that holds an answer line of

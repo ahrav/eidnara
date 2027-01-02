@@ -1658,6 +1658,10 @@ enum Planted {
     EndsAtAnUndecodableLine,
     /// It reads `memory` among the capabilities as another source.
     MisreadsACapability,
+    /// It reads `1.0` as an integer, and ends at a handle of no byte.
+    ReadsAFractionAndEndsAtAnEmptyHandle,
+    /// It reads `1.0` as an integer, and ends at more results than the limit.
+    ReadsAFractionAndEndsPastALimit,
 }
 
 impl Planted {
@@ -1711,7 +1715,20 @@ impl Planted {
             (Self::TakesTheLastOfAMemberHeldTwice, _) => serde_json::from_str::<Value>(&text)
                 .map_or_else(|_| line.to_vec(), |value| format!("{value}\n").into_bytes()),
             (Self::ReadsALoneSurrogateAsText, _) => text.replace("\\ud800", "\\ufffd").into_bytes(),
-            (Self::ReadsAFractionOfZeroAsAnInteger, _) => text.replace(":1.0", ":1").into_bytes(),
+            (Self::ReadsAFractionAndEndsAtAnEmptyHandle, _) if text.contains(r#""handle":"""#) => {
+                Vec::new()
+            }
+            (Self::ReadsAFractionAndEndsPastALimit, _)
+                if text.contains("one more than the limit") =>
+            {
+                Vec::new()
+            }
+            (
+                Self::ReadsAFractionOfZeroAsAnInteger
+                | Self::ReadsAFractionAndEndsAtAnEmptyHandle
+                | Self::ReadsAFractionAndEndsPastALimit,
+                _,
+            ) => text.replace(":1.0", ":1").into_bytes(),
             _ => line.to_vec(),
         }
     }
@@ -2028,9 +2045,11 @@ fn a_client_that_panics_at_the_advice_keeps_its_report() {
 }
 
 /// What the advice says of a client that fails by no line it hands on. A failure is the rule's where the client passes the
-/// case without the rule, and else not settled: where it fails that too, where its case is not served, and where the
-/// provider asks it no case without the rule. Rejects an advice that takes each failure for the rule's, one that asks the
-/// case without the rule for more or less than release 1's rules beside it, and one that leaves the failure's words out.
+/// case without the rule, or fails that by a line it hands on, which the rule's case does not hold. It is not settled where
+/// the client fails that case otherwise, where that is not served, and where the provider asks it no such case. Rejects an
+/// advice that takes each failure for the rule's, one that settles none of a client that reads JSON leniently, one that
+/// asks the case without the rule for more or less than release 1's rules beside it, and one that leaves the failure's
+/// words out.
 #[test]
 fn the_advice_settles_a_failure_by_the_case_without_the_rule() {
     let vary = [Variation::OutOfBounds, Variation::Unfit];
@@ -2055,6 +2074,14 @@ fn the_advice_settles_a_failure_by_the_case_without_the_rule() {
                 "OutOfBounds: not settled, the case was not served".to_owned(),
                 "Unfit: not settled, the case was not served".to_owned(),
             ],
+        ),
+        (
+            Planted::ReadsAFractionAndEndsAtAnEmptyHandle,
+            vec![format!("OutOfBounds: {ended}")],
+        ),
+        (
+            Planted::ReadsAFractionAndEndsPastALimit,
+            vec![format!("Unfit: {denied}")],
         ),
     ] {
         let report = planted_run(planted, &vary, None, &cases);

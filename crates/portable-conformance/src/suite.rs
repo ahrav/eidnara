@@ -111,8 +111,9 @@ pub struct Report {
     /// default.
     pub passed_over: Vec<String>,
     /// Each of [`Variation::OutOfBounds`] and [`Variation::Unfit`] whose rule a client that bound version 1 was seen to lack,
-    /// with what failed, behind `not settled` where the client does not pass without the rule. A run under the variation asks it
-    /// in a case beside its own, and it weighs nothing in `passed`.
+    /// with what failed. `not settled` stands ahead of it where the client fails without the rule too, unless it fails there
+    /// by a line that it hands on, and where no case without the rule was run. A run under the variation asks it in a case
+    /// beside its own, and it weighs nothing in `passed`.
     pub advice: Vec<String>,
     /// How many calls of the run the provider answered itself, in the place of a gateway that had ended with its daemon. A
     /// client or a program between the suite and the provider can answer such a call ahead of it, and so can a program that
@@ -503,6 +504,9 @@ fn pair_bounds(key: &str, revision: u64) -> Result<(), String> {
     }
 }
 
+/// What a failure by a line that the client hands on says ahead of the line's fault.
+const HANDED_ON: &str = "discard, for its ";
+
 impl Run<'_> {
     /// What the run's client fails at where `rule` is asked of it under version 1, in a case over a scripted provider, and
     /// `Some(None)` where it passes. `None` where no client is asked.
@@ -528,10 +532,12 @@ impl Run<'_> {
     fn advice(&self) -> Vec<String> {
         let asks = |(rule, without)| {
             let said = self.lacks(rule)??;
-            if let Some((_, fault)) = said.rsplit_once("discard, for its ") {
+            if let Some((_, fault)) = said.rsplit_once(HANDED_ON) {
                 return Some(format!("{rule:?}: {fault}"));
             }
-            let settled = self.lacks(without) == Some(None);
+            // A line that the client hands on there stands in no case of the rule, so it is no cause of this failure.
+            let settled = |said: Option<String>| said.is_none_or(|said| said.contains(HANDED_ON));
+            let settled = self.lacks(without).is_some_and(settled);
             let other = if settled { "" } else { "not settled, " };
             Some(format!("{rule:?}: {other}{said}"))
         };
