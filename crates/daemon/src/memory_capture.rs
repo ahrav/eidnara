@@ -2649,7 +2649,9 @@ impl CaptureCheckpoint {
                     fragment.said_at_ms,
                     now_ms(),
                 ) {
-                    Ok(CaptureEnqueue::Accepted { .. }) => accepted.push(fragment.digest),
+                    Ok(CaptureEnqueue::Accepted { .. } | CaptureEnqueue::RefusedBefore) => {
+                        accepted.push(fragment.digest);
+                    }
                     _ => {
                         reportln!("daemon: memory capture source checkpoint refused");
                         // Earlier sources remain durable; a native harness drains them when connected.
@@ -3014,14 +3016,16 @@ impl HandlerCore {
             while let Some(offered) = rest.next() {
                 match offered.enqueue(&store) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
+                    // A job id says that the text was queued, and the text of this one never was.
+                    Ok(CaptureEnqueue::RefusedBefore) => {}
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
                     }
                     Ok(CaptureEnqueue::ProjectMismatch) => {
-                        // Each further message goes to the store as well, which keeps a record of what it refuses. What it
-                        // says of one changes nothing in the answer.
+                        // Each further message goes to the store as well, which keeps a record of what it refuses and
+                        // queues none of them. What it says of one changes nothing in the answer.
                         for further in rest {
-                            let _ = further.enqueue(&store);
+                            let _ = further.refuse(&store);
                         }
                         return respond(json!({"state":"project_mismatch","accepted":accepted}));
                     }

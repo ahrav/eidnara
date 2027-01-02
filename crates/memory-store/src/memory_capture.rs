@@ -486,12 +486,15 @@ pub enum CaptureEnqueue {
         job_id: String,
         replayed: bool,
     },
+    /// The queue holds the record of a refusal of this message and never held its text. The message is not to be offered
+    /// again, and no job is named for it: the name of a job says that its text was queued.
+    RefusedBefore,
     Full,
     /// A row of the session stands in the queue, waiting or finished: of this project under another principal or none, or
     /// of another project on which the session has lineage, or of any other project where it has none. A resumed or
     /// switched conversation then copies no new text into this project's memory. Under each other key of this project
     /// that holds the session a record of the message stays, without its text, and a later offer of it there by the same
-    /// harness is a replay.
+    /// harness is [`Self::RefusedBefore`].
     ProjectMismatch,
 }
 
@@ -1388,6 +1391,28 @@ impl MemoryStore {
         said_at_ms: Option<i64>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
+        self.offer_fragment(source, beside, said_at_ms, now_ms, false)
+    }
+
+    /// Hands over a source of a request that the queue has refused an earlier source of. It is queued in no case, also where
+    /// what refused that one has ended since. Where the queue refuses it too, the record of its refusal stays.
+    pub fn refuse_memory_capture_fragment(
+        &self,
+        source: CaptureSource<'_>,
+        beside: BesideFragment<'_>,
+        now_ms: i64,
+    ) -> Result<(), MemoryStoreError> {
+        (self.offer_fragment(source, beside, None, now_ms, true)).map(drop)
+    }
+
+    fn offer_fragment(
+        &self,
+        source: CaptureSource<'_>,
+        beside: BesideFragment<'_>,
+        said_at_ms: Option<i64>,
+        now_ms: i64,
+        is_behind_a_refusal: bool,
+    ) -> Result<CaptureEnqueue, MemoryStoreError> {
         if !(CAPTURE_HARNESSES.contains(&source.harness)
             || source.harness == OBSERVATIONAL_CAPTURE_HARNESS)
             || !matches!(source.role, "user" | "assistant")
@@ -1426,13 +1451,19 @@ impl MemoryStore {
             // The earlier ids first: an edit that this build queued beside such a job can leave the
             // same text as the original, and then has the id that this build gives the original.
             for id in [Some(&earlier), alone.as_ref(), Some(&job)].into_iter().flatten() {
-                let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [id], |row| row.get(0))?;
-                if exists {
-                    return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true })));
+                let is_record = tx.query_row("SELECT last_error IS ?2 FROM memory_capture_jobs WHERE job_id=?1", params![id, CAPTURE_REFUSED], |row| row.get(0)).optional()?;
+                if let Some(is_record) = is_record {
+                    return Ok(WriteDisposition::Replay(Some(match is_record {
+                        true => CaptureEnqueue::RefusedBefore,
+                        false => CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true },
+                    })));
                 }
             }
-            if is_held_elsewhere(tx, source.session_id, source.project)? {
+            let is_held_elsewhere = is_held_elsewhere(tx, source.session_id, source.project)?;
+            if is_held_elsewhere {
                 self.record_refused(tx, &source, domain, &text, now_ms)?;
+            }
+            if is_held_elsewhere || is_behind_a_refusal {
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
             }
             // A placeholder can be longer than what it stands for. The bound is one of a new row:
@@ -1487,7 +1518,7 @@ impl MemoryStore {
 
     /// Leaves a record of `source`, which its queue refuses, under each other key of the same project that holds the session:
     /// an abandoned row without text, under the id that the source has there. What a person typed under another name is then
-    /// a replay there to the same harness once the earlier name is back. A row that stands under the id stays as it is. A key
+    /// kept out there for the same harness once the earlier name is back ([`CaptureEnqueue::RefusedBefore`]). A row that stands under the id stays as it is. A key
     /// that holds the mark of a deletion alone holds no session, as to the refusal itself ([`is_held_elsewhere`]).
     fn record_refused(
         &self,
@@ -2573,6 +2604,7 @@ mod tests {
             CaptureEnqueue::Accepted { job_id, .. } => job_id,
             CaptureEnqueue::Full => panic!("queue full"),
             CaptureEnqueue::ProjectMismatch => panic!("project mismatch"),
+            CaptureEnqueue::RefusedBefore => panic!("refused before"),
         }
     }
 
@@ -6343,7 +6375,7 @@ mod tests {
         };
         let refused = types("/project:principal:alice", 5);
         assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
-        let replays = |now_ms| is_replay(types("/project", now_ms));
+        let replays = |now_ms| types("/project", now_ms) == CaptureEnqueue::RefusedBefore;
 
         assert_eq!(
             store
@@ -8230,6 +8262,42 @@ mod tests {
         store.with_conn_for_test(read).unwrap()
     }
 
+    /// The queue's rows as `id|text|prepared answer|state`, in the order they were queued, where the state of an ended one is
+    /// the word it keeps.
+    fn rows_of_the_queue(store: &MemoryStore) -> Vec<String> {
+        let rows = "SELECT message_id||'|'||text||'|'||ifnull(prepared_json,'')||'|'||
+                    iif(abandoned_at_ms IS NULL,'waits',last_error) FROM memory_capture_jobs ORDER BY rowid";
+        let read = |conn: &GuardedConn<'_>| {
+            (conn.prepare(rows)?.query_map([], |row| row.get(0))?).collect::<rusqlite::Result<_>>()
+        };
+        store.with_conn_for_test(read).unwrap()
+    }
+
+    /// Behind a refusal nothing of the same request is queued, also where no row of the session stands in another queue any
+    /// more. Where one does the record is left. Fails for a later source of a refused request that goes its own way.
+    #[test]
+    fn a_source_behind_a_refusal_is_queued_in_no_case_and_leaves_its_record_where_it_is_refused() {
+        let alices = format!("{ACME}:principal:alice");
+        for (held, records) in [(&[(ACME, true)][..], 1), (&[], 0)] {
+            let (_dir, store) = session_of(&[], held);
+            let typed = CaptureSource {
+                project: &alices,
+                message_id: "typed",
+                ..source("Indent my drafts with two spaces.")
+            };
+            let beside = BesideFragment::default();
+            store
+                .refuse_memory_capture_fragment(typed, beside, 5)
+                .unwrap();
+            let mut left: Vec<String> = held
+                .iter()
+                .map(|(id, _)| format!("{id}|A fact.||waits"))
+                .collect();
+            left.extend(vec!["typed|||refused_for_principal".to_owned(); records]);
+            assert_eq!(rows_of_the_queue(&store), left);
+        }
+    }
+
     /// The record of a refused message holds no text and no plan, waits for nothing, and is counted nowhere. A source that
     /// waits under the refused message's id stays as it is, and an edit of the message is a new one.
     #[test]
@@ -8288,7 +8356,10 @@ mod tests {
                  SELECT 'job-'||at,'{ACME}','pi','session','native-'||at,'user','A project fact.',5 FROM n"
             ))
             .unwrap();
-        assert!(is_replay(offer(ACME, "typed", typed, 6)));
+        assert_eq!(
+            offer(ACME, "typed", typed, 6),
+            CaptureEnqueue::RefusedBefore
+        );
         let edit = offer(ACME, "typed", "Indent my drafts with tabs.", 6);
         assert!(!is_replay(edit));
         assert_eq!(offer(ACME, "more", typed, 6), CaptureEnqueue::Full);
@@ -8304,8 +8375,8 @@ mod tests {
     }
 
     /// Offers `text` at 6 as the message `typed`, with the typed time 4, to the queue of no name, which holds the record
-    /// of that message: the queue of the name `alice` refused its first words at 5. Whether the offer is a replay, and the
-    /// typed times that the queue of no name then holds.
+    /// of that message: the queue of the name `alice` refused its first words at 5. Whether the record answers the offer, and
+    /// the typed times that the queue of no name then holds.
     fn offered_behind_its_refusal(text: &str) -> (bool, Vec<i64>) {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "capture");
@@ -8322,9 +8393,9 @@ mod tests {
         let first_words = "Indent my drafts with two spaces.";
         let refused = offer("/project:principal:alice", first_words, 5);
         assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
-        let is_replay = is_replay(offer("/project", text, 6));
+        let is_kept_out = offer("/project", text, 6) == CaptureEnqueue::RefusedBefore;
         let times = store.waiting_memory_capture_times("/project").unwrap();
-        (is_replay, times)
+        (is_kept_out, times)
     }
 
     /// A refused message that is edited is offered under its id with the time of its first words, as every edited message
@@ -8336,8 +8407,8 @@ mod tests {
         assert_eq!(edit, (false, vec![]));
     }
 
-    /// The same words offered again with their typed time are a replay of the record and queue nothing, so no time of
-    /// theirs waits. Fails where the record is no replay of the words once a typed time comes with them.
+    /// The same words offered again with their typed time meet the record and queue nothing, so no time of
+    /// theirs waits. Fails where the record does not answer for the words once a typed time comes with them.
     #[test]
     fn a_refused_message_offered_again_with_its_time_queues_nothing() {
         let again = offered_behind_its_refusal("Indent my drafts with two spaces.");
@@ -8370,11 +8441,15 @@ mod tests {
             ..source("")
         };
         let masked_text = "<NPM_TOKEN_REDACTED>, please rotate it.";
-        let replay = CaptureEnqueue::Accepted {
-            job_id: job_id(FRAGMENT_JOB_ID_DOMAIN, &masked, masked_text),
-            replayed: true,
-        };
-        assert_eq!(offer("/project"), replay);
+        assert_eq!(offer("/project"), CaptureEnqueue::RefusedBefore);
+        let id = job_id(FRAGMENT_JOB_ID_DOMAIN, &masked, masked_text);
+        let kept: String = store
+            .with_conn_for_test(|conn| {
+                let kept = "SELECT last_error FROM memory_capture_jobs WHERE job_id=?1";
+                conn.query_row(kept, [id], |row| row.get(0))
+            })
+            .unwrap();
+        assert_eq!(kept, CAPTURE_REFUSED);
 
         // Offered with other text ahead of it the same part is masked otherwise, so it is a new source. The record stays.
         let part = CaptureSource {
@@ -8387,7 +8462,7 @@ mod tests {
         };
         let changed = store.enqueue_memory_capture_fragment(part, beside, None, 3);
         assert!(!is_replay(changed.unwrap()));
-        assert_eq!(offer("/project"), replay);
+        assert_eq!(offer("/project"), CaptureEnqueue::RefusedBefore);
     }
 
     /// Each record is pruned 30 days behind its own refusal, which a further refusal of the message does not move. The
@@ -8421,7 +8496,8 @@ mod tests {
         let past_the_first = DAY_MS + CAPTURE_REPLAY_RETENTION_MS + 1;
         let pruned = store.prune_terminal_memory_captures(past_the_first);
         assert_eq!(pruned.unwrap(), 1);
-        assert!(is_replay(offer("/project", "second", past_the_first)));
+        let kept_out = offer("/project", "second", past_the_first);
+        assert_eq!(kept_out, CaptureEnqueue::RefusedBefore);
         let later = offer(alices, "later", past_the_first);
         assert_eq!(later, CaptureEnqueue::ProjectMismatch);
         assert!(!is_replay(offer("/project", "first", past_the_first)));

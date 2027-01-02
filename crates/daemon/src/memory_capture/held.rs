@@ -45,25 +45,33 @@ impl Offered {
         &self,
         store: &MemoryStore,
     ) -> Result<CaptureEnqueue, memory_store::MemoryStoreError> {
-        store.enqueue_memory_capture_fragment(
-            CaptureSource {
-                project: &self.queue.project,
-                harness: &self.queue.harness,
-                session_id: &self.queue.session,
-                message_id: &self.message.id,
-                role: match self.message.role {
-                    CaptureRole::User => "user",
-                    CaptureRole::Assistant => "assistant",
-                },
-                text: &self.message.text,
+        let (source, beside) = self.source();
+        store.enqueue_memory_capture_fragment(source, beside, self.beside.said_at_ms, now_ms())
+    }
+
+    /// Leaves the record of a message whose request was refused ahead of it, and queues it in no case.
+    pub(super) fn refuse(&self, store: &MemoryStore) -> Result<(), memory_store::MemoryStoreError> {
+        let (source, beside) = self.source();
+        store.refuse_memory_capture_fragment(source, beside, now_ms())
+    }
+
+    fn source(&self) -> (CaptureSource<'_>, BesideFragment<'_>) {
+        let source = CaptureSource {
+            project: &self.queue.project,
+            harness: &self.queue.harness,
+            session_id: &self.queue.session,
+            message_id: &self.message.id,
+            role: match self.message.role {
+                CaptureRole::User => "user",
+                CaptureRole::Assistant => "assistant",
             },
-            BesideFragment {
-                lead: &self.beside.lead,
-                tail: &self.beside.tail,
-            },
-            self.beside.said_at_ms,
-            now_ms(),
-        )
+            text: &self.message.text,
+        };
+        let beside = BesideFragment {
+            lead: &self.beside.lead,
+            tail: &self.beside.tail,
+        };
+        (source, beside)
     }
 
     /// Takes what was read of the files that the user gave with a message of Pi out of its text, where `tools` take it for a

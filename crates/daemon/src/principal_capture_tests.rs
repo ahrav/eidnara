@@ -1592,6 +1592,30 @@ async fn a_refused_request_names_what_stands_ahead_of_its_first_refusal() {
     }
 }
 
+/// The cause of a refusal ends within the request: the session's other row goes as the first message is refused. What
+/// stands behind that message is queued no more, and the request offered again is taken whole. Fails for a request that
+/// hands what stands behind its first refusal to the queue as any other message.
+#[tokio::test]
+async fn a_refused_request_queues_nothing_also_where_the_cause_ends_within_it() {
+    let rig = Rig::new().await;
+    rig.offer(ALICE, "m1", RULE).await;
+    let bob = (41, ALICE.1, BOB.2);
+    rig.open(bob);
+    let ends = "CREATE TRIGGER ends AFTER INSERT ON memory_capture_jobs WHEN NEW.last_error='refused_for_principal'
+                BEGIN DELETE FROM memory_capture_jobs WHERE session_id=NEW.session_id; END;";
+    rig.store.execute_tag_sql_for_test(ends).unwrap();
+    let messages = [("m2", "user", THURSDAY), ("m3", "user", PNPM)];
+    let refused = rig.offer_all(bob, &messages).await;
+    let mismatch = json!({"state": "project_mismatch", "accepted": []});
+    assert_eq!(
+        (refused, capture_rows(&rig)),
+        (mismatch, 0),
+        "the answer, and the rows of the queue"
+    );
+    let again = rig.offer_all(bob, &messages).await;
+    assert_eq!(again["jobs"].as_array().map(Vec::len), Some(2), "{again}");
+}
+
 /// A message whose masked text is over the store's bound is refused as any other one. It ends no request, so the message
 /// behind it leaves its record too and is a replay in the session's own queue.
 #[tokio::test]
@@ -1650,7 +1674,8 @@ async fn a_refused_edit_keeps_no_correction_from_the_rule_that_it_corrects() {
 
 /// What a person types in a session under a name that the session is not captured under is captured under neither name,
 /// also once the earlier one is set again and the plugin offers the session's messages anew. The answer to it is not
-/// either, and the line typed last is.
+/// either, and the line typed last is. `jobs` names what was queued and neither of the two that were refused: a job's name
+/// says that the text is durable. Fails for a hand-in that names the record of a refusal.
 #[tokio::test]
 async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_back() {
     const TYPED: &str = "Always sign my commits with the name Juniper.";
@@ -1672,8 +1697,8 @@ async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_
         assert_eq!(refused, mismatch, "{case}");
 
         let offered = rig.offer_all(first, &session).await;
-        let jobs: Vec<String> = (session.iter())
-            .map(|(id, ..)| rig.stored(first, id, "job_id"))
+        let jobs: Vec<String> = (["m1", "m4"].iter())
+            .map(|id| rig.stored(first, id, "job_id"))
             .collect();
         assert_eq!(
             offered,
@@ -2039,7 +2064,8 @@ async fn a_gone_routes_lease_is_taken_by_a_claim_of_its_own_queue_alone() {
 }
 
 /// The bound of 1,024 pending sources counts the sources of each principal of a project apart, and those of the routes
-/// that name nobody. A message that was refused in her session under bob's name is a replay in her full queue.
+/// that name nobody. A message that was refused in her session under bob's name is kept out of her full queue and named by
+/// no job.
 #[tokio::test]
 async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project() {
     let rig = Rig::new().await;
@@ -2066,8 +2092,6 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
     let full = json!({"state": "queue_full", "accepted": []});
     assert_eq!(rig.offer(ALICE_LATER, "m1", PNPM).await, full);
     let both = [("typed", "user", PNPM), ("new", "user", PNPM)];
-    let record: String = rig.stored(ALICE, "typed", "job_id");
-    let full = json!({"state": "queue_full", "accepted": [record]});
     assert_eq!(rig.offer_all(ALICE, &both).await, full);
     for other in [BOB, NOBODY] {
         let taken = rig.offer(other, "m1", PNPM).await;
