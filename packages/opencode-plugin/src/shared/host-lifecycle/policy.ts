@@ -95,7 +95,6 @@ import {
     mixedInstallAdvice,
     STOP_THE_DAEMON,
     setSessionOutdated,
-    UNCONFIRMED_REMEDIATION,
 } from "./unconfirmed-daemon";
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
@@ -696,7 +695,7 @@ export class HostLifecyclePolicy {
     }
 
     async start(startupEnvelope?: NativeStartupEnvelope): Promise<DaemonResultV1> {
-        return this.advised(this.ofThisBuild(await this.launch("start", startupEnvelope)));
+        return this.ofThisBuild(await this.launch("start", startupEnvelope));
     }
 
     async stop(): Promise<DaemonResultV1> {
@@ -753,26 +752,12 @@ export class HostLifecyclePolicy {
         return result;
     }
 
-    /**
-     * `result`, with the remediation of the advice that `unconfirmedDaemon` has on it: the reason's own word would name
-     * another act than that text. Pass no result of a restart, as there.
-     */
-    private advised(result: DaemonResultV1): DaemonResultV1 {
-        const isShown = result.state === "running" && isBuildRefusal(result.reason);
-        if (!isShown || this.mixedInstalls.has(result)) return result;
-        const remediation = UNCONFIRMED_REMEDIATION;
-        const checks = result.checks.map((check) =>
-            isBuildRefusal(check.reason) ? { ...check, remediation } : check,
-        );
-        return { ...result, remediation, checks };
-    }
-
     async status(): Promise<DaemonResultV1> {
-        return this.advised(await this.observationalCommand("status"));
+        return this.observationalCommand("status");
     }
 
     async doctor(): Promise<DaemonResultV1> {
-        return this.advised(await this.observationalCommand("doctor"));
+        return this.observationalCommand("doctor");
     }
 
     /** What the step that refused a start knew beside the reason, for the user. It can name a path, so no result carries it. */

@@ -797,7 +797,7 @@ describe("native invocation mapping", () => {
     // One answer of the launcher tells of two builds. Rejects the word for them where a daemon of another build came between
     // that answer and the look at it, where the launcher too calls the daemon another one's, which an update leaves behind and a
     // restart ends, or where a module alone differs; a status that calls the two well where the daemon takes no more
-    // connections; and another remediation beside the advice of an upgrade, also where a module of that daemon differs too.
+    // connections.
     test("status and doctor say that an install is of two builds where the launcher calls the daemon its own and this build does not", async () => {
         const healthy = JSON.parse(startResultJson("status"));
         const wire = "0".repeat(64);
@@ -821,27 +821,27 @@ describe("native invocation mapping", () => {
                 "align_versions",
                 TWO_BUILDS,
             ],
-            [healthy, another, "incompatible_daemon", "run_daemon_restart", undefined],
+            [healthy, another, "incompatible_daemon", "align_versions", undefined],
             [healthy, { catalog: [] }, "incompatible_module", "align_versions", undefined],
             [
                 refused("incompatible_daemon", "align_versions"),
                 another,
                 "incompatible_daemon",
-                "run_daemon_restart",
+                "align_versions",
                 undefined,
             ],
             [
                 refused("native_payload_invalid", "reinstall_eidnara"),
                 {},
                 "native_payload_invalid",
-                "run_daemon_restart",
+                "reinstall_eidnara",
                 undefined,
             ],
             [
                 refused("native_payload_invalid", "reinstall_eidnara"),
                 { catalog: [] },
                 "native_payload_invalid",
-                "run_daemon_restart",
+                "reinstall_eidnara",
                 undefined,
             ],
         ] as const) {
@@ -853,29 +853,6 @@ describe("native invocation mapping", () => {
                 for (const check of beside) expect(check.remediation).toBe(remediation);
                 expect(parseDaemonResult(JSON.stringify(result)).reason).toBe(reason);
             }
-        }
-    });
-
-    // A restart with a damaged package gives the same state and reason, and only a new install ends that.
-    test("a start beside a daemon of another payload names the restart, and a restart keeps the reason's own word", async () => {
-        for (const [command, remediation] of [
-            ["start", "run_daemon_restart"],
-            ["restart", "reinstall_eidnara"],
-        ] as const) {
-            const reason = "native_payload_invalid";
-            const native = { ...JSON.parse(startResultJson(command)), ok: false, reason };
-            const policy = answeredBy({
-                ...native,
-                remediation: "reinstall_eidnara",
-                effects:
-                    command === "restart"
-                        ? { stop_committed: false, start_committed: false }
-                        : null,
-                versions: { ...native.versions, proof: null },
-            });
-            const result = await policy[command]();
-            expect(result).toMatchObject({ ok: false, state: "running", reason, remediation });
-            expect(policy.obstacle(result)).toBeUndefined();
         }
     });
 
@@ -1325,9 +1302,7 @@ describe("native invocation mapping", () => {
                     expect(result.ok).toBe(false);
                     expect(result.state).toBe("running");
                     expect(result.reason).toBe(reason);
-                    const isDaemon = reason === "incompatible_daemon";
-                    const word = isDaemon ? "run_daemon_restart" : "align_versions";
-                    expect(result.remediation).toBe(word);
+                    expect(result.remediation).toBe("align_versions");
                     expect(result.checks.find((check) => check.id === failedCheck)).toMatchObject({
                         status: "fail",
                         reason,

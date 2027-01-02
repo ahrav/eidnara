@@ -509,40 +509,6 @@ describe("parseDaemonResult", () => {
         ).toThrow(/remediation does not match its reason/);
     });
 
-    // The advice beside a running daemon of another build names the restart. Behind a restart, or where no daemon runs, the
-    // same reason is of a damaged package, which only a new install ends.
-    test("a refusal for the build admits the restart as its remediation beside a running daemon alone", () => {
-        const [reason, remediation] = ["native_payload_invalid", "run_daemon_restart"];
-        const read = (command: string, state: string) => () =>
-            parseDaemonResult(
-                JSON.stringify(
-                    validResult({
-                        ...{ command, ok: false, state, reason, remediation, readiness: null },
-                        effects:
-                            command === "restart"
-                                ? { stop_committed: false, start_committed: false }
-                                : null,
-                        checks: [
-                            {
-                                id: "artifact.current_generation",
-                                status: "fail",
-                                reason,
-                                remediation,
-                            },
-                        ],
-                    }),
-                ),
-            );
-        for (const command of ["start", "status", "doctor"])
-            expect(read(command, "running")().remediation).toBe(remediation);
-        for (const [command, state] of [
-            ["restart", "running"],
-            ["restart", "stopped"],
-            ["start", "stopped"],
-        ] as const)
-            expect(read(command, state)).toThrow(/remediation does not match its reason/);
-    });
-
     test("a harness_unavailable check admits only its subreason remediations", () => {
         // Checks omit the subreason, so `harness_unavailable` permits only `null` or `restart_with_supported_harness`.
         const withCheck = (remediation: string | null) =>

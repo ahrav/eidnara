@@ -24,7 +24,6 @@ import type {
     Remediation,
 } from "./contract-vocabulary";
 import { coordinationDirPath, isSafeAncestor, runtimeDirPath } from "./paths";
-import { isBuildRefusal, UNCONFIRMED_REMEDIATION } from "./unconfirmed-daemon";
 
 export type {
     CheckId,
@@ -128,20 +127,11 @@ export function isPersistentStartRefusal(reason: string): boolean {
     return !(isDaemonReason(reason) && remediationForReason(reason) === "wait_and_retry");
 }
 
-/**
- * `harness_unavailable` permits only `null` or `restart_with_supported_harness` remediation. Under `isOfRunning`, as for a
- * start, a status or a doctor beside a running daemon, a refusal for the build can have the remediation of its advice.
- */
-function remediationFitsReason(
-    reason: DaemonReason,
-    remediation: string | null,
-    isOfRunning: boolean,
-): boolean {
+/** `harness_unavailable` permits only `null` or `restart_with_supported_harness` remediation. */
+function remediationFitsReason(reason: DaemonReason, remediation: string | null): boolean {
     if (reason === "harness_unavailable") {
         return remediation === null || remediation === "restart_with_supported_harness";
     }
-    if (isOfRunning && remediation === UNCONFIRMED_REMEDIATION && isBuildRefusal(reason))
-        return true;
     return remediation === remediationForReason(reason);
 }
 
@@ -475,8 +465,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
     if (record.ok !== expectedOk) {
         fail("ok contradicts the selected reason");
     }
-    const isOfRunning = state === "running" && command !== "restart";
-    if (!remediationFitsReason(reason, remediation as string | null, isOfRunning)) {
+    if (!remediationFitsReason(reason, remediation as string | null)) {
         fail("remediation does not match its reason");
     }
     // Non-failing top-level verdicts require a fixed daemon state; component-only
@@ -583,7 +572,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         if (status === "fail" && NON_FAILING_REASONS.has(checkReason)) {
             fail("a failing check carries a non-failing reason");
         }
-        if (!remediationFitsReason(checkReason, checkRemediation as string | null, isOfRunning)) {
+        if (!remediationFitsReason(checkReason, checkRemediation as string | null)) {
             fail("check remediation contradicts its reason");
         }
         return {

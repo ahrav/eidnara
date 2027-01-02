@@ -35,9 +35,6 @@ export const mixedInstallAdvice = (daemonPackage: string): string =>
     "Close every harness, load all five packages of one release, remove `node_modules` and `package-lock.json` in the install " +
     "directory, run `npm install`, and then `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has.";
 
-/** The remediation beside {@link UNCONFIRMED_DAEMON}, whose text names this command first. */
-export const UNCONFIRMED_REMEDIATION = "run_daemon_restart" as const;
-
 /**
  * What a process is told whose package was replaced behind its first start of the daemon. The TUI knows it by its text, and
  * a terminal of a later build can ask a server of this one, so a build that words it anew still has to know these words.
