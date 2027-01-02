@@ -2710,8 +2710,18 @@ async fn a_fold_behind_an_erase_is_given_none_of_the_erased_words() {
                 vec![erase],
                 vec![],
             );
-            let answer = tool_body(handler.dispatch_value(test_route(7), erase).await);
-            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+            // A call that comes to its deadline leaves the cut to the repeat.
+            let since = Instant::now();
+            loop {
+                let answer = handler.dispatch_value(test_route(7), erase.clone()).await;
+                let answer = tool_body(answer);
+                assert_eq!(answer["state"]["kind"], "available", "{answer}");
+                let soon = Instant::now() + Duration::from_secs(20);
+                if store.owed_cuts(soon).unwrap().is_empty() {
+                    break;
+                }
+                assert!(since.elapsed() < Duration::from_secs(120), "{answer}");
+            }
         }
         cache_wrapup_messages(&handler, messages);
         let wrapup = json!({"method": "session.wrapup", "session_id": "ses"});

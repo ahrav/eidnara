@@ -736,7 +736,8 @@ fn the_words_stand_behind_a_to_do_list_that_no_message_carries() {
 }
 
 /// Each text of the message has to stand in the tag rows, or none of it is served. Rejects a carried message that lacks a
-/// part of what was typed, and one that brings a tool's result along whose call the summary took.
+/// part of what was typed, one that brings a tool's result along whose call the summary took, and one that says what an
+/// operator's erase put in the place of its words.
 #[test]
 fn a_message_of_two_texts_is_carried_whole_or_not_at_all() {
     const SECOND: &str = "Then sort the plums.";
@@ -775,11 +776,14 @@ fn a_message_of_two_texts_is_carried_whole_or_not_at_all() {
             assert_eq!(carried, Vec::from_iter(whole), "in order and no blank text");
         }
         // Rows that are lost behind the choice leave no message without a text.
-        let lose_all = "UPDATE tags SET source_bytes = x'' WHERE block_id GLOB 'u3#*'";
-        let store = &session.store;
-        let changed = store.with_fenced_conn_for_test(|tx| tx.execute(lose_all, []));
-        assert_eq!(changed.unwrap() > 0, has_reduce);
-        assert_eq!(session.pass(&messages).messages().len(), 2);
+        for left in ["[redacted:operator]", ""] {
+            let lose_all =
+                "UPDATE tags SET source_bytes = CAST(?1 AS BLOB) WHERE block_id GLOB 'u3#*'";
+            let store = &session.store;
+            let changed = store.with_fenced_conn_for_test(|tx| tx.execute(lose_all, [left]));
+            assert_eq!(changed.unwrap() > 0, has_reduce);
+            assert_eq!(session.pass(&messages).messages().len(), 2, "{left}");
+        }
     }
 
     let mut messages = vec![item("u1", 1, SECOND)];
