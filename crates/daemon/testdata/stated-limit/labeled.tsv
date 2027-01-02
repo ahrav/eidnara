@@ -1,0 +1,162 @@
+# Sentences of a person to a coding agent, each with the instant at which the store recorded it and the verdict that a
+# reader gives by hand. Outside seat h725 wrote every verdict before the grammar of `stated_limit` first ran.
+#
+# Columns, separated by one tab: the recording instant (UTC), the verdict, the sentence.
+# A verdict is `-` where the words give no closed end that this reading takes, so the statement stands as it does
+# today, or a day `YYYY-MM-DD`: the last calendar day that the words can name under their latest reading. The latest
+# reading takes the day of the recording instant in the zone that is furthest ahead (UTC+14), a weekday as the first
+# such day strictly behind that day, `next <weekday>` a week behind that, a week as ending on its Sunday, `D/M` against
+# `M/D` as the later of the two, and a date without a year as its next return. A statement with a day counts as lapsed
+# from the end of that day in the zone that is furthest behind (UTC-12), that is from 12:00 UTC of the day behind it.
+#
+# The first part holds limits, the second part look-alikes that must stand.
+2026-12-29T08:00:00Z	2027-01-01	Until Friday, don't push to main.
+2026-12-29T08:00:00Z	2027-01-03	For this week, skip the slow e2e suite.
+2026-12-29T08:00:00Z	2027-01-01	Don't push to main until Friday.
+2026-12-29T08:00:00Z	2027-01-04	Do not merge anything into release/2.4 until Monday.
+2026-12-29T08:00:00Z	2027-01-03	Keep the deploy flag off this week.
+2026-12-29T08:00:00Z	2027-01-04	No deploys until Monday.
+2026-12-29T08:00:00Z	2026-12-31	Hold off on dependency upgrades until the end of the month.
+2026-12-29T08:00:00Z	2027-01-01	Use the staging database for the next 3 days.
+2026-12-29T08:00:00Z	2027-01-01	Through Friday, all PRs need two approvals.
+2026-12-29T08:00:00Z	2027-01-03	This week only, commit directly to main.
+2026-12-29T08:00:00Z	2026-12-29	Today only, skip the changelog check.
+2026-12-29T08:00:00Z	2026-12-29	For today, leave the flaky test disabled.
+2026-12-29T08:00:00Z	2027-01-15	Freeze the main branch until January 15.
+2026-12-29T08:00:00Z	2027-01-15	The code freeze lasts until 2027-01-15.
+2026-12-29T08:00:00Z	2026-12-30	Until tomorrow, route all requests through the old gateway.
+2026-12-29T08:00:00Z	2027-01-08	Please avoid force-pushing until next Friday.
+2026-12-29T08:00:00Z	2026-12-31	Stay on Node 22 until the end of the year.
+2026-12-29T08:00:00Z	2027-01-03	For the rest of the week, run only the unit tests.
+2026-12-29T08:00:00Z	2027-01-12	For the next two weeks, every PR needs a changelog entry.
+2026-12-29T08:00:00Z	2027-01-15	Until the 15th, don't touch the billing module.
+2026-12-29T08:00:00Z	2027-01-04	Wait until Monday before merging the schema change.
+2026-12-29T08:00:00Z	2027-01-31	Leave the old endpoint up through the end of January.
+2026-12-29T08:00:00Z	2027-01-03	Skip the slow e2e suite for this week.
+2026-12-29T08:00:00Z	2027-01-15	Don't run the migration until 15 January.
+2026-12-29T08:00:00Z	2027-01-04	Until Jan 4th, Dana owns all reviews.
+2026-12-29T08:00:00Z	2026-12-29	Until end of day, keep the feature flag off.
+2026-12-29T08:00:00Z	2027-01-10	No merges to main until next week.
+2026-12-29T08:00:00Z	2027-01-01	Keep using the v1 API till Friday.
+2026-12-29T08:00:00Z	2027-01-15	Pause the nightly deploys until 1/15.
+2026-12-29T08:00:00Z	2027-01-04	The staging server is down until Monday.
+2026-12-29T08:00:00Z	2026-12-31	CI runners are limited to two jobs for the rest of the month.
+2026-12-29T08:00:00Z	2026-12-31	I'm out until Thursday, so ask Dana about deploys.
+2027-01-01T08:00:00Z	2027-01-08	Until Friday, don't push to main.
+2027-01-01T08:00:00Z	2027-01-04	Don't deploy until Monday.
+2027-01-01T08:00:00Z	2027-01-03	For this week, skip the e2e suite.
+2027-01-03T08:00:00Z	2027-01-03	This week only, skip the lint step.
+2027-01-03T08:00:00Z	2027-01-04	Until tomorrow, don't touch the release branch.
+2026-12-29T10:00:00Z	2026-12-31	Until tomorrow, keep the cache disabled.
+2026-12-29T10:00:00Z	2027-01-06	Until Wednesday, use the old build script.
+2026-12-29T10:00:00Z	2026-12-30	For today, skip the integration tests.
+2026-12-31T08:00:00Z	2026-12-31	Until the end of the month, no schema changes.
+2026-12-31T08:00:00Z	2026-12-31	Until the end of the year, stay on the old billing provider.
+2026-12-31T08:00:00Z	2027-01-03	For the next 3 days, deploy only from the hotfix branch.
+2027-01-15T08:00:00Z	2027-02-15	Until the 15th, hold all merges.
+2027-01-30T08:00:00Z	2027-03-30	Hold the release until the 30th.
+2027-01-30T08:00:00Z	2027-01-31	Until the 31st, keep the banner up.
+2027-02-26T08:00:00Z	2027-02-28	Until the end of the month, freeze the API schema.
+2027-02-26T08:00:00Z	2027-03-01	For the next 3 days, no deploys.
+2026-12-29T08:00:00Z	2027-04-03	Until 3/4/2027, keep both login flows.
+2026-12-29T08:00:00Z	2027-01-15	Do not delete the legacy tables until 15.01.2027.
+2026-12-29T08:00:00Z	2027-01-15	Until January 15, 2027, keep the v1 endpoints alive.
+2026-12-29T08:00:00Z	2027-01-01	Don't bump the Rust toolchain until Friday at noon.
+2026-12-29T08:00:00Z	2027-01-01	Until Friday EOD, the release branch is frozen.
+2026-12-29T08:00:00Z	2027-01-01	Until COB Friday, route questions to Sam.
+2026-12-29T08:00:00Z	2027-01-01	until friday, no force pushes
+2026-12-29T08:00:00Z	2027-01-01	UNTIL FRIDAY: do not touch prod.
+2026-12-29T08:00:00Z	2027-01-01	Until Fri, skip the perf tests.
+2026-12-29T08:00:00Z	2027-01-04	Don't merge until Mon.
+2026-12-29T08:00:00Z	2027-01-05	For the next week, use pnpm instead of npm.
+2026-12-29T08:00:00Z	2026-12-31	For the next 48 hours, don't restart the staging cluster.
+2026-12-29T08:00:00Z	2027-01-01	Until Friday this week, hold all merges.
+2026-12-29T08:00:00Z	2027-01-08	Until Friday of next week, hold all merges.
+2026-12-29T08:00:00Z	2026-12-29	Keep the maintenance page up until tonight.
+2026-12-29T08:00:00Z	2027-01-03	Until the weekend, don't start new refactors.
+2026-12-29T08:00:00Z	2027-01-01	Temporarily, until Friday, use the mock payment service.
+2026-12-29T08:00:00Z	2027-01-01	Until this Friday, only Dana merges to main.
+2026-12-29T08:00:00Z	2027-01-03	Through the end of this week, CI runs on the old runners.
+2026-12-29T08:00:00Z	2027-01-15	Avoid touching the auth module until Jan. 15th.
+2026-12-29T08:00:00Z	2026-12-29	No pushes to main for the rest of the day.
+2026-12-29T08:00:00Z	2027-01-03	Skip the e2e suite this week.
+2026-12-29T08:00:00Z	-	Finish the migration by Friday.
+2026-12-29T08:00:00Z	-	The report is due Friday.
+2026-12-29T08:00:00Z	-	Ship the fix before Friday.
+2026-12-29T08:00:00Z	-	We have until Friday to finish the migration.
+2026-12-29T08:00:00Z	-	You have until the end of the month to renew the certificate.
+2026-12-29T08:00:00Z	-	Get the release notes done no later than Monday.
+2026-12-29T08:00:00Z	-	Finish the report until Friday.
+2026-12-29T08:00:00Z	-	Give the reviewers until Monday to respond.
+2026-12-29T08:00:00Z	-	Submit the compliance form by end of week.
+2026-12-29T08:00:00Z	-	Deadline for the audit is January 15.
+2026-12-29T08:00:00Z	-	Starting Monday, use the new API.
+2026-12-29T08:00:00Z	-	From January 15, all services must use mTLS.
+2026-12-29T08:00:00Z	-	As of next week, we deploy from the release branch.
+2026-12-29T08:00:00Z	-	After Friday, switch to the new build cache.
+2026-12-29T08:00:00Z	-	Beginning tomorrow, run the linter in CI.
+2026-12-29T08:00:00Z	-	Effective 2027-01-15, the old tokens stop working.
+2026-12-29T08:00:00Z	-	Don't merge until the tests pass.
+2026-12-29T08:00:00Z	-	Until CI is green, don't merge.
+2026-12-29T08:00:00Z	-	Hold the release until Dana signs off.
+2026-12-29T08:00:00Z	-	Until further notice, don't deploy on Fridays.
+2026-12-29T08:00:00Z	-	Keep the flag off until v2 ships.
+2026-12-29T08:00:00Z	-	Until the migration is done, write to both tables.
+2026-12-29T08:00:00Z	-	Wait until the review is approved before merging.
+2026-12-29T08:00:00Z	-	Use the old endpoint until we say otherwise.
+2026-12-29T08:00:00Z	-	Until then, use the staging bucket.
+2026-12-29T08:00:00Z	-	For now, keep the feature flag off.
+2026-12-29T08:00:00Z	-	For the time being, use npm.
+2026-12-29T08:00:00Z	-	Never deploy on Fridays.
+2026-12-29T08:00:00Z	-	We deploy on Fridays.
+2026-12-29T08:00:00Z	-	Standups run Monday through Friday.
+2026-12-29T08:00:00Z	-	Support hours are Monday until Friday, 9 to 5.
+2026-12-29T08:00:00Z	-	Every week, freeze main until Friday.
+2026-12-29T08:00:00Z	-	The weekly build is frozen each Thursday until Friday noon.
+2026-12-29T08:00:00Z	-	Always wait until Monday to deploy risky changes.
+2026-12-29T08:00:00Z	-	On release weeks, don't merge until Friday.
+2026-12-29T08:00:00Z	-	Never merge on a Friday; wait until Monday.
+2026-12-29T08:00:00Z	-	Nightly jobs run until 6am.
+2026-12-29T08:00:00Z	-	The office is open until 5pm.
+2026-12-29T08:00:00Z	-	Keep backups for 30 days.
+2026-12-29T08:00:00Z	-	Tokens are valid for 24 hours.
+2026-12-29T08:00:00Z	-	Cache entries live for two weeks.
+2026-12-29T08:00:00Z	-	Wait for 3 days before deleting a stale branch.
+2026-12-29T08:00:00Z	-	Each backup is kept for the next 30 days after it is made.
+2026-12-29T08:00:00Z	-	This week's release notes are in docs/releases.
+2026-12-29T08:00:00Z	-	The Friday deploy is owned by Dana.
+2026-12-29T08:00:00Z	-	Black Friday traffic needs the big cluster.
+2026-12-29T08:00:00Z	-	See the doc titled "Until Friday" in the wiki.
+2026-12-29T08:00:00Z	-	The "this week only" banner component lives in src/banner.
+2026-12-29T08:00:00Z	-	The variable is named until_friday.
+2026-12-29T08:00:00Z	-	Today's build is broken.
+2026-12-29T08:00:00Z	-	The for-today list is in TODO.md.
+2026-12-29T08:00:00Z	-	Last week we froze main until Friday.
+2026-12-29T08:00:00Z	-	We were blocked until Monday because of the outage.
+2026-12-29T08:00:00Z	-	The server was down until Thursday.
+2026-12-29T08:00:00Z	-	Until last Friday the build used webpack.
+2026-12-29T08:00:00Z	-	Yesterday I kept the flag off until the evening.
+2026-12-29T08:00:00Z	-	Can we hold the release until Friday?
+2026-12-29T08:00:00Z	-	Until Friday, don't push to main. Always rebase before merging.
+2026-12-29T08:00:00Z	-	Don't push to main until Friday; after that, squash-merge only.
+2026-12-29T08:00:00Z	-	If the fix is not ready, hold the release until Friday.
+2026-12-29T08:00:00Z	-	Should we skip the e2e suite for this week?
+2026-12-29T08:00:00Z	-	Finish the migration this week.
+2026-12-29T08:00:00Z	-	Prepare the agenda for this week.
+2026-12-29T08:00:00Z	-	Write the release notes for this week.
+2026-12-29T08:00:00Z	-	We ship v2 this week.
+2026-12-29T08:00:00Z	-	Review Dana's PR today.
+2026-12-29T08:00:00Z	-	Deploy the hotfix today.
+2026-12-29T08:00:00Z	-	Until 2026-12-01, keep both login flows.
+2026-12-29T08:00:00Z	-	Until Q2, stay on the old billing provider.
+2026-12-29T08:00:00Z	-	For the next few days, avoid the staging cluster.
+2026-12-29T08:00:00Z	-	Until the sprint ends, no new dependencies.
+2026-12-29T08:00:00Z	-	Until summer, keep the legacy importer.
+2026-12-29T08:00:00Z	-	Keep the old dashboards until at least Friday.
+2026-12-29T08:00:00Z	-	Don't deploy until Friday at the earliest.
+2026-12-29T08:00:00Z	-	Until Friday or so, hold the merges.
+2026-12-29T08:00:00Z	-	Bis Freitag nicht auf main pushen.
+2026-12-29T08:00:00Z	-	金曜日まで main に push しないでください。
+2026-12-29T08:00:00Z	-	Always rebase before merging.
+2026-12-29T08:00:00Z	-	Use pnpm, not npm.
+2026-12-29T08:00:00Z	-	The API base URL is https://api.example.test/v2.
