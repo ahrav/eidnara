@@ -1,0 +1,36 @@
+# The tests that `ci-platform.sh` runs by name. A line holds a kind and a name;
+# a new test joins by a line.
+#
+# test        a test target of the workspace, by the name that `cargo test --test` takes
+# crate       a whole crate: its unit tests and each of its test targets
+# end-to-end  a file of `packages/e2e-tests`
+
+# A real daemon process: its start, its stop and what its status says.
+test lifecycle_cli
+test lifecycle_status_query
+test host_power_cut_states
+test route_open_load
+test hidden_pairs
+# The gateway on a real daemon.
+test portable_gateway
+test portable_build
+test portable_isolation
+test portable_release_root
+test portable_gateway_runtime_paths
+test portable_gateway_power_cut
+test portable_gateway_hung_project
+test portable_gateway_other_build
+test portable_gateway_descriptor_shortage
+test portable_gateway_full_volume_log
+test portable_gateway_start_read_fault
+test portable_gateway_thread_shortage
+test portable_gateway_slow_store
+
+# The ring between two processes, and the host that serves it.
+crate shm-transport
+crate host-runtime
+
+# A fold, a rule of an earlier session and a search, in each harness.
+end-to-end tests/standing-rules-opencode.test.ts
+end-to-end tests/standing-rules-pi.test.ts
+end-to-end tests/pi-rust-folding.test.ts
