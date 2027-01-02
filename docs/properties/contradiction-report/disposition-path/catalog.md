@@ -649,7 +649,7 @@ key of an erased write, or it returns the store's failure where the erase
 cannot be read. Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
-(`packages/opencode-plugin/src/shared/kernel-client/client.ts#InvokeOptions`, `packages/opencode-plugin/src/shared/kernel-client/client.ts:602-604`); a replay whose original `result` predates the
+(`packages/opencode-plugin/src/shared/kernel-client/client.ts#InvokeOptions`, `packages/opencode-plugin/src/shared/kernel-client/client.ts:615-619`); a replay whose original `result` predates the
 `dispositions` key.
 Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
@@ -979,7 +979,7 @@ claim below `user_explicit`, so the claim cannot raise standing, but a
 reader cannot tell the command arm from a client asserting it.
 Open questions:
 - Should the route bind `actor` to `RouteScope.harness`
-  (`crates/daemon/src/kernel_routes/mod.rs:644`) and `source_kind` to the calling surface? (needs
+  (`crates/daemon/src/kernel_routes/mod.rs:701`) and `source_kind` to the calling surface? (needs
   human input)
 - The bound session is checked and then discarded; no Kernel row records
   it. PR B ([#1162](https://github.com/ahrav/eidnara/issues/1162)) adds

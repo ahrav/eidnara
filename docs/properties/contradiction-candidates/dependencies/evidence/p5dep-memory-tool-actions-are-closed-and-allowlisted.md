@@ -81,7 +81,7 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
 - Tests (pi): `packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`
   `list`, `approve`, `enforce`, and a malformed create refused with zero
   transport calls; `:423-436` the default schema omits `dispute` and
-  `candidates` and the default allowlist refuses both; `packages/pi-plugin/src/tools/index.test.ts:37-100`
+  `candidates` and the default allowlist refuses both; `packages/pi-plugin/src/tools/index.test.ts:41-105`
   registration matrix (the context_researcher case registers
   `eidnara_search` and `todowrite` only).
 

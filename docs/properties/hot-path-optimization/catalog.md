@@ -949,8 +949,8 @@ them without creating implementation tickets.
 [prepared-execute]: ../../../crates/memory-store/src/lib.rs#L2380
 [hard-compose]: ../../../crates/daemon/src/transform.rs#compose_m0_for_context
 [history-render]: ../../../crates/daemon/src/decay_render.rs#L296-L338
-[core-prep]: ../../../crates/memory-store/src/lib.rs#L3745-L3777
-[transaction-prep]: ../../../crates/memory-store/src/lib.rs#L3779-L3811
+[core-prep]: ../../../crates/memory-store/src/lib.rs#L3750-L3782
+[transaction-prep]: ../../../crates/memory-store/src/lib.rs#L3784-L3816
 [prepare-field]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
 [read-visible]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/kernel_routes/read.rs#L159-L248

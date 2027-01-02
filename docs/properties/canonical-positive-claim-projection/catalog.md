@@ -218,7 +218,7 @@ runs `ClaimMaterializer` (`:619`, the materializer call at `:638`) and grants
 and checks no projection-gate admission before it publishes claim source
 descriptors. Claim validation on the query route is `explicit-config-only`:
 `validate_claims` (`crates/daemon/src/query_route.rs#validate_claims`) runs inside the
-unit that first calls `SearchLifecycleOwner::pin` (`crates/daemon/src/query_route.rs:2580`),
+unit that first calls `SearchLifecycleOwner::pin` (`crates/daemon/src/query_route.rs:2581`),
 which admits `ProjectionHook::EmbeddingBootstrap` through
 `SearchSelection::admit_reader`
 (`crates/daemon/src/search_replacement/selection.rs:430`). That hook needs
