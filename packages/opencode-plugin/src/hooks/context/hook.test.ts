@@ -8644,9 +8644,11 @@ describe("eidnara hook", () => {
     it("sends OpenCode's limit on a whole request for each provider that the daemon calls, and no other value", async () => {
         useTempDataHome("hook-provider-timeouts-");
         const client = createClientMock();
-        client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
-            data: hostSession(path.id, folderOf(path.id)),
-        })) as never;
+        client.session.get = mock(async ({ path }: { path: { id: string } }) => {
+            // OpenCode names no folder for one session, whose calls go by the instance's own then.
+            if (path.id.endsWith("-unnamed")) throw new Error("no such session");
+            return { data: hostSession(path.id, folderOf(path.id)) };
+        }) as never;
         const limit = (timeout: unknown) => ({
             options: { timeout, baseURL: "https://a.example" },
         });
@@ -8708,6 +8710,13 @@ describe("eidnara hook", () => {
         const last = fake.calls.filter((call) => call.method === "transform").at(-1)?.body;
         expect(last).toMatchObject({ session_id: "ses-provider-timeouts-elsewhere" });
         expect(Object.hasOwn(last as object, "provider_timeouts_ms")).toBe(false);
+        const unnamed = installOneRawMessage("ses-provider-timeouts-unnamed");
+        await hook["experimental.chat.messages.transform"]({}, { messages: unnamed });
+        const own = fake.calls.filter((call) => call.method === "transform").at(-1)?.body;
+        expect(own).toMatchObject({
+            session_id: "ses-provider-timeouts-unnamed",
+            provider_timeouts_ms: { anthropic: 1500 },
+        });
     });
 
     // Rejects a hook whose drains tell the daemon no limit, the limits that stood when the hook was made, or its own

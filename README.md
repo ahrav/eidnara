@@ -2528,10 +2528,11 @@ message that is not summarized yet is longer than that half and others stand beh
 message with its end cut off and a mark, and the summary stands for the whole of it. Give the provider more time if
 summaries fail for it, and start OpenCode again: what the tries at your limit took off the next part comes back. A
 sorting that ended so asks no other model, and the daemon's log alone tells of it. While it runs, the daemon asks no
-second time about statements that such a sorting had sent; behind `eidnara daemon restart` a later sorting can take
-them up. The limit is that of the folder in which you started OpenCode: a session of another folder that you open
-there has none. `false` or no value sets no limit, and a limit of ten minutes or more changes nothing for a summary.
-In Pi there is no such limit.
+second time about statements that such a sorting had sent, until its list of them, which holds 8,192, is full and
+begins anew; behind `eidnara daemon restart` a later sorting can take them up too. The limit is that of the folder in
+which you started OpenCode: a session of another folder that you open there has none. `false` or no value sets no
+limit. With a limit of ten minutes or more a summary has the daemon's own time: ten minutes, and one more look of a
+minute. In Pi there is no such limit.
 
 A transient tool is one whose results Eidnara does not keep. List it in `retention.transient_tools` in your own file,
 by the name that its result has in your harness, as a rule the one under which the model calls it, or by a prefix that

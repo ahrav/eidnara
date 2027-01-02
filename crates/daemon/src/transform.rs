@@ -1035,11 +1035,15 @@ impl TryFrom<BTreeMap<String, Value>> for ProviderTimeouts {
 }
 
 impl ProviderTimeouts {
-    /// The limit for a call of `model`, which is named `provider/id`.
-    pub(crate) fn of(&self, model: &str) -> Option<std::time::Duration> {
+    /// The place of the provider of `model`, which is named `provider/id`, among those that the daemon calls.
+    pub(crate) fn place(model: &str) -> Option<usize> {
         let provider = model.split_once('/')?.0;
-        let at = CALLED_PROVIDERS.iter().position(|name| *name == provider)?;
-        self.0[at].map(std::time::Duration::from_millis)
+        CALLED_PROVIDERS.iter().position(|name| *name == provider)
+    }
+
+    /// The limit for a call of `model`.
+    pub(crate) fn of(&self, model: &str) -> Option<std::time::Duration> {
+        self.0[Self::place(model)?].map(std::time::Duration::from_millis)
     }
 }
 
@@ -1120,7 +1124,7 @@ pub struct TransformRequest {
     /// The consumer's own reading of `memory.enabled`. `false` turns memory off for this pass; `true` turns on none that the route's configuration turned off.
     #[serde(skip_serializing_if = "is_default_memory_enabled")]
     pub memory_enabled: bool,
-    /// What the consumer's harness gives a whole request to each provider. It bounds the daemon's wait in a summarizer run that this pass or a wrapup from it fires, and in a sorting that the route's capture starts, and no other model call.
+    /// What the consumer's harness gives a whole request to each provider. It bounds the daemon's wait in a summarizer run that this pass or a wrapup from it fires, and no other model call: a sorting goes by the member of the `memory.capture.next` that starts it.
     #[serde(skip)]
     pub provider_timeouts: ProviderTimeouts,
     /// The module admits an automatic memory hint only when its normalized rank score meets `auto_search_score_threshold`.
@@ -7787,15 +7791,17 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
-    // The runs over the time that were counted under other limits of the harness say nothing under these: a try that a limit ended can end otherwise. The failures stay, since no limit counts one. A limit at the daemon's own ten minutes or over them ends no try and is kept as none. This commit stands ahead of every read of the count in its pass.
-    let ending = (req.provider_timeouts.0).map(|limit| limit.filter(|ms| *ms < 600_000));
-    let limits = Some(ending).filter(|limits| limits.iter().any(Option::is_some));
-    if std::mem::replace(&mut meta.harness_limits_ms, limits) != limits {
-        (meta.history_summarizer.chunk_retry).take_if(|counted| {
-            counted.overruns = 0;
-            counted.failures == 0
-        });
-    }
+    // A run that a harness's limit ended says nothing of the chunk under another limit of that provider, since it can end otherwise there: such runs are forgotten. The runs that ended at the daemon's own limit stay, and so do the failures. This commit stands ahead of every read of the count in its pass.
+    (meta.history_summarizer.chunk_retry).take_if(|counted| {
+        let held = counted.held_short.iter_mut().flatten();
+        for (held, limit) in held.zip(req.provider_timeouts.0) {
+            if let Some((_, runs)) = held.take_if(|(at, _)| limit != Some(u64::from(*at))) {
+                counted.overruns = counted.overruns.saturating_sub(runs.into());
+            }
+        }
+        (counted.held_short).take_if(|held| held.iter().all(Option::is_none));
+        counted.failures == 0 && counted.overruns == 0
+    });
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
     meta.has_withheld |=
@@ -19836,6 +19842,7 @@ pub(crate) mod tests {
                 chunk_head: None,
                 failures: 8,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(&[
                     "prov/model".to_string()
                 ]),

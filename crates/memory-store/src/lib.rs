@@ -793,6 +793,9 @@ pub struct HistorySummarizerChunkRetry {
     /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text. One that the harness's limit on a request ended is such a firing and adds no failure.
     #[serde(default)]
     pub overruns: u32,
+    /// Of `overruns`, the firings that a harness's limit on a request to one provider ended, by that provider's place among those that the daemon calls: the limit in milliseconds, and how many. A pass that brings another limit for that provider forgets them. The others ended at the daemon's own limit and stay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_short: Option<[Option<(u32, u8)>; 4]>,
     #[serde(default)]
     pub model_chain_digest: String,
     /// The configured chunk token budget the failures were counted under; a lowered budget presents a smaller chunk, so the count starts over.
@@ -2729,9 +2732,6 @@ pub struct ModuleMeta {
     /// decreases after reclaim.
     #[serde(default)]
     pub last_usage: Option<ModuleUsage>,
-    /// `provider_timeouts_ms` of the session's latest pass where it set a limit under 600,000, which is the daemon's own, by the place of each provider that the daemon calls: the limits that a chunk's runs over the time were counted under. A pass that brings other limits begins that count anew and leaves the chunk's failures. `None` in an older row, which reads as no limit.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub harness_limits_ms: Option<[Option<u64>; 4]>,
     /// The most recent serializer profile observed on this durable conversation key.
     #[serde(default)]
     pub last_serializer_profile: String,
@@ -31048,6 +31048,7 @@ mod tests {
                     chunk_head: None,
                     failures: 3,
                     overruns: 0,
+                    held_short: None,
                     model_chain_digest: "chain".to_string(),
                     token_budget: 8_000,
                 }),
@@ -31196,6 +31197,7 @@ mod tests {
                 chunk_head: None,
                 failures: 3,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: "chain".to_string(),
                 token_budget: 8_000,
             }),

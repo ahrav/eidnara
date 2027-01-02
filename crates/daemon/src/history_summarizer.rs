@@ -486,6 +486,14 @@ fn count_on_chunk(
     let kept = counted_retry(kept, range.from_ordinal, key);
     let failures = kept.map_or(0, |retry| retry.failures);
     let overruns = kept.map_or(0, |retry| retry.overruns);
+    let mut held_short = kept.and_then(|retry| retry.held_short);
+    if let ChunkFault::HeldShort(place, limit) = fault {
+        let held = &mut held_short.get_or_insert_default()[place];
+        let runs = held
+            .filter(|(at, _)| *at == limit)
+            .map_or(0, |(_, runs)| runs);
+        *held = Some((limit, runs.saturating_add(1)));
+    }
     HistorySummarizerChunkRetry {
         chunk_start: range.from_ordinal,
         chunk_end: range.to_ordinal,
@@ -495,9 +503,13 @@ fn count_on_chunk(
             ChunkFault::Certain => failures
                 .saturating_add(1)
                 .max(crate::history_summarizer_chunk::SHRINK_CHUNK_AFTER_FAILURES),
-            ChunkFault::Overran => failures,
+            ChunkFault::Overran | ChunkFault::HeldShort(..) => failures,
         },
-        overruns: overruns.saturating_add(u32::from(fault == ChunkFault::Overran)),
+        overruns: overruns.saturating_add(u32::from(matches!(
+            fault,
+            ChunkFault::Overran | ChunkFault::HeldShort(..)
+        ))),
+        held_short,
         model_chain_digest: key.model_chain_digest.clone(),
         token_budget: key.token_budget,
     }
@@ -512,6 +524,8 @@ pub enum ChunkFault {
     Certain,
     /// The run was ended by its time limit, the daemon's or the one that the harness sets on a request to the model's provider. A shorter chunk can be done in time, and a provider that hangs ends a run the same way, so this is no fault of the text.
     Overran,
+    /// [`Self::Overran`] by the limit, in milliseconds, that the harness sets on a request to the provider at this place among those that the daemon calls. It is forgotten where that provider's limit changes.
+    HeldShort(usize, u32),
 }
 
 /// What the end of a run by `err` says of the chunk that it was sent, `None` where that is nothing. A failed cancel or close around the run's own error says nothing of it either.
@@ -564,15 +578,20 @@ fn ended_in_content_doubt(err: &HistorySummarizerProducerError) -> bool {
     matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_doubt(detail))
 }
 
-/// What the end of one model's run by `err` adds to the count of the chunk, where `falls_back` says that the firing asks another model behind it. An end that would come again for certain counts there as well, since the next firing asks this model with the same bytes whatever the ones behind it say. They are asked without a `retry_key` then, so a firing counts once, also where a restart comes between. `ran_over` keeps that a wait of the firing ended at the harness's limit, which stands at the next firing too: it counts as a run over the time with the firing's last end where that end counts nothing, so an end behind it counts as it does without a limit. A restart forgets it, and the run that is taken up counts by its own end.
+/// What the end of one model's run by `err` adds to the count of the chunk, where `falls_back` says that the firing asks another model behind it. An end that would come again for certain counts there as well, since the next firing asks this model with the same bytes whatever the ones behind it say. They are asked without a `retry_key` then, so a firing counts once, also where a restart comes between. `ran_over` keeps a wait of the firing that ended at the limit which the harness sets on a request to the provider of `model`, and which stands at the next firing too: it counts with the firing's last end where that end counts nothing, so an end behind it counts as it does without a limit. A restart forgets it, and the run that is taken up counts by its own end.
 fn counted_behind_a_model(
     err: &HistorySummarizerProducerError,
+    model: &str,
     falls_back: bool,
-    ran_over: &mut bool,
+    ran_over: &mut Option<ChunkFault>,
 ) -> Option<ChunkFault> {
-    *ran_over |= without_cleanup(err).harness_limit_ms().is_some();
-    let counted = chunk_fault(err).filter(|fault| !falls_back || *fault == ChunkFault::Certain);
-    counted.or((*ran_over && !falls_back).then_some(ChunkFault::Overran))
+    let limit = without_cleanup(err).harness_limit_ms();
+    if let (Some(limit), Some(place)) = (limit, crate::transform::ProviderTimeouts::place(model)) {
+        *ran_over = Some(ChunkFault::HeldShort(place, limit));
+    }
+    let counts = |fault: &ChunkFault| !falls_back || *fault == ChunkFault::Certain;
+    let counted = chunk_fault(err).filter(|fault| limit.is_none() && counts(fault));
+    counted.or(ran_over.filter(|_| !falls_back))
 }
 
 /// Whether a run's own error says something about the chunk itself, so a retry of the same bytes would likely fail again.
@@ -2704,8 +2723,8 @@ where
     let mut source_retry_at_ms: Option<i64> = None;
     // Whether a model ahead has added to the count of the chunk.
     let mut is_counted = false;
-    // Whether a wait of this firing ended at the harness's limit.
-    let mut ran_over = false;
+    // A wait of this firing that ended at the harness's limit.
+    let mut ran_over = None;
     // Set by each attempt that a further model can follow.
     let mut passes_behind: Option<PassesBehindAttempt> = None;
 
@@ -2808,7 +2827,12 @@ where
         let is_out = AtomicBool::new(false);
         let has_row = |id| request.store.has_cache_state(id).unwrap_or(false);
         let is_gone = || is_ended() || !has_row(request.session_id);
-        let gate = || is_out.swap(true, Ordering::Relaxed) || !is_gone();
+        // The harness's limit counts from the first send of this attempt: the host can have taken the run then, whenever its answer comes, and a replay of the send begins no new count.
+        let sent_at = std::sync::OnceLock::new();
+        let gate = || {
+            sent_at.get_or_init(tokio::time::Instant::now);
+            is_out.swap(true, Ordering::Relaxed) || !is_gone()
+        };
         let (session, system, prompt) = (&producer_session_id, request.system, request.prompt);
         let max_tokens = crate::history_summarizer_producer::HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS;
         let started = match producer
@@ -2872,7 +2896,7 @@ where
                 let falls_back =
                     decision.try_next_model && start_effect_proven(&err) && !behind.is_message_gone;
                 passes_behind = Some(behind);
-                let fault = counted_behind_a_model(&err, falls_back, &mut ran_over);
+                let fault = counted_behind_a_model(&err, model, falls_back, &mut ran_over);
                 is_counted |= fault.is_some();
                 write_firing_state(
                     request.store,
@@ -2903,7 +2927,7 @@ where
             }
         };
 
-        let taken_at = tokio::time::Instant::now();
+        let taken_at = *sent_at.get_or_init(tokio::time::Instant::now);
         let mut accounting = crate::model_usage::attach(pending_usage, || {
             producer.claim_usage_receipt(&handle.run_id)
         });
@@ -2936,7 +2960,7 @@ where
             run.started();
         }
 
-        // The harness's limit on a whole request to the model's provider, where it ends the wait ahead of the daemon's own. Its clock runs from the host's taking of the run. Behind it nobody looks again, and its end is told as a provider that is busy, so the next model is asked.
+        // The harness's limit on a whole request to the model's provider, where it ends the wait ahead of the daemon's own. Its clock runs from the first send of the run. Behind it nobody looks again, and its end is told as a provider that is busy, so the next model is asked.
         let own = crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT;
         let limit =
             (request.provider_timeouts.of(model)).filter(|limit| by_a_model && *limit < own);
@@ -3006,7 +3030,7 @@ where
                                 Some(detail),
                                 AbandonClass::ProducerFailed,
                             ),
-                            fault_behind_a_limit(&recovery_err),
+                            fault_behind_a_limit(&recovery_err).or(ran_over),
                         );
                         if let Err(error) = written {
                             return Err(leave_unwritten_run(
@@ -3068,7 +3092,7 @@ where
                     && cancellation_confirmed_stopped(&cancel_result)
                     && !behind.is_message_gone;
                 passes_behind = Some(behind);
-                let fault = counted_behind_a_model(&err, falls_back, &mut ran_over);
+                let fault = counted_behind_a_model(&err, model, falls_back, &mut ran_over);
                 is_counted |= fault.is_some();
                 let written = write_firing_state(
                     request.store,
@@ -3978,6 +4002,7 @@ mod tests {
                 chunk_head: None,
                 failures: 2,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: model_chain_digest(&chain),
                 token_budget: 8_000,
             })
@@ -3990,6 +4015,7 @@ mod tests {
                 chunk_head: None,
                 failures: 1,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: model_chain_digest(&chain),
                 token_budget: 8_000,
             }),
@@ -4004,6 +4030,7 @@ mod tests {
                 chunk_head: None,
                 failures: 1,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: model_chain_digest(&other_chain),
                 token_budget: 8_000,
             }),
@@ -4017,6 +4044,7 @@ mod tests {
                 chunk_head: None,
                 failures: 1,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: model_chain_digest(&chain),
                 token_budget: 4_000,
             }),
@@ -5165,6 +5193,7 @@ mod tests {
                 chunk_head: None,
                 failures: 7,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
                 token_budget: 8_000,
             }),
@@ -5220,6 +5249,7 @@ mod tests {
                 chunk_head: None,
                 failures: 1,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
                 token_budget: 8_000,
             }),
@@ -11229,6 +11259,7 @@ mod tests {
             chunk_head: None,
             failures: 8,
             overruns: 0,
+            held_short: None,
             model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
             token_budget: 8_000,
         });
@@ -11257,6 +11288,7 @@ mod tests {
                 chunk_head: None,
                 failures: 8,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
                 token_budget: 8_000,
             }),
@@ -11318,6 +11350,8 @@ mod tests {
         garbled: Option<&'static str>,
         /// The driver's own bound on a wait, where that is not the daemon's ten minutes.
         own_bound: Option<Duration>,
+        /// How long the host's answer to a start is under way.
+        start_takes: Duration,
         asked: Vec<String>,
         began: Option<tokio::time::Instant>,
         /// The waits under the driver's own bound, and the second looks behind them.
@@ -11386,6 +11420,7 @@ mod tests {
         ) -> Result<RunHandle, HistorySummarizerProducerError> {
             self.asked.push(model.to_owned());
             self.began = Some(tokio::time::Instant::now());
+            tokio::time::sleep(self.start_takes).await;
             Ok(run_handle(&format!("run-{}", self.asked.len())))
         }
 
@@ -11462,6 +11497,12 @@ mod tests {
         Some((retry.failures, retry.overruns))
     }
 
+    /// The runs of the counted chunk that a harness's limit ended, by the place of each provider: Anthropic's is the second.
+    fn held_short(state: &HistorySummarizerDurableState) -> [Option<(u32, u8)>; 4] {
+        let retry = state.chunk_retry.as_ref();
+        retry.and_then(|retry| retry.held_short).unwrap_or_default()
+    }
+
     /// The limits that the session's failures name, by model.
     fn told_limits(state: &HistorySummarizerDurableState) -> Vec<Option<u32>> {
         let failed = state.model_failures.as_ref().map(|told| told.models.iter());
@@ -11513,6 +11554,8 @@ mod tests {
                 "{case}"
             );
             assert_eq!(counts(&state), (!busy).then_some((0, 1)), "{case}");
+            let at_limit = (!busy).then_some((limit, 1));
+            assert_eq!(held_short(&state), [None, at_limit, None, None], "{case}");
             assert_eq!(told_limits(&state), [(!busy).then_some(limit)], "{case}");
             let failed = &state.model_failures.expect("no summary").models[0];
             assert_eq!(failed.cause, ModelFailureCause::Unavailable, "{case}");
@@ -11599,6 +11642,7 @@ mod tests {
                 "{limits}"
             );
             assert_eq!(counts(&state), Some((0, 1)), "{limits}");
+            assert_eq!(held_short(&state), [None; 4], "{limits}");
             assert_eq!(told_limits(&state), [None], "{limits}");
         }
     }
@@ -11690,5 +11734,39 @@ mod tests {
             assert_eq!(provider.asked, chain);
             assert_eq!(counts(&state), Some(counted));
         }
+    }
+
+    /// The limit counts from the first send of the run to the host, and not from the host's answer to it, which can come late, as behind a send that was lost and sent again: the run can be under way all that time.
+    #[tokio::test(start_paused = true)]
+    async fn the_limit_counts_from_the_first_send_and_not_from_its_answer() {
+        let mut provider = TimedProvider {
+            start_takes: Duration::from_millis(600),
+            ..Default::default()
+        };
+        let limits = serde_json::json!({"anthropic": 1_000});
+        let (stored, elapsed, state) = fire_under(limits, &["anthropic/a"], &mut provider).await;
+        assert_eq!((stored, elapsed), (false, Duration::from_millis(1_000)));
+        assert_eq!(provider.cancels, ["run-1"]);
+        assert_eq!(told_limits(&state), [Some(1_000)]);
+    }
+
+    /// A wait that ended at the limit is kept where the model behind it ends behind its second look, for a cause that counts nothing: the firing counts the first model's run over the time, under its provider and its limit.
+    #[tokio::test(start_paused = true)]
+    async fn a_limits_end_is_kept_where_the_next_model_ends_behind_its_second_look() {
+        let ms = Duration::from_millis;
+        let chain = ["anthropic/a", "openai/b"];
+        let mut provider = TimedProvider {
+            own_bound: Some(ms(400)),
+            answers_after: BTreeMap::from([("openai/b", ms(500))]),
+            busy: Some("openai/b"),
+            ..Default::default()
+        };
+        let limits = serde_json::json!({"anthropic": 1_000});
+        let (stored, _, state) = fire_under(limits, &chain, &mut provider).await;
+        assert!(!stored);
+        assert_eq!(provider.asked, chain);
+        assert_eq!((provider.own_waits, provider.second_looks), (2, 2));
+        assert_eq!(counts(&state), Some((0, 1)));
+        assert_eq!(held_short(&state), [None, Some((1_000, 1)), None, None]);
     }
 }

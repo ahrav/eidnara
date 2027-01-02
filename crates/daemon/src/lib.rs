@@ -63750,6 +63750,7 @@ mod tests {
                 chunk_head: None,
                 failures,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(
                     &default_test_config().model_chain,
                 ),
@@ -64023,6 +64024,7 @@ mod tests {
             chunk_head: None,
             failures,
             overruns: 0,
+            held_short: None,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[
                 "retired/model".to_string()
             ]),
@@ -64060,6 +64062,7 @@ mod tests {
             chunk_head: Some("m1".to_string()),
             failures,
             overruns: 0,
+            held_short: None,
             model_chain_digest: history_summarizer::model_chain_digest(&chain),
             token_budget: budget,
         };
@@ -64728,18 +64731,14 @@ mod tests {
         pass
     }
 
-    /// `provider_timeouts_ms` is an object with whole milliseconds from 1 to 2^53 - 1 under the names of the four providers. Any other value fails the request: no pass is served, and the session's row stays as it was, with the limits of its last pass that decoded.
+    /// `provider_timeouts_ms` is an object with whole milliseconds from 1 to 2^53 - 1 under the names of the four providers. Any other value fails the request, also beside a member that is well formed: no pass is served, and the session's row stays as it was. The largest value is taken.
     #[tokio::test(flavor = "current_thread")]
     async fn a_malformed_limit_fails_the_pass_and_leaves_the_sessions_row_as_it_was() {
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::default(), default_test_config());
-        // The limits that the session's row keeps, each at the daemon's own ten minutes at the most, by the place of its provider in the host's list: Amazon Bedrock, Anthropic, Google, OpenAI.
-        let in_row = || store.load("ses").unwrap().meta.harness_limits_ms;
-        let of_openai = |limit| Some([None, None, None, Some(limit)]);
         let limits = json!({"openai": 1_500, "mistral": "x"});
         let served = call_transform_request(&handler, small_pass(Some(limits))).await;
         assert_eq!(served["status"], "ok", "{served}");
-        assert_eq!(in_row(), of_openai(1_500));
         let row_version = store.load("ses").unwrap().row_version;
         for malformed in [
             json!(null),
@@ -64760,22 +64759,11 @@ mod tests {
                 matches!(&refused, PreparedOutcome::Error { code, .. } if code == "bad_request"),
                 "{malformed}: {refused:?}"
             );
-            assert_eq!(in_row(), of_openai(1_500), "{malformed}");
         }
         assert_eq!(store.load("ses").unwrap().row_version, row_version);
-
-        // A limit at the daemon's own ten minutes or over them ends no try, and the row keeps it as none.
-        for at_or_over in [600_000, 9_007_199_254_740_991_u64] {
-            let limits = json!({"openai": 599_999, "google": at_or_over});
-            call_transform_request(&handler, small_pass(Some(limits))).await;
-            assert_eq!(in_row(), of_openai(599_999), "{at_or_over}");
-            let limits = json!({"openai": at_or_over});
-            call_transform_request(&handler, small_pass(Some(limits))).await;
-            assert_eq!(in_row(), None, "{at_or_over}");
-        }
-        call_transform_request(&handler, small_pass(Some(json!({"openai": 1_500})))).await;
-        call_transform_request(&handler, small_pass(None)).await;
-        assert_eq!(in_row(), None, "a pass without the member");
+        let largest = json!({"openai": 9_007_199_254_740_991_u64});
+        let served = call_transform_request(&handler, small_pass(Some(largest))).await;
+        assert_eq!(served["status"], "ok", "{served}");
     }
 
     /// A pass serves the same messages with a limit and without one, and a limit makes no part of the request anew: a pass that adds one, and a pass that takes it away, are told as a pass that changes nothing is.
@@ -64861,7 +64849,7 @@ mod tests {
         assert_eq!(kept, sent, "every message stays in the request");
     }
 
-    /// The runs of a part over its time are counted under the limits that the session's passes bring, and its failures under none. Two tries end at a short limit and halve the part twice, the second pass keeping what the first counted. A pass under other limits drops those runs, so the next try takes the whole part. A member at the daemon's own ten minutes or over them is no other limit. A failure that another end counted stays under other limits: behind four of them the next try is half, and behind three the part is whole again under the limit that the person raised, and the session folds by its summary.
+    /// A run that a harness's limit ended is forgotten where the limit of that same provider changes, and no other run and no failure is. Two tries end at Anthropic's limit and halve the part twice. Another limit for Anthropic forgets them, so the next try takes the whole part. A change of another provider's limit forgets nothing, and a limit at the daemon's own ten minutes for one that had none is no change. Runs that ended at the daemon's own limit stay under any change, and so do failures: behind four of them the next try is half, and behind three the part is whole again under the limit that the person raised.
     #[tokio::test(flavor = "current_thread")]
     async fn a_raised_limit_begins_the_count_of_a_part_anew() {
         let producer = Arc::new(ProducerState::default());
@@ -64877,19 +64865,23 @@ mod tests {
             pass["provider_timeouts_ms"] = limits;
             pass
         };
+        // The failures, all runs over the time, those of them that ended at Anthropic's limit with that limit, and the part's end.
         let counted = || {
             let retry = store.load("ses").unwrap().meta.history_summarizer;
             let retry = retry.chunk_retry?;
-            Some((retry.failures, retry.overruns, retry.chunk_end))
+            // Anthropic is the second of the providers that the daemon calls.
+            let [_, at_limit, ..] = retry.held_short.unwrap_or_default();
+            let counts = (retry.failures, retry.overruns, at_limit);
+            Some((counts, retry.chunk_end))
         };
-        // Writes what the row counts, and holds the next run off for an hour, so that a pass behind it fires none.
+        // Writes what the row counts, and holds the next run off for half an hour, so that a pass behind it fires none.
         let count = |failures: u32, overruns: u32| {
             let loaded = store.load("ses").unwrap();
             let mut meta = loaded.meta;
             let retry = meta.history_summarizer.chunk_retry.as_mut();
             let retry = retry.expect("a count");
             (retry.failures, retry.overruns) = (failures, overruns);
-            meta.history_summarizer.failure_backoff_at_ms = Some(now_ms() + 3_600_000);
+            meta.history_summarizer.failure_backoff_at_ms = Some(now_ms() + 1_800_000);
             let version = loaded.row_version;
             store.commit("ses", version, &loaded.core, &meta).unwrap();
         };
@@ -64899,28 +64891,28 @@ mod tests {
         };
 
         fire_request_and_settle(&handler, &store, &limited(of(1))).await;
-        let whole = counted().expect("the first try is counted").2;
+        let whole = counted().expect("the first try is counted").1;
         fire_request_and_settle(&handler, &store, &limited(of(1))).await;
-        assert_eq!(counted(), Some((0, 2, whole / 2)));
-        // Other limits, and nothing but runs over the time in the count: the next try takes the whole part.
+        assert_eq!(counted(), Some(((0, 2, Some((1, 2))), whole / 2)));
+        // Another limit for Anthropic: its two runs are forgotten, and the next try takes the whole part.
         fire_request_and_settle(&handler, &store, &limited(of(2))).await;
-        assert_eq!(counted(), Some((0, 1, whole)));
+        assert_eq!(counted(), Some(((0, 1, Some((2, 1))), whole)));
 
-        // A member at the daemon's own ten minutes ends no try: with it the limits are the ones without it.
-        count(3, 1);
-        let mut same = of(2);
-        same["google"] = json!(600_000);
-        passes(same).await;
-        assert_eq!(counted(), Some((3, 1, whole)));
-        // A failure that another end counted stays under other limits.
+        // Two more runs, which ended at the daemon's own limit, and three failures.
+        count(3, 3);
+        // A limit at the daemon's ten minutes for a provider that had none, and another limit for OpenAI, forget nothing.
+        passes(json!({"anthropic": 2, "openai": 7, "google": 600_000})).await;
+        passes(json!({"anthropic": 2, "openai": 9})).await;
+        assert_eq!(counted(), Some(((3, 3, Some((2, 1))), whole)));
+        // Another limit for Anthropic forgets its one run, and neither the daemon's two nor the failures.
         passes(of(3)).await;
-        assert_eq!(counted(), Some((3, 0, whole)));
-        // Behind four failures the next try takes half, whatever the limits are.
-        count(4, 1);
+        assert_eq!(counted(), Some(((3, 2, None), whole)));
         passes(of(4)).await;
-        assert_eq!(counted(), Some((4, 0, whole)));
+        assert_eq!(counted(), Some(((3, 2, None), whole)));
+        // Behind four failures the next try takes half, whatever the limits are.
+        count(4, 0);
         fire_request_and_settle(&handler, &store, &limited(of(4))).await;
-        assert_eq!(counted(), Some((4, 1, whole / 2)));
+        assert_eq!(counted(), Some(((4, 1, Some((4, 1))), whole / 2)));
 
         count(3, 1);
         producer.block_output.store(false, Ordering::SeqCst);

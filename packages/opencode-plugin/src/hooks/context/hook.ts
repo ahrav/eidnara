@@ -510,11 +510,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     );
     const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
     /** OpenCode's limits on a whole request to a provider, as a pass and a drain's call for work tell them to the daemon.
-     * This instance read those of its own folder, so a session of another folder, or of none that OpenCode named, has none. */
-    const requestTimeoutsOf = (sessionId: string) =>
-        isFolderOf(namedDirectoryBySession.get(sessionId), deps.directory)
-            ? modelLimits.requestTimeouts?.()
-            : undefined;
+     * This instance read those of its own folder, so a session that OpenCode names in another folder has none. One whose
+     * folder it has not named goes by the directory that its calls are routed under. */
+    const requestTimeoutsOf = (sessionId: string) => {
+        const named = namedDirectoryBySession.get(sessionId);
+        const folder = named ?? knownSessionDirectory(sessionDirectoryDeps, sessionId);
+        return isFolderOf(folder, deps.directory) ? modelLimits.requestTimeouts?.() : undefined;
+    };
     // The names of this instance's commands, so that capture takes a part's mark only for one: those it
     // ran, and those the server lists, read once a transcript is to be offered.
     const knownCommands = new Set<string>();

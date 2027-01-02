@@ -3531,6 +3531,7 @@ mod tests {
             chunk_head: None,
             failures,
             overruns,
+            held_short: None,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[
                 "prov/model".to_string()
             ]),

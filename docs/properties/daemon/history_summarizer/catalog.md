@@ -871,9 +871,9 @@ limit
 (`crates/daemon/src/history_summarizer.rs#an_end_that_counts_behind_a_limits_end_counts_as_without_a_limit`).
 A chunk whose every try ends so alone is halved and reaches no placeholder
 (`crates/daemon/src/lib.rs#tries_that_the_harness_limit_ends_halve_the_part_and_bring_no_note`).
-A pass that brings other limits than the session's last clears the count of runs
-over the time and leaves that of failures
-(`crates/daemon/src/transform.rs#apply_ingress_scalars`).
+A pass that brings another limit for a provider forgets the runs that ended at
+that provider's earlier limit, and no run that ended at the daemon's own limit and
+no failure (`crates/daemon/src/transform.rs#apply_ingress_scalars`).
 The models behind
 it are asked without a `retry_key`, so nothing else of the firing counts, also
 where a restart comes between. Otherwise only the
