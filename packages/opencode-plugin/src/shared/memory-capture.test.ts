@@ -42,6 +42,7 @@ import {
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
 } from "./memory-capture";
+import { callsAhead } from "./request-answers";
 import { FAILURE_CAUSES } from "./summarizer-failure";
 
 const message: CaptureMessage = {
@@ -1465,6 +1466,15 @@ describe("capture native source adapters", () => {
         expect(named(openCodeCaptureMessages(rows))).toEqual(each as never);
         const behind = openCodeCaptureMessages(rows.slice(1), { ahead: rows.slice(0, 1) });
         expect(named(behind)).toEqual(each as never);
+        // Of two calls under one id, the last one is the one that is under way.
+        const twice = [
+            row("n1", [start, tool("c1", "vault")]),
+            row("n2", [start, tool("todo", "todowrite")]),
+            row("n3", [start, tool("c3", "ledger")]),
+            row("n4", [start, tool("todo", "todowrite")]),
+        ];
+        const last = { calls: [{ id: "c3", tool: "ledger" }], isWhole: true };
+        expect(callsAhead(twice, "todo")).toEqual(last);
         // Each part of a split message says it.
         const long = { id: "long", role: "assistant" as const, text: "x".repeat(40_000) };
         const calls = [{ id: "c1", tool: "vault" }];
