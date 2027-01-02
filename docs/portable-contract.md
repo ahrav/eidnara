@@ -710,8 +710,8 @@ retires a reference and behind either the binding takes no `retire`. A `retire` 
 `missing`, and by a `changed` where the host wants the reference that stands; behind any other `changed` the host still
 owes a `retire`, a new one, as the caller's action for `changed` gives; behind a `denied` that send is over, and on a
 later binding the host retires or hands in what its own records then say, as the action for `denied` gives; and a
-`retire` whose outcome is unknown is no longer owed once a newer `refer` of its key has been answered `written`, `changed` or `missing`, as the action for
-`unavailable` gives. Where it has to end the source, the binding or the gateway before every `retire` is settled, or has
+`retire` whose outcome is unknown is no longer owed once a newer `refer` of its key has been answered `written`,
+`changed` or `missing`, as the action for `unavailable` gives. Where it has to end the source, the binding or the gateway before every `retire` is settled, or has
 ended it, it sends the `retire`s still owed on a new gateway bound to the same store, workspace identity and principal,
 as the caller's action for `changed` and `unavailable` gives; until then its own fetch keeps each such result
 from the reader. The rule
@@ -1550,8 +1550,8 @@ Requests are closed and answers are open.
   string, `null` among them, is no word: where the answer's outcome carries that word, for a held `refusal`, and for a
   `label` of a found answer's result or of a `content` answer's provenance, the line is undecodable and the client
   discards it. So is a line where the `lapsed` of either is present and is no boolean: read as absent, it would give
-  ended work as open. Under version 2 a line is undecodable too, and the client discards it, where a result's `provenance` is
-  no object or holds no `scope`, and where the `author` or the `applies_to` of a result's or of a `content` answer's
+  ended work as open. Under version 2 a line is undecodable too, and the client discards it, where a result's
+  `provenance` is no object or holds no `scope`, and where the `author` or the `applies_to` of a result's or of a `content` answer's
   provenance is present and is no string of 1 to 256 bytes: read as absent, a broken `applies_to` would say that the
   record applies to the whole workspace. A result with no `provenance` decodes, and tells the client none of
   the three.
@@ -2109,8 +2109,7 @@ says so.
   capture writes under the lineages `memory_capture`, `tool_failure` and those that begin `tool_failure:`, which an
   operator's seeding and import can name as well. Where the product quotes the text of a record of any other lineage
   beside a statement in the memory that a session is given, or shows it in a search or a list, it says
-  `(as a caller wrote it)` ahead of the text. The product's
-  integrations do not place a record that a `put` wrote as a line of its own in the memory that a session is given
+  `(as a caller wrote it)` ahead of the text. The product's integrations do not place a record that a `put` wrote as a line of its own in the memory that a session is given
   without asking. A session finds it by a search of the explicit memory tools, with its label. Where the product finds
   that such a record contradicts a statement of the user, the line of that statement in the memory that a session is
   given can quote up to 240 characters of the record's summary. The build protects a record approved as the user's own

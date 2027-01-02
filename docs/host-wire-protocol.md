@@ -2926,7 +2926,8 @@ quotation to the session's reader; a fact found to have been taken out gives onl
 that reader gives no line, and a lookup that fails or leaves the chain unresolved keeps any line that stood for that id
 but adds none for it. The line reads `<id>: replaced by <id>` with `; the new rule: <excerpt>` when quoted, `<id>:
 marked stale` or `<id>: disputed` with `: <excerpt>` when quoted, or `taken out: <id>`; it uses the id and excerpt forms
-of a contest, with the words that stand ahead of a caller's text there, and is escaped as block text. Where a session review found a replacement, the line names the later sentence
+of a contest, with the words that stand ahead of a caller's text there, and is escaped as block text. Where a session
+review found a replacement, the line names the later sentence
 recorded by the review, not the copy the review left; if that sentence was itself superseded with a live successor it is
 still named by its recorded id, without text, but if the lookup finds it retired, erased, outside the reader's scope or
 made moot by a later review, the line reads `taken out: <old id>`. The ids kept for changes stay beside m0 behind the
@@ -3710,7 +3711,8 @@ session's own.
 contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form
 of that fact's served text, behind the same words where a caller wrote it. Those words also stand ahead of the text of
 each result of `eidnara_search`, of each row of the explicit memory list and of each later version that an answer of
-`eidnara_memory` quotes, where a caller wrote the row; a `get` gives them as the member `writtenBy` beside `content`. After reading it, the plugins ask `kernel.chain`
+`eidnara_memory` quotes, where a caller wrote the row; a `get` gives them as the member `writtenBy` beside `content`.
+After reading the contesting fact's text, the plugins ask `kernel.chain`
 at the tip: a stale or disputed caution on the same live head suppresses the
 contest line. If the observation or the head's caution cannot be checked, the
 line is `Contested by <fact id>` and a note says so. The explicit memory list
