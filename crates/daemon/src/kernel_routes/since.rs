@@ -4,21 +4,21 @@
 //!
 //! `docs/host-wire-protocol.md` states the method and its answer in Section 7.25.
 
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use kernel::applicability::EvalBudget;
 use kernel::{KernelError, KernelStore, Preview, ScopeListSlot, Surface};
-use portable_contract::MAX_SINCE;
+use portable_contract::{KEY_BYTES, MAX_SINCE};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::chain::{ChainEntry, chains_then};
+use super::chain::{ChainEntry, LOOKUP, chain_entries};
 use super::chain_memo::ChainMemo;
-use super::project::ProjectBinding;
-use super::read::{RowSelection, can_be_named, read_visible_page};
+use super::project::{ProjectBinding, ScopeFilter};
+use super::read::{decision_can_be_named, row_can_be_named};
 use super::{KernelOutcome, kernel_response, read_unit, state_only};
 use crate::HandlerCore;
-use crate::canonical_memory::MEMORY_DOMAIN_ID;
 use crate::dispatch::PreparedOutcome;
 use crate::transform_unit::PassEntry;
 
@@ -30,7 +30,7 @@ struct SinceRequest {
 }
 
 #[derive(Serialize)]
-struct Pair {
+struct Named {
     first_id: String,
     revision: i64,
 }
@@ -46,7 +46,7 @@ impl HandlerCore {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
-        let told = |since: Option<Vec<Pair>>| {
+        let told = |since: Option<Vec<Named>>| {
             let members = since.map_or(json!({}), |since| json!({ "since": since }));
             kernel_response(&KernelOutcome::Available, members)
         };
@@ -65,102 +65,109 @@ impl HandlerCore {
     }
 }
 
-/// The first [`MAX_SINCE`] memories that the store took behind the revision asked for and that a Find of the portable
-/// gateway on the route can name ([`can_be_named`]), each by its chain's first id and its revision; `None` where the
-/// project holds no such object or a chain does not resolve. They are read at the state at which the object asked for was.
+/// The first [`MAX_SINCE`] memories that the store took behind the revision asked for and that the rules of a Find of the
+/// portable gateway on the route admit ([`row_can_be_named`]), each by its chain's first id and its revision; `None` where
+/// the project holds no such decision or a chain passes the bound of a lookup of its own. All of it is read at one state.
 fn since(
-    route @ (store, project, lists): (&KernelStore, &ProjectBinding, &ScopeListSlot),
+    (store, project, lists): (&KernelStore, &ProjectBinding, &ScopeListSlot),
     asked: SinceRequest,
     memo: &ChainMemo,
     budget: &EvalBudget,
-) -> Result<Option<Vec<Pair>>, KernelError> {
-    let named = [asked.object_id];
-    let (at, place) = chains_then(route, (&named, false), memo, budget, |preview, chains| {
-        let [ChainEntry::Resolved { .. }] = chains[..] else {
+) -> Result<Option<Vec<Named>>, KernelError> {
+    let mut filter = ScopeFilter::new(project);
+    let read = |preview: &mut Preview<'_>| {
+        let (preview, now_ms) = (&*preview, u64::try_from(crate::now_ms()).unwrap_or(0));
+        let memo = memo.of(project, preview);
+        let chain = |filter: &mut ScopeFilter, id: &str| {
+            let ids = [id.to_owned()];
+            chain_entries(preview, filter, lists, &ids, LOOKUP, Some(&memo), false)
+                .map(|entries| entries.into_iter().next().unwrap_or(ChainEntry::Absent))
+        };
+        let entry = chain(&mut filter, &asked.object_id)?;
+        let Some(behind) = start_of(preview, &mut filter, entry, asked.revision)? else {
             return Ok(None);
         };
-        place_of(preview, &named[0], asked.revision)
-    })?;
-    let Some(mut place) = place else {
-        return Ok(None);
-    };
-    let now_ms = u64::try_from(crate::now_ms()).unwrap_or(0);
-    let (mut ids, mut revisions) = (Vec::new(), Vec::new());
-    loop {
-        let places = store.decisions_behind_within_budget(
-            at,
-            &place,
-            MAX_SINCE,
+        let (mut named, mut is_told) = (Vec::new(), true);
+        let is_held = preview.visible_decisions_behind(
+            Surface::ExplicitSearch,
+            &behind,
             project.scope_term(),
             project.scope(),
             &project.scope_id(),
             lists,
-            budget,
+            |row| {
+                if budget.is_exhausted() {
+                    return Err(KernelError::Deadline);
+                }
+                if !row_can_be_named(&row, project) {
+                    return Ok(ControlFlow::Continue(()));
+                }
+                let id = &row.object.object_id;
+                let decision = preview.decisions_for_objects_in_commit(std::slice::from_ref(id))?;
+                let decision = decision.into_iter().next();
+                let decision = decision.ok_or(KernelError::CorruptCanonicalRow)?;
+                if !decision_can_be_named(&row, decision, now_ms) {
+                    return Ok(ControlFlow::Continue(()));
+                }
+                match chain(&mut filter, id)? {
+                    ChainEntry::Resolved { first_id, .. }
+                        if (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) =>
+                    {
+                        let revision = row.object.source_revision;
+                        named.push(Named { first_id, revision });
+                    }
+                    // A Find names neither: no answer can carry the key, or the record leads out of the project.
+                    ChainEntry::Resolved { .. } | ChainEntry::Absent => {}
+                    ChainEntry::Unresolved => is_told = false,
+                }
+                let is_last = !is_told || named.len() == MAX_SINCE;
+                Ok(match is_last {
+                    true => ControlFlow::Break(()),
+                    false => ControlFlow::Continue(()),
+                })
+            },
         )?;
-        let is_last = places.len() < MAX_SINCE;
-        let taken: Vec<String> = places.iter().map(|(_, id)| id.clone()).collect();
-        let mut served = read_visible_page(
-            store,
-            project,
-            Surface::ExplicitSearch,
-            Some(at),
-            RowSelection::Objects(&taken),
-            None,
-            (MAX_SINCE, usize::MAX),
-            false,
-            Some(budget),
-            Some(lists),
-        )?;
-        if served.truncated {
-            return Ok(None);
-        }
-        for id in taken {
-            let row = served.rows.iter().find(|row| row.object.object_id == id);
-            let row = row.filter(|row| row.object.domain_id == MEMORY_DOMAIN_ID);
-            if let Some((row, decision)) = row.zip(served.decisions.remove(&id))
-                && can_be_named(row, decision, now_ms)
-            {
-                ids.push(id);
-                revisions.push(row.object.source_revision);
-            }
-        }
-        match places.into_iter().next_back() {
-            Some(last) if !is_last && ids.len() < MAX_SINCE => place = last,
-            _ => break,
-        }
-    }
-    ids.truncate(MAX_SINCE);
-    if ids.is_empty() {
-        return Ok(Some(Vec::new()));
-    }
-    // A first id never changes, so a later state gives the same one.
-    let (_, chains) = chains_then(route, (&ids, false), memo, budget, |_, chains| Ok(chains))?;
-    let pairs = chains.into_iter().zip(revisions);
-    let pairs = pairs.map(|(chain, revision)| match chain {
-        ChainEntry::Resolved { first_id, .. } => Some(Pair { first_id, revision }),
-        ChainEntry::Absent | ChainEntry::Unresolved => None,
-    });
-    Ok(pairs.collect())
+        Ok((is_held && is_told).then_some(named))
+    };
+    store
+        .preview_within_budget(budget, read)
+        .map(|(_, since)| since)
 }
 
-/// The place, by commit and object id, of the first object at `revision` on the way from `object_id` to its head, or of
-/// `object_id` where none stands at it: behind that one everything stands that was taken behind a later revision. The
-/// way resolved at this state, so it ends and steps onto the project's objects alone.
-fn place_of(
+/// The first object at `revision` on the way from the first id of the chain of `entry` to its head, or that first id
+/// where none stands at it: behind that one everything stands that was taken behind a later revision. `None` where the
+/// entry does not resolve, or the way leads over an object outside the project, which a replayed lookup can pass over.
+fn start_of(
     preview: &Preview<'_>,
-    object_id: &str,
+    filter: &mut ScopeFilter,
+    entry: ChainEntry,
     revision: i64,
-) -> Result<Option<(i64, String)>, KernelError> {
-    let (mut first, mut next) = (None, Some(object_id.to_owned()));
+) -> Result<Option<String>, KernelError> {
+    let ChainEntry::Resolved {
+        first_id,
+        head_id,
+        head_first_id,
+        head_revision,
+        ..
+    } = entry
+    else {
+        return Ok(None);
+    };
+    // Revisions rise along a chain, and not where it leads into another one.
+    if head_revision == revision && head_first_id == first_id {
+        return Ok(Some(head_id));
+    }
+    let mut next = Some(first_id.clone());
     while let Some(id) = next.take()
         && let Some(row) = preview.supersession_row(&id)?
     {
-        let place = (row.created_commit_seq, id);
-        if row.source_revision == revision {
-            return Ok(Some(place));
+        if !filter.matches_in(preview, row.scope_id.as_deref())? {
+            return Ok(None);
         }
-        first.get_or_insert(place);
+        if row.source_revision == revision {
+            return Ok(Some(id));
+        }
         next = row.superseded_by;
     }
-    Ok(first)
+    Ok(Some(first_id))
 }

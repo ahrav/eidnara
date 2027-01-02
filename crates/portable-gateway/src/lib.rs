@@ -295,8 +295,8 @@ const MEMORY_DOMAIN: &str = "memory";
 
 const AVAILABLE: &str = "available";
 
-/// The operations the build serves on [`MEMORY_SOURCE`]. An alias has the first two alone. A `write` has a rule of its
-/// own, [`Binding::write_source`].
+/// The operations the build serves on [`MEMORY_SOURCE`], the last from version 3 on. An alias has the first two alone. A
+/// `write` has a rule of its own, [`Binding::write_source`].
 const SERVED_OPERATIONS: [Operation; 3] = [Operation::Find, Operation::Read, Operation::Capture];
 
 /// The word of Bind's `operations` by which a host allows a binding its one `reach`.
@@ -440,7 +440,7 @@ pub struct Binding<D: Daemon = Wire> {
     /// The names Bind's `sources` listed, less [`HOST_REFERENCES_SOURCE`] in the tool mode and each that an `end` named.
     sources: Vec<String>,
     /// The operations the host allowed and the build serves on this binding: Find and Read on every source it reaches, and
-    /// Capture, which a binding of version 2 or 3 with `infer` alone has, on [`MEMORY_SOURCE`].
+    /// Capture, which a binding of version 3 with `infer` alone has, on [`MEMORY_SOURCE`].
     served: Vec<Operation>,
     /// Whether Bind's `operations` listed `reach`.
     lists_reach: bool,
@@ -448,8 +448,8 @@ pub struct Binding<D: Daemon = Wire> {
     lists_end: bool,
     /// Whether Bind's `operations` listed `write`.
     lists_write: bool,
-    /// Whether the binding's version defines [`SINCE`] and Bind's `operations` listed it. The tool mode, whose listing
-    /// names no such member, has it on no binding.
+    /// Whether the binding's version defines [`SINCE`] and Bind's `operations` listed it beside Find, whose rules say what
+    /// it names. The tool mode, whose listing names no such member, has it on no binding.
     tells_since: bool,
     project_root: PathBuf,
     memory: Reached<D::Route>,
@@ -633,18 +633,22 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
 }
 
 /// What the build serves by a source's name on a binding of `version`, whatever a request allowed: [`MEMORY_SOURCE`]
-/// with Find, Read, Capture and `write`, of which no binding of version 1 has the last two, [`HOST_RECORDS_SOURCE`]
-/// with Find over the candidates a request carries, and under version 3 alone [`HOST_REFERENCES_SOURCE`] with Find and
-/// `write`. No capability lists an alias, `reach`, `end` or `infer`, nor an
+/// with Find, Read and `write`, which no binding of version 1 has, and with Capture under version 3 alone,
+/// [`HOST_RECORDS_SOURCE`] with Find over the candidates a request carries, and under version 3 alone
+/// [`HOST_REFERENCES_SOURCE`] with Find and `write`. No capability lists an alias, `reach`, `end` or `infer`, nor an
 /// operation that this build does not serve. Under versions 2 and 3 each capability
 /// names its retention class, a constant of the build; version 1 has
 /// no such member. Each version lists the same sources with `candidates`.
 pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
     let class = |class| has_rules_of_2(version).then_some(class);
+    let has_capture = Addition::Capture.is_in(version);
     let mut capabilities = vec![
         Capability {
             source: MEMORY_SOURCE.to_owned(),
-            operations: [&SERVED_OPERATIONS[..], &[Operation::Write]].concat(),
+            operations: (SERVED_OPERATIONS.into_iter())
+                .filter(|operation| *operation != Operation::Capture || has_capture)
+                .chain([Operation::Write])
+                .collect(),
             candidates: false,
             retention: class(Retention::Durable),
         },
@@ -688,9 +692,9 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// An `end` has ended the gateway's binding, so it takes no other.
     is_over: bool,
-    /// Whether the next Bind's binding does not hold [`HOST_REFERENCES_SOURCE`] though the Bind lists it, and tells no
-    /// [`SINCE`] though the Bind asks for it: [`serve_tools`] sets it for its launch's Bind, and each Bind takes it, a refused one too.
-    omits_references: bool,
+    /// Whether the next Bind is a tool launch's, whose binding holds no [`HOST_REFERENCES_SOURCE`] and tells no [`SINCE`]
+    /// though it lists them: [`serve_tools`] sets it ahead of that Bind, and each Bind takes it, a refused one too.
+    is_tool_launch: bool,
     /// The routes that an `end` ended, until [`Gateway::close_ended`] has closed each.
     ended: Vec<D::Route>,
     met: Met,
@@ -737,7 +741,7 @@ impl<D: Daemon> Gateway<D> {
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
             is_over: false,
-            omits_references: false,
+            is_tool_launch: false,
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
@@ -803,7 +807,7 @@ impl<D: Daemon> Gateway<D> {
         cause: &mut Option<Cause>,
     ) -> BindAnswer {
         *cause = None;
-        let omits_references = std::mem::take(&mut self.omits_references);
+        let is_tool_launch = std::mem::take(&mut self.is_tool_launch);
         let refused = |refusal, versions| BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
@@ -843,7 +847,7 @@ impl<D: Daemon> Gateway<D> {
             }
         };
         let lists = |word: &str| request.operations.iter().any(|listed| listed == word);
-        let asks_capture = has_rules_of_2(version) && request.allows(Operation::Capture);
+        let asks_capture = Addition::Capture.is_in(version) && request.allows(Operation::Capture);
         let served = (SERVED_OPERATIONS.into_iter())
             .filter(|operation| match operation {
                 Operation::Capture => asks_capture && lists(INFER),
@@ -860,7 +864,7 @@ impl<D: Daemon> Gateway<D> {
             principal: request.principal.clone(),
         };
         let mut sources = request.sources.clone();
-        sources.retain(|source| !(omits_references && source == HOST_REFERENCES_SOURCE));
+        sources.retain(|source| !(is_tool_launch && source == HOST_REFERENCES_SOURCE));
         self.binding = Some(Binding {
             handle: handle.clone(),
             version,
@@ -871,7 +875,10 @@ impl<D: Daemon> Gateway<D> {
             lists_reach: lists(REACH),
             lists_end: lists(END),
             lists_write: request.allows(Operation::Write),
-            tells_since: Addition::Since.is_in(version) && lists(SINCE) && !omits_references,
+            tells_since: Addition::Since.is_in(version)
+                && lists(SINCE)
+                && request.allows(Operation::Find)
+                && !is_tool_launch,
             memory: Reached::of(route, &project_root, &identity),
             project_root,
             reached: None,
@@ -1035,7 +1042,8 @@ impl<D: Daemon> Gateway<D> {
     /// members, or whose text was
     /// erased since, is refused with `write_id_reused`; both come ahead of what the pair says now. A pair that is not the
     /// head's answers `changed` or `missing`, as a Read of it does. A change that the daemon's policy refuses, one of a
-    /// record that capture wrote, and a
+    /// record that capture wrote, a `correct` of a record that has had 65,000 corrections or more on the way from its first
+    /// version in the store, and a
     /// `correct` that the commit cannot write as the record's next revision, is refused with `record_protected`.
     /// Everything else answers `unavailable`, behind which the `write` may stand: a spent budget, a call that failed, an
     /// answer that does not establish the commit, and every other refusal of the daemon, as of a text or a principal that
@@ -1120,7 +1128,8 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Answers a `capture` received at `received`. An unknown handle, a `capture` before Bind and a binding that does not
-    /// serve one answer `denied`, decided from the gateway's own state with no call to the daemon. So is an `offer` with a
+    /// serve one answer `denied`, decided from the gateway's own state with no call to the daemon, where the request fits the
+    /// binding's version ([`CaptureRequest::unfit`]), and else `malformed_request`. So is an `offer` with a
     /// part whose `source` is an alias, mapped or not, or one that Bind's `sources` does not list or the build does not serve.
     /// Else an `offer` with a part whose `source` has another class than `durable` in Bind's answer, or on a binding that a
     /// `reach` has mapped, also behind an `end` of its aliases, with a part of `assistant` that states no `source`, is
@@ -1147,11 +1156,17 @@ impl<D: Daemon> Gateway<D> {
     /// As [`Gateway::read`] does.
     #[must_use = "the answer is the only output of a `capture`"]
     pub async fn capture(&self, request: &CaptureRequest, received: Received) -> CaptureAnswer {
-        let served = self.binding(&request.handle).ok().and_then(|binding| {
+        let binding = self.binding(&request.handle).ok();
+        let is_unfit = binding.is_some_and(|it| request.unfit(it.version).is_some());
+        let served = binding.and_then(|binding| {
             let source = binding.source(MEMORY_SOURCE, Operation::Capture)?;
             Some((source, binding.unkept(&request.form)))
         });
         let body = match served {
+            _ if is_unfit => {
+                let refusal = Refusal::MalformedRequest;
+                CaptureBody::Refused { refusal }
+            }
             None => CaptureBody::Answered(CaptureOutcome::Denied),
             Some((_, Some(unkept))) => unkept,
             Some((source, None)) => CaptureBody::Answered(
@@ -1364,8 +1379,8 @@ impl<D: Daemon> Gateway<D> {
     /// gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes nothing and keeps
     /// nothing beyond its answer.
     ///
-    /// On a binding of version 3 whose Bind listed `since`, `content` and `changed` are followed by one more call on what
-    /// is left of the budget, which tells the answer's `since`. Where it fails or comes late, the outcome stands and the
+    /// On a binding of version 3 whose Bind listed `since` and `find`, but for a tool launch's, `content` and `changed` are
+    /// followed by one more call on what is left of the budget, which tells the answer's `since`. Where it fails or comes late, the outcome stands and the
     /// answer has no `since`.
     ///
     /// # Panics

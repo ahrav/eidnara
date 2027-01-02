@@ -241,7 +241,8 @@ fn find_answers_decode_and_encode_back() {
 
 /// The pairs of `since` are read in their order beside `changed` and `content`, and an empty list stays a list: it says that
 /// nothing came. A list with one entry that is no pair, one of 33 and a value that is no list read as no `since`, so a
-/// caller takes no shortened list for a whole one, and so does one beside another outcome. Twice on a line it is no answer.
+/// caller takes no shortened list for a whole one, and so does one beside another outcome. What the value holds breaks no
+/// line, as an earlier version's client reads it. Twice on a line it is no answer.
 #[test]
 fn what_came_since_is_read_whole_or_not_at_all() {
     let line =
@@ -269,6 +270,9 @@ fn what_came_since_is_read_whole_or_not_at_all() {
         let over = many(33);
         for none in [
             r#"[{"key":"z","revision":1},{"key":"a"}]"#,
+            r#"[{"revision":1}]"#,
+            r#"[{"key":"z","key":"z","revision":1}]"#,
+            r#"[{"key":"\ud800","revision":1}]"#,
             r#"[{"key":"z","revision":1},"a"]"#,
             r#"[{"key":"","revision":1}]"#,
             r#"[{"key":"z","revision":9007199254740992}]"#,
@@ -276,7 +280,12 @@ fn what_came_since_is_read_whole_or_not_at_all() {
             "null",
             &over,
         ] {
-            assert_eq!(told(line(outcome, none)), None, "{none}");
+            let line = line(outcome, none);
+            let untold = line.replace(&format!(r#","since":{none}"#), "");
+            let read =
+                |line: &str| decode_answer::<ReadAnswer>(line.as_bytes()).expect("an answer");
+            assert_eq!(read(&line), read(&untold), "{none}");
+            assert_eq!(told(untold), None);
         }
     }
     for outcome in [r#""outcome":"missing""#, r#""outcome":"unavailable""#] {

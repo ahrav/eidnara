@@ -25,7 +25,7 @@ use context_core::redaction::first_redaction_token;
 use portable_contract::{
     Attribution, Candidate, Counted, Coverage, FindRequest, FindResult, Freshness, Gap,
     HOST_REFERENCES_SOURCE, KEY_BYTES, Label, MAX_CANDIDATE_FIELDS, MAX_QUERY_BYTES,
-    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, NAME_BYTES, Pair, ScannedRow, Scope,
+    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_SINCE, NAME_BYTES, Pair, ScannedRow, Scope,
     TermMatcher, expired, query_terms, rank_counted,
 };
 use serde::Deserialize;
@@ -555,6 +555,11 @@ pub(crate) enum Chain {
         /// The head's stored `source_revision`, which Read holds to the contract's range before it reads the head and
         /// which the head's row must then hold.
         head_revision: i64,
+        /// The corrections on the way from the record's first version, at `head_first_id`, to its head, as the lookup's
+        /// walk back from the head counted them. An entry that names none is no answer of the lookup: Bind takes a
+        /// daemon whose wire document is the gateway's own, and that document names the count in every resolved entry.
+        /// Bind does not compare the builds: a gateway of that document with no guard in its `write` binds as well.
+        head_hops: u64,
         head_live: bool,
         /// Whether the lookup, asked for it as Read asks, read that the surface serves no row of the live head: Read then
         /// answers `missing` from the lookup alone. The daemon leaves the member out for every other head and for a
@@ -566,7 +571,7 @@ pub(crate) enum Chain {
         /// caution assumes a daemon of the gateway's own build, whose
         /// lookup always names a caution where one stands. A word this gateway does not know decodes as `disputed`,
         /// as the contract crate decodes one.
-        #[serde(default)]
+        #[serde(default, deserialize_with = "caution_word")]
         caution: Option<Label>,
     },
     /// The walk passed a bound of the lookup; the request's row total depends on the ids asked beside the id.
@@ -577,6 +582,35 @@ pub(crate) enum Chain {
     /// `unavailable`, since no answer reads it as proof that a record is gone.
     #[serde(other)]
     Unknown,
+}
+
+/// The hops that one walk of the daemon's lookup takes at most (Section 7.12 of `docs/host-wire-protocol.md`).
+const WALK_HOPS: u64 = 65_536;
+
+impl Chain {
+    /// Whether a resolved entry's count can stand beside its own ids and the walk's bound: 0 exactly where the head is
+    /// its own first id, and no more than a walk takes. An entry that fails it is no answer of the lookup. It holds no
+    /// more of the count: a wrong one that fits the ids and the bound passes.
+    fn counts_its_way(&self) -> bool {
+        match self {
+            Self::Resolved {
+                head_id,
+                head_first_id,
+                head_hops,
+                ..
+            } => (*head_hops == 0) == (head_id == head_first_id) && *head_hops <= WALK_HOPS,
+            _ => true,
+        }
+    }
+}
+
+/// A caution decodes from a JSON string, and a `null` reads as an absent member does, as no caution. The wire document
+/// names the member as a string: the derived decoder of the word would take an object such as `{"inferred":null}` for
+/// `inferred`, and here that fails. Every string decodes, one that is no word of the label as `disputed`: the form is
+/// held, and not the truth of the word.
+fn caution_word<'de, D: serde::Deserializer<'de>>(word: D) -> Result<Option<Label>, D::Error> {
+    let word = Option::<String>::deserialize(word)?.map(serde::de::value::StringDeserializer::new);
+    word.map(Label::deserialize).transpose()
 }
 
 const COMPLETE: Coverage = Coverage::Complete {
@@ -1863,7 +1897,8 @@ async fn keys<D: Daemon>(
 type Confirmed = (Vec<Keyed>, Option<Gap>, u64);
 
 /// The entries of one `kernel.chain` for `ids`, while the budget lasts: `None` when no time is left, the call
-/// outlasts it, the daemon answers it with an error, or the answer does not hold one entry for each id.
+/// outlasts it, the daemon answers it with an error, or the answer does not hold one entry for each id, each with a
+/// count that can stand beside its own ids ([`Chain::counts_its_way`]).
 /// With `asked` the lookup asks each entry for `head_hidden`, as Read does and a Find does not.
 pub(crate) async fn lookup<D: Daemon>(
     daemon: &D,
@@ -1881,7 +1916,10 @@ pub(crate) async fn lookup<D: Daemon>(
         false => daemon.chain(source.route, ids, left).await,
     };
     let chains = decoded(budget, source.is_own, answer, |answer: &Chains| {
-        answer.state.kind == AVAILABLE && answer.chains.len() == ids.len()
+        let is_whole = answer.chains.len() == ids.len();
+        answer.state.kind == AVAILABLE
+            && is_whole
+            && answer.chains.iter().all(Chain::counts_its_way)
     })?;
     Ok(chains.map(|answer| answer.chains))
 }
@@ -1901,8 +1939,8 @@ struct BehindPair {
 }
 
 /// The records of `source` that the store took behind the revision that `pair` names, as the daemon tells them while the
-/// budget lasts: `None` where it tells nothing, and where it names a record whose key or revision no answer can carry,
-/// since a list without that one could read as the last.
+/// budget lasts: `None` where it tells nothing, and where no answer can carry its list, or the key or the revision of a
+/// record in it, since a list without that one could read as the last.
 pub(crate) async fn since<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
@@ -1915,7 +1953,8 @@ pub(crate) async fn since<D: Daemon>(
     }
     let answer = daemon.since(source.route, key, revision, left).await;
     let keep = |answer: &Behind| answer.state.kind == AVAILABLE;
-    let told = decoded(budget, source.is_own, answer, keep).ok()??.since?;
+    let told = decoded(budget, source.is_own, answer, keep).ok()??.since;
+    let told = told.filter(|told| told.len() <= MAX_SINCE)?;
     let pairs = told.into_iter().map(|it| {
         let revision = u64::try_from(it.revision).ok()?;
         let key = it.first_id;

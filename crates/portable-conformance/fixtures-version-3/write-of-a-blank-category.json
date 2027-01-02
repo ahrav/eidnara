@@ -3,7 +3,7 @@
   "steps": [
     {"workspace": {"name": "a"}},
     {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that each refused write leaves alone", "writer": "assistant", "lineage": "eidnara_memory"}},
-    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [3], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "before", "expect": {"count": 1, "includes": ["kept"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": " ", "summary": "delta echo", "rationale": "a memory of no category"}}}, "expect": {"refused": "malformed_request"}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "kept"}, "content": {"category": "\t ", "summary": "delta echo", "rationale": "a text of no category"}}}, "expect": {"refused": "malformed_request"}}},

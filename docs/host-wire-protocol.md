@@ -4699,12 +4699,12 @@ request order, so a repeated id is answered at each of its positions. For the
 `ids` `["chain-l-1025","chain-l-1025","never-written","decision-object-1"]`:
 
 ```json
-{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
+{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_hops":1025,"head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
 ```
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_hops": u64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
@@ -4721,7 +4721,10 @@ to the same entry, an object made by merging several is a first id of its own,
 and an object folded into an existing one by a later commit keeps its own
 `first_id` and leaves the other's as it was. `head_first_id` is where the same
 walk from the head ends, and differs from `first_id` only where the way to the
-head crosses such a merge or fold. A later commit can change the head members
+head crosses such a merge or fold. `head_hops` is the number of steps of that
+walk from the head: 0 where the head is its own `head_first_id`, one more for
+each object on the way that alone was superseded into the next, and never more
+than the bound of a walk below. A later commit can change the head members
 or the entry's state, never the `first_id` of an entry that resolves.
 
 `caution` is `inferred`, `outdated` or `disputed`, read at the state the walks
@@ -4739,7 +4742,8 @@ that admission holds the head disputed, `outdated` where it holds it stale,
 and `inferred` otherwise. `caution` is a
 member of the resolved entry and its bytes count toward the reply's byte cap
 below, so at the cutoff an entry with a caution can answer `unresolved` where
-the same entry without one fits.
+the same entry without one fits. `head_hops` is a member of every resolved
+entry, and its bytes count toward the cap as well.
 
 What the two paragraphs above say that an entry does not tell of a hidden head
 holds for a request that does not ask for it. A request whose `head_hidden` is
@@ -5217,11 +5221,11 @@ An `available` answer carries `since`, an array of at most 32 objects, each with
 {"since":[{"first_id":"mem_b","revision":1},{"first_id":"mem_a","revision":3}],"state":{"kind":"available"}}
 ```
 
-It carries no `since`, and tells nothing, where the entry that `kernel.chain` gives for `object_id`, asked alone, is not `resolved`, or where that of a row it would name is not: a caller never reads that as an empty list, which says that no such memory stands.
+It carries no `since`, and tells nothing, where the entry that `kernel.chain` gives for `object_id`, asked alone, is not `resolved` or its way leads to no decision, or where the entry of a row that it would name is `unresolved`, asked alone as well: a caller never reads that as an empty list, which says that no such memory stands.
 
-The place of a decision row is the commit that created it and, in one commit, its object id by its bytes. The list begins behind the place of the first object at `revision` on the way from `object_id` along its corrections to its head, or behind that of `object_id` itself where none on the way stands at it. It names, in the order of their places and up to 32, the live decision rows of the domain `memory` behind that one that the surface `explicit_search` serves the route, that a scan of the portable gateway counts by the texts as a page serves them (Section 7.13), whose object id is 1 to 512 bytes long, whose stored `author` and `applies_to` are each 1 to 256 bytes where they stand, and that have not expired, by `expired` in `crates/portable-contract/src/expiry.rs`, at the daemon's clock. Each is named by the `first_id` of its chain and its own `source_revision`. A row that is left out changes no member of the answer. All rows are read at one state, that at which `object_id` was resolved; a first id never changes.
+The place of a decision row is the commit that created it and, in one commit, its object id by its bytes. The list begins behind the place of the first object at `revision` on the way from the `first_id` of that entry along its corrections to its head, or behind that first id where none on the way stands at it. It names, in the order of their places and up to 32, the live decision rows of the domain `memory` behind that one that the surface `explicit_search` serves the route, under the scope of the route's project or one that the daemon gives a principal in it, that a scan of the portable gateway counts by the texts as a page serves them (Section 7.13), whose object id and whose chain's `first_id` are each 1 to 512 bytes long, whose stored `author` and `applies_to` are each 1 to 256 bytes where they stand, and that have not expired, by `expired` in `crates/portable-contract/src/expiry.rs`, at the daemon's clock when it makes the list. Each is named by that `first_id` and its own `source_revision`. A row that is left out changes no member of the answer, one whose chain `kernel.chain` answers `absent` among them. All of it is read at one state.
 
-A caller goes on from a list of 32 by asking for its last entry, with `first_id` as `object_id`. The Kernel reads its commit index forward from the place and passes over the decisions of other projects, so a request costs what the store took between the place and the last row named, and not what the project holds.
+A caller goes on from a list of 32 by asking for its last entry, with `first_id` as `object_id`. The Kernel reads its commit index forward from the place's commit, each commit whole, and passes over the decisions of other projects. So a request that names 32 rows costs what the store took from there to the commit of the last of them, and one that names fewer costs what it took to the state's tip, and not what the project holds ahead of the place. Each of the project's own decisions on the way is read by its id.
 
 ## 8. Host and handler lifecycle
 

@@ -44,6 +44,7 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::MAX_LINEAGE_BYTES, 4096);
     assert_eq!(c::CLIENT_GRACE_MS, 250);
     assert_eq!(c::MAX_CHANGED_FOLLOWS, 3);
+    assert_eq!(c::MAX_SINCE, 32);
     assert_eq!(c::RELEASE_1_CORRECTIONS_BOUND, 65_000);
 }
 
@@ -156,6 +157,15 @@ fn the_document_states_each_bound_with_the_constants_value() {
                 "0 to {} entries of {} together",
                 c::MAX_CANDIDATE_FIELDS,
                 most(c::MAX_CANDIDATE_FIELDS_TOTAL_BYTES)
+            ),
+            1,
+        ),
+        (
+            "since",
+            format!(
+                "0 to {} entries, each with a `key` of {} and a `revision` from 0 to 2^53-1",
+                c::MAX_SINCE,
+                bytes(key)
             ),
             1,
         ),

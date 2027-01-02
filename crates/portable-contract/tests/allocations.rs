@@ -132,11 +132,12 @@ fn a_line_at_the_bound_costs_its_answer_alone_whatever_its_other_members_hold() 
     let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
     assert_eq!(answer, missing());
     assert_eq!(bytes, 3 + grown(vec![0u64; 3]));
-    // A member the outcome does not carry, at its full size and with escapes, and a word spelled with escapes:
-    // nothing is taken of the one, and the other is compared where it stands.
+    // Members the outcome does not carry, at their full size and with escapes, and a word spelled with escapes:
+    // nothing is taken of the ones, and the other is compared where it stands.
     let (key, text) = ("x".repeat(511), "x".repeat(MAX_TEXT_FIELD_BYTES - 1));
+    let since = vec![format!(r#"{{"key":"{key}\n","revision":1}}"#); 32].join(",");
     let line = format!(
-        r#"{{"request_id":"r-1","outcome":"m\u0069ssing","key":"{key}\n","content":{{"summary":"{text}\n"}}}}"#
+        r#"{{"request_id":"r-1","outcome":"m\u0069ssing","key":"{key}\n","content":{{"summary":"{text}\n"}},"since":[{since}]}}"#
     );
     let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
     assert_eq!(answer, missing());

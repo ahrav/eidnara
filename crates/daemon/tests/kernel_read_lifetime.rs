@@ -210,6 +210,19 @@ async fn a_lookup_cancelled_while_it_waits_for_a_held_reader_ends_before_its_ter
     cancelled_while_it_waits(lookup).await;
 }
 
+/// What came since a seeded decision. The fixture's decisions are no memories, so the walk passes over each of them.
+fn since(daemon: &KernelDaemon) -> Value {
+    let mut request = route_request("kernel.since", SESSION, daemon.project());
+    request["object_id"] = json!("decision-object-3");
+    request["revision"] = json!(3);
+    request
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_since_cancelled_while_it_waits_for_a_held_reader_ends_before_its_terminal() {
+    cancelled_while_it_waits(since).await;
+}
+
 /// Each route runs its store work as one unit of its request's runner, and a live read answers `available`; a
 /// gated read on a store with no consumer answers at its gate, inside one unit. A route that waited on
 /// the kernel's budget but ran its work, or its gate, beside the runner submits no unit.
@@ -220,6 +233,7 @@ async fn each_read_route_runs_its_work_as_one_unit_of_its_request() {
         ("page", page_read(&daemon), json!({"kind": "available"})),
         ("ids", ids_read(&daemon), json!({"kind": "available"})),
         ("chain", lookup(&daemon), json!({"kind": "available"})),
+        ("since", since(&daemon), json!({"kind": "available"})),
         ("show", count(&daemon), json!({"kind": "available"})),
         (
             "export",

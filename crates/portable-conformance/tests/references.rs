@@ -1147,11 +1147,13 @@ fn each_case_of_version_3_fails_on_a_provider_with_one_planted_fault() {
     );
 }
 
-/// The files of this suite, by their names less `.json`.
+/// The files of this suite, by their names less `.json`: version 3's less those of `capture`
+/// and of a blank category, which `version_2.rs` holds.
 fn own_files() -> impl Iterator<Item = String> {
     let entries = std::fs::read_dir(fixtures_version_3_dir()).expect("the directory lists");
     let files = entries.map(|entry| entry.unwrap().path());
-    files.map(|file| file.file_stem().unwrap().to_str().unwrap().to_owned())
+    let names = files.map(|file| file.file_stem().unwrap().to_str().unwrap().to_owned());
+    names.filter(|name| !name.starts_with("capture-") && name != "write-of-a-blank-category")
 }
 
 fn case_of(file: &str) -> Case {

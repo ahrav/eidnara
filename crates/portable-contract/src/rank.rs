@@ -208,7 +208,8 @@ impl ScannedRow<'_> {
     /// approach ([`expired`](crate::expired)) and leaves it out of the rows it ranks.
     ///
     /// The daemon's matching page of `kernel.read` and the gateway's scan both call it, so the two count alike. The
-    /// gateway also asks it of the head a Read serves and of the head that confirms a Find's result.
+    /// gateway also asks it of the head a Read serves and of the head that confirms a Find's result, and the daemon's
+    /// `kernel.since` of each row that it names.
     #[must_use]
     pub fn counts(&self) -> bool {
         matches!(self.visibility, "visible" | "labeled")

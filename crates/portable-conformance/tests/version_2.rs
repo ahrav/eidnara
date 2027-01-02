@@ -1,5 +1,5 @@
-//! Version 2's cases, `fixtures-version-2`, on the scripted provider that serves both versions: they pass there
-//! beside the release's own, and each fails on that provider with one planted fault, at the step that holds the rule
+//! Version 2's cases, `fixtures-version-2`, and version 3's of `capture` and of a blank category, on the scripted provider that serves every
+//! version: they pass there beside the release's own, and each fails on that provider with one planted fault, at the step that holds the rule
 //! the fault breaks. A fault keeps the word of the answer it stands behind wherever it can, so that what fails the case
 //! is what the binding then reaches.
 
@@ -11,12 +11,12 @@ use std::time::Duration;
 mod at_version_3;
 mod own_cases;
 
-use at_version_3::{OF_THE_ALIAS, at_version_3};
+use at_version_3::{ANSWERED_OTHERWISE, at_version_3};
 
 use portable_conformance::{
-    CaptureCallForm, Case, CaseResult, Lacked, Memory, NO_BINDING, Needed, Opened, Provider,
-    ProviderError, Quotation, ScriptedProvider, Sent, SentCapture, Speaker, Statement, Step,
-    StoreState, Stored, UNWRITTEN_KEY, WriteExpect, WriteStep, fixtures_dir,
+    CaptureCallForm, Case, CaseReport, CaseResult, Lacked, Memory, NO_BINDING, Needed, Opened,
+    Provider, ProviderError, Quotation, ScriptedProvider, Sent, SentCapture, Speaker, Statement,
+    Step, StoreState, Stored, UNWRITTEN_KEY, WriteExpect, WriteStep, fixtures_dir,
     fixtures_version_2_dir, fixtures_version_3_dir, load_cases, run,
 };
 use portable_contract::{
@@ -37,7 +37,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 89);
+    assert_eq!(own, 75);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -58,21 +58,7 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("words-on-version-1", capture),
         ("capture-by-no-author", capture),
         ("capture-offer-twice", capture),
-        ("capture-answered", capture),
-        ("capture-by-user", capture),
-        ("capture-by-tool-and-assistant", capture),
-        ("capture-quoting-another-part", capture),
-        ("capture-result-twice", capture),
-        ("capture-work-of-another-binding", capture),
-        ("capture-work-behind-a-reach", capture),
-        ("capture-refused", capture),
-        ("capture-cancelled", capture),
-        ("capture-failed", capture),
-        ("capture-late-result", capture),
-        ("capture-second-lease", capture),
-        ("capture-of-a-transient-source", capture),
-        ("capture-of-an-alias", capture),
-        (REACHED, capture),
+        ("capture-behind-a-reach", capture),
         ("select-alone", select),
         ("select-and-edit-without-infer", select),
         ("summarize-alone", summarize),
@@ -84,9 +70,9 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
             source: "memory".into(),
             operation,
         };
-        let name = text_of(file)["name"].as_str().expect("a name").to_owned();
+        let name = text_in(fixtures_version_2_dir(), file)["name"].clone();
         (
-            name,
+            name.as_str().expect("a name").to_owned(),
             CaseResult::NotServed {
                 capability: Lacked::Capability(capability),
             },
@@ -107,24 +93,47 @@ fn serving_a_write() -> ScriptedProvider {
 }
 
 /// In either order of the two. Without the rule, the case of the version that lists none reads as not served and the run
-/// passes.
+/// passes. A build lists `capture` under version 3 and under no other, or under every one, and not under version 2 alone.
 #[test]
 fn a_build_that_lists_a_word_under_one_version_alone_fails_a_run_that_binds_both() {
     let cases = ["capture-alone", "words-on-version-1"];
     let cases = cases.map(|file| serde_json::from_value(text_of(file)).expect("it decodes"));
     let [version_2, version_1]: [Case; 2] = cases;
-    for cases in [
-        [version_2.clone(), version_1.clone()],
-        [version_1, version_2],
-    ] {
-        for operation in [Operation::Capture, Operation::Write] {
-            let fault = Fault::ListsOnVersion2Alone(operation);
-            let report = run(&mut Faulty::new(Some(fault)), &cases, "t");
-            assert!(
-                matches!(&report.cases[1].result, CaseResult::Fail { step: Some(2), reason } if reason.contains("for every binding of either version")),
-                "{fault:?}: {report:?}"
-            );
-        }
+    let version_3 = at_version_3(version_2.clone());
+    let fails = |fault: Fault, cases: &[Case; 2], words: &str| {
+        let report = run(&mut Faulty::new(Some(fault)), cases, "t");
+        assert!(
+            matches!(&report.cases[1].result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+            "{fault:?}: {report:?}"
+        );
+    };
+    for [one, other] in [[&version_2, &version_1], [&version_1, &version_2]] {
+        let cases = [one.clone(), other.clone()];
+        let (capture, write) = (Operation::Capture, Operation::Write);
+        fails(
+            Fault::ListsUnder(capture, &[2]),
+            &cases,
+            "for every binding of versions 1 and 2",
+        );
+        fails(
+            Fault::ListsUnder(write, &[2]),
+            &cases,
+            "for every binding of either version",
+        );
+    }
+    for [one, other] in [[&version_2, &version_3], [&version_3, &version_2]] {
+        let cases = [one.clone(), other.clone()];
+        let without_3 = Fault::ListsUnder(Operation::Capture, &[1, 2]);
+        fails(
+            without_3,
+            &cases,
+            "and for these too where it lists it for those",
+        );
+        let under_3 = Fault::ListsUnder(Operation::Capture, &[3]);
+        let report = run(&mut Faulty::new(Some(under_3)), &cases, "t");
+        assert!(report.passed, "{report:?}");
+        let served = |case: &CaseReport| case.result == CaseResult::Pass;
+        assert_eq!(report.cases.iter().filter(|case| served(case)).count(), 1);
     }
 }
 
@@ -345,6 +354,8 @@ enum Fault {
     AppliesADeniedWrite(usize),
     /// This category of white space alone is taken for one that names something.
     TakesABlankCategory(&'static str),
+    /// A category of white space alone is refused as an empty one is.
+    RefusesABlankCategory,
     /// A Read answers, at the pair that stands, the text of a `correct` of its key that was denied: a text written in
     /// place, which no Find shows, since none holds a rationale.
     ServesTheTextOfADeniedCorrect,
@@ -438,8 +449,8 @@ enum Fault {
     ListsWhatTheBindingServes,
     /// The capability lists none of the four, and `unsupported` stands as if it did.
     LacksWhatItDoesNotList,
-    /// A binding of version 2 lists this operation of `memory`, and one of version 1 does not.
-    ListsOnVersion2Alone(Operation),
+    /// A binding of one of these versions lists this operation of `memory`, and one of another does not.
+    ListsUnder(Operation, &'static [u32]),
     /// The capability lists `capture` and `select` alone of the four, and `unsupported` names these.
     ListsCaptureAndSelect(&'static [Operation]),
     /// `unsupported` names `capture` twice and nothing else.
@@ -468,6 +479,8 @@ enum Fault {
     DeniesAheadOfTheForm,
     /// The refused `offer` of this number is accepted.
     AcceptsARefusedOffer(usize),
+    /// Under version 2 an `offer` with a part of `assistant` that names no source is refused behind a `reach`.
+    AsksASourceUnderVersion2,
     /// A Find or a Read that is refused for a member `operations` turns its words on for the `offer` behind it.
     TurnsAWordOnByAMemberOfAFind,
     TurnsAWordOnByAMemberOfARead,
@@ -940,6 +953,8 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::StoresTheOfferOfARead, MEMBER, 10),
         (Fault::TurnsAWordOnByASecondBind, MEMBER, 13),
         (Fault::StoresTheParts(3, 0), MEMBER, 14),
+        (Fault::AsksASourceUnderVersion2, "capture-behind-a-reach", 5),
+        (Fault::AcceptsARefusedOffer(3), "capture-behind-a-reach", 6),
         (Fault::AcceptsARefusedOffer(1), "capture-by-no-author", 4),
         (Fault::AcceptsARefusedOffer(2), "capture-by-no-author", 5),
         (Fault::AcceptsARefusedOffer(3), "capture-by-no-author", 6),
@@ -1174,8 +1189,11 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     // What a `write` that its binding allows leaves behind it.
     let (older, later) = ("write-at-an-older-revision", "write-at-a-later-revision");
     let blank = "write-of-a-blank-category";
+    let kept = "write-of-a-category-of-white-space";
     let effects = [
         (Fault::TakesABlankCategory(" "), blank, 4),
+        (Fault::RefusesABlankCategory, kept, 2),
+        (Fault::TakesABlankCategory(" "), kept, 4),
         (Fault::TakesABlankCategory("\u{85}"), blank, 6),
         (Fault::AppliesADeniedWrite(1), blank, 8),
         (Fault::AppliesADeniedWrite(2), blank, 8),
@@ -1358,26 +1376,45 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         .chain(resends)
         .chain(accepted);
     // Each file's case as the loader reads it, which lists the directory in the order of its paths.
-    let dir = fixtures_version_2_dir();
-    let cases = load_cases(&dir).expect("the cases load");
-    let entries = std::fs::read_dir(&dir).expect("the directory lists");
-    let files: BTreeSet<PathBuf> = entries.map(|entry| entry.unwrap().path()).collect();
-    assert_eq!(files.len(), cases.len());
-    let mut cases: HashMap<PathBuf, (Case, bool)> = files
-        .into_iter()
-        .zip(cases.into_iter().map(|case| (case, false)))
-        .filter(|(file, _)| own_cases::holder(file).is_none())
-        .collect();
+    let dirs = [fixtures_version_2_dir(), fixtures_version_3_dir()];
+    let mut cases: HashMap<PathBuf, (Case, bool)> = HashMap::new();
+    for dir in &dirs {
+        let loaded = load_cases(dir).expect("the cases load");
+        let entries = std::fs::read_dir(dir).expect("the directory lists");
+        let files: BTreeSet<PathBuf> = entries.map(|entry| entry.unwrap().path()).collect();
+        assert_eq!(files.len(), loaded.len());
+        let of_this_suite = |file: &PathBuf| match dir == &dirs[0] {
+            true => own_cases::holder(file).is_none(),
+            false => {
+                let name = file.file_stem().unwrap().to_str().unwrap();
+                name.starts_with("capture-") || name == "write-of-a-blank-category"
+            }
+        };
+        let held = files
+            .into_iter()
+            .zip(loaded.into_iter().map(|case| (case, false)));
+        cases.extend(held.filter(|(file, _)| of_this_suite(file)));
+    }
+    // A file of one name in both directories begins with the same steps, so a row holds in each that has its step.
     for (fault, file, step) in rows.into_iter().chain(writes) {
-        let file = dir.join(file).with_extension("json");
-        let (case, has_a_fault) = cases.get_mut(&file).expect("a row names a file");
-        *has_a_fault = true;
-        let mut provider = Faulty::new(Some(fault));
-        let result = &run(&mut provider, std::slice::from_ref(case), "faulty").cases[0].result;
-        assert!(
-            matches!(result, CaseResult::Fail { step: Some(at), .. } if *at == step),
-            "{fault:?} at step {step}: {result:?}"
-        );
+        let mut is_planted = false;
+        for dir in &dirs {
+            let file = dir.join(file).with_extension("json");
+            let Some((case, has_a_fault)) = cases.get_mut(&file) else {
+                continue;
+            };
+            if case.steps.len() <= step {
+                continue;
+            }
+            (is_planted, *has_a_fault) = (true, true);
+            let mut provider = Faulty::new(Some(fault));
+            let result = &run(&mut provider, std::slice::from_ref(case), "faulty").cases[0].result;
+            assert!(
+                matches!(result, CaseResult::Fail { step: Some(at), .. } if *at == step),
+                "{fault:?} at step {step} of {file:?}: {result:?}"
+            );
+        }
+        assert!(is_planted, "{fault:?}: no file {file} has a step {step}");
     }
     let files: BTreeSet<&PathBuf> = (cases.iter())
         .filter(|(_, (_, has_a_fault))| !has_a_fault)
@@ -2660,8 +2697,15 @@ fn a_refused_source_is_denied_with_and_without_the_hosts_candidates() {
     assert_eq!(*result, CaseResult::Pass);
 }
 
+/// The text of version 3's file of this name, or of version 2's where that version has none.
 fn text_of(file: &str) -> Value {
-    let file = fixtures_version_2_dir().join(file).with_extension("json");
+    let dirs = [fixtures_version_3_dir(), fixtures_version_2_dir()];
+    let holds = |dir: &PathBuf| dir.join(file).with_extension("json").exists();
+    text_in(dirs.into_iter().find(holds).expect("a case file"), file)
+}
+
+fn text_in(dir: PathBuf, file: &str) -> Value {
+    let file = dir.join(file).with_extension("json");
     let text = std::fs::read(&file).expect("the case file reads");
     serde_json::from_slice(&text).expect("the case file parses")
 }
@@ -3100,7 +3144,7 @@ fn the_versions_that_refusals_list_agree_with_every_answer_of_the_case() {
     let expected = CaseResult::NotServed {
         capability: Lacked::Capability(Needed { source, operation }),
     };
-    assert_eq!(one_result(&mut provider, "capture-by-user"), expected);
+    assert_eq!(one_result(&mut provider, "write-put"), expected);
 }
 
 /// Which sources take candidates is the same for every binding of a build: one that takes them for `memory` under
@@ -3367,19 +3411,19 @@ fn copy_in(workspace: &str, content: &MemoryContent, author: Option<&str>) -> St
     }
 }
 
-/// Version 3 is version 2 with the source `host_references` and the word `since`: each case of version 2 that does not name the source passes
+/// Version 3 is version 2 with what it adds: each case of version 2 that version 3 does not answer otherwise passes
 /// with its Binds at version 3, and each case of version 3 passes beside them. A build that serves versions 1 and 2 alone
 /// serves none of version 3's for want of that version. Rejects a provider, a suite and a loader that hold a rule of
 /// version 2 to that version alone.
 #[test]
 fn version_2s_cases_pass_at_version_3_and_version_3s_beside_them() {
     let of_version_3 = load_cases(&fixtures_version_3_dir()).expect("the cases load");
-    assert_eq!(of_version_3.len(), 14);
-    let named = OF_THE_ALIAS.map(|file| text_of(file)["name"].clone());
+    assert_eq!(of_version_3.len(), 35);
+    let named = ANSWERED_OTHERWISE.map(|file| text_of(file)["name"].clone());
     let of_version_2 = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let of_version_2 = (of_version_2.into_iter()).filter(|case| !named.contains(&json!(case.name)));
     let mut cases: Vec<Case> = of_version_2.map(at_version_3).collect();
-    assert_eq!(cases.len(), 87);
+    assert_eq!(cases.len(), 71);
     cases.extend(of_version_3.iter().cloned());
     let report = run(&mut serving_a_write(), &cases, "version 3");
     for case in &report.cases {
@@ -3857,10 +3901,10 @@ impl Provider for Faulty {
                 {
                     *unsupported = lacks(&[Operation::Capture]);
                 }
-                Some(Fault::ListsOnVersion2Alone(operation)) => {
+                Some(Fault::ListsUnder(operation, versions)) => {
                     let memory = &mut capabilities[0].operations;
                     memory.retain(|listed| *listed != operation);
-                    memory.extend((*version == 2).then_some(operation));
+                    memory.extend(versions.contains(version).then_some(operation));
                 }
                 Some(Fault::ListsCaptureAndSelect(names)) => {
                     let unlisted = [Operation::Summarize, Operation::Edit];
@@ -4167,6 +4211,12 @@ impl Provider for Faulty {
         {
             content.category = "DECISION".to_owned();
         }
+        if self.fault == Some(Fault::RefusesABlankCategory)
+            && let WriteForm::Put(PutForm { content }) = &mut told.request.form
+            && content.category.trim().is_empty()
+        {
+            content.category.clear();
+        }
         if let Some(Fault::TellsAResendBy(what)) = self.fault {
             let by = match what {
                 "handle" => sent.request.handle.clone(),
@@ -4442,6 +4492,10 @@ impl Provider for Faulty {
             self.inner.capture(gateway, &altered)?
         };
         let number = self.captures.len();
+        if self.has(Fault::AsksASourceUnderVersion2) && number == 2 {
+            let refusal = Refusal::UnsupportedUse;
+            answer.body = CaptureBody::Refused { refusal };
+        }
         if (self.has(Fault::TakesTheOtherParts) || self.has(Fault::TakesTheOtherPartsOf(number)))
             && altered.form.contains_key("offer")
             && answer.body != CaptureBody::Answered(CaptureOutcome::Accepted)
