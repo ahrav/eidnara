@@ -36,6 +36,9 @@ const COMPACTION_OFF = { compaction: { enabled: false } };
 const PROJECT_MEMORY = "<project-memory>";
 const RULE = { category: "PROJECT_RULES", text: "Serve every Pi message after m0 and m1." };
 const OFF = '{"memory":{"enabled":false}}';
+/** What a search that found nothing says where the user's file leaves source capture as it is, which is off. */
+const NOT_SEARCHED =
+    "What tools printed in this project's sessions was not searched: `source_capture.enabled` is not on in the user's file. A tool that only reads can be run again.";
 
 type PiHarness = ScriptedPiSession & {
     requests: { messages: unknown[]; systemPrompt: string | undefined }[];
@@ -237,7 +240,7 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                 const openBeside = (options: Record<string, unknown>) =>
                     open({ ...options, cwd: beside });
                 expect(await callTool(openBeside, "eidnara_search", query)).toEndWith(
-                    `No results found for "Pi message" in the memories of ${beside}.`,
+                    `No results found for "Pi message" in the memories of ${beside}.\n${NOT_SEARCHED}`,
                 );
             } finally {
                 if (saved === undefined) delete process.env.XDG_CONFIG_HOME;

@@ -2592,7 +2592,10 @@ of the two back for the routes whose bind takes it, unless the user tier turns t
 `source_capture.enabled` consents to a different capture: the daemon
 retaining the exact bytes of user and completed assistant message text, tool outputs, tool errors, and the configured
 repository documents a pass reads for its prompt block, as Kernel source descriptors, published by a background
-supervisor after the transform response settles and reported through `metrics.source_capture`. It retains no transient
+supervisor after the transform response settles and reported through `metrics.source_capture`. It is also the consent
+under which the agent of a later session finds these tool results (Section 7.25). Where the daemon refuses that search in
+a session whose tool still offers it, as behind a switch turned off since, the plugin says the sentence of the switch in
+place of the one of a failure. Source capture retains no transient
 result and no text of a transient answer or of a withheld summary of the harness's own, as described under
 `retention.transient_tools` below; a Pi message with a transient given file, and the text of one that an editor attached,
 it retains with the placeholder in the file's place, as described there. Of an OpenCode message's
@@ -5204,7 +5207,7 @@ It looks through the newest 4,096 results and at most 16 MiB of their text. Each
 
 A result is matched, weighed and ranked as a segment is with `"match": "words"` in Section 7.15: the results that were looked through stand in the place of the session's segments, and the result's one text, masked, in the place of a segment's title and texts. A result whose text cannot be scanned is no hit. Nor is one whose stored bytes are missing or refused for the configured model, and the search goes on. `text` is masked. It is a piece of some 900 bytes around the whole query, or else around the shortest run of text that holds the most weight, the last of equal ones, since a tool prints its error last as a rule.
 
-The read ends with its request; where it does not end in time, or the store cannot be read, the method answers the kernel state of that failure and no hits. A daemon that predates the method answers the `unrecognized_request_shape` error, and a client then says that this part could not be searched. A client sets each line of `tool` and `text` off from its own words, since both are strings that a tool chose. No plugin of this repository sends the method yet, and the TypeScript fake kernel answers it as one that it does not know, `invalid` with `invalid_input`.
+The read ends with its request; where it does not end in time, or the store cannot be read, the method answers the kernel state of that failure and no hits. A daemon that predates the method answers the `unrecognized_request_shape` error, and a client then says that this part could not be searched. A client sets each line of `tool` and `text` off from its own words, since both are strings that a tool chose. Both plugins send the method from `eidnara_search`, where the user's own switch is on and the caller is not the context researcher. The TypeScript fake kernel refuses it with `admission_policy` unless a test gives its answer.
 
 ## 8. Host and handler lifecycle
 

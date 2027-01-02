@@ -123,6 +123,27 @@ describe("Pi's notice of a summarizer that is turned off", () => {
     });
 });
 
+describe("Pi's notice that the agent can look up what tools printed", () => {
+    it("is shown once for a user whose own switch is on, and to nobody else", async () => {
+        const cwd = tempDir("eidnara-pi-printed-");
+        const told = (notices: Array<[string, string]>) =>
+            notices.filter(([text]) => text.startsWith("Your agent can now look up what tools "));
+        const review = { memory_reviewer: { enabled: true, model: "openai/gpt-6" } };
+        for (const config of [{}, review]) {
+            isolateUserConfig(config);
+            expect(told(await startSession(await sessionStartHandlers(), cwd))).toEqual([]);
+        }
+        isolateUserConfig({ source_capture: { enabled: true } });
+        const handlers = await sessionStartHandlers();
+        expect(told(await startSession(handlers, cwd, { hasUI: false, mode: "print" }))).toEqual(
+            [],
+        );
+        expect(told(await startSession(handlers, cwd))).toEqual([[expect.any(String), "info"]]);
+        expect(told(await startSession(handlers, cwd))).toEqual([]);
+        expect(told(await startSession(await sessionStartHandlers(), cwd))).toEqual([]);
+    });
+});
+
 describe("Pi home-directory notice", () => {
     it("warns once per process in a home-directory session with a UI and names the setting", async () => {
         const configPath = isolateUserConfig();

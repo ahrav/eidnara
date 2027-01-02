@@ -19,6 +19,7 @@ import {
     refusedModelNotices,
 } from "./summarizer-failure";
 import { summarizerOffNotice } from "./summarizer-off-notice";
+import { toolOutputNotice } from "./tool-output-switch";
 
 const REST = "Eidnara's log has the rest.";
 const HARNESSES: HarnessId[] = ["opencode", "pi"];
@@ -206,6 +207,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
                     summarizerOffNotice({ history_summarizer: disabled, ...config })?.shown,
                 ]),
             ),
+            "tool output": toolOutputNotice({ source_capture: { enabled: true } }),
             given: capture.givenUpToast({ count: 3, ...days }),
             unopened: capture.givenUpToast({ count: 3, unopened: 3, ...days }),
             elsewhere: capture.givenUpToast({ count: 3, unopened: 1, elsewhere: 2, ...days }),

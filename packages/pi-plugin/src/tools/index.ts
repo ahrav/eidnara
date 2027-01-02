@@ -14,7 +14,9 @@ import type { PromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surfa
 import { createPromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import type { EidnaraMemoryAction } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { withoutMemoryTool } from "@eidnara/opencode/tools/eidnara-note/constants";
+import { withToolOutput } from "@eidnara/opencode/tools/eidnara-search/constants";
 import type { SummarySearch } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
+import type { EidnaraSearchToolDeps } from "@eidnara/opencode/tools/eidnara-search/types";
 import { untilAPause } from "@eidnara/opencode/tools/light-descriptions";
 import type { PiRustToolBackends } from "../rust-tool-backends";
 import { createEidnaraMemoryTool, type EidnaraMemoryToolDeps } from "./eidnara-memory";
@@ -66,6 +68,10 @@ export interface RegisterToolsOptions {
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     /** The loader's member of a project, for `eidnara_search`. */
     withholdsResults: (projectRoot: string) => boolean;
+    /** For `eidnara_search`. The context researcher's child leaves it out, since its models are its own. */
+    toolOutput?: EidnaraSearchToolDeps["toolOutput"];
+    /** Whether the configuration of the start offers what tools printed. */
+    offersToolOutput?: boolean;
 }
 
 /** `search`, and no summary for a project in which Eidnara folds no session. */
@@ -92,7 +98,8 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
         });
     const registration = promptSurfaceRuntime.resolveRegistration(opts.promptSurface);
     const asOffered = opts.memoryToolEnabled === false ? withoutMemoryTool : (text: string) => text;
-    const told = opts.editsAlone ? untilAPause : (text: string) => text;
+    const edited = opts.editsAlone ? untilAPause : (text: string) => text;
+    const told = (text: string) => edited(opts.offersToolOutput ? withToolOutput(text) : text);
     const surfaceTool = <T extends { name: string; description: string }>(definition: T): T => ({
         ...definition,
         description: told(
@@ -102,16 +109,20 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
 
     pi.registerTool(
         surfaceTool(
-            createEidnaraSearchTool({
-                kernelClient: opts.kernelClient,
-                resolveProjectPath,
-                summaries: whereItFolds(
-                    opts.rustToolBackends.summaries,
-                    opts.foldsIn ?? (() => true),
-                ),
-                withholdsResults: opts.withholdsResults,
-                hasGet: () => hostKeepsTool(pi, "eidnara_memory"),
-            }),
+            createEidnaraSearchTool(
+                {
+                    kernelClient: opts.kernelClient,
+                    resolveProjectPath,
+                    summaries: whereItFolds(
+                        opts.rustToolBackends.summaries,
+                        opts.foldsIn ?? (() => true),
+                    ),
+                    withholdsResults: opts.withholdsResults,
+                    toolOutput: opts.toolOutput,
+                    hasGet: () => hostKeepsTool(pi, "eidnara_memory"),
+                },
+                opts.offersToolOutput,
+            ),
         ),
     );
 

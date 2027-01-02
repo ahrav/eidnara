@@ -613,7 +613,9 @@ summarizer writes. Separately, the tool that the OpenCode and Pi plugins
 register has two sources: the project's memories, and the summaries that the
 daemon stores of the session, for which it sends the daemon's `eidnara_search`
 facade a request by words. A project in which Eidnara does not fold has none of
-the second kind. `names the memory and the session source in both the full and light descriptions` in
+the second kind. Where the user's own `source_capture.enabled` is on, it has a
+third: what tools printed in the project's sessions of the last 30 days, in
+pieces of some 900 bytes. `names the memory and the session source in both the full and light descriptions` in
 `packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts` pins what the
 descriptions say. A summary is what a model wrote and not the original
 transcript, so the prompt's wording stays correct.
@@ -692,7 +694,8 @@ runs the whole loop through OpenCode against an in-process provider double.
 ## What is unsupported
 
 - **Consumer exact expansion.** No registered tool returns native source
-  bytes. `eidnara_search` searches project memory and the session's summaries;
+  bytes. `eidnara_search` searches project memory, the session's summaries and,
+  where the user turned source capture on, what tools printed;
   it can surface a decision or rationale but not exact transcript bytes. C6's
   exact read is an internal
   daemon witness, and the consumer disposition for exact bytes is

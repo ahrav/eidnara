@@ -81,7 +81,8 @@ import { openCodeAddressSource, watchAddresses } from "./shared/provider-address
 import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { noteDeletion, settleDeletions } from "./shared/session-deletions";
-import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
+import { summarizerOffNotice, tellOnce, tellSummarizerOff } from "./shared/summarizer-off-notice";
+import { toolOutputNotice } from "./shared/tool-output-switch";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
 /**
@@ -500,6 +501,21 @@ const server: Plugin = async (ctx) => {
         void inTurn(ctx.client, { isAhead: true, holds: () => true }, show);
     };
 
+    const printedNotice = eidnara ? toolOutputNotice(pluginConfig) : undefined;
+    if (printedNotice !== undefined) log(`[eidnara] ${printedNotice}`);
+    const notifyToolOutput = (): void => {
+        if (printedNotice === undefined) return;
+        const show = (message: string): boolean =>
+            showLong({
+                title: "Eidnara: your agent can look up tool output",
+                message,
+                variant: "info",
+                duration: LONG_NOTICE_DURATION_MS,
+            });
+        const tell = () => tellOnce("tool-output", printedNotice, show);
+        void inTurn(ctx.client, { isAhead: true, holds: () => true }, tell);
+    };
+
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
     const ownInstanceDirectory = ctx.directory;
     let disposal: Promise<void> | undefined;
@@ -631,6 +647,7 @@ const server: Plugin = async (ctx) => {
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
             notifySummarizerOff();
+            notifyToolOutput();
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {

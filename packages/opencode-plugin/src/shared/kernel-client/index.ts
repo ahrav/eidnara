@@ -109,6 +109,7 @@ export {
     SENSITIVITIES,
     type Sensitivity,
     type SurfaceVisibilities,
+    type ToolOutputPayload,
     type Visibility,
     visibilityChanges,
 } from "./wire";

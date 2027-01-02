@@ -131,6 +131,8 @@ describe("what the plugin's search answered", () => {
     const withheld =
         "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
     const summary = "A model wrote these summaries.\n\n[messages 1-4] The harbor\n  ";
+    const printed =
+        "Tools printed these in sessions of this project, at the times given.\n\n[tool output] tool=bash\n  ";
     const DENSE =
         "Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\n\n";
     const one = `Found 1 result for "${WORDS}":\n\n[1] `;
@@ -150,6 +152,7 @@ describe("what the plugin's search answered", () => {
         ],
         ["nothing, behind a note", `§7§ ${DENSE}${miss}`, [false, true, false]],
         ["a summary with a word", `${miss}\n\n${summary}a Lantern hangs`, [true, false, false]],
+        ["an output with a word", `${miss}\n\n${printed}a Lantern hangs`, [true, false, false]],
         ["another summary", `${miss}\n\n${summary}a rope`, [false, false, false]],
         ["a memory of just the words", `${one}${WORDS}`, [true, false, false]],
         ["another memory", `${one}it was truncated`, [false, false, false]],
@@ -184,6 +187,16 @@ describe("what the plugin's search answered", () => {
         [
             "no summaries",
             `${miss}\n\nThe summaries of this session could not be searched.\n${withheld}`,
+            false,
+        ],
+        [
+            "no outputs of tools",
+            `${miss}\n\nWhat tools printed in this project's sessions could not be searched.`,
+            false,
+        ],
+        [
+            "the newest outputs of tools alone",
+            `${miss}\n\n(1 older tool output was not looked through.)`,
             false,
         ],
         [

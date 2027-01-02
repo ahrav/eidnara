@@ -711,6 +711,14 @@
             ]
         },
         {
+            "path": "tests/tool-output-search.test.ts",
+            "tier": "pi-rust",
+            "rationale": "what a tool printed in an earlier session (#1324): a script prints an error code once and deletes its log, and in each harness the next session of the project finds the code through `eidnara_search` under the heading for a tool's output, with the tool and the session it ran in, where the user's file has `source_capture.enabled` on",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/whole-history.test.ts",
             "tier": "pi-rust",
             "rationale": "a message that the model had before is in the request behind it or under a summary: every request of long OpenCode and Pi conversations is searched for messages that it tells neither themselves nor under a summary, while they grow to a thousand messages over restarts, where Eidnara meets them in the middle, and behind a recomp, an undo, an edit of the first prompt, a compaction of the harness's own and a change of hands",

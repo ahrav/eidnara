@@ -78,17 +78,23 @@ export function summarizerOffNotice(
 /** The files of the notices that this process has shown, or is showing. */
 const told = new Set<string>();
 
+export const tellSummarizerOff = (
+    notice: string | undefined,
+    show: (notice: string) => boolean,
+): boolean => tellOnce("summarizer-off", notice, show);
+
 /**
  * Hands `notice` to `show` once for a user and harness, whatever is started later: a file in Eidnara's storage says that
  * it was shown, as the answer does. It is not where `show` answers false or throws, and then a later call tries again.
  * Where the file cannot be written, the next process shows the notice once more.
  */
-export function tellSummarizerOff(
+export function tellOnce(
+    name: string,
     notice: string | undefined,
     show: (notice: string) => boolean,
 ): boolean {
     if (notice === undefined) return false;
-    const file = join(getEidnaraStorageDir(), "notices", `summarizer-off-${getHarness()}`);
+    const file = join(getEidnaraStorageDir(), "notices", `${name}-${getHarness()}`);
     if (told.has(file) || existsSync(file) || !show(notice)) return false;
     told.add(file);
     try {

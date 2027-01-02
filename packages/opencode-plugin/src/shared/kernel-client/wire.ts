@@ -863,6 +863,48 @@ export function parseChainHeads(
 /** Where the chain of an id ends, and whether that head lives. */
 export type ChainEnds = ReadonlyMap<string, { head: string; live: boolean }>;
 
+/** One result that a tool gave in a session of the project, cut around the words that were asked for. */
+export interface PrintedOutput {
+    tool: string;
+    session_id: string;
+    at_ms: number;
+    status: "completed" | "error";
+    exit_code?: number;
+    /** Whether the harness had cut the result ahead of the daemon. */
+    truncated?: boolean;
+    text: string;
+}
+
+export interface ToolOutputPayload {
+    /** At most three, the best first. */
+    hits: PrintedOutput[];
+    /** Where a bound kept results out: how many, and the time of the oldest one that was looked through. */
+    left_out?: number;
+    since_ms?: number;
+}
+
+function isPrintedOutput(raw: unknown): raw is PrintedOutput {
+    if (!isRecord(raw)) return false;
+    const { tool, session_id, at_ms, status, exit_code, truncated, text } = raw;
+    return (
+        [tool, session_id, text].every((value) => typeof value === "string") &&
+        isNonNegativeInteger(at_ms) &&
+        (status === "completed" || status === "error") &&
+        (exit_code === undefined || Number.isSafeInteger(exit_code)) &&
+        (truncated === undefined || typeof truncated === "boolean")
+    );
+}
+
+export function parseToolOutputResponse(raw: unknown): Parsed<ToolOutputPayload> {
+    const { state, payload } = parseKernelResponse(raw);
+    if (state.kind !== "available") return { state, payload: null };
+    const { hits, left_out, since_ms } = payload;
+    if (!Array.isArray(hits) || !hits.every(isPrintedOutput)) return failed();
+    for (const count of [left_out, since_ms])
+        if (count !== undefined && !isNonNegativeInteger(count)) return failed();
+    return { state, payload: { hits, left_out, since_ms } as ToolOutputPayload };
+}
+
 /** The head of the chain of each of `ids` that a `kernel.chain` answer resolves, live or not. An id that is its own head and does not live was retired with no version in its place. Each entry stands apart, as in `parseChainHeads`. */
 export function parseChainEnds(raw: unknown, ids: readonly string[]): Parsed<{ ends: ChainEnds }> {
     const { state, payload: chains } = parseChainEntries(raw, ids);

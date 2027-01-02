@@ -33,6 +33,7 @@ const KERNEL_METHODS: ReadonlySet<string> = new Set<KernelMethod>([
     "kernel.commit",
     "kernel.eligibility.batch",
     "kernel.egress.decide",
+    "kernel.tool_output.search",
     "kernel.artifact.ingest.begin",
     "kernel.artifact.ingest.page",
     "kernel.artifact.ingest.finish",

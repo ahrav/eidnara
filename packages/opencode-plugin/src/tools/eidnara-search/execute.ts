@@ -27,7 +27,7 @@ import {
     MAX_RENDERED_RESULT_TOKENS,
     normalizeSearchResultLimit,
 } from "./bounds";
-import { SEARCH_SOURCES } from "./constants";
+import { SEARCH_SOURCES, TOOL_OUTPUT_SOURCE } from "./constants";
 import {
     type KernelMemorySearchResult,
     prepareSnapshotWords,
@@ -41,16 +41,15 @@ import { normalizeEidnaraSearchArgs, prepareQueryFromNormalizedArgs } from "./qu
 import { type ExplicitDeliveryReason, type PackedSearchResults, packSearchResults } from "./render";
 import { ROUTE_SEARCH_DEADLINE_MS, searchThroughRoute } from "./route-search";
 import {
-    type FoundSummaries,
+    type AnswerPart,
     findSummaries,
-    leastTokens,
     MAX_SUMMARIES,
-    renderSummaries,
-    UNSEARCHED,
+    NO_PART,
+    renderPart,
+    SUMMARIES,
 } from "./session-summaries";
+import { findToolOutput, SWITCH_NOT_ON, TOOL_OUTPUT } from "./tool-output";
 import type { EidnaraSearchArgs, EidnaraSearchSource, EidnaraSearchToolDeps } from "./types";
-
-const VALID_SOURCES: ReadonlySet<EidnaraSearchSource> = new Set(SEARCH_SOURCES);
 
 /** Refusing keeps `MAX_QUERY_TOKENS` and `MAX_RENDERED_RESULT_TOKENS` enforced when the counter cannot run. */
 function tokenCountingUnavailable(error: unknown): EidnaraSearchExecution {
@@ -63,12 +62,15 @@ function tokenCountingUnavailable(error: unknown): EidnaraSearchExecution {
 /**
  * `undefined` means `sources` was omitted; preserve [] so the search reads no sources.
  * */
-function normalizeSources(sources?: string[]): EidnaraSearchSource[] | undefined {
+function normalizeSources(
+    sources: string[] | undefined,
+    valid: readonly string[],
+): EidnaraSearchSource[] | undefined {
     if (sources === undefined) return undefined;
     const result: EidnaraSearchSource[] = [];
     const seen = new Set<EidnaraSearchSource>();
     for (const source of sources) {
-        if (VALID_SOURCES.has(source as EidnaraSearchSource)) {
+        if (valid.includes(source)) {
             const typed = source as EidnaraSearchSource;
             if (!seen.has(typed)) {
                 seen.add(typed);
@@ -79,20 +81,20 @@ function normalizeSources(sources?: string[]): EidnaraSearchSource[] | undefined
     return result;
 }
 
-/** The blank line between the results of the memory and the summaries, at most, where no blank stands ahead of it. */
+/** The blank line between two parts of an answer, at most, where no blank stands ahead of it. */
 const SEPARATOR_TOKENS = 2;
 
 /** Unknown source names echoed back in the validation error; the rest are counted. */
 const MAX_ECHOED_UNKNOWN_SOURCES = 3;
 
 /** The wrappers fall back to raw arguments when schema parsing fails, so `sources` is validated as an array of supported names before any iteration: a non-array would throw an unhandled TypeError, and a misspelled name silently dropped would search nothing and report a misleading "no results". The raw array is caller-controlled, so the error names at most `MAX_ECHOED_UNKNOWN_SOURCES` field-bounded values and counts the rest rather than repeating arbitrarily long input. Answers the error text or `null` when valid. */
-function invalidSourcesError(sources: unknown): string | null {
+function invalidSourcesError(sources: unknown, valid: readonly string[]): string | null {
     if (sources === undefined) return null;
     if (!Array.isArray(sources)) {
         return "Error: 'sources' must be an array of source names.";
     }
     const unknown = sources.filter(
-        (source) => typeof source !== "string" || !VALID_SOURCES.has(source as EidnaraSearchSource),
+        (source) => typeof source !== "string" || !valid.includes(source),
     );
     if (unknown.length > 0) {
         const echoed = unknown
@@ -105,7 +107,7 @@ function invalidSourcesError(sources: unknown): string | null {
             .map((source) => continueLines(source, " "));
         const elided = unknown.length - echoed.length;
         const more = elided > 0 ? `, and ${elided} more` : "";
-        return `Error: unknown source${unknown.length === 1 ? "" : "s"}: ${echoed.join(", ")}${more}. Supported sources: ${[...VALID_SOURCES].join(", ")}.`;
+        return `Error: unknown source${unknown.length === 1 ? "" : "s"}: ${echoed.join(", ")}${more}. Supported sources: ${valid.join(", ")}.`;
     }
     return null;
 }
@@ -148,6 +150,14 @@ const NO_MEMORIES = {
     reason: "empty-results",
 } as const satisfies Partial<EidnaraSearchExecution>;
 
+/** What each of `parts` takes at the least, with the blank line ahead of it. It is kept free, so no loss goes unsaid. */
+function leastTokens(parts: readonly AnswerPart[]): number {
+    const tokens = parts.map((part) => estimateTokens(renderPart(part, 0, 0).text));
+    return tokens.reduce((sum, least) => sum + SEPARATOR_TOKENS + least, 0);
+}
+
+const hasHit = (parts: readonly AnswerPart[]) => parts.some(({ hits }) => hits.length > 0);
+
 /** One memory read for the search: the rows it returned, or the state that refused it. */
 type MemoryRead =
     | {
@@ -180,10 +190,6 @@ export async function executeEidnaraSearch(
     if (!query) {
         return { status: "invalid", text: "Error: 'query' is required." };
     }
-    const sourcesError = invalidSourcesError((rawArgs as { sources?: unknown }).sources);
-    if (sourcesError) {
-        return { status: "invalid", text: sourcesError };
-    }
 
     const directory = deps.resolveSessionDirectory
         ? await deps.resolveSessionDirectory(toolContext.sessionID, toolContext.directory, true)
@@ -193,38 +199,63 @@ export async function executeEidnaraSearch(
         return { status: "invalid", text: "Error: Could not resolve project identity for search." };
     }
     const projectRoot = resolveProjectRootDirectory(directory);
+    const toolOutput = deps.toolOutput?.(projectRoot);
+    const isOffered = toolOutput === "on" || toolOutput === "withheld";
+    const valid = isOffered ? [...SEARCH_SOURCES, TOOL_OUTPUT_SOURCE] : SEARCH_SOURCES;
+    const { sources: named } = rawArgs as { sources?: unknown };
+    const sourcesError = invalidSourcesError(named, valid);
+    if (sourcesError) {
+        return { status: "invalid", text: sourcesError };
+    }
     // A non-refused response can exceed `MAX_RENDERED_RESULT_TOKENS` when `lead` adds tokens.
     const lead = toolContext.hasOneRoot ? "" : searchProjectLead(directory, projectRoot);
 
-    const requestedSources = normalizeSources(args.sources);
+    const requestedSources = normalizeSources(args.sources, valid);
     const asks = (source: EidnaraSearchSource) =>
         requestedSources === undefined || requestedSources.includes(source);
     const limit = normalizeSearchResultLimit(args.limit);
-    // A caller that names no limit gets the memories of the default one and the summaries beside them.
+    // A caller that names no limit gets the memories of the default one, and behind them as many of each other source.
     const namesLimit = Number.isFinite(args.limit);
     const places = namesLimit ? limit : MAX_SUMMARIES;
-    // The id of a memory is in no summary. All that an answer can hold are asked for, so that a short one can stand in for
-    // a long one that finds no room.
-    const summaries: Promise<FoundSummaries> =
-        deps.summaries && asks("session") && preflight.ids === null
-            ? findSummaries(deps.summaries, {
-                  sessionId: toolContext.sessionID,
-                  projectRoot,
-                  query,
-                  limit: MAX_SUMMARIES,
-                  ...(toolContext.abort ? { signal: toolContext.abort } : {}),
-              })
-            : Promise.resolve([]);
+    const looksThroughOutput = toolOutput === "on" && asks(TOOL_OUTPUT_SOURCE);
+    const clientOf = () => deps.kernelClient({ sessionId: toolContext.sessionID, projectRoot });
+    const asked = {
+        sessionId: toolContext.sessionID,
+        query,
+        ...(toolContext.abort ? { signal: toolContext.abort } : {}),
+    };
+    // The id of a memory is in no summary, and no tool's output is asked for by one. All summaries that an answer can hold
+    // are asked for, so that a short one can stand in for a long one that finds no room.
+    const byWords = preflight.ids === null;
+    /** What stands behind the memories, in this order, each part that has something to say. */
+    const behind: Promise<AnswerPart[]> = Promise.all([
+        deps.summaries && asks("session") && byWords
+            ? findSummaries(deps.summaries, { ...asked, projectRoot, limit: MAX_SUMMARIES })
+            : NO_PART,
+        looksThroughOutput && byWords ? findToolOutput(clientOf(), asked) : NO_PART,
+    ]).then((parts) => parts.filter((part) => renderPart(part, 0, 0).text !== ""));
+    /** `ahead` with `parts` behind it, in the tokens that it leaves and at most `left` hits where the caller names a limit. */
+    const withBehind = (ahead: string, tokens: number, parts: AnswerPart[], left: number) => {
+        const texts = ahead === "" ? [] : [ahead];
+        let room = MAX_RENDERED_RESULT_TOKENS - tokens;
+        for (const [at, part] of parts.entries()) {
+            const kept = SEPARATOR_TOKENS + leastTokens(parts.slice(at + 1));
+            const { text, shown } = renderPart(part, room - kept, left);
+            texts.push(text);
+            room -= SEPARATOR_TOKENS + estimateTokens(text);
+            if (namesLimit) left -= shown;
+        }
+        return texts.join("\n\n");
+    };
     const completeFrom = async (
         results: KernelMemorySearchResult[],
         memoryNote?: string,
     ): Promise<EidnaraSearchExecution> => {
-        const found = await summaries;
+        const parts = await behind;
         const hasGet = deps.hasGet?.();
         let packed: PackedSearchResults;
         try {
-            const kept = leastTokens(found);
-            const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
+            const budget = MAX_RENDERED_RESULT_TOKENS - leastTokens(parts);
             packed = packSearchResults(query, results, projectRoot, memoryNote, budget, hasGet);
             const text = lead + packed.text;
             if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };
@@ -242,54 +273,64 @@ export async function executeEidnaraSearch(
         };
     };
     /**
-     * `execution` with what the summaries have behind it. Where they have nothing, it stays as it is. A memory that is off
-     * or gave no answer says so ahead of the hits, and the search is no failure then. Where both failed, it is, and says
-     * both.
+     * `execution` with what the other sources have behind it. Where they have nothing, it stays as it is. A memory that is
+     * off or gave no answer says so ahead of the hits, and the search is no failure then. Without a hit it is, and says what
+     * each source has to say.
      */
-    const withSummaries = async (
+    const withParts = async (
         execution: EidnaraSearchExecution,
     ): Promise<EidnaraSearchExecution> => {
-        const found = await summaries;
-        const hasFailed = "hasFailed" in found;
+        const parts = await behind;
         const isRefused = execution.status !== "complete";
-        if ((!hasFailed && found.length === 0) || (isRefused && toolContext.abort?.aborted)) {
-            return execution;
-        }
+        if (parts.length === 0 || (isRefused && toolContext.abort?.aborted)) return execution;
         try {
             // Blanks at its end would grow into more tokens with the blank line.
             const ahead = execution.text.trimEnd();
             const budgeted = estimateTokens(isRefused ? ahead : ahead.slice(lead.length));
-            const room = MAX_RENDERED_RESULT_TOKENS - budgeted - SEPARATOR_TOKENS;
             const memories = isRefused || !namesLimit ? 0 : execution.delivered.length;
-            const text = `${ahead}\n\n${renderSummaries(found, room, places - memories)}`;
+            const text = withBehind(ahead, budgeted, parts, places - memories);
             const tokenCount = estimateTokens(text);
             if (!isRefused) return { ...execution, text, tokenCount };
-            return hasFailed ? { ...execution, text } : { ...NO_MEMORIES, text, tokenCount };
+            return hasHit(parts) ? { ...NO_MEMORIES, text, tokenCount } : { ...execution, text };
         } catch (error) {
             return tokenCountingUnavailable(error);
         }
     };
-    const withheld = deps.withholdsResults?.(projectRoot) ? `\n${RESULTS_WITHHELD}` : "";
+    const isOff = toolOutput === "off" && byWords && requestedSources === undefined;
+    const behindNothing = [
+        ...(deps.withholdsResults?.(projectRoot) ? [`\n${RESULTS_WITHHELD}`] : []),
+        ...(isOff ? [`\n${SWITCH_NOT_ON}`] : []),
+    ].join("");
     if (!asks("memory")) {
-        const found = await summaries;
-        if ("hasFailed" in found)
-            return { status: "invalid", text: `Error: ${found.advice ?? UNSEARCHED}` };
+        const parts = await behind;
+        const searchable = [
+            ...(asks("session") ? [SUMMARIES] : []),
+            ...(looksThroughOutput ? [TOOL_OUTPUT] : []),
+        ];
+        const failures = parts.flatMap(({ failure, advice }) =>
+            failure ? [advice ?? failure] : [],
+        );
+        if (failures.length > 0 && failures.length === searchable.length)
+            return { status: "invalid", text: `Error: ${failures.join(" ")}` };
+        const searched = searchable.filter(
+            (place) => !parts.some((one) => one.unsearched === place),
+        );
+        const inThem = searched.length > 0 ? ` in ${searched.join(" and ")}` : "";
         try {
-            const text = !asks("session")
-                ? "No results found: no source was named, so nothing was searched."
-                : found.length === 0
-                  ? `No results found for "${continueLines(boundDynamicField(query), " ")}" in the summaries of this session.${withheld}`
-                  : renderSummaries(found, MAX_RENDERED_RESULT_TOKENS, places);
+            const ahead =
+                searchable.length === 0
+                    ? `No results found: ${asks(TOOL_OUTPUT_SOURCE) ? "this agent is given nothing of what tools printed" : "no source was named"}, so nothing was searched.`
+                    : hasHit(parts)
+                      ? ""
+                      : `No results found for "${continueLines(boundDynamicField(query), " ")}"${inThem}.${behindNothing}`;
+            const text = withBehind(ahead, estimateTokens(ahead), parts, places);
             return { ...NO_MEMORIES, text, tokenCount: estimateTokens(text) };
         } catch (error) {
             return tokenCountingUnavailable(error);
         }
     }
 
-    const client = deps.kernelClient({
-        sessionId: toolContext.sessionID,
-        projectRoot,
-    });
+    const client = clientOf();
     const pass: SearchPass = {
         client,
         query,
@@ -307,13 +348,12 @@ export async function executeEidnaraSearch(
     if (answer.status === "invalid" && client.connectionIdentity() !== connection) {
         answer = await searchPass(pass);
     }
-    const full = await withSummaries(await withNewestVersions(pass, answer));
-    const found = await summaries;
-    const hasHit = !("hasFailed" in found) && found.length > 0;
-    // A memory or a summary that was found and has no room in the answer is a hit too. A search of the summaries that failed is
-    // none: its line stands ahead of the sentence.
-    if (!withheld || full.status !== "complete" || full.prePack.length > 0 || hasHit) return full;
-    const text = full.text + withheld;
+    const full = await withParts(await withNewestVersions(pass, answer));
+    // A hit that has no room in the answer is a hit too. A source that was not searched has none: its line stands ahead of
+    // the sentence.
+    const isFound = full.status !== "complete" || full.prePack.length > 0 || hasHit(await behind);
+    if (!behindNothing || isFound) return full;
+    const text = full.text + behindNothing;
     try {
         return { ...full, text, tokenCount: estimateTokens(text) };
     } catch (error) {

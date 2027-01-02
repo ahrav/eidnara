@@ -10,6 +10,8 @@ import { freshPluginServer, HOST_CONFIG_ENV, isolateEnv } from "./testing/plugin
 
 const WITHHELD =
     "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
+const NOT_ON =
+    "What tools printed in this project's sessions was not searched: `source_capture.enabled` is not on in the user's file. A tool that only reads can be run again.";
 
 let root: string;
 let restoreEnv: () => void;
@@ -92,8 +94,10 @@ test.each([
             for (const query of ["lantern", "umbrella"]) {
                 const context = { sessionID: "ses", directory };
                 const text = await eidnara_search?.execute({ query, sources }, context);
+                // The user's file has no `source_capture`, which a search of every source says too.
+                const notOn = sources === undefined ? `\n${NOT_ON}` : "";
                 expect(text?.slice(text.indexOf("No results found"))).toBe(
-                    `No results found for "${query}" in ${where}.${said}`,
+                    `No results found for "${query}" in ${where}.${said}${notOn}`,
                 );
                 replies.push(text?.replace(`"${query}"`, ""));
             }

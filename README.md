@@ -196,6 +196,13 @@ sessions, and a long session keeps working inside its context window where the h
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a
   model wrote them and that a later message holds over them. Where memory is off or gives no answer, it says so and has
   the summaries alone. Taking `eidnara_search` away at the harness also takes away the lookup of a folded history.
+  Where you turned `source_capture.enabled` on, the tool also searches what tools printed in the project's sessions of
+  the last 30 days, in Pi and in OpenCode: up to three pieces stand last, each with its tool, session, time and how the
+  call ended. It looks through the newest 4,096 results and 16 MiB of them, and says how many it left out. It finds no
+  result of more than 64 KiB, none in which Eidnara recognized a secret, and none of a subagent's session or of a session
+  that names its person. What an answer showed is then part of the session that asked, in Eidnara's store and in the
+  harness's own files. [Deleting what is stored of the first session](#removing-what-eidnara-stored) ends the search's
+  own copy and leaves that one: delete the second session too where the text has to go.
   A rule marked stale leaves the block. On a standard installation, where no search is ranked, the
   tool reads the stored rows and can still return it, behind the rules that are not stale; a search by words then says
   that it is stale. Where ranked search is available it leaves the ranked results, and a question of more than 16 words
@@ -570,6 +577,10 @@ Where neither sets one, they are one user to Eidnara: a rule that either states 
 and the model that reads the messages of one is sent the stored rules of the other to compare.
 `/eidnara-memory-mark drop-waiting all` then drops what waits of both, where both work in the harness that you type it
 in, and `eidnara-host workspace delete-memory` takes a project's memories whoever stated them, with a name or without.
+Where neither sets one and `source_capture.enabled` is on, the agent of each can also find what tools printed in the
+other's sessions of the same project, and what it finds goes to the provider of the one who asks. Once one of them alone sets a
+name, the other's agent still finds what that one's tools printed before, until its 30 days end; and where a
+`host.connection_file` names one daemon for both, the file of the user that the daemon runs as decides what is stored.
 
 With no name set, a session id that one of them chose with `pi --session-id` is one name in the whole store: where the
 other opens a session of that id in the same folder, and Pi keeps the sessions of both in one directory, as it does by
@@ -730,6 +741,10 @@ are stored for it as well, whatever `memory.auto_capture` says: turn both off to
 then on Eidnara also follows `history_summarizer.disable`, which those releases did not read: with `true` in your file
 there are no new summaries and no new memories. A notice says so once, with OpenCode in its terminal alone; in every
 client `/eidnara-status` names the key. To have both, take the key out.
+
+Behind an update from `eidnara-2026.12.29` or an older release, where your own file has `source_capture.enabled` on, the
+agent can also look up what tools printed in the project's sessions of the last 30 days. A notice says so once, with
+OpenCode in its terminal alone. `"source_capture": { "enabled": false }` in your own file ends it.
 
 To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
 Before you open the harness, take out of your own file each key that the earlier release does not read. A build does not
@@ -2672,7 +2687,7 @@ holds with `memory.enabled` at `false`. With either off, a rule that you type in
 only as the summary words it: say it again in a message where it matters. Two parts that
 you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages, the results of tools and the project documents for later lookups, and `memory_reviewer.enabled` stores them
-too; the agent's search returns no stored project document, though with ranked search their words can change which memories it returns. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
+too; the agent's search returns no stored project document, though with ranked search their words can change which memories it returns. With `source_capture.enabled` on, the agent can look up what tools printed in the sessions of the same project in the last 30 days, also what was stored before the update that brought this. What it finds goes to the provider of the session that asks, and to that of its summarizer where that session is summarized: either can be another provider than the one of the session in which the tool ran. A tool that you list in `retention.transient_tools` is left out of the lookup at once, also what it printed before you listed it; that text stays stored until its 30 days end. What a script in Pi printed is known by the script tool's name alone: list `codemode` too where a script called that tool before you listed it. Turning the switch off in your file ends the lookup at once too, also in an open session. `memory_reviewer.enabled` alone gives the agent no such lookup: to have the review without it, set that key and take `source_capture.enabled` out. Two people under one login who set no `principal` are one user here as well: the agent of each can find what tools printed in the sessions of the other. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
 can send that text to its models, also what you said while capture was off or the workspace was
 archived. The review of whole sessions, which is the default, does not.
 

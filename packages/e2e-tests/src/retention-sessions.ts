@@ -33,7 +33,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { FLUSH_INTERVAL_MS } from "@eidnara/opencode/shared/logger";
-import { UNSEARCHED } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import { requireTrustedAncestors } from "./atomic-publish";
 import { CAPTURED_FACT } from "./bedrock-peer/answers";
 import { requireStartedOpencode } from "./bedrock-peer/harness-runtime";
@@ -98,11 +97,14 @@ const LOG = `The harbor log, made up as well, names ${LOGGED}.`;
 const LATER_ANSWER = `Row four of the ledger was ${REPEATED}.`;
 const OWN_SUMMARY = `The session read a ledger, and its row five was ${SUMMARIZED}.`;
 
-/** What the daemon and the plugin's search say in the place of what they left out (#2491), and what heads a summary. */
+/** What the daemon and the plugin's search say in the place of what they left out (#2491), and what heads a summary and a tool's output. */
 const WITHHELD_FROM_HISTORY = /TC: harbor_ledger; completed; bytes=\d+; output withheld/;
 const WITHHELD_FROM_SEARCH =
     "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
-const SUMMARIES = "A model wrote these summaries.";
+const BEHIND = [
+    "A model wrote these summaries.",
+    "Tools printed these in sessions of this project",
+];
 /** What Pi's extension of the two tools prints when Pi loads it, since Pi itself prints nothing until its end. */
 const OPENED = "The harbor's books are open.";
 /** The texts that are searched beside the files, by the names that their places get. */
@@ -493,13 +495,14 @@ export function readSearch(
     const found = given.toLowerCase();
     return {
         isHit: words.split(" ").some((word) => found.includes(word)),
-        isMiss: heading[1] === "No results" && !given.includes(SUMMARIES),
+        isMiss: heading[1] === "No results" && !BEHIND.some((part) => given.includes(part)),
         saysWithheld: given.split("\n").at(-1) === WITHHELD_FROM_SEARCH,
         notes: notes.join(" "),
         isWhole:
             notes.every((note) => WHOLE.test(note) || (!hasIndex && SCANNED.test(note))) &&
-            !given.includes(UNSEARCHED) &&
-            !/omitted to fit|(?:is|are) not shown|… \[truncated\]/.test(given),
+            !/omitted to fit|(?:is|are) not shown|not looked through|could not be searched|… \[truncated\]/.test(
+                given,
+            ),
     };
 }
 

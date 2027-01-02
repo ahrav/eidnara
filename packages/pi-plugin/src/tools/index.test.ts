@@ -20,6 +20,7 @@ import {
     createPromptSurfaceRuntime,
     LIGHT_TOOL_DESCRIPTIONS,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import { searchArguments, withToolOutput } from "@eidnara/opencode/tools/eidnara-search/constants";
 import {
     createTestAgentSession,
     openSessionFile,
@@ -570,6 +571,32 @@ describe("registerEidnaraTools — prompt-surface registration", () => {
             );
             expect(light.get(toolId)?.parameters).toEqual(full.get(toolId)?.parameters);
         }
+    });
+
+    it("offers what tools printed where the start's settings do, by the words of OpenCode's tool", () => {
+        const plain = captureRegisteredTools(baseOptions).get("eidnara_search");
+        for (const preset of ["full", "light"] as const) {
+            const options = { ...baseOptions, promptSurface: { default: preset } };
+            const before = captureRegisteredTools(options);
+            const after = captureRegisteredTools({ ...options, offersToolOutput: true });
+            for (const [name, { description }] of after)
+                expect(description, name).toBe(
+                    name === "eidnara_search"
+                        ? withToolOutput(before.get(name)?.description ?? "")
+                        : before.get(name)?.description,
+                );
+            expect(after.get("eidnara_search")?.description).toContain("tool_output — what tools");
+            const { values, ...told } = searchArguments(true);
+            const properties = after.get("eidnara_search")?.parameters
+                .properties as never as Record<
+                string,
+                { description: string; items?: { anyOf: { const: string }[] } }
+            >;
+            for (const [name, words] of Object.entries(told))
+                expect(properties[name]?.description, name).toBe(words);
+            expect(properties.sources?.items?.anyOf.map((one) => one.const)).toEqual([...values]);
+        }
+        expect(JSON.stringify(plain)).not.toContain("tool_output");
     });
 
     it("applies top-level overrides once without changing parameter schemas", () => {

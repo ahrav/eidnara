@@ -22,8 +22,8 @@ export type SummarySearch = (request: SummariesRequest) => Promise<unknown>;
 /** The answer waits for this part no longer. A store of some thousand summaries is read in a fraction of it. */
 const SUMMARIES_TIMEOUT_MS = 5_000;
 export const MAX_SUMMARIES = 3;
-/** For the whole part, of the tokens that the results of the memory leave. */
-const MAX_SUMMARIES_TOKENS = 1_024;
+/** For each part behind the results of the memory, of the tokens that those ahead of it leave. */
+const MAX_PART_TOKENS = 1_024;
 /** The daemon cuts the text of a hit to some 1,200 bytes. */
 const MAX_SUMMARY_BYTES = 1_400;
 
@@ -72,8 +72,26 @@ function hitsOf(response: unknown): string[] {
     });
 }
 
-/** What a search of the summaries gave: its hits, the best first, or that it failed, with what to do where the start check knows it. */
-export type FoundSummaries = readonly string[] | { readonly hasFailed: true; advice?: string };
+/** What one source behind the memories gave to an answer. */
+export interface AnswerPart {
+    /** Stands ahead of the hits. */
+    heading: string;
+    /** The best first. */
+    hits: readonly string[];
+    /** The line for `count` hits that an answer does not show, where it shows `shown`. */
+    unshown: (count: number, shown: number) => string;
+    /** Stands behind the hits, and by itself where there is none. */
+    note?: string;
+    /** The place that was not searched after all, by the words that a miss names it with. */
+    unsearched?: string;
+    /** Stands in the place of the part, whose search failed. */
+    failure?: string;
+    /** What to do about the failure, where the start check knows it. */
+    advice?: string;
+}
+
+/** A part that was not asked for. */
+export const NO_PART: AnswerPart = { heading: "", hits: [], unshown: () => "" };
 
 /**
  * Never rejects: the results of the memory stand without this part. What a failure says can hold a path or a secret, so
@@ -82,16 +100,20 @@ export type FoundSummaries = readonly string[] | { readonly hasFailed: true; adv
 export async function findSummaries(
     search: SummarySearch,
     request: SummariesRequest,
-): Promise<FoundSummaries> {
+): Promise<AnswerPart> {
+    const part = { heading: HEADING, unshown };
     try {
-        return hitsOf(await search(request)).slice(0, request.limit);
+        return { ...part, hits: hitsOf(await search(request)).slice(0, request.limit) };
     } catch (error) {
         sessionLog(request.sessionId, UNSEARCHED, error);
-        return { hasFailed: true, advice: unconfirmedDaemonOf(error) };
+        const advice = unconfirmedDaemonOf(error);
+        return { ...part, hits: [], unsearched: SUMMARIES, failure: UNSEARCHED, advice };
     }
 }
 
-export const UNSEARCHED = "The summaries of this session could not be searched.";
+/** What a miss calls the place that this part searches. */
+export const SUMMARIES = "the summaries of this session";
+const UNSEARCHED = "The summaries of this session could not be searched.";
 
 /** The line for `count` hits that an answer does not show. The daemon gives three at the most, so more can exist. */
 function unshown(count: number): string {
@@ -102,28 +124,30 @@ function unshown(count: number): string {
     return `(${found}, for want of room or by the limit. Ask again with sources: ["session"] alone, or with other words.)`;
 }
 
-/** What `found` takes at the least. It is kept free ahead of the results of the memory, so no loss goes unsaid. */
-export function leastTokens(found: FoundSummaries): number {
-    if ("hasFailed" in found) return estimateTokens(UNSEARCHED);
-    return found.length === 0 ? 0 : estimateTokens(unshown(found.length));
-}
-
 /**
- * At most `places` of what is `found`, in at most `room` tokens, under a heading, and a line for the hits that find no
- * place there. One that is too long takes none from a shorter one behind it. Empty where nothing is found.
+ * At most `places` of the hits of `part`, in at most `room` tokens, under its heading, and a line for the hits that find
+ * no place there. One that is too long takes none from a shorter one behind it. The text is empty where the part has
+ * nothing to say, and is the least that it says where `places` is 0.
  */
-export function renderSummaries(found: FoundSummaries, room: number, places: number): string {
-    if ("hasFailed" in found) return UNSEARCHED;
-    const most = Math.min(room, MAX_SUMMARIES_TOKENS);
+export function renderPart(
+    { heading, hits, unshown, note, failure }: AnswerPart,
+    room: number,
+    places: number,
+): { text: string; shown: number } {
+    if (failure !== undefined) return { text: failure, shown: 0 };
+    const most = Math.min(room, MAX_PART_TOKENS);
     const textOf = (shown: readonly string[]) => {
-        const parts = shown.length > 0 ? [HEADING, ...shown] : [];
-        const left = found.length - shown.length;
-        return [...parts, ...(left > 0 ? [unshown(left)] : [])].join("\n\n");
+        const left = hits.length - shown.length;
+        return [
+            ...(shown.length > 0 ? [heading, ...shown] : []),
+            ...(left > 0 ? [unshown(left, shown.length)] : []),
+            ...(note === undefined ? [] : [note]),
+        ].join("\n\n");
     };
     let shown: string[] = [];
-    for (const hit of found) {
+    for (const hit of hits) {
         const more = [...shown, hit];
         if (more.length <= places && estimateTokens(textOf(more)) <= most) shown = more;
     }
-    return textOf(shown);
+    return { text: textOf(shown), shown: shown.length };
 }

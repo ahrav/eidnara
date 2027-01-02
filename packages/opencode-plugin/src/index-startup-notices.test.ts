@@ -1114,6 +1114,33 @@ describe("automatic startup notices", () => {
         }
     });
 
+    test("a user whose switch is on is told once that the agent can look up what tools printed", async () => {
+        const settings = { compaction: { enabled: false }, source_capture: { enabled: true } };
+        writeFileSync(join(configHome, "eidnara", "eidnara.jsonc"), JSON.stringify(settings));
+        const shown: [string, string][] = [];
+        registerNotificationSink({
+            sessionId: SESSION_ID,
+            protocol: 2,
+            send: ({ payload }) => shown.push([String(payload.title), String(payload.message)]) > 0,
+        });
+        const isOfThis = ([title]: [string, string]) => title.includes("tool output");
+        for (const times of [1, 1]) {
+            noNoticeWaits();
+            const { client } = titledSessionClient();
+            const hooks = await (await freshPluginServer())({ directory, client });
+            try {
+                await chatMessage(hooks, SESSION_ID);
+                await chatMessage(hooks, SESSION_ID);
+            } finally {
+                await disposeInstance(hooks, directory);
+            }
+            expect(shown.filter(isOfThis)).toHaveLength(times);
+        }
+        expect(shown.find(isOfThis)?.[1]).toStartWith(
+            "Your agent can now look up what tools printed in this project in the last 30 days",
+        );
+    });
+
     test("disposing the instance drops its held refusal", async () => {
         const handoffSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "setHelloHandoff");
         try {

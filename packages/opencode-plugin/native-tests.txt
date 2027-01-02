@@ -23,4 +23,5 @@
 ./src/tools/eidnara-search/render.test.ts
 ./src/tools/eidnara-search/route-search.test.ts
 ./src/tools/eidnara-search/session-summaries.test.ts
+./src/tools/eidnara-search/tool-output.test.ts
 ./src/tools/eidnara-search/tools.test.ts

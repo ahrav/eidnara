@@ -17,12 +17,16 @@ import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
 const WITHHELD =
     "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
+const NOT_ON =
+    "What tools printed in this project's sessions was not searched: `source_capture.enabled` is not on in the user's file. A tool that only reads can be run again.";
 
 const ENV = [EIDNARA_PI_SUBAGENT_ENV, "XDG_CONFIG_HOME", "XDG_DATA_HOME"];
 const originalEnv = ENV.map((name) => [name, process.env[name]] as const);
 const originalCwd = process.cwd();
 let root: string;
 let callSpy: { mockRestore: () => void } | undefined;
+/** The methods that the daemon was called by. */
+const methods: string[] = [];
 
 beforeEach(() => {
     root = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-withheld-results-")));
@@ -37,11 +41,12 @@ beforeEach(() => {
     resetKernelClientsForTest();
     // A daemon that holds no memory and no summary.
     const { kernel } = fakeKernelResolver();
-    callSpy = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (call) =>
-        call.method === "eidnara_search"
+    callSpy = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (call) => {
+        methods.push(call.method);
+        return call.method === "eidnara_search"
             ? { content: [{ type: "text", text: "[]" }] }
-            : kernel.reply(call as KernelTransportCall),
-    );
+            : kernel.reply(call as KernelTransportCall);
+    });
 });
 
 afterEach(() => {
@@ -97,8 +102,11 @@ for (const [when, transient_tools, said] of [
                     const args = { query, sources } as never;
                     const reply = await search?.execute("call", args, undefined, undefined, ctx);
                     const text = (reply?.content[0] as { text: string } | undefined)?.text;
+                    // The user's file has no `source_capture`, which a session's search of every source says too.
+                    // The child of a subagent is given nothing of what tools printed.
+                    const isSaid = sources === undefined && name === "session";
                     expect(text?.slice(text.indexOf("No results found"))).toBe(
-                        `No results found for "${query}" in ${where}.${said}`,
+                        `No results found for "${query}" in ${where}.${said}${isSaid ? `\n${NOT_ON}` : ""}`,
                     );
                     replies.push(text?.replace(`"${query}"`, ""));
                 }
@@ -107,6 +115,37 @@ for (const [when, transient_tools, said] of [
         });
     }
 }
+
+// Rejects a child of a subagent, such as the context researcher, that is offered what tools printed or asks the daemon for it.
+it("what tools printed is a source of a session's search where the switch is on, and of no child's", async () => {
+    const file = join(root, "config", "eidnara", "eidnara.jsonc");
+    const model = { history_summarizer: { model: "fixture/made" } };
+    writeFileSync(file, JSON.stringify({ ...model, source_capture: { enabled: true } }));
+    const ctx = fakeContext("ses", process.cwd()) as never;
+    const asked = async (register: () => Promise<Map<string, unknown>>, sources?: string[]) => {
+        const search = (await register()).get("eidnara_search") as ReturnType<
+            Awaited<ReturnType<typeof registrations.session>>["get"]
+        >;
+        const before = methods.length;
+        const args = { query: "lantern", ...(sources && { sources }) } as never;
+        const reply = await search?.execute("call", args, undefined, undefined, ctx);
+        return {
+            offers: JSON.stringify([search?.description, search?.parameters]).includes(
+                "tool_output",
+            ),
+            asks: methods.slice(before).includes("kernel.tool_output.search"),
+            text: (reply?.content[0] as { text: string } | undefined)?.text,
+        };
+    };
+    expect(await asked(registrations.session)).toMatchObject({ offers: true, asks: true });
+    __test.clearPiEidnaraActive();
+    expect(await asked(registrations.child)).toMatchObject({ offers: false, asks: false });
+    expect(await asked(registrations.child, ["tool_output"])).toEqual({
+        offers: false,
+        asks: false,
+        text: 'Error: unknown source: "tool_output". Supported sources: memory, session.',
+    });
+});
 
 // Pi registers its tools once, and loads the settings again as a session enters a checkout that it has not seen. Rejects the
 // member of the start, and one read anew for a checkout that has its settings.

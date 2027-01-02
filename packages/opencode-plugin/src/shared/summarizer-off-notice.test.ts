@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { getEidnaraStorageDir } from "./data-path";
 import { _resetHarnessForTesting, setHarness } from "./harness";
-import { summarizerOffNotice, tellSummarizerOff } from "./summarizer-off-notice";
+import { summarizerOffNotice, tellOnce, tellSummarizerOff } from "./summarizer-off-notice";
 
 const originalDataHome = process.env.XDG_DATA_HOME;
 const model = "anthropic/claude-haiku-4-5";
@@ -114,6 +114,11 @@ describe("the notice of a summarizer that the user's file turns off", () => {
         setHarness("pi");
         tellSummarizerOff("off", taken);
         expect(taken).toHaveBeenCalledTimes(2);
+
+        // One notice that was told leaves another to tell.
+        tellOnce("tool-output", "on", taken);
+        tellOnce("tool-output", "on", taken);
+        expect(taken.mock.calls.slice(2)).toEqual([["on"]]);
     });
 
     it("makes the folders of a new store for the user alone", () => {

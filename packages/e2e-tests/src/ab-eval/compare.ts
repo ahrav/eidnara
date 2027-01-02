@@ -406,8 +406,9 @@ export function retrievalStage(
 const HINT = /<eidnara-search-hint>\n[\s\S]*?\n<\/eidnara-search-hint>/g;
 
 /**
- * What stands in a search's answer around a text of a memory or a summary, by the forms in which the product writes it: the
- * head of a result or of the summaries, what a record says of a memory, what is left out, and that the summaries failed.
+ * What stands in a search's answer around a text of a memory, a summary or a tool's output, by the forms in which the product
+ * writes it: the head of a result, of the summaries or of the outputs, what a record says of a memory, what is left out, and
+ * that the summaries or the outputs failed or were not searched.
  */
 const FRAME = new RegExp(
     [
@@ -417,6 +418,9 @@ const FRAME = new RegExp(
         /^Contested by mem[\w-]+(?::|$)|^(?:Evidence|Rationale): |^\[messages [\d-]+\] /,
         /^A model wrote these summaries\. .*$|^\(\d+ summar(?:y|ies) of this session .*\)$/,
         /^The summaries of this session could not be searched\.$/,
+        /^Tools printed these in sessions of this project, .*$|^\[tool output\] tool=.*$/,
+        /^\(\d+ (?:more |older )?tool outputs? w(?:as|ere) .*\)$/,
+        /^What tools printed in this project's sessions (?:could not be|was not) searched.*$/,
     ]
         .map(({ source }) => source)
         .join("|"),

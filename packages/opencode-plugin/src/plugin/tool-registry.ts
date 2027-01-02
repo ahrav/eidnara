@@ -10,11 +10,13 @@ import { captureNoStands, captureOffCause, memoryToolLeftOut } from "../shared/m
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
 import { createPromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
+import { toolOutputSwitch } from "../shared/tool-output-switch";
 import { createEidnaraMemoryTools, eidnaraMemoryActions } from "../tools/eidnara-memory";
 import { createEidnaraNoteTools } from "../tools/eidnara-note";
 import { withoutMemoryTool } from "../tools/eidnara-note/constants";
 import { createEidnaraReduceTools } from "../tools/eidnara-reduce";
 import { createEidnaraSearchTools } from "../tools/eidnara-search";
+import { withToolOutput } from "../tools/eidnara-search/constants";
 import { untilAPause } from "../tools/light-descriptions";
 import { normalizeToolArgSchemas } from "./normalize-tool-arg-schemas";
 import type { RustToolBackends } from "./rust-tool-backends";
@@ -56,16 +58,21 @@ export function createToolRegistry(args: {
 
     // Registration does not depend on daemon state; each call resolves its own client.
     const kernelClient = kernelClientResolver(pluginConfig, args.lifetime);
+    const toolOutput = toolOutputSwitch(pluginConfig);
     const allTools: Record<string, ToolDefinition> = {
         ...(isReduceOffered(pluginConfig) ? createEidnaraReduceTools({ rustToolBackends }) : {}),
         ...createEidnaraNoteTools({ rustToolBackends }),
-        ...createEidnaraSearchTools({
-            kernelClient,
-            resolveProjectPath,
-            resolveSessionDirectory: args.resolveSessionDirectory,
-            summaries: compactionOff ? undefined : rustToolBackends.summaries,
-            withholdsResults: () => args.withholdsResults,
-        }),
+        ...createEidnaraSearchTools(
+            {
+                kernelClient,
+                resolveProjectPath,
+                resolveSessionDirectory: args.resolveSessionDirectory,
+                summaries: compactionOff ? undefined : rustToolBackends.summaries,
+                withholdsResults: () => args.withholdsResults,
+                toolOutput: () => toolOutput,
+            },
+            toolOutput === "on",
+        ),
         ...createEidnaraMemoryTools({
             kernelClient,
             resolveProjectPath,
@@ -101,7 +108,8 @@ export function createToolRegistry(args: {
     const registration = promptSurfaceRuntime.resolveRegistration(
         args.registrationPromptSurface ?? pluginConfig.prompt_surface,
     );
-    const told = isEditsAlone(pluginConfig) ? untilAPause : (text: string) => text;
+    const edited = isEditsAlone(pluginConfig) ? untilAPause : (text: string) => text;
+    const told = (text: string) => edited(toolOutput === "on" ? withToolOutput(text) : text);
     const surfacedTools = Object.fromEntries(
         Object.entries(allTools).map(([toolId, definition]) => [
             toolId,

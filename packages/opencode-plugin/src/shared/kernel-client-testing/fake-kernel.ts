@@ -433,6 +433,8 @@ export class FakeKernel {
         kind: "terminal",
         terminal: "disabled",
     });
+    /** The `kernel.tool_output.search` answer; the default is that of a daemon whose user's file does not have the switch on. */
+    toolOutputReply: (query: unknown) => WireReply = () => invalid("admission_policy");
     /** Every read reply carries this `truncated` flag, standing in for a daemon that dropped rows to fit its per-read bounds. */
     readTruncated = false;
     /** Whether the route was opened with memory off (`docs/host-wire-protocol.md`, Section 7.12): a read that carries no `user_list` gets the empty page, a chain is `absent`, and a commit that is not of the user's marks is refused. `retrieval.query` answers by `routeReply` as before. */
@@ -1157,6 +1159,8 @@ export class FakeKernel {
             case "retrieval.query":
                 checkQueryRequest(body);
                 return this.routeReply(body);
+            case "kernel.tool_output.search":
+                return this.toolOutputReply(body.query);
             case "kernel.commit":
                 if (this.memoryOff && !isUsersMark(body.operations)) {
                     return invalid("admission_policy");

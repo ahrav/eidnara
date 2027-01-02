@@ -155,8 +155,10 @@ import {
 } from "@eidnara/opencode/shared/summarizer-failure";
 import {
     summarizerOffNotice,
+    tellOnce,
     tellSummarizerOff,
 } from "@eidnara/opencode/shared/summarizer-off-notice";
+import { toolOutputNotice, toolOutputSwitch } from "@eidnara/opencode/shared/tool-output-switch";
 import { noWindowNotice, windowUnderFloor } from "@eidnara/opencode/shared/window-geometry";
 import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { calledModels, listedForSession } from "./called-models";
@@ -943,6 +945,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),
         promptSurface: registrationPromptSurface,
         withholdsResults: (projectRoot) => resolveProjectDepsForDir(projectRoot).withholdsResults,
+        toolOutput: (projectRoot) => toolOutputSwitch(resolveProjectDepsForDir(projectRoot).config),
+        offersToolOutput: toolOutputSwitch(config) === "on",
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
         // The client of the same call has put the entry there, so no root is resolved and no file read behind its commit.
@@ -1232,6 +1236,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
     const offNotice = summarizerOffNotice(config);
     if (offNotice !== undefined) log.warn(`${PREFIX} ${offNotice.whole}`);
+    const printedNotice = toolOutputNotice(config);
+    if (printedNotice !== undefined) info(printedNotice);
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
         showCurrentStartNotices();
@@ -1241,8 +1247,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 ctx.ui.notify(notice, "warning");
                 return true;
             });
+            tellOnce("tool-output", printedNotice, (notice) => {
+                ctx.ui.notify(notice, "info");
+                return true;
+            });
         } catch (error) {
-            warnFailed(readableSessionId(ctx), "summarizer notice not shown:", error);
+            warnFailed(readableSessionId(ctx), "start notice not shown:", error);
         }
     });
     /** Says it with what the user has just typed, and not where Eidnara is off in the project. A notice that failed is tried

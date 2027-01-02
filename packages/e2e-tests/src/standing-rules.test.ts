@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { memoryResultFromRow } from "@eidnara/opencode/tools/eidnara-search/kernel-memory-search";
 import { packSearchResults } from "@eidnara/opencode/tools/eidnara-search/render";
-import { renderSummaries } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
+import {
+    findSummaries,
+    renderPart,
+} from "@eidnara/opencode/tools/eidnara-search/session-summaries";
+import { findToolOutput } from "@eidnara/opencode/tools/eidnara-search/tool-output";
 import type { Arm } from "./ab-eval/arms";
 import { memoryStages, retrievalStage } from "./ab-eval/compare";
 import type { CapturedBedrockRequest } from "./bedrock-peer/server";
@@ -310,11 +314,33 @@ describe("storedAndLeftOut", () => {
                 "/invented",
                 "Memory: a note of the search's own.",
             ).text;
-        const summaries = renderSummaries(
-            ["[messages 1-2] A title\nA summary.", "Another summary."],
-            900,
-            1,
+        const asked = { sessionId: "ses", query: "a query" };
+        const stored = (title: string, snippet: string) => ({
+            source: "history_segment_body",
+            title,
+            snippet,
+            messages: [1, 2],
+        });
+        const listed = JSON.stringify([stored("A title", "A summary."), stored("B", "Another.")]);
+        const ofSummaries = await findSummaries(
+            async () => ({ content: [{ type: "text", text: listed }] }),
+            { ...asked, projectRoot: "/invented", limit: 3 },
         );
+        const printed = { tool: "bash", session_id: "ses", at_ms: 0, status: "completed" };
+        const ofTools = (answer: object) =>
+            findToolOutput({ toolOutput: async () => answer } as never, asked);
+        const ofOutput = await ofTools({
+            state: { kind: "available" },
+            hits: [
+                { ...printed, text: "An output.\nIts end." },
+                { ...printed, text: "Another." },
+            ],
+            left_out: 2,
+            since_ms: 0,
+        });
+        const failed = await ofTools({ state: { kind: "invalid", reason: "invalid_input" } });
+        const behind = [ofSummaries, ofOutput, failed].map((part) => renderPart(part, 900, 1).text);
+        const summaries = behind.join("\n\n");
         const view = { objectId: "mem_invented", category: "PROJECT_RULES", labeled: true };
         const memories = [
             {
@@ -348,9 +374,11 @@ describe("storedAndLeftOut", () => {
         const ofTask = [
             "A result.",
             "A title\nA summary.",
+            "An output.\nIts end.",
             "A read by id.\nIts second line.",
             "Another read by id.",
             "A title\nA summary.",
+            "An output.\nIts end.",
         ];
         const arm = armOf({ ...PAGE, block_left_out: ["b"] }, { messages });
         expect(await memoryStages(arm, "0:0", 0, "An invented prompt.")).toEqual({

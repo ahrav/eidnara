@@ -44,10 +44,12 @@ import {
     parseQueryResponse,
     parseReadResponse,
     parseStaleMarks,
+    parseToolOutputResponse,
     type QueryPayload,
     type ReadPayload,
     type ReadRow,
     type Sensitivity,
+    type ToolOutputPayload,
 } from "./wire";
 
 export interface KernelTransportCall {
@@ -789,6 +791,21 @@ export class KernelClient {
                 }),
             { signal: args.signal, deadline, reissuable: true },
             parseQueryResponse,
+        );
+        return result;
+    }
+
+    /** What tools printed in the sessions of the project, by the words of `query`. A search has no side effects, so an ambiguous transport outcome reissues once. */
+    async toolOutput(
+        args: CallOptions & { query: string },
+    ): Promise<KernelResult<ToolOutputPayload>> {
+        const deadline = this.deadline(args);
+        if (!(deadline instanceof Deadline)) return { state: deadline };
+        const { result } = await this.call(
+            "kernel.tool_output.search",
+            () => this.wireBody("kernel.tool_output.search", { query: args.query }),
+            { signal: args.signal, deadline, reissuable: true },
+            parseToolOutputResponse,
         );
         return result;
     }
