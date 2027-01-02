@@ -364,7 +364,7 @@ pub enum Phase {
 
 pub struct QueryOutcome {
     pub statuses: [LaneStatus; Lane::ORDER.len()],
-    /// The surviving ranking: every claim in it is validated, which in the order of [`by_place`] reaches the first survivor past `result_rows`, and every entry that is no claim stands in it.
+    /// The surviving ranking. Claims are validated through the first survivor past `result_rows`, a memory's ahead of any other; one not reached is absent, and every entry that is no claim stands.
     pub fused: Fused,
     pub truncated: bool,
     pub body: Value,
