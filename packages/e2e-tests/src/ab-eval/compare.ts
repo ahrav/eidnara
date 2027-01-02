@@ -621,9 +621,10 @@ export function ownInput(body: ConverseBody | undefined, prompt: string): StageT
     const from = promptAt(messages, prompt);
     if (!body || from < 0) return NO_REQUEST;
     const [{ role, content }, ...behind] = messages.slice(from) as [(typeof messages)[number]];
-    // The result of an earlier task's last call can stand in one message with the prompt, ahead of it.
-    const at = content.findIndex(({ text }) => String(text ?? "").includes(prompt));
-    const own = content.filter(({ toolResult }, i) => toolResult === undefined || i > at);
+    // Of a task that was stopped its prompt or its last call's result can stand in one message with this prompt, ahead of it.
+    const at = content.map(({ text }) => String(text ?? "").includes(prompt)).lastIndexOf(true);
+    const text = String(content[at]?.text ?? "");
+    const own = [{ text: text.slice(text.lastIndexOf(prompt)) }, ...content.slice(at + 1)];
     const messagesOwn = [{ role, content: own }, ...behind];
     return { text: [blockOf(body), requestText({ messages: messagesOwn })].join("\n") };
 }
