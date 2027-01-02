@@ -208,6 +208,9 @@ pub struct ModelFailure {
     /// Whether the request was over the host's bound in bytes, so that no model was asked. `cause` is `too_long` there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub over_host_bound: bool,
+    /// The limit in milliseconds that the session's harness sets on a whole request to the model's provider, where the wait for the answer ended at it. `cause` is `unavailable` there. A field for the reason that `content_filter` is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness_limit_ms: Option<u32>,
 }
 
 impl ModelFailure {
@@ -218,6 +221,7 @@ impl ModelFailure {
             cause,
             content_filter: false,
             over_host_bound: false,
+            harness_limit_ms: None,
         }
     }
 }
@@ -462,6 +466,13 @@ mod tests {
                     ..long
                 },
                 r#"{"model":"openai/a","cause":"too_long","over_host_bound":true}"#,
+            ),
+            (
+                ModelFailure {
+                    harness_limit_ms: Some(30_000),
+                    ..ModelFailure::new("openai/a", ModelFailureCause::Unavailable)
+                },
+                r#"{"model":"openai/a","cause":"unavailable","harness_limit_ms":30000}"#,
             ),
         ] {
             assert_eq!(serde_json::to_string(&failure).unwrap(), stored);

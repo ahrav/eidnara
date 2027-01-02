@@ -1371,7 +1371,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const pipedFileNoticed = new Set<string>();
     // Pi 1.10.0 puts piped input ahead of the files given with it, and the daemon knows a given file at a message's start
     // alone. Such a run has no interface, and its standard output carries the answer.
-    pi.on("input", ({ text }, ctx) => {
+    const tellFile = (text: string, ctx: ExtensionContext) => {
         try {
             const at = typeof text === "string" ? text.indexOf('<file name="/') : -1;
             const isBeside = at > 0 && text.includes("</file>", at) && !ctx.hasUI;
@@ -1387,7 +1387,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // Nothing of what was thrown is logged: it can quote the message.
             warn("the notice of a file beside piped input was not shown");
         }
-    });
+    };
+    // Told as the run starts, since nothing is kept of a prompt that another extension took away at the input; a message that joins a run already going starts none and is told as it comes in.
+    pi.on("before_agent_start", (run, ctx) => tellFile("prompt" in run ? run.prompt : "", ctx));
+    pi.on("input", (event, ctx) => void (event.streamingBehavior && tellFile(event.text, ctx)));
 
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");
@@ -1469,6 +1472,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
     const refusedNoticed = new Set<string>();
+    /** Of a store that could not be written: a session that was told of another refusal is told of that as well. */
+    const unwrittenNoticed = new Set<string>();
     const unresolvedNoticed = new Set<string>();
     /** What the status says of a session for as long as its requests are refused for what stands in it. */
     const refusedNotices = new Map<string, string>();
@@ -1616,10 +1621,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const statedWindow = windowUnderFloor(model?.contextWindow);
             const noWindow =
                 statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
+            const isUnwritten = declined?.refusedFor === "unwritten";
             // Behind a return that was told, the next outage is told anew.
             for (const [isDue, noticed, notice, told] of [
                 [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
-                [refused, refusedNoticed, refused ?? ""],
+                [refused, isUnwritten ? unwrittenNoticed : refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
                 [lacksMemory && !noAnswer, notUpNoticed, NOT_UP_NOTICE],
                 [isBack, undefined, UP_AGAIN_NOTICE, notUpNoticed],
@@ -3129,6 +3135,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         bareNoticed.delete(sessionId);
         pipedFileNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);
+        unwrittenNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
         stateNoticed.delete(sessionId);
