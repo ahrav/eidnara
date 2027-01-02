@@ -3,8 +3,6 @@
 //! and read of such a workspace. The fixture daemon answers the pages, but for the run of changes between two pages,
 //! which a handler in the test's process answers, and for the conflicts in a row, which a host of the test's own gives.
 
-use std::io::Write as _;
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
 use daemon::dispatch::PreparedOutcome;
@@ -134,7 +132,7 @@ async fn hand_over(roots: &Roots, daemon: &FixtureProcess, counts: [usize; 2]) {
 /// empty. With a row more the first page names its last row and the second holds the one row behind it, with the counts,
 /// the archive and the `snapshot` of the first. Those 8,193 memories of one revision each are exported as two files of
 /// whole memories and a list that names the state, the count and each file's digest; the second file is stored by
-/// itself as a file of today is, a list whose file is missing or changed, or is a FIFO with no writer, or that names
+/// itself as a file of today is, a list whose file is missing or changed, or that names
 /// one file twice, is refused with nothing written, and the files are handed over. A
 /// record whose correction stands behind the cut has a row on each page, and one whose correction there is marked stale
 /// has a row on neither and is counted on both. An import into that workspace, which holds a correction's two rows on
@@ -201,31 +199,6 @@ async fn a_page_ends_with_its_8192nd_row_and_judges_a_record_whole() {
     assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
     std::fs::write(&second, &parts[0]).unwrap();
     assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
-    // A FIFO in its place has no writer: the import does not wait for one. An import that waited would be handed the
-    // second file's own bytes by the writer below, whose open finds a reader only then, and would store them.
-    std::fs::remove_file(&second).unwrap();
-    let mode = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
-    rustix::fs::mknodat(
-        rustix::fs::CWD,
-        &second,
-        rustix::fs::FileType::Fifo,
-        mode,
-        0,
-    )
-    .unwrap();
-    let (to, from) = (roots.to.clone(), roots.file.clone());
-    let importing = std::thread::spawn(move || import_in(&to, &from, &[]));
-    while !importing.is_finished() {
-        let mut writer = std::fs::OpenOptions::new();
-        let writer = writer
-            .write(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(&second);
-        let _ = writer.map(|mut writer| writer.write_all(parts[1].as_bytes()));
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    assert_eq!(importing.join().unwrap(), lacks);
-    std::fs::remove_file(&second).unwrap();
     // A list that names the first file twice, by its digest, is no list of an export. Neither is one that names an
     // empty file twice, which holds no line that a second time would show.
     let twice = roots.state.path().join("twice");
@@ -295,6 +268,33 @@ async fn a_page_ends_with_its_8192nd_row_and_judges_a_record_whole() {
     for daemon in daemons {
         daemon.shutdown();
     }
+}
+
+/// A list names two files, and in the second one's place stands a FIFO that nobody writes to. The import ends with its
+/// line for a file that is missing, with no daemon asked. An import that waited there for a writer would not end: this
+/// test gives it none, and a run that does not return ends as a failure (`.config/nextest.toml`).
+///
+/// Rejects an import that opens a file of a set with a wait for a FIFO's writer.
+#[test]
+fn a_fifo_among_the_files_of_a_set_is_not_waited_for() {
+    let roots = roots();
+    let parts = ["one", "two"].map(|id| whole(&[line(id, 1, "", "live", "")]));
+    let digests = parts
+        .each_ref()
+        .map(|part| format!("{:x}", Sha256::digest(part)));
+    let list = format!(
+        "{{\"form\":\"eidnara-workspace-memory-files\",\"version\":1,\"snapshot\":\"{}\",\"count\":2,\"files\":{}}}\n",
+        "0".repeat(64),
+        json!(digests)
+    );
+    std::fs::write(&roots.file, list).unwrap();
+    let member = |nth: usize| format!("{}.{nth}", roots.file.display());
+    std::fs::write(member(1), &parts[0]).unwrap();
+    let mode = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+    let fifo = rustix::fs::FileType::Fifo;
+    rustix::fs::mknodat(rustix::fs::CWD, member(2), fifo, mode, 0).unwrap();
+    let lacks = because("file 2 of 2 is missing or is not the one that the list names");
+    assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
 }
 
 /// The file's line of the memory `id` that holds `summary` alone.

@@ -30,6 +30,11 @@ threads-required = 'num-test-threads'
 # A command that never returns ends as a failure instead of holding the run.
 slow-timeout = { period = "60s", terminate-after = 2 }
 
+# An import that waits for a writer of this test's FIFO never returns, so it ends as a failure.
+[[profile.default.overrides]]
+filter = 'binary(workspace_lifecycle) & test(=pages::a_fifo_among_the_files_of_a_set_is_not_waited_for)'
+slow-timeout = { period = "60s", terminate-after = 2 }
+
 # A look that is not bounded leaves this test's command at a gate that nobody opens, so it ends as a failure.
 [[profile.default.overrides]]
 filter = 'binary(lifecycle_cli) & test(=a_look_that_stalls_withholds_no_refusal)'
