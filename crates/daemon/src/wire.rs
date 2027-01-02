@@ -276,7 +276,7 @@ pub(crate) fn with_its_size(text: &str, place: &std::ops::Range<usize>) -> Optio
 /// The length of the first line of `text` where that is an address that holds the content, above what an editor attached.
 pub(crate) fn address_ahead(text: &str) -> usize {
     let is_one = (text.get(..6)).is_some_and(|ahead| ahead.eq_ignore_ascii_case("[data:"));
-    (text.find('\n').filter(|_| is_one)).map_or(0, |end| end + 1)
+    (is_one.then(|| text.find('\n')).flatten()).map_or(0, |end| end + 1)
 }
 
 /// Tool-arc state the projector carries from one message to the next.

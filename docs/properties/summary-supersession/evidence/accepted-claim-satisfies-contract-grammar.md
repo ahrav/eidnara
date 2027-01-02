@@ -55,7 +55,7 @@ stands in a text mark, `[not typed: "…"]`. Of a block with the mark
 nothing stood behind them, so the text behind the line has no range and closes
 no tag or fence the line opens. Of a user's text that holds a transient given file
 (`WireBlock::given_file`) it gives the text with the file's size in the file's place,
-and counts the typed line by that text. Where such a file of Pi's is kept, the presented text has the mark around it and the
+and counts the typed line by that text. Where such a file of Pi's is kept and holds more than blanks, the presented text has the mark around it and the
 native text has none: `text_parts` says where the words behind the file begin, the ranges are laid along the part's end,
 and none lies ahead of those words.
 `is_typed_text` rejects two forms of native text. The
