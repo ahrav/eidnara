@@ -245,16 +245,33 @@ fn real_and_root(directory: &Path, home: Option<&Path>) -> Option<(PathBuf, Path
         return None;
     }
     real.to_str()?;
-    let root = real
-        .ancestors()
-        .find(|candidate| candidate.join(".git").exists())
-        .unwrap_or(&real)
-        .to_path_buf();
+    let mut root = None;
+    for candidate in real.ancestors() {
+        if holds_git(candidate)? {
+            root = Some(candidate);
+            break;
+        }
+    }
+    let root = root.unwrap_or(&real).to_path_buf();
     let home = home.and_then(|home| std::fs::canonicalize(home).ok());
     if home.is_some_and(|home| home == real || home == root) {
         return None;
     }
     Some((real, root))
+}
+
+/// Whether `directory` holds an entry named `.git` that exists through links, or `None` where the lookup fails for
+/// another cause than absence. A link whose target is absent is no entry, and neither is a name below a component
+/// that is no directory. Any other failure, as of a mount that stopped answering or a directory the user may not
+/// search, says nothing of the entry: read as no entry, it would bind the directory itself, or a checkout above it,
+/// as another project.
+fn holds_git(directory: &Path) -> Option<bool> {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    match std::fs::metadata(directory.join(".git")) {
+        Ok(_) => Some(true),
+        Err(error) if matches!(error.kind(), NotFound | NotADirectory) => Some(false),
+        Err(_) => None,
+    }
 }
 
 /// Whether anything stands at `probe`, a link whose target is absent among it. A probe that fails for another
