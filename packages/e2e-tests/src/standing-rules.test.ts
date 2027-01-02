@@ -488,6 +488,7 @@ describe("storedAndLeftOut", () => {
             message: "msg_invented",
             model: "a-model",
             quote: "Indent with tabs, always.",
+            said_at_ms: 1_798_700_000_000,
             session: "ses_invented",
             source: "memory_capture",
             speaker: "user",
@@ -512,18 +513,10 @@ describe("storedAndLeftOut", () => {
             source: "memory_capture",
         };
         const escaped = JSON.stringify({ ...record, lead: 'For "tabs":' });
-        const anchors = `User stated: Send\n${steps}{"anchors":[30111],"meta":{"lifetime":"x"},"note":"${"n".repeat(1100)}"}`;
-        const begun = `User stated: A record begins ${"w".repeat(948)}\n{"anchor":"head_unavailable","citation":`;
-        const two = `User stated: The record was\n${steps}{"anchor":"x",\n"note":"${"n".repeat(1100)}`;
-        const lines = ["User stated: one", "two", "three", "four", "w".repeat(757)];
-        // A session review can put one of three members ahead of the others in a record that it rewrites.
-        const rewritten = ["changed_by", "contested_by", "ended_by"].map(
-            (member): [ReturnType<typeof captured>, string] => {
-                const summary = `User stated: ${member} ${"w".repeat(830 - member.length)}`;
-                const json = JSON.stringify({ [member]: { memory: "mem_b" }, ...reviewed });
-                return [captured(summary, json), `${summary}\nIndent with tabs, always.`];
-            },
-        );
+        const anchors = `User stated: Send\n${steps}{"leads":[30111],"meta":{"lead":"x"},"note":"${"n".repeat(1100)}"}`;
+        const begun = `User stated: A record begins ${"w".repeat(958)}\n{"lifetime":"lasting","quote":`;
+        const two = `User stated: The record was\n${steps}{"lead":"x",\n"note":"${"n".repeat(1100)}`;
+        const lines = ["User stated: one", "two", "three", "four", "w".repeat(907)];
         // Each result of the search, and what the stages hold of it.
         const cases: [ReturnType<typeof captured>, string][] = [
             [
@@ -545,19 +538,29 @@ describe("storedAndLeftOut", () => {
                 captured('User stated: Keep\n{"retries":30111}', JSON.stringify(record)),
                 'User stated: Keep\n{"retries":30111}\nFor the style guide:\nIndent with tabs, always.',
             ],
-            [captured(long("word", 170), escaped), `${long("word", 170)}\nFor "tabs":`],
-            [captured(long("term"), JSON.stringify(plain)), long("term")],
+            // A text that holds the quotation, and a record with no lead: of what is shown behind it no word is a person's.
+            [
+                captured(
+                    "User stated: Indent with tabs, always.",
+                    JSON.stringify({ lifetime: "lasting", ...plain }),
+                ),
+                "User stated: Indent with tabs, always.",
+            ],
+            [captured(long("word", 193), escaped), `${long("word", 193)}\nFor "tabs":`],
+            [
+                captured(long("term", 197), JSON.stringify({ lifetime: "lasting", ...plain })),
+                long("term", 197),
+            ],
             // The bound counts bytes: this text has fewer characters than the bound, and its record is cut.
             [
-                captured(long("wörd", 135), JSON.stringify(record)),
-                `${long("wörd", 135)}\nFor the style guide:\nIndent with tabs, always.`,
+                captured(long("wörd", 153), JSON.stringify(record)),
+                `${long("wörd", 153)}\nFor the style guide:\nIndent with tabs, always.`,
             ],
-            // The record of a sentence that a session review wrote opens with another member.
+            // The record of a sentence that a session review wrote names it behind the quotation.
             [
-                captured(long("told", 175), JSON.stringify(reviewed)),
-                `${long("told", 175)}\nIndent with tabs, always.`,
+                captured(long("told", 185), JSON.stringify(reviewed)),
+                `${long("told", 185)}\nIndent with tabs, always.`,
             ],
-            ...rewritten,
             // The product cut this text where its line ends had two bytes each, and the answer shows each as a line break.
             [
                 captured(lines.join("\r\n"), JSON.stringify(record)),
@@ -570,6 +573,11 @@ describe("storedAndLeftOut", () => {
             [
                 captured('User stated: The payload is\n{"retries":30111,"source":"ledger"}', ""),
                 'User stated: The payload is\n{"retries":30111,"source":"ledger"}',
+            ],
+            // An object that has another member beside one of a record's is the memory's own.
+            [
+                captured('User stated: Send\n{"lead":"x","retries":30111}', ""),
+                'User stated: Send\n{"lead":"x","retries":30111}',
             ],
             // This text is whole, of 1017 bytes, and the answer shows it with the bound's 1024.
             [captured(own, ""), own],
@@ -594,10 +602,10 @@ describe("storedAndLeftOut", () => {
             // The cut falls ahead of a character of four bytes, so this text has three bytes fewer than the bound.
             [
                 captured(
-                    `User stated: ${"w".repeat(888)}`,
+                    `User stated: ${"w".repeat(993)}`,
                     JSON.stringify({ ...plain, quote: "😀".repeat(40) }),
                 ),
-                `User stated: ${"w".repeat(888)}`,
+                `User stated: ${"w".repeat(993)}`,
             ],
         ];
         // The search packs its results under a budget, so the cases stand in three answers.
@@ -615,18 +623,16 @@ describe("storedAndLeftOut", () => {
         expect(text).toContain('"quote":"Indent\n  with tabs.",');
         expect(text).toContain(`\n  ${own.replace("\n", "\n  ")}\n\n[`);
         // Four answers hold the record cut: inside its quotation behind its lead, ahead of both, and twice behind both.
-        const opens = '{"anchor":"head_unavailable","citation":"descriptor_not_found",';
-        expect(text).toContain(`word end.\n  ${opens}"lead":"For \\"tabs\\":","message":`);
-        expect(text).toContain('"quote":"Indent with tabs, \n');
-        expect(text).toMatch(/term end\.\n {2}\{"anchor":"head_unavailable","citation":"[a-z_]+\n/);
+        expect(text).toContain('word end.\n  {"lead":"For \\"tabs\\":","quote":"Indent w\n');
+        expect(text).toContain('term end.\n  {"lifetime":"lasting"\n');
         expect(text).toMatch(
-            /wörd end\.\n {2}\{.*"quote":"Indent with tabs, always\.","ses.*[^}]\n/,
+            /wörd end\.\n {2}\{.*"quote":"Indent with tabs, always\.","said_at_ms":\d+\n/,
         );
         expect(text).toMatch(
             /told end\.\n {2}\{"lifetime":.*"quote":"Indent with tabs, always\.","rec.*[^}]\n/,
         );
-        expect(text.match(/"stands_alone":true/g)).toHaveLength(4);
-        expect(text.endsWith('"model":"a-model","quote":"😀')).toBe(true);
+        expect(text.match(/"said_at_ms":1798700000000[,}]/g)).toHaveLength(5);
+        expect(text.endsWith('\n  {"quote":"😀')).toBe(true);
         const messages = [
             { role: "user", content: [{ text: "An invented prompt." }] },
             ...answers.flatMap((answer, toolUseId) => [

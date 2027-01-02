@@ -445,18 +445,19 @@ function parsed(json: string): unknown {
 const CUT_END = /… \[truncated\](?: \(eidnara_memory get .+ reads more of it\))?(?=\n*$)/;
 
 /**
- * How a record of capture opens: with the member that stands first where the daemon writes a record's members in their
- * order, which is `anchor` for a memory that capture wrote and one of the others for a sentence that a session review
- * recorded. The list is a copy, and changes with the daemon's `memory_capture.rs`.
+ * How what a search shows of a record of capture opens: with one of the members that the plugins' `shownRationale` leaves
+ * in it. The list is a copy, and changes with that function and with the daemon's `memory_capture.rs`.
  */
-const RECORD_OPENS = /^\{"(?:anchor|changed_by|contested_by|ended_by|lifetime)":/;
+const RECORD_OPENS =
+    /^\{"(?:contests|lead|lifetime|quote|recorded_by|replaces_observation|restates|said_at_ms|stated_again|typed_before)":/;
 
 /**
  * A text of a search's answer as the memory or the summary has it. The product stands each of its lines two spaces in,
- * under its head or its first line, and writes capture's own record as JSON behind a captured memory's text: from the
- * last line that begins as an object to the text's end, which is one line unless the record holds a line end that JSON
- * leaves as it is. Of the record this keeps the words that a person wrote, its `lead` and its `quote`, and none of its
- * names or fixed values. The product cuts a text at its bound, and a record that it cut is no whole JSON: of one line
+ * under its head or its first line, and writes what it shows of capture's own record as JSON behind a captured memory's
+ * text: from the last line that opens as a record does to the text's end, which is one line unless the record holds a
+ * line end that JSON leaves as it is. The record names no source there, so an object with any other member is a memory's
+ * own. Of the record this keeps the words that a person wrote, its `lead` and its `quote`, and none of its names or fixed
+ * values. The product cuts a text at its bound, and a record that it cut is no whole JSON: of one line
  * that opens as a record does and does not parse, in a text of the bound's length, the `lead` and the `quote` are kept
  * where they are whole, and nothing else. That length is counted with three bytes for each line end, and behind the
  * search's own words at the end of a stored text that it cut, which go first. So such a text is as a rule shorter than
@@ -468,7 +469,7 @@ function ownWords(answered: string): string {
     const shown = answered.replace(CUT_END, "");
     const text = shown.replace(/^ {2}/gm, "");
     const lines = text.trimEnd().split("\n");
-    const at = lines.map((line) => line.startsWith('{"')).lastIndexOf(true);
+    const at = lines.map((line) => RECORD_OPENS.test(line)).lastIndexOf(true);
     const last = lines.slice(at);
     const record = parsed(last.join(" ")) as Record<string, unknown> | undefined;
     // The answer shows each line end of a text as a line break and two spaces: three bytes, the most that a line end
@@ -476,8 +477,10 @@ function ownWords(answered: string): string {
     // fewer than the bound, ahead of a character that it would have split.
     const stored = shown.replace(/^\n {2}|\n+$/g, "");
     const isLong = Buffer.byteLength(stored) >= MAX_RENDER_FIELD_BYTES - 3;
-    const isCut = last.length === 1 && isLong && RECORD_OPENS.test(last[0] ?? "");
-    if (at < 0 || (record ? record.source !== "memory_capture" : !isCut)) return text;
+    const isShown = record
+        ? Object.keys(record).every((name) => RECORD_OPENS.test(`{"${name}":`))
+        : last.length === 1 && isLong;
+    if (at < 0 || !isShown) return text;
     const whole = (last[0] ?? "").matchAll(/"(?:lead|quote)":("(?:[^"\\]|\\.)*")/g);
     const said = record ? [record.lead, record.quote] : [...whole].map(([, json]) => parsed(json));
     return [...lines.slice(0, at), ...said].filter((line) => typeof line === "string").join("\n");

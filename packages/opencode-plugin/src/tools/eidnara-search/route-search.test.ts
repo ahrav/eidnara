@@ -1429,20 +1429,14 @@ describe("eidnara_search through the fused route", () => {
         ];
         const contest = { memory: id(2), stated_seq: 1 };
         const oneLine = JSON.stringify({ source: "memory_capture", contested_by: contest });
-        // The same record over several lines, with a line end in a string: each of its lines is shown two spaces in.
+        // The same record over several lines, with a line end in a quotation that the text does not hold: each line of what is shown of it stands two spaces in.
         const several = `{\r\n"source":"memory_capture",\r\n"quote":"300\u2028clients",\r\n"contested_by":${JSON.stringify(contest)}}`;
         const cases = routes.flatMap((routeReply) => [
-            { routeReply, rationale: oneLine, shown: [oneLine] },
+            { routeReply, rationale: oneLine, shown: [] },
             {
                 routeReply,
                 rationale: several,
-                shown: [
-                    "{",
-                    '"source":"memory_capture",',
-                    '"quote":"300',
-                    'clients",',
-                    `"contested_by":{"memory":"${id(2)}","stated_seq":1}}`,
-                ],
+                shown: ['{"quote":"300', 'clients"}'],
             },
         ]);
         for (const { routeReply, rationale, shown } of cases) {

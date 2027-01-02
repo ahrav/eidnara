@@ -47,7 +47,7 @@ export interface MemorySearchResult {
     source: "memory";
     /** The memory's stored text. */
     content: string;
-    /** Decision rationale served alongside the stored text; lexical ranking scores it, so renderers that show ranked text include it. That of a finding is its evidence. */
+    /** What is shown of the decision rationale served alongside the stored text (`shownRationale`). That of a finding is its evidence. */
     rationale?: string;
     score: number;
     /** Kernel object id of the memory (`mem_<32hex>`). */
@@ -507,6 +507,24 @@ export async function resolveContests(args: {
         : undefined;
 }
 
+/** The members of capture's record that a result leaves out: where capture filed the memory, and what has a line of its own. `get` returns them. The daemon's own ranking can match a word in them, since it indexes the rationale whole. */
+const UNSHOWN_MEMBER =
+    /^(?:source|session|message|model|speaker|anchor|citation|citation_block|citation_blocks|citation_evidence|stands_alone|stated_seq|contested_by|ended_by|changed_by)$/;
+
+/** What a result shows behind the stored text: of `record`, the row's `captureRecordOf`, the members that say what was said and when, but no `quote` that the stored text holds; a rationale that is no record as it stands. Empty where nothing is left. */
+function shownRationale(
+    { summary, rationale }: ReadDecision["payload"],
+    record: Record<string, unknown> | undefined,
+): string {
+    if (!record) return rationale;
+    const shown = Object.entries(record).filter(
+        ([name, value]) =>
+            !UNSHOWN_MEMBER.test(name) &&
+            !(name === "quote" && typeof value === "string" && summary.includes(value)),
+    );
+    return shown.length > 0 ? JSON.stringify(Object.fromEntries(shown)) : "";
+}
+
 /** A rejected-approach row emits `anti_memory`. An unparseable stored summary becomes a warning carrying the raw summary as the rejected strategy. Callers pass a previously parsed `antiMemory` value to reuse the parse result, and `stale` as the `policyLabel` of a row marked so. */
 export function memoryResultFromRow(
     row: ReadRow,
@@ -539,13 +557,15 @@ export function memoryResultFromRow(
         };
     }
     const contestingMemoryId = decision ? contestingMemoryOf(row, decision) : undefined;
-    const work = workInProgressOf(row, captureRecordOf(row));
+    const record = captureRecordOf(row);
+    const work = workInProgressOf(row, record);
     const changedBy = decision ? changeOf(row, decision) : undefined;
+    const rationale = decision ? shownRationale(decision.payload, record) : "";
     return {
         source: "memory",
         content: decision?.payload.summary ?? "",
-        // A hit can match in the rationale alone, or in what a capture's record says there, so the rationale renders too; the hit would otherwise display none of the matched terms and read as unrelated.
-        ...(decision?.payload.rationale ? { rationale: decision.payload.rationale } : {}),
+        // A hit can match in the rationale alone, or in what a capture's record says there, so that renders too; the hit would otherwise display none of the matched terms and read as unrelated.
+        ...(rationale ? { rationale } : {}),
         score,
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,

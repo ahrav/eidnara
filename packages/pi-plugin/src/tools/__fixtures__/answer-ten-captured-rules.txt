@@ -1,0 +1,41 @@
+Found 10 results for "release":
+
+[1] [memory] score=1.00 id=mem_e9b55f2aead906fe90c9c48eeaae3995 category=PROJECT_RULES match=lexical
+  User stated: Tag a release before you push it.
+  {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:5c88e7a226e11ad1204cb8d30cd5d6ff6cba69bc32da73134928e17c90c54086"],"lifetime":"lasting","message":"msg_e4223ed20d7eQ0N2V1Q2tnSfv2","model":"anthropic/claude-haiku-4-5","quote":"Tag a release before you push it.","said_at_ms":1767225600000,"session":"ses_ec18eac8d758NqiZ3y4EyQlDm9","source":"memory_capture","speaker":"user","stands_alone":true}
+
+[2] [memory] score=1.00 id=mem_2352da7280f1decc3acf1ba84eb945c9 category=PROJECT_RULES match=lexical
+  User stated: Never cut a release on a Friday.
+  {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:8b5cc4df7eec7d32a7814eca4af047ae33b2d52342667715682e19c25b0b9faa"],"lifetime":"lasting","message":"ca0df2c9","model":"anthropic/claude-haiku-4-5","quote":"Never cut a release on a Friday.","said_at_ms":1767229261000,"session":"e8bc163c-82ee-7187-a328-8c7d4ac636db","source":"memory_capture","speaker":"user","stands_alone":true}
+
+[3] [memory] score=1.00 id=mem_9250b9912ee91d6b46e23299459ecd6e category=PROJECT_RULES match=lexical
+  User stated: Write the release notes in plain English.
+  {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:ac0f09c0f8bf5e7a4b063d863255f16d8ce9abe600e288d934cf313bcbff63eb"],"lifetime":"lasting","message":"msg_29c1b289e752RnVD95Y5SBb0Sv","model":"anthropic/claude-haiku-4-5","quote":"Write the release notes in plain English.","said_at_ms":1767232922000,"session":"ses_ad328846aa18XbKho7AO2tfSew","source":"memory_capture","speaker":"user","stands_alone":true}
+
+[4] [memory] score=1.00 id=mem_de2d91dc0a2580414e9a70f7dfc76af7 category=PROJECT_RULES match=lexical
+  User stated: Keep one branch for each release line.
+  {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:cef7fc13a38180936ffa2635489088778e059f07a5d1beda53f1719d35577631"],"lifetime":"lasting","message":"153812ae","model":"anthropic/claude-haiku-4-5","quote":"Keep one branch for each release line.","said_at_ms":1767236583000,"session":"41242b9f-ae56-7ad4-a6e7-7dfe33cb18d1","source":"memory_capture","speaker":"user","stands_alone":true}
+
+[5] [memory] score=1.00 id=mem_1b2501a20fe1bcd82b48c8db1e0f9dd2 category=PROJECT_RULES match=lexical
+  User stated: Run the load test twice ahead of a release.
+  {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:449777124b1466a8ed667d0dd4c0620993f59e20fb27b3fa8894e957f8762353"],"lifetime":"lasting","message":"msg_2396a1256ac46T2ikXtjx3EO1u","model":"anthropic/claude-haiku-4-5","quote":"Run the load test twice ahead of a release.","said_at_ms":1767240244000,"session":"ses_5b840157e7e8vcikdXnFKL9Qhr","source":"memory_capture","speaker":"user","stands_alone":true}
+
+[6] [memory] score=1.00 id=mem_e6670506c75ce37bd5321e28454d6902 category=PROJECT_RULES match=lexical
+  User stated: Ask me before you delete a release branch.
+  {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:43700797e2f9d4ad38ccf1355df3233453396bfcc8db8e424486e37bae42a9ec"],"lifetime":"lasting","message":"b5f2031e","model":"anthropic/claude-haiku-4-5","quote":"Ask me before you delete a release branch.","said_at_ms":1767243905000,"session":"3b96fc06-4fa8-74a8-aa13-2bda60bebf54","source":"memory_capture","speaker":"user","stands_alone":true}
+
+[7] [memory] score=1.00 id=mem_c2d6ae581bd7abe7c84817a8aa3d4249 category=PROJECT_RULES match=lexical
+  User stated: A release build uses the pinned compiler, never the newest one.
+  {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:f33422b95e3b98310adedc93655de579f6e311120ea0c27c3e2317b5116d6afb"],"lifetime":"lasting","message":"msg_e341fcc488935JV9SfaHSLjh1v","model":"anthropic/claude-haiku-4-5","quote":"A release build uses the pinned compiler, never the newest one.","said_at_ms":1767247566000,"session":"ses_71e769095923vObMkTY27iNhGQ","source":"memory_capture","speaker":"user","stands_alone":true}
+
+[8] [memory] score=1.00 id=mem_a2e311a40a4871818b07957c4a88b884 category=PROJECT_RULES match=lexical
+  User stated: Put the migration and its rollback into the same release.
+  {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:f3e2e400523c506868ca413bc55dc213c38e7084caeb10f6f629d8bf5ee9a160"],"lifetime":"lasting","message":"018c267d","model":"anthropic/claude-haiku-4-5","quote":"Put the migration and its rollback into the same release.","said_at_ms":1767251227000,"session":"13d28fed-9bec-7e66-a7ef-6b017fbefef7","source":"memory_capture","speaker":"user","stands_alone":true}
+
+[9] [memory] score=1.00 id=mem_ba7e7eb1ae6a87992c7bbc82796af721 category=PROJECT_RULES match=lexical
+  User stated: Say in the release notes which settings changed their default.
+  {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:c33352e36a529830a19080a8f145ca61be645a9395570e0b1c692c71d27bc392"],"lifetime":"lasting","message":"msg_59360be60745bUAWRFKnVoRtfv","model":"anthropic/claude-haiku-4-5","quote":"Say in the release notes which settings changed their default.","said_at_ms":1767254888000,"session":"ses_1cb7637b6957QJcFoK4VaIuYb9","source":"memory_capture","speaker":"user","stands_alone":true}
+
+[10] [memory] score=1.00 id=mem_0ed29ae2b9f4305d89a6f89d79fbf774 category=PROJECT_RULES match=lexical
+  User stated: Do not add a dependency in a patch release.
+  {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:0b227dd238234a0b1a29605d2857ea067969f6bdae3c268720dc57f875a48e54"],"lifetime":"lasting","message":"b3af560f","model":"anthropic/claude-haiku-4-5","quote":"Do not add a dependency in a patch release.","said_at_ms":1767258549000,"session":"e72d310d-bb21-7f4c-ae34-da28935b3890","source":"memory_capture","speaker":"user","stands_alone":true}

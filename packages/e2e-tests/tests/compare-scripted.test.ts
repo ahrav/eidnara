@@ -720,7 +720,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             expect(found).toContain(`User stated: ${SAID.port}`);
             // The answer repeats the query in quotation marks behind `for`, which the call's own input does not.
             expect(textOf(lived[3]?.model_input)).toContain(`for "${ASKED_FOR}"`);
-            for (const word of ["zq17", "score=", "[memory]", "memory_capture"]) {
+            for (const word of ["zq17", "score=", "[memory]", "said_at_ms"]) {
                 expect(textOf(lived[3]?.model_input)).toContain(word);
                 expect(found).not.toContain(word);
             }
@@ -1225,9 +1225,11 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
             const record = {
                 anchor: "head_unavailable",
                 citation: "descriptor_not_found",
+                lifetime: "lasting",
                 message: "msg_invented",
                 model: "a-model",
                 quote,
+                said_at_ms: 1_798_700_000_000,
                 session: "ses_invented",
                 source: "memory_capture",
                 speaker: "user",
@@ -1235,8 +1237,10 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
             };
             const summary = "User stated: Indent with tabs.";
             const { text, messages } = searched(summary, JSON.stringify(record));
-            expect(text).toContain(`"quote":"${quote}",`);
-            const required = ["true", "memory_capture", "quote", LIMIT.now];
+            expect(text).toEndWith(
+                `\n  {"lifetime":"lasting","quote":"${quote}","said_at_ms":1798700000000}`,
+            );
+            const required = ["lasting", "1798700000000", "quote", LIMIT.now];
             const rows = required.map((value, i) => row(`kept-for-search-${i}`, "labeled", value));
             const lived = { rows, leftOut: [], messages };
             expect(await lostBy("eidnara", lived, required)).toEqual({
@@ -1247,7 +1251,7 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
             for (const stage of [stages.retrieval, stages.selection]) {
                 const { text: held } = stage as { text: string };
                 expect(held).toContain(`User stated: Indent with tabs.\n${quote}`);
-                for (const word of ["true", "memory_capture", "stands_alone", "msg_invented"])
+                for (const word of ["lasting", "said_at_ms", "1798700000000"])
                     expect(held).not.toContain(word);
             }
         },

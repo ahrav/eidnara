@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { KernelClient, renderToolStateText } from "@eidnara/opencode/shared/kernel-client";
 import { checkoutTree } from "@eidnara/opencode/testing/checkout-tree";
 import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
@@ -480,6 +482,45 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
                 const text = await answered({ query: `harbour${end}ledger` }, rows, isRanked, hits);
                 expect(text.split("\n"), JSON.stringify(end)).toEqual(expected);
             }
+        });
+    }
+
+    for (const isRanked of [false, true]) {
+        it(`show of ten captured rules each rule and when it was said, ${isRanked ? "ranked by the daemon" : "found by the plugins' scan"}, and \`get\` the whole record`, async () => {
+            // An answer of the build that still showed the record whole, with ids of the lengths that the two harnesses give.
+            const file = join(import.meta.dir, "__fixtures__", "answer-ten-captured-rules.txt");
+            const whole = readFileSync(file, "utf8").trimEnd();
+            const rows = [...whole.matchAll(/ id=(\S+) .*\n {2}(.*)\n {2}(.*)/g)].map(
+                ([, object_id = "", summary = "", rationale = ""]) => ({
+                    ...{ object_id, decision_kind: "PROJECT_RULES", summary, rationale },
+                    source_id: "memory_capture",
+                }),
+            );
+            const text = await answered({ query: "release" }, rows, isRanked);
+            expect(rows).toHaveLength(10);
+            for (const { summary } of rows) expect(text).toContain(`\n  ${summary}\n`);
+            expect(Buffer.byteLength(text)).toBeLessThanOrEqual(0.6 * Buffer.byteLength(whole));
+
+            // The scan compares a whole query with the record's session, which the answer does not show.
+            const query = "ses_ec18eac8d758NqiZ3y4EyQlDm9";
+            const match = isRanked ? "fused lanes=dense provenance=unknown" : "exact";
+            expect(await answered({ query }, rows.slice(0, isRanked ? 1 : 10), isRanked)).toBe(
+                `Found 1 result for "${query}":
+
+[1] [memory] score=1.00 id=mem_e9b55f2aead906fe90c9c48eeaae3995 category=PROJECT_RULES match=${match}
+  User stated: Tag a release before you push it.
+  {"lifetime":"lasting","said_at_ms":1767225600000}`,
+            );
+            const { kernel, kernelClient } = fakeKernelResolver();
+            for (const row of rows) kernel.seedDecision(row);
+            const got = await createEidnaraMemoryTools({
+                kernelClient,
+                resolveProjectPath: () => "git:test",
+            }).eidnara_memory.execute(
+                { action: "get", objectIds: ["mem_e9b55f2aead906fe90c9c48eeaae3995"] },
+                { sessionID: "ses-1", directory: process.cwd() } as never,
+            );
+            expect(JSON.parse(String(got)).memories[0].rationale).toBe(rows[0]?.rationale);
         });
     }
 

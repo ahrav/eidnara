@@ -190,6 +190,75 @@ describe("memoryResultFromRow", () => {
     });
 });
 
+describe("what a result shows of capture's record", () => {
+    const quote = "Move the valve to slot four.";
+    const said = `User stated: ${quote}`;
+    /** A record that names every place where capture filed the memory, and `more`. */
+    const record = (more = "") =>
+        `{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:5c"],"message":"msg_1","model":"a-model","quote":"${quote}","session":"ses_1","source":"memory_capture","speaker":"user","stands_alone":true,"stated_seq":4${more}}`;
+    /** The lines of an answer that holds one row, from its header on. */
+    const answer = (rationale: string, input: Partial<Parameters<typeof readRow>[0]> = {}) => {
+        const row = { objectId: OBJECT_A, decisionKind: "PROJECT_RULES", summary: said, rationale };
+        const found = readRow({ ...row, labeled: false, sourceId: "memory_capture", ...input });
+        const result = memoryResultFromRow(found, 1, "lexical");
+        return packSearchResults("q", [result], "/repo").text.split("\n").slice(2);
+    };
+
+    test("is what was said and when, and no line where nothing is left", () => {
+        for (const members of [
+            '"lifetime":"lasting","said_at_ms":1798700000000',
+            '"lead":"For the pump house:"',
+            `"typed_before":"${OBJECT_B}"`,
+            // The last one is a member that this build does not know.
+            '"restates":"mem_2","contests":["mem_3"],"stated_again":{"session":"ses_2"},"tide":{"high":[7]}',
+        ])
+            expect(answer(record(`,${members}`)).slice(1)).toEqual([`  ${said}`, `  {${members}}`]);
+        const report = `Assistant reported: ${quote}`;
+        expect(answer(record(), { summary: report }).slice(1)).toEqual([`  ${report}`]);
+        const rewritten = "The valve belongs in slot four.";
+        expect(answer(record(), { summary: rewritten }).slice(1)).toEqual([
+            `  ${rewritten}`,
+            `  {"quote":"${quote}"}`,
+        ]);
+    });
+
+    test("leaves an ended and a changed statement its own line, and work in progress its class in the header", () => {
+        const header = `[1] [memory] score=1.00 id=${OBJECT_A} category=PROJECT_RULES match=lexical`;
+        const labeled = `${header} trust=[labeled] (kept for search; no line of its own in <project-memory>)`;
+        const by = `"memory":"${OBJECT_B}","session":"ses_2"`;
+        const work = ',"lifetime":"current_work"';
+        const shown = [`  ${said}`, '  {"lifetime":"current_work"}'];
+        const changed = record(`,"changed_by":{"effect":"replaced",${by},"message":"msg_2"}`);
+        expect(answer(changed, { labeled: true })).toEqual([
+            labeled,
+            `  ${said}`,
+            `Changed (replaced) by ${OBJECT_B}`,
+        ]);
+        expect(answer(record(work))).toEqual([
+            `${header} lifetime=current_work state=live`,
+            ...shown,
+        ]);
+        expect(answer(record(`${work},"ended_by":{${by}}`), { labeled: true })).toEqual([
+            `${labeled} lifetime=current_work state=ended`,
+            ...shown,
+            `Ended by ${OBJECT_B}`,
+        ]);
+    });
+
+    test("is the whole rationale, as it is stored, where that is no whole record of capture's", () => {
+        for (const rationale of [
+            "{An agent's reason} for the revision.",
+            record().slice(0, -1),
+            '{"source":"ledger", "session":"ses_1"}',
+        ])
+            expect(answer(rationale).slice(1)).toEqual([`  ${said}`, `  ${rationale}`]);
+        expect(answer(record(), { decisionKind: "FINDING" }).at(-1)).toBe(`Evidence: ${record()}`);
+        const summary = "Trigger: a pump\nRejected strategy: slot four\nRejection reason: it leaks";
+        const rejected = { decisionKind: ANTI_MEMORY_CATEGORY, summary };
+        expect(answer(record(), rejected).at(-1)).toBe(`Rationale: ${record()}`);
+    });
+});
+
 describe("searchKernelMemoryRows match labeling and domain fence", () => {
     test("an object-id query labels hits exact; a text query labels hits lexical", () => {
         const rows = [
@@ -417,7 +486,11 @@ describe("searchKernelMemoryRows captured rules", () => {
             [5, 1, "lexical"],
         ]);
         expect(searchKernelMemoryRows({ rows, query: "relayed", limit: 10 })).toMatchObject([
-            { objectId: id(4), content: `User stated: ${own}`, rationale: stored },
+            {
+                objectId: id(4),
+                content: `User stated: ${own}`,
+                rationale: '{"lifetime":"lasting","quote":"Ship it."}',
+            },
         ]);
     });
 
@@ -741,7 +814,7 @@ describe("a contested statement in explicit search", () => {
         await resolveContests({ client: fromRows(rows).client, results: hits, rows, asOf: null });
         const packed = packSearchResults("gateway client limit", hits, "/repo");
         expect(packed.text).toContain(
-            `  ${statement}\n  ${rationale}\nContested by ${OBJECT_B}: ${JSON.stringify(observation)}`,
+            `  ${statement}\nContested by ${OBJECT_B}: ${JSON.stringify(observation)}`,
         );
         expect(packed.text.match(/Contested by /g)).toHaveLength(1);
         expect(rationale).not.toContain("500");
@@ -775,7 +848,6 @@ describe("a contested statement in explicit search", () => {
                 expect(packSearchResults("q", [hit], "/repo").text.split("\n").slice(2)).toEqual([
                     `[1] [memory] score=1.00 id=${OBJECT_A} category=CONFIG_VALUES match=exact${tag}`,
                     `  ${statement}`,
-                    `  ${rationale}`,
                     ...contest,
                 ]);
             }

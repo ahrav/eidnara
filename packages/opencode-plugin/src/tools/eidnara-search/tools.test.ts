@@ -920,6 +920,7 @@ describe("eidnara_search shows a stored pasted block whole", () => {
 
     const rationale =
         '{"source":"memory_capture","session":"ses-1","message":"native-user-1","lifetime":"status","speaker":"other"}';
+    const shownRecord = '{"lifetime":"status"}';
 
     function seedPasteAndFollower(summary: string) {
         const harness = kernelHarness();
@@ -967,10 +968,10 @@ describe("eidnara_search shows a stored pasted block whole", () => {
         const harness = seedPasteAndFollower(short);
         const lexical = await search(harness, "staging import");
         const follower = lexical.text.indexOf("[2] [memory]");
-        // The whole rationale follows the closing fence on a line of its own.
-        expect(lexical.text.slice(0, follower)).toContain(`${indented(short)}\n  ${rationale}\n`);
+        // What is shown of the rationale follows the closing fence on a line of its own.
+        expect(lexical.text.slice(0, follower)).toContain(`${indented(short)}\n  ${shownRecord}\n`);
         expect((await search(harness, OBJECT_A)).text).toEndWith(
-            `${indented(short)}\n  ${rationale}`,
+            `${indented(short)}\n  ${shownRecord}`,
         );
 
         // Two bytes below the bound the field has room for the line feed and the first byte
