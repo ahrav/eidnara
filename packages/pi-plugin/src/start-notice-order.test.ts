@@ -22,6 +22,7 @@ import {
     statedAddresses,
 } from "@eidnara/opencode/shared/provider-address";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
+import { OWN_PLATFORM } from "@eidnara/opencode/testing/own-platform";
 import { eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
@@ -135,7 +136,11 @@ describe("Pi start notice delivery order", () => {
         await __test.settleMemoryCapture();
 
         expect(notify).toHaveBeenCalledTimes(1);
-        expect(notify.mock.calls[0]?.[0]).toContain("unsupported_install_layout");
+        // This checkout links the host package that the packages name, and has none for another platform's.
+        const reason = OWN_PLATFORM.named_by_packages
+            ? "unsupported_install_layout"
+            : "native_payload_missing";
+        expect(notify.mock.calls[0]?.[0]).toContain(reason);
         expect(notify.mock.calls[0]?.[1]).toBe("warning");
     });
 

@@ -21,19 +21,21 @@ import {
     prebuiltOverride,
     workspaceExampleBinary,
 } from "../packages/e2e-tests/src/rust-runner/daemon-examples";
+import { readReadme } from "../packages/e2e-tests/src/prove-install/readme";
 import { othersCanRename } from "../packages/opencode-plugin/src/shared/safe-ancestor";
 import { canonicalJson } from "./build-host-payload";
 import { isRecord, lockedInputs } from "./host-inputs";
+import { OWN_PLATFORM, packageDir, PLATFORMS } from "./platform-table";
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const VERSION = "0.1.0";
-const PAYLOAD_PACKAGE = "@eidnara/host-linux-x64-gnu";
+const PAYLOAD_PACKAGE = OWN_PLATFORM.package;
 const PACKAGE_DIRS: Record<string, string> = {
     "@eidnara/shm-native": "packages/shm-native",
     "@eidnara/opencode": "packages/opencode-plugin",
     "@eidnara/pi": "packages/pi-plugin",
     "@eidnara/cli": "packages/cli",
-    [PAYLOAD_PACKAGE]: "packages/host-linux-x64-gnu",
+    [PAYLOAD_PACKAGE]: packageDir(OWN_PLATFORM),
 };
 const ORT_LIBRARY = "payload/ort/libonnxruntime.so";
 const BUNDLE_MANIFEST = "payload/model/gte-modernbert-base-f32/manifest.json";
@@ -63,6 +65,7 @@ const LANE_BUDGET_MS = CERTIFICATION_BUDGET_MS + LANE_OBSERVATION_LAG_MS;
 const LANE_SETTLE_TIMEOUT_MS = 2 * LANE_BUDGET_MS;
 /** Packages an operator installs directly. */
 const PARENT_PACKAGES = ["@eidnara/opencode", "@eidnara/pi", "@eidnara/cli"];
+const PAYLOAD_PACKAGES = PLATFORMS.filter((row) => row.named_by_packages).map((row) => row.package);
 /** The `@eidnara/*` edges each packed manifest must declare, all pinned to VERSION. */
 const LEAF_EDGES: Record<
     string,
@@ -70,19 +73,19 @@ const LEAF_EDGES: Record<
 > = {
     "@eidnara/opencode": {
         dependencies: ["@eidnara/shm-native"],
-        optionalDependencies: [PAYLOAD_PACKAGE],
+        optionalDependencies: PAYLOAD_PACKAGES,
     },
     "@eidnara/pi": {
         dependencies: ["@eidnara/shm-native"],
-        optionalDependencies: [PAYLOAD_PACKAGE],
+        optionalDependencies: PAYLOAD_PACKAGES,
     },
     "@eidnara/cli": {
         dependencies: ["@eidnara/shm-native"],
-        optionalDependencies: [PAYLOAD_PACKAGE],
+        optionalDependencies: PAYLOAD_PACKAGES,
     },
     "@eidnara/shm-native": {
         dependencies: [],
-        optionalDependencies: [PAYLOAD_PACKAGE],
+        optionalDependencies: PAYLOAD_PACKAGES,
     },
 };
 const PAYLOAD_TARBALL = [
@@ -94,15 +97,13 @@ const PAYLOAD_TARBALL = [
 ]
     .map((path) => `package/${path}`)
     .sort();
-const { pi } = JSON.parse(
+const LOCKED_PLATFORMS: Record<string, { closures: { pi: Record<string, { manifest_path: string }> } }> = JSON.parse(
     readFileSync(join(rootDir, "release/production-inputs.lock.json"), "utf8"),
-).harnesses as {
-    pi: { closure: { manifest_path: string }; also_qualified?: { closure: { manifest_path: string } }[] };
-};
+).platforms;
 /** The files of each pinned Pi, which setup and doctor of the CLI compare a Pi with. */
-const PI_MANIFESTS = [pi, ...(pi.also_qualified ?? [])].map(
-    ({ closure }) => `package/dist/${basename(closure.manifest_path)}`,
-);
+const PI_MANIFESTS = Object.values(LOCKED_PLATFORMS)
+    .flatMap(({ closures }) => Object.values(closures.pi))
+    .map(({ manifest_path }) => `package/dist/${basename(manifest_path)}`);
 const TEST_FILE = /\.test\./;
 type Pattern = string | RegExp;
 interface TarballRule {
@@ -520,25 +521,43 @@ function assertDaemon(
     );
 }
 
+const REGISTRY = join(rootDir, "packages/e2e-tests/src/prove-install/registry-process.ts");
+
 /**
- * The `package.json` and the install command that README's Install section shows, with `T` replaced by `packsDir`. A
- * section that shows two of either is refused, since nothing says which one a user takes.
+ * Installs `manifest` by `command` in `project`, with a registry of this check's in the place of npm's. Whoever published
+ * a name of Eidnara's in the public one would have a package of his installed, so npm may ask for none.
  */
-export function readmeInstall(
-    readme: string,
-    packsDir: string,
-): { manifest: string; command: string } {
-    const section = /^## Install\n([\s\S]*?)^## /m.exec(readme)?.[1] ?? "";
-    const only = (what: string, pattern: RegExp): string => {
-        const found = [...section.matchAll(pattern)].map((match) => match[1] ?? "");
-        const [first] = found;
-        if (first === undefined || found.length > 1)
-            throw new Error(`README's Install shows ${found.length} of: ${what}`);
-        return first;
-    };
-    const manifest = only("a package.json", /^```json\n([\s\S]*?)^```$/gm);
-    const command = only("an install command", /^(.*\bnpm install\b.*)\nexport PATH=/gm);
-    return { manifest: manifest.replaceAll("file:T/", `file:${packsDir}/`), command };
+function installAskingNoOwnName(
+    what: string,
+    command: string,
+    options: { project: string; manifest: string; env: Record<string, string>; umask?: string },
+): void {
+    const { project, manifest, env, umask } = options;
+    const file = join(tmpRoot, "asked-names");
+    rmSync(file, { force: true });
+    const registry = Bun.spawn(["bun", REGISTRY, file], { stdout: "inherit", stderr: "inherit" });
+    try {
+        const started = Date.now();
+        while (!existsSync(file) && Date.now() - started < DEFAULT_TIMEOUT_MS) Bun.sleepSync(50);
+        writeFileSync(join(project, "package.json"), manifest);
+        const [url = ""] = readFileSync(file, "utf8").split("\n");
+        const install = run(["sh", "-c", command], {
+            cwd: project,
+            env: { ...env, NPM_CONFIG_REGISTRY: url },
+            umask,
+            timeoutMs: 600_000,
+        });
+        assert(install.code === 0, what, describe(install));
+        const names = readFileSync(file, "utf8").split("\n").slice(1, -1);
+        const own = names.filter((name) => name.startsWith("@eidnara"));
+        assert(
+            names.length > 0 && own.length === 0,
+            `${what} asks the registry for ${names.length} names and for none of Eidnara's`,
+            own.join(", "),
+        );
+    } finally {
+        registry.kill();
+    }
 }
 
 /** A daemon whose stop nobody confirmed can still use its files, so the scratch root stays then. */
@@ -627,19 +646,9 @@ function checkReadmeInstall(packsDir: string, umask: "022" | "002"): void {
         if (!showsGroupWritableHome(ids, process.env.GITHUB_ACTIONS === "true"))
             for (const dir of home) chmodSync(dir, 0o755);
     }
-    const { manifest, command } = readmeInstall(
-        readFileSync(join(rootDir, "README.md"), "utf8"),
-        packsDir,
-    );
-    writeFileSync(join(project, "package.json"), manifest);
-    // With an empty npm cache and stand-in tarballs, npm's audit added about 90 seconds to this install.
-    const install = run(["sh", "-c", command], {
-        cwd: project,
-        env: { ...env, npm_config_audit: "false" },
-        umask,
-        timeoutMs: 600_000,
-    });
-    assert(install.code === 0, `README's install under umask ${umask}`, describe(install));
+    const readme = readReadme(readFileSync(join(rootDir, "README.md"), "utf8"), PAYLOAD_PACKAGE);
+    const manifest = readme.manifest.replaceAll("file:T/", `file:${packsDir}/`);
+    installAskingNoOwnName(`README's install under umask ${umask}`, readme.install, { project, manifest, env, umask });
     const cli = join(project, "node_modules", ".bin", "eidnara");
     let stopped = false;
     try {
@@ -903,13 +912,16 @@ function main(): void {
             `      uid ${process.getuid?.()}, gid ${process.getgid?.()}, umask ${process.umask().toString(8)}`,
         );
         for (const umask of ["022", "002"] as const) checkReadmeInstall(packsDir, umask);
-
         const fileDeps = Object.fromEntries(
             Object.entries(tarballs).map(([name, path]) => [
                 name,
                 `file:${path}`,
             ]),
         );
+        // As README's file has it: without an entry of its own a platform that no package names would not be installed, and
+        // a name of another platform would be asked of the registry.
+        const ownPayload = { [PAYLOAD_PACKAGE]: fileDeps[PAYLOAD_PACKAGE] };
+        const standIns = PAYLOAD_PACKAGES.filter((name) => name !== PAYLOAD_PACKAGE).map((name) => [name, fileDeps["@eidnara/shm-native"]]);
         // The Pi extension declares its host packages as optional peers because Pi provides them at load time; the smoke project stands in for Pi, so it installs the pinned versions the package develops against.
         const piPeers = readPiPeerVersions(rootDir);
         // The leaves are absent from `dependencies` so a parent that forgets to declare one fails here.
@@ -921,11 +933,13 @@ function main(): void {
                 ...Object.fromEntries(
                     PARENT_PACKAGES.map((name) => [name, fileDeps[name]]),
                 ),
+                ...(OWN_PLATFORM.named_by_packages ? {} : ownPayload),
                 ...piPeers,
             },
             overrides: {
                 "@eidnara/shm-native": fileDeps["@eidnara/shm-native"],
-                [PAYLOAD_PACKAGE]: fileDeps[PAYLOAD_PACKAGE],
+                ...(OWN_PLATFORM.named_by_packages ? ownPayload : {}),
+                ...Object.fromEntries(standIns),
             },
         };
         writeFileSync(

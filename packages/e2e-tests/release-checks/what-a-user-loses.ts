@@ -10,7 +10,7 @@
  *
  * Of the candidate, the last argument, each user has to get what the list says. Of the releases ahead of it nothing is
  * judged, and where a user got more of one of them, that is said. With `ONLY=TEXT` the users run whose name has that text,
- * and `AT_ONCE` says how many sessions run at a time (3). It needs `openssl` on `PATH`. OpenCode, the plugin and the daemon
+ * and `AT_ONCE` says how many sessions run at a time (3). OpenCode, the plugin and the daemon
  * are real, the keys are made up, and no request for a model leaves the machine.
  */
 import { mkdirSync, writeFileSync } from "node:fs";

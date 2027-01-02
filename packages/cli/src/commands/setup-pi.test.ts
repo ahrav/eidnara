@@ -18,6 +18,7 @@ import { basename, dirname, join } from "node:path";
 
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
+import { ownPlatform } from "@eidnara/opencode/shared/platform";
 import { piMemoryCaptureExecutor } from "@eidnara/pi/memory-capture-native";
 import { parse as parseJsonc } from "comment-json";
 import { installedPluginEntry } from "../adapters/opencode";
@@ -2168,47 +2169,44 @@ describe("runSetup", () => {
     });
 });
 
-describe.if(process.platform === "linux" && process.arch === "x64")(
-    "the fetch of a Pi for the daemon's own calls",
-    () => {
-        const setUp = async (last: boolean, dryRun = false) => {
-            const root = makeTempRoot();
-            setConfigEnv(root, join(root, ".pi", "agent"));
-            const prompts = new MockPrompts({ confirms: [true, false, last] });
-            const did: unknown[] = [];
-            const env: SetupEnvironment = {
-                detectPiBinary: () => ({ path: "/usr/bin/pi", source: "path" }),
-                getPiVersion: () => "99.0.0",
-                getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
-                paths: {
-                    getPiAgentConfigDir: () => join(root, ".pi", "agent"),
-                    getPiUserConfigPath: () => join(root, ".config", "eidnara", "eidnara.jsonc"),
-                    getPiUserExtensionsPath: () => join(root, ".pi", "agent", "settings.json"),
-                },
-                runner: {
-                    root: () => ({ root }),
-                    settle: () => undefined,
-                    hasPi: (_root, pi) => did.push(pi) < 0,
-                    freeBytes: () => undefined,
-                    fetch: async (_root, pi) => void did.push(`for ${pi.path}`),
-                },
-            };
-            const code = await runSetup({ prompts, env, dryRun });
-            const asked = prompts.asked.filter((question) => question.includes("Fetch Pi "));
-            return { code, did, asked: asked.length, said: prompts.messages.join("\n") };
+describe.if(ownPlatform() !== undefined)("the fetch of a Pi for the daemon's own calls", () => {
+    const setUp = async (last: boolean, dryRun = false) => {
+        const root = makeTempRoot();
+        setConfigEnv(root, join(root, ".pi", "agent"));
+        const prompts = new MockPrompts({ confirms: [true, false, last] });
+        const did: unknown[] = [];
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: "/usr/bin/pi", source: "path" }),
+            getPiVersion: () => "99.0.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => join(root, ".pi", "agent"),
+                getPiUserConfigPath: () => join(root, ".config", "eidnara", "eidnara.jsonc"),
+                getPiUserExtensionsPath: () => join(root, ".pi", "agent", "settings.json"),
+            },
+            runner: {
+                root: () => ({ root }),
+                settle: () => undefined,
+                hasPi: (_root, pi) => did.push(pi) < 0,
+                freeBytes: () => undefined,
+                fetch: async (_root, pi) => void did.push(`for ${pi.path}`),
+            },
         };
+        const code = await runSetup({ prompts, env, dryRun });
+        const asked = prompts.asked.filter((question) => question.includes("Fetch Pi "));
+        return { code, did, asked: asked.length, said: prompts.messages.join("\n") };
+    };
 
-        it("goes by the settings that setup writes and the Pi that it found, and by a yes", async () => {
-            const looked = { path: "/usr/bin/pi", version: "99.0.0" };
-            expect(await setUp(true)).toMatchObject({
-                code: 0,
-                asked: 1,
-                did: [looked, "for /usr/bin/pi"],
-            });
-            expect(await setUp(false)).toMatchObject({ code: 0, asked: 1, did: [looked] });
-            const dry = await setUp(true, true);
-            expect(dry).toMatchObject({ code: 0, asked: 0, did: [looked] });
-            expect(dry.said).toContain("[dry-run] would ask whether to fetch a Pi ");
+    it("goes by the settings that setup writes and the Pi that it found, and by a yes", async () => {
+        const looked = { path: "/usr/bin/pi", version: "99.0.0" };
+        expect(await setUp(true)).toMatchObject({
+            code: 0,
+            asked: 1,
+            did: [looked, "for /usr/bin/pi"],
         });
-    },
-);
+        expect(await setUp(false)).toMatchObject({ code: 0, asked: 1, did: [looked] });
+        const dry = await setUp(true, true);
+        expect(dry).toMatchObject({ code: 0, asked: 0, did: [looked] });
+        expect(dry.said).toContain("[dry-run] would ask whether to fetch a Pi ");
+    });
+});

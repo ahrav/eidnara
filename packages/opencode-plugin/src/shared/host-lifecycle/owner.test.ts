@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { OWN_PLATFORM } from "../../testing/own-platform";
 import { UPDATED_SENTENCE } from "../../testing/updated-package";
 import { log } from "../logger";
 import { BootstrapError, checkPlatform } from "./bootstrap";
@@ -65,7 +66,7 @@ function fixture(): Fixture {
     const root = tempRoot();
     const dataRoot = join(root, "data");
     const parentRoot = join(root, "parent");
-    const packageDir = join(parentRoot, "node_modules", "@eidnara", "host-linux-x64-gnu");
+    const packageDir = join(parentRoot, "node_modules", OWN_PLATFORM.package);
     const launcher = Buffer.from("\x7fELF qualified launcher\n");
     const model = Buffer.from("qualified model bytes\n");
     const launcherDigest = sha256(launcher);
@@ -76,9 +77,9 @@ function fixture(): Fixture {
         production_inputs_lock_sha256: "2".repeat(64),
         mode: "production",
         package: {
-            name: "@eidnara/host-linux-x64-gnu",
+            name: OWN_PLATFORM.package,
             version: "0.1.0",
-            target: "linux-x64-gnu",
+            target: OWN_PLATFORM.target,
         },
         platform_floor: { glibc: "2.34" },
         local_embeddings: "qualified",
@@ -105,7 +106,7 @@ function fixture(): Fixture {
     writeFileSync(
         join(packageDir, "package.json"),
         JSON.stringify({
-            name: "@eidnara/host-linux-x64-gnu",
+            name: OWN_PLATFORM.package,
             version: "0.1.0",
         }),
     );
@@ -134,7 +135,7 @@ function prepare(f: Fixture, allowStaging: boolean, parentRoot = f.parentRoot) {
     return prepareManagedLaunchTarget({
         dataRoot: f.dataRoot,
         declaringParentRoot: parentRoot,
-        target: "linux-x64-gnu",
+        target: OWN_PLATFORM.target,
         allowStaging,
     });
 }
@@ -153,7 +154,7 @@ function managedPolicy(
         env: { XDG_DATA_HOME: dataRoot },
         platformReaders: {
             platform: "linux",
-            arch: "x64",
+            arch: OWN_PLATFORM.cpu,
             kernelRelease: () => "6.8.0",
             glibcVersion: () => "2.39",
             procSelfFdUsable: () => true,
@@ -1157,7 +1158,7 @@ describe("managed lifecycle owner", () => {
     test("a plugin is asked for the payload that it finds itself", () => {
         const f = fixture();
         const plugin = join(f.parentRoot, "node_modules", "@eidnara", "opencode");
-        const nested = join(plugin, "node_modules", "@eidnara", "host-linux-x64-gnu");
+        const nested = join(plugin, "node_modules", OWN_PLATFORM.package);
         mkdirSync(plugin, { recursive: true });
         const link = join(f.root, "plugin-link");
         symlinkSync(plugin, link);
@@ -1214,7 +1215,7 @@ describe("managed lifecycle owner", () => {
         const f = fixture();
         writeFileSync(
             join(f.packageDir, "package.json"),
-            JSON.stringify({ name: "@eidnara/host-linux-x64-gnu", version: "0.2.0" }),
+            JSON.stringify({ name: OWN_PLATFORM.package, version: "0.2.0" }),
         );
         expect(() => prepare(f, true)).toThrow(/release contract/);
 
@@ -1232,7 +1233,7 @@ describe("managed lifecycle owner", () => {
 
         writeManifest(f, {
             ...f.manifest,
-            package: { ...(f.manifest.package as object), target: "linux-arm64-gnu" },
+            package: { ...(f.manifest.package as object), target: "linux-riscv64-gnu" },
         });
         expect(() => prepare(f, true)).toThrow(/identity/);
 
@@ -1502,7 +1503,7 @@ describe("managed lifecycle owner", () => {
         expect(
             resolveVerifiedPayload({
                 declaringParentRoot: f.parentRoot,
-                target: "linux-x64-gnu",
+                target: OWN_PLATFORM.target,
             }).payloadDir,
         ).toBe(f.packageDir);
     });

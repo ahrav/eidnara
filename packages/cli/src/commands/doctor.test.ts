@@ -8,9 +8,10 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
+import { OWN_PLATFORM } from "@eidnara/opencode/testing/own-platform";
 import * as adapters from "../adapters";
 import { getAdapter } from "../adapters";
 import { dispatchCli } from "../dispatch";
@@ -139,7 +140,7 @@ describe("eidnara doctor", () => {
                 const source = join(import.meta.dir, "..", "..");
                 const modules = join(root, "install", "node_modules");
                 const cli = join(modules, "@eidnara", "cli");
-                const host = join(modules, "@eidnara", "host-linux-x64-gnu");
+                const host = join(modules, OWN_PLATFORM.package);
                 const launcher = "payload/bin/eidnara-host";
                 const entry = join(cli, "dist", "index.js");
                 const external = ["@eidnara/shm-native", "jsonc-parser"];
@@ -167,7 +168,7 @@ describe("eidnara doctor", () => {
                     );
                 copyFileSync(join(source, "package.json"), join(cli, "package.json"));
                 mkdirSync(join(host, "payload", "bin"), { recursive: true });
-                const identity = { name: "@eidnara/host-linux-x64-gnu", version: "0.1.0" };
+                const identity = { name: OWN_PLATFORM.package, version: "0.1.0" };
                 writeFileSync(join(host, "package.json"), JSON.stringify(identity));
                 writeFileSync(join(host, launcher), "a launcher\n", { mode: 0o755 });
                 // A payload holds more than its launcher, and the manifest lists a file on each side of it.
@@ -182,7 +183,7 @@ describe("eidnara doctor", () => {
                     release_contract_sha256: "1".repeat(64),
                     production_inputs_lock_sha256: "2".repeat(64),
                     mode: "production",
-                    package: { ...identity, target: "linux-x64-gnu" },
+                    package: { ...identity, target: OWN_PLATFORM.target },
                     platform_floor: { glibc: "2.34" },
                     local_embeddings: "qualified",
                     launcher,
@@ -237,6 +238,11 @@ describe("eidnara doctor", () => {
                 expect(lines()).toEqual(alone);
                 rmSync(host, { recursive: true });
                 expect(lines()).toEqual(alone);
+                const gate = checkPlatform();
+                for (const harness of ["opencode", "pi"])
+                    expect(run("doctor", "--harness", harness).stdout.toString()).toContain(
+                        `Platform ${gate.ok && gate.target} (kernel ${release()}, glibc `,
+                    );
             } finally {
                 rmSync(root, { recursive: true, force: true });
             }

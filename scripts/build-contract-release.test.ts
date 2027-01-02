@@ -7,7 +7,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { BUILD_FILE, buildContract, proveAgainstGates, RELEASE_MANIFEST, writeRelease } from "./build-contract-release";
-import { PAYLOAD_TARGET, sha256Hex } from "./build-host-payload";
+import { sha256Hex } from "./build-host-payload";
+import { packageDir, type Platform, PLATFORMS } from "./platform-table";
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WORKFLOW = ".github/workflows/ci.yml";
@@ -59,6 +60,9 @@ function clearOfCargoConfig(dir: string): boolean {
     return dir === dirname(dir) || clearOfCargoConfig(dirname(dir));
 }
 
+/** The platform of the build that this checkout pins. */
+const pinned = BUILD_FILE.replace(/^release\/contract-build-|\.tar\.xz\.b32$/g, "");
+
 describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
     let tmp: string;
     let root: string;
@@ -87,6 +91,24 @@ describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
         clientHolds("");
     };
 
+    /** Pins the release's build to `platform`, as the release manifest's `build.path` does. */
+    const pinTo = ({ target }: Pick<Platform, "target">) => {
+        const file = join(root, RELEASE_MANIFEST);
+        const manifest = JSON.parse(readFileSync(file, "utf8"));
+        manifest.build.path = `release/contract-build-${target}.tar.xz.b32`;
+        writeFileSync(file, JSON.stringify(manifest));
+        return join(root, manifest.build.path);
+    };
+    /** Runs the script of a checkout of its own, which reads the pin of that checkout. */
+    const script = (...args: string[]) => {
+        for (const file of ["build-contract-release.ts", "build-host-payload.ts", "host-inputs.ts", "platform-table.ts", "floor-build.ts"])
+            cpSync(join(rootDir, "scripts", file), join(root, "scripts", file));
+        return spawnSync(process.execPath, [join(root, "scripts/build-contract-release.ts"), ...args], {
+            env: { ...env, TMPDIR: tmp },
+            encoding: "utf8",
+        });
+    };
+
     /** A checkout with the release files and stand-ins for the tools that compile; tar, xz and base32 are the host's. */
     beforeAll(() => {
         const base = [tmpdir(), "/var/tmp"].find((dir) => clearOfCargoConfig(realpathSync(dir)));
@@ -94,12 +116,13 @@ describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
         tmp = realpathSync(mkdtempSync(join(base, "eidnara-contract-")));
         root = join(tmp, "checkout");
         bin = join(tmp, "bin");
-        for (const dir of ["release", PAYLOAD_TARGET.dir, dirname(WORKFLOW)]) mkdirSync(join(root, dir), { recursive: true });
+        const packages = PLATFORMS.map(packageDir);
+        for (const dir of ["release", ...packages, dirname(WORKFLOW)]) mkdirSync(join(root, dir), { recursive: true });
         mkdirSync(bin);
         for (const file of ["host-release.json", "production-inputs.lock.json"]) {
             cpSync(join(rootDir, "release", file), join(root, "release", file));
         }
-        for (const file of [`${PAYLOAD_TARGET.dir}/package.json`, WORKFLOW]) cpSync(join(rootDir, file), join(root, file));
+        for (const file of [...packages.map((dir) => `${dir}/package.json`), WORKFLOW]) cpSync(join(rootDir, file), join(root, file));
         const stale = '"path": "stale", "launcher": "stale", "payload_dir": "stale"';
         const build = `{${stale}, "contract_versions": [7], "program_sha256": "kept"}`;
         writeFileSync(join(root, RELEASE_MANIFEST), `{"contract_version": "1", "not_served": ["kept"], "build": ${build}}`);
@@ -117,7 +140,8 @@ describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
         tool(
             "cargo-zigbuild",
             `[ "$1" = --version ] && exec cat '${join(tmp, "cargo-zigbuild.version")}'
-out="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/release"; mkdir -p "$out/examples"
+for word; do case "$word" in *-linux-gnu.*) triple="\${word%%.*}" ;; esac; done
+out="$CARGO_TARGET_DIR/$triple/release"; mkdir -p "$out/examples"
 printf '%s\\n' "$*" "$CARGO_ENCODED_RUSTFLAGS" "$SOURCE_DATE_EPOCH" "python=\${CARGO_ZIGBUILD_PYTHON_PATH-unset}." >> '${join(tmp, "cargo.log")}'
 for dir in "$CARGO_TARGET_DIR" "$XDG_CACHE_HOME"; do
   case "$dir" in "$TMPDIR"/*) ;; *) echo "not this build's own: $dir" >> '${join(tmp, "cargo.log")}' ;; esac
@@ -328,15 +352,7 @@ chmod 700 "$out/eidnara-host"`,
 
     test("the script writes the release and reports its sizes, and --check builds again, compares and writes nothing", () => {
         sound();
-        for (const file of ["build-contract-release.ts", "build-host-payload.ts", "host-inputs.ts"]) {
-            cpSync(join(rootDir, "scripts", file), join(root, "scripts", file));
-        }
-        const script = (...args: string[]) =>
-            spawnSync(process.execPath, [join(root, "scripts/build-contract-release.ts"), ...args], {
-                env: { ...env, TMPDIR: tmp },
-                encoding: "utf8",
-            });
-        const files = [join(root, BUILD_FILE), join(root, RELEASE_MANIFEST)];
+        const files = [pinTo({ target: pinned }), join(root, RELEASE_MANIFEST)];
         // A rename gives a path another inode, so an equal file written anew shows too.
         const state = () => [readdirSync(join(root, "release")), ...files.map((file) => [readFileSync(file, "utf8"), statSync(file).ino])];
 
@@ -359,6 +375,17 @@ chmod 700 "$out/eidnara-host"`,
         expect([other.status, other.stderr, state()]).toEqual([1, `contract release: ${BUILD_FILE} has the sha256 ${sum}: another build\n`, written]);
         const unknown = script("--chek");
         expect([unknown.status, unknown.stderr, state()]).toEqual([2, "usage: bun scripts/build-contract-release.ts [--check]\n", written]);
+    });
+
+    test.each(PLATFORMS.map((row) => [row.target, row] as const))("a build that is pinned to %s is built for it and says so, whichever machine makes it", (_target, row) => {
+        sound();
+        rmSync(join(tmp, "cargo.log"), { force: true });
+        const file = pinTo(row);
+        const wrote = script();
+        expect([wrote.status, wrote.stderr]).toEqual([0, ""]);
+        expect(readFileSync(join(tmp, "cargo.log"), "utf8")).toContain(` --target ${row.rust_target}.2.28 -p daemon `);
+        const manifest = spawnSync("sh", ["-c", 'base32 -d "$0" | tar -xJOf - build/payload-manifest.json', file], { encoding: "utf8" });
+        expect(JSON.parse(manifest.stdout).package).toMatchObject({ name: row.package, target: row.target });
     });
 
     afterAll(() => rmSync(tmp, { recursive: true, force: true }));

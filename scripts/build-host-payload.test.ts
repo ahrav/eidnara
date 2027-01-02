@@ -23,6 +23,7 @@ import {
     LAUNCHER_PATH,
     loadReleaseContext,
     MANIFEST_SCHEMA,
+    NOTICE_PATH,
     buildPayload,
     PAYLOAD_TARGET,
     type PayloadManifest,
@@ -114,11 +115,14 @@ async function fixtureRoot(dir: string): Promise<string> {
     });
     rmSync(join(dir, PAYLOAD_TARGET.dir, "payload"), { recursive: true, force: true });
     rmSync(join(dir, PAYLOAD_TARGET.dir, "payload-manifest.json"), { force: true });
+    cpSync(join(rootDir, NOTICE_PATH), join(dir, NOTICE_PATH));
     const lockPath = join(dir, "release/production-inputs.lock.json");
     const lock = JSON.parse(readFileSync(lockPath, "utf8")) as {
         inputs: Record<string, Record<string, unknown>>;
+        platforms: Record<string, { inputs: Record<string, Record<string, unknown>> }>;
     };
-    for (const [key, input] of Object.entries(lock.inputs)) {
+    const own = Object.values(lock.platforms).flatMap(({ inputs }) => Object.entries(inputs));
+    for (const [key, input] of [...Object.entries(lock.inputs), ...own]) {
         const bytes = Buffer.from(`fixture ${key}\n`);
         writeFileSync(join(dir, "fixture-inputs", key), bytes);
         input.sha256 = sha256(bytes);
@@ -159,9 +163,9 @@ describe("build-host-payload", () => {
             fakeLauncherScript(contractPath, lockSha256, "release"),
         );
         releaseAddon = join(tmp, "release-addon.cjs");
-        writeFileSync(releaseAddon, fakeAddonModule("release", "linux-x86_64"));
+        writeFileSync(releaseAddon, fakeAddonModule("release", PAYLOAD_TARGET.native_target));
         debugAddon = join(tmp, "debug-addon.cjs");
-        writeFileSync(debugAddon, fakeAddonModule("debug", "linux-x86_64"));
+        writeFileSync(debugAddon, fakeAddonModule("debug", PAYLOAD_TARGET.native_target));
         built = await buildPayload(fixture, "development", {
             outDir: join(tmp, "out"),
             launcherPath,
@@ -393,6 +397,16 @@ describe("build-host-payload", () => {
         expect(() => verifyPayloadDir(built.outDir, built.manifest)).not.toThrow();
     });
 
+    test("a platform with certified embeddings is refused without its ONNX Runtime", () => {
+        const { shadow } = shadowRoot("shadow-no-runtime");
+        expect(() => loadReleaseContext(shadow)).not.toThrow();
+        const lockPath = join(shadow, "release/production-inputs.lock.json");
+        const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+        lock.platforms[PAYLOAD_TARGET.target].inputs = {};
+        writeFileSync(lockPath, JSON.stringify(lock));
+        expect(() => loadReleaseContext(shadow)).toThrow(/has certified_cpu embeddings and no ort_runtime/);
+    });
+
     test("debug-profile addon is refused", async () => {
         await expect(
             buildPayload(fixture, "development", {
@@ -412,12 +426,12 @@ describe("build-host-payload", () => {
                 launcherPath,
                 addonPath: foreignAddon,
             }),
-        ).rejects.toThrow(/linux-x86_64 addon; .* reports darwin-arm64/);
+        ).rejects.toThrow(new RegExp(`${PAYLOAD_TARGET.native_target} addon; .* reports darwin-arm64`));
     });
 
     test("an addon without the estimateTokens export is refused", async () => {
         const stale = join(tmp, "stale-addon.cjs");
-        writeFileSync(stale, fakeAddonModule("release", "linux-x86_64", null));
+        writeFileSync(stale, fakeAddonModule("release", PAYLOAD_TARGET.native_target, null));
         await expect(
             buildPayload(fixture, "development", {
                 outDir: join(tmp, "out-stale"),
@@ -436,7 +450,7 @@ describe("build-host-payload", () => {
             ["throws", '() => { throw new Error("no vocabulary"); }'],
         ] as const) {
             const broken = join(tmp, `broken-${name}-addon.cjs`);
-            writeFileSync(broken, fakeAddonModule("release", "linux-x86_64", body));
+            writeFileSync(broken, fakeAddonModule("release", PAYLOAD_TARGET.native_target, body));
             await expect(
                 buildPayload(fixture, "development", {
                     outDir: join(tmp, `out-broken-${name}`),
@@ -471,6 +485,7 @@ describe("build-host-payload", () => {
         for (const dir of ["release", "fixture-inputs", "target", PAYLOAD_TARGET.dir]) {
             cpSync(join(fixture, dir), join(shadow, dir), { recursive: true });
         }
+        cpSync(join(fixture, NOTICE_PATH), join(shadow, NOTICE_PATH));
         return { shadow, packageDir: join(shadow, PAYLOAD_TARGET.dir) };
     }
 
@@ -665,6 +680,15 @@ describe("build-host-payload", () => {
             "--addon must name a .so or .node file",
         );
         expect(existsSync(join(tmp, "out-cjs"))).toBe(false);
+    });
+
+    test("the CLI takes no launcher of the caller's for a payload on the oldest glibc", () => {
+        const script = join(rootDir, "scripts", "build-host-payload.ts");
+        const given = [process.execPath, script, "--floor", "--out", "out-floor", "--launcher", releaseLauncherPath];
+        const run = Bun.spawnSync(given, { cwd: tmp, stdout: "pipe", stderr: "pipe" });
+        expect(run.exitCode).toBe(2);
+        expect(run.stderr.toString()).toContain("--floor builds the launcher and the addon itself");
+        expect(existsSync(join(tmp, "out-floor"))).toBe(false);
     });
 
     test("payloadManifestDigest equals the digest of the written file minus its newline", async () => {

@@ -24,6 +24,7 @@
  * for which it prints `LEFT BEHIND`, leave messages in the directories `pi-e2e-*` and `opencode-e2e-*` of the temporary
  * directory.
  */
+
 import {
     existsSync,
     mkdirSync,
@@ -52,6 +53,7 @@ import {
     Store,
     type Terminal,
 } from "../src/installed-update";
+import { PAYLOAD_PACKAGE } from "../src/payload-package";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { memoryBlock, requestsFor } from "../src/standing-rules";
 
@@ -296,7 +298,7 @@ class Case {
     async away(text: string, session: string, isFork?: boolean): Promise<string> {
         this.at = "the stop of the daemon";
         await this.install.stopDaemon(this.user.dataDir);
-        const payload = this.install.package("host-linux-x64-gnu");
+        const payload = this.install.package(PAYLOAD_PACKAGE);
         renameSync(payload, `${payload}.away`);
         try {
             return await this.refused(text, session, undefined, isFork);

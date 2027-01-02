@@ -59,6 +59,10 @@
         "typescript": "5.9.3",
       },
     },
+    "packages/host-linux-arm64-gnu": {
+      "name": "@eidnara/host-linux-arm64-gnu",
+      "version": "0.1.0",
+    },
     "packages/host-linux-x64-gnu": {
       "name": "@eidnara/host-linux-x64-gnu",
       "version": "0.1.0",
@@ -296,6 +300,8 @@
     "@eidnara/e2e-tests": ["@eidnara/e2e-tests@workspace:packages/e2e-tests"],
 
     "@eidnara/fs-observer": ["@eidnara/fs-observer@workspace:packages/fs-observer"],
+
+    "@eidnara/host-linux-arm64-gnu": ["@eidnara/host-linux-arm64-gnu@workspace:packages/host-linux-arm64-gnu"],
 
     "@eidnara/host-linux-x64-gnu": ["@eidnara/host-linux-x64-gnu@workspace:packages/host-linux-x64-gnu"],
 

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { type DaemonReason, remediationForReason } from "../shared/host-lifecycle/contract";
 import { HostLifecyclePolicy, type LifecyclePolicyOptions } from "../shared/host-lifecycle/policy";
 import { shellQuote } from "../shared/shell-quote";
+import { OWN_PLATFORM } from "./own-platform";
 
 /** Written by hand, so that no test takes it from the module that says it. */
 export const UPDATED_SENTENCE =
@@ -56,7 +57,7 @@ export function refusingInstall(root: string) {
                 launchTarget: { kind: "test-binary", path: launcher },
                 platformReaders: {
                     platform: "linux",
-                    arch: "x64",
+                    arch: OWN_PLATFORM.cpu,
                     kernelRelease: () => "6.1.0",
                     glibcVersion: () => "2.34",
                     procSelfFdUsable: () => true,

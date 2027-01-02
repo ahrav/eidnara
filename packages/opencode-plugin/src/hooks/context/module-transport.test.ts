@@ -56,6 +56,7 @@ import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
 import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
+import { lockedPlatform, ownPlatform } from "../../shared/platform";
 import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
 import { CAPTURE_QUEUE } from "../../testing/capture-queue-block";
 import { answerOf } from "../../testing/command-answer";
@@ -82,6 +83,9 @@ import {
 import type { ModuleMethod } from "./module-wire";
 import { TransformCaptureAdmission } from "./transform-capture";
 import { createTransformSessionClient, type TransformPassSource } from "./transform-session-client";
+
+/** The Node.js that setup fetches on this machine. */
+const NODE_PACKAGE = lockedPlatform()?.node_package ?? "";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../..");
 
@@ -6324,6 +6328,7 @@ describe("generation-sensitive not-sent outcomes", () => {
 
 describe("managed startup envelope harness closures", () => {
     const parents: readonly string[] = hostRelease.packages.parents;
+    const [pinnedOpenCode] = __moduleTransportTest.lockedHarnessClosures("opencode");
     const resolveWithin = (root: string) => (path: string) => path.replace(/^\/proc\/self/, root);
 
     test("the closure harness names are exactly the lock's harnesses", () => {
@@ -6364,7 +6369,7 @@ describe("managed startup envelope harness closures", () => {
             expect(envelope, program).toEqual({
                 schema: 2,
                 opencode: {
-                    manifest_sha256: productionInputs.harnesses.opencode.closure.sha256,
+                    manifest_sha256: pinnedOpenCode?.manifest_sha256,
                     source_roots: { runtime: `/home/u/${program}` },
                 },
                 credentials: { OPENAI_API_KEY: "secret" },
@@ -6379,7 +6384,7 @@ describe("managed startup envelope harness closures", () => {
         const elsewhere = {
             ...closure,
             manifest_sha256: "0".repeat(64),
-            platforms: ["another-platform"],
+            anchors: {},
         };
         const offer = (closures: (typeof closure)[]) => {
             const reasons: string[] = [];
@@ -6403,7 +6408,13 @@ describe("managed startup envelope harness closures", () => {
         expect(offer([elsewhere])).toEqual({
             digest: elsewhere.manifest_sha256,
             roots: {},
-            reasons: ["the closure is qualified for another-platform only"],
+            reasons: ["the lock names no anchor for runtime"],
+        });
+        // As on a machine that no platform is for: nothing is named to the daemon, not a digest either.
+        expect(offer([])).toEqual({
+            digest: undefined,
+            roots: undefined,
+            reasons: ["no release is pinned for this machine's platform"],
         });
     });
 
@@ -6418,7 +6429,7 @@ describe("managed startup envelope harness closures", () => {
         expect(named).toEqual({
             schema: 2,
             opencode: {
-                manifest_sha256: productionInputs.harnesses.opencode.closure.sha256,
+                manifest_sha256: pinnedOpenCode?.manifest_sha256,
                 source_roots: {},
             },
         });
@@ -6680,7 +6691,7 @@ describe("managed startup envelope harness closures", () => {
             const own = { "pi-install": join(data, "own"), runtime: "/opt/node/bin" };
             // Without its Node.js nothing is there to offer.
             expect(offered("22.19.0").withheld).toBeDefined();
-            lay("node_modules/node-linux-x64/bin/node");
+            lay(`node_modules/${NODE_PACKAGE}/bin/node`);
             expect(offered("22.19.0")).toEqual({
                 candidate: candidate(),
                 passedOver: `Node 22.19.0 is not the pinned Node ${pinned}`,
@@ -6720,13 +6731,13 @@ describe("managed startup envelope harness closures", () => {
             expect(offered().passedOver).toBe(passedOver);
             // What is gone or of a release that the lock names no more takes nothing from this Pi.
             expect(offered(pinned, [newer]).candidate?.source_roots).toEqual({});
-            rmSync(join(fetchedPiPath(data), "node_modules/node-linux-x64"), { recursive: true });
+            rmSync(join(fetchedPiPath(data), `node_modules/${NODE_PACKAGE}`), { recursive: true });
             expect(offered().candidate?.source_roots).toEqual(own);
         });
 
         test("is looked for below the data root, for Pi alone", () => {
             layPi();
-            lay("node_modules/node-linux-x64/bin/node");
+            lay(`node_modules/${NODE_PACKAGE}/bin/node`);
             expect(withheldRunner("pi")).toBeUndefined();
             const pi = buildManagedStartupEnvelope("@eidnara/pi", {}, "/opt/node", "/opt/pi");
             expect(pi.pi).toEqual(candidate());
@@ -6744,7 +6755,7 @@ describe("managed startup envelope harness closures", () => {
                 const name = place.slice(place.lastIndexOf("node_modules/") + 13);
                 files[`${place}/package.json`] = JSON.stringify({ name, version });
             }
-            files["node_modules/node-linux-x64/bin/node"] = "";
+            files[`node_modules/${NODE_PACKAGE}/bin/node`] = "";
             for (const [path, text] of Object.entries(files)) {
                 mkdirSync(dirname(join(root, at, path)), { recursive: true });
                 writeFileSync(join(root, at, path), text);
@@ -7008,6 +7019,21 @@ describe("managed startup envelope harness closures", () => {
         ).toThrow(/size cap/);
     });
 
+    test("a closure that the lock does not call qualified is offered to nobody", () => {
+        const closures = () =>
+            __moduleTransportTest.lockedHarnessClosures("opencode").map(({ version }) => version);
+        const own =
+            lockedPlatform()?.closures.opencode?.[productionInputs.harnesses.opencode.version];
+        if (own === undefined) throw new Error("the lock names no closure for opencode");
+        expect(closures()).toEqual([productionInputs.harnesses.opencode.version]);
+        Object.assign(own, { qualified: false });
+        try {
+            expect(closures()).toEqual([]);
+        } finally {
+            Object.assign(own, { qualified: true });
+        }
+    });
+
     test("the lock's anchors name the manifest's executable, interpreter, or entrypoint node", () => {
         for (const [harness, spec] of Object.entries(productionInputs.harnesses)) {
             const locked = [spec, ...("also_qualified" in spec ? spec.also_qualified : [])];
@@ -7017,9 +7043,12 @@ describe("managed startup envelope harness closures", () => {
             expect(closures.map(({ version }) => version)).toEqual(
                 locked.map(({ version }) => version),
             );
-            for (const [index, closure] of closures.entries()) {
-                const pinned = locked[index]?.closure;
-                if (pinned === undefined) throw new Error(`the lock holds closure ${index}`);
+            for (const closure of closures) {
+                const target = ownPlatform()?.target as keyof typeof productionInputs.platforms;
+                const own: Record<string, { sha256: string; manifest_path: string }> =
+                    productionInputs.platforms[target].closures[harness as "opencode" | "pi"];
+                const pinned = own[closure.version];
+                if (pinned === undefined) throw new Error(`the lock holds ${closure.version}`);
                 expect(closure.manifest_sha256).toBe(pinned.sha256);
                 const manifest = JSON.parse(
                     readFileSync(join(REPO_ROOT, pinned.manifest_path), "utf8"),

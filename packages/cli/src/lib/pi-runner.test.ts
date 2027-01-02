@@ -17,7 +17,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import { unfitPi, unfitPiPath } from "@eidnara/opencode/shared/runner-offer";
+import { ownPlatform } from "@eidnara/opencode/shared/platform";
+import { lockedHarnessClosures, unfitPi, unfitPiPath } from "@eidnara/opencode/shared/runner-offer";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { mountNotTold, mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
 import npmPackage from "../../../../release/pi-runner/package.json";
@@ -27,6 +28,7 @@ import {
     fetchedPi,
     fetchPi,
     freeBytes,
+    npmFiles,
     offerPi,
     PINNED_NODE,
     PINNED_PI_RELEASES,
@@ -49,6 +51,22 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(data, { recursive: true, force: true }));
 
+/** The Node.js that setup fetches on the machine of this test, and the one of another kind of machine. */
+const NODE_PACKAGE = `node-linux-${process.arch}`;
+const OTHER_NODE_PACKAGE = process.arch === "x64" ? "node-linux-arm64" : "node-linux-x64";
+
+/** What the question says of each machine, by the archives on npm's registry and what they hold. */
+const SIZES = {
+    x64: {
+        question: "63 MB to load, and 364 MB of the disk for good: 221 MB as fetched and 143 MB",
+        needed: 426,
+    },
+    arm64: {
+        question: "63 MB to load, and 357 MB of the disk for good: 217 MB as fetched and 140 MB",
+        needed: 419,
+    },
+}[process.arch as "x64" | "arm64"];
+
 const PI_OF_USER = { path: "/usr/bin/pi", version: "99.0.0" };
 
 /** A disk with 4,096,000 bytes free, whatever else runs on this host. */
@@ -70,12 +88,42 @@ describe("the lock that npm gets", () => {
             Object.fromEntries(Object.entries(packages).map(([at, { version }]) => [at, version])),
         ).toEqual({
             ...newest.closure.anchors["pi-install"].packages,
+            "node_modules/node-linux-arm64": PINNED_NODE,
             "node_modules/node-linux-x64": PINNED_NODE,
         });
         for (const entry of Object.values(packages)) {
             expect(entry.integrity).toMatch(/^sha512-[A-Za-z0-9+/]{86}==$/);
             // With one the user's own registry would not be asked.
             expect(entry).not.toHaveProperty("resolved");
+        }
+    });
+
+    it("has the Node.js of one machine alone, and for x64 is byte for byte what it was with that platform alone", () => {
+        const given = (node: string) =>
+            Object.values(npmFiles(node)).map((of) => JSON.stringify(of));
+        // The digests of both files at 451186dbc9, ahead of a second platform.
+        expect(given("node-linux-x64").map(sha256)).toEqual([
+            "16252fc1b3d888d6eaba830ef2d359ba0340d1a8f822a9c537a715f61cd5322c",
+            "01e248e49a7d77a9afbddaa57d82e39cdea2e434886d5c02415c773e76b500c2",
+        ]);
+        for (const [node, other] of [
+            ["node-linux-x64", "node-linux-arm64"],
+            ["node-linux-arm64", "node-linux-x64"],
+        ] as const)
+            for (const file of given(node)) {
+                expect(file).toContain(`"${node}":"${PINNED_NODE}"`);
+                expect(file).not.toContain(other);
+            }
+    });
+
+    it("comes with the size of the files that the daemon copies on each platform", () => {
+        for (const { closures, pi_runner_bytes } of Object.values(productionInputs.platforms)) {
+            const { manifest_path } = closures.pi["1.12.0"];
+            const text = readFileSync(join(import.meta.dir, "../../../..", manifest_path), "utf8");
+            const { nodes } = JSON.parse(text) as { nodes: { size_bytes: number }[] };
+            expect(nodes.reduce((sum, { size_bytes }) => sum + size_bytes, 0)).toBe(
+                pi_runner_bytes.copied,
+            );
         }
     });
 });
@@ -167,7 +215,7 @@ describe("whether a Pi is a pinned one", () => {
     );
 });
 
-describe.if(process.platform !== "win32")("the fetch", () => {
+describe.if(ownPlatform() !== undefined)("the fetch", () => {
     /** An npm that notes how it was run and ends as `end` says. */
     function npm(end: string): string[] {
         const program = lay("npm.sh", `#!/bin/sh\necho "$@" > ran\nenv > env\n${end}\n`);
@@ -242,11 +290,9 @@ describe.if(process.platform !== "win32")("the fetch", () => {
                 if (value === undefined) delete process.env[name];
                 else process.env[name] = value;
         }
-        for (const [name, content] of [
-            ["package.json", npmPackage],
-            ["package-lock.json", npmLock],
-        ] as const)
-            expect(JSON.parse(readFileSync(join(directory(), name), "utf8"))).toEqual(content);
+        // What these two files hold for each platform is the matter of the tests of the lock above.
+        for (const [name, content] of Object.entries(npmFiles(NODE_PACKAGE)))
+            expect(readFileSync(join(directory(), name), "utf8")).toBe(JSON.stringify(content));
     });
 
     it("notes the Pi that it fetches for where that one is of a pinned release, and of another one nothing", async () => {
@@ -362,7 +408,7 @@ describe.if(process.platform !== "win32")("the fetch", () => {
         );
         expect(
             await failed(
-                "npm error code E404\nnpm error 404 Not Found - GET http://r/node-linux-x64",
+                `npm error code E404\nnpm error 404 Not Found - GET http://r/${NODE_PACKAGE}`,
             ),
         ).toContain(`under Node.js ${PINNED_NODE} from nodejs.org brings the daemon both`);
         expect(
@@ -386,67 +432,64 @@ describe.if(process.platform !== "win32")("the fetch", () => {
     });
 });
 
-describe.if(process.platform === "linux" && process.arch === "x64")(
-    "where a fetch would go",
-    () => {
-        const before = process.env.XDG_DATA_HOME;
-        beforeEach(() => {
-            process.env.XDG_DATA_HOME = data;
-        });
-        afterEach(() => {
-            if (before === undefined) delete process.env.XDG_DATA_HOME;
-            else process.env.XDG_DATA_HOME = before;
-        });
+describe.if(ownPlatform() !== undefined)("where a fetch would go", () => {
+    const before = process.env.XDG_DATA_HOME;
+    beforeEach(() => {
+        process.env.XDG_DATA_HOME = data;
+    });
+    afterEach(() => {
+        if (before === undefined) delete process.env.XDG_DATA_HOME;
+        else process.env.XDG_DATA_HOME = before;
+    });
 
-        it("is refused where the launcher would refuse Eidnara's own directory, and nothing is written", () => {
-            chmodSync(data, 0o700);
-            const own = join(data, "eidnara");
-            expect(runnerRoot()).toEqual({ root: data });
-            expect(readdirSync(data)).toEqual([]);
-            mkdirSync(own, { mode: 0o700 });
-            expect(runnerRoot()).toEqual({ root: data });
-            chmodSync(own, 0o770);
-            expect(runnerRoot()).toEqual({
-                refused: expect.stringContaining("open to other users"),
-            });
-            rmSync(own, { recursive: true });
-            mkdirSync(join(data, "elsewhere"), { mode: 0o700 });
-            symlinkSync(join(data, "elsewhere"), own);
-            expect(runnerRoot()).toEqual({
-                refused: expect.stringContaining(`Eidnara cannot use '${own}': `),
-            });
-            expect(readdirSync(join(data, "elsewhere"))).toEqual([]);
+    it("is refused where the launcher would refuse Eidnara's own directory, and nothing is written", () => {
+        chmodSync(data, 0o700);
+        const own = join(data, "eidnara");
+        expect(runnerRoot()).toEqual({ root: data });
+        expect(readdirSync(data)).toEqual([]);
+        mkdirSync(own, { mode: 0o700 });
+        expect(runnerRoot()).toEqual({ root: data });
+        chmodSync(own, 0o770);
+        expect(runnerRoot()).toEqual({
+            refused: expect.stringContaining("open to other users"),
         });
+        rmSync(own, { recursive: true });
+        mkdirSync(join(data, "elsewhere"), { mode: 0o700 });
+        symlinkSync(join(data, "elsewhere"), own);
+        expect(runnerRoot()).toEqual({
+            refused: expect.stringContaining(`Eidnara cannot use '${own}': `),
+        });
+        expect(readdirSync(join(data, "elsewhere"))).toEqual([]);
+    });
 
-        // Rejects a line that loses which cause it is, and one that adds a second text to another reason's.
-        it("names the data root on which nothing may run, and behind it what the mount check found", () => {
-            const read = fs.readFileSync;
-            let mounts = "";
-            const mounted = spyOn(fs, "readFileSync").mockImplementation(((...of) =>
-                of[0] === "/proc/self/mounts" ? mounts : read(...of)) as typeof read);
-            try {
-                for (const [table, detail, said] of [
-                    [mountTable(data, "rw,noexec"), "data root mount is noexec", noProgramRuns],
-                    ["host:/x / nfs4 rw 0 0\n", "unsupported filesystem type nfs4", noProgramRuns],
-                    ["", "no mount contains the data root", mountNotTold],
-                ] as const) {
-                    mounts = table;
-                    expect(runnerRoot()).toEqual({
-                        refused: `${said(shellQuote(data))} The data root cannot be used: ${detail}.`,
-                    });
-                }
-                chmodSync(data, 0o777);
+    // Rejects a line that loses which cause it is, and one that adds a second text to another reason's.
+    it("names the data root on which nothing may run, and behind it what the mount check found", () => {
+        const read = fs.readFileSync;
+        let mounts = "";
+        const mounted = spyOn(fs, "readFileSync").mockImplementation(((...of) =>
+            of[0] === "/proc/self/mounts" ? mounts : read(...of)) as typeof read);
+        try {
+            for (const [table, detail, said] of [
+                [mountTable(data, "rw,noexec"), "data root mount is noexec", noProgramRuns],
+                ["host:/x / nfs4 rw 0 0\n", "unsupported filesystem type nfs4", noProgramRuns],
+                ["", "no mount contains the data root", mountNotTold],
+            ] as const) {
+                mounts = table;
                 expect(runnerRoot()).toEqual({
-                    refused: expect.not.stringContaining("The data root cannot be used"),
+                    refused: `${said(shellQuote(data))} The data root cannot be used: ${detail}.`,
                 });
-            } finally {
-                mounted.mockRestore();
             }
-        });
-    },
-);
+            chmodSync(data, 0o777);
+            expect(runnerRoot()).toEqual({
+                refused: expect.not.stringContaining("The data root cannot be used"),
+            });
+        } finally {
+            mounted.mockRestore();
+        }
+    });
+});
 
-describe.if(process.platform === "linux" && process.arch === "x64")("whether a Pi is there", () => {
+describe.if(ownPlatform() !== undefined)("whether a Pi is there", () => {
     const { source_path } = newest.closure.anchors["pi-install"];
     let node: string;
     let pi: { path: string; version: string };
@@ -466,9 +509,9 @@ describe.if(process.platform === "linux" && process.arch === "x64")("whether a P
         release.version === NEWEST ? files() : [file("runtime", "node", "of another release")],
     );
     const directory = () => fetchedPiPath(data);
-    const layFetched = () => {
+    const layFetched = (nodePackage = NODE_PACKAGE) => {
         layNewest("eidnara/pi-runner", `#!${node}\n`);
-        lay("eidnara/pi-runner/node_modules/node-linux-x64/bin/node", program(PINNED_NODE));
+        lay(`eidnara/pi-runner/node_modules/${nodePackage}/bin/node`, program(PINNED_NODE));
         lay("eidnara/pi-runner/package.json", "{}");
     };
     beforeEach(() => {
@@ -512,8 +555,19 @@ describe.if(process.platform === "linux" && process.arch === "x64")("whether a P
         expect(steps.hasPi(data, PI_OF_USER)).toBeFalse();
     });
 
+    it("is offered one where a home came from another kind of machine, and what was fetched there stays until then", async () => {
+        // Whole but for the package of Node.js, so a look that takes whichever one is there finds nothing amiss.
+        layFetched(OTHER_NODE_PACKAGE);
+        steps.settle(data, PI_OF_USER);
+        expect(steps.hasPi(data, PI_OF_USER)).toBeFalse();
+        expect(existsSync(join(directory(), "node_modules", OTHER_NODE_PACKAGE))).toBeTrue();
+        layFetched();
+        expect(steps.hasPi(data, PI_OF_USER)).toBeTrue();
+    });
+
     it("takes the daemon's own copy of the newest release where each file of it is whole", () => {
-        const copy = `eidnara/harness-closures/${newest.closure.sha256}/files`;
+        const pinned = lockedHarnessClosures("pi").find(({ version }) => version === NEWEST);
+        const copy = `eidnara/harness-closures/${pinned?.manifest_sha256}/files`;
         for (const [path, text] of [
             [source_path, `#!${node}\n`],
             ["node", program(PINNED_NODE)],
@@ -538,7 +592,7 @@ describe.if(process.platform === "linux" && process.arch === "x64")("whether a P
     });
 });
 
-describe.if(process.platform === "linux" && process.arch === "x64")("the offer of a fetch", () => {
+describe.if(ownPlatform() !== undefined)("the offer of a fetch", () => {
     const NAMED = { history_summarizer: { model: "anthropic/m", disallowed_tools: [] } };
     const WITHOUT =
         "Without a Pi of its own Eidnara does not fold history or sort memories for your Pi sessions. Stored memories stay available.";
@@ -589,7 +643,7 @@ describe.if(process.platform === "linux" && process.arch === "x64")("the offer o
     it("names the source and all that it takes of the disk, and fetches by a yes alone", async () => {
         const yes = await offered(true);
         expect(yes.said[0]).toContain(
-            `Fetch Pi ${NEWEST} and Node.js ${PINNED_NODE} from the registry of your npm? 63 MB to load, and 364 MB of the disk for good: 221 MB as fetched and 143 MB for the daemon's copy, `,
+            `Fetch Pi ${NEWEST} and Node.js ${PINNED_NODE} from the registry of your npm? ${SIZES.question} for the daemon's copy, `,
         );
         // Enter alone fetches nothing.
         expect(yes.said[0]).toEndWith(
@@ -647,9 +701,9 @@ describe.if(process.platform === "linux" && process.arch === "x64")("the offer o
             const { said } = await offered(true, own);
             expect(said).toEqual([expect.stringContaining("/srv/\\u001b[2Kda\\u000ata")]);
         }
-        const full = await offered(true, { freeBytes: () => 425_000_000 });
+        const full = await offered(true, { freeBytes: () => (SIZES.needed - 1) * 1_000_000 });
         expect(full.said).toEqual([
-            `warn: Eidnara can fetch a Pi for its own calls, which needs 426 MB free below ${data}, and 425 MB are. ${WITHOUT} Once there is room, run \`eidnara setup --harness pi\` again.`,
+            `warn: Eidnara can fetch a Pi for its own calls, which needs ${SIZES.needed} MB free below ${data}, and ${SIZES.needed - 1} MB are. ${WITHOUT} Once there is room, run \`eidnara setup --harness pi\` again.`,
         ]);
         expect((await offered(true, { freeBytes: () => undefined })).fetches).toBe(1);
         expect(existsSync(fetchedPiPath(data))).toBeFalse();

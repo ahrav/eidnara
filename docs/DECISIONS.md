@@ -3516,6 +3516,24 @@ serve versions 1 and 2 already.
   To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
 - Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.
 
+### D146. One certification of the embedding model serves x64 and ARM64
+
+- State: in force (#2832). Written on 2027-01-02.
+- Choice: Linux ARM64 is held to the three stored vectors and to the fingerprint of x64. A home that moves between the two
+  keeps its vectors, and the daemon compares those of one with those of the other.
+- Reason: the kind of processor moves a vector by less than the order of results can show. For the same 1,114 texts an AMD
+  EPYC 9R14 and a Neoverse V2 gave vectors that differ by at most 4.9e-7 in a component, where the check allows 5e-3. The
+  x64 library held to its AVX2 kernels differs from itself by 4.2e-7. A score moved by at most 7.0e-7, and none of 100
+  questions changed the order of its first 32 results, also with the texts from one platform and the questions from the
+  other. On each machine one thread and many, one text a call and 64, gave the same bytes.
+- Both platforms stand equally far from the stored vectors, up to 5.5e-4. That distance is the stored vectors' own, and
+  nobody has found its cause.
+- Left open: one processor of each platform was used, and no x64 one without AVX-512. The shortened form of the vectors, by
+  which the index picks its candidates, was not run on ARM64. The daemon's check still runs on each machine, at the first
+  load of the model.
+- Rejected: expected vectors and a fingerprint of its own for ARM64. An index would be built anew behind a move, for a
+  difference that no result shows.
+
 ### D147. Version 2 of the portable contract is what the product's release `eidnara-2026.12.29` stated of it
 
 - State: in force (#2842). It supersedes D137 where that calls version 2 a draft.

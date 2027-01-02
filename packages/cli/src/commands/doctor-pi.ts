@@ -86,6 +86,7 @@ import {
     type DaemonStorageObservation,
     harnessStorageCheck,
     observeDaemonStorage,
+    platformLine,
 } from "./daemon";
 
 type CheckStatus = "pass" | "warn" | "fail" | "info";
@@ -243,7 +244,7 @@ function addPiRunner(
         return;
     }
     const torn =
-        "what setup fetched for them is damaged, or of a release that this Eidnara does not take";
+        "what setup fetched for them is damaged, for another machine, or of a release that this Eidnara does not take";
     const cause = `this one does not bring them: ${why}${fetched === undefined ? "" : `, and ${torn}`}`;
     const copied = copiedRelease("pi", undefined);
     if (copied === undefined)
@@ -386,6 +387,7 @@ async function runHealthChecks(options: {
 
     const release = standaloneVersion(self) !== null ? `v${self}` : "version unknown";
     add(results, "info", `Eidnara for Pi CLI ${release}${buildSuffix()}`);
+    add(results, "info", platformLine());
 
     let packages: unknown[] = [];
     if (!hasPiAgentDir()) {

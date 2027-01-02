@@ -8,6 +8,9 @@
 //! `EIDNARA_LOCAL_EMBEDDINGS_SAMPLES` names a file for the raw microsecond samples, kept outside the repository.
 //! The page cache is warm for every timed phase: the load reads the whole model and certification runs it.
 
+#[path = "support/platform.rs"]
+mod platform;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -121,9 +124,11 @@ impl Stream {
 fn locked_sha256(key: &str) -> String {
     let lock: serde_json::Value =
         serde_json::from_str(PRODUCTION_INPUTS_LOCK_JSON).expect("production inputs lock parses");
-    lock["inputs"][key]["sha256"]
+    let own = platform::locked_platform(&lock);
+    let input = lock["inputs"].get(key).unwrap_or(&own["inputs"][key]);
+    input["sha256"]
         .as_str()
-        .unwrap_or_else(|| panic!("the lock pins inputs.{key}.sha256"))
+        .unwrap_or_else(|| panic!("the lock pins the input {key}"))
         .to_owned()
 }
 

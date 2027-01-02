@@ -128,7 +128,7 @@ runs it, is one that the daemon takes; where a session on your Pi gives the daem
 what an earlier run fetched, and that is whole and of the newest release that Eidnara
 names; where the daemon's own copy is that; where
 the daemon would have nothing to do, as without a summarizer model; where
-`host.connection_file` names a daemon; or on another platform than x64 Linux. It
+`host.connection_file` names a daemon; or on a platform that Eidnara does not support. It
 says why it does not ask where the daemon could not take the files, as where the
 `eidnara` directory in the data root is a link or open to others, or where the disk
 has too little room.

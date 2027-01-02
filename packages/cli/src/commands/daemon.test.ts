@@ -21,6 +21,7 @@ import {
     type DaemonCommandDependencies,
     daemonStorageCheck,
     PARENT_PACKAGE_NAME,
+    platformLine,
     renderDaemonHuman,
     runDaemonCommand,
 } from "./daemon";
@@ -1432,5 +1433,36 @@ describe("daemon command contract", () => {
         expect(h.stderr).toEqual([
             "Daemon start failed before a lifecycle result could be formed.",
         ]);
+    });
+});
+
+describe("doctor's line on the platform", () => {
+    const machine = (platform: NodeJS.Platform, arch: string, glibc: string | null) => ({
+        platform,
+        arch,
+        kernelRelease: () => "6.12.40",
+        glibcVersion: () => glibc,
+        procSelfFdUsable: () => true,
+    });
+
+    test.each([
+        ["linux", "x64", "2.34", "Platform linux-x64-gnu (kernel 6.12.40, glibc 2.34)."],
+        [
+            "linux",
+            "riscv64",
+            "2.41",
+            "This machine is linux riscv64 (kernel 6.12.40, glibc 2.41), which Eidnara does not support: unsupported architecture. No daemon of Eidnara's starts on it, and without one memory is off.",
+        ],
+        [
+            "linux",
+            "x64",
+            null,
+            "This machine is linux x64 (kernel 6.12.40, no glibc), which Eidnara does not support: glibc version is unverifiable. No daemon of Eidnara's starts on it, and without one memory is off.",
+        ],
+    ] as const)("names %s %s with glibc %s, and each platform with its floor", (platform, arch, glibc, own) => {
+        const line = platformLine(machine(platform, arch, glibc));
+        expect(line).toStartWith(`${own} Eidnara supports `);
+        expect(line).toContain("linux-x64-gnu (kernel 4.18 and glibc 2.28, or newer)");
+        for (const { target } of hostRelease.platforms.supported) expect(line).toContain(target);
     });
 });

@@ -15,6 +15,7 @@ import {
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { OWN_PLATFORM } from "./platform-table";
 
 /** Production inputs the host payload stages, read from `release/production-inputs.lock.json`. */
 const LOCK_PATH = "release/production-inputs.lock.json";
@@ -67,8 +68,11 @@ function digestAndSize(value: Record<string, unknown>, where: string): Expected 
     return { sha256, size_bytes };
 }
 
-/** Every lock input with its staging path; the lock is the only source of digests, sizes, and locations. */
-export function lockedInputs(rootDir: string): LockedInput[] {
+/**
+ * Every lock input of the payload for `target` with its staging path: those that all platforms share, and the platform's
+ * own. The lock is the only source of digests, sizes, and locations.
+ */
+export function lockedInputs(rootDir: string, target = OWN_PLATFORM.target): LockedInput[] {
     let lock: unknown;
     try {
         lock = JSON.parse(readFileSync(join(rootDir, LOCK_PATH), "utf8"));
@@ -76,10 +80,14 @@ export function lockedInputs(rootDir: string): LockedInput[] {
         fail(`${LOCK_PATH} is unreadable: ${error instanceof Error ? error.message : error}`);
     }
     if (!isRecord(lock) || !isRecord(lock.inputs)) fail(`${LOCK_PATH}: inputs must be an object`);
+    const block = isRecord(lock.platforms) ? lock.platforms[target] : undefined;
+    if (!isRecord(block) || !isRecord(block.inputs)) fail(`${LOCK_PATH}: platforms.${target}.inputs must be an object`);
     const inputs: LockedInput[] = [];
     const paths = new Set<string>();
-    for (const [key, value] of Object.entries(lock.inputs)) {
-        const where = `${LOCK_PATH}: inputs.${key}`;
+    const shared = Object.entries(lock.inputs).map(([key, value]) => ({ key, value, where: `inputs.${key}` }));
+    const own = Object.entries(block.inputs).map(([key, value]) => ({ key, value, where: `platforms.${target}.inputs.${key}` }));
+    for (const { key, value, where: at } of [...shared, ...own]) {
+        const where = `${LOCK_PATH}: ${at}`;
         if (!isRecord(value)) fail(`${where} must be an object`);
         const expected = digestAndSize(value, where);
         const { source, payload_path } = value;

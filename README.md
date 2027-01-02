@@ -491,8 +491,16 @@ and the agent marks no memory. A memory for such a harness is added in Pi or Ope
 its Find and Read then serve it; where your configuration names a `principal`,
 [the tool mode](#the-gateways-tool-mode) says which launch reads what you type.
 
-The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. The pinned build of the
-contract's release and the `eidnara-host` of the release `eidnara-2026.12.29` are linked for that glibc. A program that
+The native payload runs on Linux with glibc, on these two platforms. The steps on this page are the same on both, and where
+one differs, it says so first. `eidnara doctor` names the platform that it finds.
+
+| Platform | What `uname -m` prints | Kernel | glibc | The daemon's package |
+|---|---|---|---|---|
+| `linux-x64-gnu` | `x86_64` | 4.18 or newer | 2.28 or newer | `@eidnara/host-linux-x64-gnu` |
+| `linux-arm64-gnu` | `aarch64` | 4.18 or newer | 2.28 or newer | `@eidnara/host-linux-arm64-gnu` |
+
+The pinned build of the contract's release, which is for x64 alone, and the `eidnara-host` of the release
+`eidnara-2026.12.29` are linked for glibc 2.28. A program that
 you build yourself can need a glibc as new as the one of the machine that built it, and `libgcc_s.so.1`, whatever its
 manifest says. The plugins and the `eidnara` command require Node.js 24.15 or newer.
 
@@ -531,6 +539,10 @@ To take the memory to another machine:
    its place, made with `cp -a` or the like. A file of the former store that stays beside the copy can damage it. Where
    `$XDG_DATA_HOME/eidnara` does not exist there yet, make it first, with mode 0700.
 5. Open the harness on the new machine.
+
+The new machine can be ARM64 where the old one is x64: the same release then means its daemon package for ARM64. Where your
+whole home directory moves from x64 to ARM64, its store comes along, but what is installed in it is for the old processor:
+install Node.js, Pi or OpenCode and Eidnara anew there, and do the steps of an [update](#install).
 
 Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy. The copy holds the memory
 of every project of the data root, and the stored history and the notes of their sessions. A project's memory can be
@@ -618,9 +630,24 @@ npm registry.
 
 Read the README of the tag of the release that you install from here on, since the one on `main` describes `main`. The
 page of the release that GitHub marks "Latest" holds the five packages built for Linux on x64, with `SHA256SUMS`, as
-that of each release of Eidnara from `eidnara-2026.12.29` on does; a release named `evaluation-...` is a report and
-holds no packages. Load the five, check them, and go on at "Install the tarballs into a directory of their own". To
-build them yourself, as for `main`, go on here.
+that of each release of Eidnara from `eidnara-2026.12.29` on does, and that of each release behind it holds the daemon's
+package for ARM64 as well; a release named `evaluation-...` is a report and holds no packages.
+
+To install them you need Node.js 24.15 or newer with its `npm`, and no compiler. Node.js 26 from nodejs.org asks for the
+library `libatomic.so.1`, which a small Linux can lack, on x64 and on ARM64. Where `node --version` says that it cannot
+open it, install it: `sudo dnf install libatomic` on Amazon Linux, Fedora and their like, `sudo apt install libatomic1`
+on Debian and Ubuntu.
+
+Load five of the packages, and `SHA256SUMS`, into one directory: `eidnara-cli`, `eidnara-pi`, `eidnara-opencode` and
+`eidnara-shm-native`, which are the same on each machine, and the daemon's package for yours. Where `uname -m` prints
+`x86_64` that is `eidnara-host-linux-x64-gnu-0.1.0.tgz`, and where it prints `aarch64`
+`eidnara-host-linux-arm64-gnu-0.1.0.tgz`. Check them there: each of the five has to have a line that ends in `OK`.
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+Then go on at "Install the tarballs into a directory of their own". To build them yourself, as for `main`, go on here.
 
 Build them from the [release](https://github.com/ahrav/eidnara/releases/latest) that GitHub marks "Latest": in a clone
 of this repository, take its tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no
@@ -645,9 +672,9 @@ bun run build
 bun run inputs:fetch
 bun run payload:release
 
-# Five tarballs.
+# Five tarballs. The last is the daemon's, for the processor of the machine that builds it: x64 or arm64.
 mkdir -p dist-tarballs
-for package in shm-native opencode-plugin pi-plugin cli host-linux-x64-gnu; do
+for package in shm-native opencode-plugin pi-plugin cli "host-linux-$(node -p process.arch)-gnu"; do
   (cd "packages/$package" && npm pack --pack-destination ../../dist-tarballs)
 done
 ```
@@ -656,9 +683,11 @@ done
 daemon's embedding lane reports ready. CI runs it on every change to the native packages.
 
 Install the tarballs into a directory of their own. Save this as `package.json` there, with `T` replaced by the
-absolute path of `dist-tarballs`, or of the directory into which you loaded the packages. The two `overrides` entries
-make the plugins resolve the shared-memory addon and
-the native payload from the tarballs, so both have to stay:
+absolute path of `dist-tarballs`, or of the directory into which you loaded the packages. It is one file on x64 and
+another on ARM64. The two `overrides` entries make the plugins resolve the shared-memory addon and
+the native payload from the tarballs, so both have to stay.
+
+On x64, where `uname -m` prints `x86_64`:
 
 ```json
 {
@@ -676,15 +705,46 @@ the native payload from the tarballs, so both have to stay:
 }
 ```
 
+On ARM64, where it prints `aarch64`:
+
+```json
+{
+  "name": "eidnara-install",
+  "private": true,
+  "dependencies": {
+    "@eidnara/cli": "file:T/eidnara-cli-0.1.0.tgz",
+    "@eidnara/pi": "file:T/eidnara-pi-0.1.0.tgz",
+    "@eidnara/opencode": "file:T/eidnara-opencode-0.1.0.tgz",
+    "@eidnara/host-linux-arm64-gnu": "file:T/eidnara-host-linux-arm64-gnu-0.1.0.tgz"
+  },
+  "overrides": {
+    "@eidnara/shm-native": "file:T/eidnara-shm-native-0.1.0.tgz",
+    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-shm-native-0.1.0.tgz"
+  }
+}
+```
+
+Its last line gives npm the small addon package for the payload of x64, which Eidnara's packages name too. Nothing uses
+that copy, but without the line npm would ask its public registry for the name, where nobody has published it.
+
 The `export` below holds for this terminal alone. Put it into your shell's profile with the directory's full path in
 place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`. The directory holds the commands of
 other packages as well, such as `tsc`. Keep it last on your `PATH`, as the line has it: then none of them stands in the
 place of a command of yours.
 
 ```bash
-npm install
+npm install --no-audit
 export PATH="$PATH:$PWD/node_modules/.bin"
 ```
+
+Then look at what came, since npm can end without an error where it did not find the daemon's package:
+`ls node_modules/@eidnara` has to show five names, `cli`, `host-linux-x64-gnu`, `opencode`, `pi` and `shm-native`. On
+ARM64 `host-linux-arm64-gnu` has to stand there as well, as a sixth.
+
+`--no-audit` is there since npm's audit asks the public registry for names of Eidnara's, where none of them is published.
+It leaves out npm's list of known faults in the packages that come along. To see that list, run `npm audit` in the install
+directory: it asks for these names again, and it changes nothing. Do not run `npm audit fix` there, which can put other
+packages in the place of these.
 
 To update Eidnara, Pi or OpenCode, with either harness:
 
@@ -694,9 +754,10 @@ To update Eidnara, Pi or OpenCode, with either harness:
    use.
 3. Run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that the harness has.
 4. Install the new release. For Eidnara, remove `node_modules` and `package-lock.json` in the install directory before
-   `npm install`: two builds can have the same version, and while either of the two is there npm can leave you the old
-   packages with no error. `sha256sum node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json` tells two builds
-   apart. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara folds, setup has
+   `npm install --no-audit`: two builds can have the same version, and while either of the two is there npm can leave you
+   the old packages with no error. `sha256sum node_modules/@eidnara/host-linux-*-gnu/payload-manifest.json` tells two builds
+   apart: the line that it prints stands in the release's `SHA256SUMS`, from the release behind `eidnara-2026.12.29` on.
+   If the install breaks off, run `npm install --no-audit` again before you open OpenCode: where Eidnara folds, setup has
    turned OpenCode's own compaction off, and without the package nothing folds a long session. Open no Pi session
    either until the install has finished: one that is opened without the package runs without Eidnara's tools until its
    next opening. Where your shell's profile has the install directory's `node_modules/.bin` ahead of `$PATH`, as this
@@ -807,10 +868,12 @@ secret that Eidnara's scan knows masked, also where a rule that it quotes has ch
 
 The daemon makes its own Pi model calls with a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0, and
 not with the Pi that you type into. A session on a Pi of one of these releases, under that Node.js, brings the daemon
-both. Where a file of yours is another, `eidnara setup --harness pi` asks once whether to fetch them, on x64 Linux: 63
-MB to load, and 364 MB of the disk for good, of which 221 MB are what comes and 143 MB the daemon's copy. A Node.js
+both. Where a file of yours is another, `eidnara setup --harness pi` asks once whether to fetch them. On x64 that is 63
+MB to load, and 364 MB of the disk for good, of which 221 MB are what comes and 143 MB the daemon's copy; on ARM64 it is
+63 MB to load and 357 MB of the disk, 217 MB and 140 MB. A Node.js
 24.24.0 that a distribution built counts as another one. A yes has your npm lay Pi, three packages that Pi needs, and
-`node-linux-x64` in `eidnara/pi-runner` below the data root, from the registry and through the proxy that you gave npm.
+`node-linux-x64`, or on ARM64 `node-linux-arm64`, in `eidnara/pi-runner` below the data root, from the registry and
+through the proxy that you gave npm.
 No script of a package runs, and your Pi, your Node.js and your `PATH` stay as they are. npm refuses each archive that
 differs from the one in npm's own registry, so a registry that repacks packages does not serve, and the daemon compares
 each file again as it copies it. After a no, or where the fetch fails, the daemon folds no history of Pi sessions and
@@ -828,7 +891,9 @@ to the name. For another short name Pi would take a different model. Eidnara ref
 model you configured, and says in the session and in `/eidnara-status` which name Pi does not have.
 
 For OpenCode, install release 1.19.6: with npm (`npm install -g opencode-ai@1.19.6`), with OpenCode's own install
-script, or from its release archive for Linux x64. All three hold the same program. The daemon makes its OpenCode model
+script, or from its release archive for Linux on your processor, x64 or arm64. All three hold the same program. Once a
+plugin is registered, the first start of OpenCode under a home directory shows nothing for a minute or two, while OpenCode
+lays packages of its own beside its configuration. The daemon makes its OpenCode model
 calls with a copy of it, whose SHA-256 the harness closure pins. An OpenCode of another release, or one that a
 distribution built, gives the daemon no copy. A daemon that it starts goes on with the copy from before, where there is
 one, so an upgrade of OpenCode does not stop the folding by itself. Without a copy the sessions keep their memory, but
@@ -1561,9 +1626,9 @@ write first, a correction counting as a write.
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
 `fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No contract
 release names these cases yet: version 2 is a draft until one publishes it, and its cases are run on a build of the same
-commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
-`eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
-start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
+commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the daemon's package of your
+[platform](#supported-harnesses-and-platform), such as `eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build.
+Check it against the page's `SHA256SUMS`, unpack it, and start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
 `build`. Take the crates and the case files both at the release's tag. The second line that
 `package/payload/bin/eidnara-host --version` prints holds, behind `sha256: `, the digest that names this build in a joint
 result: a report's `program`, and in the crates of a tag whose report has no such member its `build`, where
@@ -1669,7 +1734,7 @@ From the root of the `contract-release-1` checkout, not the second repository, r
 
 ### The gateway's tool mode
 
-`eidnara-host gateway --tools '<bind>'` binds once, from its launch, and serves Find and Read as two tools, and `write` as a third where its binding serves it, on standard input and output, in revision `2025-11-25` of the Model Context Protocol. A build from this checkout's source has the mode; the pinned build of release 1 does not. The server keeps the binding's handle itself. What the contract says of a host's Bind, of a caller's handle and of the lines on standard input and output is said of a gateway without `--tools`. `eidnara-host` stands for `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, by its absolute path, since no install puts it on `PATH`. In the directory of your install, with npm's default layout, `realpath node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host` prints that path.
+`eidnara-host gateway --tools '<bind>'` binds once, from its launch, and serves Find and Read as two tools, and `write` as a third where its binding serves it, on standard input and output, in revision `2025-11-25` of the Model Context Protocol. A build from this checkout's source has the mode; the pinned build of release 1 does not. The server keeps the binding's handle itself. What the contract says of a host's Bind, of a caller's handle and of the lines on standard input and output is said of a gateway without `--tools`. `eidnara-host` stands for `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, or on ARM64 `@eidnara/host-linux-arm64-gnu`, by its absolute path, since no install puts it on `PATH`. In the directory of your install, with npm's default layout, `realpath node_modules/@eidnara/host-linux-*-gnu/payload/bin/eidnara-host` prints that path.
 
 **Before the first launch.** Install as [Install](#install) says. Where neither Pi nor OpenCode uses the data root, start the daemon with `eidnara daemon start`; where one of them does, let it make the first start. In a terminal that sets `AWS_PROFILE`, a profile that the daemon cannot take, or one without `AWS_REGION`, keeps it off with `harness_unavailable`; where it serves the tool mode alone, start it with `env -u AWS_PROFILE eidnara daemon start`. `eidnara daemon status` then says `running`. A `warn` with `no_required_consumer` is no fault and no sign of an update, and by itself it leaves the exit status at 0. `<data root>` is the `XDG_DATA_HOME` that the daemon was started with, where that is an absolute path, and else the absolute path of `~/.local/share`. `eidnara doctor` checks a Pi or an OpenCode install and, with no terminal, has one sentence for this one; the check is the launch, which ends with status 3 and names the refusal's word on standard error where it cannot bind.
 
@@ -1810,7 +1875,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
 claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind>'
 ```
 
-`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode keeps for a folder below the checkout's root that has a memory of its own. Without these two members, the workspace is a memory of its own: in this release only the seeding mode adds a memory to it, and where that mode put none a search in it answers that nothing matched. A build from this checkout's source adds three ways more: an operator's `workspace import`; the contract's `write`, which a host that binds version 2 sends and `memory_write` sends for the model; and `capture`. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
+`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, or on ARM64 `@eidnara/host-linux-arm64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode keeps for a folder below the checkout's root that has a memory of its own. Without these two members, the workspace is a memory of its own: in this release only the seeding mode adds a memory to it, and where that mode put none a search in it answers that nothing matched. A build from this checkout's source adds three ways more: an operator's `workspace import`; the contract's `write`, which a host that binds version 2 sends and `memory_write` sends for the model; and `capture`. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
 
 Have the daemon run under the `XDG_DATA_HOME` that the registration's `--env` names, started as "Before the first launch" says, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
 
@@ -2158,8 +2223,8 @@ a memory of a project that a harness works in, and with `--principal <name>` for
 erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
 and retires the memory.
 No command brings it back but an import of a file that holds it, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
-`@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
-contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
+`@eidnara/host-linux-x64-gnu`, or on ARM64 `@eidnara/host-linux-arm64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the
+daemon was started with. The contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
 is not exhaustive; one that it shows as `--id=` stands behind that prefix percent-encoded, and `--key` takes it
 without the prefix, decoded, as one quoted argument. The list shows no memory that the agent archived with
@@ -2204,7 +2269,7 @@ For a rule that you stated in a project of yours, with its id from the list and 
 which you installed Eidnara:
 
 ```sh
-node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record \
+node_modules/@eidnara/host-linux-*-gnu/payload/bin/eidnara-host workspace erase-record \
   --workspace any --directory /home/you/project --key mem_0123456789abcdef0123456789abcdef --operator me
 ```
 

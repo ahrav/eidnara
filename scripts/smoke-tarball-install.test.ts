@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import {
-    readmeInstall,
     scanPredecessorTokens,
     showsGroupWritableHome,
 } from "./smoke-tarball-install";
@@ -18,26 +17,6 @@ const VOCABULARY = `{"model": {"vocab": {"Ġ${TOKEN}": 3044, "${TOKEN.toUpperCas
 function sha256(text: string): string {
     return createHash("sha256").update(text).digest("hex");
 }
-
-describe("README's install", () => {
-    const readme = readFileSync(join(import.meta.dir, "..", "README.md"), "utf8");
-
-    test("names the five tarballs by the directory that takes the place of T", () => {
-        const { dependencies, overrides } = JSON.parse(readmeInstall(readme, "/packs").manifest);
-        const paths = Object.values({ ...dependencies, ...overrides });
-        expect(paths).toHaveLength(5);
-        for (const path of paths) expect(path).toStartWith("file:/packs/eidnara-");
-    });
-
-    test("takes one package.json and one command, from its own section alone", () => {
-        const block = '```bash\nnpm install\nexport PATH="$PATH:$PWD/node_modules/.bin"\n```\n';
-        const elsewhere = `# Title\n\n## Before\n\n${block}\n${readme}`;
-        expect(readmeInstall(elsewhere, "/packs")).toEqual(readmeInstall(readme, "/packs"));
-        const twice = readme.replace("\n## Install\n", `\n## Install\n\n${block}`);
-        expect(() => readmeInstall(twice, "/packs")).toThrow("shows 2 of: an install command");
-        expect(() => readmeInstall("npm install\n", "/packs")).toThrow("shows 0 of");
-    });
-});
 
 describe("the account of the case of a home that the group may write", () => {
     test("shows the case where its group is a private one, and fails on GitHub alone where not", () => {

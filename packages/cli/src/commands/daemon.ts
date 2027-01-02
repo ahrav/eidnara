@@ -12,6 +12,10 @@ import {
     resolveLifecycleDataRoot,
     sensitiveRootsFor,
 } from "@eidnara/opencode/shared/host-lifecycle";
+import {
+    checkPlatform,
+    defaultPlatformReaders,
+} from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/contract";
 import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
 import {
@@ -31,6 +35,7 @@ import {
     formatAwsCredentialsHealth,
     UNKNOWN_AWS_CREDENTIALS,
 } from "@eidnara/opencode/shared/source-health";
+import hostRelease from "../../../../release/host-release.json";
 import { TERMINAL_CONTROL_CHARS } from "../lib/terminal-text";
 
 const ACTIONS = new Set<LifecycleCommand>(["start", "stop", "restart", "status", "doctor"]);
@@ -41,6 +46,23 @@ export const PARENT_PACKAGE_NAME = "@eidnara/cli";
 export function buildSuffix(): string {
     const digest = installedLauncherDigest(import.meta.url, PARENT_PACKAGE_NAME);
     return digest === undefined ? "" : ` (eidnara-host SHA-256 ${digest})`;
+}
+
+/** The machine as the check ahead of a start finds it, and the platforms that Eidnara supports. */
+export function platformLine(machine = defaultPlatformReaders): string {
+    const gate = checkPlatform(machine);
+    const glibc = machine.glibcVersion();
+    const found = `kernel ${machine.kernelRelease()}, ${glibc === null ? "no glibc" : `glibc ${glibc}`}`;
+    const supported = hostRelease.platforms.supported
+        .map(
+            (row) =>
+                `${row.target} (kernel ${row.kernel_min} and glibc ${row.glibc_min}, or newer)`,
+        )
+        .join(" and ");
+    const own = gate.ok
+        ? `Platform ${gate.target} (${found}).`
+        : `This machine is ${machine.platform} ${machine.arch} (${found}), which Eidnara does not support: ${gate.detail}. No daemon of Eidnara's starts on it, and without one memory is off.`;
+    return `${own} Eidnara supports ${supported}.`;
 }
 
 /** Bounds redacted version text so a peer cannot flood the terminal or the JSON result. */

@@ -36,9 +36,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea";
+    "1351e6483750730579c583688f1ec484333ef7fc0c6b27af869f562b98789504";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "13c30c5b8d147b85f625bd4bf4ba3f5a2a95100b279b76949827cfc0d5acd70d";
+    "671e7b63f730586653ccb171b6d16f0c4f916a7bea1adf066a524d2281a10945";
 /// The name of the key that an envelope of these tests carries. A scanner for secrets takes such a name beside a value
 /// for a secret, so each line holds one of the two.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -517,10 +517,7 @@ fn probe_on_empty_root_reports_stopped_without_mutation() {
     );
 }
 
-#[cfg(all(
-    target_os = "linux",
-    not(all(target_arch = "x86_64", target_env = "gnu"))
-))]
+#[cfg(all(target_os = "linux", not(supported_platform)))]
 #[test]
 fn start_on_an_unsupported_target_reports_unsupported_platform_without_effects() {
     let root = tempfile::tempdir().expect("root");
@@ -1397,15 +1394,25 @@ fn joined_files(data: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The lock's closure digest for `harness`.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-fn locked_closure_digest(harness: &str) -> String {
+/// The lock's closure digest for `version` of `harness` on this build's platform.
+#[cfg(supported_platform)]
+fn closure_digest_of(harness: &str, version: &Value) -> String {
     let lock: Value = serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
         .expect("production inputs lock");
-    lock["harnesses"][harness]["closure"]["sha256"]
+    let platform = daemon::release_contract::BUILD_PLATFORM.expect("a supported platform");
+    let version = version.as_str().expect("the locked release's version");
+    lock["platforms"][platform.target]["closures"][harness][version]["sha256"]
         .as_str()
         .expect("locked closure digest")
         .to_owned()
+}
+
+/// The lock's closure digest for the first release of `harness`.
+#[cfg(supported_platform)]
+fn locked_closure_digest(harness: &str) -> String {
+    let lock: Value = serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
+        .expect("production inputs lock");
+    closure_digest_of(harness, &lock["harnesses"][harness]["version"])
 }
 
 /// The lock's entries for the Pi releases it qualifies: that of the release installed at `install`, and another one.
@@ -2130,12 +2137,8 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
     let pi_install = named_closure_root("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
     let pi_runtime = named_closure_root("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
     let (pi, other_pi) = locked_pi_and_another(&pi_install);
-    let digest_of = |entry: &Value| {
-        let digest = entry["closure"]["sha256"].as_str();
-        digest.expect("locked closure digest").to_owned()
-    };
-    let pi_digest = digest_of(&pi);
-    let other_pi_digest = digest_of(&other_pi);
+    let pi_digest = closure_digest_of("pi", &pi["version"]);
+    let other_pi_digest = closure_digest_of("pi", &other_pi["version"]);
     // The layout of `npm install --global --prefix P`, whose root is `P/lib`: Pi's packages lie below Pi's own directory.
     require_sources(&pi_digest, "pi-install", &pi_install);
     require_sources(&pi_digest, "runtime", &pi_runtime);
@@ -2401,9 +2404,9 @@ fn pi_envelope() -> Value {
     let install = named_closure_root("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
     let runtime = named_closure_root("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
     let (pi, _) = locked_pi_and_another(&install);
-    let digest = pi["closure"]["sha256"].as_str().expect("closure digest");
-    require_sources(digest, "pi-install", &install);
-    require_sources(digest, "runtime", &runtime);
+    let digest = closure_digest_of("pi", &pi["version"]);
+    require_sources(&digest, "pi-install", &install);
+    require_sources(&digest, "runtime", &runtime);
     serde_json::json!({
         "schema": 2,
         "pi": {

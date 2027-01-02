@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
 import { type AuthenticatedPeer, type CatalogEntry, HostClient } from "../host-client";
+import { platformOf } from "../platform";
 import { evaluateCompatibility, WIRE_DIGEST } from "./compatibility";
 import {
     awsCredentialsObservation,
@@ -419,7 +420,7 @@ describe("managed observational platform gate", () => {
                 },
                 {
                     platform: "linux" as const,
-                    arch: "arm64",
+                    arch: "riscv64",
                     kernelRelease: () => "6.8.0",
                     glibcVersion: () => "2.39",
                     procSelfFdUsable: () => true,
@@ -465,7 +466,11 @@ describe("managed payload discovery", () => {
         try {
             // The payload directory exists but carries no manifest, so resolution succeeds and verification is the first stage to fail.
             mkdirSync(
-                join(external, "node_modules", ...hostRelease.packages.payloads[0].split("/")),
+                join(
+                    external,
+                    "node_modules",
+                    ...(platformOf("linux", "x64")?.package ?? "").split("/"),
+                ),
                 {
                     recursive: true,
                 },

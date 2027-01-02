@@ -47,6 +47,8 @@ export interface CapturedBedrockRequest {
     /** Its first 4,000 characters. `request` has all of it. */
     lastUser: string;
     request: ConverseRequest | undefined;
+    /** The input tokens that the answer reported. */
+    inputTokens: number;
 }
 
 export interface ToolResult {
@@ -129,6 +131,8 @@ export class BedrockPeer {
     readonly requests: CapturedBedrockRequest[] = [];
     /** `conversationInputTokens` is the input usage a conversation answer reports, so a scenario can raise context pressure. */
     conversationInputTokens = 10;
+    /** A conversation answer reports a token for each four bytes of its request, in place of that number. */
+    countsBytes = false;
     /** What a memory capture answers with, in place of `CAPTURED_FACT`. */
     captures: readonly ScriptedCapture[] | undefined;
     /** What a test answers in place of the script, or `undefined` where the script holds. */
@@ -260,6 +264,7 @@ export class BedrockPeer {
             toolResults: [],
             lastUser: "",
             request: undefined,
+            inputTokens: 0,
         };
         this.requests.push(capture);
         const reply = ((): Reply => {
@@ -295,8 +300,11 @@ export class BedrockPeer {
             const text =
                 this.says?.(capture.caller, request) ??
                 answer(capture.caller, request, this.captures);
-            const inputTokens =
-                capture.caller === "conversation" ? this.conversationInputTokens : 10;
+            const ofConversation = this.countsBytes
+                ? Math.ceil(received.body.length / 4)
+                : this.conversationInputTokens;
+            const inputTokens = capture.caller === "conversation" ? ofConversation : 10;
+            capture.inputTokens = inputTokens;
             return streamReply(text, {
                 inputTokens,
                 outputTokens: 10,
