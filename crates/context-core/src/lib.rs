@@ -9,6 +9,7 @@ pub mod canonical_json;
 pub mod decay;
 pub mod memory_reviewer_policy_union;
 pub mod redaction;
+pub mod revision;
 
 /// Defaults to [`Unknown`](Self::Unknown) so a defaulted input is rejected rather than destructively rebuilt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

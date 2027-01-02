@@ -1096,7 +1096,7 @@ impl Provider for BuildProvider {
                     json!({"correct": {"predecessor": kept.head, "memory": text(&kept.memory)}});
                 let head = self.seeded(&kept.workspace, &kept.memory, correct)?;
                 kept.head = receipt(head, |head| {
-                    head.revision == kept.head.revision + 1 && head.object_id != kept.head.object_id
+                    head.revision > kept.head.revision && head.object_id != kept.head.object_id
                 })?;
                 (key.clone(), kept)
             }

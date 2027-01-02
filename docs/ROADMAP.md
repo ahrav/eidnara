@@ -435,8 +435,8 @@ What `main` serves beyond that since f140f2182, at which cycle 93 closed, each w
     hand-in (#2721).
   - A part of an `offer` may name its `source`. Where that source has another class than `durable`, the `offer` is
     refused with the new word `unsupported_use`, and no part of it is taken in (#2706).
-  - The contract's document says what this build does with a host's `capture`, that a store restored from a backup is
-    outside both versions, and that no answer names the store (#2711, #2734).
+  - The contract's document says what this build does with a host's `capture`, which pairs of a store restored from a
+    backup are outside both versions, and that no answer names the store (#2711, #2734).
   - Where the daemon under a data root is of another build, the gateway's line says to close every harness of that
     build first (#2696).
 - Memory in Pi and OpenCode:

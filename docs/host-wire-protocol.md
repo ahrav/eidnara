@@ -4215,7 +4215,10 @@ recorder's commit of that fact for that session. A result follows a fact when
 its creation time is greater than the time of the fact's run; equal times keep
 the fact. A failure writes revision 1 of a command without a fact, the next
 revision after a retired newest fact that it follows, and the next revision in
-place of a live newest fact that it follows. A result that reports no failure
+place of a live newest fact that it follows. The number of a next revision is
+above the one that it follows and is drawn, here from the fact's id and
+content, for every correction that the daemon or a plugin writes; so the
+numbers do not count a record's revisions. A result that reports no failure
 supersedes a live, unresolved newest fact that it follows with a copy whose
 `state` is `resolved`, and the fact is ordered by its passing run from then
 on. The order is the order of the creation times the harness gives: a harness

@@ -18,8 +18,8 @@ use tokio::sync::Notify;
 
 use super::label::disposition;
 use super::write_effects::{
-    Pair, WORKSPACE, Writer, commits, correct, named, next, operation_key, order, pair_of, protect,
-    put, refused, retire, said, write_request, writing,
+    Pair, WORKSPACE, Writer, commits, correct, corrected, named, operation_key, order, pair_of,
+    protect, put, refused, retire, said, write_request, writing,
 };
 use super::{
     ALPHA_ROOT, ALPHA_SESSION, Daemon, ScriptedHost, Unhurried, WAIT, decoded, handle_of,
@@ -141,14 +141,9 @@ async fn scripted(daemon: &Daemon, at: usize, act: Act) -> (Writer<Script>, Arc<
     (writer, turns)
 }
 
-/// The three forms, for a record whose first pair is `first`, and the pair that each answers `written` with, `None` for the
-/// new pair of a `put`.
-fn forms(first: &Pair, summary: &str) -> [(Value, Option<Pair>); 3] {
-    [
-        (put(summary), None),
-        (correct(first, summary), Some(next(first))),
-        (retire(first), Some(first.clone())),
-    ]
+/// The three forms, for a record whose first pair is `first`.
+fn forms(first: &Pair, summary: &str) -> [Value; 3] {
+    [put(summary), correct(first, summary), retire(first)]
 }
 
 /// `kernel.chain`'s entry of `key`.
@@ -213,23 +208,27 @@ async fn a_write_that_another_overtakes_at_any_call_takes_no_second_effect() {
         loop {
             let name = format!("{form} {winner:?} {met}");
             let first = pair_of(&other.write(&format!("of {name}"), put(&name)).await);
-            let (sent, own) = forms(&first, "a velvet harbor")[form].clone();
+            let sent = forms(&first, "a velvet harbor")[form].clone();
             let (landing, id) = match winner {
-                None => ((sent.clone(), own), name.clone()),
+                None => (sent.clone(), name.clone()),
                 Some(winner) => {
                     let form = forms(&first, "a paper lantern")[winner].clone();
                     (form, format!("winner {name}"))
                 }
             };
             let tip = daemon.tip().await;
-            let lands = other.write(&id, landing.0);
+            let lands = other.write(&id, landing);
             let (answer, landed) = overtaken(&daemon, met, (&name, sent), lands).await;
             assert_eq!(daemon.tip().await, tip + 1, "{name}");
             let Some(landed) = landed else {
                 pair_of(&answer);
                 break;
             };
-            let pair = landing.1.unwrap_or_else(|| pair_of(&landed));
+            let pair = match winner.unwrap_or(form) {
+                PUT => pair_of(&landed),
+                RETIRE => first.clone(),
+                _ => corrected(&landed, &first),
+            };
             assert_eq!(landed, named("written", &pair), "{name}");
             let expected = match winner {
                 None => landed,
@@ -298,7 +297,7 @@ async fn an_archive_that_lands_within_a_write_leaves_it_unavailable() {
     for (form, at) in of_a_pair.into_iter().flatten().chain([(PUT, 1)]) {
         let name = format!("{form} {at}");
         let first = pair_of(&other.write(&format!("of {name}"), put(&name)).await);
-        let (sent, _) = forms(&first, "a velvet harbor")[form].clone();
+        let sent = forms(&first, "a velvet harbor")[form].clone();
         let archive = async {
             order(&daemon, MemoryAct::Archive).await;
             commits(&daemon)
@@ -335,12 +334,10 @@ async fn of_two_corrections_at_once_one_is_written() {
             one.write(&id, correct(&first, &texts[0])),
             other.write(&their_id, correct(&first, &texts[1])),
         );
-        let pair = next(&first);
-        let (written, changed) = (named("written", &pair), named("changed", &pair));
-        let won = usize::from(b == written);
+        let won = usize::from(b["outcome"] == "written");
         let answers = [a, b];
-        assert_eq!(answers[won], written, "{round}");
-        assert_eq!(answers[1 - won], changed, "{round}");
+        let pair = corrected(&answers[won], &first);
+        assert_eq!(answers[1 - won], named("changed", &pair), "{round}");
         assert_eq!(daemon.tip().await, tip + 1, "{round}");
         let head = chain(&daemon, &first.0).await;
         assert_eq!(
@@ -408,7 +405,7 @@ async fn a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend() {
                 Protected => ("record_protected", 8),
             };
             let word = |answer: &Value| answer.get("outcome").or(answer.get("refusal")).cloned();
-            let (sent, _) = forms(&first, "a velvet harbor")[form].clone();
+            let sent = forms(&first, "a velvet harbor")[form].clone();
             let (writer, turns) = scripted(&daemon, at, acts[act].clone()).await;
             let tip = daemon.tip().await;
             let answer = writer.write(&name, sent.clone()).await;
@@ -529,7 +526,7 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
         if at == 0 {
             assert_eq!(turns.calls.load(Ordering::SeqCst), 1, "{answer}");
             let again = writer.write(&format!("again {row}"), form).await;
-            assert_eq!(again, named("written", &next(&first)), "{answer}");
+            corrected(&again, &first);
         }
     }
     // A store that is not open answers so, which does not say that memory is off: the commit decides.
@@ -541,7 +538,9 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
 /// A receipt confirms a write only with a sequence that a commit can have, 1 to `i64::MAX`, at the commit and at a
 /// look-up's replay. A replayed `correct` of the last revision would name a revision that the contract cannot carry and
 /// is `unavailable`, at the look-up ahead of the Read and at the one behind it, while a spent key still says so, and the
-/// revision before the last and a `retire` of the last are written. An empty page of the head's read that names a
+/// revision before the last and a `retire` of the last are written. The receipts are those of a build before this one,
+/// which took the ids of a write's row from its operation key alone and stored a correction at the next number: the same
+/// write sent again is answered with the number that such a build stored, and not with the one that this build draws. An empty page of the head's read that names a
 /// position to read on from is no proof that a key is missing: a `correct` and a Read are `unavailable` with no
 /// further call. Nothing is stored.
 #[tokio::test]
@@ -563,7 +562,7 @@ async fn an_answer_that_no_commit_and_no_whole_page_gives_confirms_nothing() {
             let answer = Act::Answer(receipt(sequence, replayed));
             let (writer, _) = scripted(&daemon, at, answer).await;
             let answered = writer.write("lamp", correct(&first, "a harbor")).await;
-            let written = named("written", &next(&first));
+            let written = named("written", &(first.0.clone(), first.1 + 1));
             let expected = if is_a_commits { &written } else { &unavailable };
             assert_eq!(answered, *expected, "{at} {sequence}");
         }
@@ -802,8 +801,17 @@ async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
                 "actor": "p-1", "cause": "portable_write"},
             "tokens": tokens, "operations": [operation], "source_kind": "assistant", "deadline_ms": left})
     };
+    // The ids of the row begin with the digest of the key, worked with `sha256sum`, and end with what this send alone has.
+    let object_id = sent[2]["operations"][0]["spec"]["object_id"]
+        .as_str()
+        .unwrap();
+    let row = object_id.strip_prefix("mem_").expect("a memory's id");
+    assert!(
+        row.len() == 32 && row.starts_with("b7a249db8f6d3b33"),
+        "{row}"
+    );
     let insert = json!({"op": "insert_decision", "spec": {
-        "decision_id": "dec_b97a31caecaa5294b165e9bb6cf21814", "object_id": "mem_b97a31caecaa5294b165e9bb6cf21814",
+        "decision_id": format!("dec_{row}"), "object_id": object_id,
         "domain_id": "memory", "decision_kind": "DECISION", "source_id": "eidnara_memory", "source_revision": 1,
         "payload": {"summary": "a velvet harbor", "rationale": "a copper reason"}}});
     let look_up = |digest: &str, (key, _): &Pair, left: u32| {
@@ -892,16 +900,16 @@ async fn a_commit_refused_behind_a_moved_head_names_what_stands_there() {
         for winner in [1, RETIRE] {
             let name = format!("{reason} {winner}");
             let first = pair_of(&other.write(&format!("of {name}"), put(&name)).await);
-            let (winning, _) = forms(&first, "a paper lantern")[winner].clone();
+            let winning = forms(&first, "a paper lantern")[winner].clone();
             let refused = json!({"state": {"kind": "invalid", "reason": reason}});
             let winners = format!("winner {name}");
             let landing = other.write(&winners, winning);
             let sent = (&*name, correct(&first, "a velvet harbor"));
             let (answer, landed) = held(&daemon, (COMMIT, Act::Held(refused)), sent, landing).await;
-            pair_of(&landed.expect("the commit was reached"));
+            let won = pair_of(&landed.expect("the commit was reached"));
             let expected = match winner {
                 RETIRE => said("missing"),
-                _ => named("changed", &next(&first)),
+                _ => named("changed", &won),
             };
             assert_eq!(answer, expected, "{name}");
         }

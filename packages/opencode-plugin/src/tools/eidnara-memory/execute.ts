@@ -5,6 +5,8 @@
  * `executeEidnaraMemory`, so both harnesses produce byte-identical results.
  */
 
+import { createHash } from "node:crypto";
+
 import { earlierVersionText, newestVersions } from "../../shared/earlier-version";
 import {
     type CommitResult,
@@ -272,17 +274,19 @@ function decisionSpec(
     args: EidnaraMemoryArgs,
     category: string,
     identity: RootedWriteIdentity,
-    lineage: { sourceId: string; sourceRevision: number },
+    lineage: { sourceId: string; predecessors: readonly ReadRow[] },
 ): DecisionSpecInput {
     requireFindingEvidence(category, args.evidence);
+    const objectId = derivedId("mem", identity, 0);
+    const replaced = lineage.predecessors.map((row) => row.object.source_revision);
     return {
         decision_id: derivedId("dec", identity, 0),
-        object_id: derivedId("mem", identity, 0),
+        object_id: objectId,
         domain_id: EIDNARA_MEMORY_DOMAIN_ID,
         decision_kind: category,
         payload: { summary: contentOf(args), rationale: rationaleOf(args) },
         source_id: lineage.sourceId,
-        source_revision: lineage.sourceRevision,
+        source_revision: replaced.length ? nextSourceRevision(Math.max(...replaced), objectId) : 1,
     };
 }
 
@@ -673,8 +677,18 @@ function revisionArgs(
     }
 }
 
-function nextSourceRevision(predecessors: readonly ReadRow[]): number {
-    return predecessors.reduce((max, row) => Math.max(max, row.object.source_revision), 0) + 1;
+/** The revision of the write that stores `row` in the place of one at `previous`, drawn above it as `next_revision` of `crates/context-core/src/revision.rs` says and why. The id derives from the call, so it names the write's text too. The daemon stores the number as it is sent, and a redelivery finds it in the row. */
+export function nextSourceRevision(previous: number, row: string): number {
+    const length = Buffer.alloc(8);
+    length.writeBigUInt64BE(BigInt(Buffer.byteLength(row)));
+    const hash = createHash("sha256")
+        .update("eidnara.memory.revision.v1")
+        .update(length)
+        .update(row);
+    const next = BigInt(previous) + 1n;
+    const room = BigInt(Number.MAX_SAFE_INTEGER) - next;
+    const drawn = hash.digest().readBigUInt64BE() % ((room > 0n ? room : 0n) / 1024n + 1n);
+    return Number(next + drawn);
 }
 
 /** A `retire_decision` operation carries no payload, so the caller's reason rides in the commit intent's `cause` after the tool-call id. `cause` is audit text only — the operation key derives from the session and tool-call identity — so a redelivered call keeps its key regardless of the reason text. */
@@ -1160,7 +1174,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         keptForPerson();
         const spec = decisionSpec(args, category, identity, {
             sourceId: EIDNARA_MEMORY_SOURCE_ID,
-            sourceRevision: 1,
+            predecessors: [],
         });
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
         // A memory in plain words is compared with its white space folded, and a stored text that holds a mask is the same memory only where the call states that mask itself, since what the mask stands for is not served. A rejected approach is compared field by field: the stored one is read and rendered anew, under this call's expiry where the call states none and the stored one can have been generated, as `replayMatchesRow` compares a replay. An expiry that the call states has to be the stored one, and a stored text that does not read as a rejected approach is none.
@@ -1326,7 +1340,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const spec: DecisionSpecInput = {
             ...decisionSpec(merged, category, identity, {
                 sourceId: lineage.sourceId,
-                sourceRevision: nextSourceRevision(predecessors),
+                predecessors,
             }),
             sensitivity: strictestSensitivity(predecessors),
         };
@@ -1432,7 +1446,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     const spec: DecisionSpecInput = {
         ...decisionSpec(merged, category, identity, {
             sourceId: lineage.sourceId,
-            sourceRevision: nextSourceRevision(predecessors),
+            predecessors,
         }),
         sensitivity: strictestSensitivity(predecessors),
     };

@@ -418,8 +418,10 @@ async fn an_exchange_through_the_contract_leaves_the_records_of_one_on_a_plugins
                 panic!("not one record of {query}: {found:?}");
             };
             let request = read_request(&host.handle, key, *revision);
-            let read = host.gateway.read(&request, Instant::now()).await;
-            records.push((json!(read), admission(&root, key)));
+            let mut read = json!(host.gateway.read(&request, Instant::now()).await);
+            // Drawn for the record's own id, which the two hosts' records do not share.
+            read.as_object_mut().unwrap().remove("revision");
+            records.push((read, admission(&root, key)));
         }
         records
     };

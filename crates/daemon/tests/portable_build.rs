@@ -42,6 +42,8 @@ mod shared_cases;
 mod six_scopes;
 #[path = "portable_build/stating.rs"]
 mod stating;
+#[path = "portable_build/store_put_back.rs"]
+mod store_put_back;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
 #[path = "portable_build/writer.rs"]
@@ -2296,7 +2298,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     );
 
     // A head that names another write than the one sent fails the statement: a put's must be a first revision, a
-    // correction's a new object at the next revision, a retirement's the head it retired, in its object id and in its
+    // correction's a new object at a later revision, a retirement's the head it retired, in its object id and in its
     // revision. `None` holds the put.
     let retire = Statement::Retire {
         key: "o-1".to_owned(),
@@ -2306,7 +2308,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         ("o-1/2", None, false),
         ("ok ok", Some(correct(1)), false),
         ("ok o-1/2", Some(correct(1)), false),
-        ("ok o-2/3", Some(correct(1)), false),
+        ("ok o-2/1", Some(correct(1)), false),
         ("ok o-1/2", Some(retire.clone()), false),
         ("ok o-2/1", Some(retire.clone()), false),
         ("ok ok", Some(retire), true),

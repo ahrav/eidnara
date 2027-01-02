@@ -182,17 +182,19 @@ async fn content_is_the_stored_text_and_a_correction_answers_changed() {
         },
     )
     .await;
+    let later = second.revision;
+    assert!(later > 1);
     let answer = read_at(&gateway, &handle, &first.object_id, 1).await;
-    assert_eq!(answer, changed(&first.object_id, 2));
+    assert_eq!(answer, changed(&first.object_id, later));
     let row = daemon
         .row(alpha, &second.object_id)
         .await
         .expect("the head's row");
-    let content = read_at(&gateway, &handle, &first.object_id, 2).await;
-    assert_eq!(content, content_of(&row, 2));
+    let content = read_at(&gateway, &handle, &first.object_id, later).await;
+    assert_eq!(content, content_of(&row, later));
     assert_eq!(content["content"]["summary"], "spaces, after all");
-    let alias = read_at(&gateway, &handle, &second.object_id, 2).await;
-    assert_eq!(alias, changed(&first.object_id, 2), "the head's own id");
+    let alias = read_at(&gateway, &handle, &second.object_id, later).await;
+    assert_eq!(alias, changed(&first.object_id, later), "the head's own id");
     gateway.close().await;
 }
 
@@ -279,31 +281,39 @@ impl Seam for Racing<'_> {
 /// KR1: a Read that races a correction answers from the state before it or the state after it. A correction
 /// behind the head's read leaves the answer of the state before: content at revision 1. A correction between the
 /// lookup and the read leaves the looked-up head with no row, so the key is looked up once more and answered
-/// from the state after: `changed` naming revision 2, and content for a Read that holds revision 2. A later Read
-/// shows each correction landed. A correction into a `secret` successor there answers as an unwritten key does
+/// from the state after: `changed` naming the later revision, and content for a Read that holds it, as the same two
+/// statements gave it under another data root. A later Read shows each correction landed. A correction into a `secret` successor there answers as an unwritten key does
 /// (IS2). The gateways' clocks stand still, so a correction spends none of a Read's budget.
 #[tokio::test]
 async fn a_read_racing_a_correction_answers_from_one_state() {
     let daemon = Daemon::start().await;
-    let before = (1, Some("read during a correction"));
-    let after = (2, Some("corrected during the read"));
-    let changed_to_two = (2, None);
+    let twin = Daemon::start().await;
+    let before = Some("read during a correction");
+    let after = Some("corrected during the read");
     let races = [
-        (Lands::After, 1, before),
-        (Lands::Before, 1, changed_to_two),
-        (Lands::Before, 2, after),
+        (Lands::After, false, before),
+        (Lands::Before, false, None),
+        (Lands::Before, true, after),
     ];
-    for (index, (lands, revision, (current, content))) in races.into_iter().enumerate() {
+    for (index, (lands, holds_later, content)) in races.into_iter().enumerate() {
         let name = format!("raced-{index}");
-        let first = seeded(&daemon, "ws-alpha", &put(&name, "read during a correction")).await;
+        let first = put(&name, "read during a correction");
+        let correct = SeedStatement::Correct {
+            predecessor: &seeded(&twin, "ws-alpha", &first).await,
+            memory: SeedMemory::tool("DECISION", "corrected during the read"),
+            writer: "agent:test",
+        };
+        let later = seeded(&twin, "ws-alpha", &correct).await.revision;
+        let revision = if holds_later { later } else { 1 };
+        let first = seeded(&daemon, "ws-alpha", &first).await;
         let (gateway, handle, frozen) = racing(&daemon, &first, lands, Arc::default()).await;
         let request = read_request("r-1", &handle, &first.object_id, revision);
         let answer = read_received(&gateway, &request, frozen).await;
         match content {
-            None => assert_eq!(answer, changed(&first.object_id, current), "{lands:?}"),
+            None => assert_eq!(answer, changed(&first.object_id, later), "{lands:?}"),
             Some(summary) => {
                 assert_eq!(answer["outcome"], "content", "{lands:?} {answer}");
-                assert_eq!(answer["revision"], current, "{lands:?}");
+                assert_eq!(answer["revision"], revision, "{lands:?}");
                 assert_eq!(answer["content"]["summary"], summary, "{lands:?}");
             }
         }
@@ -311,7 +321,7 @@ async fn a_read_racing_a_correction_answers_from_one_state() {
         let again = read_received(&gateway, &request, frozen).await;
         assert_eq!(
             again,
-            changed(&first.object_id, 2),
+            changed(&first.object_id, later),
             "{lands:?}: the correction landed"
         );
         let ended = daemon.ended_connections().await;

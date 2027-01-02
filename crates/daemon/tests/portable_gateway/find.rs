@@ -410,15 +410,17 @@ async fn moves_between_two_pages<'a>(
     let budget = Duration::from_millis(BUDGET_MS.into());
     assert_eq!(*limits.lock().unwrap(), [budget, budget]);
 
-    // Find returns revision 2 of each corrected chain under its original `object_id`.
+    // Find returns the later revision of each corrected chain under its original `object_id`.
     let newer = newer.lock().unwrap().clone().expect("the writes ran");
-    let settled = find(&gateway, &request).await;
+    let settled = decoded(&find(&gateway, &request).await);
+    let later = [0, 1].map(|at| settled["results"][at]["revision"].as_u64().unwrap());
+    assert!(later.iter().all(|revision| *revision > 1), "{later:?}");
     assert_eq!(
-        decoded(&settled),
+        settled,
         found(
             vec![
-                result(&oldest.object_id, 2),
-                result(&newest.object_id, 2),
+                result(&oldest.object_id, later[0]),
+                result(&newest.object_id, later[1]),
                 result(&newer.object_id, 1),
                 result(&bottom.object_id, 1),
             ],

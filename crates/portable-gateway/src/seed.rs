@@ -7,6 +7,7 @@ use std::fmt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use context_core::revision::next_revision;
 use host_runtime::{Client, ConnectionInfo};
 use portable_contract::{BindRequest, CONTRACT_VERSION, MAX_REVISION, Refusal};
 use serde::Deserialize;
@@ -92,7 +93,7 @@ pub enum SeedStatement<'a> {
         memory: SeedMemory<'a>,
         writer: &'a str,
     },
-    /// A supersession of `predecessor` at the next revision, served under a new object id, with the source kind
+    /// A supersession of `predecessor` at a later revision, served under a new object id, with the source kind
     /// and on the lineage `memory` names. Both must equal the predecessor's, since the kernel's `validate_successor`
     /// refuses a successor whose source kind or lineage differs.
     Correct {
@@ -120,8 +121,8 @@ impl fmt::Debug for SeedStatement<'_> {
     }
 }
 
-/// The memory a statement wrote, or retired. A correct writes at `revision` plus one whatever the stored row holds,
-/// so a predecessor is a value the seeding function returned.
+/// The memory a statement wrote, or retired. A correct writes at a revision drawn above `revision` whatever the stored row
+/// holds, so a predecessor is a value the seeding function returned.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Written {
@@ -259,28 +260,41 @@ async fn seed_on(
             Some(Cause::AnotherBuild) => SeedError::Rejected(ANOTHER_BUILD.to_owned()),
             _ => SeedError::Refused(refusal),
         })?;
-    let write = commit_of(
-        &route.project_root().to_string_lossy(),
-        &bind.principal,
-        standing,
-        statement,
-    );
-    let intent = Intent {
-        producer: PRODUCER,
-        operation_key: &write.key,
-        actor: writer_of(statement),
-        cause: CAUSE,
+    let send = async |numbers| {
+        let write = commit_of(
+            &route.project_root().to_string_lossy(),
+            &bind.principal,
+            standing,
+            statement,
+            numbers,
+        );
+        let intent = Intent {
+            producer: PRODUCER,
+            operation_key: &write.key,
+            actor: writer_of(statement),
+            cause: CAUSE,
+        };
+        let operations = vec![write.operation];
+        let answer = commit_within(&route, &intent, write.source_kind, operations, None).await;
+        outcome_of(answer, &write.written.object_id).map(|()| write.written)
     };
-    let answer = commit_within(
-        &route,
-        &intent,
-        write.source_kind,
-        vec![write.operation],
-        None,
-    )
-    .await;
+    let mut said = send(Numbers::Drawn).await;
+    // The daemon holds another commit under the key: it can be this statement's own, as an earlier build sent it.
+    if matches!(&said, Err(SeedError::Rejected(reason)) if reason == "invalid: operation_key_reused")
+    {
+        said = send(Numbers::Counted).await;
+    }
     route.close().await;
-    outcome_of(answer, &write.written.object_id).map(|()| write.written)
+    said
+}
+
+/// How a statement's commit names the row that it stores. This build draws from the text what two texts under one name or
+/// behind one predecessor must not share, as [`next_revision`] says. An earlier build took a `put`'s ids from the name alone
+/// and gave a `correct` the next revision.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Numbers {
+    Drawn,
+    Counted,
 }
 
 /// The writer a statement names.
@@ -302,7 +316,7 @@ struct Commit<'a> {
 /// The commit of `statement` under `root`, a route's own, with the `standing` that `principal` gives it. Ids and keys
 /// derive from the root, the statement's kind and the name, the predecessor with the revision, or the retired memory
 /// with the revision its statement gives; behind these from the author where the statement names one, and from the scope
-/// word where the author alone reads the record. They so differ between roots, since an object id is unique across the
+/// word where the author alone reads the record. What a statement writes goes in as `numbers` says. They so differ between roots, since an object id is unique across the
 /// whole store, and are equal in every host session. A correct's predecessor stands below `MAX_REVISION`, which `seed`
 /// checks before the route opens.
 fn commit_of<'a>(
@@ -310,6 +324,7 @@ fn commit_of<'a>(
     principal: &str,
     standing: SeedStanding,
     statement: &SeedStatement<'a>,
+    numbers: Numbers,
 ) -> Commit<'a> {
     let named: &[&str] = match standing {
         SeedStanding::Unnamed => &[],
@@ -318,10 +333,18 @@ fn commit_of<'a>(
     };
     let digest = |parts: &[&str]| tagged_digest(SEED_TAG, &[&[root], parts, named].concat());
     let is_own = standing == SeedStanding::Own;
+    let drawn = |previous, key: &str, memory: &SeedMemory<'_>| {
+        let texts = [memory.category, memory.summary, memory.rationale];
+        next_revision(previous, &object_id(key), &texts)
+    };
     match *statement {
         SeedStatement::Put { name, memory, .. } => {
             let key = digest(&["put", name]);
-            let (spec, written) = decision(&key, &memory, 1, is_own);
+            let row = match numbers {
+                Numbers::Drawn => digest(&["row", name, &drawn(0, &key, &memory).to_string()]),
+                Numbers::Counted => key.clone(),
+            };
+            let (spec, written) = decision(&row, &memory, 1, is_own);
             let operation = json!({"op": "insert_decision", "spec": spec});
             Commit {
                 operation,
@@ -335,8 +358,12 @@ fn commit_of<'a>(
             memory,
             ..
         } => {
-            let revision = predecessor.revision + 1;
-            let key = digest(&["correct", &predecessor.object_id, &revision.to_string()]);
+            let next = predecessor.revision + 1;
+            let key = digest(&["correct", &predecessor.object_id, &next.to_string()]);
+            let revision = match numbers {
+                Numbers::Drawn => drawn(predecessor.revision, &key, &memory),
+                Numbers::Counted => next,
+            };
             let (spec, written) = decision(&key, &memory, revision, is_own);
             let operation = json!({
                 "op": "supersede_decision",
@@ -359,6 +386,11 @@ fn commit_of<'a>(
     }
 }
 
+/// The object id of the row whose ids are taken from `key`.
+pub(crate) fn object_id(key: &str) -> String {
+    format!("mem_{}", &key[..32])
+}
+
 /// The decision spec of `memory`, as the memory tool writes one, with ids taken from `key`.
 pub(crate) fn decision(
     key: &str,
@@ -366,7 +398,7 @@ pub(crate) fn decision(
     revision: u64,
     is_own: bool,
 ) -> (Value, Written) {
-    let object_id = format!("mem_{}", &key[..32]);
+    let object_id = object_id(key);
     let mut spec = json!({
         "decision_id": format!("dec_{}", &key[..32]),
         "object_id": object_id,
@@ -781,7 +813,8 @@ mod tests {
         }
     }
 
-    /// C9: the key and the request digest of a Put, a Correct and a Retire that name neither an author nor a scope. The
+    /// C9: the key and the request digest of a Put, a Correct and a Retire that name neither an author nor a scope, as
+    /// they stand in stores that an earlier build seeded; this build's commits take the same keys. The
     /// key holds the root, the statement's kind and the parts that name it, and no session. The vectors
     /// are worked outside this crate: a key is `sha256sum` over the tag `eidnara.portable.seed.v1` and each part
     /// behind its length as eight big-endian bytes, and a digest is `sha256sum` over the fingerprint written out by
@@ -801,6 +834,7 @@ mod tests {
                 memory: SeedMemory::tool("DECISION", "kept"),
                 writer: "agent:test",
             },
+            Numbers::Counted,
         );
         assert_eq!(
             put.key,
@@ -819,6 +853,7 @@ mod tests {
                 memory: SeedMemory::tool("DECISION", "kept, corrected"),
                 writer: "agent:test",
             },
+            Numbers::Counted,
         );
         assert_eq!(
             correct.key,
@@ -836,6 +871,7 @@ mod tests {
                 memory: &correct.written,
                 writer: "agent:test",
             },
+            Numbers::Counted,
         );
         assert_eq!(
             retire.key,
@@ -886,7 +922,7 @@ mod tests {
                 "3bccb24117d3af7e3e09086ce6e6160f07fff9e46783d4c54dfb1da14c553779",
             ),
         ] {
-            let named = commit_of(root, "p-1", standing, &statement);
+            let named = commit_of(root, "p-1", standing, &statement, Numbers::Counted);
             assert_eq!(named.key, key, "{standing:?}");
             assert_eq!(
                 request_digest("p-1", named.source_kind, &json!([named.operation])),
@@ -898,13 +934,13 @@ mod tests {
                 memory: SeedMemory::tool("DECISION", "kept, corrected"),
                 writer: "p-1",
             };
-            let corrected = commit_of(root, "p-1", standing, &corrected);
+            let corrected = commit_of(root, "p-1", standing, &corrected, Numbers::Counted);
             assert_eq!(corrected.key, correct, "{standing:?}");
             let retired = SeedStatement::Retire {
                 memory: &corrected.written,
                 writer: "p-1",
             };
-            let retired = commit_of(root, "p-1", standing, &retired);
+            let retired = commit_of(root, "p-1", standing, &retired, Numbers::Counted);
             assert_eq!(retired.key, retire, "{standing:?}");
         }
     }

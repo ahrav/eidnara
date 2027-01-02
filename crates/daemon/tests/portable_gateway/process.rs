@@ -802,7 +802,8 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let correct = json!({"workspace": workspace,
         "write": {"correct": {"predecessor": first, "memory": text("amber kettle notes, mended")}}});
     let corrected = seeded(&daemon, &correct.to_string()).await;
-    assert_eq!(corrected["revision"], 2);
+    let later = corrected["revision"].as_u64().expect("a revision");
+    assert!(later > 1);
     let retire = json!({"workspace": workspace, "write": {"retire": {"memory": second}}});
     assert_eq!(seeded(&daemon, &retire.to_string()).await, second);
 
@@ -818,9 +819,9 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let key = first["object_id"].as_str().unwrap();
     assert_eq!(
         process.exchange(&read("r-1", &handle, key, 1)),
-        json!({"request_id": "r-1", "outcome": "changed", "key": key, "revision": 2})
+        json!({"request_id": "r-1", "outcome": "changed", "key": key, "revision": later})
     );
-    let content = process.exchange(&read("r-2", &handle, key, 2));
+    let content = process.exchange(&read("r-2", &handle, key, later));
     assert_eq!(
         content["content"],
         json!({"category": "FACT", "summary": "amber kettle notes, mended", "rationale": ""}),
@@ -939,11 +940,10 @@ async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() 
         "rationale": "the tide turns at one", "source_kind": "user", "lineage": "harbor log"});
     let correction = json!({"workspace": "ws-mapped", "directory": directory, "existing_project": true,
         "write": {"correct": {"predecessor": written, "memory": mended}}});
-    assert_eq!(
-        seeded(&daemon, &correction.to_string()).await["revision"],
-        2
-    );
-    let answer = read_through(&daemon, &mapped, key, 2).await;
+    let mended = seeded(&daemon, &correction.to_string()).await;
+    let later = mended["revision"].as_u64().expect("a revision");
+    assert!(later > 1);
+    let answer = read_through(&daemon, &mapped, key, later).await;
     assert_eq!(
         answer["content"],
         json!({"category": "DECISION", "summary": "violet anchor notes, mended",

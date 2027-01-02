@@ -1257,11 +1257,11 @@ fn revise_writes_a_fresh_successor_that_inherits_no_maturity_and_supersedes_the_
         (
             predecessor_object_id.as_str(),
             *predecessor_source_revision,
-            *source_revision,
             predecessor_disposition.as_str(),
         ),
-        ("decision-a", 1, 2, "superseded")
+        ("decision-a", 1, "superseded")
     );
+    assert!(*source_revision > 2, "{source_revision} is counted");
     let successor = fixture.state(object_id);
     assert_eq!(
         (
@@ -1274,9 +1274,9 @@ fn revise_writes_a_fresh_successor_that_inherits_no_maturity_and_supersedes_the_
             predecessor.object.domain_id.as_str(),
             predecessor.object.source_kind.as_str(),
             predecessor.object.source_id.as_str(),
-            2
+            *source_revision
         ),
-        "domain and source identity are preserved at the next revision"
+        "domain and source identity are preserved at the revision that is drawn"
     );
     let replaced = fixture.state("decision-a");
     assert!(replaced.object.invalidated_commit_seq.is_some());

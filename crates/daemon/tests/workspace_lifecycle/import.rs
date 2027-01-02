@@ -1577,11 +1577,10 @@ async fn an_imported_record_reads_as_a_seeded_statement_does() {
     assert!(!target.contains(CAPTURED), "{target}");
 
     let seeded = seed(&roots.to, "ada", text("The staging lantern is lit."));
-    let key = revisions(&file)[0]["object_id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let keys = [key.clone(), seeded, plan].map(|key| (key, 1));
+    let captured = &revisions(&file)[0];
+    let key = captured["object_id"].as_str().unwrap().to_owned();
+    let revision = captured["revision"].as_u64().unwrap();
+    let keys = [(key.clone(), revision), (seeded, 1), (plan, 1)];
     let [read, seeded, plan] = &parsed(&read_as(&roots.to, &json!({}), "ada", &keys))[..] else {
         panic!("not three answers");
     };
@@ -1852,9 +1851,10 @@ fn live(root: &Path, named: &[&str]) -> Value {
 }
 
 /// Four memories that the seeding mode wrote with no author and four that `ada` wrote by the contract's `write` go to
-/// another data root under another id. The subject's namesake there then writes each of the eight names itself, and each
-/// answer is the one that the first root gave, where no import had been. Each of the two workspaces holds its own eight.
-/// Behind that, with another text under each name there, the file is read in whole under a third id.
+/// another data root under another id. The subject's namesake there then writes each of the eight names itself, with the same
+/// texts, and each answer is the one that the first root gave, where no import had been, but for the half of a `write`'s key
+/// that no other send shares. Each of the two workspaces holds its own eight.
+/// Behind that, with the seeded keys of the file taken there, the file is read in whole under a third id.
 ///
 /// Rejects an import that stores the file's keys under another workspace, which takes every name of the file from the
 /// workspace whose names they are: there a seeded statement is then refused and a `write` answers `unavailable`. Rejects
@@ -1863,29 +1863,32 @@ fn live(root: &Path, named: &[&str]) -> Value {
 async fn an_import_under_another_id_takes_no_name_from_the_files_own_workspace() {
     let (roots, daemons) = seeding_roots().await;
     let names = ["lamp", "rope", "sail", "tide"];
-    let written = |root: &Path, whose: &str| {
-        let seeds = names.map(|name| seeded(root, name, &format!("{whose} seeded {name}")));
+    let written = |root: &Path| {
+        let seeds = names.map(|name| seeded(root, name, &format!("seeded {name}")));
         let members = json!({"operations": ["read", "write"]});
         let writes = ask_as(root, &members, "ada", |handle| {
             let write = |name: &&str| {
-                let summary = format!("{whose} written {name}");
+                let summary = format!("written {name}");
                 let content = json!({"category": "FACT", "summary": summary, "rationale": ""});
                 json!({"write": {"request_id": format!("w-{name}"), "handle": handle, "source": "memory",
                     "write_id": name, "deadline_ms": 5000, "put": {"content": content}}})
             };
             names.iter().map(write).collect()
         });
+        let mut writes = parsed(&writes);
+        for said in &mut writes {
+            assert_eq!(said["outcome"], "written", "{said}");
+            said["key"] = json!(said["key"].as_str().unwrap()[..20]);
+        }
         (seeds, writes)
     };
-    let first = written(&roots.from, "his");
+    let first = written(&roots.from);
     let seeds = first.0.iter().filter(|ended| ended.0 == 0).count();
-    let writes = parsed(&first.1);
-    let writes = writes.iter().filter(|said| said["outcome"] == "written");
-    assert_eq!([seeds, writes.count()], [4, 4], "{first:?}");
+    assert_eq!([seeds, first.1.len()], [4, 4], "{first:?}");
     let file = exported(&roots.from, &NAMED, &roots.file);
     let imported = import_of(&roots.to, &INTO, &roots.file, &["ada=ada"]);
     assert_eq!(imported, done([8, 8, 0], 0));
-    assert_eq!(written(&roots.to, "her"), first);
+    assert_eq!(written(&roots.to), first);
     assert_eq!([NAMED, INTO].map(|named| live(&roots.to, &named)), [8, 8]);
     let third = ["--workspace", "workspace-c"];
     let imported = import_of(&roots.to, &third, &roots.file, &["ada=ada"]);

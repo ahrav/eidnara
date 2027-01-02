@@ -8,7 +8,7 @@ use portable_contract::BindRequest;
 use portable_gateway::{
     SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed, seed_as,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{ALPHA_ROOT, Daemon, bind_request, request_json};
 
@@ -92,6 +92,78 @@ async fn a_name_is_one_record_across_host_sessions() {
     assert_eq!(ids.len(), 4, "{ids:?}");
 }
 
+/// Sends `operation` under `(key, digest)` as an earlier build's seeding mode did, for the project of `ws-alpha`.
+async fn apply(daemon: &Daemon, (key, digest): (&str, &str), operation: Value) {
+    let root = Path::new(ALPHA_ROOT);
+    let route = daemon.route(root, "cli", "earlier").await;
+    let mut request = commit_request(root, "earlier", key, vec![operation], vec![]);
+    request["intent"]["request_digest"] = json!(digest);
+    request["intent"]["actor"] = json!("agent:test");
+    let answer = request_json(&daemon.client, route, request).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+}
+
+/// What an earlier build stored under `key`, with ids from the key alone.
+fn spec(key: &str, summary: &str, revision: u64) -> Value {
+    json!({
+        "decision_id": format!("dec_{}", &key[..32]),
+        "object_id": format!("mem_{}", &key[..32]),
+        "domain_id": "memory",
+        "decision_kind": "DECISION",
+        "payload": {"summary": summary, "rationale": ""},
+        "source_id": "eidnara_memory",
+        "source_revision": revision,
+    })
+}
+
+/// The keys and digests of a Put of `m` and a Correct of it in `ws-alpha`, by the build that took a Put's ids from its key
+/// and gave a Correct the next revision: worked outside this crate, as the unit test of the keys says.
+const COUNTED: [(&str, &str); 2] = [
+    (
+        "883e714f24d6fec8017bf62d6a0eab895f04780d66092c39fc4110746c7c8d8c",
+        "371705626df04fbc4c86235018aeea5594cc51e2fd4a4253c5a411781231b5a4",
+    ),
+    (
+        "19f168edaeac08fed5d0c4983a5f0d15e815a59d2f43aede4fa62373a5902fd7",
+        "717faadb86b8e341712558152050f985b817de130aae11c90d457d109005285a",
+    ),
+];
+
+/// A Put and a Correct that an earlier build applied print what that build printed when they are sent again, and write
+/// nothing. With another text each is a reused key. Rejects a build that knows its own commits alone.
+#[tokio::test]
+async fn a_statement_that_a_counting_build_applied_prints_what_it_printed() {
+    let daemon = Daemon::start().await;
+    let request = bind_request("s", &[1], "ws-alpha", "p-1");
+    let [first, second] = [(0, 1), (1, 2)].map(|(at, revision): (usize, u64)| Written {
+        object_id: format!("mem_{}", &COUNTED[at].0[..32]),
+        revision,
+    });
+    let insert = json!({"op": "insert_decision", "spec": spec(COUNTED[0].0, "kept", 1)});
+    apply(&daemon, COUNTED[0], insert).await;
+    let correct = json!({"op": "supersede_decision", "replaced_object_id": first.object_id,
+        "spec": spec(COUNTED[1].0, "kept, corrected", 2)});
+    apply(&daemon, COUNTED[1], correct).await;
+    let tip = daemon.tip().await;
+    let corrected = |text| SeedStatement::Correct {
+        predecessor: &first,
+        memory: SeedMemory::tool("DECISION", text),
+        writer: "agent:test",
+    };
+    let reused = Err(SeedError::Rejected(
+        "invalid: operation_key_reused".to_owned(),
+    ));
+    for (statement, said) in [
+        (note("kept", "agent:test"), Ok(first.clone())),
+        (corrected("kept, corrected"), Ok(second)),
+        (note("other", "agent:test"), reused.clone()),
+        (corrected("other"), reused),
+    ] {
+        assert_eq!(seed(&daemon.config(), &request, &statement).await, said);
+    }
+    assert_eq!(daemon.tip().await, tip);
+}
+
 /// The keys and digests that the build whose keys held the session gave a Put of `m`, a Correct of it and a Retire of
 /// that, in `ws-alpha` for `p-1` and `s-1`: the vectors its unit test pinned, worked with `sha256sum`.
 const EARLIER: [(&str, &str); 3] = [
@@ -118,26 +190,8 @@ async fn a_statement_that_an_earlier_build_applied_writes_at_most_one_second_mem
     let (config, root) = (daemon.config(), Path::new(ALPHA_ROOT));
     let request = bind_request("s", &[1], "ws-alpha", "p-1");
     let earlier = |at: usize| format!("mem_{}", &EARLIER[at].0[..32]);
-    let spec = |at: usize, summary: &str| {
-        json!({
-            "decision_id": format!("dec_{}", &EARLIER[at].0[..32]),
-            "object_id": earlier(at),
-            "domain_id": "memory",
-            "decision_kind": "DECISION",
-            "payload": {"summary": summary, "rationale": ""},
-            "source_id": "eidnara_memory",
-            "source_revision": at + 1,
-        })
-    };
-    let route = daemon.route(root, "cli", "earlier").await;
-    let apply = async |at: usize, operation| {
-        let (key, digest) = EARLIER[at];
-        let mut request = commit_request(root, "earlier", key, vec![operation], vec![]);
-        request["intent"]["request_digest"] = json!(digest);
-        request["intent"]["actor"] = json!("agent:test");
-        let answer = request_json(&daemon.client, route, request).await;
-        assert_eq!(answer["state"]["kind"], "available", "{answer}");
-    };
+    let apply = async |at: usize, operation| apply(&daemon, EARLIER[at], operation).await;
+    let spec = |at: usize, summary: &str| spec(EARLIER[at].0, summary, at as u64 + 1);
     apply(0, json!({"op": "insert_decision", "spec": spec(0, "kept")})).await;
     let row = async |id: &str| {
         let row = daemon.row(root, id).await.expect("the memory");

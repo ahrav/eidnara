@@ -1128,7 +1128,9 @@ fn revise(
     }
     fresh(envelope, &ids.object_id)?;
     // A target at the last source revision refuses the revise as changed: the successor's revision must exceed the predecessor's.
-    let Some(source_revision) = predecessor.object.source_revision.checked_add(1) else {
+    // The object id is a digest over the proposal's text.
+    let previous = predecessor.object.source_revision;
+    let Some(source_revision) = crate::slice::revision_behind(previous, &ids.object_id, &[]) else {
         return changed();
     };
     envelope

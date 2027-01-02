@@ -217,7 +217,7 @@ async fn a_captured_memory_is_served_beside_its_messages_secret_bytes() {
     let [(_, key)] = &found[..] else {
         panic!("one captured memory, not {found:?}");
     };
-    let read = bound.read("memory", key).await;
+    let read = captured::answer(&bound.gateway, &bound.handle, key).await;
     assert_eq!(read["outcome"], "content", "{read}");
     assert_eq!(read["content"]["rationale"], captured::STATED);
     assert!(!bound.serves("memory", "of-message").await);

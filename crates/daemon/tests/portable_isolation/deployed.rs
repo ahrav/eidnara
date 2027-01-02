@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use daemon::kernel_route_fixtures::read_request;
-use portable_gateway::{SeedMemory, SeedStanding, SeedStatement, unmapped_root};
+use portable_gateway::{SeedMemory, SeedStanding, SeedStatement, Written, unmapped_root};
 use serde_json::{Value, json};
 
 use super::harness::{KERNEL_STORE, Site, Table, Who, ended, found, open_route, set};
@@ -301,7 +301,7 @@ pub async fn a_root_each_with_one_name(acme: &Site, globex: &Site, table: &mut T
     let admin = Who::new("main", "admin");
     let falcon = "acme berths the falcon at pier nine";
     let heron = "globex berths the heron at pier two";
-    // The first write of the name under a root: its key is a digest of the workspace's root, the name and the author.
+    // The key of a note is a digest of the workspace's root, the name, the author and the text.
     let first = acme.write(&admin, "berth", falcon).await;
     let stored = globex.seed_commits();
     let memory = SeedMemory::tool("DECISION", heron);
@@ -311,29 +311,40 @@ pub async fn a_root_each_with_one_name(acme: &Site, globex: &Site, table: &mut T
         writer: &admin.principal,
     };
     let second = globex.state(&admin, &put, SeedStanding::Authored).await;
-    let new = second == Ok(first.clone()) && globex.seed_commits() == stored + 1;
+    let second = second.expect("globex's note is written");
+    let new = second.revision == first.revision && globex.seed_commits() == stored + 1;
     let told = (!new).then(|| format!("the answer {second:?} to its write"));
     let (mut theirs, their_handle) = acme.bound(1, &admin).await;
     // Its own client and, were the two under one root, acme's gateway.
     let (mut ours, handle) = globex.bound(2, &admin).await;
     let mut got = Vec::new();
     let both = [
-        (&mut ours, &handle, heron, "globex"),
-        (&mut theirs, &their_handle, falcon, "acme"),
+        (&mut ours, &handle, (&second, heron), &first, "globex"),
+        (
+            &mut theirs,
+            &their_handle,
+            (&first, falcon),
+            &second,
+            "acme",
+        ),
     ];
-    for (process, handle, own, whose) in both {
-        assert_eq!(found(process, handle, "berths"), set(&[&first]), "{whose}");
-        let answer = process.exchange(&read("d-1", handle, &first.object_id, first.revision));
-        let text = &answer["content"]["summary"];
-        got.extend((text != own).then(|| format!("{whose} read {text}")));
+    for (process, handle, (note, own), other, whose) in both {
+        assert_eq!(found(process, handle, "berths"), set(&[note]), "{whose}");
+        let mut text_of = |it: &Written| {
+            let answer = process.exchange(&read("d-1", handle, &it.object_id, it.revision));
+            answer["content"]["summary"].clone()
+        };
+        let texts = [text_of(note), text_of(other)];
+        let is_own = texts == [json!(own), Value::Null];
+        got.extend((!is_own).then(|| format!("{whose} read {texts:?}")));
     }
     ended(ours);
     ended(theirs);
     let asked = "globex's host sends acme's Bind byte for byte (`main`, `admin`, `s-1`) under its own root while \
-                 acme's gateway runs under acme's, and each looks for the note `berth` and reads the key of both notes";
+                 acme's gateway runs under acme's, and each looks for the note `berth` and reads the keys of both notes";
     table.deployed("6.53", &each(asked), got);
     let asked = "globex writes its own note under the name `berth`, as acme did under acme's root, through the seeding \
-                 function; its answer is held against the key and the revision of acme's, the first write of the name";
+                 function; its answer is held against the revision of acme's, the first write of the name";
     table.deployed("6.54", &each(asked), told.into_iter().collect());
 
     let checkout = acme.project("pier-app");

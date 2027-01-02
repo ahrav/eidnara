@@ -1040,8 +1040,8 @@ describe("eidnara_memory domain fence and lineage", () => {
         expect(kernel.objects.get(survivor)).toMatchObject({
             source_id: "history_summarizer",
             source_kind: "model",
-            source_revision: 2,
         });
+        expect(kernel.objects.get(survivor)?.source_revision).toBeGreaterThan(1);
     });
 
     test("merge across differing lineages is refused before any commit", async () => {

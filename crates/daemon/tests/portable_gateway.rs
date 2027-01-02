@@ -1740,14 +1740,14 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     let third = seed(&config, &request, &again)
         .await
         .expect("a second correct");
-    assert_eq!([second.revision, third.revision], [2, 3]);
+    assert!(first.revision < second.revision && second.revision < third.revision);
     let row = daemon
         .row(&root, &third.object_id)
         .await
         .expect("corrected row");
     assert_eq!(row["scope_id"], ALPHA_SCOPE);
     assert_eq!(row["object"]["source_id"], "eidnara_memory");
-    assert_eq!(row["object"]["source_revision"], 3);
+    assert_eq!(row["object"]["source_revision"], third.revision);
     assert_eq!(row["decision"]["decision_kind"], "DECISION");
     assert_eq!(row["decision"]["payload"]["summary"], "tabs again");
     let ids: BTreeSet<_> = [&first, &second, &third]

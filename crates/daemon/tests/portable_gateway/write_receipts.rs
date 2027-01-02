@@ -128,7 +128,8 @@ async fn a_captured_record_is_changed_by_a_route_that_names_no_principal_alone()
     let captured = object_of(&daemon, &format!("Assistant reported: {REPORTED}"));
     let named = named_route(&daemon, "cli", SESSION, Some("p-1")).await;
     let unnamed = daemon.route(Path::new(ALPHA_ROOT), "cli", SESSION).await;
-    let later = supersede(&captured, "later", "memory_capture");
+    let mut later = supersede(&captured, "later", "memory_capture");
+    later["spec"]["source_revision"] = json!(i64::MAX);
     let tip = daemon.tip().await;
     for operation in [later.clone(), retire(&captured)] {
         let answer = commit(&daemon, named, ["k-1", "a"], operation, None).await;

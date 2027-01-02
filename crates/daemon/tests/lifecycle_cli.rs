@@ -6804,18 +6804,19 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     ));
     let key = first["object_id"].as_str().expect("an id").to_owned();
     let second = correct(&first, "the ledger sits under the south window");
+    let revision = second["revision"].as_u64().expect("a revision");
     // One session's answers to a Find and to a Read of the second revision.
     let answers = || {
         let mut session = GatewayProcess::start(&data, &[]);
         let handle = handle_of(&session.exchange(&bind("b-1", workspace)), "b-1");
         let found = session.exchange(&find("f-1", &handle, "ledger window"));
-        let content = session.exchange(&read("r-1", &handle, &key, 2));
+        let content = session.exchange(&read("r-1", &handle, &key, revision));
         let (status, left, stderr) = session.finish();
         assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
         (found, content)
     };
     let before = answers();
-    assert_eq!(before.0["results"][0]["revision"], 2, "{before:?}");
+    assert_eq!(before.0["results"][0]["revision"], revision, "{before:?}");
     assert_eq!(before.1["outcome"], "content", "{before:?}");
 
     end_and_wait(&data, stop);
