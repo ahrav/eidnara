@@ -22,6 +22,15 @@
 //! its Read and its Find gave for each memory, which fails the test and shows in the table that the checks read the
 //! states: the control of a pass.
 //!
+//! A second parent test runs the same run with each of its first two rounds ended by SIGKILL of the daemon and a
+//! third round that starts and stops: the states behind the operations of the second and the third start are those
+//! of a cut inside the start that mends a kill. That start copies the session store beside it to inspect it, by
+//! `copy_file_range`, which the record has to read. A third parent test hands three statements in through the
+//! contract's `capture` with a scripted function in the host's place, ends the daemon by SIGKILL, starts it and hands
+//! the same parts in again; behind each state the host comes back under its session, works what it is handed, and
+//! answers `TWICE` where a Find names a statement more than once and `LOST` where none names one that a Find had
+//! named before the cut.
+//!
 //! The harness needs `strace` on the `PATH`. Like `host_power_cut_states.rs`, this file compiles for Linux on
 //! x86-64 with glibc alone.
 
@@ -266,15 +275,16 @@ impl Line {
         }
     }
 
-    /// The handle of a binding of version 2 to `workspace` that finds, reads and writes, or `None` where the Bind
-    /// is refused for longer than the stores take to open.
+    /// The handle of a binding of version 2 to `workspace` that finds, reads, writes and hands parts in for capture,
+    /// or `None` where the Bind is refused for longer than the stores take to open.
     fn bound(&mut self, workspace: &str) -> Option<String> {
         let began = Instant::now();
         loop {
             let answer = self.ask(
                 "bind",
                 json!({"versions": [2], "workspace": workspace, "principal": "p-1", "host_session": "s-1",
-                    "sources": ["memory", "host_references"], "operations": ["find", "read", "write"]}),
+                    "sources": ["memory", "host_references"],
+                    "operations": ["find", "read", "write", "capture", "infer"]}),
             );
             if let Some(handle) = answer["handle"].as_str() {
                 return Some(handle.to_owned());
@@ -800,4 +810,166 @@ fn the_states_a_power_cut_may_leave_of_a_killed_daemon_keep_what_was_taken_out()
     assert!(longest.len() <= 84, "too long for a data root: {longest}");
     let _sweep = Sweep;
     power_cut::check_the_states(KILLED_RUN_ROLE, CHECK_ROLE, EVERY);
+}
+
+const STATED: &str = "ws-cut-stated";
+const STATED_RUN_ROLE: &str = "a_daemon_takes_statements_and_is_killed";
+const STATED_CHECK_ROLE: &str = "a_daemon_starts_behind_a_cut_with_statements";
+
+/// Each statement of the capture run by its part's id: the word a Find asks for, and the sentence.
+const STATEMENTS: [(&str, &str, &str); 3] = [
+    (
+        "s-1",
+        "zq17",
+        "Always name temporary files with the prefix zq17.",
+    ),
+    ("s-2", "hx42", "Begin every branch name with the word hx42."),
+    (
+        "s-3",
+        "kp93",
+        "Write every changelog entry under the heading kp93.",
+    ),
+];
+
+/// The scripted model in the host's place: for each user message of a piece, one lasting rule that quotes it whole.
+fn scripted_output(prompt: &str) -> String {
+    let prompt: Value = serde_json::from_str(prompt).expect("a piece's prompt is JSON");
+    let decisions: Vec<Value> = (prompt["messages"].as_array().into_iter().flatten())
+        .map(|message| {
+            let memory = json!({"category": "PROJECT_RULES", "content": message["text"], "quote": message["text"],
+                "speaker": "user", "lifetime": "lasting"});
+            let memories = if message["role"] == "user" { vec![memory] } else { Vec::new() };
+            json!({"message_id": message["id"], "memories": memories})
+        })
+        .collect();
+    json!({"version": 1, "decisions": decisions}).to_string()
+}
+
+impl Line {
+    /// One `capture` of `form`, sent again while it is `unavailable`.
+    fn capture(&mut self, handle: &str, form: (&str, Value)) -> Value {
+        let mut body = json!({"handle": handle, "deadline_ms": 5000});
+        body[form.0] = form.1;
+        self.settled("capture", &body)
+    }
+
+    /// Asks for work and hands each piece's scripted output back, until three asks in a row gave no piece. Returns
+    /// how many results were taken.
+    fn works(&mut self, handle: &str) -> usize {
+        let (mut taken, mut idle, began) = (0, 0, Instant::now());
+        while idle < 3 && began.elapsed() < Duration::from_secs(40) {
+            let work = self.capture(handle, ("work", json!({})));
+            let Some(prompt) = work["prompt"].as_str() else {
+                idle += 1;
+                std::thread::sleep(Duration::from_millis(300));
+                continue;
+            };
+            idle = 0;
+            let result = json!({"work_id": work["work_id"], "output": scripted_output(prompt)});
+            if self.capture(handle, ("result", result))["outcome"] == "taken" {
+                taken += 1;
+            }
+        }
+        taken
+    }
+}
+
+/// The child role under the trace: three statements handed in and worked by the scripted model until a Find names
+/// each, the daemon ended by SIGKILL, a start over it with the same parts handed in again, and a stop.
+#[test]
+#[ignore = "child role; the parent test launches it"]
+fn a_daemon_takes_statements_and_is_killed() {
+    let payload = Payload::new();
+    let (daemon, started) = Daemon::start(&payload);
+    assert_eq!(started["reason"], "started", "the start: {started}");
+    power_cut::acknowledge("started");
+    let parts = |line: &mut Line, handle: &str| {
+        let parts: Vec<Value> = (STATEMENTS.iter())
+            .map(|(id, _, text)| json!({"id": id, "by": "user", "text": text}))
+            .collect();
+        let answer = line.capture(handle, ("offer", json!({"parts": parts})));
+        assert_eq!(answer["outcome"], "accepted", "the offer: {answer}");
+    };
+    let mut line = Line::open();
+    let handle = line.bound(STATED).expect("the workspace binds");
+    parts(&mut line, &handle);
+    power_cut::acknowledge("offered all");
+    let taken = line.works(&handle);
+    power_cut::acknowledge(&format!("worked {taken} pieces"));
+    for (id, word, _) in STATEMENTS {
+        let began = Instant::now();
+        while line.found(&handle, "memory", word) != Ok(1) {
+            assert!(
+                began.elapsed() < Duration::from_secs(30),
+                "no Find names {id}"
+            );
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        power_cut::acknowledge(&format!("stored {id} {word}"));
+    }
+    line.close();
+    power_cut::acknowledge(daemon.end(true));
+
+    let (daemon, started) = Daemon::start(&payload);
+    assert_eq!(started["reason"], "started", "the second start: {started}");
+    power_cut::acknowledge("started");
+    let mut line = Line::open();
+    let handle = line.bound(STATED).expect("the workspace binds again");
+    parts(&mut line, &handle);
+    power_cut::acknowledge("offered again");
+    let taken = line.works(&handle);
+    power_cut::acknowledge(&format!("worked {taken} pieces"));
+    line.close();
+    power_cut::acknowledge(daemon.end(false));
+}
+
+/// The child role behind each state: the host comes back under its session, works what the daemon hands it, and
+/// answers `TWICE` where a Find names a statement more than once and `LOST` where none names one that a Find had
+/// named before the cut.
+#[test]
+#[ignore = "child role; the parent test launches it"]
+fn a_daemon_starts_behind_a_cut_with_statements() {
+    let acknowledged = power_cut::acknowledged();
+    let mut faults = Vec::new();
+    let payload = Payload::new();
+    let (daemon, started) = Daemon::start(&payload);
+    if started["state"] != "running" {
+        drop(daemon);
+        faults.push(format!(
+            "REFUSED start: state {}, reason {}",
+            started["state"], started["reason"]
+        ));
+        power_cut::answer(faults);
+        return;
+    }
+    let mut line = Line::open();
+    match line.bound(STATED) {
+        None => faults.push("REFUSED bind".to_owned()),
+        Some(handle) => {
+            line.works(&handle);
+            for (id, word, _) in STATEMENTS {
+                match line.found(&handle, "memory", word) {
+                    Ok(0) if answered(&acknowledged, "stored", id) => {
+                        faults.push(format!("LOST statement {id}: no Find names it"));
+                    }
+                    Ok(0 | 1) => {}
+                    Ok(count) => faults.push(format!("TWICE statement {id}: a Find names {count}")),
+                    Err(said) => {
+                        faults.push(format!("UNSAID statement {id}: its Find answers {said}"))
+                    }
+                }
+            }
+        }
+    }
+    line.close();
+    drop(daemon);
+    power_cut::answer(faults);
+}
+
+#[test]
+fn the_states_a_power_cut_may_leave_store_each_statement_once() {
+    let longest = format!("{}harness0/99999-unsynced", harness_directories());
+    assert!(longest.len() <= 84, "too long for a data root: {longest}");
+    let _sweep = Sweep;
+    power_cut::check_the_states(STATED_RUN_ROLE, STATED_CHECK_ROLE, EVERY);
 }

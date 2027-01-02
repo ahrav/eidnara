@@ -19,18 +19,29 @@ PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkP.ts     # P: captu
 PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkP2.ts
 PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkT.ts     # T: an old gateway at a held, dead or new daemon
 PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkI.ts     # I: the hand-over's import around a kill
+PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkP3.ts    # P8, K1: another host session; what a kill inside a start leaves
+PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkC.ts     # C: memory off and on around a deletion and a kill
+PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkD.ts     # D: a start behind a kill with no room for the store's copy (needs strace)
+PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkD3.ts
+PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkN.ts     # N: a start behind a kill under a low limit on open files
+PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkL.ts     # L: lifecycle commands that race behind a kill
+H676_SOAK_SEED=2 H676_SOAK_SECONDS=240 PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/soak.ts    # soaks: one line each
+H676_SOAK_SEED=21 H676_SOAK_SECONDS=240 PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/soak2.ts  # in soak.jsonl, soak2.jsonl,
+H676_SOAK_SEED=51 H676_SOAK_SECONDS=200 PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/soak3.ts  # soak3.jsonl under ~/research/outside/h676
 # E needs the pinned build unpacked under $H676_SCRATCH/contract and its digest in contract/digest.txt (README, "The
 # contract release's pinned build"):
 PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkE.ts
+PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkE2.ts
+PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkE3.ts
 ```
 
 Each walk appends one row to `rows.jsonl` (`H676_OUT` names another file): the ordered pair, each step with the words
 that were answered, and three cells: the gap that the caller was told, whether an effect stands twice, whether a
-deleted text came back. `rows.jsonl` here is the seat's own run of 2 January 2027 on `5636505c33`.
+deleted text came back. `rows.jsonl` and the three `soak*.jsonl` here are the seat's own runs of 2 January 2027 on `5636505c33`; five of the 54 rows are errors of the seat's own harness and are named so in its table.
 
 The power cut is the tree's own harness with a run of deletions:
 
 ```bash
-cargo test --locked -p daemon --test deletions_behind_a_power_cut
+cargo test --locked -p daemon --test deletions_behind_a_power_cut   # three tests: deletions, deletions behind SIGKILL, capture
 EIDNARA_TEST_POWER_CUT_EVERY=1 cargo test --locked -p daemon --test deletions_behind_a_power_cut   # every state
 ```
