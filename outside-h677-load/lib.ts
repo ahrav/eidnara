@@ -2,7 +2,7 @@
 import { spawn } from "bun";
 
 export const ROOM = process.env.H677_ROOM!;
-export const HOST = `${ROOM}/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host`;
+export const HOST = process.env.H677_HOST ?? `${ROOM}/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host`;
 
 export function envFor(root: string): Record<string, string> {
   return { HOME: `${ROOM}/home`, XDG_DATA_HOME: root, PATH: process.env.PATH ?? "" };
