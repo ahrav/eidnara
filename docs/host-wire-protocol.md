@@ -2790,8 +2790,7 @@ the user's from a paragraph of plain prose, whatever other paragraphs, lists or 
 a quoted line or a heading, inside a fence or text a harness puts into the message (a file Pi wraps), or on a line that
 touches such a fence or text, it is kept for explicit search unless it repeats a fact the store holds, is not delivered
 as a statement of its own, and corrects nothing; a reading (above) can judge otherwise of a list that is the whole
-message. What a Pi user typed beside given files (below) begins on the line right below the last one's block, and
-touches none. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored
+message. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored
 text (above); otherwise the plugin offers the prompt alone or nothing. A user sees an approved statement in the block
 with the label `User stated:` and its exact words, and a later statement of the user replaces it (below). A proposal of
 a user source may carry `lifetime`, the extractor's class of how long the statement holds: `lasting`, a rule,
@@ -4434,7 +4433,7 @@ When `system_prompt_injection.enabled` is false, the text contains a nonempty `s
 
 Other Pi extensions. A Pi extension runs in the plugin's process with the plugin's privileges and can read and write everything the plugin can. The plugin's guarantee toward another extension covers a `context` handler that edits messages before the plugin's handler runs, and a context edit an extension persists: the comparison of the `native_messages` row recognises a message that differs from its entry's, its row carries no entry `type`, and the row yields no failed-command fact and no retained source span. It covers as well two changes that such a handler makes to the array: a message of the role `user` or `custom` that the session does not hold, and a note that is left out, which is a session message of the role `custom`. The window then holds the session's own messages, as Pi projects its branch, each in the array's form, and the consumer makes both changes again in what goes to the model. A message that the handler put in goes out by itself, behind the message it stood behind or, where a history segment covers that one, ahead of the first message that is kept, and it counts against the limit with its whole length. Of a note that is left out, the row is `{"id", "message"}` with the message `{"role": "custom", "content": "[left out by another extension]"}`; a later pass that has the note again reads as edited. A history segment that was made while the note stood in the request keeps what it says of it, and one that was made while the note was out has the mark alone. Where the array differs from the session in any other way, as by a message of another role that is missing, moved, doubled or put in, or by a compaction summary with another text, the consumer declines the pass and says so to the user. An answer that failed, and that Pi drops ahead of its retry, is no such difference. The guarantee ends there. An extension whose code runs inside the plugin's pass, or that changes an object the pass reads while the pass runs, is outside this contract: for example an accessor on a field the pass reads as an ordinary property, a value whose raw-JSON brand or prototype changes after the comparison, a buffer over shared memory, or a handler's array that changes length during the pass. The content rechecks of a row decline the pass for the in-place changes they observe; they are a safeguard, and this contract states no outcome for such an extension. An extension that writes an `eidnara-typed` record is outside the guarantee too, in one direction for a whole row: a record that holds another text than the entry's stored text, or none, takes a row out of the user's words (for the lift evidence alone, one whose nonempty start of the stored text opens the row's first text block takes out only what stands behind that start), and no record puts one back (for the lift evidence alone, a later record that holds such a start puts back that start and nothing behind it), since a record that holds the stored text hides no earlier record. While the process that paired the entry holds the pairing (the latest 1,024 pairings of a session, until its runtime shuts down or reloads) the pairing outranks every record, and a unit the daemon admitted keeps its class.
 
-Native derivation. For `pi` and `opencode-aisdk` the daemon derives the pass's CK window from `native_messages` after the boundary, profile, window-shape, and `base_revision` checks and before any projection or effect of the pass, through the profile's codec: the Pi codec turns each row into one CK message whose `mid` and `meta.harness_id` are the row's `id`; the OpenCode codec turns each message, OpenCode's own compaction summary message included when it is the first or second value of the submitted `native_messages`, into one CK message whose `mid` is its `info.id` (else its own `id`, else a hash of the message, which the daemon alone takes and which on a route whose list names a tool, is invalid or cannot be read is made without what the message holds of a transient result or of a transient given file and without the parts of a summary that OpenCode made itself), leaving out only a message whose `info` holds `summary: true` and `finish: "stop"` and that is the third or a later value of the submitted `native_messages`, counted from one at the window's first message whether `boundary` is `null` or declared (an older compaction's summary message inside the tail OpenCode kept), and keeping every other message's host position, which names its synthetic tool-call ids. A failed tool call whose `state.metadata.interrupted` is `true` (one that the user stopped) has one error text as its result, as OpenCode sends it: `state.metadata.output` where that is a string, an empty one too, else `state.error`; no other output or attachment that the part still holds is read, and an edited result goes into the field it was read from. Every later rule of this section reads the derived window as `messages`. The derivation's bounded allocation is charged to the pass's resident reservation before it runs, so a window the pass cannot fund answers before any effect: `invalid_params` ("request body needs more resident bytes than this host can hold") when the host can never hold it, or `queue_full` while other requests hold the pool.
+Native derivation. For `pi` and `opencode-aisdk` the daemon derives the pass's CK window from `native_messages` after the boundary, profile, window-shape, and `base_revision` checks and before any projection or effect of the pass, through the profile's codec: the Pi codec turns each row into one CK message whose `mid` and `meta.harness_id` are the row's `id`; the OpenCode codec turns each message, OpenCode's own compaction summary message included when it is the first or second value of the submitted `native_messages`, into one CK message whose `mid` is its `info.id` (else its own `id`, else a hash of the message as the daemon takes it, which on a route whose list names a tool, is invalid or cannot be read is made without what the message holds of a transient result or of a transient given file and without the parts of a summary that OpenCode made itself), leaving out only a message whose `info` holds `summary: true` and `finish: "stop"` and that is the third or a later value of the submitted `native_messages`, counted from one at the window's first message whether `boundary` is `null` or declared (an older compaction's summary message inside the tail OpenCode kept), and keeping every other message's host position, which names its synthetic tool-call ids. A failed tool call whose `state.metadata.interrupted` is `true` (one that the user stopped) has one error text as its result, as OpenCode sends it: `state.metadata.output` where that is a string, an empty one too, else `state.error`; no other output or attachment that the part still holds is read, and an edited result goes into the field it was read from. Every later rule of this section reads the derived window as `messages`. The derivation's bounded allocation is charged to the pass's resident reservation before it runs, so a window the pass cannot fund answers before any effect: `invalid_params` ("request body needs more resident bytes than this host can hold") when the host can never hold it, or `queue_full` while other requests hold the pool.
 
 No field carries an ordinal. A message's ordinal is the daemon's: the head of a window with a resolved non-null `boundary` takes the declared segment's end ordinal even if that head is synthetic. Only this ordinal and the matching end identity are proved, not the synthetic message's content; each later non-synthetic message takes the next integer; with `null`, the first non-synthetic message is 1, or the session's lineage continuation base plus 1. A synthetic message followed by a non-synthetic one takes the ordinal before it (0, or the anchor's, when none precedes it); a trailing run of synthetic messages continues the numbering. An `ordinal` member of an ingress message or of its CK `meta` is ignored and never echoed.
 
@@ -4652,10 +4651,12 @@ document does not define: its request keys and the `state` member of every answe
 `crates/daemon/src/kernel_routes/mod.rs` and `kernel_routes/state.rs`; Sections 7.16 and 7.17 define
 `erase.state` separately, and Section 7.20 `archive.state`.
 
-Beside the envelope's keys the body has one member, `ids`, an array of 1 to 64
-strings, each an object id. A body without `ids`, with an `ids` that is not an
-array of strings, with no id or more than 64, or with any other member is
-refused with `invalid_params`. The route's state is answered before the body is
+Beside the envelope's keys the body has the member `ids`, an array of 1 to 64
+strings, each an object id, and may have the member `head_hidden`, a boolean
+that asks for the entry member of that name, below; absent, it is `false`. A
+body without `ids`, with an `ids` that is not an array of strings, with no id
+or more than 64, with a `head_hidden` that is not a boolean, or with any other
+member is refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
 `invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
 route whose memory is off, one opened under a configuration for which the
@@ -4698,12 +4699,12 @@ request order, so a repeated id is answered at each of its positions. For the
 `ids` `["chain-l-1025","chain-l-1025","never-written","decision-object-1"]`:
 
 ```json
-{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
+{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_hops":1025,"head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
 ```
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_hops": u64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
@@ -4720,7 +4721,10 @@ to the same entry, an object made by merging several is a first id of its own,
 and an object folded into an existing one by a later commit keeps its own
 `first_id` and leaves the other's as it was. `head_first_id` is where the same
 walk from the head ends, and differs from `first_id` only where the way to the
-head crosses such a merge or fold. A later commit can change the head members
+head crosses such a merge or fold. `head_hops` is the number of steps of that
+walk from the head: 0 where the head is its own `head_first_id`, one more for
+each object on the way that alone was superseded into the next, and never more
+than the bound of a walk below. A later commit can change the head members
 or the entry's state, never the `first_id` of an entry that resolves.
 
 `caution` is `inferred`, `outdated` or `disputed`, read at the state the walks
@@ -4738,7 +4742,21 @@ that admission holds the head disputed, `outdated` where it holds it stale,
 and `inferred` otherwise. `caution` is a
 member of the resolved entry and its bytes count toward the reply's byte cap
 below, so at the cutoff an entry with a caution can answer `unresolved` where
-the same entry without one fits.
+the same entry without one fits. `head_hops` is a member of every resolved
+entry, and its bytes count toward the cap as well.
+
+What the two paragraphs above say that an entry does not tell of a hidden head
+holds for a request that does not ask for it. A request whose `head_hidden` is
+`true` asks each resolved entry for one member more. Such an entry carries
+`"head_hidden": true` where the head is live, the redactor does not flag its
+id, and the read of the explicit-search surface by that id, with which
+`caution` begins, finds no row of the head or a row that the surface hides.
+Every other resolved entry of such a request leaves the member out, and its
+absence does not say that a surface serves the head: that is `kernel.read`'s
+to answer, as for a hidden head whose id the redactor flags. The member's
+bytes count toward the reply's byte cap as those of `caution` do. A request
+without the member, or with `false`, asks for none: no entry of its reply
+carries `head_hidden`, and none is charged a byte for it.
 
 A walk (to the head, back from the named id, or back from a head that is not
 the named id) takes at most 65,536 hops; an id whose walk needs more answers

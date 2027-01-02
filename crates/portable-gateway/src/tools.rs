@@ -701,8 +701,8 @@ fn write_step(word: &str) -> &'static str {
         "write_id_reused" => {
             "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the \
              earlier write. This call wrote nothing. Send it under a fresh `write_id` only where another write \
-             holds this one and no try of this write is open under any other; repeat an open try under its own. Where this \
-             same write may hold it, send it no more: it took effect, and its text may have been erased since."
+             holds this one and no try of this write was written or is open; repeat an open try under its own. Where this \
+             same write may hold it, send it no more: it may have taken effect, and its text may have been erased since."
         }
         "record_protected" => {
             "Not retryable: this change is not allowed for the requested pair. Nothing was written. As a rule such a record \
@@ -970,7 +970,7 @@ const WRITE_DESCRIPTION: &str = "Write to the memory of the workspace bound when
     principal alone (elsewhere it is a new write), or report that its outcome is unknown. Repeat so too a denied \
     `correct` or `retire` still wanted, once an archive ends or, on a new launch, once memory is on. For \
     `write_id_reused`, this call wrote nothing: send it under a fresh one only where another write holds this \
-    `write_id` and no try of this one is open under any other; repeat an open try under its own. For `record_protected`, nothing was written either: do not resend. For `malformed_request`, \
+    `write_id` and no try of this one was written or is open; repeat an open try under its own. For `record_protected`, nothing was written either: do not resend. For `malformed_request`, \
     fix the arguments. A record written with this tool is found by a search of memory; Pi and OpenCode give it no line \
     of its own in a session's memory, but a line on the user's own statement can quote it where the two disagree. Pi \
     and OpenCode give their sessions, without a search, what a user typed there; this tool writes nothing of that \

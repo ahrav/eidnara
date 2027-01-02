@@ -290,9 +290,11 @@ async fn a_write_whose_record_was_erased_is_told_to_send_its_text_no_more() {
         principal: None,
     };
     erase.send(&daemon.config()).await.expect("the erase");
+    let tip = daemon.tip().await;
     let again = result(&mut server, &write_call(3, "a-harbor", &form));
     assert_eq!(answer_in(&again)["refusal"], "write_id_reused", "{again}");
     assert_eq!(again["content"][1]["text"], sentence("write_id_reused"));
+    assert_eq!(daemon.tip().await, tip, "the repeat committed nothing");
     assert_eq!(found(&mut server, 4), 0);
     assert_eq!(server.finish().0, 0);
 }
@@ -403,8 +405,8 @@ const PROTECTED: &str = "Nothing was written. As a rule such a record rests on t
 
 /// What it says behind the row of `write_id_reused`: what became of this call, and when a new `write_id` is right.
 const REUSED: &str = "This call wrote nothing. Send it under a fresh `write_id` only where another write holds this one \
-    and no try of this write is open under any other; repeat an open try under its own. Where this same write may hold it, \
-    send it no more: it took effect, and its text may have been erased since.";
+    and no try of this write was written or is open; repeat an open try under its own. Where this same write may hold it, \
+    send it no more: it may have taken effect, and its text may have been erased since.";
 
 /// The sentence of `word`: what its row of the contract's table says of a `write` of `memory`, of `denied` behind the row's
 /// first sentence, less what it says of a reference and of an `end` and with what is still owed in the caller's terms, and

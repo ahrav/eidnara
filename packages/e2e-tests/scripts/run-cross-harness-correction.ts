@@ -129,7 +129,7 @@ function pairsOf(found: Json): Pair[] | undefined {
 
 /** The outcome that a Find's answer reports of `memory`. */
 const outcomeOf = ({ sources }: Json): unknown =>
-    Array.isArray(sources) ? sources.find((it) => it?.source === "memory")?.outcome : undefined;
+    Array.isArray(sources) ? sources.find((it) => it.source === "memory")?.outcome : undefined;
 
 const FIND = { query: QUERY, sources: ["memory"], limit: 8 };
 const contentOf = (summary: string) => ({ category: CATEGORY, summary, rationale: "" });
