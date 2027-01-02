@@ -43,6 +43,7 @@ import {
 } from "./shared/rpc-notifications";
 import * as rpcServer from "./shared/rpc-server";
 import { parseRpcPortFile, rpcPortDir } from "./shared/rpc-utils";
+import { everyLogCall } from "./testing/every-log-call";
 import {
     disposeInstance,
     freshPluginServer,
@@ -57,6 +58,7 @@ const SESSION_ID = "ses_titled_idle";
 const SESSION_TITLE = "Investigating the flaky cache";
 const PAST_A_3000_MS_TIMER = 10_000;
 const REFUSAL_TITLE = "⚠️ Eidnara is off";
+const CERTIFICATES_TITLE = "⚠️ Eidnara's daemon lacks certificates";
 const AWS_ENV = ["AWS_PROFILE", "AWS_REGION", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"];
 
 /** The ignored-message writer can target the fixture's idle, titled session with an assistant turn. */
@@ -574,6 +576,11 @@ describe("automatic startup notices", () => {
             refuseStart("wedged", "inspect_daemon");
             await disposeInstance(second, other);
             expect(await seen(directory, "ses_C")).toEqual([expect.stringContaining("(wedged)")]);
+            // A notice that comes once is heard by that instance, and the terminal of the other one has it at once.
+            const last = await tui(directory, "ses_D");
+            tellNetwork(certificatesNotice("file_missing"));
+            await receivedEverySentFrame(last);
+            expect(toasts(last.notifications)).toMatchObject([{ title: CERTIFICATES_TITLE }]);
         } finally {
             await disposeInstance(second, other);
             await disposeInstance(first, directory);
@@ -747,35 +754,53 @@ describe("automatic startup notices", () => {
         }
     });
 
-    // Rejects the title and the doctor's sentence of a start that failed, a text that is clipped under the longest data
-    // root that a daemon takes, and a notice that the very start which began the store drops.
-    test("a new store is a toast of its own, held for the first TUI through the start that began it", async () => {
+    // Rejects the title and the doctor's sentence of a start that failed, a path that loses words of its own, steps that a
+    // long path pushes out, a notice that the very start which began the store drops or that the next one takes the place
+    // of, and a path in the log.
+    test.each([
+        // Each root has 84 bytes, the most that a daemon takes.
+        [
+            "words of the doctor's",
+            `/srv/${"d".repeat(27)} Run \`eidnara doctor --harness opencode\` for details./eidnara/context`,
+            undefined,
+        ],
+        [
+            "characters that are escaped",
+            `/srv/${"\u001b".repeat(79)}/eidnara/context`,
+            `…${"\\u001b".repeat(33)}/eidnara/context`,
+        ],
+    ])("a new store is a toast of its own, held through its start for the first TUI, with %s in its path", async (_, store, shown = store) => {
         realRpcServer = true;
         const server = await freshPluginServer();
         const hooks = await server({ directory, client: titledSessionClient().client });
-        const store = `/srv/${"d".repeat(79)}/eidnara/context`;
+        const logs = everyLogCall(spyOn);
         try {
             tellNewStore(store);
             tellNewStore(store);
+            tellNetwork(certificatesNotice("file_missing"));
             managedStartOk = true;
             await configuredDemandStart()({ origin: "plugin" as never, capability: "context" });
+            refuseStart("wedged", "inspect_daemon");
 
             const first = await tui(directory, "ses_A");
             expect(toasts(first.notifications)).toMatchObject([
+                { title: REFUSAL_TITLE },
                 {
                     title: "⚠️ Eidnara began a new store",
                     message:
-                        `Eidnara found no store at ${store} and begins a new, empty one. If you had memory here before, the ` +
+                        `Eidnara found no store at ${shown} and begins a new, empty one. If you had memory here before, the ` +
                         "disk that holds it may not be mounted, or `XDG_DATA_HOME` is not set here as it was then: close every " +
                         "harness, run `eidnara daemon stop`, mount the disk or set the variable, and open the harness again.",
                 },
+                { title: CERTIFICATES_TITLE },
             ]);
             const second = await tui(directory, "ses_B");
             expect(toasts(second.notifications)).toEqual([]);
-            expect(logLines(logErrorSpy, "Eidnara found no store")).toEqual([
-                "[eidnara] Eidnara found no store and begins a new, empty one.",
-            ]);
+            const line = "[eidnara] Eidnara found no store and begins a new, empty one.";
+            expect(logs.calls.filter(([said]) => said === line)).toHaveLength(1);
+            expect(logs.text()).not.toContain("eidnara/context");
         } finally {
+            logs.restore();
             await disposeInstance(hooks, directory);
         }
     });
@@ -1100,6 +1125,13 @@ describe("automatic startup notices", () => {
             expect(shown).toEqual([off, route, off]);
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
             await comeInTurn([off, route, off], [off, route, off, route]);
+
+            // Two that one start brings have the screen one behind the other, the store's first.
+            const store = [off, route, off, route, "⚠️ Eidnara began a new store"];
+            await move(20_000);
+            tellNewStore("/srv/eidnara/context");
+            tellNetwork(certificatesNotice("file_missing"));
+            await comeInTurn(store, [...store, CERTIFICATES_TITLE]);
         } finally {
             clientSpy.mockRestore();
             handoffSpy.mockRestore();

@@ -437,10 +437,10 @@ export async function runDaemonCommand(
             const policyRefusedAwsSource =
                 result.reason === "harness_unavailable" && result.state === "unavailable";
             const cause = policyRefusedAwsSource ? harnessHint(dependencies.env) : "";
-            const newStore = policy.newStore?.(result);
             obstacle =
-                shownPlainText(cause, Number.POSITIVE_INFINITY) ||
-                (newStore ? newStoreNotice(newStore) : obstacleOf(policy, result));
+                shownPlainText(cause, Number.POSITIVE_INFINITY) || obstacleOf(policy, result);
+            const begun = policy.newStore?.(result);
+            if (begun) obstacle = newStoreNotice(begun, Number.POSITIVE_INFINITY);
         }
     } catch {
         dependencies.stderr(

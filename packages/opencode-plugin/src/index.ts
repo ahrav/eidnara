@@ -91,13 +91,28 @@ const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode")
  */
 let isWithoutDaemon = false;
 /** A notice that no terminal was there to take. Any instance hands it to the first one that says hello. */
-let heldRefusal: { toast: TuiToast; saysNoDaemon: boolean; isOfGoodStart: boolean } | undefined;
+let heldRefusal: { toast: TuiToast; saysNoDaemon: boolean } | undefined;
 /** Whether a terminal has taken the newest notice that this process gets no daemon. A daemon that serves takes it back. */
 let isRefusalShown = false;
 /** Behind a good start or the answer to a route, what was said of a start before it is over. */
 function endRefusal(): void {
     isRefusalShown = false;
-    if (!heldRefusal?.isOfGoodStart) heldRefusal = undefined;
+    heldRefusal = undefined;
+}
+/**
+ * The notices of good starts that no terminal has taken yet. The process tells each once, so none takes another's place, and
+ * it owns their turns, since the instance that hears of a start can end ahead of them.
+ */
+const goodStartToasts: TuiToast[] = [];
+/** Tells them by `show`, one behind another, until it shows none. */
+function tellGoodStarts(show: (toast: TuiToast) => boolean): void {
+    const first = (): boolean => {
+        const isShown = goodStartToasts[0] !== undefined && show(goodStartToasts[0]);
+        if (isShown) goodStartToasts.shift();
+        return isShown;
+    };
+    const turn = { isAhead: true, holds: () => true };
+    void inTurn(goodStartToasts, turn, first).then((isShown) => isShown && tellGoodStarts(show));
 }
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
@@ -147,10 +162,6 @@ const LONG_NOTICE_DURATION_MS = 20_000;
 const isUnfolded = (config: Parameters<typeof foldsNothing>[0]): boolean =>
     foldsNothing(config, { harnessUnavailable: "no_daemon" });
 
-/** The title of a notice that a good start brings, or `undefined` of one with which Eidnara is off. */
-const goodStartTitle = (notice: string): string | undefined =>
-    networkNoticeTitle(notice) ?? newStoreTitle(notice);
-
 /** The remedy leads the message, so a clipped notice still shows it. Behind it comes what to do where nothing folds. */
 function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
     const byHarness = startNoticeRemedy("opencode");
@@ -159,18 +170,20 @@ function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
         : notice.endsWith(UNCONFIRMED_DAEMON_NOTICE)
           ? STOP_THE_DAEMON
           : byHarness;
-    // The last one is the remedy of the notice. A path ahead of it can hold the same words.
-    const at = notice.lastIndexOf(` ${remedy}`);
+    // The last one is the remedy of the notice. A path ahead of it can hold the same words, and so can that of a new store,
+    // whose notice has none.
+    const isOfNewStore = newStoreTitle(notice) !== undefined;
+    const at = isOfNewStore ? -1 : notice.lastIndexOf(` ${remedy}`);
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
     const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
     // `eidnara doctor` checks no daemon that `host.connection_file` names, and finds nothing wrong with a new store.
-    const leads = !notice.includes("host.connection_file") && newStoreTitle(notice) === undefined;
+    const leads = !isOfNewStore && !notice.includes("host.connection_file");
     const message = (lead: string): string =>
         [leads && lead, unfolded && TYPE_COMPACT, shown].filter(Boolean).join("\n");
     // The doctor's sentence is two words shorter without its harness, and leads where the one with it finds no room.
     const isTooLong = remedy === byHarness && wordsIn(message(remedy)) > MAX_NOTICE_WORDS;
     return {
-        title: `⚠️ ${goodStartTitle(notice) ?? "Eidnara is off"}`,
+        title: `⚠️ ${networkNoticeTitle(notice) ?? newStoreTitle(notice) ?? "Eidnara is off"}`,
         message: message(isTooLong ? START_NOTICE_REMEDY : remedy),
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
@@ -247,14 +260,17 @@ const server: Plugin = async (ctx) => {
         log.error(`[eidnara] ${logged}`);
         const unfolded = saysNoDaemon && isUnfolded(loadedPluginConfig.config);
         const toast = startRefusalToast(notice, unfolded);
-        // A start that tells of the network settings or of a new store is a successful one, so its notice does not go stale by it.
-        const isOfGoodStart = goodStartTitle(notice) !== undefined;
+        // A notice of a good start comes once, so it takes its turn, and no later word on the daemon takes its place.
+        if (networkNoticeTitle(notice) ?? newStoreTitle(notice)) {
+            goodStartToasts.push(toast);
+            return tellGoodStarts(showLong);
+        }
         // It does not wait: a later one says more, and nothing works meanwhile.
         const isShown = showLong(toast);
         if (saysNoDaemon) isRefusalShown = isShown;
         // A start that only ran out of its time says less than the refusal that waits.
-        else if (!isShown && !isOfGoodStart && heldRefusal?.saysNoDaemon) return;
-        heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart };
+        else if (!isShown && heldRefusal?.saysNoDaemon) return;
+        heldRefusal = isShown ? undefined : { toast, saysNoDaemon };
     });
     const pluginConfig = loadedPluginConfig.config;
     // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
@@ -437,6 +453,7 @@ const server: Plugin = async (ctx) => {
                 isRefusalShown ||= heldRefusal.saysNoDaemon;
                 heldRefusal = undefined;
             }
+            tellGoodStarts(show);
             tellRoutes(show);
         });
 
@@ -554,6 +571,7 @@ const server: Plugin = async (ctx) => {
             if (liveInstances === 0) {
                 log("[eidnara] last instance disposed: closing the daemon connections");
                 heldRefusal = undefined;
+                goodStartToasts.length = 0;
                 // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
                 // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
                 // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.

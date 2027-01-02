@@ -7,7 +7,7 @@ import {
     selectAwsSource,
 } from "../host-client/aws-source";
 import { logFact } from "../logger";
-import { REST } from "../notice-limit";
+import { NEW_STORE_TITLE, REST } from "../notice-limit";
 import { readRegularFileSync } from "../regular-file";
 import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
 import {
@@ -209,16 +209,19 @@ export const SESSION_UNRESOLVED_NOTICE =
 const NEW_STORE_LOGGED = "Eidnara found no store and begins a new, empty one.";
 const NEW_STORE_LEAD = "Eidnara found no store at ";
 
-/** Of a start that found no store in `directory` and begins one there, on a terminal and as a notice. */
-export const newStoreNotice = (directory: string): string =>
-    `${NEW_STORE_LEAD}${shownFilePath(directory, Number.POSITIVE_INFINITY)} and begins a new, empty one. ` +
+/**
+ * Of a start that found no store in `directory` and begins one there. A path of more than `limit` characters keeps its end:
+ * by default, what a toast of 512 characters leaves it beside these words.
+ */
+export const newStoreNotice = (directory: string, limit = 219): string =>
+    `${NEW_STORE_LEAD}${shownFilePath(directory, limit)} and begins a new, empty one. ` +
     "If you had memory here before, the disk that holds it may not be mounted, or `XDG_DATA_HOME` is not set here as it " +
     "was then: close every harness, run `eidnara daemon stop`, mount the disk or set the variable, and open the harness " +
     "again.";
 
 /** The title of a {@link newStoreNotice}, with which Eidnara is not off, or `undefined` of another notice. */
 export const newStoreTitle = (notice: string): string | undefined =>
-    notice.startsWith(NEW_STORE_LEAD) ? "Eidnara began a new store" : undefined;
+    notice.startsWith(NEW_STORE_LEAD) ? NEW_STORE_TITLE : undefined;
 
 /** Why the daemon composed no project memory where the user can do something about its Kernel store. */
 export type KernelStoreRefusal = "store_unsupported" | "store_unavailable";
