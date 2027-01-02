@@ -188,8 +188,8 @@ longer than its deadline and the client's grace: a client that keeps the client 
 provider counts that wait from its own read of the line or later, on a clock that leaves out the time the machine is
 suspended, so the wait it counts is never longer than the client's; a provider with no such clock sheds no line. The
 provider's budget and the client's wait are counted on an elapsed clock that setting the date does not
-move; the expiry rule alone reads the system clock, once, at the instant the provider's budget starts. Of an `offer`,
-[Capture](#capture) gives the readings of that clock that decide whether a part was said too early.
+move; the expiry rule alone reads the system clock, once, at the instant the provider's budget starts. Version 3
+adds the readings of that clock that date the parts of an `offer`, as the section on [Capture](#capture) gives.
 
 The deadline ends no check: a request that fails a check answers `malformed_request` or `denied` however much of
 its budget is spent, and so does an `offer` that [Capture](#capture) answers `denied` or refuses with `unsupported_use`
@@ -2147,14 +2147,14 @@ says so.
   setting is gone. Whether Bind came before or during the archive, a `capture`
   that finds its workspace is archived answers `denied` without ending a lease; restore lifts only that refusal.
   Neither Bind nor an answer to a `capture` tells the host when capture was turned
-  off or came on again. An `offer` that is `denied` for the time that a part states tells that the latest of the four times
-  is no earlier, and not which of them it is. The four times to which the build holds each part are the last change of the
+  off or came on again. An `offer` that is `denied` for the time of a part tells that the latest of the four times is no
+  earlier, and not which of them it is. The four times to which the build holds each part are the last change of the
   user's file or of a link on the way to it, whatever changed, with a margin of 20 milliseconds, and of a second more where
   the file system keeps whole seconds alone; the time capture came on again; the bound project's last restore from an
   archive; and the last deletion of the session that the gateway derives. Nothing dates the change that turned capture on
   again where the user's file was taken away, or where an `eidnara.jsonc` that said no gave its place to an
-  `eidnara.json`. Until the daemon has opened the store that keeps the restores, a `capture` answers `unavailable` or
-  `idle`, and `denied` where the user's file turns capture off. Behind
+  `eidnara.json`. Until the daemon has opened the store that keeps the restores, an `offer` is `denied` where the user's
+  file turns capture off and else `unavailable`, and a `work` is `idle`. Behind
   a clock that was set back ahead of one of the four times an `offer` is `denied` until that clock has passed it. The
   build keeps nothing of a part of `tool`. It compares the texts of two parts as it stores them, with each secret that its
   scanner finds masked, so a part that differs from an earlier one in such a secret alone is the earlier one to it, whose
