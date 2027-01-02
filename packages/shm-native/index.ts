@@ -201,6 +201,7 @@ interface NativeAddon {
         deliver: (token: number, segments: Uint8Array[]) => void,
     ): void;
     armCapacity(channel: number, header: Uint8Array, capacity: number): boolean;
+    hasCapacity(channel: number, header: Uint8Array, capacity: number): boolean;
     commitReservation(
         channel: number,
         token: number,
@@ -999,6 +1000,17 @@ export class NativeChannel {
         this.assertOpen();
         assertUint32Argument("capacity", capacity);
         return this.native.armCapacity(this.id, privateBytes(header), capacity);
+    }
+
+    /**
+     * Whether the frame `header` and `capacity` describe finds room now. A `false` from
+     * `armCapacity` asks for a retry and can come without room; this is the answer itself, and
+     * it leaves an armed wait alone.
+     */
+    hasCapacity(header: Uint8Array, capacity: number): boolean {
+        this.assertOpen();
+        assertUint32Argument("capacity", capacity);
+        return this.native.hasCapacity(this.id, privateBytes(header), capacity);
     }
 
     startReadiness(handler: () => void, onDropped?: (error: unknown) => void): void {

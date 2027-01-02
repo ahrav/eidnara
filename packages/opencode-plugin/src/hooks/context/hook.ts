@@ -78,6 +78,7 @@ import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-tur
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
+import { isFolderOf } from "../../shared/provider-address";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -516,6 +517,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
     );
     const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
+    /** OpenCode's limits on a whole request to a provider, as a pass and a drain's call for work tell them to the daemon.
+     * This instance read those of its own folder, so a session that OpenCode names in another folder has none. One whose
+     * folder it has not named goes by the directory that its calls are routed under. */
+    const requestTimeoutsOf = (sessionId: string) => {
+        const named = namedDirectoryBySession.get(sessionId);
+        const folder = named ?? knownSessionDirectory(sessionDirectoryDeps, sessionId);
+        return isFolderOf(folder, deps.directory) ? modelLimits.requestTimeouts?.() : undefined;
+    };
     // The names of this instance's commands, so that capture takes a part's mark only for one: those it
     // ran, and those the server lists, read once a transcript is to be offered.
     const knownCommands = new Set<string>();
@@ -1214,7 +1223,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // checkpoint.
             // It could read what a session has said whose deletion is noted. The next turn's end asks again.
             const isOver = () => isDeletionOpen(moduleClient, projectRoot, false);
-            scope = { sessionId, projectRoot, model, isUnattended, isOver };
+            const requestTimeouts = () => requestTimeoutsOf(sessionId);
+            scope = { sessionId, projectRoot, model, isUnattended, isOver, requestTimeouts };
             // The watermark stays, so the first checkpoint behind the naming offers what was let go.
             const createdAt = await namedOwnSession(sessionId, until, guard.stop);
             if (guard.stop()) return;
@@ -1393,7 +1403,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 (isDeletionOpen(moduleClient, projectRoot) || captureDisabled(sessionId)) &&
                 (openedSessions.delete(sessionId) || true);
             const isOver = () => excludedFromCapture(sessionId) || isLeft();
-            const scope = { sessionId, projectRoot, isUnattended, isOpening: true, isOver };
+            const scope = {
+                sessionId,
+                projectRoot,
+                isUnattended,
+                isOpening: true,
+                isOver,
+                requestTimeouts: () => requestTimeoutsOf(sessionId),
+            };
             if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule(scope);
         } finally {
             if (!hasRoot(sessionId)) openedSessions.delete(sessionId);
@@ -2021,6 +2038,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             reduceOff,
             isReduceTakenAway,
             modelLimits,
+            requestTimeouts: requestTimeoutsOf,
             ...sessionDirectoryDeps,
             isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
             systemPromptHashFor: (sessionId) =>

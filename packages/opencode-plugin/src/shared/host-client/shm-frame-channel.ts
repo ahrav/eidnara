@@ -684,13 +684,12 @@ export class ShmFrameChannel implements SetupFrameChannel {
             len: 0,
         };
         try {
-            if (this.attached().armCapacity(encodeHeader(smallest), 0)) return false;
+            if (!this.attached().hasCapacity(encodeHeader(smallest), 0)) return false;
         } catch (error) {
             this.failClose("protocol_violation", error);
             return true;
         }
-        // The question has taken the place of the queue head's own wait for room. The drain looks for a peer that has hung up
-        // ahead of the queue.
+        // The drain looks for a peer that has hung up ahead of the queue.
         this.drainReady();
         return true;
     }

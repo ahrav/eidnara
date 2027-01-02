@@ -991,6 +991,11 @@ impl Ring {
         self.data_available()
     }
 
+    /// Sequence of the newest frame that this consumer has seen published; `has_data` looks anew.
+    pub fn newest_seen(&self) -> u64 {
+        self.published_seen.get()
+    }
+
     fn data_available(&self) -> Result<bool, RingError> {
         let consumed = self.consumed_local.get();
         let published = self
@@ -1013,6 +1018,16 @@ impl Ring {
         })?;
         // The caller owns `parked` until `complete_capacity_wait` clears it.
         Ok(guard.map(std::mem::forget).is_some())
+    }
+
+    /// Whether a reservation of `bound` bytes from `inventory` finds a block and a descriptor
+    /// now. Unlike a refused `arm_capacity_wait`, which asks for a retry, this is an answer, and
+    /// it leaves an armed wait alone.
+    pub fn has_capacity(&self, inventory: Inventory, bound: usize) -> Result<bool, RingError> {
+        if self.is_quarantined() {
+            return Err(RingError::Quarantined);
+        }
+        Ok(!self.reservation_exhausted(inventory, bound)?)
     }
 
     /// Whether `try_reserve_in(inventory, bound, ..)` would return `Exhausted` right now.

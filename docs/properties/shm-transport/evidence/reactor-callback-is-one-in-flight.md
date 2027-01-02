@@ -1,5 +1,7 @@
 # reactor-callback-is-one-in-flight
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 PR #131 introduced the readiness reactor; fix commit `a51f019cf` "allow one
@@ -37,6 +39,11 @@ gate and the kick deferral. Leads only; re-verified at HEAD.
   max-queue-size-2 threadsafe function (`scheduling.rs:131`) relies on calls
   being acknowledged, not accumulated.
   At HEAD: A non-Ok call now latches `failed` and breaks the reactor loop as well as clearing `pending`, so a rejected dispatch ends delivery instead of only reopening the gate.
+- The call of one admitted dispatch can be made more than once: the watcher asks again
+  when no dispatch began within `packages/shm-native/src/scheduling.rs#DISPATCH_BEGINS_WITHIN`.
+  The function that the runtime calls swaps `owed` to `false` and runs the callback only
+  where it was `true`, so the calls of one dispatch run it once. A `QueueFull` answer means
+  that two calls wait already, and is no failure.
 
 ## Failure scenario
 

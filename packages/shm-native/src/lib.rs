@@ -92,9 +92,12 @@ struct Channel {
     // `next_lease` as of the previous readiness evaluation. A handler that took no frame since
     // then is not consuming, so visible data does not earn another redispatch.
     dispatched_lease: u32,
-    // Set when `poll` found the ring empty and armed its data wait; a lease clears it. While
-    // set, the wait stays armed with its doorbell token drained, so readiness has nothing to
-    // complete or re-arm.
+    // The newest frame that a dispatch was started for, so that one which the handler left
+    // unread earns no second one.
+    offered: u64,
+    // Set when `poll` found the ring empty and armed its data wait; a lease clears it. A signal
+    // can clear the marker of that arm later. It then rings, so the wake that follows finds no
+    // lease, and readiness arms again.
     data_armed: bool,
     closed: bool,
     // Latched when a receive-side failure was the peer hanging up on a drained ring; later
@@ -150,6 +153,30 @@ impl Channel {
     /// channel keeps its entry and its mapping until every alias is detached.
     fn holds_aliases(&self) -> bool {
         !(self.producers.is_empty() && self.active.is_empty() && self.stranded.is_empty())
+    }
+
+    /// Ends a dispatch for the frames of this channel: `true` asks for another one, `false`
+    /// leaves the next frame to the doorbell or to a `poll` of the handler.
+    fn settle_data(&mut self) -> std::result::Result<bool, RingError> {
+        let progressed = self.next_lease != self.dispatched_lease;
+        self.dispatched_lease = self.next_lease;
+        if self.from_host.has_data()? {
+            // A frame that no dispatch has offered, or one behind a lease that this one took.
+            // One that the handler was offered and left waits for its next `poll`.
+            let newest = self.from_host.newest_seen();
+            let unoffered = self.offered != newest;
+            self.offered = newest;
+            return Ok(progressed || unoffered);
+        }
+        // `poll` armed the wait behind the lease that this dispatch took.
+        if progressed && self.data_armed {
+            return Ok(false);
+        }
+        // A wake that brought no lease may be that of a signal that cleared the marker of an
+        // earlier arm, so that arm is not trusted. A refusal means that something came since
+        // the look above.
+        self.from_host.complete_data_wait()?;
+        Ok(!self.from_host.arm_data_wait()?)
     }
 }
 
@@ -690,6 +717,13 @@ pub fn set_reference_failpoint(call: u32) {
     napi_buffers::set_reference_failpoint(call);
 }
 
+/// Loses the `call`th readiness call from now, as where the runtime accepts it and never runs
+/// it; `0` disarms.
+#[napi]
+pub fn set_lost_call_failpoint(call: u32) {
+    scheduling::set_lost_call_failpoint(call);
+}
+
 /// Process-wide teardown counts: `[cleanup hook runs, alias-free channels the hook closed,
 /// alias-holding channels the hook quarantined and leaked, borrowed views finalized]`.
 #[napi]
@@ -848,6 +882,7 @@ pub fn attach(env: &Env, descriptor: Unknown<'_>) -> Result<u32> {
                     next_producer: 0,
                     next_lease: 0,
                     dispatched_lease: 0,
+                    offered: 0,
                     data_armed: false,
                     closed: false,
                     hung_up: false,
@@ -975,6 +1010,7 @@ impl Task for FinishSetupTask {
                     next_producer: 0,
                     next_lease: 0,
                     dispatched_lease: 0,
+                    offered: 0,
                     data_armed: false,
                     closed: false,
                     hung_up: false,
@@ -1056,6 +1092,7 @@ pub fn create_test_pair(env: &Env) -> Result<NativeTestPair> {
                     next_producer: 0,
                     next_lease: 0,
                     dispatched_lease: 0,
+                    offered: 0,
                     data_armed: false,
                     closed: false,
                     hung_up: false,
@@ -1076,6 +1113,7 @@ pub fn create_test_pair(env: &Env) -> Result<NativeTestPair> {
                     next_producer: 0,
                     next_lease: 0,
                     dispatched_lease: 0,
+                    offered: 0,
                     data_armed: false,
                     closed: false,
                     hung_up: false,
@@ -1486,6 +1524,111 @@ mod tests {
         assert!(!grant_matches_profile(other_grant));
     }
 
+    /// A channel that receives from `from_host` and has done nothing yet.
+    fn receiving(from_host: Ring) -> Channel {
+        let profile = host_payload_pool_profile().expect("profile");
+        Channel {
+            producers: HashMap::new(),
+            active: HashMap::new(),
+            stranded: Vec::new(),
+            to_host: Box::new(Ring::create(&profile, 2).expect("ring")),
+            from_host: Box::new(from_host),
+            next_producer: 0,
+            next_lease: 0,
+            dispatched_lease: 0,
+            offered: 0,
+            data_armed: false,
+            closed: false,
+            hung_up: false,
+            setup: None,
+            _reservation: None,
+        }
+    }
+
+    fn publish(producer: &Ring) {
+        let header = shm_transport::backend::ring::body_header(0).expect("header");
+        let soon = std::time::Instant::now() + Duration::from_secs(10);
+        let reservation = producer.reserve_until(0, header, soon).expect("room");
+        reservation.commit(0).expect("commit");
+    }
+
+    fn rings(doorbell: &impl AsFd, within_ms: i64) -> bool {
+        let mut ready = [rustix::event::PollFd::new(
+            doorbell,
+            rustix::event::PollFlags::IN,
+        )];
+        let limit = rustix::event::Timespec {
+            tv_sec: 0,
+            tv_nsec: within_ms * 1_000_000,
+        };
+        rustix::event::poll(&mut ready, Some(&limit)).expect("poll") == 1
+    }
+
+    /// A signal can clear the marker of an arm that was made behind its bump. It rings when it
+    /// does, and that wake brings no frame, so its dispatch has to arm again: the next frame
+    /// would ring nobody. The ring itself clears the marker here, as that signal does.
+    #[test]
+    fn a_dispatch_without_a_frame_arms_the_wait_anew() {
+        let producer = Ring::create(&host_payload_pool_profile().unwrap(), 1).unwrap();
+        let mut channel = receiving(producer.attachment().unwrap().attach().unwrap());
+        let doorbell = channel.from_host.duplicate_data_ready().unwrap();
+        channel.data_armed = channel.from_host.arm_data_wait().unwrap();
+        assert!(channel.data_armed);
+        channel.from_host.complete_data_wait().unwrap();
+
+        assert_eq!(channel.settle_data(), Ok(false));
+        publish(&producer);
+        assert!(
+            rings(&doorbell, 0),
+            "the frame behind that dispatch rang nobody"
+        );
+    }
+
+    /// A frame comes at every point of the end of a dispatch. Each is offered: by the answer of
+    /// `settle_data`, or by the doorbell.
+    #[test]
+    fn a_frame_that_meets_the_end_of_a_dispatch_is_offered() {
+        const FRAMES: u32 = 50_000;
+        let consumer = Ring::create(&host_payload_pool_profile().unwrap(), 1).unwrap();
+        let producing = consumer.attachment().unwrap();
+        let taken = std::sync::atomic::AtomicU32::new(0);
+        std::thread::scope(|scope| {
+            let peer = scope.spawn(|| {
+                let producer = producing.attach().unwrap();
+                for frame in 0..FRAMES {
+                    while taken.load(std::sync::atomic::Ordering::Acquire) < frame {
+                        std::hint::spin_loop();
+                    }
+                    (0..frame % 128).for_each(|_| std::hint::spin_loop());
+                    publish(&producer);
+                }
+                // The ring hangs up with its producer, so it stays until the last frame is taken.
+                while taken.load(std::sync::atomic::Ordering::Acquire) < FRAMES {
+                    std::hint::spin_loop();
+                }
+            });
+            let mut channel = receiving(consumer);
+            let doorbell = channel.from_host.duplicate_data_ready().unwrap();
+            let mut frames = 0;
+            while frames < FRAMES {
+                // A handler that takes what it finds and does not look again.
+                if let Some(lease) = channel.from_host.try_receive().unwrap() {
+                    lease.release().unwrap();
+                    channel.next_lease += 1;
+                    channel.data_armed = false;
+                    frames += 1;
+                    taken.store(frames, std::sync::atomic::Ordering::Release);
+                }
+                if frames < FRAMES && !channel.settle_data().unwrap() && !rings(&doorbell, 999) {
+                    // Let the peer end before the failure is told.
+                    taken.store(FRAMES, std::sync::atomic::Ordering::Release);
+                    panic!("frame {frames} was neither offered nor rung");
+                }
+            }
+            peer.join().unwrap();
+        });
+    }
+
     #[test]
     fn owned_lease_survives_the_channel_that_received_it() {
         let profile = host_payload_pool_profile().expect("profile");
@@ -1521,6 +1664,7 @@ mod tests {
             next_producer: 0,
             next_lease: 1,
             dispatched_lease: 0,
+            offered: 0,
             data_armed: false,
             closed: false,
             hung_up: false,
@@ -1573,6 +1717,7 @@ mod tests {
             next_producer: 1,
             next_lease: 0,
             dispatched_lease: 0,
+            offered: 0,
             data_armed: false,
             closed: false,
             hung_up: false,
@@ -1583,7 +1728,7 @@ mod tests {
 }
 
 #[napi]
-pub fn watch(channel_id: u32, callback: Function<(), ()>) -> Result<()> {
+pub fn watch(env: &Env, channel_id: u32, callback: Function<(), ()>) -> Result<()> {
     REGISTRY.with(|registry| {
         let mut registry = registry
             .try_borrow_mut()
@@ -1596,7 +1741,7 @@ pub fn watch(channel_id: u32, callback: Function<(), ()>) -> Result<()> {
             return Err(error("native channel is closed"));
         }
         if registry.reactor.is_none() {
-            registry.reactor = Some(scheduling::Reactor::new(callback)?);
+            registry.reactor = Some(scheduling::Reactor::new(env, callback)?);
         }
         let Registry {
             channels, reactor, ..
@@ -1642,25 +1787,10 @@ pub fn readiness_handled() -> bool {
                 reactor.unregister(channel_id);
                 continue;
             };
-            let progressed = channel.next_lease != channel.dispatched_lease;
-            channel.dispatched_lease = channel.next_lease;
-            if channel.data_armed {
-                match channel.from_host.has_data() {
-                    Ok(true) if progressed => reactor.mark_ready(channel_id),
-                    Ok(_) => {}
-                    Err(_) => reactor.unregister(channel_id),
-                }
-                continue;
-            }
-            let completed = channel.from_host.complete_data_wait().is_ok();
-            match (completed, channel.from_host.arm_data_wait()) {
-                (true, Ok(true)) => {}
-                // A lease advanced while data remains ready, so re-queue the channel.
-                (true, Ok(false)) if progressed => reactor.mark_ready(channel_id),
-                // `Ring::signal_wake` wakes only parked consumers; `poll` arms the channel
-                // once the ring is empty.
-                (true, Ok(false)) => {}
-                (false, _) | (true, Err(_)) => reactor.unregister(channel_id),
+            match channel.settle_data() {
+                Ok(true) => reactor.mark_ready(channel_id),
+                Ok(false) => {}
+                Err(_) => reactor.unregister(channel_id),
             }
         }
         // Readiness the watcher recorded during this dispatch, and channels re-queued above,
@@ -1709,6 +1839,30 @@ pub fn arm_capacity(channel_id: u32, header: Buffer, capacity: u32) -> Result<bo
             .to_host
             .arm_capacity_wait(inventory, capacity as usize)
             .map_err(|_| error("shared-memory capacity wait failed"))
+    })
+}
+
+/// Whether the frame described by `header` and `capacity` finds a block and a descriptor now.
+#[napi]
+pub fn has_capacity(channel_id: u32, header: Buffer, capacity: u32) -> Result<bool> {
+    let header: [u8; WIRE_HEADER_BYTES] = header
+        .as_ref()
+        .try_into()
+        .map_err(|_| error("wire header has invalid length"))?;
+    REGISTRY.with(|registry| {
+        let registry = registry
+            .try_borrow()
+            .map_err(|_| error("native channel is busy"))?;
+        let channel = registry
+            .channels
+            .get(&channel_id)
+            .filter(|channel| !channel.closed)
+            .ok_or_else(|| error("native channel is closed"))?;
+        let inventory = inventory_for(&channel.to_host, &header, capacity as usize);
+        channel
+            .to_host
+            .has_capacity(inventory, capacity as usize)
+            .map_err(|_| error("shared-memory capacity check failed"))
     })
 }
 

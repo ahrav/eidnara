@@ -1,5 +1,7 @@
 # readiness-redispatch-is-bounded-under-persistent-arm-failure
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Review of `addon-scheduling-wakes-only-on-acknowledged-readiness` noted that
@@ -64,7 +66,7 @@ count dispatcher invocations and schedule a timer to prove macrotasks run.
 - Sources examined: every file this trail cites, at the merged HEAD.
 - Findings:
   Mechanisms whose citation moved and whose surrounding claim needed restating:
-  - line 12, `packages/shm-native/src/lib.rs:1191-1214` now `packages/shm-native/src/lib.rs:1352-1391`: At HEAD `readiness_handled` walks reactor.take_ready() rather than every registered channel, and a channel whose complete_data_wait fails or whose arm_data_wait errs is unregistered on the spot (`:1385`); redispatch is set only when a lease advanced while data remains ready (`:1378-1381`), so a persistent arm failure removes the channel instead of requeueing the dispatcher forever.
+  - line 12, `packages/shm-native/src/lib.rs:1191-1214` now `packages/shm-native/src/lib.rs:1352-1391`: At HEAD `readiness_handled` walks reactor.take_ready() rather than every registered channel, and a channel whose complete_data_wait fails or whose arm_data_wait errs is unregistered on the spot (`:1385`); redispatch is set only when a lease advanced while data remains ready (`:1378-1381`), so a persistent arm failure removes the channel instead of requeueing the dispatcher forever. Since then the rule stands in `Channel::settle_data`: a visible frame that no dispatch has offered asks for one as well, once (`packages/shm-native/src/lib.rs#a_frame_that_meets_the_end_of_a_dispatch_is_offered`), and an arm is made anew after a wake that brought no frame (`packages/shm-native/src/lib.rs#a_dispatch_without_a_frame_arms_the_wait_anew`).
   - line 17, `packages/shm-native/index.ts:532-556` now `packages/shm-native/index.ts:699-729`: The requeue now goes through `scheduleRedispatch` (`:689-697`), which queues a microtask for at most REDISPATCH_MICROTASK_BUDGET, sixteen, consecutive rounds and then yields with setImmediate, so a self-requeueing chain no longer starves timers and I/O; a handler that throws is also dropped from the map (`:719`).
 - Missing evidence: none beyond what the record's Exercised field states.
 - Conclusion: the claims above are read against the source tree where marked and against HEAD elsewhere; the catalog record carries the HEAD disposition.
