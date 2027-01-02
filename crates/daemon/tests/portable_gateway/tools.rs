@@ -1340,7 +1340,7 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word \
     that is searched. This server reads the one workspace that its launch named.";
 
-/// What a Find is told where its binding allows `host_records`, behind the sentence of `memory` where it asks that too.
+/// What a Find is told where its binding allows `host_records`, behind what its other sources ask where it asks one.
 const NONE_SENT: &str = "`host_records` names records that a host sends with a Find, and no call of this server sends \
     one: none was searched, its report says nothing of the host's own records, and a further call searches none either.";
 
@@ -2118,8 +2118,9 @@ async fn a_launch_that_allows_host_records_searches_it_and_says_that_no_call_sen
             let expected: Vec<Value> = reports.collect();
             assert_eq!(answer["sources"], json!(expected), "{version}: {bind}");
             let found = answer["results"].as_array().expect("results").iter();
-            let found: Vec<_> = found.map(|it| [&it["source"], &it["key"]]).collect();
-            let own = [&json!("memory"), &kept["object_id"]];
+            let pair = |it: &Value| [&it["source"], &it["key"], &it["revision"]].map(Clone::clone);
+            let found: Vec<_> = found.map(pair).collect();
+            let own = [&json!("memory"), &kept["object_id"], &kept["revision"]].map(Clone::clone);
             assert_eq!(found, Vec::from_iter(has_result.then_some(own)), "{line}");
             let served = expected.iter().any(|it| it["outcome"] == "complete");
             words.push(if served { "complete" } else { "denied" });
@@ -2151,7 +2152,8 @@ async fn a_launch_that_allows_host_records_searches_it_and_says_that_no_call_sen
 /// reference that the plain gateway of the same Bind hands in and finds. Its line in the log lists what the plain gateway
 /// does, since the build's capabilities are those of every binding of one version. A `retire` of the reference by a call
 /// is `denied` too, and the plain gateway still finds it. Rejects a mode that keeps the source of its launch, for a Find
-/// or for a `write`.
+/// or for a `write`, one that refuses a launch of that source alone, and one that says nothing of a denied source beside
+/// `host_records`.
 #[tokio::test]
 async fn a_launch_that_allows_host_references_serves_none_of_them() {
     let daemon = Daemon::start().await;
@@ -2207,6 +2209,25 @@ async fn a_launch_that_allows_host_references_serves_none_of_them() {
         retired["structuredContent"]["outcome"], "denied",
         "{retired}"
     );
+    // The Bind is checked as it was given: one that lists the source alone binds, though its binding then holds none. What a
+    // Find of it beside `host_records` asks for the denied source stands ahead of the sentence on the records.
+    for (sources, asks) in [
+        (json!(["host_references"]), sentence("denied")),
+        (
+            json!(["host_records", "host_references"]),
+            format!("{}\n{NONE_SENT}", sentence("denied")),
+        ),
+    ] {
+        bind["bind"]["sources"] = sources.clone();
+        let launch = ["--tools", &bind["bind"].to_string()];
+        let mut alone = Process::start(daemon.fixture.root(), &launch);
+        let arguments = json!({"query": "lantern", "sources": sources, "limit": 8}).to_string();
+        let result = result(&mut alone, &call(1, "memory_find", &arguments));
+        let reports = answer_in(&result)["sources"].clone();
+        assert_eq!(reports.as_array().and_then(|it| it.last()), Some(&denied));
+        assert_eq!(result["content"][1]["text"], asks, "{sources}");
+        assert_eq!(alone.finish().0, 0);
+    }
     both["find"]["request_id"] = json!("f-2");
     let still = plain.exchange(&both);
     assert_eq!(still["results"], found["results"], "{still}");
