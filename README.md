@@ -466,6 +466,12 @@ document](docs/portable-contract.md#what-the-default-branchs-build-serves) lists
 Eidnara's store alone, and in Pi in its session file too, once Pi has committed the compaction that holds them: see
 [Turning Eidnara off](#turning-eidnara-off) before you take Eidnara out.
 
+Without `compaction.edits`, Eidnara edits no history as long as no summarizer model is in use or `compaction.enabled` is
+`false`. It then puts a message of its own at the start of a request, under the user's role, only when that message holds
+something: one holds the project's documents and the `<project-memory>` block, and one the notes that are ready. Where it
+edits the history, the two stand in every request that it serves in a session that is no subagent's, also while they are
+empty.
+
 The repository's comparison of memory means, `eval:compare`, ran twice, each time on 42 questions about a fresh project
 and about an aged one: in Pi 1.10.0, then with other questions in Pi 1.10.0 and OpenCode 1.19.6. With a plain keyed
 search over the log of past turns at hand the harness answered all 42 each time; the questions suit a search by whole

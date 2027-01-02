@@ -36,7 +36,7 @@ use crate::m1_compose::{
     m1_revision_signal_timed, note_block, settle_note_anchors,
 };
 use crate::memory_render::{
-    CHANGED_SINCE_STATED_SECTION, M0Inputs, M1_PLACEHOLDER, delivered_changes,
+    CHANGED_SINCE_STATED_SECTION, M0_EMPTY_BODY, M0Inputs, M1_PLACEHOLDER, delivered_changes,
     render_delivered_memory_block_with, render_m0,
 };
 use crate::project_docs::read_project_docs_canonical;
@@ -4391,12 +4391,15 @@ fn apply_additive_only(
         .find(|unit| unit.key == "m1")
         .ok_or(TransformError::UnknownShape("compaction-off m1 missing"))?;
     let mut messages = Vec::with_capacity(req.messages.len() + 2);
-    messages.push(ServedMessage::from_message(synthetic_m0_message(
-        m0.frozen_payload.clone(),
-    )));
-    messages.push(ServedMessage::from_message(
-        WireMessage::synthetic_user_text(m1.frozen_payload.clone()),
-    ));
+    // Eidnara edits no history here, so the conversation goes out as the harness holds it, and one of the two that holds
+    // nothing is not sent. It stays stored, and the answer changes on no other passes than it did with both in it.
+    for text in [&m0.frozen_payload, &m1.frozen_payload] {
+        if ![M0_EMPTY_BODY, M1_PLACEHOLDER].contains(&text.as_str()) {
+            messages.push(ServedMessage::from_message(
+                WireMessage::synthetic_user_text(text.clone()),
+            ));
+        }
+    }
     // The projection flattened these same request messages, so each block's canonical bytes
     // and their SHA-256 are already in its receipt; the reuse checks wire equality first.
     // The projection lists blocks message by message in request order, so a cursor finds each
@@ -17919,7 +17922,8 @@ pub(crate) mod tests {
             ));
             let request = req("memory-end", "cfg", vec![item("u1", 1, "live prompt")]);
             let response = transform(&store, &request, &ctx).unwrap();
-            (m0_bytes(&response).to_owned(), block)
+            let is_own = response.messages()[0].meta.synthetic;
+            (is_own.then(|| m0_bytes(&response).to_owned()), block)
         };
         let rows = [
             (
@@ -17937,10 +17941,94 @@ pub(crate) mod tests {
             for handle in [RowHandle::ObjectId, RowHandle::Number] {
                 let (without, none) = served(folds, handle, &[]);
                 assert_eq!(none, "");
+                // An m0 that holds nothing is sent where Eidnara edits the history, and there alone.
+                let empty = "<session-history></session-history>";
+                assert_eq!(without.as_deref(), folds.then_some(empty));
                 let (with, block) = served(folds, handle, &rows);
                 assert!(block.starts_with("<project-memory>\n"));
                 assert!(block.ends_with("\n</project-memory>"));
-                assert_eq!(with, format!("{without}\n\n{block}"), "{folds} {handle:?}");
+                let whole = format!("{empty}\n\n{block}");
+                assert_eq!(with, Some(whole), "{folds} {handle:?}");
+            }
+        }
+    }
+
+    /// Where Eidnara edits no history, the conversation goes out as the harness holds it while Eidnara has nothing to add.
+    /// Rejects the build that sent the two in every request, one that leaves out the placeholder alone or a message that
+    /// holds something, one that leaves either out where the history is edited, and one that stores what it serves. Each
+    /// answer here changes on a pass that changes a stored unit, and on no other, so the provider's cache loses no more.
+    #[test]
+    fn a_message_of_ours_that_holds_nothing_is_sent_only_where_the_history_is_edited() {
+        const HISTORY: &str = "<session-history></session-history>";
+        const DELTA: &str = "(no new content since last materialization)";
+        let kind = |text: &str| match text {
+            HISTORY => "no history",
+            DELTA => "no delta",
+            _ if text.contains("<project-memory>\n") => "memory",
+            _ if text.contains("<new-notes>\n") => "note",
+            _ if text.contains("<project-docs>\n") => "document",
+            _ => panic!("{text}"),
+        };
+        // An open session takes what came since at the next pass that builds the two anew, as behind another configuration.
+        let first = [
+            ("nothing", ["no history", "no delta"]),
+            ("nothing", ["no history", "no delta"]),
+            ("memory", ["memory", "no delta"]),
+            ("memory", ["memory", "no delta"]),
+            ("memory, note", ["memory", "note"]),
+            ("memory, note", ["memory", "note"]),
+        ];
+        let second = [("note", ["no history", "note"])];
+        let third = [("document", ["document", "no delta"])];
+        let (pi, opencode) = (SerializerProfile::Pi, SerializerProfile::OpencodeAiSdk);
+        for (profile, is_subagent, folds) in [
+            (pi, false, false),
+            (opencode, false, false),
+            (opencode, true, false),
+            (pi, false, true),
+            (opencode, false, true),
+        ] {
+            for walk in [&first[..], &second[..], &third[..]] {
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+                ctx.fold_authority.eidnara_folds = folds;
+                let mut before = None;
+                for (pass, &(held, pair)) in walk.iter().enumerate() {
+                    let case = format!("{profile:?}, {is_subagent}, {folds}: {held}, pass {pass}");
+                    if held.contains("memory") {
+                        ctx.project_memory =
+                            canonical_read(5, &[("mem", "PROJECT_RULES", "Tag each build.")]);
+                    }
+                    if held.contains("note") && pass % 2 == 0 {
+                        deferred_notes::ready_note(&store, "git:proj", "Call Ada.");
+                    }
+                    if held.contains("document") {
+                        std::fs::write(dir.path().join("ARCHITECTURE.md"), "One parser.").unwrap();
+                    }
+                    let mut request = req("ours", held, vec![item("u1", 1, "Good morning.")]);
+                    request.serializer_profile = profile.wire_id().to_string();
+                    request.is_subagent = is_subagent;
+                    let answer = transform(&store, &request, &ctx).unwrap();
+
+                    let is_own = |message: &&ServedMessage| message.meta.synthetic;
+                    let own = answer.messages().iter().take_while(is_own);
+                    let own: Vec<_> = own.map(|m| text_of(m).to_owned()).collect();
+                    let kinds: Vec<_> = own.iter().map(|text| kind(text)).collect();
+                    let sent = pair.iter().filter(|kind| folds || !kind.starts_with("no "));
+                    assert_eq!(kinds, sent.copied().collect::<Vec<_>>(), "{case}");
+                    assert_eq!(answer.messages().len(), own.len() + 1, "{case}");
+                    assert_eq!(tail_ids(&answer), ["u1"], "{case}");
+
+                    let units = store.load("ours").unwrap().core.frozen_units;
+                    let unit = |key| units.iter().find(|unit| unit.key == key).unwrap();
+                    let stored = ["m0", "m1"].map(|key| unit(key).frozen_payload.clone());
+                    assert_eq!(stored.each_ref().map(|text| kind(text)), pair, "{case}");
+                    if let Some((own_before, stored_before)) = before.replace((own, stored)) {
+                        let (own, stored) = before.as_ref().unwrap();
+                        assert_eq!(*own != own_before, *stored != stored_before, "{case}");
+                    }
+                }
             }
         }
     }

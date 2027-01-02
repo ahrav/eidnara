@@ -582,63 +582,50 @@ async fn serve_on(handler: &Handler, channel: u16, rows: &[Value], usage: (u64, 
     response
 }
 
-/// The texts of the two synthetic rows that lead an additive Pi output: m0, then m1.
+/// The texts of the synthetic rows that lead a Pi output: m0, then m1, and of an additive one those that hold something.
 fn synthetic_texts(applied: &Value) -> Vec<String> {
-    let lead = json!(applied.as_array().unwrap()[..2]);
-    assert!(
-        pi_ids(&lead)
-            .iter()
-            .all(|id| id.starts_with(SYNTHETIC_ID_PREFIX)),
-        "{lead}"
-    );
+    let ids = pi_ids(applied);
+    let own = ids
+        .iter()
+        .take_while(|id| id.starts_with(SYNTHETIC_ID_PREFIX));
+    let lead = json!(applied.as_array().unwrap()[..own.count()]);
     texts("pi", &lead)
         .into_iter()
         .map(|text| text.concat())
         .collect()
 }
 
-/// Asserts the additive shape: two synthetic user rows, then exactly the submitted rows in order.
-fn assert_additive_shape(response: &Value, rows: &[Value], context: &str) {
+/// Asserts the additive shape: `own` synthetic user rows, then exactly the submitted rows in order.
+fn assert_additive_shape(response: &Value, own: usize, rows: &[Value], context: &str) {
     let applied = response["native_messages"].as_array().unwrap();
-    assert_eq!(applied.len(), rows.len() + 2, "{context}: {response}");
+    assert_eq!(applied.len(), rows.len() + own, "{context}: {response}");
     let ids = pi_ids(&response["native_messages"]);
     assert!(
-        ids[..2]
+        ids[..own]
             .iter()
             .all(|id| id.starts_with(SYNTHETIC_ID_PREFIX)),
         "{context}: {ids:?}"
     );
-    assert_eq!(
-        roles("pi", &response["native_messages"])[..2],
-        ["user", "user"],
-        "{context}"
-    );
-    assert_eq!(&applied[2..], rows, "{context}");
+    let roles = roles("pi", &response["native_messages"]);
+    assert!(roles[..own].iter().all(|role| role == "user"), "{context}");
+    assert_eq!(&applied[own..], rows, "{context}");
 }
 
-/// Asserts a recipe that inserts m0 and m1 and then keeps every submitted row from the input by
-/// position, so the client serves the values it submitted.
-fn assert_inserts_then_input_keep(response: &Value, rows: &[Value], context: &str) {
-    let operations = response["operations"].as_array().unwrap();
-    assert_eq!(operations.len(), 2, "{context}: {response}");
-    assert_eq!(operations[0]["op"], "insert", "{context}");
-    assert_eq!(
-        operations[0]["values"].as_array().unwrap().len(),
-        2,
-        "{context}"
-    );
-    assert_eq!(
-        operations[1],
-        json!({ "op": "keep", "source": "input", "start": 0, "count": rows.len() }),
-        "{context}"
-    );
-}
-
-/// Asserts a recipe that serves the whole retained output, m0 and m1 included, as one keep.
-fn assert_whole_previous_keep(response: &Value, rows: &[Value], context: &str) {
+/// Asserts a recipe that keeps every submitted row from the input by position and inserts nothing, so the client serves
+/// the values it submitted.
+fn assert_input_keep_alone(response: &Value, rows: &[Value], context: &str) {
     assert_eq!(
         response["operations"],
-        json!([{ "op": "keep", "source": "previous", "start": 0, "count": rows.len() + 2 }]),
+        json!([{ "op": "keep", "source": "input", "start": 0, "count": rows.len() }]),
+        "{context}: {response}"
+    );
+}
+
+/// Asserts a recipe that serves the whole retained output, its `own` synthetic rows included, as one keep.
+fn assert_whole_previous_keep(response: &Value, own: usize, rows: &[Value], context: &str) {
+    assert_eq!(
+        response["operations"],
+        json!([{ "op": "keep", "source": "previous", "start": 0, "count": rows.len() + own }]),
         "{context}: {response}"
     );
 }
@@ -676,7 +663,7 @@ fn assert_native_commit(store: &MemoryStore, rows: &[Value], usage: (u64, u64), 
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer() {
+async fn a_native_pi_pass_serves_every_row_alone_and_starts_no_summarizer() {
     let mut pressured = false;
     // The pressured arm serves the long window, which an Eidnara binding folds at the same
     // pressure (`the_same_pi_windows_differ_by_binding_alone`), so its chain has work it could do.
@@ -711,10 +698,10 @@ async fn a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer()
         assert_eq!(response["boundary"], Value::Null, "{arm}: {response}");
         assert_eq!(response["action"], "HARD", "{arm}: {response}");
         assert_eq!(response["materialize_reason"], "first_render", "{arm}");
-        assert_inserts_then_input_keep(&response, &rows, arm);
-        assert_additive_shape(&response, &rows, arm);
+        assert_input_keep_alone(&response, &rows, arm);
+        assert_additive_shape(&response, 0, &rows, arm);
         assert_eq!(
-            pi_ids(&response["native_messages"])[2],
+            pi_ids(&response["native_messages"])[0],
             "eidnara:compactionSummary:c0ffee00",
             "{arm}: the host's own summary leads the served window"
         );
@@ -819,8 +806,17 @@ async fn the_same_pi_windows_differ_by_binding_alone() {
     // Eidnara binding evaluates the fold trigger.
     let (eidnara, eidnara_calls) = &outcomes[&("eidnara", "closed roles")];
     let (native, native_calls) = &outcomes[&("native", "closed roles")];
-    assert_eq!(eidnara["native_messages"], native["native_messages"]);
-    assert_additive_shape(native, &closed_roles, "native closed roles");
+    // Under Eidnara's folds the two rows that hold nothing stand ahead of the same rows.
+    let own = synthetic_texts(&eidnara["native_messages"]);
+    assert_eq!(
+        own,
+        [
+            "<session-history></session-history>",
+            "(no new content since last materialization)"
+        ]
+    );
+    assert_additive_shape(eidnara, 2, &closed_roles, "eidnara closed roles");
+    assert_additive_shape(native, 0, &closed_roles, "native closed roles");
     assert_eq!(
         eidnara["history_summarizer"]["no_fire"], "trigger_false",
         "{eidnara}"
@@ -853,8 +849,8 @@ async fn the_same_pi_windows_differ_by_binding_alone() {
         native["history_summarizer"]["no_fire"], "native_authority",
         "{native}"
     );
-    assert_inserts_then_input_keep(native, &long, "native long window");
-    assert_additive_shape(native, &long, "native long window");
+    assert_input_keep_alone(native, &long, "native long window");
+    assert_additive_shape(native, 0, &long, "native long window");
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -865,8 +861,8 @@ async fn a_repeated_native_pi_window_reconstructs_identical_rows() {
         pi_handler(&producer, native_config_with_a_live_chain()).await;
     let first = serve(&handler, &rows, 1_000, 200_000).await;
     assert_eq!(first["committed"], true, "{first}");
-    assert_inserts_then_input_keep(&first, &rows, "first pass");
-    assert_additive_shape(&first, &rows, "first pass");
+    assert_input_keep_alone(&first, &rows, "first pass");
+    assert_additive_shape(&first, 0, &rows, "first pass");
     assert_native_commit(&store, &rows, (1_000, 200_000), "first pass");
 
     let mut revisions = vec![first["output_revision"].clone()];
@@ -901,10 +897,10 @@ async fn a_repeated_native_pi_window_reconstructs_identical_rows() {
                 revisions[revisions.len() - 1],
                 "{arm}"
             );
-            assert_whole_previous_keep(&repeat, &rows, arm);
+            assert_whole_previous_keep(&repeat, 0, &rows, arm);
         } else {
             assert_eq!(keeps_from(&repeat, "previous"), 0, "{arm}: {repeat}");
-            assert_inserts_then_input_keep(&repeat, &rows, arm);
+            assert_input_keep_alone(&repeat, &rows, arm);
         }
         revisions.push(repeat["output_revision"].clone());
         let metadata_changed = after.meta != before.meta || after.row_version != before.row_version;
@@ -967,7 +963,7 @@ async fn a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_re
     let line = "mem-later: Keep m0 across a memory epoch.";
     let held = serve(&handler, &rows, 1_000, 200_000).await;
     assert_eq!(held["project_memory_epoch"], "held", "{held}");
-    assert_whole_previous_keep(&held, &rows, "the held epoch");
+    assert_whole_previous_keep(&held, 1, &rows, "the held epoch");
     assert_eq!(held["native_messages"], first["native_messages"], "{held}");
     let status = json!({ "method": "session.status", "session_id": "ses" });
     let status = call_dispatch_request_on_channel(&handler, 7, status).await;
@@ -985,8 +981,7 @@ async fn a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_re
         second["materialize_reason"], "project_memory_epoch",
         "{second}"
     );
-    // Only m0 is rebuilt: the recipe inserts it and keeps m1 and every submitted row from the
-    // retained output.
+    // Only m0 is rebuilt: the recipe inserts it and keeps every submitted row from the retained output.
     let operations = second["operations"].as_array().unwrap();
     assert_eq!(operations.len(), 2, "{second}");
     assert_eq!(operations[0]["op"], "insert", "{second}");
@@ -997,10 +992,10 @@ async fn a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_re
     );
     assert_eq!(
         operations[1],
-        json!({ "op": "keep", "source": "previous", "start": 1, "count": rows.len() + 1 }),
+        json!({ "op": "keep", "source": "previous", "start": 1, "count": rows.len() }),
         "{second}"
     );
-    assert_additive_shape(&second, &rows, "after the memory write");
+    assert_additive_shape(&second, 1, &rows, "after the memory write");
     let synthetic = synthetic_texts(&second["native_messages"]);
     assert_eq!(
         synthetic[0].matches("<project-memory>").count(),
@@ -1059,7 +1054,7 @@ async fn a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_re
     let third = serve(&handler, &rows, 1_000, 200_000).await;
     assert_eq!(third["action"], "SOFT+", "{third}");
     assert_eq!(third["committed"], false, "{third}");
-    assert_whole_previous_keep(&third, &rows, "after the memory HARD");
+    assert_whole_previous_keep(&third, 1, &rows, "after the memory HARD");
     assert_eq!(
         third["native_messages"], second["native_messages"],
         "{third}"
@@ -1081,8 +1076,8 @@ async fn a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_re
         hidden["materialize_reason"], "project_memory_epoch",
         "{hidden}"
     );
-    let m0 = &synthetic_texts(&hidden["native_messages"])[0];
-    assert!(!m0.contains(line) && !m0.contains(native), "{m0}");
+    // The block had nothing else, so no message of ours is left.
+    assert_additive_shape(&hidden, 0, &rows, "the hide HARD");
     assert_native_commit(&store, &rows, (1_000, 200_000), "the hide HARD");
     assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
     assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
@@ -1147,9 +1142,11 @@ impl NativeMemory {
         serve(&self.handler, &self.rows, 1_000, 200_000).await
     }
 
+    /// The answer of a pass and its m0, which is empty where none is sent.
     async fn m0(&self) -> (Value, String) {
         let response = self.pass().await;
-        let m0 = synthetic_texts(&response["native_messages"])[0].clone();
+        let own = synthetic_texts(&response["native_messages"]);
+        let m0 = own.into_iter().next().unwrap_or_default();
         (response, m0)
     }
 }

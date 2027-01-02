@@ -4862,6 +4862,47 @@ describe("an answer with a placeholder in the place of the history", () => {
             }
     });
 
+    // Rejects a build that sends the empty history that the cut leaves, and one that takes the notes, which then stand in
+    // the first place, for a history that lacks its end.
+    it("sends no empty history behind such a refusal where Eidnara edits no history", async () => {
+        const EMPTY = "<session-history></session-history>";
+        const RULES = `${EMPTY}\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>`;
+        // A first answer has the notes alone, and a later one has them in the wrapper.
+        const NOTES = "<new-notes>\nCall Ada.\n</new-notes>";
+        const LATER = `<session-history-since>\n${NOTES}\n</session-history-since>`;
+        const native = { history_summarizer: { fired: false, no_fire: "native_authority" } };
+        const withTextAhead = (value: unknown, text: string) => ({ ...(value as object), text });
+        for (const [members, ahead, left] of [
+            [native, [RULES], []],
+            [native, [RULES, NOTES], [NOTES]],
+            [native, [NOTES], [NOTES]],
+            [native, [LATER], [LATER]],
+            [native, [], []],
+            [{}, [RULES, NOTES], [EMPTY, NOTES]],
+        ] as [Record<string, unknown>, string[], string[]][]) {
+            const reply: Reply = (body) => {
+                const whole = answer(ahead, null)(body) as { operations: unknown[] };
+                // An answer without a message of the daemon's keeps the harness's own and inserts none.
+                return {
+                    ...whole,
+                    operations: whole.operations.slice(ahead.length ? 0 : 1),
+                    ...members,
+                };
+            };
+            const refused: Reply = () => {
+                throw Object.assign(new Error("refused"), { code: "native_payload_invalid" });
+            };
+            const { send, say, texts } = talk(2, [reply, refused]);
+            expect((await send({ withTextAhead })).kind).toBe("applied");
+            expect(texts()).toHaveLength(ahead.length + 2);
+            expect(texts().slice(0, ahead.length)).toEqual(ahead);
+            say(3);
+            expect(await send({ withTextAhead })).toMatchObject({ servedLastApplied: true });
+            expect(texts()).toHaveLength(left.length + 3);
+            expect(texts().slice(0, left.length)).toEqual(left);
+        }
+    });
+
     it("puts what it served last there, while the model takes that", async () => {
         const told = answer(
             ["summary\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>"],
@@ -5025,15 +5066,19 @@ describe("an answer with a placeholder in the place of the history", () => {
 
     it("says nothing to the daemon of the notes in a message that the placeholder stands for", async () => {
         const notes = { note_deliveries: [{ transform_pass_id: "pass-1" }] };
+        const native = { history_summarizer: { fired: false, no_fire: "native_authority" } };
         const refused = { isRefused: () => true };
-        for (const [texts, changes, receipts] of [
+        for (const [texts, changes, receipts, members = {}] of [
             [["summary", PLACEHOLDER], refused, []],
             [["summary", PLACEHOLDER], {}, []],
             [[PLACEHOLDER, "the notes"], refused, [["transform.ack", "pass-1"]]],
             [[PLACEHOLDER, "the notes"], {}, [["transform.nack", "pass-1"]]],
             [["summary", "the notes"], {}, [["transform.ack", "pass-1"]]],
-        ] as [string[], Partial<TransformPassSource>, string[][]][]) {
-            const told = talk(6, [unreadWith(notes, texts)]);
+            // Where Eidnara edits no history, no message stands ahead of them that holds nothing.
+            [[PLACEHOLDER], {}, [], native],
+            [["the notes"], {}, [["transform.ack", "pass-1"]], native],
+        ] as [string[], Partial<TransformPassSource>, string[][], Record<string, unknown>?][]) {
+            const told = talk(6, [unreadWith({ ...notes, ...members }, texts)]);
             await told.send(changes);
             expect([texts, told.receipts()]).toEqual([texts, receipts]);
         }

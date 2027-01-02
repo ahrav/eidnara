@@ -273,7 +273,7 @@ locations.
 
 | Check | Location | Records | Recorded run | Status |
 | --- | --- | --- | --- | --- |
-| `a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer` | `crates/daemon/src/pi_native_serving_tests.rs:652` | FA-E01 (output clause), FA-N05 (96 percent), FA-N06 | #1068 (#1061) | unaudited |
+| `a_native_pi_pass_serves_every_row_alone_and_starts_no_summarizer` | `crates/daemon/src/pi_native_serving_tests.rs:652` | FA-E01 (output clause), FA-N05 (96 percent), FA-N06 | #1068 (#1061) | unaudited |
 | `the_same_pi_windows_differ_by_binding_alone` | `crates/daemon/src/pi_native_serving_tests.rs:710` | FA-E01, FA-N05 (Eidnara control) | #1068 (#1061) | unaudited |
 | `a_repeated_native_pi_window_reconstructs_identical_rows` | `crates/daemon/src/pi_native_serving_tests.rs:778` | KD-E01, FA-N06 | #1068 (#1061) | unaudited |
 | `a_canonical_memory_write_rerenders_native_pi_m0_as_hard` | `crates/daemon/src/pi_native_serving_tests.rs:843` | KD-E02 (historical), FA-N06 | #1068 (#1061) | unaudited |

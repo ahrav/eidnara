@@ -15,6 +15,9 @@ const areUnread = (summaries: string): boolean =>
         .split(/\n+(?=## )/)
         .every((summary) => UNREAD_SUMMARY.test(summary));
 
+/** An m0 text that holds nothing. Where Eidnara edits no history, no message of it is sent. */
+export const EMPTY_HISTORY = "<session-history></session-history>";
+
 /** Whether an m0 text has the project's memory. The wire document puts that block at its end. */
 export const endsInMemory = (m0: string): boolean => m0.endsWith("\n</project-memory>");
 

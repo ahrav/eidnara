@@ -144,6 +144,18 @@ impl Roots {
         stored
     }
 
+    /// The m1 of an answer. Where Eidnara edits no history, one that holds nothing is not sent, and neither is such an m0.
+    fn m1<'a>(&self, answer: &'a TransformResponse) -> &'a str {
+        if self.folds {
+            return m1_bytes(answer);
+        }
+        let own = answer.messages().iter().take_while(|m| m.meta.synthetic);
+        let mut texts = own.map(|m| wire::text_from_message(m).unwrap());
+        let m1 = texts.find(|text| !text.ends_with("</session-history>"));
+        assert_ne!(m1, Some(M1_PLACEHOLDER), "{:?}", self.profile);
+        m1.unwrap_or(M1_PLACEHOLDER)
+    }
+
     fn sql(&self, sql: &str) {
         let changed = self
             .store
@@ -197,24 +209,21 @@ fn two_roots(profiles: &[SerializerProfile], roots: impl Fn(SerializerProfile) -
     for &profile in profiles {
         let s = roots(profile);
         let first = s.pass(&s.a, DEFER);
-        assert_eq!(
-            (first.action.as_str(), m1_bytes(&first)),
-            ("HARD", ALPHA_M1)
-        );
+        assert_eq!((first.action.as_str(), s.m1(&first)), ("HARD", ALPHA_M1));
         let deferred = s.defer(&s.b);
         let holds = served_bytes(&deferred).contains("alpha-only note text");
         if holds {
             held.push(profile);
             continue;
         }
-        assert_eq!(m1_bytes(&deferred), M1_PLACEHOLDER, "{profile:?}");
-        assert_eq!(m1_bytes(&s.defer(&s.a)), ALPHA_M1, "{profile:?}");
+        assert_eq!(s.m1(&deferred), M1_PLACEHOLDER, "{profile:?}");
+        assert_eq!(s.m1(&s.defer(&s.a)), ALPHA_M1, "{profile:?}");
         if !s.folds {
             // This path serves m1 to a subagent as well.
             let mut request = s.request(DEFER);
             request.is_subagent = true;
             let deferred = s.deferred(&request, &s.ctx(&s.b));
-            assert_eq!(m1_bytes(&deferred), M1_PLACEHOLDER, "{profile:?}");
+            assert_eq!(s.m1(&deferred), M1_PLACEHOLDER, "{profile:?}");
         }
 
         let before = s.stored();
@@ -226,7 +235,7 @@ fn two_roots(profiles: &[SerializerProfile], roots: impl Fn(SerializerProfile) -
         );
         assert_eq!(rendered.action, "SOFT", "{profile:?}");
         assert!(
-            m1_bytes(&rendered).contains("beta-only note text"),
+            s.m1(&rendered).contains("beta-only note text"),
             "{profile:?}"
         );
         assert!(!served_bytes(&rendered).contains("alpha-only note text"));
@@ -310,13 +319,13 @@ fn a_deferred_pass_of_a_route_with_memory_off_serves_no_note_of_another_project_
         };
         let first = transform(&s.store, &s.request(DEFER), &off(&s.a)).unwrap();
         assert_eq!(
-            (first.action.as_str(), m1_bytes(&first)),
+            (first.action.as_str(), s.m1(&first)),
             ("HARD", ALPHA_M1),
             "{profile:?}"
         );
         for (root, served) in [(&s.b, M1_PLACEHOLDER), (&s.a, ALPHA_M1)] {
             let deferred = s.deferred(&s.request(DEFER), &off(root));
-            assert_eq!(m1_bytes(&deferred), served, "{profile:?}");
+            assert_eq!(s.m1(&deferred), served, "{profile:?}");
         }
     }
 }
@@ -383,7 +392,7 @@ fn a_claim_whose_render_stopped_shows_no_stored_note_to_be_of_its_project() {
             .store
             .claim_note_delivery(&s.b, SESSION, "f", "stopped", 2);
         assert_eq!(claimed.unwrap().len(), 1);
-        assert_eq!(m1_bytes(&s.defer(&s.b)), M1_PLACEHOLDER, "{profile:?}");
+        assert_eq!(s.m1(&s.defer(&s.b)), M1_PLACEHOLDER, "{profile:?}");
     }
 }
 
@@ -436,7 +445,7 @@ fn a_failed_delivery_read_fails_the_pass() {
         s.store_m1(&no_notes);
         let served = transform(&s.store, &s.request(DEFER), &s.ctx(&s.b)).unwrap();
         assert_eq!(
-            (served.action.as_str(), m1_bytes(&served)),
+            (served.action.as_str(), s.m1(&served)),
             ("SOFT+", no_notes.as_str()),
             "{profile:?}"
         );
@@ -480,7 +489,7 @@ fn the_notes_project_of_a_route_decides_and_not_its_root() {
             let mut ctx = s.ctx(root);
             ctx.note_project_path = project;
             let deferred = s.deferred(&s.request(DEFER), &ctx);
-            assert_eq!(m1_bytes(&deferred), served, "{profile:?}: {project}");
+            assert_eq!(s.m1(&deferred), served, "{profile:?}: {project}");
         }
     }
 }
@@ -645,8 +654,8 @@ fn a_deferred_pass_reports_no_note() {
         ] {
             let s = Roots::new(profile, folds);
             s.pass(&s.a, DEFER);
-            assert_eq!(m1_bytes(&s.defer(&s.b)), M1_PLACEHOLDER, "{profile:?}");
-            assert_eq!(m1_bytes(&s.defer(&s.a)), ALPHA_M1, "{profile:?}");
+            assert_eq!(s.m1(&s.defer(&s.b)), M1_PLACEHOLDER, "{profile:?}");
+            assert_eq!(s.m1(&s.defer(&s.a)), ALPHA_M1, "{profile:?}");
         }
         // The process stays until the parent has read this line: an exit drops what is still queued.
         reportln!("{END}");
@@ -698,7 +707,10 @@ fn a_deferred_pass_leaves_an_unmasked_stored_note_as_it_is() {
         ));
         assert!(s.stored().concat().contains(&unmasked));
         let own = s.defer(&s.a);
-        assert!(m1_bytes(&own).contains("password=<REDACTED:password> note text"));
-        assert_eq!(m1_bytes(&s.defer(&s.b)), M1_PLACEHOLDER);
+        assert!(
+            s.m1(&own)
+                .contains("password=<REDACTED:password> note text")
+        );
+        assert_eq!(s.m1(&s.defer(&s.b)), M1_PLACEHOLDER);
     }
 }

@@ -213,27 +213,32 @@ provisional-tail removal, and tail and basis re-adoption onto the folding
 path, so the additive path retains no identity; FA-N06 replaces the
 identity-retention clause. #857 (PR #905, `871ebfb08`) then removes the
 identity map from the record entirely. The output clause survives: an
-additive pass serves m0, m1, then the ingress messages unchanged.
+additive pass serves m0, m1, then the ingress messages unchanged. #1324
+makes it exacter: of the two it serves those that hold something, so a pass
+with nothing to add serves the ingress messages alone. Both stay stored.
 Exercised: yes - the replacement is witnessed: #903's
 `native_authority_skips_every_fold_step_even_with_a_live_chain` asserts an
 empty identity table after native passes (also green in #859 PR A's run at
 `fd0b52aa5`). The surviving output clause is witnessed by #1068 (#1061, head
-`f04c54e4d`): `a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer`
+`f04c54e4d`): `a_native_pi_pass_serves_every_row_alone_and_starts_no_summarizer`
 serves a Pi window holding every closed role, a leading
 `eidnara:compactionSummary:` row, and a paired tool call under a native
-binding, and asserts two `eidnara:synthetic:` user rows, then exactly the
-submitted rows in order, a null `boundary`, and the recipe `insert(2)` then
-`keep(source: input, start: 0, count: n)`; the keep is the daemon's
+binding, and asserts exactly the submitted rows in order, a null
+`boundary`, and the recipe `keep(source: input, start: 0, count: n)` alone
+(until #1324 behind `insert(2)`); the keep is the daemon's
 statement that the client serves the submitted values themselves, so
 retained `Arc` identity follows from the recipe and is checked at the codec
 seam (`crates/daemon/src/codec/pi.rs:2422`
-`untouched_golden_rows_replay_by_pointer_and_edits_re_encode`).
-Guarantee: Accepted compaction-off passes prepend m0/m1, preserve ingress
-messages, and retain non-provisional identities.
+`untouched_golden_rows_replay_by_pointer_and_edits_re_encode`). Which of the
+two stands ahead of them is witnessed by
+`crates/daemon/src/transform.rs#a_message_of_ours_that_holds_nothing_is_sent_only_where_the_history_is_edited`.
+Guarantee: Accepted compaction-off passes prepend those of m0/m1 that hold
+something, preserve ingress messages, and retain non-provisional identities.
 Check: `always` - replaced clause (not checked at HEAD): identity keys become
 `(previous - provisional) ∪ eligible-new`. Surviving clause: on every
-accepted additive pass the output's first two messages are the m0 and m1
-synthetic units and the rest equals the ingress messages in order.
+accepted additive pass the output begins with the m0 and m1 synthetic units
+that are not `M0_EMPTY_BODY` or `M1_PLACEHOLDER` alone, in that order, and
+the rest equals the ingress messages in order.
 Fault/timing angle: Repeated appends or a replaced native slice.
 Required faults and enabling state: Native authority; several passes with
 distinct mids; a native slice replacing the history.
@@ -254,14 +259,14 @@ Existing check: `crates/daemon/src/fold_authority_handler_tests.rs:54`
 identity table via `assert_native_state`, `:19-29`); `:671`
 `native_metadata_does_not_grow_with_the_message_count` (lines at
 `07ea883b5`). Output clause: `crates/daemon/src/pi_native_serving_tests.rs:652`
-`a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer` and
+`a_native_pi_pass_serves_every_row_alone_and_starts_no_summarizer` and
 `:710` `the_same_pi_windows_differ_by_binding_alone` (#1068).
 Impact: High at `265df096`: compaction-off accumulated durable metadata. At
 HEAD the surviving clause matters for native serving: a changed ingress
 message would be served under the host's own compaction.
 Open questions:
 - Does a test assert the additive output is m0, m1, then ingress? Resolved:
-  #1068's `a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer`
+  #1068's `a_native_pi_pass_serves_every_row_alone_and_starts_no_summarizer`
   asserts it under a native binding (#1060 KTD6 holds).
 
 ### fa-e02-raw-mode-controls-host-surfaces
@@ -1323,7 +1328,7 @@ writes no row) and `wrapup_is_refused_under_native_authority` (`ok: false`,
 `reason: native_authority`, zero producer starts); that witness
 runs at 45,000 of 50,000 tokens, 90 percent, below `Emergency95`. #1068
 (#1061, head `f04c54e4d`) adds the high-pressure first-unit witness:
-`a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer`
+`a_native_pi_pass_serves_every_row_alone_and_starts_no_summarizer`
 serves a long Pi window at 48,000 of 50,000 tokens, 96 percent, under a
 native binding that keeps a live chain (`compaction.enabled: false`); the
 pass settles with `no_fire` `native_authority`, zero trigger timings, and

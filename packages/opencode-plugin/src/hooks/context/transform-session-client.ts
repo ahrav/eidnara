@@ -24,6 +24,7 @@ import {
     type RecipeSourceBase,
 } from "./edit-recipe";
 import {
+    EMPTY_HISTORY,
     endsInHistory,
     endsInMemory,
     isPlaceholder,
@@ -645,14 +646,14 @@ function measureInputLengths(
  * a history, with the memory right behind it, so what is left ends with the history. What goes has escaped rows, so no
  * history opens in it and no other memory ends. `false` where the tags that are left say otherwise: a mask has taken the
  * end of the history or a tag of the memory along, or the message is that of a subagent of a session that Eidnara folds,
- * which holds the memory alone.
+ * which holds the memory alone. Where Eidnara edits no history, the notes can stand there without a history ahead of them.
  */
 function cutMemory(source: TransformPassSource, values: unknown[]): boolean {
     const texts = values.slice(0, MESSAGES_AHEAD).map((value) => source.textAhead?.(value));
     const at = texts.findIndex((text) => text !== undefined);
     const m0 = texts[at];
     if (m0 === undefined) return source.textAhead !== undefined;
-    if (isPlaceholder(m0)) return true;
+    if (isPlaceholder(m0) || /^<(?:session-history-since|new-notes)>\n/.test(m0)) return true;
     const text = withoutMemoryBlock(m0);
     const isWhole =
         text !== undefined &&
@@ -2284,6 +2285,12 @@ export function createTransformSessionClient(
                     return false;
                 }
                 if (isWithoutMemory && !cutMemory(source, served)) return false;
+                // Where Eidnara edits no history, what is left of a message that held the memory alone is not sent.
+                if (state.nativeAuthority === true) {
+                    const texts = served.slice(0, MESSAGES_AHEAD).map((v) => source.textAhead?.(v));
+                    const empty = texts.indexOf(EMPTY_HISTORY);
+                    if (empty >= 0) served.splice(empty, 1);
+                }
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;
@@ -3051,12 +3058,13 @@ export function createTransformSessionClient(
                     },
                 );
                 const candidate = application.values;
-                // The two messages of the history, behind a system message at the most.
+                // The two messages of the history, behind a system message at the most. Where Eidnara edits no history, one
+                // that holds nothing is not there, and the notes can stand in the first place.
                 const [m0 = "", m1 = ""] = textsAhead(candidate);
                 const passIds = noteDeliveryPassIds(response);
                 // The notes stand in m1. Where a placeholder stands for all of it, the model gets none, and the daemon hears
                 // nothing of them: by a `nack` it would render m1 anew for each request.
-                const lacksNotes = isPlaceholder(m1);
+                const lacksNotes = isPlaceholder(m1 || m0);
                 if (lacksNotes) for (const id of passIds) deliveries.attempted.delete(id);
                 const appliedDeliveryPassIds = new Set(lacksNotes ? [] : passIds);
                 let textOfCandidate: number | undefined;

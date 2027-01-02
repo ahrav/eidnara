@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import {
     type EditedSession,
+    EMPTY_ONES,
+    emptyOnesIn,
     holdsAnEdit,
     KEPT,
     LATE,
@@ -13,6 +15,7 @@ import {
     readFile,
     SPENT,
     WITHOUT_A_SUMMARY,
+    WITHOUT_AN_EDIT,
 } from "../src/history-edits";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
@@ -85,17 +88,22 @@ describe.skipIf(!prereqs.ok)("history edits in a Pi session without a summary", 
         return { session, stack };
     }
 
-    it("offers no tool and shows no tag where no summarizer is named and the key is unset", async () => {
-        const { session } = await open({});
-        await readFile(session, SPENT, "path");
-        await readFile(session, KEPT, "path");
-        const requests = session.mock.requests();
-        expect(requests.length).toBeGreaterThanOrEqual(4);
-        expect(requests.map(holdsAnEdit)).toEqual(
-            requests.map(() => ({ tool: false, tag: false })),
-        );
-        expect(outputOf(requests.at(-1), SPENT)).toBeDefined();
-    }, 600_000);
+    it.each(WITHOUT_AN_EDIT)(
+        "offers no tool, shows no tag and sends no message of its own that holds nothing where %s",
+        async (_, config) => {
+            const { session } = await open(config);
+            await readFile(session, SPENT, "path");
+            await readFile(session, KEPT, "path");
+            const requests = session.mock.requests();
+            expect(requests.length).toBeGreaterThanOrEqual(4);
+            expect(requests.map(holdsAnEdit)).toEqual(
+                requests.map(() => ({ tool: false, tag: false })),
+            );
+            expect(requests.flatMap(emptyOnesIn)).toEqual([]);
+            expect(outputOf(requests.at(-1), SPENT)).toBeDefined();
+        },
+        600_000,
+    );
 
     it.each(WITHOUT_A_SUMMARY)(
         "with compaction.edits, takes out what the agent marked and leaves the summary to Pi where %s",
@@ -115,6 +123,8 @@ describe.skipIf(!prereqs.ok)("history edits in a Pi session without a summary", 
             const last = session.mock.requests().at(-1);
             expect(JSON.stringify(last?.body.messages)).toContain(PI_COMPACTED);
             expect(last && holdsAnEdit(last)).toEqual({ tool: true, tag: true });
+            // The provider's cache rests on the two where the history is edited.
+            expect(emptyOnesIn(last)).toEqual(EMPTY_ONES);
             expect(await stack.backendRequestCount()).toBe(0);
         },
         600_000,

@@ -152,7 +152,7 @@ Ticket #1061; PR #1068 (head `f04c54e4d`). References are verified at
   (`crates/daemon/src/scheduler.rs:489-497`, `:716-718`), so the pass takes
   the emergency branch of the first unit (`lib.rs:9097-9098`). Native
   preparation returns `Complete`, which settles at `:9135-9151`.
-- `a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer`
+- `a_native_pi_pass_serves_every_row_alone_and_starts_no_summarizer`
   (`crates/daemon/src/pi_native_serving_tests.rs:652`) runs its third arm on
   a long Pi window (`:530`) at that pressure under a binding with a live
   chain and `compaction.enabled: false` (`:489`). It asserts `no_fire`

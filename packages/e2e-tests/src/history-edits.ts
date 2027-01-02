@@ -15,12 +15,13 @@ const USAGE = { output_tokens: 20, cache_creation_input_tokens: 0 };
 
 interface Block {
     type?: string;
+    text?: string;
     content?: unknown;
 }
 
 const blocksOf = (request: CapturedRequest | undefined): Block[] =>
     (request?.body.messages ?? []).flatMap(({ content }) =>
-        Array.isArray(content) ? (content as Block[]) : [],
+        Array.isArray(content) ? (content as Block[]) : [{ type: "text", text: String(content) }],
     );
 
 /** What the model reads as the output that holds `text`, or `undefined` where no output does. */
@@ -35,6 +36,18 @@ export const holdsAnEdit = ({ body }: CapturedRequest) => ({
     tool: publishedToolName(body, "eidnara_reduce") !== null,
     tag: /§\d+§/.test(JSON.stringify(body.messages)),
 });
+
+/** Eidnara's two messages ahead of the conversation, as they read while they hold nothing. */
+export const EMPTY_ONES = [
+    "<session-history></session-history>",
+    "(no new content since last materialization)",
+];
+
+/** Which of them a request shows the model as a text of its own. */
+export const emptyOnesIn = (request: CapturedRequest | undefined): string[] =>
+    blocksOf(request).flatMap(({ text }) =>
+        text !== undefined && EMPTY_ONES.includes(text) ? [text] : [],
+    );
 
 /** Runs one turn in which the model calls `tool` once, and returns the requests of that turn. */
 export async function callOnce(
@@ -77,6 +90,18 @@ const REMINDER = "<system-reminder>of-the-host</system-reminder>";
 
 const EDITS = { compaction: { edits: true } };
 const SUMMARIZER = { model: "fixture/deterministic" };
+/** Each kind of session in which Eidnara edits no history. */
+export const WITHOUT_AN_EDIT: [string, Record<string, unknown>][] = [
+    ["no summarizer is named and the key is unset", {}],
+    [
+        "the summarizer is turned off and the key is unset",
+        { history_summarizer: { ...SUMMARIZER, disable: true } },
+    ],
+    [
+        "Eidnara's compaction is off and the key is unset",
+        { compaction: { enabled: false }, history_summarizer: SUMMARIZER },
+    ],
+];
 /** `compaction.edits` in each kind of session that Eidnara does not summarize, with every request behind a pause. */
 export const WITHOUT_A_SUMMARY: [string, Record<string, unknown>][] = [
     ["no summarizer is named", { ...EDITS, cache_ttl: "0" }],

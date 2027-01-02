@@ -1635,7 +1635,7 @@ async fn a_pi_rows_record_decides_a_new_units_class_and_not_the_rest_of_the_resp
     for (index, member) in [(1, Some(json!(false))), (2, Some(json!(false))), (3, None)] {
         let kept = applied(&mut responses[index]).unwrap();
         assert_eq!(
-            kept[2],
+            kept[0],
             rows(member)[0],
             "a kept row is the submitted row, pass {index}"
         );

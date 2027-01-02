@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "bun:test";
 
 import {
     type EditedSession,
+    EMPTY_ONES,
+    emptyOnesIn,
     holdsAnEdit,
     KEPT,
     LATE,
@@ -10,6 +12,7 @@ import {
     readFile,
     SPENT,
     WITHOUT_A_SUMMARY,
+    WITHOUT_AN_EDIT,
 } from "../src/history-edits";
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
@@ -48,17 +51,22 @@ describe.skipIf(!rustPrereqs.ok)("history edits in an OpenCode session without a
         return { session, sessionId, harness };
     }
 
-    it("offers no tool and shows no tag where no summarizer is named and the key is unset", async () => {
-        const { session } = await open({});
-        await readFile(session, SPENT, "filePath");
-        await readFile(session, KEPT, "filePath");
-        const requests = session.mock.requests();
-        expect(requests.length).toBeGreaterThanOrEqual(4);
-        expect(requests.map(holdsAnEdit)).toEqual(
-            requests.map(() => ({ tool: false, tag: false })),
-        );
-        expect(outputOf(requests.at(-1), SPENT)).toBeDefined();
-    }, 600_000);
+    it.each(WITHOUT_AN_EDIT)(
+        "offers no tool, shows no tag and sends no message of its own that holds nothing where %s",
+        async (_, config) => {
+            const { session } = await open(config);
+            await readFile(session, SPENT, "filePath");
+            await readFile(session, KEPT, "filePath");
+            const requests = session.mock.requests();
+            expect(requests.length).toBeGreaterThanOrEqual(4);
+            expect(requests.map(holdsAnEdit)).toEqual(
+                requests.map(() => ({ tool: false, tag: false })),
+            );
+            expect(requests.flatMap(emptyOnesIn)).toEqual([]);
+            expect(outputOf(requests.at(-1), SPENT)).toBeDefined();
+        },
+        600_000,
+    );
 
     it.each(WITHOUT_A_SUMMARY)(
         "with compaction.edits, takes out what the agent marked and leaves the summary to OpenCode where %s",
@@ -85,6 +93,8 @@ describe.skipIf(!rustPrereqs.ok)("history edits in an OpenCode session without a
             await session.prompt("Go on behind the summary.");
             const requests = harness.mainRequests();
             expect(JSON.stringify(requests.at(-1)?.body.messages)).toContain(OWN_SUMMARY);
+            // The provider's cache rests on the two where the history is edited.
+            expect(emptyOnesIn(requests.at(-1))).toEqual(EMPTY_ONES);
             // OpenCode's call for its summary offers no tool.
             for (const request of [...requests.slice(0, -2), ...requests.slice(-1)])
                 expect(holdsAnEdit(request)).toEqual({ tool: true, tag: true });

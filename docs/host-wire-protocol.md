@@ -2979,7 +2979,12 @@ correct a value in m0, and `<new-history_segments>`, each closed on a line of it
 build rendered can hold a note whose text is not escaped, with the same tags in it. So the plugins read the two at
 their places alone, and take a closing tag for theirs only where what m1 has
 there follows it: the opening of `<new-history_segments>` behind `<memory-updates>`, and behind that block the changed
-profile, the notes or the end of m1. The Pi plugin writes m1 up to the closing tag of `<new-history_segments>` behind m0
+profile, the notes or the end of m1. Under native fold authority an answer leaves out each of the two that holds nothing:
+an m0 that is `<session-history></session-history>` alone, and an m1 that is
+`(no new content since last materialization)`. The store keeps both. So m1 can stand in the first place, where a response
+with `note_deliveries` has it as the last of the two, and an answer with neither begins with the harness's own first
+message. Under Eidnara's fold authority the two stand in each transformed answer to a primary session, also the ones that
+hold nothing. The Pi plugin writes m1 up to the closing tag of `<new-history_segments>` behind m0
 into Pi's session file, and nothing of an m1 without that block. Where one of the two does not end, or m1 is one
 placeholder or has it below each heading, m1 can hold summaries that this text would not tell, and the plugin writes
 neither m0 nor m1. Each summary in m0 and in that block begins with a line `## <first>-<last> · `, the numbers of its

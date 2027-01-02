@@ -2646,12 +2646,8 @@ async fn a_null_pass_without_fold_authority_is_served_whole_and_keeps_the_stored
                 assert_eq!(served["status"], "ok", "{case}: {served}");
                 assert_eq!(served.get("boundary"), Some(&Value::Null), "{case}");
                 assert!(previous_keeps(&served).is_empty(), "{case}: {served}");
-                let (own, live) = served["messages"].as_array().unwrap().split_at(2);
-                assert_eq!(live, sent, "{case}");
-                for region in own {
-                    assert_eq!(region["meta"]["synthetic"], true, "{case}");
-                    assert!(!region.to_string().contains("summary"), "{case}: {region}");
-                }
+                // No message of ours stands ahead of them, with a stored summary or with nothing.
+                assert_eq!(served["messages"], json!(sent), "{case}");
                 let after = durable(&store);
                 assert_eq!(after.2, folds, "{case}");
                 assert_eq!(after.1.revert_epoch, before.1.revert_epoch, "{case}");
