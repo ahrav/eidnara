@@ -1363,21 +1363,21 @@ stand: `crates/daemon/src/bin/eidnara-host.rs` emits the ids, and
 takes them for both plugins and the command line, and emits ids of its own. The
 mis-mapping below was found in the source repository and read again in this tree.
 Status: active
-Exercised: partial - `crates/daemon/tests/lifecycle_cli.rs` has the daemon's spawn refused and, beside it, fail for another reason, at `start` and at `restart`, and `packages/opencode-plugin/src/shared/host-lifecycle/policy.test.ts` does so for the launcher's copy, at `start` and at `doctor`. Nothing enumerates the declared ids against their producers, and nothing constructs the three conditions of the generation store named below.
+Exercised: partial - `crates/daemon/tests/lifecycle_cli.rs` has the daemon's spawn refused and, beside it, fail for another reason, at `start` and at `restart`, and `packages/opencode-plugin/src/shared/host-lifecycle/policy.test.ts` does so for the launcher's copy, at `start` and at `doctor`. Nothing enumerates the declared ids against their producers, and nothing constructs the two conditions of the generation store named below.
 Guarantee: Each reason id the release contract declares is emitted by the layer
 the remediation implies, and a condition that maps to one id is not reported under
 another.
-Check: `always` - for every classified failure condition in the Rust layer, the reason id it produces is the one the release contract declares for that condition, and each declared id has at least one producer in the layer the remediation implies. The first clause is a predicted violation at HEAD for the filesystem conditions named below: an atomic exchange unsupported on the volume, a filesystem without the rename flags, and a cross-device rename all map to the payload-invalid result rather than `unsupported_filesystem`. `always` because the mapping must hold for every condition, not once per vocabulary entry.
+Check: `always` - for every classified failure condition in the Rust layer, the reason id it produces is the one the release contract declares for that condition, and each declared id has at least one producer in the layer the remediation implies. The first clause is a predicted violation at HEAD for the filesystem conditions named below: an atomic exchange unsupported on the volume and a rename that fails for another reason than storage, as across devices, both map to the payload-invalid result rather than `unsupported_filesystem`. `always` because the mapping must hold for every condition, not once per vocabulary entry.
 Fault/timing angle: Premise corrected after portfolio evaluation. no timing angle. An earlier revision of this record claimed
 `unsupported_filesystem` has **no** producer anywhere in the workspace. That is
 false and is corrected here: it is produced in TypeScript, by the path preflight
 (`packages/opencode-plugin/src/shared/host-lifecycle/paths.ts#admitLifecycleFilesystem`),
-with its own passing tests, and since #2345 also in Rust, where the daemon's spawn is refused
+with its own passing tests, and since #2345 also in Rust, where the daemon's `exec` is refused
 (`crates/daemon/src/bin/eidnara-host.rs#spawn_failure`). What remains true, and is the real
-finding, is narrower: three **Rust** conditions that ought to yield it - an atomic exchange
-unsupported on the volume, a filesystem without the rename flags, a cross-device rename - all
-map to the payload-invalid error instead, so a user whose filesystem cannot support the
-operation is told to reinstall the payload. The declared id exists and is
+finding, is narrower: two **Rust** conditions that ought to yield it - an atomic exchange
+unsupported on the volume, a rename that fails as across devices - map to the payload-invalid
+error instead, so a user whose filesystem cannot support the operation is told to reinstall the
+payload. Missing rename flags alone do not: the rename then goes by a plain one. The declared id exists and is
 reachable; the generation store's classification does not use it.
 Required faults and enabling state: a data root on a filesystem lacking atomic
 same-filesystem exchange, with a corrupt unprotected occupant at the digest name so

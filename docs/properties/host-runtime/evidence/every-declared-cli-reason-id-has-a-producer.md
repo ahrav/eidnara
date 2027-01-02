@@ -41,8 +41,8 @@ issue #1674 `crates/daemon/src/bin/eidnara-host.rs#cmd_status` emits both from t
 `storage_state` of the running daemon's reply: the first as the reason of its
 result and of the failing check `readiness.storage`, the second as that check's
 warning. `unsupported_filesystem` had none either; since issue #2345
-`crates/daemon/src/bin/eidnara-host.rs#spawn_failure` emits it where the spawned daemon
-is refused with `EACCES` or `EPERM`.
+`crates/daemon/src/bin/eidnara-host.rs#spawn_failure` emits it where the `exec` of
+the spawned daemon is refused with `EACCES` or `EPERM`.
 
 Eleven appear in `crates/` only as their arm of `remediation_for` and nowhere
 else: `unsupported_install_layout` (`crates/daemon/src/bin/eidnara-host.rs#remediation_for`),
@@ -141,7 +141,7 @@ digest name, asserting the emitted reason is not `native_payload_invalid`. Nothi
 constructs it. Since issue #2345 a unit test of `spawn_failure` holds the reason of a
 refused spawn, and a test of `start` and `restart` the command's answer
 (`crates/daemon/tests/lifecycle_cli.rs#a_daemon_binary_that_may_not_be_run_is_the_file_systems_fault_and_another_failure_is_not`);
-neither holds another condition's. An adjacent test,
+neither constructs a condition of the generation store. An adjacent test,
 `remediation_mapping_matches_release_contract` (`eidnara-host.rs:2988-3089`), compares
 the table with the contract for each id the contract declares, and for the arms its
 own list names, and holds `harness_unavailable` to none; it says nothing about
