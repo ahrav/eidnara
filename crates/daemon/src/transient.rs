@@ -158,6 +158,11 @@ impl TransientTools {
         self.names = self.names.iter().chain(new).cloned().collect();
     }
 
+    #[cfg(test)]
+    pub(crate) fn names_for_test(&self) -> &[String] {
+        &self.names
+    }
+
     /// The same list for a route that has told the log nothing yet.
     pub(crate) fn for_a_route(&self) -> Self {
         Self::of(Arc::clone(&self.names))
