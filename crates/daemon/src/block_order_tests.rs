@@ -740,14 +740,14 @@ async fn a_refused_batch_is_asked_about_in_halves_behind_the_exit_of_the_last_se
 }
 
 /// The project is archived behind the exit of its last session, while the provider has a call that it then refuses or
-/// answers. The store alone knows of it yet, as between the archive's commit and the routes. No half of a refused batch
+/// answers. The store alone knows of it yet, as between the archive's commit and the routes, or the routes do too. No half of a refused batch
 /// goes out, and no mark of an answer stands. The run has not failed, and the one of the next drain behind a restore asks
 /// about every row.
 #[tokio::test]
 async fn an_archive_ends_a_run_that_goes_on_behind_everybodys_exit() {
     use kernel_routes::archive::tests::{act_at_the_routes, log_archive};
     let all = "1 standing\n2 standing\n3 standing\n4 standing\n";
-    for is_refused in [true, false] {
+    for (is_refused, is_told) in [(true, false), (false, false), (true, true), (false, true)] {
         let (handler, producer, _dir, project) = project().await;
         seed(&handler, &project, 0..4);
         if is_refused {
@@ -757,7 +757,11 @@ async fn an_archive_ends_a_run_that_goes_on_behind_everybodys_exit() {
         }
         let store = handler.kernel.kernel_store().unwrap();
         let (held, digest) = (Arc::clone(&store), capture_key(&project));
-        let archives = move || log_archive(&held, &digest, "archived", 1);
+        let bindings = Arc::clone(&handler.bindings);
+        let archives = move || match is_told {
+            true => act_at_the_routes(&held, &digest, false, &bindings),
+            false => log_archive(&held, &digest, "archived", 1),
+        };
         leave_the_project_in_a_call(&handler, &producer, false, archives);
         drained_next(&handler).await;
         settle(&handler).await;

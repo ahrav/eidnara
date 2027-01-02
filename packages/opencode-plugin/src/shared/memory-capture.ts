@@ -136,6 +136,7 @@ export const TYPED_RECORD = "eidnara-typed";
  * the hooks of earlier plugins are over, and that is the time the plugin has. The daemon reads it too.
  */
 export const TYPED_AT = "eidnara-typed-at";
+const RAN = "eidnara-typed-ran";
 
 /** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
 function earliest(times: Iterable<number | undefined>): number | undefined {
@@ -1229,6 +1230,20 @@ export function editorPromptMark(prompt: string): Record<string, unknown> | unde
  */
 export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
     markOpenCodeParts(false, parts);
+}
+
+/** Records under `eidnara-typed-ran`, beside the typed record of a command's text part, that the command's text ran a shell line: nothing in the part tells the template's words from what the line printed. The record is the SHA-256 of the part's text, so that it counts beside that text alone, in a fork too. A text that ran none keeps no older record, and neither does one in the form of an editor's attachment, which a list can withhold. A look that fails writes none and says nothing, since what was thrown can quote what was given. */
+export function markShellLineRan(output: { parts: Iterable<unknown> }, ran: () => boolean): void {
+    try {
+        for (const value of output.parts) {
+            const part = sourceTextPart(value);
+            const meta = record(part?.metadata) ?? {};
+            if (!part || !(TYPED_RECORD in meta)) continue;
+            const is = !EDITOR_ATTACHMENT.test(part.text) && ran();
+            if (is) meta[RAN] = createHash("sha256").update(part.text).digest("hex");
+            else delete meta[RAN];
+        }
+    } catch {}
 }
 
 /** Whether a part took the mark. */

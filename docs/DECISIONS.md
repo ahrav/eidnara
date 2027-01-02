@@ -1718,9 +1718,10 @@ repository.
   nothing holds its process, and a start of the daemon held it for up to its minute. So at a quit the plugin takes that
   hold off, and a launcher that never comes back ends itself (D105). It cuts the connections to the daemon that have not
   closed by then. What can still hold the process is the plugin's own work on the launcher: its first copy, which it
-  writes to the disk itself, and the check of the copy ahead of the first start of each process. No other session of
-  Pi's hands the rest in later: by the README it is read only if the session is opened again. The
-  other ends of a session, as `/reload` and `/new`, have the three seconds more in such a start.
+  writes to the disk itself, and the check of the copy ahead of the first start of each process; and a connection that
+  is being set up, for the two seconds at most that its handshake has. No other session of Pi's hands the rest in later:
+  by the README it is read only if the session is opened again. The other ends of a session, as `/reload` and `/new`,
+  have the three seconds more in such a start.
   OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the
@@ -3142,7 +3143,8 @@ serve versions 1 and 2 already.
 
 ### D137. The product's releases that bind version 2 of the portable contract name none of its cases, since they are no contract releases
 
-- State: in force from the day it lands.
+- State: in force for what a contract release is and names. Since 2027-01-02 D147 supersedes it where it calls version 2 a
+  draft whose text can change between two product releases.
 - Choice: a contract release is a tag that publishes a version of the portable contract with its manifest, of which
   `contract-release-1` is the only one. A product release, a tag `eidnara-<date>`, is none. It may bind version 2, which
   is a draft by name until a contract release publishes it, and its manifest names the pinned build of release 1 and that
@@ -3543,3 +3545,11 @@ serve versions 1 and 2 already.
   not, nor which of two decisions that one commit folded into a third went with which event. No page promises either.
   To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
 - Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.
+
+### D147. Version 2 of the portable contract is what the product's release `eidnara-2026.12.29` stated of it
+
+- State: in force (#2842). It supersedes D137 where that calls version 2 a draft.
+- Choice: a change that an integration built on that release's version 2 would notice takes a new version, also ahead of the
+  contract release that publishes version 2. An addition that the release's words leave room for stays in version 2.
+- Reason: the release's page called itself normative, and a host built on it binds version 2 and is told of no change.
+- Evidence: the release's own case files of version 2, which its tag holds, run on a later build.
