@@ -33097,15 +33097,17 @@ pub(crate) mod tests {
 
     /// In Pi a script can call `question`, and what the person typed then stands in the script's result, which names
     /// the script as its call does. Pi's record of the script's calls names the tool. A daemon that goes by the names
-    /// on the call and the result alone drops the answer at the agent's request and fails here, and one that refuses
-    /// every script's result fails on the script that read a file, or on the one whose record is not whole.
+    /// on the call and the result alone drops the answer at the agent's request and fails here, one that reads no name
+    /// out of a record that is not whole drops it there, and one that refuses
+    /// every script's result fails on the script that read a file, with a whole record or not.
     #[test]
     fn an_agent_drop_of_a_scripts_result_is_refused_where_the_script_asked_a_question() {
-        // A record that is not whole names no tool, so its result is dropped as any other is.
+        // A record that is not whole still names the tools that it holds, with the empty name beside them.
         for (called, names, is_refused) in [
             ("question", &["question", "read"][..], true),
             ("grep", &["grep", "read"], false),
-            ("question", &[""], false),
+            ("question", &["", "question", "read"], true),
+            ("grep", &["", "grep", "read"], false),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
@@ -33145,6 +33147,25 @@ pub(crate) mod tests {
             let pending = store.load_pending_agent_drops("scripted").unwrap();
             assert!(pending.is_empty(), "{called}: {pending:?}");
         }
+        // A call that the record does not name, a list that is none and a record that does not say it is complete
+        // each leave the names that the record gives, beside the empty one.
+        let named = |record: Value| {
+            let row = json!({ "id": "answer", "type": "message", "message": {
+                "role": "toolResult", "toolCallId": "ask", "toolName": "codemode", "isError": false,
+                "content": [], "nestedCalls": record, "timestamp": 1,
+            } });
+            let decoded = crate::codec::pi::decode_pi_rows(&[Arc::new(row)]).unwrap();
+            decoded.messages[0].ck.content()[0].called_tools.to_vec()
+        };
+        let nameless = json!({ "complete": true, "calls": [{ "name": "question" }, {}] });
+        assert_eq!(named(nameless), ["", "question"]);
+        assert_eq!(
+            named(json!({ "calls": [{ "name": "question" }] })),
+            ["", "question"]
+        );
+        assert_eq!(named(json!({ "complete": true, "calls": "none" })), [""]);
+        let whole = json!({ "complete": true, "calls": [{ "name": "question" }] });
+        assert_eq!(named(whole), ["question"]);
     }
 
     /// A daemon that names the oldest results as reclaimable by their kind alone fails here: it asks for the drop of

@@ -536,7 +536,7 @@ repository.
   change the text a user's message is served with. A text of the user of which that strip leaves nothing is served as
   `[dropped]`, so that its message keeps its turn; one that an earlier build has stored as empty stays empty. An answer
   the user gave to the host's question tool is a tool result in the request. An agent's drop of it is refused, as the
-  drop of the user's text is, also where a script of Pi's asked and the record of its calls names the tool; the
+  drop of the user's text is, also where a script of Pi's asked and the record of its calls names the tool, whole or not; the
   selection by age and at an emergency can still take it, although only the user could
   give it again. A fold reads the window as the harness sends it, so the model that writes the summary is still shown
   an answer that the user typed as the user's words (D35). A drop an earlier version froze

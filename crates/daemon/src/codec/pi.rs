@@ -1282,16 +1282,19 @@ pub(crate) fn result_name(message: &Value) -> &str {
     message["toolName"].as_str().unwrap_or(UNNAMED_TOOL)
 }
 
-/// The tools that the tool of `message`, a tool result, called, each once, by Pi's record `nestedCalls`, as [`WireBlock::called_tools`] holds them: none without the record, and one empty name where it is not complete or cannot be read.
+/// The tools that the tool of `message`, a tool result, called, each once, by Pi's record `nestedCalls`, as [`WireBlock::called_tools`] holds them: none without the record. Where the record is not complete or cannot be read, the empty name stands beside the names that it gives: it says that the list is not whole.
 pub(crate) fn called_tools(message: &Value) -> BTreeSet<&str> {
     let Some(record) = message.get("nestedCalls") else {
         return BTreeSet::new();
     };
-    let calls = record["calls"].as_array();
-    let calls = calls.filter(|_| record["complete"] == true);
-    calls
-        .and_then(|calls| calls.iter().map(|call| call["name"].as_str()).collect())
-        .unwrap_or_else(|| BTreeSet::from([""]))
+    let calls = record["calls"].as_array().map(Vec::as_slice);
+    let names = calls
+        .unwrap_or_default()
+        .iter()
+        .map(|call| call["name"].as_str());
+    let is_whole = calls.is_some() && record["complete"] == true;
+    let unknown = (!is_whole).then_some(Some(""));
+    (names.chain(unknown).map(Option::unwrap_or_default)).collect()
 }
 
 fn decode_tool_result_message(

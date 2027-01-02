@@ -58,7 +58,7 @@ sessions, and a long session keeps working inside its context window where the h
   rule that you typed as an answer to the agent's question, or as a comment on a line, stays out of its own session,
   and so does one in a message of more than 16 KiB: type it as a message of its own. In OpenCode, an agent's
   drop of your answer to its question is refused, as the drop of a message of yours is, and in Pi so is the drop of
-  a script's result where the script asked you and Pi recorded its calls in full. Behind a compaction by the harness
+  a script's result where Pi's record of the script's calls shows that it asked you. Behind a compaction by the harness
   itself (`/compact` in OpenCode, or where Pi compacts by itself) a rule comes back with Eidnara's next summary, and
   with `compaction.enabled` set to `false` it stays out of its own session. Undo takes a message out of the
   conversation and not out of memory, so its rule can come back too. Mark it as stale to end that. If it
