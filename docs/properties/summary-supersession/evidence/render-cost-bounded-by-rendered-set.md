@@ -71,9 +71,12 @@ anchor bytes they replace. The footer form adds less.
 
 The committed tests do not check these spec clauses directly:
 
-- At most 8 markers or footer entries per rendered segment. This holds by
-  source reading: `check_claim_set` keeps at most 8 claims per segment, and
-  `apply_corrections` emits one marker or entry per correction.
+- That `check_claim_set` keeps at most 8 claims per segment, by which a segment
+  renders at most 8 markers or footer entries. This holds by source reading. A
+  value that stands more than once in its anchor takes its further markers of
+  what the claims leave of the 8, which is checked:
+  `decay_render.rs#a_correction_replaces_each_place_of_the_value_in_its_anchor_and_no_other_word`
+  drives both sides.
 - At most 8 x |R| entries in the m1 block, one entry per claim on its rows.
 - The open-item retirement clause. This holds by source reading of
   `crates/daemon/src/history_open_items.rs`: per call `retirements` reads
