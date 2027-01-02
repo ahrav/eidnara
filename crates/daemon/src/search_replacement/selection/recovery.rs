@@ -1,4 +1,5 @@
 use super::super::{BuildEvent, BuildFailure, ReplacementBuilder, ReplacementSpec, wall_ms};
+use super::retirement::retire_consumer;
 use super::*;
 use crate::projection_lifecycle::{
     ControlState, IntentRefusal, LifecycleRequest, RecoveryTarget, Transition,
@@ -530,6 +531,61 @@ impl SearchSelection {
             .map_err(BuildError::from)?;
         observer(RecoveryEvent::Current);
         Ok(RecoveryProgress::Current)
+    }
+
+    /// The identity the seed of `intent` was built under, where that seed is the selected one.
+    pub fn selected_replacement_identity(
+        &self,
+        intent: &LifecycleIntent,
+    ) -> Option<ProjectionIdentity> {
+        let digest = intent.staged_seed_digest.clone()?;
+        let selected = GenerationStore::open(Some(&self.data_home)).ok()?;
+        (selected.read_search_current().ok()? == CurrentProfile::Current(digest))
+            .then(|| self.selected_seed_identity())?
+    }
+
+    /// Completes `intent`, whose selected replacement was built under another identity, without opening that family: what was left to do for it is the retirement of its predecessor, which the certificate alone binds. The predecessor's family is removed whole, so its consumer is retired at whatever commit it had reached. The completed family serves no reader of this identity, and the rebuild that follows replaces it and retires its consumer. Every step is found done by a repeated call.
+    ///
+    /// # Errors
+    ///
+    /// Returns the refusal of a changed record or certificate, and the kernel's or the lifecycle's own; the record stays as it was.
+    pub fn complete_unopened(
+        &self,
+        kernel: &KernelStore,
+        gate: &HookGate,
+        intent: &LifecycleIntent,
+        budget: &EvalBudget,
+    ) -> Result<(), BuildError> {
+        let lifecycle = ProjectionLifecycle::open(&self.data_home)?;
+        let transaction = LifecycleTransactionLock::acquire_exclusive(Some(&self.data_home))?;
+        if lifecycle.admitted_intent(gate)?.0 != *intent {
+            return Err(BuildError::Invalid("recovery operation changed"));
+        }
+        let digest = intent.staged_seed_digest.as_deref().unwrap_or_default();
+        let certificate: Bootstrap =
+            serde_json::from_slice(&certificate_bytes(&self.family_home(digest)?)?)
+                .map_err(|_| BuildError::Invalid("bootstrap corrupt"))?;
+        if certificate.intent.attempt_id != intent.attempt_id
+            || certificate.seed.stage_manifest().digest() != digest
+        {
+            return Err(BuildError::Invalid("selected operation differs"));
+        }
+        if let Some(old) = &certificate.retiring {
+            if !certificate.retiring_is_bound(old) {
+                return Err(BuildError::Invalid("retirement binding mismatch"));
+            }
+            self.remove_retiring_family(old, &transaction)?;
+            let tip = kernel.capture_commit_read_target_within_budget(budget)?;
+            let consumer = &old.consumer.consumer_id;
+            let reached = kernel.outbox_consumer_checkpoint_within_budget(budget, consumer)?;
+            if let Some(reached) = reached {
+                retire_consumer(kernel, old, digest, reached, tip.incarnation, budget)?;
+            }
+        }
+        let disposal = Disposal::Completed(intent);
+        self.dispose_construction(kernel, gate, &lifecycle, disposal, &transaction, budget)?;
+        let cleaned = lifecycle.finish_construction(gate, intent)?;
+        Ok(lifecycle.complete(gate, &cleaned)?)
     }
 
     fn check_recovery_kernel(

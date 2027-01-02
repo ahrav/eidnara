@@ -2037,6 +2037,133 @@ async fn a_restart_under_another_lane_rebuilds_with_the_dimension_it_changed() {
     }
 }
 
+/// A daemon that stops between the slice that selects a replacement and the one that completes it leaves a record whose family only a build of the same identity opens. A start under another identity completes the record unopened and asks for the rebuild its identity earns: where the replacement was the home's first build, where it replaced a family, which is then removed and whose consumer is retired, and where an authorized recovery built it. A cut that leaves the record as it was behind every other step changes nothing. A rebuild whose deadline has passed is completed too, and an authorized recovery waits for its operator. A replacement that was staged and not yet selected is built anew under its own record. Of all the consumers the rebuilt family's alone stays registered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_replacement_selected_under_another_identity_is_rebuilt() {
+    for (built_by, lapsed) in [
+        ("a first build", false),
+        ("a rebuild", false),
+        ("a rebuild", true),
+        ("a rebuild, unselected", false),
+        ("a recovery", false),
+        ("a recovery", true),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let corpus = Corpus::open(home);
+        corpus.seed();
+        let row = corpus.publish("a-row", "alpha text");
+        records(home);
+        let mut replaced = None;
+        if built_by != "a first build" {
+            replaced = Some(converge_once(home, &corpus).await);
+        }
+        let first = owner(home, &corpus.kernel);
+        let _ = first.run_slice(&slice_budget());
+        let recorded = match built_by {
+            "a first build" => first.request(&rebuild(home), now(), &slice_budget()),
+            "a rebuild" | "a rebuild, unselected" => {
+                first.request_rebuild(Cause::OperatorRequest, now(), &slice_budget())
+            }
+            _ => {
+                first.disable(&slice_budget(), &mut |_| {}).await.unwrap();
+                first.request_authorized_recovery("operator:back", now(), &slice_budget())
+            }
+        };
+        assert!(recorded.unwrap().is_some());
+        loop {
+            match first.run_slice(&slice_budget()) {
+                SliceOutcome::Advanced(RecoveryProgress::Selected) => break,
+                SliceOutcome::RotateMaintenance(handle) => {
+                    first.stop_maintenance(&handle).await.unwrap();
+                }
+                outcome => panic!("not selected: {outcome:?}"),
+            }
+        }
+        first.shutdown().await.unwrap();
+        let ControlState::Intent(unfinished) = control(home) else {
+            panic!("the record is unfinished");
+        };
+        let record = home.join("search-lifecycle/intent.json");
+        if lapsed {
+            let mut value: Value =
+                serde_json::from_slice(&std::fs::read(&record).unwrap()).unwrap();
+            value["episodes"]["deadline"] = value["recorded_at"].clone();
+            std::fs::write(&record, value.to_string()).unwrap();
+        }
+        let unfinished_record = std::fs::read(&record).unwrap();
+
+        let mut running = identity(&kernel_incarnation_id(home));
+        running.tokenizer_fingerprint = RETOKENIZED.to_owned();
+        write_records(
+            home,
+            &manifest_json(&running, &ProjectionHook::ALL),
+            &campaign_json(&running),
+        );
+        let mut lane = support::embedding_fixtures::lane(support::embedding_fixtures::FINGERPRINT);
+        lane.fingerprint = RETOKENIZED.to_owned();
+        let owner = SearchLifecycleOwner::for_home(
+            home,
+            Arc::clone(&corpus.kernel),
+            support::embedding_fixtures::component_with_lane(
+                &TestEngine::new(),
+                LocalEmbeddingsLimits::default(),
+                lane,
+            ),
+        );
+        if built_by == "a rebuild, unselected" {
+            let selector = home.join("eidnara/lifecycle/search-profile.json");
+            let replaced = &unfinished.selected_generation;
+            let value = serde_json::json!({"schema": 1, "current": replaced});
+            std::fs::write(selector, value.to_string()).unwrap();
+            assert!(drive(&owner, 20, || current_attempt(home).is_some()).await < 20);
+            let (attempt, cause) = current_attempt(home).unwrap();
+            assert_eq!((attempt, cause), (unfinished.attempt_id, unfinished.cause));
+            assert!(indexed_objects(&owner).contains(&row));
+            owner.shutdown().await.unwrap();
+            continue;
+        }
+        if built_by == "a recovery" && lapsed {
+            let outcome = owner.run_slice(&slice_budget());
+            assert!(
+                matches!(&outcome, SliceOutcome::Blocked(reason) if reason == "the record's deadline has passed"),
+                "{outcome:?}"
+            );
+            assert_eq!(std::fs::read(&record).unwrap(), unfinished_record);
+            owner.shutdown().await.unwrap();
+            continue;
+        }
+        for cut in [true, false] {
+            let outcome = owner.run_slice(&slice_budget());
+            assert!(
+                matches!(outcome, SliceOutcome::Rebuild(Cause::TokenizerMismatch)),
+                "{built_by}, lapsed {lapsed}: {outcome:?}"
+            );
+            assert!(matches!(control(home), ControlState::Current(_)));
+            assert!(replaced.as_ref().is_none_or(|path| !path.exists()));
+            if cut {
+                std::fs::write(&record, &unfinished_record).unwrap();
+            }
+        }
+        let rebuilt =
+            || current_attempt(home).is_some_and(|(attempt, _)| attempt != unfinished.attempt_id);
+        assert!(drive_recording(&owner, 20, rebuilt).await < 20);
+        assert_eq!(current_attempt(home).unwrap().1, Cause::TokenizerMismatch);
+        assert!(indexed_objects(&owner).contains(&row));
+        let ControlState::Current(current) = control(home) else {
+            panic!("the rebuild is current");
+        };
+        let registered = |consumer: &str| {
+            let checkpoint = corpus.kernel.outbox_consumer_checkpoint(consumer);
+            checkpoint.unwrap().is_some()
+        };
+        assert!(registered(&current.consumer.consumer_id));
+        assert!(!registered(&unfinished.consumer.consumer_id));
+        assert!(!registered(CONSUMER));
+        owner.shutdown().await.unwrap();
+    }
+}
+
 /// AC1: a restart over a selected family whose payload bytes were damaged asks for a `Corruption` rebuild, which converges to a Current family holding the canonical row again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_restart_over_a_damaged_family_rebuilds_for_corruption() {

@@ -45,6 +45,31 @@ pub(super) fn retirement_transaction_charges(
     ))
 }
 
+/// Deregisters the consumer of `old`, whose family is removed, in the commit that names `selected` as its successor; `through` is at most the commit the consumer acknowledged. `incarnation` refuses a kernel restored since it was read.
+pub(super) fn retire_consumer(
+    kernel: &KernelStore,
+    old: &RetiringFamily,
+    selected: &str,
+    through: i64,
+    incarnation: CommitReadIncarnation,
+    budget: &EvalBudget,
+) -> Result<(), BuildError> {
+    let intent = CommitIntent {
+        producer: "search-retirement".to_owned(),
+        operation_key: old.seed.stage_manifest().digest(),
+        request_digest: selected.to_owned(),
+        actor: "daemon".to_owned(),
+        cause: "certified consumer retirement".to_owned(),
+    };
+    kernel.commit_within_budget(budget, intent, |envelope| {
+        kernel.require_incarnation(incarnation)?;
+        let now = super::super::wall_ms().map_err(|_| kernel::KernelError::InvalidInput)?;
+        envelope.retire_outbox_consumer(&old.consumer.consumer_id, through, now)?;
+        Ok(String::new())
+    })?;
+    Ok(())
+}
+
 impl SearchSelection {
     pub(super) fn predecessor(
         &self,
@@ -328,29 +353,12 @@ impl SearchSelection {
         )?;
         observer(RetirementEvent::Acknowledged);
         check()?;
-        kernel.commit_within_budget(
-            budget,
-            CommitIntent {
-                producer: "search-retirement".to_owned(),
-                operation_key: old_digest.clone(),
-                request_digest: family._seed_pin.digest.clone(),
-                actor: "daemon".to_owned(),
-                cause: "certified consumer retirement".to_owned(),
-            },
-            |envelope| {
-                kernel.require_incarnation(target.incarnation)?;
-                envelope.retire_outbox_consumer(
-                    receipt.old_consumer,
-                    receipt.through,
-                    super::super::wall_ms().map_err(|_| kernel::KernelError::InvalidInput)?,
-                )?;
-                Ok(String::new())
-            },
-        )?;
+        let (selected, incarnation) = (&family._seed_pin.digest, target.incarnation);
+        retire_consumer(kernel, old, selected, receipt.through, incarnation, budget)?;
         Ok(written)
     }
 
-    fn remove_retiring_family(
+    pub(super) fn remove_retiring_family(
         &self,
         old: &RetiringFamily,
         transaction: &LifecycleTransactionLock,

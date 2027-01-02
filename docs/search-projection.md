@@ -28,11 +28,7 @@ included. While either names version 8 the gate refuses it, as `manifest_identit
 or `evidence_identity`. A `retrieval.query` then answers `lane_unavailable`, and
 both plugins read the stored memories and say so. With both records in place the
 next slice records the rebuild. As in any rebuild, a query that arrives while a
-slice holds the manager waits for it and can end as `deadline`. A replacement that
-a version 8 daemon had selected and not completed when it stopped is not taken up,
-and every slice stays blocked. `search disable` and `search recover` clear that only
-where the replacement was the home's first build; the version 8 daemon completes it
-when it is started again within the record's deadline.
+slice holds the manager waits for it and can end as `deadline`.
 A data home without admission records serves no projection, before and after.
 
 ## Records
@@ -282,6 +278,16 @@ unselected staged seed the disable records the stop and reports that the
 disabled selection differs from the handoff; the stop then waits for an
 authorized recovery. `request_rebuild` records only over a
 Current record.
+
+A replacement that was selected under another identity and not completed, as when
+an update that changes the schema version stops the daemon between two slices, is
+opened by no slice. The first slice that finds it completes its record on the
+certificate alone (`SearchSelection::complete_unopened`): it removes the family that
+the replacement replaced, retires that family's consumer, and writes the record
+Current. It then asks for the rebuild that the changed identity earns, which
+replaces the unopened family and retires its consumer. A rebuild's record is
+completed so whatever is left of its deadline, an authorized recovery's only within
+the bound its operator authorized.
 
 A staging temp that a killed stager left, and a replaced seed whose removal was
 cut, are removed under the exclusive lifecycle lock by the next stage and by the
