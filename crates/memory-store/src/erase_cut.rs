@@ -951,7 +951,8 @@ mod tests {
         );
     }
 
-    /// What is owed stands until it is settled, in no session's answers, and behind another opening of the store.
+    /// What is owed stands until it is settled, in no session's answers, and behind another opening of the store. The delete
+    /// of a session whose id spells the root leaves it. Rejects a row that goes with the commands of that session.
     #[test]
     fn what_an_erase_owes_outlasts_the_store() {
         let dir = tempfile::tempdir().unwrap();
@@ -967,6 +968,9 @@ mod tests {
             store.owed_cuts(later()).unwrap(),
             [one.clone(), other.clone()]
         );
+        store.delete_session("/project", "/elsewhere").unwrap();
+        assert!(store.owes_cut_to("project:person").unwrap());
+        assert!(!store.owes_cut_to("projects").unwrap());
         store.settle_cuts(&[one], true, later()).unwrap();
         assert_eq!(store.owed_cuts(later()).unwrap(), [other]);
     }

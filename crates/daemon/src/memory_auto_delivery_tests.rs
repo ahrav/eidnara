@@ -3400,7 +3400,7 @@ async fn an_erase_ahead_of_the_hold_of_a_committed_repeat_leaves_the_id_alone() 
 }
 
 /// A project's erase takes the start of a repeat that is committed while it runs, whether that is held ahead of the batch
-/// that overwrites the sentence or behind the erase's answer.
+/// that overwrites the sentence or while the batch waits for the publication's gate.
 #[tokio::test]
 async fn a_projects_erase_takes_the_start_of_a_repeat_that_is_committed_ahead_of_a_batch() {
     for is_held_late in [false, true] {
@@ -3412,7 +3412,6 @@ async fn a_projects_erase_takes_the_start_of_a_repeat_that_is_committed_ahead_of
 
         let (mut stops, [batch, hold]) = stop_at(&handler, ["batch", "hold"]);
         let (committed, commits) = tokio::sync::oneshot::channel();
-        let (answered, answers) = tokio::sync::oneshot::channel();
         let erases = async {
             let operation = json!({"op": "erase_project", "operator_id": "operator"});
             let mut request = kernel_route_fixtures::commit_request(
@@ -3431,8 +3430,6 @@ async fn a_projects_erase_takes_the_start_of_a_repeat_that_is_committed_ahead_of
                     .await,
             );
             assert_eq!(answer["state"]["kind"], "available", "{answer}");
-            // Nothing waits for it where the hold came first.
-            let _ = answered.send(());
         };
         let says = async {
             commits.await.unwrap();
@@ -3444,7 +3441,7 @@ async fn a_projects_erase_takes_the_start_of_a_repeat_that_is_committed_ahead_of
             assert_eq!(stops.recv().await, Some("hold"));
             if is_held_late {
                 drop(batch);
-                answers.await.unwrap();
+                tokio::time::sleep(Duration::from_millis(200)).await;
                 drop(hold);
                 return;
             }
