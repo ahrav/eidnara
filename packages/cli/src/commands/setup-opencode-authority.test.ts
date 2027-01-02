@@ -236,6 +236,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         }
 
         // The repair that the user says yes to is no entry of setup's: it goes to each file that holds the conflict.
+        writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
         writeFileSync(opencodeConfig, '{ "plugin": ["@tarquinen/opencode-dcp", "mine"] }');
         const yes = new EnterPrompts();
         const byEnter = yes.confirm;
@@ -1171,12 +1172,13 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
         writeFileSync(
             join(process.cwd(), "opencode.json"),
-            JSON.stringify({ compaction: { auto: true }, plugin: ["oh-my-opencode"] }),
+            JSON.stringify({ plugin: ["oh-my-opencode"] }),
         );
-        const prompts = new ScriptedPrompts([false, false, false], ["remove"]);
+        writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
+        const prompts = new ScriptedPrompts([false, false, false], ["keep"]);
         await runSetup(false, { io: prompts });
 
-        expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: false });
         expect(prompts.messages).toContain(
             "warn:Skipped automatic conflict fixes: the plugin and hook conflicts stay as they are, and setup still writes its compaction settings",
         );
@@ -1185,7 +1187,14 @@ describe("runSetup derives the fold authority from the proposed document", () =>
     it("a first setup offers to disable the OMO hooks", async () => {
         const omo = join(root, ".config", "opencode", "oh-my-opencode.json");
         writeFileSync(omo, JSON.stringify({ disabled_hooks: [] }));
-        const prompts = new ScriptedPrompts([false, false, true], ["remove"]);
+        const without = new EnterPrompts();
+        expect(await runSetup(false, { io: without })).toBe(0);
+        // With no summarizer the hooks compact beside nobody.
+        expect(without.transcript()).not.toContain("oh-my-opencode");
+        rmSync(join(root, ".config", "opencode", "tui.jsonc"));
+        rmSync(opencodeConfig);
+        writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
+        const prompts = new ScriptedPrompts([false, false, true], ["keep"]);
         expect(await runSetup(false, { io: prompts })).toBe(0);
 
         expect(prompts.transcript()).toContain("Found oh-my-opencode config");
@@ -1196,26 +1205,21 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         ]);
     });
 
-    it("Enter alone changes nothing of another plugin, and says that Eidnara stays off", async () => {
+    it("Enter alone changes nothing of another plugin, and says that Eidnara makes no summary", async () => {
         const omo = join(root, ".config", "opencode", "oh-my-opencode.json");
         const hooks = JSON.stringify({ disabled_hooks: [] });
         const DCP = "@tarquinen/opencode-dcp";
-        for (const [plugins, configured, skipped] of [
+        for (const [plugins, skipped] of [
             // The first setup, and then a later one with each of the two plugins.
-            [undefined, false, "while oh-my-opencode runs one of them"],
-            [["oh-my-opencode"], true, "Skipped automatic conflict fixes"],
-            [[DCP], true, "while opencode-dcp is loaded"],
+            [undefined, "no summary in OpenCode while oh-my-opencode runs one of them"],
+            [["oh-my-opencode"], "Skipped automatic conflict fixes"],
+            [[DCP], "no summary in OpenCode while opencode-dcp is loaded"],
         ] as const) {
             writeFileSync(omo, hooks);
             rmSync(opencodeConfig, { force: true });
-            rmSync(eidnaraConfig, { force: true });
             if (plugins !== undefined)
                 writeFileSync(opencodeConfig, JSON.stringify({ plugin: plugins }));
-            if (configured)
-                writeFileSync(
-                    eidnaraConfig,
-                    JSON.stringify({ history_summarizer: { model: MODEL } }),
-                );
+            writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
             const prompts = new EnterPrompts();
             await runSetup(false, { io: prompts });
 
@@ -1376,7 +1380,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(await runSetup(false, { io: prompts })).toBe(1);
 
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
-        expect(prompts.transcript()).toContain("Eidnara stays disabled");
+        expect(prompts.transcript()).toContain("Eidnara makes no summary until they are resolved");
         expect(prompts.messages).toContain(
             "warn:Skipped automatic conflict fixes: the fold authority stays as configured and OpenCode's compaction settings stay as they are",
         );

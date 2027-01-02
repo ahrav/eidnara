@@ -18,7 +18,6 @@ const client = {
     config: { providers: async () => ({ data: { providers: [{ id: "made", models: {} }] } }) },
     session: { list: async () => [], messages: async () => ({ data: [] }) },
 };
-const DCP = { plugin: ["@tarquinen/opencode-dcp"] };
 /** OpenCode deletes a subagent's session with its parent's, and reports each. */
 const DELETED = [{ id: "ses_gone" }, { id: "ses_child", parentID: "ses_gone" }];
 const isRoot = process.getuid?.() === 0;
@@ -36,11 +35,8 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
     const named = () => ({ host: { connection_file: file() } });
     /** A directory that a daemon leaves under `data`: its store's, or that of its connection file. */
     const lay = (path: string) => fs.mkdirSync(at(path), { recursive: true });
-    const configure = (user: object, project?: object) => {
+    const configure = (user: object) =>
         fs.writeFileSync(at("config", "eidnara", "eidnara.jsonc"), JSON.stringify(user));
-        if (project) fs.writeFileSync(at("checkout", "opencode.json"), JSON.stringify(project));
-        else fs.rmSync(at("checkout", "opencode.json"), { force: true });
-    };
     /** Loads the plugin for `directory`, hands it a session of `lies` that is made and changed, then the deletions of
      * two there and one that names no session, and ends it. */
     async function hear(directory = at("checkout"), lies = folder()): Promise<void> {
@@ -92,14 +88,14 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         fs.rmSync(home, { recursive: true, force: true });
     });
 
-    // Rejects a plugin that hears of no deletion while it is off by either cause, one that notes a session which is
+    // Rejects a plugin that hears of no deletion while it is off, one that notes a session which is
     // only made or changed or an event that names none, the root of its launch directory alone, the user's own session
     // alone or another store than its configuration names, one that takes the default store's directory alone for its
     // sign, one that looks on the disk for a store which the user's file names, one that leaves a home directory out
     // which the user's file allows, and one that asks or starts a daemon for it.
-    test.each<[string, string, { host?: true; home?: true; conflict?: true }]>([
+    test.each<[string, string, { host?: true; home?: true }]>([
         ["the user's file", STORE, {}],
-        ["a conflict that it found at its start", "data/eidnara/run", { conflict: true }],
+        ["the user's file, where its daemon has run alone", "data/eidnara/run", {}],
         ["the user's file, for a named daemon of which nothing stands", "", { host: true }],
         ["the user's file, in a home directory that it allows", STORE, { home: true }],
     ])("is noted as with Eidnara on, and no daemon is asked: off by %s", async (_, laid, its) => {
@@ -107,7 +103,7 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         if (its.home)
             identity.__setProjectIdentityTestHooks({ homeDirectory: () => at("checkout") });
         lay(laid);
-        configure(its.conflict ? user : { ...user, enabled: false }, its.conflict && DCP);
+        configure({ ...user, enabled: false });
         await hear();
         expect(asked()).toEqual([0, 0, 0]);
         const noted = takeNotes();

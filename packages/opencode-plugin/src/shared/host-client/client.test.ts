@@ -1434,12 +1434,17 @@ describe("HostClient", () => {
 
             const observer = client.routeOpen(
                 MANAGED_TARGET,
-                { ...IDENTITY, harness: "cli", session: "eidnara-review:1" },
+                { ...IDENTITY, harness: "cli", session: "a", consumer_capabilities: ["stated"] },
                 { consumerIdentity: null },
             );
             const open = await daemon.nextRequest();
             expect(open.json.op).toBe("route.open");
             expect("consumer_identity" in open.json).toBe(false);
+            expect(open.json.consumer_capabilities).toEqual(["stated"]);
+            expect(Object.keys(open.json.identity as object)).not.toContain(
+                "consumer_capabilities",
+            );
+            expect("consumer_capabilities" in first).toBe(false);
             daemon.respond(open.header, { op: "route.open", route_channel: 9, route_epoch: 1 });
             await observer;
 

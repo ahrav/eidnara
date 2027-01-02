@@ -1011,7 +1011,9 @@ export function registerRpcHandlers(
         offersCapture: (route) =>
             !projectConfigDisabled() && !captureNoStands(config, directory, directory, route),
         ownership: {
-            enabled: isCompactionEnabled(config),
+            get enabled() {
+                return isCompactionEnabled(config);
+            },
             nativeActive: args.nativeCompaction?.auto,
         },
         foldAuthority: args.foldAuthority,
@@ -1143,7 +1145,8 @@ export function registerRpcHandlers(
             owner?.liveSessionState.unreadCommandLines.get(sessionId)?.size,
         );
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
-        const compactionOff = cause && `Compaction is disabled: ${cause}`;
+        const compactionOff =
+            owner?.foldAuthority?.conflict ?? (cause && `Compaction is disabled: ${cause}`);
         const named = liveSessionState.namedDirectoryBySession.get(sessionId);
         const files = owner ?? (isOfLoadedProject(named, directory) ? own : offByUser);
         // Where no instance here runs the session, the daemon's "on" or "refused" goes before what this one read as it

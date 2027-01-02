@@ -250,7 +250,15 @@ sessions, and a long session keeps working inside its context window where the h
   In OpenCode, setup turned that compaction off while Eidnara folded: run
   `eidnara setup --harness opencode` again, answer its question on conflict fixes with yes and restart OpenCode, which
   turns it back on, or nothing compacts the session by itself. The same goes where you take the summarizer's model out
-  by hand. Run it once more when you turn folding on again: while both are on, Eidnara is off in OpenCode.
+  by hand. Run it once more when you turn folding on again: where `compaction.auto` is set to `true`, OpenCode's own
+  compaction is the one that summarizes, and Eidnara makes no summary in OpenCode. All else of Eidnara stays on there. A
+  notice at the first message after a start, and `/eidnara-status` each time, say why and how to have either of the
+  two. The same holds for `compaction.prune` at `true`, for the plugin `@tarquinen/opencode-dcp` and for the three
+  hooks of oh-my-opencode that [Turning Eidnara off](#turning-eidnara-off) names. For the two keys counts what
+  `opencode debug config` shows, whichever file, a project's too, or variable sets it. Where nothing sets
+  `compaction.auto`, OpenCode's own compaction is on by its default alone: Eidnara then turns it off in the running
+  OpenCode, writes no file for that, and `/eidnara-status` says so. It is on again there wherever Eidnara turns out to
+  have no daemon, or one that can make no summary of the session.
   To have the summaries without the agent's own drops in Pi, take `eidnara_reduce` out by Pi's own switch: start it
   with `--exclude-tools eidnara_reduce`. Eidnara then summarizes as before and writes none of its tags, such as
   `§12§`, into the request. It still makes its own cuts of old tool output. In Pi with a model of provider `anthropic` it
@@ -1847,8 +1855,9 @@ this: its session file holds the newest summaries and keeps every message.
 **Turning it on again.** Take `"enabled": false` out of each file that step 2 put it into first: while it stands in the
 harness's file, `eidnara setup` and `eidnara doctor --force` leave OpenCode's compaction as they find it. Where you
 restored OpenCode's own compaction in step 3 and Eidnara is to make the summaries again, run
-`eidnara setup --harness opencode` or `eidnara doctor --harness opencode --force` next: until it is turned off again,
-Eidnara stays off in OpenCode, and `eidnara doctor --harness opencode` reports the conflict where the files that it reads
+`eidnara setup --harness opencode` or `eidnara doctor --harness opencode --force` next: where `compaction.auto` is set
+to `true`, OpenCode's own is the one that summarizes until then, and Eidnara makes no summary there. What was stored is
+served again all the same, and `eidnara doctor --harness opencode` reports the conflict where the files that it reads
 show it. Then start the harness processes again.
 
 In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and

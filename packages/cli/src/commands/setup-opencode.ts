@@ -293,11 +293,11 @@ async function resolveDcpConflictBeforeSetup(
     log.warn(`Found conflicting plugin: ${pluginEntryName(plugins[dcpIndexes[0]])}`);
     log.message(
         "opencode-dcp (Dynamic Context Pruning) and Eidnara both manage context.\n" +
-            "Eidnara stays off in OpenCode while opencode-dcp is loaded.",
+            "Eidnara makes no summary in OpenCode while opencode-dcp is loaded.",
     );
     const shouldRemove = await confirm("Remove opencode-dcp from your config?", false);
     if (!shouldRemove) {
-        log.warn("Skipped: Eidnara stays off in OpenCode while opencode-dcp is loaded");
+        log.warn("Skipped: Eidnara makes no summary in OpenCode while opencode-dcp is loaded");
     }
     return shouldRemove ? "remove" : "keep";
 }
@@ -491,7 +491,7 @@ export function reportRemainingConflicts(
     if (remaining.disposition === "none") return false;
     output.warn(
         remaining.disposition === "disable"
-            ? "Conflicts remain after the automatic fixes; Eidnara stays disabled until they are resolved:"
+            ? "Conflicts remain after the automatic fixes; Eidnara makes no summary until they are resolved:"
             : "Conflicts remain after the automatic fixes; Eidnara runs with a warning until they are resolved:",
     );
     for (const reason of [...remaining.reasons, ...remaining.unresolved]) {
@@ -743,7 +743,8 @@ export async function runSetup(
     const proposed = loadUserTierConfigText(paths.eidnaraConfig, proposal);
     const authority = foldAuthorityOf(proposed);
     const enabled = proposed.config.enabled !== false;
-    const firstTimeOmoRepair = enabled && omoConfigs.length > 0 && !hadExistingSetup;
+    const eidnaraFolds = authority.kind === "eidnara";
+    const firstTimeOmoRepair = eidnaraFolds && omoConfigs.length > 0 && !hadExistingSetup;
     const omoRepairReachable = enabled && omoReachableWhenEnabled;
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
     const projectAdmission = loadSessionAdmission(process.cwd());
@@ -776,7 +777,7 @@ export async function runSetup(
     }
 
     const dcpDecision: DcpDecision =
-        dryRun || !enabled
+        dryRun || !eidnaraFolds
             ? "absent"
             : await resolveDcpConflictBeforeSetup(
                   paths.opencodeConfig,
@@ -784,7 +785,6 @@ export async function runSetup(
                   io,
               );
     const removeDcp = dcpDecision === "remove";
-    const eidnaraFolds = authority.kind === "eidnara";
     const compactionTarget: CompactionPatch = !enabled
         ? {}
         : eidnaraFolds
@@ -800,7 +800,7 @@ export async function runSetup(
         if (conflicts.disposition !== "none") {
             log.warn(
                 conflicts.disposition === "disable"
-                    ? "Found conflicting configuration that can disable Eidnara:"
+                    ? "Found conflicting configuration that keeps Eidnara from making summaries:"
                     : "Found configuration that leaves the session without a fold authority:",
             );
             for (const reason of [...conflicts.reasons, ...conflicts.unresolved]) {
@@ -844,7 +844,7 @@ export async function runSetup(
     if (firstTimeOmoRepair) {
         log.warn(`Found oh-my-opencode config: ${omoConfigs.join(", ")}`);
         log.message(
-            "Eidnara stays off in OpenCode while oh-my-opencode runs one of these hooks:\n" +
+            "Eidnara makes no summary in OpenCode while oh-my-opencode runs one of these hooks:\n" +
                 "  • context-window-monitor\n" +
                 "  • preemptive-compaction\n" +
                 "  • anthropic-context-window-limit-recovery",
@@ -856,7 +856,7 @@ export async function runSetup(
             disableOmoHooks = true;
         } else {
             log.warn(
-                "Skipped: Eidnara stays off in OpenCode while oh-my-opencode runs one of them",
+                "Skipped: Eidnara makes no summary in OpenCode while oh-my-opencode runs one of them",
             );
         }
     }

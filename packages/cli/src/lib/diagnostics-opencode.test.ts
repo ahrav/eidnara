@@ -587,6 +587,10 @@ describe("collectDiagnostics conflicts and the Eidnara enabled flag", () => {
                 compaction: { auto: false, prune: false },
             }),
         );
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "anthropic/claude-haiku-4-5" } }),
+        );
 
         const report = await collectDiagnostics(cwd);
 

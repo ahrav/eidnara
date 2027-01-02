@@ -288,19 +288,15 @@ export async function sendConflictWarning(
         return;
     }
 
-    const disabled = conflictResult.disposition === "disable";
-    const [header, otherHeader] = disabled
-        ? [CONFLICT_DISABLED_HEADER, CONFLICT_WARNING_HEADER]
-        : [CONFLICT_WARNING_HEADER, CONFLICT_DISABLED_HEADER];
     const [found = [], superseded = [], ...live] = await findMarkerMessageIds(client, sessionId, [
-        header,
-        otherHeader,
+        CONFLICT_WARNING_HEADER,
+        CONFLICT_DISABLED_HEADER,
         ...FOLD_AUTHORITY_WARNING_MARKERS,
     ]);
     // `reconcileFoldAuthorityWarning` owns the live fold-authority messages under the same header.
     const liveIds = new Set(live.flat());
     const existing = found.filter((id) => !liveIds.has(id));
-    // A persisted message under the other header states the other disposition, which no longer holds.
+    // A message that an earlier release left says that Eidnara is off, which no conflict makes it any more.
     const deleteUrl = serverUrl ?? sidecarUrl ?? undefined;
     if (superseded.length > 0 && deleteUrl) {
         const failedIds = await deleteMessages(deleteUrl, sessionId, superseded);

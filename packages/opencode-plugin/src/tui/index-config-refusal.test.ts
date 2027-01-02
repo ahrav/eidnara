@@ -36,7 +36,6 @@ type PromptProps = {
     title: string;
     description?: () => unknown;
     onConfirm?: (answer: string) => void;
-    onCancel?: () => void;
 };
 type ToastInput = { message: string; variant: string; duration: number };
 type SlotPlugin = { slots: Record<string, (...args: unknown[]) => unknown> };
@@ -49,8 +48,11 @@ function fakeApi(options: {
 }) {
     const alerts: AlertProps[] = [];
     const questions: PromptProps[] = [];
-    const dialogClear = mock(() => {});
-    const dialogReplace = mock((render: () => unknown) => {
+    // As OpenCode has it, each end of a dialog calls what its opener gave for that.
+    let close: (() => void) | undefined;
+    const dialogClear = mock(() => close?.());
+    const dialogReplace = mock((render: () => unknown, onClose?: () => void) => {
+        close = onClose;
         render();
     });
     const toast = mock((_input: ToastInput) => {});
@@ -116,6 +118,7 @@ function fakeApi(options: {
         api,
         alerts,
         questions,
+        escape: () => close?.(),
         confirms: () => questions.map(({ title }) => title),
         dialogReplace,
         dialogClear,
@@ -703,6 +706,7 @@ describe("TUI entry's repair of a conflict", () => {
         title: "Eidnara configuration",
         message: "Nothing left to repair. Restart OpenCode.",
     };
+    const NO_SUMMARY = "Eidnara makes no summary here, and all else of it stays on.";
     const AUTO_ON = "OpenCode auto-compaction is enabled (compaction.auto=true)";
 
     /** Runs `answer` as if `ms` had gone by since the dialog's coming, a moment ago. */
@@ -738,7 +742,9 @@ describe("TUI entry's repair of a conflict", () => {
         const fake = await startEntry({ nativeAuto, nativePrune });
         try {
             expect(fake.confirms()).toEqual([
-                nativeAuto || plugin ? "⚠️ Eidnara Disabled" : "⚠️ Eidnara Warning",
+                user !== "{}" && (nativeAuto || plugin)
+                    ? "⚠️ Eidnara Makes No Summary"
+                    : "⚠️ Eidnara Warning",
             ]);
             change(file);
             const before = fake.alerts.length;
@@ -800,7 +806,7 @@ describe("TUI entry's repair of a conflict", () => {
             const fake = await startEntry({ nativeAuto: true });
             try {
                 const [question] = fake.questions;
-                if (answer === undefined) question?.onCancel?.();
+                if (answer === undefined) fake.escape();
                 else answerBehind(ms, () => question?.onConfirm?.(answer));
                 await Bun.sleep(80);
                 expect([answer, read()]).toEqual([
@@ -810,7 +816,7 @@ describe("TUI entry's repair of a conflict", () => {
                 expect(readFileSync(hooks, "utf8").includes("preemptive-compaction")).toBe(isYes);
                 expect(fake.alerts).toHaveLength(isYes ? 1 : 0);
                 expect(fake.toast.mock.calls.map(([{ message }]) => message)).toEqual(
-                    isYes ? [] : ["Eidnara remains disabled. Run: eidnara doctor"],
+                    isYes ? [] : [`${NO_SUMMARY} Run: eidnara doctor`],
                 );
                 // OpenCode leaves the dialog of a prompt open behind an answer.
                 expect(fake.dialogClear).toHaveBeenCalledTimes(answer === undefined ? 0 : 1);
@@ -885,7 +891,7 @@ describe("TUI entry's repair of a conflict", () => {
         const source = "is set by a host configuration layer outside the config files";
         const kept = await confirmBehind({ auto: false }, () => {});
         expect(kept.text).toBe('{"compaction":{"auto":false}}');
-        expect(kept.alert.title).toBe("⚠️ Eidnara Still Disabled");
+        expect(kept.alert.title).toBe("⚠️ Eidnara Still Makes No Summary");
         expect(kept.alert.message).toContain(source);
 
         const part = await confirmBehind({ auto: false }, (file) =>
@@ -914,8 +920,8 @@ describe("TUI entry's repair of a conflict", () => {
             plugin: ["@tarquinen/opencode-dcp"],
             nativeAuto: false,
         });
-        expect(JSON.parse(blocked.text)).toEqual({ plugin: [] });
-        expect(blocked.alert.title).toBe("⚠️ Configuration Partly Fixed");
+        // The other plugin is left alone, since it then compacts beside nobody.
+        expect(JSON.parse(blocked.text)).toEqual({ plugin: ["@tarquinen/opencode-dcp"] });
         expect(blocked.alert.message).toContain(source);
         // A file that comes to hold what the outside source holds is mended, and that source is told as before.
         const joined = await confirmBehind({ auto: false }, (file) =>
@@ -950,7 +956,7 @@ describe("TUI entry's repair of a conflict", () => {
                 writeFileSync(file, '{"compaction":{"auto":false}}');
             });
             expect(text).toBe('{"compaction":{"auto":false}}');
-            expect(alert.title).toBe("⚠️ Eidnara Still Disabled");
+            expect(alert.title).toBe("⚠️ Eidnara Still Makes No Summary");
             expect(alert.message).toContain(`so nothing changed.\n\n${REFUSED}\n`);
         }
     });
@@ -980,16 +986,13 @@ describe("TUI entry's repair of a conflict", () => {
 
         const gone = await confirmBehind({ auto: true }, (file) => writeFileSync(file, "{ broken"));
         expect(gone.text).toBe("{ broken");
-        expect(gone.alert.title).toBe("⚠️ Eidnara Still Disabled");
+        expect(gone.alert.title).toBe("⚠️ Eidnara Still Makes No Summary");
         expect(gone.alert.message).toContain(AUTO_ON);
-        // The mark of the host's word stands where that differs from the files alone.
-        expect(gone.alert.message).not.toContain("(resolved config)");
         expect(gone.writes).toEqual([]);
     });
 
-    // Rejects a repair that calls the whole fixed by the host's word alone: the server plugin starts by the files, and
-    // files that say nothing of auto-compaction would turn it off.
-    test("a setting that only a source outside the files has right is written for the server plugin", async () => {
+    // Rejects a repair that writes what needs no writing: where no file turns auto-compaction on, the server plugin folds.
+    test("a setting that only a source outside the files has right is not written to them", async () => {
         const plugin = ["@tarquinen/opencode-dcp"];
         for (const [user, change] of [
             [CHAIN, () => {}],
@@ -1000,7 +1003,7 @@ describe("TUI entry's repair of a conflict", () => {
                 plugin,
                 nativeAuto: false,
             });
-            expect(JSON.parse(text)).toEqual({ plugin: [], compaction: { auto: false } });
+            expect(JSON.parse(text)).toEqual({ plugin: [] });
             expect(alert.title).toBe("✅ Configuration Fixed");
             expect(detectConflicts(directory).disposition).toBe("none");
         }
@@ -1017,7 +1020,7 @@ describe("TUI entry's repair of a conflict", () => {
                 chmodSync(locked, 0o500);
             }).finally(() => chmodSync(locked, 0o700));
             expect(text).toBe('{"compaction":{"auto":false}}');
-            expect(alert.title).toBe("⚠️ Eidnara Still Disabled");
+            expect(alert.title).toBe("⚠️ Eidnara Still Makes No Summary");
             expect(alert.message).toContain("Editing the configuration failed: EACCES");
             expect(alert.message).toContain("OpenCode prune is enabled (compaction.prune=true)");
             expect(alert.message).not.toContain(AUTO_ON);

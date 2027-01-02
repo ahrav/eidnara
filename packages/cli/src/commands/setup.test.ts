@@ -245,8 +245,8 @@ describe.each([true, false])("setup with its outputs to a terminal: %p", (output
                 "With memory capture on, messages that waited for a model can go to it as well. " +
                 "Restart OpenCode or Pi after the change. " +
                 // OpenCode reads the file too, whatever harness the run is for, so the message says what OpenCode needs.
-                "OpenCode reads the same Eidnara config, and where its own compaction is on, " +
-                "Eidnara stays off in OpenCode with a summarizer in that config: " +
+                "OpenCode reads the same Eidnara config, and where its own compaction is set to on, " +
+                "Eidnara makes no summary in OpenCode with a summarizer in that config: " +
                 "for OpenCode, run `eidnara setup --harness opencode` in a terminal.";
             // With no absolute home there is no file to name, and the message gives that cause.
             const noHome =

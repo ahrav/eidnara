@@ -68,10 +68,12 @@ function titledClient() {
 }
 
 const CONFLICT: ConflictResult = {
-    disposition: "disable",
+    disposition: "warn",
     reasons: ["another eidnara install is active"],
     unresolved: [],
 } as unknown as ConflictResult;
+/** As an earlier release wrote it, under which a conflict turned Eidnara off. */
+const OLD_WARNING = "⚠️ Eidnara is disabled due to conflicting configuration:\n\n• another install";
 
 // The Desktop state file location is platform-specific; only the Linux
 // location is env-relocatable for an isolated test.
@@ -225,7 +227,7 @@ describe.if(platform() === "linux")(
                                 parts: [
                                     {
                                         type: "text",
-                                        text: formatConflictShort(CONFLICT),
+                                        text: OLD_WARNING,
                                         ignored: true,
                                     },
                                 ],
@@ -271,7 +273,7 @@ describe.if(platform() === "linux")(
         it("routes the enabled confirmation to the TUI toast when a TUI is connected", async () => {
             const directory = seedDesktopSession();
             __ignoredNotificationTest.setMidTurnDetector(() => false);
-            const warningText = formatConflictShort(CONFLICT);
+            const warningText = OLD_WARNING;
             const toasts: unknown[] = [];
             const unregister = registerNotificationSink({
                 sessionId: SESSION_ID,
@@ -312,7 +314,7 @@ describe.if(platform() === "linux")(
         it("deletes a warning that later user and assistant turns have buried", async () => {
             const directory = seedDesktopSession();
             __ignoredNotificationTest.setMidTurnDetector(() => false);
-            const warningText = formatConflictShort(CONFLICT);
+            const warningText = OLD_WARNING;
             const deletedUrls: string[] = [];
             const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
                 input: string | URL | Request,
@@ -525,7 +527,7 @@ describe.if(platform() === "linux")(
         it("issues every warning DELETE concurrently so one stalled endpoint costs one timeout", async () => {
             const directory = seedDesktopSession();
             __ignoredNotificationTest.setMidTurnDetector(() => false);
-            const warningText = formatConflictShort(CONFLICT);
+            const warningText = OLD_WARNING;
             const warningCount = 5;
             let inFlight = 0;
             let peakInFlight = 0;

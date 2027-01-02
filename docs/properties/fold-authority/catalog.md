@@ -1501,7 +1501,9 @@ control the setting, and an `OPENCODE_DISABLE_AUTOCOMPACT`, inline
 patch plus a source-specific `unresolved` entry (`splitCompactionPatch`,
 `:172-195`; `compactionOverrideSource`, `:197-204`); any DCP, OMO, or
 Eidnara-folds `auto`/`prune` conflict gives `disable`, dominating `warn`;
-otherwise `none` (`conflictDisposition`, `:166-170`); each
+otherwise `none` (`conflictDisposition`, `:166-170`; since #1324 DCP and OMO
+count only where Eidnara folds, an `auto` that no layer sets does not count,
+and `disable` ends Eidnara's folds and nothing else of it); each
 consumer branches on that value only; `native_compaction_active` equals the
 host's resolved `compaction.auto` and is absent without an observation
 (`plugin/rpc-handlers.ts:543-545`, `:790-791`). `always` because every boot

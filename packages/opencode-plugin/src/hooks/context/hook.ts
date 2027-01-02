@@ -1893,7 +1893,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const tellingOfRefusal = new Set<string>();
     /** Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured. */
     const isNeverToldOfRefusals = (sessionId: string): boolean =>
-        compactionOff || isDeleted(sessionId) || subagentSessions.has(sessionId);
+        compactionOff ||
+        deps.foldAuthority.conflict !== undefined ||
+        isDeleted(sessionId) ||
+        subagentSessions.has(sessionId);
     /** The session's own status, by the read that `/eidnara-flush` makes; `undefined` where it does not come. */
     const statusAtRefusal = async (sessionId: string) => {
         try {
@@ -2176,7 +2179,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         moduleClient,
         kernelClient,
         memoryOffSources: deps.config.memoryOffSources,
-        compactionOff: compactionOffText(deps.foldAuthority.startup),
+        get compactionOff() {
+            return compactionOffText(deps.foldAuthority.startup);
+        },
         servesEditor,
         foldAuthority: deps.foldAuthority,
         get memoryNotice() {

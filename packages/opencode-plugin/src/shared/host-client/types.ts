@@ -16,6 +16,8 @@ export interface BindIdentity {
     /** The principal on whose behalf the route is opened. A claim: it grants nothing and selects which records the route serves. */
     principal?: string;
     credential_fingerprints?: CredentialFingerprints;
+    /** What the harness states of itself. It stands beside the identity in `route.open`, and a managed call states none. */
+    consumer_capabilities?: readonly string[];
 }
 
 /** The only keys `identity.credential_fingerprints` may carry on the wire. */

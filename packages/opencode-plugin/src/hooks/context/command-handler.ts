@@ -936,7 +936,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        editsAloneText(deps.foldAuthority, "OpenCode", rustStatus?.summary) ??
+                        deps.foldAuthority?.conflict ??
+                            editsAloneText(deps.foldAuthority, "OpenCode", rustStatus?.summary) ??
                             `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
                     );
                 }

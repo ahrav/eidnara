@@ -7,7 +7,7 @@ import {
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
-import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable";
+import { isReduceOffered } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { compactionOffText, unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
@@ -56,7 +56,7 @@ import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
 import { namedForDaemon, namesInUserFile, userFileMark } from "./shared/asked-models";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
-import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
+import type { ConflictResult } from "./shared/conflict-detector";
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
@@ -172,6 +172,8 @@ function startRefusalToast(notice: string, unfolded: boolean, leads: boolean): T
 
 /** The home-directory notice shows at most once per process, as Pi's does. */
 let homeNoticeShown = false;
+/** So does the one on a conflict that leaves the sessions without Eidnara's summaries. */
+let conflictNoticeShown = false;
 
 /**
  * An instance whose project root is the home directory gets no Eidnara hook unless the user config
@@ -304,12 +306,14 @@ const server: Plugin = async (ctx) => {
     // question for its resolved configuration would wait here in vain.
     let conflictResult: ConflictResult | null = null;
     const { admission } = loadedPluginConfig;
+    // The hook and the tools are made by this one, ahead of OpenCode's last word on its own compaction.
+    const asked = { ...pluginConfig };
     if (pluginConfig.enabled) {
-        conflictResult = detectConflicts(ctx.directory, {
-            compactionEnabled: isCompactionEnabled(pluginConfig),
-            offCause: compactionOffCause(pluginConfig),
-            authorityUnknown: admission.status === "unresolved",
-        });
+        conflictResult = foldAuthority.judge();
+        if (foldAuthority.conflict !== undefined) {
+            const reasons = [foldAuthority.conflict];
+            conflictResult = { ...conflictResult, disposition: "warn", reasons };
+        }
         // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session
         // without any compaction is told there in the place of a conflict.
         if (
@@ -321,10 +325,7 @@ const server: Plugin = async (ctx) => {
             conflictResult = { ...conflictResult, disposition: "warn", reasons };
         }
         const findings = [...conflictResult.reasons, ...conflictResult.unresolved].join("; ");
-        if (conflictResult.disposition === "disable") {
-            pluginConfig.enabled = false;
-            log(`[eidnara] disabled due to conflicts: ${findings}`);
-        } else if (conflictResult.disposition === "warn") {
+        if (conflictResult.disposition === "warn") {
             log(`[eidnara] configuration warning, plugin enabled: ${findings}`);
         } else if (admission.status === "admitted") {
             log("[eidnara] no conflicts detected, plugin enabled");
@@ -342,6 +343,8 @@ const server: Plugin = async (ctx) => {
         });
     };
     let isUnfoldedByRoute = false;
+    /** As that one, but not for a route that only waits for OpenCode's word on its addresses. */
+    let isUnserved = false;
     // Where the last terminal has gone it took the notice along, so the next word is the toast's.
     liveSessionState.isRefusalShown = () => (isRefusalShown &&= isTuiConnected());
     liveSessionState.foldsNothing = () =>
@@ -371,7 +374,8 @@ const server: Plugin = async (ctx) => {
             isWithoutDaemon = false;
             endRefusal();
             // Without the addresses the route claims no credential that the daemon has.
-            isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
+            isUnserved = moved !== undefined && foldsNothing(pluginConfig, answer);
+            isUnfoldedByRoute = moved === undefined || isUnserved;
             // The hook is made with this client, whose first answer cannot come ahead of it.
             void eidnara?.checkpointWaitingSessions();
             const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
@@ -379,13 +383,14 @@ const server: Plugin = async (ctx) => {
             tellRoutes(showLong);
         },
         addresses,
+        () => foldAuthority.conflict !== undefined,
     );
     // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
     const lifetime = new AbortController();
 
     const hooks = await createSessionHooksAsync({
         ctx,
-        pluginConfig,
+        pluginConfig: asked,
         admission,
         liveSessionState,
         rustModeModuleClient: moduleClient,
@@ -400,7 +405,7 @@ const server: Plugin = async (ctx) => {
         directory: ctx.directory,
         named: liveSessionState.namedDirectoryBySession,
         pinned: liveSessionState.sessionDirectoryBySession,
-        pluginConfig,
+        pluginConfig: asked,
         rustToolBackends: hooks.rustToolBackends ?? {},
         lifetime: lifetime.signal,
         resolveSessionDirectory: hooks.resolveSessionDirectory,
@@ -490,6 +495,19 @@ const server: Plugin = async (ctx) => {
         log.warn(`[eidnara] ${toast.message}`);
         void showHostToast(ctx.client, toast).then((isShown) => {
             homeNoticeShown = isShown;
+        });
+    };
+
+    /** A terminal without Eidnara's part is told by OpenCode's own toast. */
+    const notifyConflict = (): void => {
+        const message = foldAuthority.conflict;
+        if (conflictNoticeShown || !eidnara || message === undefined) return;
+        conflictNoticeShown = true;
+        const toast = { ...routeToast(message), title: "⚠️ Eidnara makes no summary here" };
+        const show = () =>
+            showLong(toast) || (!isTuiConnected() && showHostToast(ctx.client, toast));
+        void inTurn(ctx.client, atItsTurn, show).then((isShown) => {
+            conflictNoticeShown = isShown;
         });
     };
 
@@ -675,6 +693,7 @@ const server: Plugin = async (ctx) => {
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
             notifySummarizerOff();
+            notifyConflict();
             const isRead = (part: (typeof output.parts)[number]) =>
                 part.type === "text" && part.synthetic && part.text.startsWith(READS_RESOURCE);
             tellKept(input.sessionID, RESOURCE_KEPT, () => output.parts.some(isRead));
@@ -696,6 +715,26 @@ const server: Plugin = async (ctx) => {
                     return;
                 }
                 addresses.configuredBy(config);
+                // It holds every layer that OpenCode reads, and no value where nobody wrote one.
+                const own = (config as { compaction?: { auto?: boolean; prune?: boolean } })
+                    .compaction;
+                foldAuthority.judge(own ?? {});
+                const { kind, reason } = foldAuthority.startup;
+                if (eidnara && kind === "eidnara" && own?.auto === undefined) {
+                    // OpenCode asks at each answer, so it compacts again wherever Eidnara turns out to make no summary.
+                    const compaction = {
+                        ...own,
+                        get auto() {
+                            const isLeft = isWithoutDaemon ? isUnfolded(pluginConfig) : isUnserved;
+                            return isLeft ? undefined : false;
+                        },
+                    };
+                    Object.assign(config, { compaction });
+                    const why = `${reason}; nobody set OpenCode's compaction.auto, so it is off while Eidnara makes the summaries`;
+                    foldAuthority.startup = { kind, reason: why };
+                }
+                if (!isReduceOffered(pluginConfig)) delete tools.eidnara_reduce;
+                log(`[eidnara] ${foldAuthority.conflict ?? foldAuthority.startup.reason}`);
                 const builtins = getEidnaraBuiltinCommands(
                     compactionOffText(foldAuthority.startup),
                 );
@@ -738,7 +777,9 @@ const server: Plugin = async (ctx) => {
                 // Judged once, at the first request that asks: this hook and those of the plugins behind it still change the object.
                 let takenAway: boolean | undefined;
                 liveSessionState.isReduceTakenAway = () =>
-                    (takenAway ??= reduceTakenAwayBy(config, internalAgentIds));
+                    (takenAway ??=
+                        !isReduceOffered(pluginConfig) ||
+                        reduceTakenAwayBy(config, internalAgentIds));
                 for (const reg of registrations) {
                     if (typeof reg.prompt !== "string" || reg.prompt.length === 0) {
                         log(

@@ -1875,3 +1875,49 @@ async fn the_store_reopen_yields_to_a_queued_task_that_holds_the_lease() {
         "one retry on the paused clock, waited {waited:?}"
     );
 }
+
+/// A route that states `harness_compacts` is bound as one under `compaction.enabled` at `false`: the session's folds go over
+/// to the harness. While a sibling holds that back no new summary is made, and the status and a wrapup say why.
+#[tokio::test(flavor = "current_thread")]
+async fn a_route_whose_harness_compacts_gets_no_summary_ahead_of_the_hand_over_and_behind_it() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    adopt_eidnara_without_firing(&handler, &store).await;
+    let bind = async |stated: &[&str]| {
+        let mut identity = kernel_route_fixtures::route_identity(&project, "opencode", "ses");
+        identity.consumer_capabilities = stated.iter().map(|&entry| entry.to_owned()).collect();
+        let bound = CompositeComponent::bind(&handler, test_route(8), identity).await;
+        assert!(matches!(bound, BindOutcome::Accept));
+    };
+    let at_the_wall = async || {
+        let request = request_with_usage(big_messages(), 48_000, 50_000);
+        call_transform_request_on_channel(&handler, 8, request).await["history_summarizer"].take()
+    };
+
+    bind(&["another", HARNESS_COMPACTS]).await;
+    let held = at_the_wall().await;
+    assert_eq!(held["no_fire"], "harness_compacts", "{held}");
+    assert_eq!(stored_authority(&store), Some(true));
+    let status = status_summary(&handler, 8).await;
+    let says = "eidnara, summarizer stalled (the harness compacts at the last pass); fold authority pending native";
+    assert!(status.contains(says), "{status}");
+    cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+    let request = json!({ "method": "session.wrapup", "session_id": "ses", "command_id": "held" });
+    let wrapup = tool_body(handler.dispatch_value(test_route(8), request).await);
+    let said = wrapup["summary"].as_str().unwrap();
+    assert!(said.contains("the harness compacts"), "{said}");
+
+    handler.unbind_route(test_route(7));
+    bind(&[HARNESS_COMPACTS]).await;
+    let handed = at_the_wall().await;
+    assert_eq!(handed["no_fire"], "native_authority", "{handed}");
+    assert_eq!(stored_authority(&store), Some(false));
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+
+    // The same route without the entry folds.
+    bind(&["another"]).await;
+    let folds = at_the_wall().await;
+    assert_eq!(folds["fired"], true, "{folds}");
+    assert_eq!(stored_authority(&store), Some(true));
+}

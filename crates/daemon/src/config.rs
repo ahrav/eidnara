@@ -265,6 +265,9 @@ pub struct DaemonConfig {
     pub compaction_enabled: bool,
     /// Whether a session that Eidnara does not summarize keeps `eidnara_reduce` and is served with its drops.
     pub compaction_edits: bool,
+    /// Whether the route's harness, or another plugin in it, compacts the session itself, so that Eidnara makes no summary of
+    /// it. No file sets this: a bind does, by what the route states ([`crate::HARNESS_COMPACTS`]).
+    pub harness_compacts: bool,
     pub memory_enabled: bool,
     /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory or the review off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on, or gave up a project's no to the review and found no file. A look that knows too little of the root sets it as well ([`ConfigCache::look`]). An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
@@ -360,6 +363,7 @@ impl Default for DaemonConfig {
             execute_threshold_percentage: DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
             compaction_enabled: true,
             compaction_edits: false,
+            harness_compacts: false,
             memory_enabled: true,
             opt_out_missing: false,
             memory_auto_inject: true,
@@ -583,7 +587,7 @@ impl DaemonConfig {
     }
 
     fn summarizes(&self) -> bool {
-        self.compaction_enabled && !self.model_chain.is_empty()
+        self.compaction_enabled && !self.harness_compacts && !self.model_chain.is_empty()
     }
 
     pub fn eidnara_folds(&self) -> bool {
@@ -1085,6 +1089,7 @@ impl MergedConfig {
             execute_threshold_percentage: _,
             compaction_enabled: _,
             compaction_edits: _,
+            harness_compacts: _,
             memory_enabled: _,
             opt_out_missing: _,
             memory_auto_inject: _,

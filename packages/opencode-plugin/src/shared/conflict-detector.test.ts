@@ -596,7 +596,7 @@ describe("detectConflicts", () => {
         it.each([
             ["DCP", ["@tarquinen/opencode-dcp"]],
             ["OMO", ["oh-my-opencode"]],
-        ])("native folds + auto=false + %s → disable, keeping the auto=true patch", (_name, plugins) => {
+        ])("native folds + auto=false + %s → warn alone, with the auto=true patch", (_name, plugins) => {
             const prev = process.env.OPENCODE_DISABLE_AUTOCOMPACT;
             delete process.env.OPENCODE_DISABLE_AUTOCOMPACT;
             try {
@@ -606,7 +606,7 @@ describe("detectConflicts", () => {
                 );
                 const result = detectConflicts(projectDir, { compactionEnabled: false });
                 expect(result.conflicts.noFoldAuthority).toBe(true);
-                expect(result.disposition).toBe("disable");
+                expect(result.disposition).toBe("warn");
                 expect(result.compactionPatch).toEqual({ auto: true });
             } finally {
                 if (prev !== undefined) process.env.OPENCODE_DISABLE_AUTOCOMPACT = prev;
@@ -687,19 +687,10 @@ describe("detectConflicts", () => {
             }
         });
 
-        // DCP and OMO conflicts disable the plugin whether compactionEnabled is true or false.
-        it("Eidnara OFF + DCP plugin → DCP conflict still fires (compaction-off does not broaden compatibility)", () => {
-            writeProjectConfig(["@tarquinen/opencode-dcp"]);
-            const result = detectWithMode(false);
-            expect(result.conflicts.dcpPlugin).toBe(true);
-            expect(result.disposition).toBe("disable");
-        });
-
-        it("Eidnara OFF + OMO hooks → OMO conflicts still fire in both modes", () => {
-            writeProjectConfig(["oh-my-opencode"]);
-            const result = detectWithMode(false);
-            expect(result.conflicts.omoPreemptiveCompaction).toBe(true);
-            expect(result.disposition).toBe("disable");
+        it("Eidnara OFF + DCP plugin and OMO hooks → no conflict, since each is about who compacts", () => {
+            writeProjectConfig(["@tarquinen/opencode-dcp", "oh-my-opencode"]);
+            expect(detectWithMode(true).reasons).toHaveLength(4);
+            expect(detectWithMode(false)).toMatchObject({ disposition: "none", reasons: [] });
         });
 
         // `detectConflicts` defaults `compactionEnabled` to `true` when options omit it.
@@ -744,7 +735,7 @@ describe("detectConflicts", () => {
             });
         });
 
-        it("resolved auto=true → conflict, message carries '(resolved config)'", () => {
+        it("resolved auto=true → conflict", () => {
             withoutAutoCompactEnv(() => {
                 const result = detectConflicts(projectDir, {
                     compactionEnabled: true,
@@ -752,11 +743,10 @@ describe("detectConflicts", () => {
                 });
                 expect(result.conflicts.compactionAuto).toBe(true);
                 expect(result.disposition).toBe("disable");
-                expect(result.reasons.join("; ")).toContain("(resolved config)");
             });
         });
 
-        it("resolved prune=true → conflict, message carries '(resolved config)'", () => {
+        it("resolved prune=true → conflict", () => {
             withoutAutoCompactEnv(() => {
                 const result = detectConflicts(projectDir, {
                     compactionEnabled: true,
@@ -764,17 +754,16 @@ describe("detectConflicts", () => {
                 });
                 expect(result.conflicts.compactionPrune).toBe(true);
                 expect(result.disposition).toBe("disable");
-                expect(result.reasons.join("; ")).toContain("(resolved config)");
             });
         });
 
-        it("resolved arm is skipped when resolvedCompaction is absent (file-based fallback unchanged)", () => {
+        it("auto that nobody wrote → no conflict, by the files and by OpenCode's word", () => {
             withoutAutoCompactEnv(() => {
-                const result = detectConflicts(projectDir, { compactionEnabled: true });
-                expect(result.conflicts.compactionAuto).toBe(true);
-                expect(result.disposition).toBe("disable");
-                // `resolvedCompaction` is not reported for file-based detection.
-                expect(result.reasons.join("; ")).not.toContain("(resolved config)");
+                for (const resolvedCompaction of [undefined, {}]) {
+                    const found = detectConflicts(projectDir, { resolvedCompaction });
+                    expect(found.disposition).toBe("none");
+                    expect(found.nativeCompaction).toEqual({ auto: true, prune: false });
+                }
             });
         });
 
@@ -837,7 +826,7 @@ describe("detectConflicts", () => {
             );
             const result = detect();
             expect(result.nativeCompaction).toEqual({ auto: true, prune: false });
-            expect(result.conflicts.compactionAuto).toBe(true);
+            expect(result.conflicts.compactionAuto).toBe(false);
         });
 
         it("a layer that sets only auto leaves prune at the host default (false)", () => {

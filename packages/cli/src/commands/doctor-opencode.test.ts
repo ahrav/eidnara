@@ -590,7 +590,7 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
-    it("turns auto back on under native folds even when a DCP conflict blocks the other repairs", async () => {
+    it("turns auto back on under native folds and leaves DCP, which is no conflict there", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {});
         writeJsonc(opencodeConfigPath, {
@@ -612,7 +612,7 @@ describe("doctor OpenCode conflict repair", () => {
         try {
             expect(await runDoctor({ force: true, cwd })).toBe(1);
 
-            expect(errors.some((m) => m.startsWith("Leaving conflicts in place:"))).toBe(true);
+            expect(errors.some((m) => m.startsWith("Leaving conflicts in place:"))).toBe(false);
             expect(successes).toContain("Fixed: Enabled auto-compaction");
             const repaired = parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as {
                 plugin?: unknown[];
@@ -624,7 +624,7 @@ describe("doctor OpenCode conflict repair", () => {
                 messages.find((m) => m.startsWith("Summary:"))?.match(/FAIL (\d+)/)?.[1],
             );
             expect(outros).toEqual([
-                `Fixed 1 issue(s); ${failCount - 1} issue(s) still need manual attention. Restart OpenCode to apply the fixes.`,
+                `Fixed 1 issue(s); ${failCount} issue(s) still need manual attention. Restart OpenCode to apply the fixes.`,
             ]);
         } finally {
             messageSpy.mockRestore();
@@ -1168,13 +1168,8 @@ describe("doctor OpenCode read-only checks", () => {
             delete process.env.OPENCODE_CONFIG_CONTENT;
 
             writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);
-            const conflicting = await said(off);
-            expect(await said(on)).toEqual({
-                code: conflicting.code,
-                line: `${none}a conflict named above turns Eidnara off.`,
-            });
-            // A conflict that this run repairs stands in nobody's way.
-            expect((await said(on, true)).line).toBe(kept);
+            // A conflict is about the summaries alone.
+            expect((await said(on)).line).toBe(kept);
         } finally {
             infoSpy.mockRestore();
             restore();

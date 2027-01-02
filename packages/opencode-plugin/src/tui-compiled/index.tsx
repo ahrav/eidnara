@@ -109,6 +109,7 @@ function conflictMode(loaded) {
  * yes to the agent's last question at once, and nobody has read the findings by then.
  */
 const CONFLICT_UNREAD_MS = 2_000;
+const NO_SUMMARY = "Eidnara makes no summary here, and all else of it stays on.";
 /** It stands ahead of the findings, since a small terminal cuts the end of a dialog. */
 const CONFLICT_QUESTION = "Type yes to fix these, and any other conflict found then. That edits OpenCode's settings and those of the plugins " + "named below. Enter alone changes nothing.";
 
@@ -116,26 +117,29 @@ const CONFLICT_QUESTION = "Type yes to fix these, and any other conflict found t
 function showConflictDialog(api, directory, result, files) {
   const disabled = result.disposition === "disable";
   const findings = [...result.reasons, ...result.unresolved].join("\n");
-  const stillWord = disabled ? "Disabled" : "Warning";
+  const stillWord = disabled ? "Makes No Summary" : "Warning";
+  const stands = disabled ? NO_SUMMARY : "The configuration warning remains.";
+  let isAnswered = false;
   const leave = () => {
     showToast(api, {
-      message: disabled ? "Eidnara remains disabled. Run: eidnara doctor" : "The configuration warning remains. Run: eidnara doctor",
+      message: `${stands} Run: eidnara doctor`,
       variant: "warning"
     });
   };
   // The dialog opens by itself and can edit another plugin's settings. In OpenCode's own question Enter is a yes, also
   // one that was meant for the prompt, so the yes is a word that nobody types by accident.
   const openedAt = performance.now();
-  api.ui.dialog.replace(() => _$createComponent(api.ui.DialogPrompt, {
-    title: disabled ? "⚠️ Eidnara Disabled" : "⚠️ Eidnara Warning",
+  const ask = () => _$createComponent(api.ui.DialogPrompt, {
+    title: `⚠️ Eidnara ${stillWord}`,
     description: () => (() => {
       var _el$ = _$createElement("text");
-      _$insert(_el$, `${CONFLICT_QUESTION}\n\n${findings}`);
+      _$insert(_el$, `${CONFLICT_QUESTION}${disabled ? ` Until then ${NO_SUMMARY}` : ""}\n\n${findings}`);
       _$effect(_$p => _$setProp(_el$, "fg", api.theme.current.textMuted, _$p));
       return _el$;
     })(),
     placeholder: "yes",
     onConfirm: answer => {
+      isAnswered = true;
       // DialogPrompt leaves its dialog open.
       api.ui.dialog.clear();
       const isUnread = performance.now() - openedAt < CONFLICT_UNREAD_MS;
@@ -176,7 +180,7 @@ function showConflictDialog(api, directory, result, files) {
           resolvedCompaction
         });
         const told = [found, beside].flatMap(by => [...by.reasons, ...by.unresolved]);
-        const standing = new Set(told.map(t => t.replace(" (resolved config)", "")));
+        const standing = new Set(told);
         if (mode.authorityUnknown) standing.add(REFUSED);
         return {
           found,
@@ -208,12 +212,7 @@ function showConflictDialog(api, directory, result, files) {
             get message() {
               return `${outcome}\n\n${current.join("\n")}\n\nResolve these by hand, then restart OpenCode. Run \`eidnara doctor\` for the settings each conflict needs.`;
             },
-            onConfirm: () => {
-              showToast(api, {
-                message: disabled ? "Eidnara remains disabled. Run: eidnara doctor" : "The configuration warning remains. Run: eidnara doctor",
-                variant: "warning"
-              });
-            }
+            onConfirm: leave
           }));
           return;
         }
@@ -227,16 +226,19 @@ function showConflictDialog(api, directory, result, files) {
           },
           onConfirm: () => {
             showToast(api, {
-              message: disabled ? "Restart OpenCode to enable Eidnara" : "Restart OpenCode to apply the fix",
+              message: disabled ? "Restart OpenCode to have Eidnara's summaries" : "Restart OpenCode to apply the fix",
               variant: "warning",
               durationOverrideMs: 10_000
             });
           }
         }));
       }, 50);
-    },
-    onCancel: leave
-  }));
+    }
+  });
+  // OpenCode's Esc closes it past the prompt's own `onCancel`.
+  api.ui.dialog.replace(ask, () => {
+    if (!isAnswered) leave();
+  });
 }
 function fmt(n) {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -1378,7 +1380,6 @@ const tui = async (api, _options, _meta) => {
     } = detectConflicts(directory, conflictMode(loaded));
     showConflictDialog(api, directory, conflictResult, nativeCompaction);
   }
-  if (conflictResult.disposition === "disable") return;
   initRpcClient(directory);
   const sidebarSlot = createSidebarContentSlot(api);
   api.slots.register(sidebarSlot);

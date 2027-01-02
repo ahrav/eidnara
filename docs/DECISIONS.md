@@ -3483,3 +3483,15 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+
+### D145. A conflict over who compacts ends Eidnara's folding alone, and only what somebody wrote is a conflict
+
+- State: in force with the pull request that adds this entry (#1324).
+- Choice: beside a written `compaction.auto` or `prune` at `true`, opencode-dcp or the three hooks of oh-my-opencode,
+  OpenCode runs as under `compaction.enabled: false`, and a route says so by `harness_compacts`. Where nothing sets `auto`,
+  Eidnara turns it off in what its `config` hook is handed, and folds. The files that it reads at its start decide
+  until that hook has every layer. The warning to OpenCode Desktop keeps its session write (D23), in the same words.
+- Reason: a default is nobody's word, and "Context management starts once a summarizer model is configured" has no
+  condition. Against a written `true` that sentence is not kept: the user's own setting goes ahead of it.
+- Evidence: `packages/e2e-tests/tests/opencode-both-compactions.test.ts`, and runs of opencode-dcp 3.2.2 and
+  oh-my-opencode 3.17.15 and 5.1.212 in OpenCode 1.19.6 with the block, capture and search at work beside each.

@@ -605,6 +605,31 @@ describe("the connection of one process", () => {
         });
     });
 
+    // Rejects a route that is silent of a harness which compacts, one that says it where Eidnara folds, and an answer that is
+    // kept from the making of the client. That the daemon knows the word, `opencode-both-compactions.test.ts` shows.
+    test("says at each opening of a route whether the harness compacts", async () => {
+        const stated: unknown[] = [];
+        const routeOpen = async (_: unknown, identity: { consumer_capabilities?: unknown }) => {
+            stated.push(identity.consumer_capabilities);
+            return new RouteHandle(6 + stated.length, 1);
+        };
+        await overOneFile(async ({ bring }) => {
+            bring(asClient(servingClient({ routeOpen }).client));
+            const file = "/tmp/unused-eidnara-host.json";
+            const compacts = () => stated.length > 0;
+            const made = createHostModuleClient(file, undefined, undefined, compacts);
+            for (const session_id of ["folds", "compacts"]) {
+                const call = {
+                    sessionId: session_id,
+                    projectRoot: tmpdir(),
+                    method: "session.status",
+                };
+                await made.call({ ...call, body: { method: call.method, session_id } });
+            }
+        });
+        expect(stated).toEqual([undefined, ["harness_compacts"]]);
+    });
+
     test("the client that both harnesses are given asks its transport for the session's person", () => {
         const personOf = spyOn(HostModuleTransport.prototype, "personOf").mockReturnValue(ALICE);
         configurePrincipal({ ...ALICE, name: "mallory" });

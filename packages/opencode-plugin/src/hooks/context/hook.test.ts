@@ -10218,6 +10218,7 @@ describe("eidnara hook", () => {
                 ["no_models", true],
                 ["eidnara_off", true],
                 ["compaction_off", true],
+                ["harness_compacts", true],
                 ["config_unread", true],
                 ["backoff", false],
                 [undefined, false],

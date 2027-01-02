@@ -126,6 +126,7 @@ describe("parseDaemonFoldAuthority", () => {
                 "compaction off",
                 "compaction.enabled is off in the user's file, so it makes no new summary",
             ],
+            ["the harness compacts", "another compaction is on, so it makes no new summary"],
             [
                 "configuration unread",
                 "the user's file cannot be read or holds an unknown key, so no new summary is made until it is right",
@@ -535,5 +536,23 @@ describe("pluginFoldAuthority", () => {
         writeFileSync(file, JSON.stringify({ not_a_key: true }));
         const refused = authority.readDisk();
         expect(refused.kind).toBe("unresolved");
+    });
+
+    // Rejects a status that has Eidnara fold where OpenCode does, and one that hides the agent's own drops there.
+    it("gives the folds to OpenCode where its own compaction is on, and keeps the agent's drops", () => {
+        const project = mkdtempSync(join(tmpdir(), "eidnara-fold-project-"));
+        dirs.push(project);
+        writeFileSync(join(project, "opencode.json"), '{"compaction":{"auto":true}}');
+        process.env.XDG_CONFIG_HOME = join(project, "xdg");
+        mkdirSync(join(project, "xdg", "eidnara"), { recursive: true });
+        const user = { history_summarizer: { model: "prov/model" }, compaction: { edits: true } };
+        writeFileSync(join(project, "xdg/eidnara/eidnara.jsonc"), JSON.stringify(user));
+        const authority = pluginFoldAuthority(project, loadPluginConfigDetailed(project), () => {});
+        expect([authority.startup.kind, authority.editsAlone]).toEqual(["eidnara", false]);
+        authority.judge();
+        const reason = "OpenCode auto-compaction is enabled (compaction.auto=true)";
+        expect(authority.startup).toEqual({ kind: "native", reason, disabled: true });
+        expect(authority.editsAlone).toBe(true);
+        expect(authority.readDisk()).toEqual(authority.startup);
     });
 });

@@ -8,6 +8,7 @@ import {
     sessionConfigRoot,
     sessionOwnFile,
 } from "@eidnara/opencode/config";
+import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
@@ -29,8 +30,8 @@ import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
 import { triedMessagesText } from "@eidnara/opencode/shared/capture-queue";
 import {
-    type ConflictResult,
     detectConflicts,
+    noSummaryNotice,
     projectConfigDisabled,
 } from "@eidnara/opencode/shared/conflict-detector";
 import { fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
@@ -103,22 +104,6 @@ import {
 
 const PLUGIN_NAME = "@eidnara/opencode";
 
-function nativeEnablementOnly(result: ConflictResult): ConflictResult {
-    return {
-        ...result,
-        conflicts: {
-            compactionAuto: false,
-            compactionPrune: false,
-            noFoldAuthority: result.conflicts.noFoldAuthority,
-            dcpPlugin: false,
-            omoPreemptiveCompaction: false,
-            omoContextWindowMonitor: false,
-            omoAnthropicRecovery: false,
-        },
-        compactionPatch: result.compactionPatch.auto === true ? { auto: true } : {},
-    };
-}
-
 /** A load failure is an unresolved authority, which leaves every host setting as found. */
 function resolveFoldAuthorityForDoctor(cwd: string): {
     enabled: boolean;
@@ -151,6 +136,21 @@ function nativeAutoCompactionOff(cwd: string): boolean {
         return !detectConflicts(cwd, { compactionEnabled: false }).nativeCompaction.auto;
     } catch {
         return false;
+    }
+}
+
+/** What the next start with Eidnara on makes of its summaries, where a conflict stands. `undefined` too where nobody can look. */
+function summariesOnceOn(
+    cwd: string,
+    config: Parameters<typeof isCompactionEnabled>[0],
+): string | undefined {
+    try {
+        const found = detectConflicts(cwd, { compactionEnabled: isCompactionEnabled(config) });
+        return found.disposition === "disable"
+            ? `Once Eidnara is on again: ${noSummaryNotice(found)}`
+            : undefined;
+    } catch {
+        return undefined;
     }
 }
 
@@ -709,9 +709,6 @@ export async function runDoctor(
         }
     }
 
-    /** The conflicts that stand when doctor is through, so those behind a repair. */
-    let standing = conflictResult;
-
     // Doctor uses the file-based compaction check because it has no OpenCode server handle.
     log.info(
         "Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative",
@@ -736,6 +733,8 @@ export async function runDoctor(
             "Eidnara is disabled (enabled: false); doctor leaves OpenCode's compaction settings, DCP, and OMO hooks as found",
         );
         log.info(DISABLED_KEEPS_OUT);
+        const ahead = summariesOnceOn(cwd, loaded?.config ?? {});
+        if (ahead !== undefined) log.info(ahead);
     } else if (conflictResult.disposition !== "none") {
         const disabling = conflictResult.disposition === "disable";
         if (!disabling) {
@@ -747,6 +746,7 @@ export async function runDoctor(
             if (disabling) fail(`Conflict: ${reason}`);
             else warn(`Conflict: ${reason}`);
         }
+        if (disabling) log.info(noSummaryNotice(conflictResult));
         // Disabling native compaction needs a local server plugin entry and a supported OpenCode
         // (`openCodeSupported`, which includes the closure pin); turning `compaction.auto` back
         // on under native folds needs neither, so that repair still runs.
@@ -760,9 +760,8 @@ export async function runDoctor(
             );
         }
         if (options.force) {
-            const repair = blocked ? nativeEnablementOnly(conflictResult) : conflictResult;
             try {
-                const actions = fixConflicts(cwd, repair);
+                const actions = blocked ? [] : fixConflicts(cwd, conflictResult);
                 for (const action of actions) {
                     pass(`Fixed: ${action}`);
                     fixed++;
@@ -778,7 +777,6 @@ export async function runDoctor(
                 );
             }
             const remaining = detectConflicts(cwd, { compactionEnabled });
-            standing = remaining;
             if (disabling) {
                 repairedCount = conflictResult.reasons.filter(
                     (reason) => !remaining.reasons.includes(reason),
@@ -801,9 +799,7 @@ export async function runDoctor(
         ? "doctor found no entry in OpenCode's configuration that loads Eidnara"
         : projectConfigDisabled()
           ? "OPENCODE_DISABLE_PROJECT_CONFIG is set, and OpenCode's sessions save nothing under it"
-          : standing?.disposition === "disable"
-            ? "a conflict named above turns Eidnara off"
-            : undefined;
+          : undefined;
     log.info(describePastedText(loaded, inOpenCode));
     const waiting = waitingExtractionWarning(loaded, inOpenCode);
     if (waiting !== undefined) warn(waiting);

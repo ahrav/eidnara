@@ -331,6 +331,9 @@ impl SessionBinding {
 /// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory a file turns off, where it refuses every other harness all but the marks that section 7.12 of the wire document excepts; on an archived project's route it takes the operator's orders alone. `SessionBinding::is_observational` says what capture does on such a route.
 pub const OBSERVATIONAL_HARNESS: &str = memory_store::memory_capture::OBSERVATIONAL_CAPTURE_HARNESS;
 
+/// The entry of `consumer_capabilities` in `route.open` by which a harness states that it compacts its sessions itself.
+pub const HARNESS_COMPACTS: &str = "harness_compacts";
+
 #[derive(Default)]
 pub(crate) struct RouteBindings {
     by_route: HashMap<RouteHandle, BoundRoute>,
@@ -3854,6 +3857,9 @@ fn no_summary_in_words(no_fire: &str) -> &'static str {
         "compaction_off" => {
             "compaction.enabled is off in your eidnara.jsonc, so no new summary is made"
         }
+        HARNESS_COMPACTS => {
+            "the harness compacts this session itself, so Eidnara makes no new summary"
+        }
         CONFIG_UNREAD => {
             "your eidnara.jsonc cannot be read or holds a key that Eidnara does not know, so no new summary is made until it is right"
         }
@@ -3869,6 +3875,7 @@ fn stalled_by(no_fire: Option<&str>) -> Option<&'static str> {
         "no_models" => Some("no models"),
         "eidnara_off" => Some("Eidnara off"),
         "compaction_off" => Some("compaction off"),
+        HARNESS_COMPACTS => Some("the harness compacts"),
         CONFIG_UNREAD => Some("configuration unread"),
         _ => None,
     }
@@ -5434,6 +5441,8 @@ impl HandlerCore {
             .map(|found| &found.credentials)
             .is_some_and(|found| config.shows_a_key_the_daemon_lacks(&identity.harness, found));
         config.transient_tools = config.transient_tools.for_a_route();
+        config.harness_compacts =
+            (identity.consumer_capabilities.iter()).any(|stated| stated == HARNESS_COMPACTS);
         let context_capabilities = self.latch_capabilities(&identity.harness);
         self.bind_route_by(
             route,
@@ -7443,7 +7452,7 @@ impl HandlerCore {
             });
         }
         let trigger_reason = trigger.reason.map(|r| r.as_str().to_string());
-        if let Some(no_fire) = self.no_summary_now(&cfg) {
+        if let Some(no_fire) = self.no_summary_now(binding, &cfg) {
             self.record_no_fire(&store, &parsed.session_id, &loaded, no_fire);
             return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
                 reason: trigger_reason,
@@ -7713,9 +7722,12 @@ impl HandlerCore {
         unnamed.then(|| self.memory_reviewer_handoff_target(store, binding))?
     }
 
-    /// Why no new summary is made now, as `no_fire` names it: no model is named, or the user's own file says no or cannot
-    /// be read. It can wait for that file ([`memory_capture::UserConsent`]).
-    fn no_summary_now(&self, cfg: &DaemonConfig) -> Option<&'static str> {
+    /// Why no new summary is made now, as `no_fire` names it: the harness of `binding` compacts, no model is named, or the
+    /// user's own file says no or cannot be read. It can wait for that file ([`memory_capture::UserConsent`]).
+    fn no_summary_now(&self, binding: &SessionBinding, cfg: &DaemonConfig) -> Option<&'static str> {
+        if binding.config.harness_compacts {
+            return Some(HARNESS_COMPACTS);
+        }
         if cfg.model_chain.is_empty() {
             return Some("no_models");
         }
@@ -7772,7 +7784,7 @@ impl HandlerCore {
         }
 
         let cfg = self.effective_config(binding);
-        if let Some(reason) = block_order::off_the_workers(|| self.no_summary_now(&cfg)) {
+        if let Some(reason) = block_order::off_the_workers(|| self.no_summary_now(binding, &cfg)) {
             return PreparedWrapupAction::NoSummary(reason);
         }
         let live = projection
@@ -10490,7 +10502,9 @@ impl HandlerCore {
         if let Some((reason, detail)) = terminal_failure {
             // The harness shows the summary and not the detail, and what the user's file says they can mend.
             let stopped = match reason {
-                "no_models" | "eidnara_off" | "compaction_off" => detail.as_str(),
+                "no_models" | "eidnara_off" | "compaction_off" | HARNESS_COMPACTS => {
+                    detail.as_str()
+                }
                 _ => "wrapup stopped permanently",
             };
             return self.terminal_wrapup_response(
@@ -34166,6 +34180,7 @@ mod tests {
             execute_threshold_percentage: 65.0,
             compaction_enabled: true,
             compaction_edits: false,
+            harness_compacts: false,
             memory_enabled: true,
             opt_out_missing: false,
             memory_auto_inject: true,

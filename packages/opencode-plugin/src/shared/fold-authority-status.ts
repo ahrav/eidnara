@@ -1,6 +1,11 @@
 import { dirname, normalize } from "node:path";
 import { inspectPluginConfig, loadSessionAdmission, sessionConfigRoot } from "../config";
-import { COMPACTION_ENABLED_PATH, isEditsAlone } from "../config/agent-disable";
+import {
+    COMPACTION_ENABLED_PATH,
+    compactionOffCause,
+    isCompactionEnabled,
+    isEditsAlone,
+} from "../config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     describeFoldAuthority,
@@ -11,7 +16,15 @@ import { shownFilePath } from "../config/schema/eidnara";
 import { followParents } from "../config/variable";
 import { physicalIdentityPath } from "../features/context/project-identity";
 import { BoundedSessionMap } from "./bounded-session-map";
-import { type ConflictWarning, formatConflictShort, warningTextPrefix } from "./conflict-detector";
+import {
+    type ConflictResult,
+    type ConflictWarning,
+    detectConflicts,
+    formatConflictShort,
+    noSummaryNotice,
+    type ResolvedCompaction,
+    warningTextPrefix,
+} from "./conflict-detector";
 import { markdownCodeSpan } from "./markdown-code-span";
 
 export const RESTART_OTHER_INSTANCES_STEP = "restart other OpenCode instances";
@@ -37,6 +50,13 @@ export interface DaemonFoldAuthority {
 
 export interface PluginFoldAuthority {
     startup: FoldAuthority;
+    /**
+     * Looks who compacts beside Eidnara. Where OpenCode or another plugin does, the loaded configuration has Eidnara's
+     * compaction off from then on, and nothing else of it changes.
+     */
+    judge: (resolvedCompaction?: ResolvedCompaction) => ConflictResult;
+    /** What the person is told where that look left the sessions without Eidnara's summaries. */
+    conflict?: string;
     /** `isEditsAlone` of the configuration at the startup. */
     editsAlone?: boolean;
     userConfigPath?: string;
@@ -74,16 +94,35 @@ export function pluginFoldAuthority(
     },
     publish: PluginFoldAuthority["publish"],
 ): PluginFoldAuthority {
+    const asked = { ...startup.config };
+    const authority = foldAuthorityOf(startup);
     return {
-        startup: foldAuthorityOf(startup),
-        editsAlone: isEditsAlone(startup.config),
+        startup: authority,
+        judge(resolvedCompaction) {
+            const found = detectConflicts(directory, {
+                compactionEnabled: isCompactionEnabled(asked),
+                offCause: compactionOffCause(asked),
+                authorityUnknown: startup.admission.status === "unresolved",
+                resolvedCompaction,
+            });
+            const isOff = found.disposition === "disable";
+            startup.config.compaction = { ...asked.compaction, ...(isOff && { enabled: false }) };
+            this.startup = besideConflict(authority, found);
+            this.conflict = isOff ? noSummaryNotice(found) : undefined;
+            return found;
+        },
+        get editsAlone() {
+            return isEditsAlone(startup.config);
+        },
         userConfigPath: resolveEidnaraUserConfigPath(),
         readDisk: () => {
             try {
                 const admission = loadSessionAdmission(directory);
                 if (admission.status === "unresolved")
                     return foldAuthorityOf({ config: {}, admission });
-                return foldAuthorityOf(inspectPluginConfig(sessionConfigRoot(directory)));
+                const read = foldAuthorityOf(inspectPluginConfig(sessionConfigRoot(directory)));
+                const compactionEnabled = read.kind === "eidnara";
+                return besideConflict(read, detectConflicts(directory, { compactionEnabled }));
             } catch (error) {
                 return {
                     kind: "unresolved",
@@ -94,6 +133,12 @@ export function pluginFoldAuthority(
         publish,
     };
 }
+
+/** `authority`, or nobody of Eidnara's where `found` ends its folding. */
+export const besideConflict = (authority: FoldAuthority, found: ConflictResult): FoldAuthority =>
+    found.disposition === "disable"
+        ? { kind: "native", reason: found.reasons.join("; "), disabled: true }
+        : authority;
 
 /**
  * Delivers a session's state when it differs from the recorded one, including an `undefined`
@@ -136,6 +181,7 @@ const STALLS: readonly (readonly [string, string])[] = [
         "(configuration unread",
         "the user's file cannot be read or holds an unknown key, so no new summary is made until it is right",
     ],
+    ["(the harness compacts", "another compaction is on, so it makes no new summary"],
 ];
 const NO_MODEL = "its last pass found no summarizer model";
 const LEGACY_STALL = "last history_summarizer: no fire: no_models";

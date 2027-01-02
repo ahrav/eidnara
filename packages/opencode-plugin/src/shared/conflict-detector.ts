@@ -1,7 +1,10 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { COMPACTION_ENABLED_PATH } from "../config/agent-disable";
 import { detectConfigFile, parseConfigJsonc, readJsoncFile } from "./jsonc-parser";
 import { log } from "./logger";
+import { TYPE_COMPACT } from "./moved-address";
+import { fitNotice } from "./notice-limit";
 import { getOpenCodeConfigPaths, openCodeConfigDirs } from "./opencode-config-dir";
 import { isRecord } from "./record-type-guard";
 import { KEEP_ANSWER, SETUP_FOR_OPENCODE } from "./setup-answers";
@@ -12,6 +15,7 @@ interface OpenCodeConfig {
     plugin?: unknown;
 }
 
+/** `disable` ends Eidnara's folding and nothing else of it: OpenCode, or another plugin in it, compacts. */
 export type ConflictDisposition = "none" | "warn" | "disable";
 
 export interface CompactionPatch {
@@ -52,10 +56,11 @@ export interface ConflictResult {
  * `ctx.client.config.get()` returns the object that `opencode debug config` prints.
  * `auto` defaults to `true`; `prune` defaults to `false`.
  * `compaction` defaults to `{ auto: true, prune: false }`.
+ * A key is absent where nobody wrote it. That default is no conflict: Eidnara turns `auto` off in OpenCode's `config` hook.
  */
 export interface ResolvedCompaction {
-    auto: boolean;
-    prune: boolean;
+    auto?: boolean;
+    prune?: boolean;
 }
 
 /**
@@ -69,9 +74,7 @@ export interface ResolvedCompaction {
  * `resolveCompactionForBoot` fetches `resolvedCompaction`.
  *
  * When `compactionEnabled` is `false`, native `compaction.auto` and `compaction.prune` are not conflicts.
- * `compaction.auto=true` and `compaction.prune=true` do not disable Eidnara.
- * DCP and the three OMO conflict classes remain conflicts in both modes.
- * modes.
+ * Neither are DCP and the three OMO hooks: each is about who compacts, and Eidnara does not.
  *
  * Under a refused configuration nobody knows who folds. With `authorityUnknown` OpenCode's compaction
  * settings are no conflict in either direction, and no repair touches them.
@@ -108,20 +111,20 @@ export function detectConflicts(
     };
     const reasons: string[] = [];
     const target: CompactionPatch = {};
-    const resolvedSuffix = options?.resolvedCompaction ? " (resolved config)" : "";
 
     const compactionResult = options?.resolvedCompaction ?? checkCompaction(directory);
     if (folds === true && compactionResult.auto) {
         conflicts.compactionAuto = true;
         target.auto = false;
-        reasons.push(`OpenCode auto-compaction is enabled (compaction.auto=true)${resolvedSuffix}`);
+        reasons.push("OpenCode auto-compaction is enabled (compaction.auto=true)");
     }
     if (folds === true && compactionResult.prune) {
         conflicts.compactionPrune = true;
         target.prune = false;
-        reasons.push(`OpenCode prune is enabled (compaction.prune=true)${resolvedSuffix}`);
+        reasons.push("OpenCode prune is enabled (compaction.prune=true)");
     }
-    if (folds === false && !compactionResult.auto) {
+    const { auto = true, prune = false } = compactionResult;
+    if (folds === false && !auto) {
         conflicts.noFoldAuthority = true;
         target.auto = true;
         reasons.push(
@@ -135,13 +138,14 @@ export function detectConflicts(
         options?.resolvedCompaction ? checkCompaction(directory) : compactionResult,
     );
 
-    const dcpFound = checkDcpPlugin(directory);
+    const dcpFound = folds !== false && checkDcpPlugin(directory);
     if (dcpFound) {
         conflicts.dcpPlugin = true;
         reasons.push(DCP_CONFLICT_REASON);
     }
 
-    const omoResult = checkOmoHooks(directory);
+    const omoResult: Partial<ReturnType<typeof checkOmoHooks>> =
+        folds === false ? {} : checkOmoHooks(directory);
     if (omoResult.preemptiveCompaction) {
         conflicts.omoPreemptiveCompaction = true;
         reasons.push(
@@ -167,13 +171,25 @@ export function detectConflicts(
         conflicts,
         compactionPatch,
         unresolved,
-        nativeCompaction: { auto: compactionResult.auto, prune: compactionResult.prune },
+        nativeCompaction: { auto, prune },
     };
 }
 
 /** The same with its one cause, and what brings a compaction back. Setup turns OpenCode's own on where Eidnara's is off. */
 export function noFoldAuthorityReason(cause: string): string {
     return `nothing compacts a session: ${cause}, and OpenCode's compaction.auto is false. Run ${SETUP_FOR_OPENCODE} and answer \`${KEEP_ANSWER}\`, or type /compact in a long session`;
+}
+
+/** What the person is told of a `disable`: why no summary is made, and the two ways out. */
+export function noSummaryNotice({ reasons, unresolved, nativeCompaction }: ConflictResult): string {
+    const byHand = nativeCompaction.auto ? "" : ` ${TYPE_COMPACT}`;
+    const first =
+        unresolved.length > 0
+            ? "turn that off where it is set: `opencode debug config` shows the values"
+            : `run ${SETUP_FOR_OPENCODE}, answer its questions on conflicts with yes and restart OpenCode`;
+    const rest = `So Eidnara makes no summary, and nothing else of it is off.${byHand} For Eidnara's summaries ${first}. To keep it so and end this notice, set ${COMPACTION_ENABLED_PATH} to false in eidnara.jsonc.`;
+    const causes = reasons.map((reason, at) => ({ text: `${reason}.`, rank: at }));
+    return fitNotice([...causes, { text: rest, rank: 0 }]);
 }
 
 export const NO_FOLD_AUTHORITY_REASON =
@@ -196,7 +212,7 @@ function splitCompactionPatch(
         if (value === undefined) continue;
         const source =
             compactionOverrideSource(key) ??
-            (fileView[key] === value
+            (fileView[key] !== !value
                 ? "a host configuration layer outside the config files"
                 : null);
         if (source === null) {
@@ -361,13 +377,12 @@ function readInlineConfig(): OpenCodeConfig | null {
 }
 
 /**
- * Deep-merges `compaction` across every layer the host reads and applies the host
- * defaults (`auto: true`, `prune: false`) only to keys no layer set. Non-boolean values
- * are ignored rather than coerced. `OPENCODE_DISABLE_AUTOCOMPACT` and `OPENCODE_DISABLE_PRUNE`
+ * Deep-merges `compaction` across every layer the host reads. A key that no layer set is absent.
+ * Non-boolean values are ignored rather than coerced. `OPENCODE_DISABLE_AUTOCOMPACT` and `OPENCODE_DISABLE_PRUNE`
  * are applied after the merge, where the host applies them, so each flag forces its own key
  * to `false` regardless of what any layer set.
  */
-function checkCompaction(directory: string): { auto: boolean; prune: boolean } {
+function checkCompaction(directory: string): ResolvedCompaction {
     let auto: boolean | undefined;
     let prune: boolean | undefined;
 
@@ -378,8 +393,8 @@ function checkCompaction(directory: string): { auto: boolean; prune: boolean } {
     }
 
     return {
-        auto: hostFlagEnabled("OPENCODE_DISABLE_AUTOCOMPACT") ? false : (auto ?? true),
-        prune: hostFlagEnabled("OPENCODE_DISABLE_PRUNE") ? false : (prune ?? false),
+        auto: hostFlagEnabled("OPENCODE_DISABLE_AUTOCOMPACT") ? false : auto,
+        prune: hostFlagEnabled("OPENCODE_DISABLE_PRUNE") ? false : prune,
     };
 }
 
@@ -619,6 +634,7 @@ function readOmoDisabledHooks(directory: string): Set<string> {
 
 /**
  */
+/** What earlier releases wrote ahead of a conflict. A message that still begins so is taken out of the session. */
 export const CONFLICT_DISABLED_HEADER = "⚠️ Eidnara is disabled due to conflicting configuration:";
 export const CONFLICT_WARNING_HEADER = "⚠️ Eidnara is running with a configuration warning:";
 
@@ -628,7 +644,7 @@ export function formatConflictShort(result: ConflictWarning): string {
     if (result.disposition === "none") return "";
 
     const lines = [
-        result.disposition === "disable" ? CONFLICT_DISABLED_HEADER : CONFLICT_WARNING_HEADER,
+        CONFLICT_WARNING_HEADER,
         "",
         ...result.reasons.map((r) => `• ${r}`),
         ...result.unresolved.map((r) => `• ${r}`),

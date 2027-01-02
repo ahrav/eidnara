@@ -224,7 +224,7 @@ function openCodesCompaction(configPath: string): string | undefined {
         if (!pluginRegisteredInLoadedLayers(directory)) return undefined;
         const { conflicts } = detectConflicts(directory, { compactionEnabled });
         if (conflicts.compactionAuto)
-            return `OpenCode reads the same Eidnara config, and its own compaction is on. With a summarizer in that config Eidnara stays off in OpenCode. Run ${SETUP_FOR_OPENCODE} as well.`;
+            return `OpenCode reads the same Eidnara config, and its own compaction is set to on. With a summarizer in that config Eidnara makes no summary in OpenCode. Run ${SETUP_FOR_OPENCODE} as well.`;
         if (conflicts.noFoldAuthority)
             return `OpenCode reads the same Eidnara config, and its own compaction is off. Without a summarizer nothing compacts a session there. Run ${SETUP_FOR_OPENCODE} as well and answer \`${KEEP_ANSWER}\`.`;
     } catch {

@@ -102,6 +102,8 @@ import type { ModuleMethod } from "./module-wire";
 import type { RustModeModuleClient } from "./transform-session-client";
 
 const DEFAULT_MODULE_ID = "context";
+/** `HARNESS_COMPACTS` in `crates/daemon/src/lib.rs`. */
+const HARNESS_COMPACTS = "harness_compacts";
 const CONNECT_BACKOFF_INITIAL_MS = 1_000;
 const CONNECT_BACKOFF_MAX_MS = 30_000;
 const HANDSHAKE_TIMEOUT_MS = 2_000;
@@ -166,6 +168,8 @@ export interface HostModuleTransportOptions {
     requestTimeoutMs?: number;
     demandStart?: ManagedDemandStart;
     onRouteAnswer?: RouteAnswerListener;
+    /** Whether the harness, or another plugin in it, compacts the sessions itself, asked at each opening of a route. */
+    harnessCompacts?: () => boolean;
     /**
      * Where the harness of the one instance that this transport serves sends its calls. Without it the transport serves
      * several, and looks for the instance of the session's directory.
@@ -916,6 +920,7 @@ export class HostModuleTransport {
     private readonly moduleId: string;
     private readonly requestTimeoutMs: number;
     private readonly onRouteAnswer: RouteAnswerListener | undefined;
+    private readonly harnessCompacts: (() => boolean) | undefined;
     private readonly addresses: AddressSource | undefined;
     private client: HostClient | null = null;
     /** This transport's part in `client`, which other transports of the process can hold as well. */
@@ -981,6 +986,7 @@ export class HostModuleTransport {
         this.requestTimeoutMs = options.requestTimeoutMs ?? MODULE_SEND_TIMEOUT_MS;
         this.demandStart = options.demandStart ?? configuredManagedDemandStart;
         this.onRouteAnswer = options.onRouteAnswer;
+        this.harnessCompacts = options.harnessCompacts;
         this.addresses = options.addresses;
     }
 
@@ -1633,6 +1639,7 @@ export class HostModuleTransport {
                 harness: getHarness(),
                 session: sessionId,
                 ...(person === undefined ? {} : { principal: person.name }),
+                ...(this.harnessCompacts?.() && { consumer_capabilities: [HARNESS_COMPACTS] }),
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
@@ -2424,11 +2431,13 @@ export function createHostModuleClient(
     connectionFile: string | undefined,
     onRouteAnswer?: RouteAnswerListener,
     addresses?: AddressSource,
+    harnessCompacts?: () => boolean,
 ): HostModuleClient {
     const transport = new HostModuleTransport({
         ...(connectionFile === undefined ? {} : { connectionFile }),
         ...(onRouteAnswer ? { onRouteAnswer } : {}),
         ...(addresses ? { addresses } : {}),
+        ...(harnessCompacts ? { harnessCompacts } : {}),
     });
     return {
         get store() {

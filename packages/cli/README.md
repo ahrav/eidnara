@@ -52,8 +52,8 @@ writes:
   existing setup, declining a
   conflict fix that includes a compaction conflict leaves both fields as they
   are. Where a fix takes opencode-dcp out or turns off hooks of oh-my-opencode,
-  Enter means no, and Eidnara stays off in OpenCode until that conflict is
-  gone. With `enabled: false`, setup leaves both fields as they are;
+  Enter means no, and Eidnara makes no summary in OpenCode until that conflict
+  is gone; all else of it stays on. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
   settings Eidnara changes.
 - Pi: the package entry in `settings.json`: the path of the `@eidnara/pi`
@@ -204,8 +204,9 @@ No project is named where a session has none.
   entry, and, with `OPENCODE_CONFIG_DIR` set, a user OpenCode file that cannot
   be parsed each make `--force` withhold the repairs that turn off native
   compaction, remove DCP, or disable OMO hooks; turning `compaction.auto` back on under native
-  folds still runs. With `enabled: false`, doctor runs no conflict detection
-  and `--force` changes none of these settings.
+  folds still runs. With `enabled: false`, doctor reports no conflict, says
+  where one will keep Eidnara from making summaries once it is on again, and
+  `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
   `eidnara.jsonc`, which names no setting, but none under a configuration

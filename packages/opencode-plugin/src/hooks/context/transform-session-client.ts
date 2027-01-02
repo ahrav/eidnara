@@ -361,6 +361,7 @@ const FILE_LETS_NONE: ReadonlySet<unknown> = new Set([
     "no_models",
     "eidnara_off",
     "compaction_off",
+    "harness_compacts",
     "config_unread",
 ]);
 
