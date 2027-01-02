@@ -156,6 +156,10 @@ import {
     tellSummarizerOff,
 } from "@eidnara/opencode/shared/summarizer-off-notice";
 import { noWindowNotice, windowUnderFloor } from "@eidnara/opencode/shared/window-geometry";
+import {
+    createWrittenFileWatch,
+    WRITTEN_FILE_NOTICE,
+} from "@eidnara/opencode/shared/written-file-watch";
 import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { calledModels, listedForSession } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
@@ -1427,6 +1431,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const upAgainNoticed = new Set<string>();
     const noWindowNoticed = new Set<string>();
     const keepsFailingNoticed = new Set<string>();
+    const writtenFileNoticed = new Set<string>();
+    // The list is the user's own, so it is the same in every project.
+    const canHaveWritten = createWrittenFileWatch(bootProjectDeps.config.retention);
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
@@ -1567,6 +1574,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 [unresolved, unresolvedNoticed, `${SESSION_UNRESOLVED_NOTICE} ${unresolved}`],
                 [noWindow, noWindowNoticed, noWindow ?? ""],
                 [keepsFailing, keepsFailingNoticed, KEEPS_FAILING_NOTICE],
+                [
+                    canHaveWritten(sessionId, event.messages),
+                    writtenFileNoticed,
+                    WRITTEN_FILE_NOTICE,
+                ],
             ] as const) {
                 if (!isDue || noticed.has(sessionId)) continue;
                 // Pi throws on a context it has replaced. The notice waits for the next pass that

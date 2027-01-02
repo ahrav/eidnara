@@ -1287,6 +1287,7 @@ fn composed_baseline(store: &MemoryStore) -> String {
             inject_memory: false,
             inject_docs: false,
             project_doc_files: &[],
+            document_waits: &[],
             document_reads: None,
             temporal_awareness: false,
             legacy_history_segment_seqs: None,

@@ -4820,6 +4820,80 @@ async fn under_the_scope_of_the_session_a_subagents_report_is_withheld_though_it
     assert_eq!(found_below(dir.path(), &needles), BTreeSet::new());
 }
 
+/// What a subagent's session may keep, by what its parent waits for. Behind a listed result of the parent's, under the scope of
+/// the session, no place holds the task that the parent's agent wrote, a later message in the person's place, what the
+/// subagent says or what its tools give back, though no tool of the list ran there, and the model is served each. Its own
+/// state then waits, so a subagent of the subagent is as it is, and so is the same session behind a restart, where the request
+/// names the parent still. So is one whose request names no parent, since nobody can tell then. A parent that met no listed
+/// result and the scope of the answer keep them. Rejects a wait that goes by the subagent's own results alone, one that spares the message in the person's place, one
+/// that every subagent has under the scope, and one that is not handed on to the next.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_subagents_session_is_kept_nowhere_behind_a_listed_result_of_its_parents() {
+    const TASK: &str = "the boats leave the eastern pier at first light, find the tide";
+    const GIVEN: &str = "the tide table names six o'clock for the pier";
+    const TOLD: &str = "high water at the eastern pier is at six";
+    const AGAIN: &str = "and the evening tide for those boats as well";
+    const GRANDCHILD: &str = "grandchild";
+    let to_the_end = super::transient_tests::to_the_end(&[VAULT]);
+    let (of_vault, of_lathe) = (reported(VAULT, None), reported("lathe", None));
+    for (tools, parents, names_it, is_kept) in [
+        (to_the_end.clone(), &of_vault, true, false),
+        (to_the_end.clone(), &of_lathe, true, true),
+        (to_the_end, &of_lathe, false, false),
+        (listed(&[VAULT]), &of_vault, true, true),
+    ] {
+        let case = format!("{tools:?}, names its parent: {names_it}");
+        let (handler, store, dir) = with_a_child_under(false, tools.clone()).await;
+        let root = {
+            let bindings = handler.bindings.lock().unwrap();
+            bindings.get(&test_route(8)).unwrap().project_root.clone()
+        };
+        let mut bound = binding_with_harness(root.to_str().unwrap(), "opencode", GRANDCHILD);
+        bound.config = keeping(tools);
+        handler.bind_route(test_route(9), bound);
+        for shown in [2, 3] {
+            pass(&handler, request("opencode", &parents[..shown], 0, 1_000)).await;
+        }
+        let text = |text: &str| json!([{ "type": "text", "text": text }]);
+        let mut called = row("opencode", "c1", "step, call lathe");
+        called["parts"][1]["state"]["output"] = json!(GIVEN);
+        let said = json!([{ "type": "step-start" }, { "type": "text", "text": TOLD }]);
+        let rows = [
+            opencode_row("c0", "user", AT_MS, text(TASK)),
+            called,
+            opencode_row("c2", "assistant", AT_MS, said),
+            opencode_row("c3", "user", AT_MS, text(AGAIN)),
+        ];
+        for (route, session, parent) in [(8, CHILD, SESSION), (9, GRANDCHILD, CHILD)] {
+            for shown in [1, 2, 3, 4] {
+                let mut asked = request("opencode", &rows[..shown], 0, 1_000);
+                asked["session_id"] = json!(session);
+                asked["is_subagent"] = json!(true);
+                if names_it {
+                    asked["parent_session_id"] = json!(parent);
+                }
+                let served =
+                    source_capture_tests::pass_on(&handler, test_route(route), asked).await;
+                let served = served.to_string();
+                assert!(served.contains(TASK), "{case}: the model gets it");
+            }
+            assert_eq!(
+                store.load_transient_wait(session).unwrap(),
+                !is_kept,
+                "{case}"
+            );
+        }
+        settled(&handler).await;
+        let needles =
+            [TASK, GIVEN, TOLD, AGAIN].map(|line| (line.to_owned(), line.as_bytes().to_vec()));
+        let found = found_below(dir.path(), &needles);
+        for (line, _) in &needles {
+            let is_found = found.iter().any(|place| place.ends_with(line.as_str()));
+            assert_eq!(is_found, is_kept, "{case}: {line}: {found:#?}");
+        }
+    }
+}
+
 /// Under the id of a message that a pass has stored with other blocks, a report can stand where a text stood. The subagent's
 /// session is asked of it as of any new one. A daemon that takes each stored block at that place for the report's own keeps
 /// it unasked.

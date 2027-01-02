@@ -2530,9 +2530,23 @@ An answer that Eidnara first sees when its result has left the conversation can 
 `retention.transient_scope`, in your own file beside the list, says how far a listed tool reaches in a session. With
 `"answer"`, the default, it is as above. With `"session"`, from the first result of a listed tool that Eidnara sees in
 a session until that session ends, Eidnara stores nothing that the agent says and nothing that a tool gives back: it
-keeps sizes and the names of the tools. Kept as before are what you type, a message that a Pi extension adds, a file of
-your project that the agent writes, and the session of a subagent with the task that the agent wrote for it, until the
-subagent gets a listed result of its own.
+keeps sizes and the names of the tools. What you type is kept as before. Left out as well are:
+
+- a message that a Pi extension adds behind that result;
+- the whole session of a subagent that OpenCode starts for such an agent, with the task that the agent wrote for it and
+  what stands in your place there, and so on for the subagents of that one. While you list any tool, the same holds of a
+  subagent for whose session OpenCode has not named to Eidnara the one that started it;
+- a project document that changes between that result and one hour behind the session's last request. It goes into no
+  prompt that Eidnara stores and into no captured source, in any session of the project, and no memory review reads such a
+  file. The agents are given your other documents meanwhile. Save the document again behind that hour, and it is given
+  again where the block is next built. Emptying the list brings it back too, and so does deleting the session, once the
+  daemon has started again.
+
+Eidnara cannot keep a result out of the file itself. What the agent writes into your project stays there, by the
+harness's own tools, by a shell or by a script. OpenCode in its terminal and Pi, where it has an interface, tell you once
+for each session that you open, when its agent has used such a tool behind a listed result: check what it wrote before you
+keep or commit it. What it writes into a document of another project is taken there as any other text. Pi has no subagents
+of its own, and one that an extension starts is a session by itself: what it says is kept until it gets a listed result.
 
 The price is the agent's part of every session that calls a listed tool once. Behind a summary of Eidnara's the agent
 goes on without what it said, read and did since that result, its to-do list included. No search finds it and no later

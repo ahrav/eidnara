@@ -122,6 +122,7 @@ mod repeated_lines;
 pub mod transform;
 pub(crate) mod transient;
 pub(crate) mod use_outcome_writer;
+pub(crate) mod wait_spans;
 
 pub mod production_inputs;
 pub mod projection_admission;
@@ -3389,6 +3390,8 @@ pub struct HandlerCore {
     note_evaluator_registration_seq: AtomicU64,
     /// A validated transform route maps to a session and route root; a cache row for that session cannot authenticate a facade opened on another root.
     transform_route_channels: Mutex<HashMap<RouteHandle, (String, PathBuf)>>,
+    /// When sessions of each project waited behind a transient result to their own end.
+    wait_spans: wait_spans::WaitSpans,
     /// In-process lineage for sessions with a bound route; the durable `transform_session_roots`
     /// table is the authority that outlives teardown and restart. Beside the roots stands a [`marked_root`] for each root and
     /// person of whose accepted transform there, or call that made the session's row there, this process knows; the store can
@@ -4672,6 +4675,7 @@ impl Handler {
             note_evaluator_registrations: Mutex::new(HashMap::new()),
             note_evaluator_registration_seq: AtomicU64::new(0),
             transform_route_channels: Mutex::new(HashMap::new()),
+            wait_spans: wait_spans::WaitSpans::default(),
             transform_session_roots: Mutex::new(HashMap::new()),
             state_sync_seeds: Mutex::new(StateSyncSeedCoordinator::default()),
             transform_pages: Mutex::new(TransformPageCoordinator::default()),
@@ -5384,6 +5388,7 @@ impl Handler {
             note_evaluator_registrations: Mutex::new(HashMap::new()),
             note_evaluator_registration_seq: AtomicU64::new(0),
             transform_route_channels: Mutex::new(HashMap::new()),
+            wait_spans: wait_spans::WaitSpans::default(),
             transform_session_roots: Mutex::new(HashMap::new()),
             state_sync_seeds: Mutex::new(StateSyncSeedCoordinator::default()),
             transform_pages: Mutex::new(TransformPageCoordinator::default()),
@@ -11517,6 +11522,15 @@ impl HandlerCore {
                     };
                 }
             };
+            if parsed.transient_answers.wait_to_the_end() {
+                let now = now_ms();
+                let stored = pass_load
+                    .as_ref()
+                    .ok()
+                    .and_then(|meta| meta.transient_span_ms);
+                let [since, until] = stored.unwrap_or([now; 2]);
+                parsed.transient_span_ms = Some([since.min(now), until.max(now)]);
+            }
         }
         let permit = match self.acquire_unit_permit().await {
             Ok(permit) => permit,
@@ -12155,6 +12169,14 @@ impl HandlerCore {
                     canonical_memory::CanonicalMemoryRead::Available,
                 )
             };
+        // A route that lists no tool takes a document whenever it changed.
+        let document_waits = match binding.config.transient_tools.is_empty() {
+            true => wait_spans::Spans::default(),
+            false => {
+                let root = binding.kernel_project.root();
+                self.wait_spans.on(store, root, parsed.transient_span_ms)
+            }
+        };
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             own_statements: Some(&own_statements),
@@ -12169,6 +12191,7 @@ impl HandlerCore {
             memory_auto_inject: binding.config.memory_auto_inject,
             inject_docs: binding.config.inject_docs,
             project_doc_files: &binding.config.project_doc_files,
+            document_waits: &document_waits,
             transient_tools: &binding.config.transient_tools,
             document_reads: document_reads.as_deref(),
             temporal_awareness: binding.config.temporal_awareness,
@@ -62448,6 +62471,7 @@ mod tests {
                 memory_auto_inject: true,
                 inject_docs: true,
                 project_doc_files: crate::project_docs::default_document_paths_for_test(),
+                document_waits: &[],
                 transient_tools: transient::TransientTools::none(),
                 document_reads: None,
                 temporal_awareness: true,

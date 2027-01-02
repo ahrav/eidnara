@@ -109,6 +109,8 @@ pub struct SearchOutcome {
 pub struct ProjectText {
     root: OwnedFd,
     protected: BTreeSet<(u64, u64)>,
+    /// The times in which a change of a file keeps it out ([`crate::wait_spans`]).
+    waits: crate::wait_spans::Spans,
     binding: InspectionBinding,
     /// Captures this run already owns, by relative path and artifact digest, so one file is ingested and observed once per run. Two paths with the same bytes are two captures over one stored object: each carries its own path in its provenance.
     captured: BTreeMap<(String, String), Captured>,
@@ -172,9 +174,15 @@ impl ProjectText {
         Ok(Self {
             root,
             protected: protected.identities.clone(),
+            waits: Default::default(),
             binding,
             captured: BTreeMap::new(),
         })
+    }
+
+    /// Refuses each file that changed in one of `waits`.
+    pub(crate) fn beside(self, waits: crate::wait_spans::Spans) -> Self {
+        Self { waits, ..self }
     }
 
     /// Captures the file at `relative_path` and discloses `range` of it through the broker.
@@ -395,7 +403,8 @@ impl ProjectText {
         let mut bytes = Vec::new();
         // The size is checked again on the bytes read: the file can grow between the stat and the read.
         // The charge is the bytes read, whatever the probe said and however the read ended: a read that fails part-way leaves what it read in `bytes`, and those bytes are charged before the failure is reported.
-        let outcome = File::from(handle)
+        let file = File::from(handle);
+        let outcome = (&file)
             .take(limit.saturating_add(1))
             .read_to_end(&mut bytes);
         let read = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
@@ -403,6 +412,11 @@ impl ProjectText {
         outcome.map_err(|_| refusal(RefusalCode::Unavailable))?;
         if read > limit {
             return Err(refusal(RefusalCode::TooLarge));
+        }
+        // Asked behind the read, so a change during it counts.
+        let changed = (file.metadata()).map_err(|_| refusal(RefusalCode::Unavailable))?;
+        if crate::wait_spans::hold(&self.waits, &changed) {
+            return Err(refusal(RefusalCode::Protected));
         }
         std::str::from_utf8(&bytes).map_err(|_| refusal(RefusalCode::Undecodable))?;
         // The bytes must survive ingestion unchanged and the path is stored in the typed detail, so a buffer or a path the scanner would rewrite is refused here, before any literal is applied and before anything is stored. A file may exceed the scanner's single-pass input limit, so its bytes take the windowed whole-artifact check ingest applies.
@@ -716,6 +730,39 @@ mod tests {
             validate_relative(&format!("{longest}c")).unwrap_err().code,
             RefusalCode::InvalidPath
         );
+    }
+
+    /// A review reads no file that changed while a session of the project waited behind a transient result, and is charged
+    /// what it read. One that changed at another time is read.
+    #[test]
+    fn a_file_that_changed_in_a_wait_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("notes.txt"), b"told").unwrap();
+        for (waits, is_read) in [
+            (crate::wait_spans::always(), false),
+            (crate::wait_spans::Spans::from([[0, 1]]), true),
+        ] {
+            let text = ProjectText::open(
+                root.path(),
+                &ProtectedLocations::default(),
+                InspectionBinding {
+                    hold: hold_binding(),
+                    domain_id: "domain".to_string(),
+                    scope_id: None,
+                    retain_until: 1,
+                },
+            );
+            let text = text.unwrap().beside(waits);
+            let probed = text.probe("notes.txt").unwrap();
+            let mut scanned = 0;
+            let read = text.read_file("notes.txt", &probed, &mut scanned);
+            let refused = read.map(|file| file.bytes).map_err(|refused| refused.code);
+            match is_read {
+                true => assert_eq!(refused.unwrap(), b"told"),
+                false => assert_eq!(refused.unwrap_err(), RefusalCode::Protected),
+            }
+            assert_eq!(scanned, 4);
+        }
     }
 
     #[test]

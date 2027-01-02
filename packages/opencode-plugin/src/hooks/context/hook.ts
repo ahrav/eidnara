@@ -102,6 +102,7 @@ import {
 } from "../../shared/summarizer-failure";
 import { noWindowNotice } from "../../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
+import { createWrittenFileWatch, WRITTEN_FILE_NOTICE } from "../../shared/written-file-watch";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraCommandHandler, moduleResponseValue } from "./command-handler";
 import { invalidateToolPermissionDenied, reduceAbsent } from "./eidnara-reduce-availability";
@@ -239,6 +240,7 @@ export interface EidnaraDeps {
         execute_threshold_percentage?: number | { default: number; [modelKey: string]: number };
         execute_threshold_tokens?: { default?: number; [modelKey: string]: number | undefined };
         cache_ttl: string | Record<string, string>;
+        retention?: { transient_tools?: string[]; transient_scope?: "answer" | "session" };
         prompt_surface?: PromptSurfaceConfig;
         history_budget_percentage?: number;
         memory?: {
@@ -1663,6 +1665,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** The sessions whose summaries keep failing, by the daemon's latest word on each. */
     const keepsFailing = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
+    const writtenFileNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const noHistoryNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     /** The latest request without its history: where that ends, and the prompt that the model has from then on. */
     const noHistory = new BoundedSessionMap<Record<"end" | "prompt", string | undefined>>(
@@ -1939,6 +1942,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         tellingOfRefusal.add(sessionId);
         void tellOfRefusal(sessionId, last).finally(() => tellingOfRefusal.delete(sessionId));
     };
+    const parentSessionOf = (sessionId: string): string | undefined => {
+        const origin = sessionOrigins.peek(sessionId);
+        return typeof origin === "string" ? origin : undefined;
+    };
+    const canHaveWritten = createWrittenFileWatch(deps.config.retention);
     const rustTransform = createRustModeTransform(
         {
             contextUsageMap,
@@ -1992,6 +2000,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             modelLimits,
             ...sessionDirectoryDeps,
             isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
+            parentSessionOf,
             systemPromptHashFor: (sessionId) =>
                 systemPromptHash.promptStateFor(sessionId)?.systemPromptHash ?? "",
             // The transform owns the directory read, so admission precedes it; these gates run once the read classifies the session.
@@ -2028,6 +2037,17 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // Nobody waits for it here, where a stop of the turn or another array could come in between.
         void meetSession(sessionId);
         if (deletedSessions.has(sessionId)) return;
+        const parent = parentSessionOf(sessionId);
+        // A subagent shows no notice, so the session that started it is told.
+        if (canHaveWritten(sessionId, messages, parent))
+            noticeOnce(
+                writtenFileNoticed,
+                parent ?? sessionId,
+                WRITTEN_FILE_NOTICE,
+                false,
+                () => !isDeleted(parent ?? sessionId),
+                true,
+            );
         const outcome = await rustTransform.run(sessionId, output);
         void noticeFolder(sessionId);
         // The session can be deleted while the pass delivers its note receipts.

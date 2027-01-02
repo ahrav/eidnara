@@ -1514,6 +1514,10 @@ impl Worker {
                     },
                 )
                 .ok()
+            })
+            .map(|text| {
+                let waits = crate::wait_spans::stored(&self.store, &root.project_root);
+                text.beside(waits.unwrap_or_else(crate::wait_spans::always))
             });
         Ok(Some(PreparedJob {
             binding,

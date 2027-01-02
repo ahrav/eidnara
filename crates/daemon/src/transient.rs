@@ -27,7 +27,9 @@
 //!
 //! `retention.transient_scope` says how far this reaches in a session. Under `"session"` the wait for the first answer
 //! does not end: each later step of the model is a transient answer, and each later result one that brings what a
-//! transient one held, until the session ends.
+//! transient one held, until the session ends. What a Pi extension adds behind it is withheld as well, and so is the whole
+//! session of a subagent whose parent waits so ([`LastWindow::is_handed_on`]). A project file that changes meanwhile goes into
+//! nothing that the daemon keeps ([`crate::wait_spans`]).
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
@@ -330,6 +332,8 @@ pub(crate) struct LastWindow<'a> {
     pub(crate) is_reset: bool,
     /// Whether that wait does not end only because the list could not be read ([`UNREAD_ONLY`]).
     pub(crate) unread_only: bool,
+    /// Whether the session is a subagent's whose parent waits to its own session's end. The parent's agent wrote its task, and each message in the person's place, behind a transient result.
+    pub(crate) is_handed_on: bool,
 }
 
 /// The transient answers of one window, and the harness's own summaries in it, of which as little is kept. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, whether or not the list names its own tool.
@@ -412,6 +416,8 @@ impl TransientAnswers {
         let runs = native.iter().filter_map(|row| runs_a_command(row));
         let runs: BTreeSet<&str> = runs.collect();
         let commands = ids(&|row| is_a_persons_command(row, &runs));
+        // What a Pi extension adds stands in the person's place, and it can tell what a tool or the model said.
+        let added = ids(&|row| row["message"]["role"] == "custom");
         // Under the scope of the session no wait ends: one that the last pass left goes on from where it is awaited again.
         // One that stands for want of a readable list alone goes on while the list cannot be read. It is none in what stays
         // under the list as far as it was read, and none behind the repair: the window tells what is awaited there.
@@ -421,7 +427,7 @@ impl TransientAnswers {
         let resumes_at = resumes_at.flatten();
         let mut is_awaited = resumes_at == Some(0);
         let goes_on_at = resumes_at.filter(|_| goes_on);
-        let mut is_latched = false;
+        let mut is_latched = last.is_handed_on;
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         // The calls so far whose results repeat them, by the id of their execution, and whether each is withheld.
         let mut repeated: BTreeMap<&str, bool> = BTreeMap::new();
@@ -649,7 +655,8 @@ impl TransientAnswers {
                     let is_whole = !open.iter().any(|(_, answered_by)| *answered_by == step);
                     _ = is_whole && withheld.remove(&index);
                 }
-                if is_withheld {
+                let is_hers = !last.is_handed_on && !added.contains(&message.mid);
+                if is_withheld || is_latched && !is_the_models && !is_hers {
                     withheld.insert(index);
                 }
                 if is_the_models && !withheld.contains(&index) {
@@ -807,6 +814,12 @@ impl TransientAnswers {
         let mut last = LastWindow::of(taken_over.as_ref().unwrap_or(meta));
         // A new key begins behind a compaction, whatever its summary looks like.
         last.is_reset &= taken_over.is_none();
+        // A parent's state that cannot be read counts as one that waits, and so does a parent that the harness has not named.
+        last.is_handed_on = tools.to_the_end
+            && match request.parent_session_id.as_deref() {
+                Some(parent) => store.load_transient_wait(parent).unwrap_or(true),
+                None => request.is_subagent,
+            };
         let native = request.native_messages.as_deref().unwrap_or_default();
         // A state that cannot be read counts as one that waits.
         let waits = |session: &str| store.load_transient_wait(session).unwrap_or(true);
@@ -1000,6 +1013,11 @@ impl TransientAnswers {
                 .is_some_and(|blocks| blocks.is_empty() || blocks.len() > bringing)
     }
 
+    /// Whether the session waits behind a transient result to its own end.
+    pub(crate) fn wait_to_the_end(&self) -> bool {
+        self.is_latched
+    }
+
     /// Whether the message `mid` can still come to hold an answer.
     pub(crate) fn is_not_ended(&self, mid: &str) -> bool {
         self.not_ended.contains(mid)
@@ -1021,6 +1039,7 @@ impl<'a> LastWindow<'a> {
             .filter(|first| first.len() >= 8),
             is_reset: kept.is_some(),
             unread_only,
+            is_handed_on: false,
         }
     }
 

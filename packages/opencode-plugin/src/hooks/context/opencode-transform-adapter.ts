@@ -144,6 +144,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     /** This instance's model limits; without them no model has a trusted limit. */
     modelLimits?: ModelLimits;
     isSubagentSession: (sessionId: string) => boolean;
+    /** The session whose agent started this one, as far as OpenCode has named it. */
+    parentSessionOf?: (sessionId: string) => string | undefined;
     systemPromptHashFor: (sessionId: string) => string;
     /** A session deleted while its directory resolved declines without dispatch. */
     isSessionDeleted?: (sessionId: string) => boolean;
@@ -765,8 +767,11 @@ export function createRustModeTransform(
         /** Whose session it is, as far as OpenCode has said by now. `preflight` can be what learns of its parent. */
         const sessionFlags = () => {
             const isSubagent = deps.isSubagentSession(sessionId);
+            const parent = isSubagent ? deps.parentSessionOf?.(sessionId) : undefined;
             return {
                 is_subagent: isSubagent,
+                // The daemon keeps nothing of a subagent whose parent waits behind a transient result to its end.
+                ...(parent === undefined ? {} : { parent_session_id: parent }),
                 terse_text_compression_enabled:
                     !isSubagent && deps.terse_text_compressionTextCompression?.enabled === true,
             };

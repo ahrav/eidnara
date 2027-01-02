@@ -76,6 +76,7 @@ import {
 } from "../../shared/rpc-notifications";
 import { deleteDaemonSession, noteDeletion } from "../../shared/session-deletions";
 import { TimeoutError } from "../../shared/with-timeout";
+import { WRITTEN_FILE_NOTICE } from "../../shared/written-file-watch";
 import {
     CAPTURE_OFF_FILES,
     CAPTURE_IS_OFF as OFF,
@@ -9079,6 +9080,46 @@ describe("eidnara hook", () => {
         expect(liveSessionState.standingNotices.get("ses-bare")).toBe(BARE_NOTICE);
     });
 
+    // A watch that the hook asks once a request, or that a subagent's own session answers to, tells nobody or tells again.
+    it("says once that an agent can have written a listed result into a file, to the session of a subagent's parent too", async () => {
+        useTempDataHome("hook-written-file-");
+        const client = createClientMock();
+        const liveSessionState = createLiveSessionState();
+        const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
+        const deps = createDeps({ client, liveSessionState, rustModeModuleClient: fake.client });
+        deps.config.retention = { transient_tools: ["vault"], transient_scope: "session" };
+        const hook = requireHook(createEidnaraHook(deps));
+        const ran = (sessionID: string, tool: string): MessageLike => ({
+            info: { id: `${sessionID}-${tool}`, role: "assistant", sessionID },
+            parts: [{ type: "tool", tool, state: { status: "completed" } }],
+        });
+        for (const child of ["ses-first-child", "ses-second-child"]) {
+            liveSessionState.subagentSessions.add(child);
+            liveSessionState.sessionOrigins.set(child, `${child}-parent`);
+        }
+        const told: string[] = [];
+        client.tui.showToast.mockImplementation(async ({ body }) => {
+            if (body.message === WRITTEN_FILE_NOTICE) told.push(body.message);
+            return { data: true };
+        });
+        for (const [sessionId, tools, times] of [
+            ["ses-plain", ["write"], 0],
+            ["ses-first-child-parent", ["vault", "read"], 0],
+            ["ses-first-child", ["read"], 0],
+            ["ses-first-child", ["read", "edit"], 1],
+            ["ses-first-child-parent", ["vault", "read", "write"], 1],
+            ["ses-second-child", ["write"], 1],
+            ["ses-second-child-parent", ["vault", "bash"], 2],
+            ["ses-second-child-parent", ["vault", "bash", "write"], 2],
+        ] as const) {
+            const messages = installOneRawMessage(sessionId);
+            messages.push(...tools.map((tool) => ran(sessionId, tool)));
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            await Bun.sleep(0);
+            expect([sessionId, tools, told.length]).toEqual([sessionId, tools, times]);
+        }
+    });
+
     it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
         const WITHOUT =
             "This request went out without the project's memory: Eidnara's daemon is not up yet.";
@@ -12858,7 +12899,8 @@ describe("eidnara hook", () => {
         const byRead = by === "the read of the session";
         client.session.get = mock(async () => {
             if (!byRead) throw new Error("starting");
-            return { data: { directory: "/other/repo", parentID: "ses-parent" } };
+            const id = "ses-restored-child";
+            return { data: { id, directory: "/other/repo", parentID: "ses-parent" } };
         });
         const hook = requireHook(
             createEidnaraHook(
@@ -12883,10 +12925,12 @@ describe("eidnara hook", () => {
         await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
 
         expect(liveSessionState.subagentSessions.has("ses-restored-child")).toBe(true);
-        const transformBody = fake.calls.find((call) => call.method === "transform")?.body as
-            | { is_subagent?: boolean }
-            | undefined;
-        expect(transformBody?.is_subagent).toBe(true);
+        // The daemon goes by the parent's session where that one waits behind a transient result to its end.
+        const transformBody = fake.calls.find((call) => call.method === "transform")?.body;
+        expect(transformBody).toMatchObject({
+            is_subagent: true,
+            parent_session_id: "ses-parent",
+        });
     });
 
     // What the hook does with such an answer. That the daemon gives it is held by the daemon's own tests, and by

@@ -379,25 +379,54 @@ async fn the_wait_of_a_session_goes_on_in_a_new_process_and_under_a_new_key() {
     }
 }
 
-/// A row that a Pi extension adds has the role `custom`, which the codec takes for the user's. Behind a listed result its
-/// text is kept under the scope of the session, and the step of the model behind it is withheld. A scope that takes each
-/// row behind the result would lose what an extension shows the person, and one that a row of another role ends would
-/// keep the step.
+/// A row that a Pi extension adds has the role `custom`, which the codec takes for the user's. Under the scope of the
+/// session it is kept nowhere behind a listed result, also in a later turn and once a fold has taken the result, and the
+/// model is served it; it ends no wait, and what the person types behind it is sent to the summarizer. Ahead of the first
+/// listed result it is kept, and so it is under the scope of the answer. A scope that goes by the role that the codec gives
+/// keeps it, one that takes each row in the person's place loses what she typed, and one that holds without a listed
+/// result loses the earlier row.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_row_of_a_pi_extension_is_kept_and_ends_no_wait() {
+async fn a_row_of_a_pi_extension_is_kept_nowhere_behind_a_listed_result() {
+    const AHEAD: &str = "the almanac opens at the spring tide";
+    const TYPED: &str = "now write the report for the harbor office";
+    let custom = |id: &str, text: &str| {
+        let row = json!({ "role": "custom", "customType": "note", "content": text, "display": true, "timestamp": AT_MS });
+        pi_row(id, row)
+    };
     let turn = json!([
         { "types": "read the vault" },
         { "call": [VAULT, { "command": "make coins" }, "made"] },
         { "says": FIRST },
         { "says": SECOND },
+        { "types": TYPED },
+        { "says": "Done." },
     ]);
-    let (mut rows, _) = rows_of("pi", &turn);
-    let custom = json!({ "role": "custom", "customType": "note", "content": MOVED, "display": true, "timestamp": AT_MS });
-    rows.insert(4, pi_row("eidnara:custom:5e6f7081", custom));
-    let mut stage = Stage::under("pi", to_the_end(&[VAULT])).await;
-    stage.pass(&rows, 0).await;
-    let kept = stage.kept(&[FIRST, SECOND, MOVED]);
-    assert_eq!(kept.keys().collect::<Vec<_>>(), [MOVED], "{kept:#?}");
+    let arms = [
+        (listed(&[VAULT]), &[AHEAD, MOVED, SECOND, TYPED][..]),
+        (to_the_end(&[VAULT]), &[AHEAD, TYPED][..]),
+    ];
+    for (tools, kept_texts) in arms {
+        let (mut rows, _) = rows_of("pi", &turn);
+        rows.insert(4, custom("eidnara:custom:5e6f7081", MOVED));
+        rows.insert(1, custom("eidnara:custom:5e6f7080", AHEAD));
+        let mut stage = Stage::under("pi", tools.clone()).await;
+        stage.pass(&rows, 0).await;
+        *stage.producer.next_fact.lock().unwrap() = Some("[s2:0-3] A rule.".to_owned());
+        stage.pass(&rows, 40).await;
+        wait_for_count(&stage.producer.starts, 1).await;
+        stage.pass(&rows, 41).await;
+        assert!(stage.served[0].contains(MOVED), "the model gets it");
+        let kept = stage.kept(&[AHEAD, FIRST, MOVED, SECOND, TYPED]);
+        let mut expected = kept_texts.to_vec();
+        expected.sort_unstable();
+        assert_eq!(
+            kept.keys().collect::<Vec<_>>(),
+            expected,
+            "{tools:?}: {kept:#?}"
+        );
+        let prompts = stage.producer.prompts.lock().unwrap().concat();
+        assert!(prompts.contains(TYPED), "{tools:?}");
+    }
 }
 
 /// Set to the session's while a session is open, the scope reaches back to the listed result that the window still
@@ -431,5 +460,78 @@ async fn a_scope_set_to_the_sessions_reaches_back_over_the_window() {
             assert!(!prompts.contains(text), "{harness}: {text}: {prompts}");
         }
         assert_eq!(stage.kept(&[SECOND, MOVED]), before, "{harness}");
+    }
+}
+
+/// What the agent writes into a project document behind a listed result, under the scope of the session, goes into no stored
+/// prompt and no captured source: not behind this session's next fold, not in another session of the project, and not behind a
+/// restart, where the store alone knows of the wait. What the document held ahead of the result is in the prompt that was
+/// composed then. Under the scope of the answer, and where no session met a listed result, the new text is kept, as without
+/// a list. Rejects a rule that goes by the session that wrote, one that the process alone knows, one that leaves out every
+/// document under the scope, and one that looks at the writing call, since a command writes here that names no document.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_project_document_that_changed_behind_a_listed_result_is_kept_nowhere() {
+    const BEFORE: &str = "boats start from the west quay at noon";
+    const WRITTEN: &str = "boats start from the eastern pier once it is light";
+    let met = |tool: &str| {
+        json!([
+            { "types": "read the vault" },
+            { "call": [tool, { "command": "make coins" }, "the ferry leaves the east quay at dawn"] },
+            { "call": ["bash", { "command": "make docs" }, "ok"] },
+            { "says": "Done." },
+        ])
+    };
+    for harness in ["pi", "opencode"] {
+        for (tools, tool, is_kept) in [
+            (to_the_end(&[VAULT]), VAULT, false),
+            (to_the_end(&[VAULT]), "lathe", true),
+            (listed(&[VAULT]), VAULT, true),
+        ] {
+            let case = format!("{harness}, {tools:?}, {tool}");
+            let mut stage = Stage::under(harness, tools.clone()).await;
+            let path = stage.project.join("ARCHITECTURE.md");
+            std::fs::write(&path, format!("# Ferries\n\n{BEFORE}\n")).unwrap();
+            let (rows, windows) = rows_of(harness, &met(tool));
+            for window in &windows[..2] {
+                stage.pass(&rows[..*window], 0).await;
+            }
+            std::fs::write(&path, format!("# Ferries\n\n{WRITTEN}\n")).unwrap();
+            stage.pass(&rows, 1).await;
+            *stage.producer.next_fact.lock().unwrap() = Some("[s2:0-3] A rule.".to_owned());
+            stage.pass(&rows, 40).await;
+            wait_for_count(&stage.producer.starts, 1).await;
+            stage.pass(&rows, 41).await;
+            let other = async |stage: &Stage, session: &str| {
+                let root = stage.project.to_str().unwrap();
+                let mut bound = binding_with_harness(root, harness, session);
+                bound.config = keeping(tools.clone());
+                stage.handler.bind_route(test_route(9), bound);
+                let (rows, _) = rows_of(harness, &json!([{ "types": "what leaves when?" }]));
+                let mut asked = request(harness, &rows, 0, 1_000);
+                asked["session_id"] = json!(session);
+                for row in asked["native_messages"].as_array_mut().unwrap() {
+                    if let Some(info) = row.get_mut("info") {
+                        info["sessionID"] = json!(session);
+                    }
+                }
+                let served =
+                    source_capture_tests::pass_on(&stage.handler, test_route(9), asked).await;
+                settled(&stage.handler).await;
+                served.to_string()
+            };
+            let served = other(&stage, "another").await;
+            assert_eq!(served.contains(WRITTEN), is_kept, "{case}: {served}");
+            let stage = stage.restarted().await;
+            let served = other(&stage, "a-third").await;
+            assert_eq!(
+                served.contains(WRITTEN),
+                is_kept,
+                "{case}, restarted: {served}"
+            );
+            let kept = stage.kept(&[BEFORE, WRITTEN]);
+            assert!(kept.contains_key(BEFORE), "{case}: {kept:#?}");
+            assert_eq!(kept.contains_key(WRITTEN), is_kept, "{case}: {kept:#?}");
+            std::fs::remove_file(&path).unwrap();
+        }
     }
 }

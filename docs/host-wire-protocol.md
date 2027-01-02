@@ -3455,9 +3455,17 @@ the daemon takes the lists of two reads of the user's file together, the scope i
 
 Under `"session"` the first answer does not end the wait. Behind the first transient result in the window each step of
 the model is a transient answer, whatever it answers, and each tool result is a transient result, whether or not the
-list names its tool. Every other message goes as under `"answer"`: one under the role `user`, the task that opens a
-subagent's session among them, a Pi row of the role `custom`, which an extension adds, a command that the user ran with
-its output, and what the user types into `question`. Where a window holds no transient result, the wait that the last committed
+list names its tool. So is a Pi row of the role `custom`, which an extension adds. Every other message goes as under
+`"answer"`: one under the role `user`, a command that the user ran with its output, and what the user types into
+`question`.
+
+A `transform` of a subagent's session can name the session whose agent started it as `parent_session_id`, which OpenCode's
+plugin sends where OpenCode has named it. Where that session waits so, where its state cannot be read, and where the
+request of a subagent (`is_subagent`) names none, the subagent's session waits from its first message on: each message of
+it is withheld, those under the role `user` among them, since the parent's agent wrote its task. It then hands the wait on
+to a subagent of its own.
+
+Where a window holds no transient result, the wait that the last committed
 pass stored goes on behind the message that ended that pass's window. Where the window does not hold that message, it
 goes on behind the last message of which the daemon holds a stored row, and where it holds none, at the window's
 beginning. So neither a fold, nor the harness's own compaction, nor a turn that the user took back ends the wait. Of the
@@ -3469,6 +3477,14 @@ the scope `"answer"` a stored wait ends with the next answer, and what a pass ha
 not end only because the list cannot be read, at a result of a tool that the list does not name as far as it reads, goes
 on while the list cannot be read, also behind a fold. Behind the repair it is none: the first pass under a readable list
 awaits what its window shows.
+
+A file of the project that changes while a session waits to its end can hold what the result told its agent. The time of
+the wait goes from the first pass that showed the result to one hour behind the session's newest pass, and the daemon
+keeps both moments with the session's state. On a route that lists a tool, a configured project document whose inode
+changed in such a time of any session of the project goes into no prompt and no captured source: the pass takes it for one
+that cannot be read, so a source captured from it earlier stays. Where the daemon cannot read those times it takes none of
+the documents. A review that reads the project's files refuses such a file as `protected`. The file itself stays as the
+agent's tool wrote it.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)

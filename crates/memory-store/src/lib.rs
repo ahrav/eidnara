@@ -2704,6 +2704,10 @@ pub struct ModuleMeta {
     /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
+    /// The Unix milliseconds of the first and of the newest pass in which the session waited behind a transient result to its
+    /// own end. What changed in the project's files between them can say what the result held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transient_span_ms: Option<[i64; 2]>,
     /// Whether a pass of the session has withheld anything as transient. What it withheld stays withheld once the user's list
     /// names no tool any more, so where the daemon asks whether a route lists a tool, it asks this too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -10589,6 +10593,30 @@ impl MemoryStore {
         })
     }
 
+    /// [`ModuleMeta::transient_span_ms`] of each session with lineage on `project_root` that holds one. A state without one is
+    /// not parsed for it.
+    ///
+    /// # Errors
+    ///
+    /// Fails where the store does, and where a state that names one does not hold it as it is written.
+    pub fn transient_spans_on(
+        &self,
+        project_root: &str,
+    ) -> Result<Vec<[i64; 2]>, MemoryStoreError> {
+        let spans: Vec<String> = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT meta->'$.transient_span_ms' FROM transform_session_roots JOIN cache_state USING(session_id)
+                  WHERE project_root = ?1 AND instr(meta, '\"transient_span_ms\"') > 0",
+            )?
+            .query_map(params![project_root], |row| row.get(0))?
+            .collect()
+        })?;
+        let spans = spans.iter().map(|span| serde_json::from_str(span));
+        spans
+            .collect::<Result<_, _>>()
+            .map_err(|error: serde_json::Error| MemoryStoreError::Serde(error.to_string()))
+    }
+
     /// `meta.revert_epoch` without deserializing the row: absent is `0`, the serde default;
     /// a JSON `null`, a boolean, a float, a string, or a negative integer is refused as serde
     /// refuses it. SQLite hands an integer above `i64::MAX` back as a float, so such an
@@ -15643,6 +15671,7 @@ impl MemoryStore {
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
                 has_withheld: prior_meta.has_withheld,
+                transient_span_ms: prior_meta.transient_span_ms,
                 // Whose answer is withheld is no matter of the folds.
                 transient_behind: prior_meta.transient_behind.map(|behind| {
                     let first = prior_meta.first_message_digest.as_deref();

@@ -39,7 +39,7 @@ use crate::memory_render::{
     CHANGED_SINCE_STATED_SECTION, M0Inputs, M1_PLACEHOLDER, delivered_changes,
     render_delivered_memory_block_with, render_m0,
 };
-use crate::project_docs::read_project_docs_canonical;
+use crate::project_docs::read_project_docs;
 pub use crate::prompt_surface::PromptSurfacePreset;
 use crate::prompt_surface::PromptSurfaceSelection;
 use crate::scheduler::{
@@ -629,6 +629,8 @@ pub struct ProducerContext<'a> {
     pub inject_docs: bool,
     /// The configured documents the prompt block reads, in order.
     pub project_doc_files: &'a [crate::project_docs::DocumentPath],
+    /// The times in which a change of one of them keeps it out ([`crate::wait_spans`]).
+    pub(crate) document_waits: &'a [[i64; 2]],
     /// The bound route's transient tools. No request states them.
     pub(crate) transient_tools: &'a TransientTools,
     /// Where the pass leaves the configured documents it reads, when source capture takes them.
@@ -1038,6 +1040,9 @@ pub struct TransformRequest {
     /// The model's answers to their results in the window that the pass came in with.
     #[serde(skip)]
     pub(crate) transient_answers: TransientAnswers,
+    /// What the pass stores as [`ModuleMeta::transient_span_ms`], where its session waits to its own end.
+    #[serde(skip)]
+    pub(crate) transient_span_ms: Option<[i64; 2]>,
     /// The v2 wire requires `serializer_profile`; parsing it as a string permits typed errors for missing values.
     /// Unknown `serializer_profile` values return the typed contract error rather than Serde's malformed-request error.
     pub serializer_profile: String,
@@ -1052,6 +1057,9 @@ pub struct TransformRequest {
     /// Primary sessions compose the cache prefix. Where Eidnara folds, a subagent takes the project-memory block alone, and keeps its reduction plumbing.
     #[serde(default)]
     pub is_subagent: bool,
+    /// The session whose agent started this subagent, as far as the harness names one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<String>,
     /// `protected_tags` protects the newest active tag rows from emergency reduction.
     #[serde(default = "default_protected_tags")]
     pub protected_tags: usize,
@@ -1280,6 +1288,8 @@ struct TransformRequestWire {
     upgrade_state: String,
     #[serde(default)]
     is_subagent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parent_session_id: Option<String>,
     #[serde(default = "default_protected_tags")]
     protected_tags: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1398,12 +1408,14 @@ impl<'de> Deserialize<'de> for TransformRequest {
             coverage: None,
             transient_tools: TransientTools::default(),
             transient_answers: TransientAnswers::default(),
+            transient_span_ms: None,
             serializer_profile: wire.serializer_profile.unwrap_or_default(),
             session_id: wire.session_id,
             render_config: wire.render_config,
             system_prompt_hash: wire.system_prompt_hash,
             upgrade_state: wire.upgrade_state,
             is_subagent: wire.is_subagent,
+            parent_session_id: wire.parent_session_id,
             protected_tags: wire.protected_tags,
             provider_id: wire.provider_id,
             model_key: wire.model_key,
@@ -3920,7 +3932,11 @@ fn compose_additive_m0(
 ) -> AdditiveM0Composition {
     let (selected_memories, row_handle) = ctx.project_memory_block();
     let mut docs = if ctx.inject_docs {
-        read_project_docs_canonical(ctx.project_directory, ctx.project_doc_files)
+        read_project_docs(
+            ctx.project_directory,
+            ctx.project_doc_files,
+            ctx.document_waits,
+        )
     } else {
         crate::project_docs::ProjectDocs::default()
     };
@@ -5987,6 +6003,7 @@ fn apply_once(
         inject_memory: ctx.injects_memory(),
         inject_docs: ctx.inject_docs,
         project_doc_files: ctx.project_doc_files,
+        document_waits: ctx.document_waits,
         document_reads: ctx.document_reads,
         temporal_awareness: ctx.temporal_awareness,
         legacy_history_segment_seqs: None,
@@ -6213,6 +6230,7 @@ fn apply_once(
                                     inject_memory: ctx.injects_memory(),
                                     inject_docs: ctx.inject_docs,
                                     project_doc_files: ctx.project_doc_files,
+                                    document_waits: ctx.document_waits,
                                     document_reads: ctx.document_reads,
                                     temporal_awareness: ctx.temporal_awareness,
                                     legacy_history_segment_seqs: meta
@@ -6438,6 +6456,7 @@ fn apply_once(
                             inject_memory: ctx.injects_memory(),
                             inject_docs: ctx.inject_docs,
                             project_doc_files: ctx.project_doc_files,
+                            document_waits: ctx.document_waits,
                             document_reads: ctx.document_reads,
                             temporal_awareness: ctx.temporal_awareness,
                             legacy_history_segment_seqs: meta
@@ -7746,6 +7765,7 @@ fn apply_ingress_scalars(
 ) {
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
+    meta.transient_span_ms = req.transient_span_ms.or(meta.transient_span_ms);
     meta.has_withheld |=
         !req.transient_answers.is_empty() || projection.blocks.iter().any(|block| block.transient);
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.
@@ -16920,12 +16940,14 @@ pub(crate) mod tests {
             coverage: None,
             transient_tools: TransientTools::default(),
             transient_answers: TransientAnswers::default(),
+            transient_span_ms: None,
             serializer_profile: "owned-llmrunner".to_string(),
             session_id: session.to_string(),
             render_config: cfg.to_string(),
             system_prompt_hash: String::new(),
             upgrade_state: String::new(),
             is_subagent: false,
+            parent_session_id: None,
             protected_tags: 20,
             provider_id: None,
             model_key: None,
@@ -17011,6 +17033,7 @@ pub(crate) mod tests {
             memory_auto_inject: true,
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths_for_test(),
+            document_waits: &[],
             transient_tools: TransientTools::none(),
             document_reads: None,
             temporal_awareness: true,

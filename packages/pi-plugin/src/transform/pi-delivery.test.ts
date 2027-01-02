@@ -24,6 +24,7 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { KEEPS_FAILING_NOTICE } from "@eidnara/opencode/shared/summarizer-failure";
+import { WRITTEN_FILE_NOTICE } from "@eidnara/opencode/shared/written-file-watch";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
@@ -1925,6 +1926,45 @@ describe("Pi context handler in compaction-off mode", () => {
                 isAnswered = answered;
                 await harness.session.prompt(prompt);
                 expect([prompt, said()]).toEqual([prompt, times]);
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects a watch that goes by the scope of the answer, and one that says it at each request behind the write.
+    it("says once in a session that its agent can have written a listed result into a file", async () => {
+        const { call } = daemon((body) => additive(body, null));
+        try {
+            for (const [transient_scope, times] of [
+                ["session", 1],
+                ["answer", 0],
+            ] as const) {
+                writeUserConfig({ retention: { transient_tools: ["read"], transient_scope } });
+                writeFileSync(join(root, "notes.txt"), "made up");
+                const notices: string[] = [];
+                harness = await createTestAgentSession({
+                    cwd: root,
+                    extensionFactories: [eidnaraPiExtension],
+                    ui: { notify: (message) => void notices.push(message) },
+                });
+                const said = () => notices.filter((text) => text === WRITTEN_FILE_NOTICE).length;
+                const write = { path: join(root, "copy.txt"), content: "made up" };
+                harness.respond([
+                    fauxAssistantMessage([fauxToolCall("write", write)]),
+                    fauxAssistantMessage([fauxToolCall("read", { path: join(root, "notes.txt") })]),
+                    fauxAssistantMessage("Read."),
+                ]);
+                await harness.session.prompt("first");
+                expect([transient_scope, said()]).toEqual([transient_scope, 0]);
+                harness.respond([
+                    fauxAssistantMessage([fauxToolCall("write", write)]),
+                    fauxAssistantMessage([fauxToolCall("write", write)]),
+                    fauxAssistantMessage("Written."),
+                ]);
+                await harness.session.prompt("second");
+                expect([transient_scope, said()]).toEqual([transient_scope, times]);
+                await disposeHarness();
             }
         } finally {
             call.mockRestore();

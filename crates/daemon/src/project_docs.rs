@@ -198,7 +198,7 @@ pub(crate) enum DocumentRead {
 #[cfg(test)]
 pub(crate) fn read_document(root: &Path, path: &DocumentPath) -> DocumentRead {
     open_root(root).map_or(DocumentRead::Unreadable, |root| {
-        read_beneath(root.as_fd(), path, &open_beneath)
+        read_beneath(root.as_fd(), path, &[], &open_beneath)
     })
 }
 
@@ -224,8 +224,13 @@ type OpenBeneath<'a> = &'a dyn Fn(BorrowedFd<'_>, &str, OFlags) -> rustix::io::R
 /// its parent resolves beneath the root. A parent that is absent, a symlink, across a mount, or
 /// unopenable is `Unreadable`; a final-component symlink is `NotRegular`. On a host that refuses
 /// `openat2` itself, a top-level path opens with `openat` relative to the root descriptor and
-/// every nested path is `Unreadable`.
-fn read_beneath(root: BorrowedFd<'_>, path: &DocumentPath, open: OpenBeneath<'_>) -> DocumentRead {
+/// every nested path is `Unreadable`. So is a file that changed in one of `waits` ([`crate::wait_spans`]).
+fn read_beneath(
+    root: BorrowedFd<'_>,
+    path: &DocumentPath,
+    waits: &[[i64; 2]],
+    open: OpenBeneath<'_>,
+) -> DocumentRead {
     let (parent, name) = match path.as_str().rsplit_once('/') {
         Some((parent, name)) => (Some(parent), name),
         None => (None, path.as_str()),
@@ -274,8 +279,14 @@ fn read_beneath(root: BorrowedFd<'_>, path: &DocumentPath, open: OpenBeneath<'_>
             .unwrap_or(0)
             .saturating_add(1),
     );
-    match file.take(MAX_PROJECT_DOC_BYTES + 1).read_to_end(&mut raw) {
+    let read = (&file)
+        .take(MAX_PROJECT_DOC_BYTES + 1)
+        .read_to_end(&mut raw);
+    // Asked behind the read, so a change during it counts.
+    let is_open = (file.metadata()).is_ok_and(|now| !crate::wait_spans::hold(waits, &now));
+    match read {
         Err(_) => DocumentRead::Unreadable,
+        Ok(_) if !is_open => DocumentRead::Unreadable,
         Ok(_) if raw.len() as u64 > MAX_PROJECT_DOC_BYTES => DocumentRead::Oversize,
         Ok(_) => String::from_utf8(raw).map_or(DocumentRead::NotUtf8, DocumentRead::Text),
     }
@@ -322,14 +333,19 @@ pub(crate) fn restore_reads(sink: Option<&DocumentReads>, reads: Option<Composed
 /// order.
 /// A non-empty block places [`PROJECT_DOCS_FRAME`] on the first line after `<project-docs>`.
 /// `rendered_block` XML-escapes file names and content. This function does not
-/// panic for filesystem or decoding failures.
-pub fn read_project_docs_canonical(project_directory: &str, files: &[DocumentPath]) -> ProjectDocs {
+/// panic for filesystem or decoding failures. A file that changed in one of `waits` ([`crate::wait_spans`]) is skipped as an
+/// unreadable one.
+pub fn read_project_docs(
+    project_directory: &str,
+    files: &[DocumentPath],
+    waits: &[[i64; 2]],
+) -> ProjectDocs {
     let root = open_root(Path::new(project_directory));
     let reads: Vec<(DocumentPath, DocumentRead)> = files
         .iter()
         .map(|path| {
             let read = root.as_ref().map_or(DocumentRead::Unreadable, |root| {
-                read_beneath(root.as_fd(), path, &open_beneath)
+                read_beneath(root.as_fd(), path, waits, &open_beneath)
             });
             (path.clone(), read)
         })
@@ -375,6 +391,15 @@ pub fn read_project_docs_canonical(project_directory: &str, files: &[DocumentPat
         rendered_block,
         reads,
     }
+}
+
+/// [`read_project_docs`] where no session of the project waits.
+#[cfg(test)]
+pub(crate) fn read_project_docs_canonical(
+    project_directory: &str,
+    files: &[DocumentPath],
+) -> ProjectDocs {
+    read_project_docs(project_directory, files, &[])
 }
 
 const PROJECT_DOCS_OPEN: &str = "<project-docs>\n";
@@ -772,7 +797,8 @@ mod tests {
             rustix::io::Errno::INVAL,
             rustix::io::Errno::OPNOTSUPP,
         ] {
-            let read = |path: &str| read_beneath(root.as_fd(), &doc(path), &|_, _, _| Err(errno));
+            let read =
+                |path: &str| read_beneath(root.as_fd(), &doc(path), &[], &|_, _, _| Err(errno));
             assert_eq!(
                 read("ARCHITECTURE.md"),
                 DocumentRead::Text("text".to_owned()),
@@ -783,7 +809,7 @@ mod tests {
             assert_eq!(read("docs/A.md"), DocumentRead::Unreadable, "{errno:?}");
         }
         assert_eq!(
-            read_beneath(root.as_fd(), &doc("ARCHITECTURE.md"), &|_, _, _| Err(
+            read_beneath(root.as_fd(), &doc("ARCHITECTURE.md"), &[], &|_, _, _| Err(
                 rustix::io::Errno::XDEV
             )),
             DocumentRead::Unreadable,

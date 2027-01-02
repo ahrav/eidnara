@@ -29,7 +29,7 @@ use crate::memory_render::{
     render_delivered_memory_block_with, render_m0_counted, render_memory_line,
     render_memory_line_without_number,
 };
-use crate::project_docs::{LAST_FILE_CLOSE, WITHHELD_PROJECT_DOCS, read_project_docs_canonical};
+use crate::project_docs::{LAST_FILE_CLOSE, WITHHELD_PROJECT_DOCS, read_project_docs};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct M0Composition {
@@ -68,6 +68,8 @@ pub struct M0ComposeInputs<'a> {
     pub inject_docs: bool,
     /// The configured documents the project-docs block reads, in order.
     pub project_doc_files: &'a [crate::project_docs::DocumentPath],
+    /// The times in which a change of one of them keeps it out ([`crate::wait_spans`]).
+    pub(crate) document_waits: &'a [[i64; 2]],
     /// Where the pass leaves the configured documents it reads, when source capture takes them.
     pub(crate) document_reads: Option<&'a crate::project_docs::DocumentReads>,
     /// `temporal_awareness` gates temporal heading dates at render time, including rows persisted by a prior pass.
@@ -604,7 +606,11 @@ pub fn compose_m0(
     let selected_memories: &[CanonicalMemory] = if inputs.inject_memory { memories } else { &[] };
 
     let mut docs = if inputs.inject_docs {
-        read_project_docs_canonical(inputs.project_directory, inputs.project_doc_files)
+        read_project_docs(
+            inputs.project_directory,
+            inputs.project_doc_files,
+            inputs.document_waits,
+        )
     } else {
         crate::project_docs::ProjectDocs::default()
     };
@@ -1351,6 +1357,7 @@ mod bounded_read_tests {
             inject_memory: false,
             inject_docs: false,
             project_doc_files: &[],
+            document_waits: &[],
             document_reads: None,
             temporal_awareness: true,
             legacy_history_segment_seqs: legacy,
@@ -2191,6 +2198,7 @@ mod correction_compose_tests {
                 inject_memory: false,
                 inject_docs: false,
                 project_doc_files: &[],
+                document_waits: &[],
                 document_reads: None,
                 temporal_awareness: true,
                 legacy_history_segment_seqs: None,

@@ -1107,6 +1107,7 @@ export interface TransformPassSource {
      */
     sessionFlags?(): {
         readonly is_subagent: boolean;
+        readonly parent_session_id?: string;
         readonly terse_text_compression_enabled: boolean;
     };
     /**
