@@ -33,6 +33,7 @@ import {
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { HostClient } from "./shared/host-client";
 import * as hostLifecycle from "./shared/host-lifecycle";
+import { startObstacle } from "./shared/host-lifecycle/policy";
 import {
     CONNECTION_FILE_ABSENT_NOTICE,
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
@@ -1382,6 +1383,35 @@ describe("automatic startup notices", () => {
         }
     });
 
+    // Rejects a toast that takes the doctor out by a word of the path, and a text whose path comes ahead of what to do.
+    test.each([
+        ["holds the setting's name", "/srv/host.connection_file/data", true],
+        ["is long", `/srv/${"d".repeat(400)}`, false],
+    ])("a toast on a data root whose path %s keeps the doctor and what to do", async (_, root, isShown) => {
+        const sent: RpcNotification[] = [];
+        registerNotificationSink({
+            sessionId: "ses_other_project",
+            protocol: 2,
+            send: (notification) => sent.push(notification),
+        });
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const reason = "unsupported_filesystem";
+            const obstacle = startObstacle(reason, root);
+            refuseStart(reason, "set_data_directory", undefined, "stopped", obstacle);
+            const [message = ""] = toasts(sent).map((toast) => toast.message);
+            expect(message).toStartWith("Run `eidnara doctor --harness opencode` for details.\n");
+            expect(message).toContain("Set XDG_DATA_HOME");
+            expect(message).toContain('by the steps in the README ("Another `XDG_DATA_HOME`")');
+            expect(message.includes(root)).toBe(isShown);
+            // Where nothing folds, six words more stand in it, and two of the doctor's go.
+            expect(wordsIn(message) + 6 - 2).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
     test("a live TUI gets no toast for a healthy start and one storage toast per process", async () => {
         const sent: RpcNotification[] = [];
         registerNotificationSink({
@@ -1418,9 +1448,30 @@ describe("automatic startup notices", () => {
             await demandStart(demand);
             expect(toasts(sent).slice(1)).toEqual([STORAGE_TOAST]);
             expect(logLines(logErrorSpy, "storage_unavailable")).toHaveLength(1);
+        } finally {
+            policySpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
 
+    test("what is told of the daemon that host.connection_file names leaves the doctor out", async () => {
+        const sent: RpcNotification[] = [];
+        registerNotificationSink({
+            sessionId: "ses_other_project",
+            protocol: 2,
+            send: (notification) => sent.push(notification),
+        });
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ host: { connection_file: join(dataHome, "named.json") } }),
+        );
+        const policySpy = realLazyStartOver(() => ({ result: STARTED, storage: "ready" }));
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const demandStart = configuredDemandStart();
             for (let report = 0; report < 2; report++) demandStart.reportForeignDaemon?.();
-            expect(toasts(sent).slice(2)).toEqual([
+            expect(toasts(sent)).toEqual([
                 { ...STORAGE_TOAST, message: NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE },
             ]);
 
@@ -1439,7 +1490,7 @@ describe("automatic startup notices", () => {
                     await expect(status(transport)).rejects.toThrow();
             }
             const message = `${CONNECTION_FILE_ABSENT_NOTICE} The file: ${connectionFile}`;
-            expect(toasts(sent).slice(3)).toEqual([{ ...STORAGE_TOAST, message }]);
+            expect(toasts(sent).slice(1)).toEqual([{ ...STORAGE_TOAST, message }]);
             expect(message.length).toBeGreaterThan(480);
             expect(logLines(logErrorSpy, "is not there")).toEqual([
                 `[eidnara] ${CONNECTION_FILE_ABSENT_NOTICE}`,

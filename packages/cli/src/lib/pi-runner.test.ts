@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
 import {
     chmodSync,
     existsSync,
@@ -17,7 +18,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { unfitPi, unfitPiPath } from "@eidnara/opencode/shared/runner-offer";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { leaveLink, linkedSentence } from "@eidnara/opencode/testing/linked-directory";
+import { mountNotTold, mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
 import npmPackage from "../../../../release/pi-runner/package.json";
 import npmLock from "../../../../release/pi-runner/package-lock.json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -412,6 +415,32 @@ describe.if(process.platform === "linux" && process.arch === "x64")(
             expect(runnerRoot()).toEqual({ refused: linkedSentence(own) });
             expect(readdirSync(join(data, "elsewhere"))).toEqual([]);
         });
+
+        // Rejects a line that loses which cause it is, and one that adds a second text to another reason's.
+        it("names the data root on which nothing may run, and behind it what the mount check found", () => {
+            const read = fs.readFileSync;
+            let mounts = "";
+            const mounted = spyOn(fs, "readFileSync").mockImplementation(((...of) =>
+                of[0] === "/proc/self/mounts" ? mounts : read(...of)) as typeof read);
+            try {
+                for (const [table, detail, said] of [
+                    [mountTable(data, "rw,noexec"), "data root mount is noexec", noProgramRuns],
+                    ["host:/x / nfs4 rw 0 0\n", "unsupported filesystem type nfs4", noProgramRuns],
+                    ["", "no mount contains the data root", mountNotTold],
+                ] as const) {
+                    mounts = table;
+                    expect(runnerRoot()).toEqual({
+                        refused: `${said(shellQuote(data))} The data root cannot be used: ${detail}.`,
+                    });
+                }
+                chmodSync(data, 0o777);
+                expect(runnerRoot()).toEqual({
+                    refused: expect.not.stringContaining("The data root cannot be used"),
+                });
+            } finally {
+                mounted.mockRestore();
+            }
+        });
     },
 );
 
@@ -607,6 +636,15 @@ describe.if(process.platform === "linux" && process.arch === "x64")("the offer o
             ],
             fetches: 0,
         });
+        // A path can hold what a terminal obeys. Rejects a warning that hands it on as it is.
+        const unsafe = "/srv/\u001b[2Kda\nta";
+        for (const own of [
+            { root: () => ({ refused: `Not '${unsafe}'.` }) },
+            { root: () => ({ root: unsafe }), freeBytes: () => 0 },
+        ]) {
+            const { said } = await offered(true, own);
+            expect(said).toEqual([expect.stringContaining("/srv/\\u001b[2Kda\\u000ata")]);
+        }
         const full = await offered(true, { freeBytes: () => 425_000_000 });
         expect(full.said).toEqual([
             `warn: Eidnara can fetch a Pi for its own calls, which needs 426 MB free below ${data}, and 425 MB are. ${WITHOUT} Once there is room, run \`eidnara setup --harness pi\` again.`,

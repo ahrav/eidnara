@@ -171,7 +171,7 @@ const isUnfolded = (config: Parameters<typeof foldsNothing>[0]): boolean =>
     foldsNothing(config, { harnessUnavailable: "no_daemon" });
 
 /** The remedy leads the message, so a clipped notice still shows it. Behind it comes what to do where nothing folds. */
-function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
+function startRefusalToast(notice: string, unfolded: boolean, isManaged: boolean): TuiToast {
     const byHarness = startNoticeRemedy("opencode");
     const remedy = notice.endsWith(SESSION_OUTDATED)
         ? SESSION_OUTDATED
@@ -184,8 +184,8 @@ function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
     const at = isOfNewStore ? -1 : notice.lastIndexOf(` ${remedy}`);
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
     const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
-    // `eidnara doctor` checks no daemon that `host.connection_file` names, and finds nothing wrong with a new store.
-    const leads = !isOfNewStore && !notice.includes("host.connection_file");
+    // The doctor finds nothing wrong with a new store.
+    const leads = isManaged && !isOfNewStore;
     const message = (lead: string): string =>
         [leads && lead, unfolded && TYPE_COMPACT, shown].filter(Boolean).join("\n");
     // The doctor's sentence is two words shorter without its harness, and leads where the one with it finds no room.
@@ -277,7 +277,9 @@ const server: Plugin = async (ctx) => {
     startRefusals.listen((notice, logged, saysNoDaemon) => {
         log.error(`[eidnara] ${logged}`);
         const unfolded = saysNoDaemon && isUnfolded(loadedPluginConfig.config);
-        const toast = startRefusalToast(notice, unfolded);
+        // `eidnara doctor` checks no daemon that `host.connection_file` names.
+        const isManaged = loadedPluginConfig.config.host?.connection_file === undefined;
+        const toast = startRefusalToast(notice, unfolded, isManaged);
         if (newStoreTitle(notice) !== undefined) {
             newStoreToast = toast;
             return tellNewStore(showLong);
