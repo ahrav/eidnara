@@ -1,0 +1,670 @@
+
+// ---- the clock cases (build `shim`: the tip's objects linked with clockshim.so ahead of libc) ----
+const HOUR = 3_600, DAY = 86_400;
+
+// P0: the same words handed in under two part ids, no fault: is the rule stored once or twice?
+cases["p0-same-words-two-part-ids"] = { build: "plain", run: async (at) => {
+    const marker = "twicewort";
+    const host = await evening(at);
+    await host.offer([part(marker, "m-1")]);
+    const first = await host.work();
+    const taken = first?.outcome === "work" ? await host.result(first.work_id, scripted(first)) : null;
+    await host.offer([part(marker, "m-2")]);
+    const second = await host.work();
+    const again = second?.outcome === "work" ? await host.result(second.work_id, scripted(second)) : null;
+    at.queue();
+    await host.close();
+    const held = await morning(at, marker);
+    return `part m-1: work ${word(first)}, result ${word(taken)}; the same words as part m-2: work ${word(second)}, result ${word(again)}; records of the rule: ${held}`;
+}};
+
+/** offer, work, a step of the clock between two of the steps, result: `between` is 1 (offer|work) or 2 (work|result). */
+function stepped(marker: string, seconds: number, between: 1 | 2): Run {
+    return async (at) => {
+        const host = await evening(at);
+        const offered = await host.offer([part(marker)]);
+        if (between === 1) at.setClock(seconds);
+        at.queue();
+        let next = await until_work(at, host, 200_000, 10_000);
+        if (between === 2) at.setClock(seconds);
+        const taken = next.work ? await host.result(next.work.work_id, scripted(next.work)) : null;
+        at.queue();
+        const after = await host.work();
+        await host.close();
+        const held = await morning(at, marker);
+        return `offer: ${word(offered)}; work after ${next.seconds.toFixed(0)} s: ${word(next.work)}; result: ${word(taken)}; work again: ${word(after)}; records of the rule: ${held}`;
+    };
+}
+// C1, C2: the laptop sleeps eight hours (the system clock +8 h, the elapsed clock stands).
+cases["c1-sleep-8h-between-work-and-result"] = { build: "shim", run: stepped("sleepwort", 8 * HOUR, 2) };
+cases["c2-sleep-8h-between-offer-and-work"] = { build: "shim", run: stepped("dozewort", 8 * HOUR, 1) };
+// C3: it sleeps eight days.
+cases["c3-sleep-8d-between-offer-and-work"] = { build: "shim", run: stepped("weekwort", 8 * DAY, 1) };
+cases["c3b-sleep-31d-between-offer-and-work"] = { build: "shim", run: stepped("monthwort", 31 * DAY, 1) };
+// C4, C5: the network sets the clock back an hour.
+cases["c4-back-1h-between-offer-and-work"] = { build: "shim", run: stepped("backwort", -HOUR, 1) };
+cases["c5-back-1h-between-work-and-result"] = { build: "shim", run: stepped("rearwort", -HOUR, 2) };
+cases["c4b-back-8d-between-offer-and-work"] = { build: "shim", run: stepped("agowort", -8 * DAY, 1) };
+
+/** offer, work, then no result: the host is gone. The clock steps by `seconds` right behind the `work`. Answers how long
+ *  it takes until a `work` hands the piece out again. */
+function lapsed(marker: string, seconds: number): Run {
+    return async (at) => {
+        let host = await evening(at);
+        await host.offer([part(marker)]);
+        const first = await host.work();
+        const leased = Date.now();
+        if (seconds) at.setClock(seconds);
+        at.queue("queue behind the lease");
+        await host.close();
+        at.note("the host that held the lease is gone; a new host of the same session asks for work every 10 s");
+        host = await evening(at, "host2");
+        const next = await until_work(at, host, 900_000, 10_000);
+        host = next.gateway;
+        const gap = (Date.now() - leased) / 1000;
+        at.queue("queue at the second lease");
+        const taken = next.work ? await host.result(next.work.work_id, scripted(next.work)) : null;
+        await host.close();
+        const held = await morning(at, marker);
+        return `first work: ${word(first)} with lease_ms ${first?.lease_ms}; no result; the piece is handed out again ${gap.toFixed(0)} s behind the first lease: ${word(next.work)}; its result: ${word(taken)}; records of the rule: ${held}`;
+    };
+}
+cases["l0-lease-lapses-no-step"] = { build: "shim", run: lapsed("lapsewort", 0) };
+cases["l1-lease-lapses-back-1h"] = { build: "shim", run: lapsed("lapseback", -HOUR) };
+cases["l2-lease-lapses-back-100s"] = { build: "shim", run: lapsed("lapsehundred", -100) };
+cases["l3-lease-lapses-sleep-8h"] = { build: "shim", run: lapsed("lapsesleep", 8 * HOUR) };
+
+/** offer, work, the result is the outcome `outcome`; the clock steps by `seconds`; how long until the piece comes again. */
+function handed_back(marker: string, outcome: string, seconds: number): Run {
+    return async (at) => {
+        let host = await evening(at);
+        await host.offer([part(marker)]);
+        const first = await host.work();
+        const back = await host.outcome(first.work_id, outcome);
+        const began = Date.now();
+        at.queue(`queue behind ${outcome}`);
+        if (seconds) at.setClock(seconds);
+        const next = await until_work(at, host, 900_000, 5_000);
+        host = next.gateway;
+        const gap = (Date.now() - began) / 1000;
+        at.queue("queue at the second lease");
+        const taken = next.work ? await host.result(next.work.work_id, scripted(next.work)) : null;
+        await host.close();
+        const held = await morning(at, marker);
+        return `result with outcome ${outcome}: ${word(back)}; the piece is handed out again ${gap.toFixed(0)} s later: ${word(next.work)}; its result: ${word(taken)}; records of the rule: ${held}`;
+    };
+}
+cases["f0-cancelled-no-step"] = { build: "shim", run: handed_back("cancelwort", "cancelled", 0) };
+cases["f1-cancelled-back-1h"] = { build: "shim", run: handed_back("cancelback", "cancelled", -HOUR) };
+cases["f2-failed-no-step"] = { build: "shim", run: handed_back("failwort", "failed", 0) };
+cases["f3-failed-back-1h"] = { build: "shim", run: handed_back("failback", "failed", -HOUR) };
+cases["f4-failed-back-100s"] = { build: "shim", run: handed_back("failhundred", "failed", -100) };
+
+/** The scripted model with other words: each message of `user` becomes one memory whose content is `reword(text)`. */
+function reworded(work: { prompt: string }, reword: (text: string) => string): string {
+    const prompt = JSON.parse(work.prompt) as { messages: { id: string; role: string; text: string }[] };
+    const decisions = prompt.messages.map((message) => ({
+        message_id: message.id,
+        memories: message.role === "user" ? [{ category: "CONFIG_VALUES", content: reword(message.text), quote: message.text, speaker: "user" }] : [],
+    }));
+    return JSON.stringify({ version: 1, decisions });
+}
+const holds = (work: any, marker: string) => (work?.prompt && JSON.parse(work.prompt).messages.some((m: any) => m.text.includes(marker)) ? "yes" : "no");
+function erase(at: Case, key: string) {
+    const ran = at.host(["workspace", "erase-record", "--workspace", "ws-h696", "--key", key, "--operator", "h696", "--principal", "ada"]);
+    at.note(`operator: workspace erase-record --key ${key}: exit ${ran.status}; stdout: ${ran.out.slice(0, 400)}; stderr: ${ran.err.slice(0, 300)}`);
+    return ran;
+}
+
+/** A rule is typed and captured while the system clock is `behind` seconds behind; the network sets the clock; the
+ *  operator erases the record (where `erase`); an hour passes (`hour`: real, played by the clock, or none) with an
+ *  offer ahead of it and one behind it; then the host hands the first part in again, unchanged. */
+function forgotten(marker: string, o: { behind: number; hour: "real" | "played" | "none"; erase: boolean; reword: boolean }): Run {
+    return async (at) => {
+        let host = await evening(at);
+        const offered = await host.offer([part(marker, "m-1")]);
+        const first = await host.work();
+        const taken = first?.outcome === "work" ? await host.result(first.work_id, scripted(first)) : null;
+        at.queue("queue behind the first capture");
+        const found = await host.find(marker);
+        const key = found?.results?.[0]?.key ?? "";
+        if (o.behind) at.setClock(0);
+        let erased = "";
+        if (o.erase && key) {
+            const ran = erase(at, key);
+            erased = `erase-record: exit ${ran.status}; `;
+            await host.find(marker);
+        }
+        const q1 = await host.offer([{ id: "m-2", by: "user", text: "Use four spaces in this project, first reminder." }]);
+        const w1 = await host.work();
+        if (w1?.outcome === "work") await host.result(w1.work_id, scripted(w1));
+        if (o.hour === "real") {
+            at.note("61.5 minutes pass by the worker's clock; nothing is touched meanwhile");
+            await host.close();
+            await sleep(61.5 * 60_000);
+            host = await evening(at, "host-later");
+        } else if (o.hour === "played") {
+            at.setClock(at.offset + 3_605);
+        }
+        const q2 = await host.offer([{ id: "m-3", by: "user", text: "Use four spaces in this project, second reminder." }]);
+        const w2 = await host.work();
+        if (w2?.outcome === "work") await host.result(w2.work_id, scripted(w2));
+        at.queue("queue ahead of the first part's second hand-in");
+        const again = await host.offer([part(marker, "m-1")]);
+        at.queue("queue behind the first part's second hand-in");
+        const second = await host.work();
+        let back = null;
+        if (second?.outcome === "work") {
+            const output = o.reword ? reworded(second, (text) => `${text} (The user holds to it.)`) : scripted(second);
+            back = await host.result(second.work_id, output);
+        }
+        await host.close();
+        const held = await morning(at, marker);
+        return `first offer (clock ${o.behind ? `${o.behind / DAY} days behind` : "right"}): ${word(offered)}, work ${word(first)}, result ${word(taken)}; ${erased}offers ahead of and behind the hour (${o.hour}): ${word(q1)}, ${word(q2)}; the first part handed in again unchanged: ${word(again)}; work: ${word(second)} (holds the first part's words: ${holds(second, marker)}); its result: ${word(back)}; records of the rule in a new session: ${held}`;
+    };
+}
+const behind = (days: number) => (at: Case) => at.setClock(-days * DAY);
+// The control: the clock is right at the first offer.
+cases["k0-known-part-clock-right-hour-played"] = { build: "shim", run: forgotten("knownwort", { behind: 0, hour: "played", erase: true, reword: false }) };
+cases["k1-clock-31d-behind-hour-played-erased"] = { build: "shim", before: behind(31), run: forgotten("forgotwort", { behind: 31 * DAY, hour: "played", erase: true, reword: false }) };
+cases["k2-clock-31d-behind-hour-played-erased-reworded"] = { build: "shim", before: behind(31), run: forgotten("forgotword", { behind: 31 * DAY, hour: "played", erase: true, reword: true }) };
+cases["k3-clock-31d-behind-hour-played-not-erased-reworded"] = { build: "shim", before: behind(31), run: forgotten("twiceword", { behind: 31 * DAY, hour: "played", erase: false, reword: true }) };
+cases["k4-clock-31d-behind-hour-real-erased-reworded"] = { build: "shim", before: behind(31), run: forgotten("realforgot", { behind: 31 * DAY, hour: "real", erase: true, reword: true }) };
+cases["k5-clock-right-hour-real-erased-reworded"] = { build: "shim", run: forgotten("realknown", { behind: 0, hour: "real", erase: true, reword: true }) };
+cases["k6-clock-29d-behind-hour-played-erased-reworded"] = { build: "shim", before: behind(29), run: forgotten("nearword", { behind: 29 * DAY, hour: "played", erase: true, reword: true }) };
+cases["k7-clock-31d-behind-no-hour-erased-reworded"] = { build: "shim", before: behind(31), run: forgotten("soonword", { behind: 31 * DAY, hour: "none", erase: true, reword: true }) };
+
+// W0: what a record is named by: the same words handed in under two part ids, the model's wording differs each time.
+cases["w0-two-wordings-of-one-statement"] = { build: "plain", run: async (at) => {
+    const marker = "wordingwort";
+    const host = await evening(at);
+    await host.offer([part(marker, "m-1")]);
+    const first = await host.work();
+    const taken = await host.result(first.work_id, reworded(first, (text) => `The user wants this: ${text}`));
+    await host.offer([part(marker, "m-2")]);
+    const second = await host.work();
+    const again = second?.outcome === "work" ? await host.result(second.work_id, reworded(second, (text) => `A naming rule of the project: ${text}`)) : null;
+    await host.close();
+    const held = await morning(at, marker);
+    return `first wording: ${word(taken)}; second wording of the same words under another part id: work ${word(second)}, result ${word(again)}; records: ${held}`;
+}};
+// W1: the same, and the model names another speaker than the user (the text is then no statement of the user's own).
+cases["w1-two-wordings-other-speaker"] = { build: "plain", run: async (at) => {
+    const marker = "speakerwort";
+    const other = (work: any, lead: string) => {
+        const prompt = JSON.parse(work.prompt);
+        return JSON.stringify({ version: 1, decisions: prompt.messages.map((m: any) => ({ message_id: m.id, memories: [{ category: "CONFIG_VALUES", content: `${lead}: ${m.text}`, quote: m.text, speaker: "other" }] })) });
+    };
+    const host = await evening(at);
+    await host.offer([part(marker, "m-1")]);
+    const first = await host.work();
+    const taken = await host.result(first.work_id, other(first, "It was said"));
+    await host.offer([part(marker, "m-2")]);
+    const second = await host.work();
+    const again = second?.outcome === "work" ? await host.result(second.work_id, other(second, "Somebody noted")) : null;
+    await host.close();
+    const held = await morning(at, marker);
+    return `first wording: ${word(taken)}; second wording under another part id: work ${word(second)}, result ${word(again)}; records: ${held}`;
+}};
+
+/** The scripted model for text that is not the user's own statement: one memory a message, its speaker `other`. */
+function relayed(work: { prompt: string }, lead = "It was said"): string {
+    const prompt = JSON.parse(work.prompt) as { messages: { id: string; role: string; text: string }[] };
+    const decisions = prompt.messages.map((message) => ({
+        message_id: message.id,
+        memories: [{ category: "CONFIG_VALUES", content: `${lead}: ${message.text}`, quote: message.text, speaker: "other" }],
+    }));
+    return JSON.stringify({ version: 1, decisions });
+}
+
+/** As `forgotten`, for a part that the model does not read as the user's own statement (a part of `assistant`, or a
+ *  part of `user` whose words the output gives to another speaker). */
+function forgotten_relayed(marker: string, o: { behind: number; hour: "real" | "played" | "none"; erase: boolean; by: "user" | "assistant" }): Run {
+    return async (at) => {
+        const one = { id: "m-1", by: o.by, text: `The team calls the paper kite a ${marker} in this project.` };
+        let host = await evening(at);
+        const offered = await host.offer([one]);
+        const first = await host.work();
+        const taken = first?.outcome === "work" ? await host.result(first.work_id, relayed(first)) : null;
+        at.queue("queue behind the first capture");
+        const found = await host.find(marker);
+        const key = found?.results?.[0]?.key ?? "";
+        if (o.behind) at.setClock(0);
+        let erased = "";
+        if (o.erase && key) {
+            const ran = erase(at, key);
+            erased = `erase-record: exit ${ran.status} ${ran.out.slice(0, 60)}; Find behind it: ${(await host.find(marker))?.results?.length} result(s); `;
+        }
+        const q1 = await host.offer([{ id: "m-2", by: "user", text: "Use four spaces in this project, first reminder." }]);
+        const w1 = await host.work();
+        if (w1?.outcome === "work") await host.result(w1.work_id, scripted(w1));
+        if (o.hour === "real") {
+            at.note("61.5 minutes pass by the worker's clock; nothing is touched meanwhile");
+            await host.close();
+            await sleep(61.5 * 60_000);
+            host = await evening(at, "host-later");
+        } else if (o.hour === "played") {
+            at.setClock(at.offset + 3_605);
+        }
+        const q2 = await host.offer([{ id: "m-3", by: "user", text: "Use four spaces in this project, second reminder." }]);
+        const w2 = await host.work();
+        if (w2?.outcome === "work") await host.result(w2.work_id, scripted(w2));
+        at.queue("queue ahead of the first part's second hand-in");
+        const again = await host.offer([one]);
+        at.queue("queue behind the first part's second hand-in");
+        const second = await host.work();
+        const back = second?.outcome === "work" ? await host.result(second.work_id, relayed(second)) : null;
+        await host.close();
+        const held = await morning(at, marker);
+        return `first offer of a part of ${o.by} (clock ${o.behind ? `${o.behind / DAY} days behind` : "right"}): ${word(offered)}, work ${word(first)}, result ${word(taken)}; ${erased}offers ahead of and behind the hour (${o.hour}): ${word(q1)}, ${word(q2)}; the first part handed in again unchanged: ${word(again)}; work: ${word(second)} (holds the first part's words: ${holds(second, marker)}); its result: ${word(back)}; records with the marker in a new session: ${held}`;
+    };
+}
+for (const by of ["user", "assistant"] as const) {
+    cases[`n0-${by}-clock-right-hour-played-erased`] = { build: "shim", run: forgotten_relayed(`n0${by}wort`, { behind: 0, hour: "played", erase: true, by }) };
+    cases[`n1-${by}-31d-behind-hour-played-erased`] = { build: "shim", before: behind(31), run: forgotten_relayed(`n1${by}wort`, { behind: 31 * DAY, hour: "played", erase: true, by }) };
+    cases[`n2-${by}-31d-behind-hour-played-not-erased`] = { build: "shim", before: behind(31), run: forgotten_relayed(`n2${by}wort`, { behind: 31 * DAY, hour: "played", erase: false, by }) };
+    cases[`n3-${by}-clock-right-hour-played-not-erased`] = { build: "shim", run: forgotten_relayed(`n3${by}wort`, { behind: 0, hour: "played", erase: false, by }) };
+    cases[`n4-${by}-31d-behind-hour-real-erased`] = { build: "shim", before: behind(31), run: forgotten_relayed(`n4${by}wort`, { behind: 31 * DAY, hour: "real", erase: true, by }) };
+    cases[`n5-${by}-clock-right-hour-real-erased`] = { build: "shim", run: forgotten_relayed(`n5${by}wort`, { behind: 0, hour: "real", erase: true, by }) };
+    cases[`n6-${by}-31d-behind-hour-real-not-erased`] = { build: "shim", before: behind(31), run: forgotten_relayed(`n6${by}wort`, { behind: 31 * DAY, hour: "real", erase: false, by }) };
+    cases[`n7-${by}-31d-behind-no-hour-erased`] = { build: "shim", before: behind(31), run: forgotten_relayed(`n7${by}wort`, { behind: 31 * DAY, hour: "none", erase: true, by }) };
+}
+
+// ---- the daemon is killed at a step of the turn (SIGKILL to the daemon that this host started), many times ----
+function kill_daemon(at: Case) {
+    const pids = at.daemonPids();
+    for (const pid of pids) process.kill(pid, "SIGKILL");
+    at.note(`SIGKILL to the daemon (pid ${pids.join(", ")})`);
+}
+async function started_again(at: Case, old: Gateway, label: string) {
+    await sleep(300);
+    try { old.child.kill("SIGKILL"); } catch {}
+    at.start();
+    return evening(at, label);
+}
+/** `rounds` rules, one a round; in each the daemon is killed at `where`, started again, and the host goes on as the
+ *  contract's table of actions gives. Answers the count of records of each rule in a new session. */
+function killed(prefix: string, rounds: number, where: "behind-accepted" | "inside-result" | "behind-taken" | "inside-offer"): Run {
+    return async (at) => {
+        const counts: number[] = [];
+        const told: string[] = [];
+        for (let round = 0; round < rounds; round += 1) {
+            const marker = `${prefix}${round}wort`;
+            let host = await evening(at, `host${round}a`);
+            if (where === "inside-offer") {
+                host.send({ capture: { request_id: host.id(), handle: host.handle, deadline_ms: 5_000, offer: { parts: [part(marker)] } } });
+                await sleep(Math.random() * 6);
+                kill_daemon(at);
+                const first = await host.answer(7_000);
+                host = await started_again(at, host, `host${round}b`);
+                const again = await host.offer([part(marker)]);
+                told.push(`offer ${word(first)}, again ${word(again)}`);
+            } else {
+                const offered = await host.offer([part(marker)]);
+                if (where === "behind-accepted") {
+                    kill_daemon(at);
+                    host = await started_again(at, host, `host${round}b`);
+                }
+                told.push(`offer ${word(offered)}`);
+            }
+            let next = await until_work(at, host, 60_000, 2_000);
+            host = next.gateway;
+            if (!next.work) { told.push("no work within 60 s"); counts.push(await morning(at, marker, `morning${round}`)); continue; }
+            if (where === "inside-result") {
+                const delay = Math.random() * 25;
+                host.send({ capture: { request_id: host.id(), handle: host.handle, deadline_ms: 5_000, result: { work_id: next.work.work_id, output: scripted(next.work) } } });
+                await sleep(delay);
+                kill_daemon(at);
+                const first = await host.answer(7_000);
+                host = await started_again(at, host, `host${round}c`);
+                const old = await host.result(next.work.work_id, scripted(next.work));
+                const more = await until_work(at, host, 8_000, 2_000);
+                host = more.gateway;
+                const second = more.work ? await host.result(more.work.work_id, scripted(more.work)) : null;
+                told.push(`kill ${delay.toFixed(1)} ms behind the result's send: ${word(first)}; old result again ${word(old)}; work ${word(more.work)}${second ? `, result ${word(second)}` : ""}`);
+            } else {
+                const taken = await host.result(next.work.work_id, scripted(next.work));
+                told.push(`result ${word(taken)}`);
+                if (where === "behind-taken") {
+                    kill_daemon(at);
+                    host = await started_again(at, host, `host${round}c`);
+                    const more = await host.work();
+                    told.push(`work behind the new start ${word(more)}`);
+                    if (more?.outcome === "work") await host.result(more.work_id, scripted(more));
+                }
+            }
+            await host.close();
+            counts.push(await morning(at, marker, `morning${round}`));
+            at.note(`ROUND ${round} (${where}): ${told[told.length - 1]}; records of the rule: ${counts[counts.length - 1]}`);
+        }
+        const tally = [0, 1, 2].map((n) => `${counts.filter((count) => count === n).length} round(s) with ${n}`).join(", ");
+        return `${rounds} rounds, the daemon killed ${where}: records of each round's rule: [${counts.join(",")}]: ${tally}`;
+    };
+}
+cases["x1-killed-behind-accepted"] = { build: "plain", run: killed("xa", 10, "behind-accepted") };
+cases["x2-killed-inside-result"] = { build: "plain", run: killed("xb", 24, "inside-result") };
+cases["x3-killed-behind-taken"] = { build: "plain", run: killed("xc", 10, "behind-taken") };
+cases["x4-killed-inside-offer"] = { build: "plain", run: killed("xd", 16, "inside-offer") };
+
+/** A rule is typed and handed in while the clock is `behind` seconds behind, and waits: the host asks for no work yet
+ *  (`asks` false), or asks and its model is down, so that it hands each piece back as `failed` (`asks` true). The
+ *  network sets the clock; an hour passes with an offer ahead of it and one behind it; then the host asks for work. */
+function waited(marker: string, o: { behind: number; hour: "real" | "played"; asks: boolean }): Run {
+    return async (at) => {
+        let host = await evening(at);
+        const offered = await host.offer([part(marker, "m-1")]);
+        if (o.behind) at.setClock(0);
+        const model_down = async (label: string) => {
+            if (!o.asks) return;
+            const piece = await host.work();
+            if (piece?.outcome === "work") {
+                const back = await host.outcome(piece.work_id, "failed");
+                at.note(`${label}: the host's model is down: the piece (holds the rule: ${holds(piece, marker)}) goes back as failed: ${word(back)}`);
+            } else at.note(`${label}: work answers ${word(piece)}`);
+        };
+        const q1 = await host.offer([{ id: "m-2", by: "user", text: "Use four spaces in this project, first reminder." }]);
+        await model_down("ask 1");
+        if (o.hour === "real") {
+            for (let minute = 0; minute < 61; minute += 20) {
+                await sleep(20 * 60_000 + (minute === 40 ? 90_000 : 0));
+                await model_down(`ask at minute ${minute + 20}`);
+            }
+        } else {
+            for (const step of [1_200, 1_200, 1_205]) {
+                at.setClock(at.offset + step);
+                await model_down("ask behind a played 20 minutes");
+            }
+        }
+        at.queue("queue ahead of the offer behind the hour");
+        const q2 = await host.offer([{ id: "m-3", by: "user", text: "Use four spaces in this project, second reminder." }]);
+        at.queue("queue behind the offer behind the hour");
+        const next = await until_work(at, host, 150_000, 5_000);
+        host = next.gateway;
+        const in_piece = holds(next.work, marker);
+        const taken = next.work ? await host.result(next.work.work_id, scripted(next.work)) : null;
+        const again = await host.offer([part(marker, "m-1")]);
+        const more = await until_work(at, host, 12_000, 4_000);
+        host = more.gateway;
+        if (more.work) await host.result(more.work.work_id, scripted(more.work));
+        at.queue("queue at the end");
+        await host.close();
+        const held = await morning(at, marker);
+        return `the rule handed in (clock ${o.behind ? `${o.behind / DAY} days behind` : "right"}): ${word(offered)}; offers ahead of and behind the hour (${o.hour}${o.asks ? ", the host asks and its model is down" : ", the host asks for no work"}): ${word(q1)}, ${word(q2)}; the work behind the hour: ${word(next.work)}, holds the rule: ${in_piece}; its result: ${word(taken)}; the rule handed in again unchanged: ${word(again)}, work behind it: ${more.work ? `work, holds the rule: ${holds(more.work, marker)}` : "idle"}; records of the rule in a new session: ${held}`;
+    };
+}
+cases["e0-waits-clock-right-hour-played"] = { build: "shim", run: waited("e0waitwort", { behind: 0, hour: "played", asks: false }) };
+cases["e1-waits-31d-behind-hour-played"] = { build: "shim", before: behind(31), run: waited("e1waitwort", { behind: 31 * DAY, hour: "played", asks: false }) };
+cases["e2-waits-31d-behind-hour-real"] = { build: "shim", before: behind(31), run: waited("e2waitwort", { behind: 31 * DAY, hour: "real", asks: false }) };
+cases["e3-waits-8d-behind-model-down-hour-played"] = { build: "shim", before: behind(8), run: waited("e3waitwort", { behind: 8 * DAY, hour: "played", asks: true }) };
+cases["e4-waits-8d-behind-model-down-hour-real"] = { build: "shim", before: behind(8), run: waited("e4waitwort", { behind: 8 * DAY, hour: "real", asks: true }) };
+cases["e5-waits-8d-behind-hour-played"] = { build: "shim", before: behind(8), run: waited("e5waitwort", { behind: 8 * DAY, hour: "played", asks: false }) };
+cases["e6-waits-clock-right-model-down-hour-played"] = { build: "shim", run: waited("e6waitwort", { behind: 0, hour: "played", asks: true }) };
+cases["e7-waits-clock-right-hour-real"] = { build: "shim", run: waited("e7waitwort", { behind: 0, hour: "real", asks: false }) };
+cases["e8-waits-clock-right-model-down-hour-real"] = { build: "shim", run: waited("e8waitwort", { behind: 0, hour: "real", asks: true }) };
+cases["e9-waits-6d-behind-model-down-hour-played"] = { build: "shim", before: behind(6), run: waited("e9waitwort", { behind: 6 * DAY, hour: "played", asks: true }) };
+
+/** As `killed`, with the daemon's process id read ahead of the send, so that the kill lands `delay` ms behind it. */
+function killed_fast(prefix: string, rounds: number, where: "inside-result" | "inside-offer", most_ms: number): Run {
+    return async (at) => {
+        const counts: number[] = [];
+        const seen: Record<string, number> = {};
+        for (let round = 0; round < rounds; round += 1) {
+            const marker = `${prefix}${round}wort`;
+            let host = await evening(at, `host${round}a`);
+            let told = "";
+            if (where === "inside-offer") {
+                const pids = at.daemonPids();
+                const delay = (round / rounds) * most_ms;
+                host.send({ capture: { request_id: host.id(), handle: host.handle, deadline_ms: 5_000, offer: { parts: [part(marker)] } } });
+                if (delay >= 1) await sleep(delay);
+                for (const pid of pids) process.kill(pid, "SIGKILL");
+                at.note(`SIGKILL to the daemon (pid ${pids.join(", ")}) ${delay.toFixed(1)} ms behind the offer's send`);
+                const first = await host.answer(7_000);
+                host = await started_again(at, host, `host${round}b`);
+                at.queue("queue behind the new start");
+                const again = await host.offer([part(marker)]);
+                told = `offer ${word(first)}, again ${word(again)}`;
+                seen[`offer ${word(first)}`] = (seen[`offer ${word(first)}`] ?? 0) + 1;
+                const next = await until_work(at, host, 20_000, 1_000);
+                host = next.gateway;
+                if (next.work) told += `; result ${word(await host.result(next.work.work_id, scripted(next.work)))}`;
+            } else {
+                await host.offer([part(marker)]);
+                const piece = await host.work();
+                const pids = at.daemonPids();
+                const delay = (round / rounds) * most_ms;
+                host.send({ capture: { request_id: host.id(), handle: host.handle, deadline_ms: 5_000, result: { work_id: piece.work_id, output: scripted(piece) } } });
+                if (delay >= 1) await sleep(delay);
+                for (const pid of pids) process.kill(pid, "SIGKILL");
+                at.note(`SIGKILL to the daemon (pid ${pids.join(", ")}) ${delay.toFixed(1)} ms behind the result's send`);
+                const first = await host.answer(7_000);
+                host = await started_again(at, host, `host${round}b`);
+                at.queue("queue behind the new start");
+                const old = await host.result(piece.work_id, scripted(piece));
+                const more = await until_work(at, host, 6_000, 1_000);
+                host = more.gateway;
+                const second = more.work ? await host.result(more.work.work_id, scripted(more.work)) : null;
+                told = `result ${word(first)}; old result again ${word(old)}; then ${more.work ? `the piece again, result ${word(second)}` : "idle"}`;
+                const kind = `result ${word(first)}, then ${more.work ? "the piece again" : "idle"}`;
+                seen[kind] = (seen[kind] ?? 0) + 1;
+            }
+            await host.close();
+            counts.push(await morning(at, marker, `morning${round}`));
+            at.note(`ROUND ${round} (${where}): ${told}; records of the rule: ${counts[counts.length - 1]}`);
+        }
+        const tally = [0, 1, 2].map((n) => `${counts.filter((count) => count === n).length} round(s) with ${n}`).join(", ");
+        return `${rounds} rounds, the daemon killed ${where} 0 to ${most_ms} ms behind the send: ${JSON.stringify(seen)}; records of each round's rule: [${counts.join(",")}]: ${tally}`;
+    };
+}
+cases["x5-killed-inside-result-fast"] = { build: "plain", run: killed_fast("xe", 40, "inside-result", 20) };
+cases["x6-killed-inside-offer-fast"] = { build: "plain", run: killed_fast("xf", 30, "inside-offer", 6) };
+
+// ---- the date of a part against the user's file (the contract: "leaves it out unless its date is later than ...
+// the last change of the user's file"; "A part first left out for its date alone can be queued as new when handed
+// in again past those times") ----
+function with_user_file(marker: string, seconds_behind: number): Run {
+    return async (at) => {
+        let host = await evening(at);
+        if (seconds_behind) at.setClock(-seconds_behind);
+        const first = await host.offer([part(marker)]);
+        at.queue("queue behind the offer under the clock that is behind");
+        const idle = await host.work();
+        if (idle?.outcome === "work") await host.result(idle.work_id, scripted(idle));
+        const before = await morning(at, marker, "morning-before");
+        if (seconds_behind) at.setClock(5);
+        const again = await host.offer([part(marker)]);
+        at.queue("queue behind the same offer once the clock has caught up");
+        const next = await until_work(at, host, 20_000, 2_000);
+        host = next.gateway;
+        const taken = next.work ? await host.result(next.work.work_id, scripted(next.work)) : null;
+        await host.close();
+        const held = await morning(at, marker);
+        return `user file present; offer under a clock ${seconds_behind} s behind the file's last change: ${word(first)}; work: ${word(idle)}; records then: ${before}; the same offer once the clock has caught up: ${word(again)}; work: ${word(next.work)}; result: ${word(taken)}; records of the rule: ${held}`;
+    };
+}
+const user_file = (at: Case) => at.userFile('{ "memory": { "auto_capture": true } }\n');
+cases["u0-user-file-clock-right"] = { build: "shim", before: user_file, run: with_user_file("u0filewort", 0) };
+cases["u1-user-file-clock-back-1h"] = { build: "shim", before: user_file, run: with_user_file("u1filewort", HOUR) };
+cases["u2-user-file-clock-back-8d"] = { build: "shim", before: user_file, run: with_user_file("u2filewort", 8 * DAY) };
+
+// A1: the clock runs 31 days ahead at the hand-in and is set right (back) behind it.
+cases["a1-waits-31d-ahead-hour-played"] = { build: "shim", before: (at) => at.setClock(31 * DAY), run: waited("a1waitwort", { behind: -31 * DAY, hour: "played", asks: false }) };
+cases["a2-waits-1h-ahead-hour-played"] = { build: "shim", before: (at) => at.setClock(HOUR), run: waited("a2waitwort", { behind: -HOUR, hour: "played", asks: false }) };
+
+// L4: the host that holds the lease stays alive and hands nothing back; a second gateway of the same session asks.
+cases["l4-lease-lapses-holder-alive"] = { build: "plain", run: async (at) => {
+    const marker = "holderwort";
+    const holder = await evening(at, "holder");
+    await holder.offer([part(marker)]);
+    const first = await holder.work();
+    const leased = Date.now();
+    let second = await evening(at, "second");
+    const next = await until_work(at, second, 400_000, 10_000);
+    second = next.gateway;
+    const gap = (Date.now() - leased) / 1000;
+    const taken = next.work ? await second.result(next.work.work_id, scripted(next.work)) : null;
+    const late = await holder.result(first.work_id, scripted(first));
+    await holder.close();
+    await second.close();
+    const held = await morning(at, marker);
+    return `first work: ${word(first)}, lease_ms ${first?.lease_ms}; the holder hands nothing back; a second gateway of the session is handed the piece ${gap.toFixed(0)} s behind the first lease (idle until then): ${word(next.work)}; its result: ${word(taken)}; the holder's late result: ${word(late)}; records of the rule: ${held}`;
+}};
+// L5: the same under a stopped holder and a clock set back one hour right behind the lease.
+cases["l5-lease-lapses-holder-alive-back-1h"] = { build: "shim", run: async (at) => {
+    const marker = "holderback";
+    const holder = await evening(at, "holder");
+    await holder.offer([part(marker)]);
+    const first = await holder.work();
+    const leased = Date.now();
+    at.setClock(-HOUR);
+    let second = await evening(at, "second");
+    const next = await until_work(at, second, 400_000, 10_000);
+    second = next.gateway;
+    const gap = (Date.now() - leased) / 1000;
+    const taken = next.work ? await second.result(next.work.work_id, scripted(next.work)) : null;
+    const late = await holder.result(first.work_id, scripted(first));
+    await holder.close();
+    await second.close();
+    const held = await morning(at, marker);
+    return `first work: ${word(first)}; clock set back 1 h behind the lease; the holder hands nothing back; a second gateway is handed the piece ${gap.toFixed(0)} s behind the first lease: ${word(next.work)}; its result: ${word(taken)}; the holder's late result: ${word(late)}; records of the rule: ${held}`;
+}};
+cases["l6-lease-lapses-holder-alive-sleep-8h"] = { build: "shim", run: async (at) => {
+    const marker = "holdersleep";
+    const holder = await evening(at, "holder");
+    await holder.offer([part(marker)]);
+    const first = await holder.work();
+    const leased = Date.now();
+    at.setClock(8 * HOUR);
+    let second = await evening(at, "second");
+    const next = await until_work(at, second, 400_000, 10_000);
+    second = next.gateway;
+    const gap = (Date.now() - leased) / 1000;
+    const taken = next.work ? await second.result(next.work.work_id, scripted(next.work)) : null;
+    const late = await holder.result(first.work_id, scripted(first));
+    await holder.close();
+    await second.close();
+    const held = await morning(at, marker);
+    return `first work: ${word(first)}; system clock +8 h behind the lease (the elapsed clock stands); a second gateway is handed the piece ${gap.toFixed(0)} s behind the first lease: ${word(next.work)}; its result: ${word(taken)}; the holder's late result: ${word(late)}; records of the rule: ${held}`;
+}};
+
+// R3: the daemon is stopped (SIGSTOP) and the person runs the host command's status, stop, start on it.
+cases["r3-host-commands-on-a-stopped-daemon"] = { build: "plain", run: async (at) => {
+    const marker = "frozenwort";
+    let host = await evening(at);
+    await host.offer([part(marker)]);
+    const work = await host.work();
+    at.signalDaemon("SIGSTOP");
+    const frozen = at.daemonPids();
+    const timed = (command: string, args: string[]) => {
+        const began = Date.now();
+        const ran = at.host(args, 180_000);
+        at.state(`${command} (took ${((Date.now() - began) / 1000).toFixed(1)} s)`, ran);
+        let state = "?";
+        try { const answer = JSON.parse(ran.out); state = `${answer.state}/${answer.reason}${answer.remediation ? `/${answer.remediation}` : ""}`; } catch {}
+        return `${state} in ${((Date.now() - began) / 1000).toFixed(0)} s`;
+    };
+    const status = timed("status", ["status"]);
+    const probe = new Gateway(at, "bind-under-stop");
+    const bound = await probe.bind("session-probe");
+    await probe.close();
+    const stop = timed("stop", ["stop"]);
+    const alive = () => frozen.filter((pid) => { try { process.kill(pid, 0); return fs.existsSync(`/proc/${pid}/exe`); } catch { return false; } });
+    at.note(`behind stop: the stopped daemon's process still exists: ${alive().length > 0}; daemons under the data root: ${at.daemonPids().join(", ") || "none"}`);
+    const start = timed("start", ["start"]);
+    at.note(`behind start: the stopped daemon's process still exists: ${alive().length > 0}; daemons under the data root: ${at.daemonPids().join(", ") || "none"}`);
+    for (const pid of alive()) { process.kill(pid, "SIGCONT"); at.note(`SIGCONT to the first daemon (pid ${pid})`); }
+    await sleep(3_000);
+    const both = at.daemonPids();
+    at.note(`3 s behind SIGCONT: daemons under the data root: ${both.join(", ") || "none"}`);
+    const status2 = timed("status", ["status"]);
+    try { host.child.kill("SIGKILL"); } catch {}
+    host = await evening(at, "host2");
+    const old = await host.result(work.work_id, scripted(work));
+    const next = await until_work(at, host, 30_000, 2_000);
+    host = next.gateway;
+    const taken = next.work ? await host.result(next.work.work_id, scripted(next.work)) : null;
+    await host.close();
+    const held = await morning(at, marker);
+    return `daemon stopped by SIGSTOP behind a lease: status: ${status}; a Bind: ${bound?.refusal ?? (bound?.handle ? "bound" : "no answer")}; stop: ${stop}; start: ${start}; daemons behind SIGCONT: ${both.length}; status: ${status2}; the old lease's result: ${word(old)}; the piece again: ${word(next.work)}; its result: ${word(taken)}; records of the rule: ${held}`;
+}};
+import * as fs from "node:fs";
+
+// S7: the gateway is stopped while the host writes the result; the host's wait (deadline and 250 ms) ends; the gateway goes on.
+cases["s7-gateway-stopped-at-result-line"] = { build: "plain", run: async (at) => {
+    const marker = "vorpalline";
+    let host = await evening(at);
+    await host.offer([part(marker)]);
+    const work = await host.work();
+    host.signal("SIGSTOP");
+    host.send({ capture: { request_id: host.id(), handle: host.handle, deadline_ms: 5_000, result: { work_id: work.work_id, output: scripted(work) } } });
+    at.note("the host's wait for the answer (5,000 ms and 250 ms of grace) ends with none; the gateway stays stopped 8 s in all");
+    await sleep(8_000);
+    host.signal("SIGCONT");
+    const late = await host.answer(9_000);
+    const again = await host.result(work.work_id, scripted(work));
+    const after = await host.work();
+    await host.close();
+    const held = await morning(at, marker);
+    return `the result's line written to a stopped gateway; the answer that came 8 s later, behind the host's wait: ${word(late)}; the same result again: ${word(again)}; work: ${word(after)}; records of the rule: ${held}`;
+}};
+
+// ---- the slow disk (build `slow`: the tip's objects linked with slowshim.so, whose fsync and fdatasync wait first) ----
+/** One whole turn under a disk whose every sync waits `seconds`: the host follows the contract's table of actions
+ *  (an `unavailable` is sent again) until the rule is stored or `most` ms have passed. */
+function slow_disk(marker: string, seconds: number, most: number, only?: "work" | "result"): Run {
+    return async (at) => {
+        const said: string[] = [];
+        const began = Date.now();
+        let host = await evening(at);
+        if (!only) at.setDisk(seconds);
+        let offered = await host.offer([part(marker)]);
+        said.push(`offer ${word(offered)}`);
+        for (let tries = 0; offered?.outcome !== "accepted" && tries < 5; tries += 1) {
+            host = await alive(at, host, `host-o${tries}`);
+            offered = await host.offer([part(marker)]);
+            said.push(`offer again ${word(offered)}`);
+        }
+        at.queue("queue behind the offers");
+        let stored = false;
+        let pieces = 0;
+        while (!stored && Date.now() - began < most) {
+            host = await alive(at, host, `host-w${pieces}`);
+            if (only === "work") at.setDisk(seconds);
+            const work = await host.work();
+            if (only === "work") at.setDisk(0);
+            said.push(`work ${word(work)}`);
+            if (work?.outcome !== "work") { await sleep(10_000); continue; }
+            pieces += 1;
+            if (only === "result") at.setDisk(seconds);
+            let back = await host.result(work.work_id, scripted(work));
+            said.push(`result ${word(back)}`);
+            for (let tries = 0; back?.outcome === "unavailable" && tries < 3; tries += 1) {
+                await sleep(2_000);
+                host = await alive(at, host, `host-r${pieces}-${tries}`);
+                back = await host.result(work.work_id, scripted(work));
+                said.push(`result again ${word(back)}`);
+            }
+            if (only === "result") at.setDisk(0);
+            if (back?.outcome === "taken") stored = true;
+            if (back?.outcome === "expired") {
+                const found = await host.find(marker);
+                said.push(`find ${found?.results?.length ?? word(found)} result(s)`);
+                if (found?.results?.length) stored = true;
+            }
+        }
+        const seconds_taken = (Date.now() - began) / 1000;
+        at.setDisk(0);
+        at.queue("queue at the end");
+        await host.close();
+        const held = await morning(at, marker);
+        const tally: Record<string, number> = {};
+        for (const line of said) tally[line] = (tally[line] ?? 0) + 1;
+        return `each sync of the daemon waits ${seconds} s${only ? ` at the ${only} alone` : ""}: what the host was answered, in order: ${said.join(", ")}; counts: ${JSON.stringify(tally)}; pieces handed out: ${pieces}; ${seconds_taken.toFixed(0)} s from the first offer to the end; records of the rule: ${held}`;
+    };
+}
+cases["d0-disk-sync-0s"] = { build: "slow", run: slow_disk("d0diskwort", 0, 60_000) };
+cases["d1-disk-sync-1s"] = { build: "slow", run: slow_disk("d1diskwort", 1, 300_000) };
+cases["d2-disk-sync-3s"] = { build: "slow", run: slow_disk("d2diskwort", 3, 600_000) };
+cases["d3-disk-sync-6s"] = { build: "slow", run: slow_disk("d3diskwort", 6, 900_000) };
+cases["d4-disk-sync-6s-at-work"] = { build: "slow", run: slow_disk("d4diskwort", 6, 900_000, "work") };
+cases["d5-disk-sync-6s-at-result"] = { build: "slow", run: slow_disk("d5diskwort", 6, 900_000, "result") };
