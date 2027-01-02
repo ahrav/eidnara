@@ -360,6 +360,74 @@ fn the_fixtures_path_is_the_crates_own_and_every_case_file_there_loads() {
     load_cases(&dir).expect("every case file under fixtures/ loads");
 }
 
+/// A clone holds the contract's document and every case file byte for byte where a user's settings of git rewrite files at
+/// a checkout: each row changes the file beside them, which has no rule. Each file ends in the word that `ident` expands.
+/// Rejects a checkout with no rules for them, as it was, and rules that fix the line ends alone. No tracked rule holds
+/// against the clone's own `info/attributes`, which `init.templateDir` can lay. The rules are those of the run's checkout,
+/// since cargo can take this test from the build of another one.
+#[test]
+fn a_clone_holds_the_contract_and_the_case_files_as_committed_where_git_rewrites_others() {
+    let root = std::env::current_dir().expect("the package's directory");
+    let root = root.join("../..");
+    let dir = scratch("cases-clone");
+    let git = |args: &[&str]| {
+        let mut git = std::process::Command::new("git");
+        git.env_clear().env("GIT_CONFIG_NOSYSTEM", "1");
+        git.envs(std::env::var_os("PATH").map(|path| ("PATH", path)));
+        let ran = git
+            .args(args)
+            .current_dir(&*dir)
+            .output()
+            .expect("git runs");
+        let said = String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success(), "{args:?}: {said}");
+    };
+    let mut files = vec![PathBuf::from("docs/portable-contract.md")];
+    for cases in ["fixtures", "fixtures-version-2"] {
+        let cases = Path::new("crates/portable-conformance").join(cases);
+        let listed = std::fs::read_dir(root.join(&cases)).expect("the case files");
+        files.extend(listed.map(|file| cases.join(file.expect("a file").file_name())));
+    }
+    for file in &files {
+        let (mut bytes, copy) = (
+            std::fs::read(root.join(file)).unwrap(),
+            dir.join("from").join(file),
+        );
+        bytes.extend(b"$Id$\n");
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        std::fs::write(copy, bytes).unwrap();
+    }
+    std::fs::copy(root.join(".gitattributes"), dir.join("from/.gitattributes")).unwrap();
+    std::fs::write(dir.join("from/beside"), "$Id$\n").unwrap();
+    git(&["init", "-q", "from"]);
+    git(&["-C", "from", "add", "."]);
+    let user = ["-c", "user.name=n", "-c", "user.email=e"];
+    git(&[&user[..], &["-C", "from", "commit", "-q", "-m", "c"]].concat());
+    let attributes = dir.join("attributes");
+    let named = format!("core.attributesFile={}", attributes.display());
+    for (at, (set, rule)) in [
+        ("core.autocrlf=true", ""),
+        ("core.eol=crlf", "* text"),
+        ("core.eol=lf", "* ident"),
+        ("filter.up.smudge=tr a-z A-Z", "* filter=up"),
+        ("core.eol=lf", "* working-tree-encoding=UTF-16"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        std::fs::write(&attributes, rule).unwrap();
+        let to = format!("to-{at}");
+        git(&["-c", set, "-c", &named, "clone", "-q", "from", &to]);
+        let differs = |file: &Path| {
+            let read = |tree: &str| std::fs::read(dir.join(tree).join(file)).expect("a file");
+            read("from") != read(&to)
+        };
+        assert!(differs(Path::new("beside")), "{set} {rule} changes no file");
+        let changed: Vec<_> = files.iter().filter(|file| differs(file)).collect();
+        assert_eq!(changed, Vec::<&PathBuf>::new(), "{set} {rule}");
+    }
+}
+
 /// The packages a package depends on, as the workspace's lock file lists them, development ones among them.
 fn locked_dependencies(lock: &str, package: &str) -> Vec<String> {
     let entry = lock
