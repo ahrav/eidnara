@@ -1385,7 +1385,9 @@ plugin offers the messages again once the file is right. What a request without 
 `project_mismatch` is refused here too, with an empty `accepted`, and leaves the record that such a refusal leaves (above).
 So it is also on a route on which a project's file has capture or memory off, where a request without the member is
 `disabled`. Behind a no of the user's own file both are `disabled`, and nothing is written. `held` as `false` says the same as
-no member, and any other value is refused with `invalid_params`.
+no member, and any other value is refused with `invalid_params`. So a daemon that did not know the member would refuse the
+whole request, as it refuses each unknown member, and take nothing of it. The plugin goes by any refusal of a hand-in alike: it
+acknowledges nothing, notes the messages as pending, and offers them again at a later turn.
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
