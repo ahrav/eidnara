@@ -92,6 +92,8 @@ function client(options: {
     };
 }
 
+const HELD = { kind: "environment", state: "ready", consecutive_failures: 0 } as const;
+
 function verdict(snapshot: Awaited<ReturnType<typeof readCompatibilitySnapshot>>) {
     return evaluateCompatibility({
         authenticatedPeer: snapshot.authenticatedPeer,
@@ -137,7 +139,7 @@ describe("managed authenticated compatibility probe", () => {
                         ? entry("model_execution", "0.2.0")
                         : candidate,
                 ),
-                model: { bedrock_endpoint: "https://gw.corp" },
+                model: { bedrock_endpoint: "https://gw.corp", aws_credentials: HELD },
                 calls,
             }),
             now + 1_000,
@@ -148,6 +150,7 @@ describe("managed authenticated compatibility probe", () => {
             reason: "incompatible_module",
         });
         expect(snapshot.bedrock_endpoint).toBe("https://gw.corp");
+        expect(snapshot.aws_credentials).toEqual(HELD);
         expect(snapshot.evaluatedThrough).toBe("modules");
         expect(calls).toEqual(["host.status", "catalog.list"]);
     });
@@ -159,17 +162,20 @@ describe("managed authenticated compatibility probe", () => {
                 client({
                     catalog: [],
                     wireDigest,
-                    model: { bedrock_endpoint: "https://gw.corp" },
+                    model: { bedrock_endpoint: "https://gw.corp", aws_credentials: HELD },
                     calls,
                 }),
                 now + 1_000,
             );
             expect(snapshot.bedrock_endpoint).toBe("https://gw.corp");
+            expect(snapshot.aws_credentials).toEqual(HELD);
+            const model = { aws_credentials: { ...HELD, profile: "canary" } };
             const silent = await readCompatibilitySnapshot(
-                client({ catalog: [], wireDigest, model: {}, calls: [] }),
+                client({ catalog: [], wireDigest, model, calls: [] }),
                 now + 1_000,
             );
             expect(silent).not.toHaveProperty("bedrock_endpoint");
+            expect(silent).not.toHaveProperty("aws_credentials");
             expect(verdict(snapshot)).toMatchObject({ ok: false, reason: "incompatible_daemon" });
             expect(snapshot.evaluatedThrough).toBe("daemon");
             expect(calls).toEqual(["host.status"]);
