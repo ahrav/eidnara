@@ -313,6 +313,13 @@ describe("createToolRegistry — eidnara_memory's candidates", () => {
         expect(on.description).toBe(
             `${surface({}).description}\n\ncandidates: objectId, with optional after (a prior page's next) and limit (1 to 64). A read listing published sources whose text overlaps the memory lexically, each with the dispute form that would confirm it. An overlap is not a judgment. A page may hold fewer rows than its limit while next is set; keep paging with next until it is null. This tool does not file disputes here, so report a candidate and its form to the user.`,
         );
+        const light = surface({
+            contradiction_candidates: { enabled: true },
+            prompt_surface: { default: "light" },
+        } as Partial<EidnaraPluginConfig>);
+        expect(light.description).toMatch(
+            /^For eidnara_memory users, .* remember a rule\.\n\ncandidates: .* An overlap is not a judgment\. .* so report a candidate and its form to the user\.$/,
+        );
         expect(on.properties).toMatchObject({
             objectId: { description: "Object id for revise/archive/candidates" },
             action: {
