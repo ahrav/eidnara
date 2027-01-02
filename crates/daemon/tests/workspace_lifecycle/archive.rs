@@ -423,7 +423,9 @@ async fn an_archived_workspace_is_shown_and_deleted() {
     let show = || ended_under(&root, show_command(&root, &["--workspace", SUBJECT]));
     let read = "eidnara-host workspace: read; nothing was written\n";
     let shown = |memories: usize, state: &str| {
-        let line = format!("{{\"memories\":{memories},\"kept_for_one_person\":0,{state}}}\n");
+        let line = format!(
+            "{{\"memories\":{memories},\"kept_for_one_person\":0,\"waiting\":0,{state}}}\n"
+        );
         (0, line, read.to_owned())
     };
     assert_eq!(show(), shown(2, "\"state\":\"open\""));

@@ -516,7 +516,7 @@ const SHOW: Act = Act {
             scene.daemons[OURS.root].root(),
             &["--workspace", SUBJECT],
         ));
-        let line = "{\"memories\":15,\"kept_for_one_person\":8,\"state\":\"open\"}\n";
+        let line = "{\"memories\":15,\"kept_for_one_person\":8,\"waiting\":0,\"state\":\"open\"}\n";
         assert_eq!((shown.0, shown.1.as_str()), (0, line), "{}", shown.2);
         None
     },

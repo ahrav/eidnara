@@ -2489,6 +2489,16 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
+    /// How many sources wait for a memory in the project of this digest, under every name and under none, of every harness and
+    /// session.
+    pub fn captures_waiting_in(&self, digest: &str) -> Result<u64, MemoryStoreError> {
+        let sql = "SELECT COUNT(*) FROM memory_capture_jobs WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND (project=?1 OR substr(project,1,length(?1)+1)=?1||':')";
+        self.inner
+            .with_conn(|conn| conn.query_row(sql, [digest], |row| row.get::<_, i64>(0)))
+            .map(i64::unsigned_abs)
+            .map_err(Into::into)
+    }
+
     /// The roots and the queues of every project, in one snapshot. The wait for the connection and the running statement end
     /// with [`StoreError::Deadline`] at `deadline`; a lock of SQLite's can outlast it. The pending index lists the sources,
     /// and each row that it lists says itself whose it is and that it waits. No text is read. A person's mark on a root is

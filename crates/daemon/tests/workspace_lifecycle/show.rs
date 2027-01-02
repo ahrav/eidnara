@@ -5,14 +5,14 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use daemon::dispatch::PreparedOutcome;
-use daemon::kernel_route_fixtures::{read_request, route_request, sha256_hex};
+use daemon::kernel_route_fixtures::{read_request, route_identity, route_request, sha256_hex};
 use portable_gateway::unmapped_root;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
 use super::command::Scripted;
 use super::delete::{MEMORY_STORE, bind_as, capture, put};
-use super::files::{commit, send_as, start};
+use super::files::{commit, send_as, send_on, start};
 use super::route::write;
 use super::scene::*;
 use super::support::data_files::listing;
@@ -24,7 +24,8 @@ use super::support::kernel_daemon::{
 use super::workspaces::{rows, rows_of};
 
 const READ: &str = "eidnara-host workspace: read; nothing was written\n";
-const NOTHING: &str = "{\"memories\":0,\"kept_for_one_person\":0,\"state\":\"open\"}\n";
+const NOTHING: &str =
+    "{\"memories\":0,\"kept_for_one_person\":0,\"waiting\":0,\"state\":\"open\"}\n";
 const METHOD: &str = "kernel.project.show";
 
 /// The routed method's whole answer with the two numbers, for a project that is open.
@@ -109,7 +110,7 @@ async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
     let latest: String = (kernel(&root).query_row(latest, [], |row| row.get(0))).unwrap();
     assert_eq!(latest, "rejected");
 
-    let line = "{\"memories\":40,\"kept_for_one_person\":8,\"state\":\"open\"}\n";
+    let line = "{\"memories\":40,\"kept_for_one_person\":8,\"waiting\":0,\"state\":\"open\"}\n";
     assert_eq!(show_in(&root, &["--workspace", "workspace-a"]), shown(line));
     daemon.shutdown();
 }
@@ -129,7 +130,7 @@ async fn an_id_never_written_and_the_wrong_data_root_read_zeros() {
     let project = unmapped_root("workspace-a");
     put(&daemon, &project, "note", vec![insert("note", "note")]).await;
     let right = ["--workspace", "workspace-a"];
-    let one = "{\"memories\":1,\"kept_for_one_person\":0,\"state\":\"open\"}\n";
+    let one = "{\"memories\":1,\"kept_for_one_person\":0,\"waiting\":0,\"state\":\"open\"}\n";
     assert_eq!(show_in(&root, &right), shown(one));
     let never = ["--workspace", "workspace-never"];
     assert_eq!(show_in(&root, &never), shown(NOTHING));
@@ -173,7 +174,7 @@ async fn show_writes_nothing() {
     put(&daemon, &project, "note", vec![insert("note", "note")]).await;
     put_for(&daemon, &project, "alice", &["hers".to_owned()]).await;
     let before = stored(&root);
-    let two = "{\"memories\":2,\"kept_for_one_person\":1,\"state\":\"open\"}\n";
+    let two = "{\"memories\":2,\"kept_for_one_person\":1,\"waiting\":0,\"state\":\"open\"}\n";
     for _ in 0..2 {
         assert_eq!(show_in(&root, &["--workspace", "workspace-a"]), shown(two));
         let never = show_in(&root, &["--workspace", "workspace-never"]);
@@ -232,7 +233,7 @@ async fn show_with_a_directory_prints_the_resolved_root() {
         show_in(&root, &["--workspace", "any id", "--directory", directory])
     };
     let line = format!(
-        "{{\"memories\":2,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{},\"project\":{}}}\n",
+        "{{\"memories\":2,\"kept_for_one_person\":0,\"waiting\":0,\"state\":\"open\",\"root\":{},\"project\":{}}}\n",
         json!(checkout),
         json!(listed_name(&checkout))
     );
@@ -262,7 +263,7 @@ async fn show_counts_where_memory_is_off() {
     let directory = checkout.to_str().unwrap();
     let args = ["--workspace", "any id", "--directory", directory];
     let line = format!(
-        "{{\"memories\":1,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{},\"project\":{}}}\n",
+        "{{\"memories\":1,\"kept_for_one_person\":0,\"waiting\":0,\"state\":\"open\",\"root\":{},\"project\":{}}}\n",
         json!(checkout),
         json!(listed_name(&checkout))
     );
@@ -497,16 +498,22 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
     let own = host_runtime::wire_digest().to_owned();
     let (stop, running) = host.serve(&root, Some(own)).await;
 
-    let beside = |kind: &str, reason: &str| {
+    let counted = || {
         let mut answer = numbers(7, 2);
+        answer["waiting"] = json!(3);
+        answer
+    };
+    let beside = |kind: &str, reason: &str| {
+        let mut answer = counted();
         answer["state"] = json!({"kind": kind, "reason": reason});
         answer
     };
-    let mut halved = numbers(7, 2);
+    let mut halved = counted();
     halved.as_object_mut().unwrap().remove("memories");
-    let line = "{\"memories\":7,\"kept_for_one_person\":2,\"state\":\"open\"}\n";
+    let line = "{\"memories\":7,\"kept_for_one_person\":2,\"waiting\":3,\"state\":\"open\"}\n";
     let runs = [
         (Ok(halved), refused("unrecognized_answer")),
+        (Ok(numbers(7, 2)), refused("unrecognized_answer")),
         (
             Ok(beside("unavailable", "store_busy")),
             refused("store_busy"),
@@ -516,7 +523,7 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
             refused("reason_withheld"),
         ),
         (Err("server_busy"), refused("host.server_busy")),
-        (Ok(numbers(7, 2)), shown(line)),
+        (Ok(counted()), shown(line)),
     ];
     for (answer, printed) in runs {
         *host.answer.lock().unwrap() = answer;
@@ -528,12 +535,12 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
     assert_eq!(ended(rootless), (1, String::new(), nowhere.to_owned()));
 
     let requests = std::mem::take(&mut *host.requests.lock().unwrap());
-    assert_eq!(requests.len(), 5, "one request a run");
+    assert_eq!(requests.len(), 6, "one request a run");
     for mut request in requests {
         let session = request.as_object_mut().unwrap().remove("session_id");
         assert!(session.is_some_and(|session| session.is_string()));
         let project = unmapped_root("workspace-a");
-        let envelope = json!({"method": METHOD, "project_root": project});
+        let envelope = json!({"method": METHOD, "project_root": project, "waiting": true});
         assert_eq!(request, envelope);
     }
     stop.cancel();
@@ -699,7 +706,7 @@ async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
     let line = |memories: u8, root: &Path, name: &str| {
         let (root, name) = (json!(root), json!(name));
         shown(&format!(
-            "{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{root},\"project\":{name}}}\n"
+            "{{\"memories\":{memories},\"kept_for_one_person\":0,\"waiting\":0,\"state\":\"open\",\"root\":{root},\"project\":{name}}}\n"
         ))
     };
     // Both projects' memories, each counted by its folder under an id of another spelling.
@@ -735,5 +742,56 @@ async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
     let delete = [&linked[..], &["--operator", OPERATOR]].concat();
     assert_eq!(run("delete-memory", &delete).0, 0);
     counted(0);
+    daemon.shutdown();
+}
+
+/// The command counts what waits to be read for memory, under every name and under none, of every session of a harness and
+/// of a host: here four messages, and three once the user has dropped one. Another workspace's are not among them, and an
+/// answer of the daemon without the number gives no line. Rejects a count of the messages that nobody's name stands over,
+/// one of rows that no longer wait, and one of every workspace.
+#[tokio::test]
+async fn show_counts_what_waits_under_every_name() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = start(&root);
+    let (project, elsewhere) = (unmapped_root("workspace-a"), unmapped_root("workspace-b"));
+    let offers = [
+        (&project, None, "m-1"),
+        (&project, Some("alice"), "m-2"),
+        (&project, Some("alice"), "m-3"),
+        (&project, Some("boris"), "m-4"),
+        (&elsewhere, Some("alice"), "m-5"),
+    ];
+    // Each message is of a session of its own, since one conversation is captured in one project and under one name.
+    let send = async |offer: (&PathBuf, Option<&str>, &str), method: &str, body: Value| {
+        let (project, principal, session) = offer;
+        let mut identity = route_identity(project, "cli", session);
+        identity.principal = principal.map(str::to_owned);
+        let mut request = route_request(method, session, project);
+        let members = body.as_object().unwrap().clone();
+        request.as_object_mut().unwrap().extend(members);
+        send_on(&daemon, identity, request).await["state"].clone()
+    };
+    for offer in offers {
+        let id = offer.2;
+        let text = format!("the note {id} waits");
+        let messages = json!({"messages": [{"id": id, "role": "user", "text": text}]});
+        let offered = send(offer, "memory.capture", messages).await;
+        assert_eq!(offered, "accepted", "{id}");
+    }
+    let waits = |count: u64| {
+        let line = format!(
+            "{{\"memories\":0,\"kept_for_one_person\":0,\"waiting\":{count},\"state\":\"open\"}}\n"
+        );
+        assert_eq!(
+            show_in(&root, &["--workspace", "workspace-a"]),
+            shown(&line)
+        );
+    };
+    waits(4);
+    let drop = json!({"all": false, "preview": false});
+    let dropped = send(offers[0], "memory.capture.drop", drop).await;
+    assert_eq!(dropped, "dropped");
+    waits(3);
     daemon.shutdown();
 }

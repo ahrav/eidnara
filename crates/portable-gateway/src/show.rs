@@ -1,9 +1,9 @@
-//! The count of one workspace's memories and its state for an operator: one `kernel.project.show` for the workspace or the
+//! The count of one workspace's memories, of what waits to become one, and its state for an operator: one `kernel.project.show` for the workspace or the
 //! existing project a Bind names. It is no operation of the contract. `docs/host-wire-protocol.md` states the method in
 //! Section 7.19 and the state in Section 7.20.
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::delete::{Archived, archived, not_opened, operator_bind};
 use crate::identity::{Identity, shared_scope};
@@ -30,6 +30,8 @@ pub struct Shown {
     memories: u64,
     /// The wire's `kept_for_one_principal`, under the operator's word.
     kept_for_one_person: u64,
+    /// The messages and the parts of an `offer` that wait to be read for memory, under every name and of every session.
+    waiting: u64,
     /// `open` where no archive stands, zeros among them; it does not say that the workspace exists.
     state: &'static str,
     /// The operator who archived the workspace, as given, and the time in UTC; neither where it is open.
@@ -47,7 +49,7 @@ pub struct Shown {
 
 impl WorkspaceShow {
     /// Sends the read over a route of its own. The error is the word of a refusal, of a daemon that was not reached or of an
-    /// answer without the two numbers or the state. A fixed word stands as it is, also where the workspace's id is spelled like it;
+    /// answer without the three numbers or the state. A fixed word stands as it is, also where the workspace's id is spelled like it;
     /// the daemon is sent the id in digests alone and cannot repeat it. No word holds a path. The connection is as a
     /// [`seed`](crate::seed) call's.
     ///
@@ -60,14 +62,19 @@ impl WorkspaceShow {
         let daemon = Wire::new(config.connection_file());
         let (route, root) = (route::open(&daemon, config, &identity).await)
             .map_err(|failed| not_opened(&failed))?;
-        let answer = route.request(&route.body("kernel.project.show")).await;
+        let mut body = route.body("kernel.project.show");
+        body["waiting"] = json!(true);
+        let answer = route.request(&body).await;
         route.close().await;
+        let waiting = (answer.as_ref().ok()).and_then(|answer| answer["waiting"].as_u64());
         let (memories, kept_for_one_person, archived) =
             held(answer).map_err(|reason| worded(&reason))?;
+        let waiting = waiting.ok_or_else(|| worded("unrecognized_answer"))?;
         let (operator, at) = archived.unzip();
         Ok(Shown {
             memories,
             kept_for_one_person,
+            waiting,
             state: if at.is_some() { "archived" } else { "open" },
             operator,
             at,

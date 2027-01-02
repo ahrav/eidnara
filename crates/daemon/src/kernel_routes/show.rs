@@ -1,12 +1,14 @@
 //! `kernel.project.show`: how many memories the store holds for the bound project, those of every principal among them,
-//! and whether the project is archived.
+//! whether the project is archived and, on request, how many messages wait to be read for one.
 //!
 //! `docs/host-wire-protocol.md` states the method and its answer in Section 7.19.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{InvalidReason, KernelOutcome, kernel_response, read_unit, state_only};
+use super::{
+    InvalidReason, KernelOutcome, UnavailableReason, kernel_response, read_unit, state_only,
+};
 use crate::HandlerCore;
 use crate::canonical_memory::MEMORY_DOMAIN_ID;
 use crate::dispatch::PreparedOutcome;
@@ -14,7 +16,11 @@ use crate::transform_unit::PassEntry;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ShowRequest {}
+struct ShowRequest {
+    /// Whether to count what waits. A gateway reads each route that it opens without, so none waits for the store of messages.
+    #[serde(default)]
+    waiting: bool,
+}
 
 impl HandlerCore {
     /// It asks nothing of the memory switch, since a project whose memory is off keeps what it holds.
@@ -25,7 +31,7 @@ impl HandlerCore {
     ) -> PreparedOutcome {
         let named = request["project_root"].clone();
         let bound = self.kernel_request(entry.route, request, "kernel.project.show");
-        let (scope, ShowRequest {}) = match bound {
+        let (scope, ShowRequest { waiting }) = match bound {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
@@ -34,7 +40,16 @@ impl HandlerCore {
         if scope.project.root().to_str() != named.as_str() {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
+        let messages = self.store();
         read_unit(entry.runner, move |budget| {
+            let count = |store: std::sync::Arc<memory_store::MemoryStore>| {
+                store.captures_waiting_in(scope.project.digest()).ok()
+            };
+            let waiting = waiting.then(|| messages.and_then(count));
+            if waiting == Some(None) {
+                let reason = UnavailableReason::StoreUnavailable;
+                return state_only(KernelOutcome::unavailable(reason));
+            }
             let counted = scope.store.preview_within_budget(budget, |preview| {
                 let project = scope.project.scope();
                 let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
@@ -42,14 +57,17 @@ impl HandlerCore {
                 Ok((count, archive))
             });
             match counted {
-                Ok((_, (count, archive))) => kernel_response(
-                    &KernelOutcome::Available,
-                    json!({
+                Ok((_, (count, archive))) => {
+                    let mut answer = json!({
                         "memories": count.live,
                         "kept_for_one_principal": count.kept_for_one_principal,
                         "archive": archive,
-                    }),
-                ),
+                    });
+                    if let Some(waiting) = waiting.flatten() {
+                        answer["waiting"] = json!(waiting);
+                    }
+                    kernel_response(&KernelOutcome::Available, answer)
+                }
                 Err(error) => state_only(KernelOutcome::from(error)),
             }
         })
