@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Builds and tests the product on the platform that this runs on. The ARM64 job
-# of `ci.yml` calls it. The jobs of `ci.yml` beside it do the same on x64, each
-# with a part of the work.
+# of `ci.yml` calls it. On x64 the jobs beside that one hold the same work.
 #
 #   scripts/ci-platform.sh            every part, in order
 #   scripts/ci-platform.sh <part>...  these parts
@@ -11,64 +10,76 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-PARTS=(tools daemon rust addon look)
+PARTS=(tools build package installed addon end-to-end rust)
 LIST=scripts/ci-platform-tests.txt
+LOCK=release/production-inputs.lock.json
 # One set of packages and features, so that every test shares one daemon library.
 WORKSPACE=(--workspace --all-features --locked)
+tools="$PWD/target/ci-platform"
 examples="$PWD/target/debug/examples"
+payload="$PWD/packages/host-linux-x64-gnu"
+
+export PATH="$tools/opencode/bin:$PATH"
 export EIDNARA_DIRECT_HOST_FIXTURE_BIN="$examples/direct_host_fixture"
 export EIDNARA_TEST_SEEDER_BIN="$examples/test_seeder"
 export EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN="$examples/direct_host_fixture"
 export EIDNARA_E2E_EVAL_RUNNER_BIN="$examples/eval_runner"
 export EIDNARA_E2E_SEARCH_ADMISSION_RECORDS_BIN="$examples/search_admission_records"
+export EIDNARA_E2E_PAYLOAD_DIR="$payload" EIDNARA_HOST_TEST_PAYLOAD_DIR="$payload"
 # A test that lacks its addon or its harness fails instead of skipping itself.
 export EIDNARA_SHM_NATIVE_CLAIMED_TARGET=1 EIDNARA_E2E_REQUIRE_PI=1
-
-# OpenCode from a directory of its own, which `part_tools` fills.
-harnesses="$PWD/target/ci-platform/opencode"
-export PATH="$harnesses/bin:$PATH"
 
 # The names that the list holds for one kind.
 listed() { awk -v kind="$1" '$1 == kind { print $2 }' "$LIST"; }
 
+# The npm package of a harness, in the version that the lock pins.
+pinned() { jq -er ".harnesses.$1 | \"\\(.package)@\\(.version)\"" "$LOCK"; }
+
+nextest() { cargo nextest run --profile ci "${WORKSPACE[@]}" "$@"; }
+
 part_tools() {
-  mkdir -p target/ci-platform
   bun install --frozen-lockfile
-  npm install -g --prefix "$harnesses" \
-    "$(jq -r '.harnesses.opencode | "\(.package)@\(.version)"' release/production-inputs.lock.json)"
-  opencode --version
+  npm install -g --prefix "$tools/opencode" "$(pinned opencode)"
+  npm install -g --prefix "$tools/pi" --ignore-scripts "$(pinned pi)"
 }
 
-part_daemon() {
+part_build() {
   cargo build -p daemon --bin eidnara-host --locked
-  target/debug/eidnara-host release-info | jq -c .platforms
-}
-
-part_rust() {
   cargo build "${WORKSPACE[@]}" --example direct_host_fixture --example test_seeder \
     --example eval_runner --example search_admission_records
-  local targets=() name
-  for name in $(listed test); do targets+=(--test "$name"); done
-  # A file that is compiled for another platform alone builds to a binary with no
-  # test in it, and a run of that binary passes.
-  cargo nextest list "${WORKSPACE[@]}" "${targets[@]}" --message-format json |
-    jq -r '."rust-suites"[] | "\(.testcases | length) \(."binary-id")"' | sort -n |
-    tee target/ci-platform/counts.txt
-  local status=0
-  if grep '^0 ' target/ci-platform/counts.txt; then
-    echo "these listed test targets hold no test on this platform" >&2
-    status=1
-  fi
-  cargo nextest run --profile ci "${WORKSPACE[@]}" "${targets[@]}" || status=1
-  local crates=()
-  for name in $(listed crate); do crates+=(-p "$name"); done
-  cargo nextest run --profile ci --all-features --locked "${crates[@]}" || status=1
-  return "$status"
+  bun run --cwd packages/shm-native build:native
+  bun run --cwd packages/shm-native build:js
+}
+
+part_package() {
+  # A test build of the daemon takes the place of the one that is packed.
+  cargo build -p daemon --bin eidnara-host --locked
+  bun run inputs:fetch
+  bun run payload:dev
+  bun run smoke:tarballs
+  nextest --test payload_local_embeddings --run-ignored only --test-threads 1
+}
+
+part_installed() {
+  export EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT="$tools/opencode/lib/node_modules/opencode-ai/bin"
+  export EIDNARA_PI_CLOSURE_INSTALL_ROOT="$tools/pi/lib"
+  EIDNARA_PI_CLOSURE_RUNTIME_ROOT=$(dirname "$(command -v node)")
+  export EIDNARA_PI_CLOSURE_RUNTIME_ROOT
+  local names filter found
+  mapfile -t names < <(listed installed)
+  printf -v filter 'test(=%s) | ' "${names[@]}"
+  local choice=(--test lifecycle_cli --test harness_closure --run-ignored only -E "${filter% | }")
+  # A name that matches no test takes nothing from a run that passes.
+  found=$(cargo nextest list "${WORKSPACE[@]}" "${choice[@]}" --message-format json |
+    jq -r '."rust-suites"[].testcases | to_entries[] | select(.value."filter-match".status == "matches") | .key')
+  diff <(printf '%s\n' "${names[@]}" | sort) <(sort <<<"$found") || {
+    echo "the list and the tests that are compiled here differ, as shown" >&2
+    return 1
+  }
+  nextest "${choice[@]}" --test-threads 1
 }
 
 part_addon() {
-  bun run --cwd packages/shm-native build:native
-  bun run --cwd packages/shm-native build:js
   cargo build -p host-runtime --example local_embeddings_host --locked
   export EIDNARA_REAL_HOST_BIN="$examples/local_embeddings_host" EIDNARA_REQUIRE_REAL_HOST=1
   local status=0 script
@@ -90,13 +101,21 @@ part_end-to-end() {
   return "$status"
 }
 
-part_look() {
-  scripts/ci-platform-look.sh
-}
-
-usage() {
-  df -m --output=avail . | tail -1 | tr -d ' '
-  awk '/MemAvailable/ { print int($2 / 1024) }' /proc/meminfo
+part_rust() {
+  local targets=() crates=() name status=0 empty
+  for name in $(listed test); do targets+=(--test "$name"); done
+  # A file that is compiled for another platform alone builds to a binary with no
+  # test in it, and a run of that binary passes.
+  empty=$(cargo nextest list "${WORKSPACE[@]}" "${targets[@]}" --message-format json |
+    jq -r '."rust-suites"[] | select(.testcases == {}) | ."binary-id"')
+  if [ -n "$empty" ]; then
+    echo "no test on this platform: ${empty//$'\n'/, }" >&2
+    status=1
+  fi
+  nextest "${targets[@]}" || status=1
+  for name in $(listed crate); do crates+=(-p "$name"); done
+  cargo nextest run --profile ci --all-features --locked "${crates[@]}" || status=1
+  return "$status"
 }
 
 if [ "${1:-}" = --one ]; then
@@ -104,12 +123,10 @@ if [ "${1:-}" = --one ]; then
   exit
 fi
 
-uname -srm
-getconf GNU_LIBC_VERSION
-nproc
-free -m
-df -h .
+free() { df -m --output=avail . | tail -n 1 | tr -d ' '; }
+memory() { awk '/MemAvailable/ { print int($2 / 1024) }' /proc/meminfo; }
 
+echo "$(uname -srm), $(getconf GNU_LIBC_VERSION), $(nproc) processors, $(memory) MB of memory and $(free) MB of disk free"
 table="| part | result | minutes | disk free, MB | memory free, MB |"$'\n'"| --- | --- | --- | --- | --- |"
 failed=()
 [ $# -gt 0 ] || set -- "${PARTS[@]}"
@@ -120,10 +137,7 @@ for part in "$@"; do
   # command where the caller asks for its status.
   "$BASH" scripts/ci-platform.sh --one "$part" || { result=failed failed+=("$part"); }
   echo "::endgroup::"
-  mapfile -t free < <(usage)
-  row="| $part | $result | $(((SECONDS - start + 30) / 60)) | ${free[0]} | ${free[1]} |"
-  echo "$row"
-  table+=$'\n'"$row"
+  table+=$'\n'"| $part | $result | $(((SECONDS - start + 30) / 60)) | $(free) | $(memory) |"
 done
 printf '%s\n' "$table" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 if [ ${#failed[@]} -gt 0 ]; then

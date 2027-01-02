@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Glob } from "bun";
+
+const ROOT = join(import.meta.dir, "..");
+const LIST = "scripts/ci-platform-tests.txt";
+
+type Job = { if?: string; needs?: string | string[]; "runs-on"?: string; steps: { run?: string }[] };
+const { jobs } = Bun.YAML.parse(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")) as {
+    jobs: Record<string, Job>;
+};
+
+const entries = readFileSync(join(ROOT, LIST), "utf8")
+    .split("\n")
+    .filter((line) => line.trim() !== "" && !line.startsWith("#"))
+    .map((line) => line.split(" "));
+
+test("each line of the list names a test that the repository has", () => {
+    const manifest = readFileSync(join(ROOT, "packages/e2e-tests/mode-manifest.json"), "utf8");
+    const sources = [...new Glob("crates/*/tests/*.rs").scanSync(ROOT)];
+    const installed = ["crates/daemon/tests/lifecycle_cli.rs", "crates/host-runtime/tests/harness_closure.rs"]
+        .map((path) => readFileSync(join(ROOT, path), "utf8"))
+        .join("\n");
+    const has: Record<string, (name: string) => boolean> = {
+        test: (name) => sources.some((path) => path.endsWith(`/tests/${name}.rs`)),
+        crate: (name) => existsSync(join(ROOT, "crates", name, "Cargo.toml")),
+        installed: (name) => installed.includes(`fn ${name}(`),
+        "end-to-end": (name) => manifest.includes(`"${name}"`),
+    };
+    for (const kind of Object.keys(has)) expect(entries.map(([listed]) => listed)).toContain(kind);
+    expect(entries.filter(([kind = "", name = "", ...rest]) => rest.length > 0 || !has[kind]?.(name))).toEqual([]);
+    expect(new Set(entries.map((entry) => entry.join(" "))).size).toBe(entries.length);
+});
+
+test("the ARM64 job runs for each change that starts the native addon job, and a landing's verdict counts it", () => {
+    const job = jobs["linux-arm64"];
+    // `gated` takes the tests out of pull requests whose tests ran elsewhere, and on x64 alone.
+    expect(job?.if).toBe(jobs["native-addon"]?.if);
+    expect(job?.if).not.toContain("gated");
+    expect(job?.["runs-on"]).toBe("ubuntu-24.04-arm");
+    expect(job?.steps.map((step) => step.run)).toContain("scripts/ci-platform.sh");
+    expect(jobs["landing-verdict"]?.needs).toContain("linux-arm64");
+});
+
+let dir: string;
+
+beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "eidnara-ci-platform-"));
+    mkdirSync(join(dir, "scripts"));
+    mkdirSync(join(dir, "bin"));
+    cpSync(join(ROOT, "release"), join(dir, "release"), { recursive: true });
+    cpSync(join(ROOT, "scripts/ci-platform.sh"), join(dir, "scripts/ci-platform.sh"));
+    writeFileSync(join(dir, LIST), "test one\ntest two\n");
+});
+
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+/** Runs the script in a tree of its own, where each of `commands` takes the place of a program. */
+function run(commands: Record<string, string>, ...parts: string[]) {
+    for (const [name, body] of Object.entries(commands)) {
+        writeFileSync(join(dir, "bin", name), `#!/usr/bin/env bash\n${body}\n`);
+        chmodSync(join(dir, "bin", name), 0o755);
+    }
+    const summary = join(dir, "summary.md");
+    const result = spawnSync(join(dir, "scripts/ci-platform.sh"), parts, {
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}`, GITHUB_STEP_SUMMARY: summary },
+    });
+    return { ...result, summary: existsSync(summary) ? readFileSync(summary, "utf8") : "" };
+}
+
+/** A `cargo` whose targets `one` and `two` hold so many tests each. */
+const cargo = (one: number, two: number) => {
+    const cases = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, index) => [`t${index}`, {}]));
+    const suites = {
+        "a::one": { "binary-id": "a::one", testcases: cases(one) },
+        "a::two": { "binary-id": "a::two", testcases: cases(two) },
+    };
+    return `if [ "$1 $2" = "nextest list" ]; then echo '${JSON.stringify({ "rust-suites": suites })}'; fi`;
+};
+
+test("a listed target that is compiled to no test on this platform fails its part", () => {
+    expect(run({ cargo: cargo(3, 1) }, "rust").status).toBe(0);
+    const { status, stderr, summary } = run({ cargo: cargo(3, 0) }, "rust");
+    expect(status).toBe(1);
+    expect(stderr).toContain("no test on this platform: a::two");
+    expect(summary).toContain("| rust | failed |");
+});
+
+test("a failed command fails its part, and the parts behind it run", () => {
+    // The first command of the part `build` fails, and those behind it would pass.
+    const broken = `if [ "$1 $2 $3" = "build -p daemon" ]; then exit 3; fi\n${cargo(1, 1)}`;
+    const { status, stderr, summary } = run({ bun: "", cargo: broken }, "build", "rust");
+    expect(status).toBe(1);
+    expect(stderr).toContain("failed: build");
+    expect(summary).toContain("| build | failed |");
+    expect(summary).toContain("| rust | passed |");
+});

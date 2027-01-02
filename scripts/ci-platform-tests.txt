@@ -4,6 +4,8 @@
 # test        a test target of the workspace, by the name that `cargo test --test` takes
 # crate       a whole crate: its unit tests and each of its test targets
 # end-to-end  a file of `packages/e2e-tests`
+# installed   an ignored test of `lifecycle_cli` or `harness_closure` that takes an
+#             installed OpenCode or Pi
 
 # A real daemon process: its start, its stop and what its status says.
 test lifecycle_cli
@@ -34,3 +36,16 @@ crate host-runtime
 end-to-end tests/standing-rules-opencode.test.ts
 end-to-end tests/standing-rules-pi.test.ts
 end-to-end tests/pi-rust-folding.test.ts
+# The search on the built payload, with its model.
+end-to-end tests/payload-fused-search.test.ts
+
+# The daemon with the installed OpenCode and Pi.
+installed a_bedrock_call_of_pi_comes_in_at_the_address_of_the_daemons_start
+installed a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has
+installed a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock
+installed a_join_leaves_the_selection_of_a_successor
+installed a_model_call_goes_through_the_proxy_of_the_daemons_start
+installed a_model_call_trusts_the_certificates_of_the_daemons_start
+installed a_start_makes_a_copy_anew_that_a_power_failure_tore
+installed pi_and_opencode_share_a_daemon_in_either_start_order
+installed pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer
