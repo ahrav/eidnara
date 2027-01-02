@@ -484,14 +484,18 @@ fn count_on_chunk(
 ) -> HistorySummarizerChunkRetry {
     let kept = counted_retry(kept, range.from_ordinal, key);
     let failures = kept.map_or(0, |retry| retry.failures);
-    let overruns = kept.map_or(0, |retry| retry.overruns);
+    let mut overruns = kept.map_or(0, |retry| retry.overruns);
     let mut held_short = kept.and_then(|retry| retry.held_short);
     if let ChunkFault::HeldShort(place, limit) = fault {
+        // The pair and the total stay in step. A pair of another limit gives its runs back, as a pass with this limit does, and a run that either count cannot take is counted in neither.
         let held = &mut held_short.get_or_insert_default()[place];
-        let runs = held
-            .filter(|(at, _)| *at == limit)
-            .map_or(0, |(_, runs)| runs);
-        *held = Some((limit, runs.saturating_add(1)));
+        let (at, mut runs) = held.unwrap_or((limit, 0));
+        if at != limit {
+            overruns = overruns.saturating_sub(std::mem::take(&mut runs).into());
+        }
+        let counted = runs.checked_add(1).zip(overruns.checked_add(1));
+        (runs, overruns) = counted.unwrap_or((runs, overruns));
+        *held = Some((limit, runs));
     }
     HistorySummarizerChunkRetry {
         chunk_start: range.from_ordinal,
@@ -504,10 +508,7 @@ fn count_on_chunk(
                 .max(crate::history_summarizer_chunk::SHRINK_CHUNK_AFTER_FAILURES),
             ChunkFault::Overran | ChunkFault::HeldShort(..) => failures,
         },
-        overruns: overruns.saturating_add(u32::from(matches!(
-            fault,
-            ChunkFault::Overran | ChunkFault::HeldShort(..)
-        ))),
+        overruns: overruns.saturating_add(u32::from(fault == ChunkFault::Overran)),
         held_short,
         model_chain_digest: key.model_chain_digest.clone(),
         token_budget: key.token_budget,
@@ -1966,14 +1967,20 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub(crate) host_runs: Option<&'a HostRuns>,
 }
 
-/// A run that this process has at its host, with no `run_id` until its start is answered, and when it ends at the latest: at the `limit` that the session's harness sets on a whole request to the provider of `model`, or else at the daemon's own bound.
+/// A run that this process has at its host, with no `run_id` until its start is answered, with its first send and the `limit` that the session's harness sets on a whole request to the provider of `model`, by which it ends ([`within_bound`]).
 #[derive(Debug, Clone)]
 pub(crate) struct HostRun {
     producer_session_id: String,
     pub(crate) run_id: Option<String>,
     model: String,
     limit: Option<Duration>,
-    ends_at: tokio::time::Instant,
+    sent: tokio::time::Instant,
+}
+
+impl HostRun {
+    pub(crate) fn has_time(&self) -> bool {
+        self.sent.elapsed() < self.limit.unwrap_or_else(completion_wait_budget)
+    }
 }
 
 /// The run that each session has at the host, from the send of its start until its answer is read or its end is confirmed. One whose end the host did not confirm stays, whatever becomes of the session's row, and no model is asked beside it. The host and its runs end with this process, so a later one has none of them to know.
@@ -2017,7 +2024,7 @@ impl HostRuns {
         };
         log_cleanup_failure(session_id, &format!("end of run {name}"), &ended);
         if ended.is_ok() {
-            self.over(session_id);
+            self.over(session_id, run);
         }
         ended
     }
@@ -2026,8 +2033,10 @@ impl HostRuns {
         self.held().get(session_id).cloned()
     }
 
-    pub(crate) fn over(&self, session_id: &str) {
-        self.held().remove(session_id);
+    /// Forgets `run`, and no later run of the session.
+    pub(crate) fn over(&self, session_id: &str, run: &HostRun) {
+        let is_it = |held: &HostRun| held.producer_session_id == run.producer_session_id;
+        (self.held()).retain(|id, held| id != session_id || !is_it(held));
     }
 }
 
@@ -2651,18 +2660,27 @@ fn refused_without_rest(
     }
 }
 
-/// Frees the row of a session without a route from the run that it waits for, where no firing of this process does. The next pass can begin a run, which asks for the end of this one first ([`HostRuns`]).
+/// Frees the row of a session without a route from the run that it waits for, where no firing of this process does. The next pass can begin a run, which asks for the end of this one first ([`HostRuns`]). `is_routeless` is asked behind each read of the row, so a run that began behind a new route is either seen there or has moved the row.
 pub(crate) fn free_routeless_row(
     store: &MemoryStore,
     session_id: &str,
+    is_routeless: impl Fn() -> bool,
 ) -> Result<(), HistorySummarizerStateError> {
-    let loaded = store.load(session_id)?;
-    let current = &loaded.meta.history_summarizer;
-    if current.state != HistorySummarizerPhase::AwaitingProducer {
-        return Ok(());
+    for _ in 0..=MAX_CAS_RETRIES {
+        let loaded = store.load(session_id)?;
+        let current = &loaded.meta.history_summarizer;
+        if current.state != HistorySummarizerPhase::AwaitingProducer || !is_routeless() {
+            return Ok(());
+        }
+        let freed = refused_without_rest(current, &routeless_refusal().into());
+        #[cfg(test)]
+        BEFORE_STATE_COMMIT.with_borrow_mut(|hook| hook.iter_mut().for_each(|hook| hook()));
+        if persist_history_summarizer_state_if_unmoved(store, session_id, &loaded, freed)?.is_some()
+        {
+            return Ok(());
+        }
     }
-    let freed = refused_without_rest(current, &routeless_refusal().into());
-    persist_history_summarizer_state_if_unmoved(store, session_id, &loaded, freed).map(drop)
+    Err(HistorySummarizerStateError::GaveWay)
 }
 
 /// Asks once more for the end of the run that the session still has at the host. While the host has not said that it is over its model can be at work, so the firing ends here with a rest and asks no model: a second run beside the first would be paid twice.
@@ -2694,7 +2712,10 @@ where
     let run_id = run.run_id.unwrap_or(run.producer_session_id);
     let detail = format!("the host has not confirmed the end of run {run_id}: {error}");
     let rested = retain_backoff(&loaded.meta.history_summarizer, rest_until_ms, Some(detail));
-    persist_history_summarizer_state_if_unmoved(store, session_id, &loaded, rested)?;
+    // The session can have been deleted while the host was asked, and its row stays gone.
+    if loaded.row_version.is_some() {
+        persist_history_summarizer_state_if_unmoved(store, session_id, &loaded, rested)?;
+    }
     close_and_log(producer, session_id).await;
     Err(error.into())
 }
@@ -2797,17 +2818,16 @@ pub(crate) fn start_effect_proven(err: &HistorySummarizerProducerError) -> bool 
     }
 }
 
-/// `awaited` to its end, or to `limit` behind `taken_at` where the harness sets one, whatever bound the driver has of its own. Only that end is told as [`HistorySummarizerProducerError::harness_limit`].
-async fn within_harness_limit<T>(
+/// `awaited` to its end, or to the run's own behind `sent`, its first send, whatever bound the driver has of its own: at `limit` where the harness sets one, which alone is told as [`HistorySummarizerProducerError::harness_limit`], or else at the daemon's [`completion_wait_budget`].
+async fn within_bound<T>(
     limit: Option<Duration>,
-    taken_at: tokio::time::Instant,
+    sent: tokio::time::Instant,
     awaited: impl Future<Output = Result<T, HistorySummarizerProducerError>>,
 ) -> Result<T, HistorySummarizerProducerError> {
-    let Some(limit) = limit else {
-        return awaited.await;
-    };
-    let ended = |_| Err(HistorySummarizerProducerError::harness_limit(limit));
-    (tokio::time::timeout_at(taken_at + limit, awaited).await).unwrap_or_else(ended)
+    let timed_out = HistorySummarizerProducerError::TimedOut;
+    let ended = |_| Err(limit.map_or(timed_out, HistorySummarizerProducerError::harness_limit));
+    let ends_at = sent + limit.unwrap_or_else(completion_wait_budget);
+    (tokio::time::timeout_at(ends_at, awaited).await).unwrap_or_else(ended)
 }
 
 /// Drives one firing to its end, or to the cancellation of `request.cancelled`: the firing is then dropped where it
@@ -2988,13 +3008,13 @@ where
         // The harness's limit on a whole request to the model's provider, where it ends the wait ahead of the daemon's own. Its clock runs from the first send of the run.
         let own = crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT;
         let limit = (request.provider_timeouts.of(model)).filter(|limit| *limit < own);
-        let at_host = |run_id, taken_at| {
+        let at_host = |run_id, sent| {
             let run = HostRun {
                 producer_session_id: producer_session_id.clone(),
                 run_id,
                 model: model.clone(),
                 limit,
-                ends_at: taken_at + limit.unwrap_or_else(completion_wait_budget),
+                sent,
             };
             if let Some(host_runs) = request.host_runs {
                 (host_runs.held()).insert(request.session_id.to_owned(), run);
@@ -3013,13 +3033,23 @@ where
         let is_out = AtomicBool::new(false);
         let has_row = |id| request.store.has_cache_state(id).unwrap_or(false);
         let is_gone = || is_ended() || !has_row(request.session_id);
-        // The harness's limit counts from the first send of this attempt: the host can have taken the run then, whenever its answer comes, and a replay of the send begins no new count.
+        // The harness's limit counts from the first send of this attempt, taken where the gate lets it go, behind its own read of the row: the host can have the run from then on, whenever its answer comes. A replay of the send begins no new count, and behind the end of that time none goes, since it could begin a run that nobody waits for.
         let sent_at = std::sync::OnceLock::new();
-        // Nor is one that finds the firing retired: nobody is there for the call.
+        // Nor is any send that finds the firing retired: nobody is there for the call. What a first one has begun is ended by its session.
         let is_retired = || request.retired.is_some_and(CancellationToken::is_cancelled);
+        let own = crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT;
+        let limit = (request.provider_timeouts.of(model)).filter(|limit| *limit < own);
         let gate = || {
-            sent_at.get_or_init(tokio::time::Instant::now);
-            is_out.swap(true, Ordering::Relaxed) || !(is_retired() || is_gone())
+            let sent: Option<&tokio::time::Instant> = sent_at.get();
+            let is_over = sent
+                .zip(limit)
+                .is_some_and(|(sent, limit)| sent.elapsed() >= limit);
+            let goes =
+                !(is_over || is_retired()) && (is_out.swap(true, Ordering::Relaxed) || !is_gone());
+            if goes {
+                sent_at.get_or_init(tokio::time::Instant::now);
+            }
+            goes
         };
         let (session, system, prompt) = (&producer_session_id, request.system, request.prompt);
         let max_tokens = crate::history_summarizer_producer::HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS;
@@ -3041,11 +3071,11 @@ where
             started => started,
         };
         *starting = started.as_ref().ok().map(|run| run.run_id.clone());
-        let taken_at = *sent_at.get_or_init(tokio::time::Instant::now);
+        let sent = *sent_at.get_or_init(tokio::time::Instant::now);
         match (&started, request.host_runs) {
-            (Ok(run), _) => at_host(Some(run.run_id.clone()), taken_at),
+            (Ok(run), _) => at_host(Some(run.run_id.clone()), sent),
             (Err(err), Some(host_runs)) if start_effect_proven(err) => {
-                host_runs.over(request.session_id);
+                host_runs.held().remove(request.session_id);
             }
             // A start that can have arrived has begun a run whose ID nobody here has, or begins it yet.
             (Err(_), Some(host_runs)) => {
@@ -3171,7 +3201,7 @@ where
 
         // Behind the harness's limit nobody looks again, and its end is told as a provider that is busy, so the next model is asked.
         let limit = limit.filter(|_| by_a_model);
-        let wait = within_harness_limit(limit, taken_at, producer.await_output(&handle.run_id));
+        let wait = within_bound(limit, sent, producer.await_output(&handle.run_id));
         let mut awaited = tokio::select! { biased;
             () = retirement(request.retired) => {
                 return Err(end_retired_run(producer, &request, &handle.run_id, &awaiting, live_run).await);
@@ -3186,7 +3216,7 @@ where
                 () = retirement(request.retired) => {
                     return Err(end_retired_run(producer, &request, &handle.run_id, &awaiting, live_run).await);
                 }
-                looked_again = within_harness_limit(limit, taken_at, look) => looked_again,
+                looked_again = within_bound(limit, sent, look) => looked_again,
             };
             match looked_again {
                 Err(err) if err.harness_limit_ms().is_some() => awaited = Err(err),
@@ -3489,13 +3519,25 @@ where
         }
     };
 
-    let over = || (request.host_runs).map_or((), |host_runs| host_runs.over(request.session_id));
+    let known = (request
+        .host_runs
+        .and_then(|host_runs| host_runs.of(request.session_id)))
+    .filter(|run| run.run_id.as_ref() == Some(&producer_run_id));
+    let known = known.as_ref().zip(request.host_runs);
+    let over = || {
+        known.map_or((), |(run, host_runs)| {
+            host_runs.over(request.session_id, run)
+        })
+    };
     let is_over = match state {
         RunState::Terminal => true,
         RunState::Active => false,
         RunState::Missing { .. } => {
             *live_run = None;
-            over();
+            // The host looks for a run under its project's path as well, which can be another one now. So a run of this process is ended by its ID, and one whose end is not confirmed holds the next.
+            if let Some((run, host_runs)) = known {
+                let _ = host_runs.end(producer, request.session_id, run).await;
+            }
             let failure_backoff_at_ms = completion_failure_backoff_at_ms(
                 request.now_ms,
                 request.failure_backoff_at_ms,
@@ -3514,11 +3556,6 @@ where
 
     let loaded = request.store.load(request.session_id)?;
     let awaiting = loaded.meta.history_summarizer.clone();
-    // The run ends when it would have with its first wait, whoever waited for it until now. One that is over has its answer ready.
-    let known = (request
-        .host_runs
-        .and_then(|host_runs| host_runs.of(request.session_id)))
-    .filter(|run| run.run_id.as_ref() == Some(&producer_run_id));
     let mut met_its_limit = true;
     let answer = async {
         let first = producer.await_output(&producer_run_id).await;
@@ -3529,15 +3566,10 @@ where
             first
         }
     };
-    let awaited = match known.as_ref().filter(|_| !is_over) {
+    // The run ends when it would have with its first wait, whoever waited for it until now. One that is over has its answer ready.
+    let awaited = match known.filter(|_| !is_over) {
         None => answer.await,
-        Some(run) => tokio::time::timeout_at(run.ends_at, answer)
-            .await
-            .unwrap_or_else(|_| {
-                let timed_out = HistorySummarizerProducerError::TimedOut;
-                let limit = run.limit;
-                Err(limit.map_or(timed_out, HistorySummarizerProducerError::harness_limit))
-            }),
+        Some((run, _)) => within_bound(run.limit, run.sent, answer).await,
     };
     let output = match awaited {
         Ok(output) => output,
@@ -3575,7 +3607,7 @@ where
                 )),
                 AbandonClass::ProducerFailed,
                 match &known {
-                    Some(run) if err.harness_limit_ms().is_some() => {
+                    Some((run, _)) if err.harness_limit_ms().is_some() => {
                         counted_behind_a_model(&err, &run.model, false, &mut None)
                     }
                     _ if met_its_limit => fault_behind_a_limit(&err),
@@ -11573,7 +11605,7 @@ mod tests {
         );
     }
 
-    /// A provider that answers each model's run so long after it took the run, or never, by the clock of the runtime. `busy` fails the run of its model in that time, as a provider that is overloaded does.
+    /// A provider that answers each model's run so long after its start was asked for, or never, by the clock of the runtime. `busy` fails the run of its model in that time, as a provider that is overloaded does.
     #[derive(Default)]
     struct TimedProvider {
         answers_after: BTreeMap<&'static str, Duration>,
@@ -11585,6 +11617,9 @@ mod tests {
         own_bound: Option<Duration>,
         /// How long the host's answer to a start is under way.
         start_takes: Duration,
+        /// The answer to the first send is lost, and the send is repeated so long behind it. `sends` counts those that the gate let go.
+        resends_after: Option<Duration>,
+        sends: usize,
         asked: Vec<String>,
         began: Option<tokio::time::Instant>,
         /// The waits under the driver's own bound, and the second looks behind them.
@@ -11642,6 +11677,28 @@ mod tests {
     impl HistorySummarizerProducerDriver for TimedProvider {
         async fn bind_session(&mut self, _: &str) -> Result<(), HistorySummarizerProducerError> {
             Ok(())
+        }
+
+        async fn start_with_generation_gated(
+            &mut self,
+            session_id: &str,
+            system: &str,
+            prompt: &str,
+            model: &str,
+            _max_output_tokens: u32,
+            gate: &(dyn Fn() -> bool + Sync),
+        ) -> Result<RunHandle, HistorySummarizerProducerError> {
+            use crate::history_summarizer_producer::HistorySummarizerCallFailure as Failure;
+            let lost = HistorySummarizerSendOutcome::OutcomeUnknown;
+            let unknown = Failure::untagged(lost, "disconnected", "the answer was lost");
+            for resend in std::iter::once(None).chain(self.resends_after.map(Some)) {
+                tokio::time::sleep(resend.unwrap_or_default()).await;
+                if !gate() {
+                    return Err(HistorySummarizerProducerError::Call(unknown));
+                }
+                self.sends += 1;
+            }
+            self.start(session_id, system, prompt, model).await
         }
 
         async fn start(
@@ -11842,9 +11899,9 @@ mod tests {
         assert_eq!(told_limits(&state), [None]);
     }
 
-    /// The limit counts from the host's taking of the run. The firing's clock is read between that and the wait, and here that read takes 800 ms of the limit's 1,000: a limit that began with the wait would end 1,800 ms behind the start.
+    /// The limit does not begin with the wait for the answer. The firing's clock is read between the send and that wait, and here that read takes 800 ms of the limit's 1,000: a limit that began with the wait would end 1,800 ms behind the start.
     #[tokio::test]
-    async fn the_limit_counts_from_the_hosts_taking_of_the_run() {
+    async fn the_limit_does_not_begin_with_the_wait_for_the_answer() {
         let slow = || {
             std::thread::sleep(Duration::from_millis(800));
             123
@@ -11884,7 +11941,7 @@ mod tests {
         }
     }
 
-    /// Behind a wait that a limit ended the next model of the chain is asked, by the limit of its own provider, where the cancel of the first run is confirmed. A summary that it gives is stored, and nothing stays counted against the chunk. Where it gives none, at its own limit or for a provider that is busy, the first model's end counts once, as a run over its time. Where the cancel is not confirmed no further model is asked, the try has failed, and the run stays among those at the host, which holds the next one.
+    /// Behind a wait that a limit ended the next model of the chain is asked, by the limit of its own provider, where the cancel of the first run is confirmed. A summary that it gives is stored, and nothing stays counted against the chunk. Where it gives none, the firing counts one run over its time: under the second model's provider where that ended at its own limit, and under the first's where the second was busy. Where the cancel is not confirmed no further model is asked, the try has failed, and the run stays among those at the host, which holds the next one.
     #[tokio::test(start_paused = true)]
     async fn the_next_model_is_asked_behind_a_limit_where_the_cancel_is_confirmed() {
         let ms = Duration::from_millis;
@@ -11931,6 +11988,13 @@ mod tests {
                 (counted, told),
                 "{case}"
             );
+            // Anthropic is the second and OpenAI the fourth of the providers that the daemon calls.
+            let held = match (counted, busy) {
+                (None, _) => [None; 4],
+                (_, None) => [None, None, None, Some((100, 1))],
+                (_, Some(_)) => [None, Some((1_000, 1)), None, None],
+            };
+            assert_eq!(held_short(&state), held, "{case}");
         }
 
         let mut provider = TimedProvider {
@@ -12005,5 +12069,111 @@ mod tests {
         assert_eq!((provider.own_waits, provider.second_looks), (2, 2));
         assert_eq!(counts(&state), Some((0, 1)));
         assert_eq!(held_short(&state), [None, Some((1_000, 1)), None, None]);
+    }
+
+    /// A send that is repeated begins no new count: the wait ends at the limit behind the first send, though the second went out 300 ms later and was answered 300 ms behind that. Behind the end of the attempt's time no send is repeated, which could begin a run that nobody waits for: the start ends unknown, and no further model is asked.
+    #[tokio::test(start_paused = true)]
+    async fn a_repeated_send_begins_no_new_count_and_none_goes_behind_the_attempts_time() {
+        let ms = Duration::from_millis;
+        let chain = ["anthropic/a", "openai/b"];
+        let limits = serde_json::json!({"anthropic": 1_000});
+        let mut provider = TimedProvider {
+            resends_after: Some(ms(300)),
+            start_takes: ms(300),
+            cancel_is_unconfirmed: true,
+            ..Default::default()
+        };
+        let (stored, elapsed, state) = fire_under(limits.clone(), &chain, &mut provider).await;
+        assert_eq!((stored, elapsed), (false, ms(1_000)));
+        assert_eq!((provider.sends, provider.cancels.len()), (2, 1));
+        assert_eq!(told_limits(&state), [Some(1_000)]);
+
+        let mut provider = TimedProvider {
+            resends_after: Some(ms(1_500)),
+            ..Default::default()
+        };
+        let (stored, elapsed, _) = fire_under(limits, &chain, &mut provider).await;
+        assert_eq!((stored, elapsed), (false, ms(1_500)));
+        assert_eq!(provider.sends, 1, "the second send is held back");
+        assert_eq!(provider.asked, [] as [&str; 0], "and no model is asked");
+    }
+
+    /// The daemon's own eleven minutes count from the first send as well: an answer to the send that takes 20 seconds leaves the second look 40 of its 60. It rejects a wait and a look that each have their whole time.
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_start_gives_a_run_no_time_beyond_the_daemons_own() {
+        let mut provider = TimedProvider {
+            start_takes: Duration::from_secs(20),
+            ..Default::default()
+        };
+        let none = serde_json::json!({});
+        let (stored, elapsed, _) = fire_under(none, &["anthropic/a"], &mut provider).await;
+        assert_eq!((stored, elapsed), (false, Duration::from_secs(660)));
+        assert_eq!((provider.own_waits, provider.second_looks), (1, 1));
+    }
+
+    /// The row of a session without a route is freed though a pass writes to it meanwhile. Where a route has opened by the second read, the row is the new visit's and stays. It rejects a write that is lost and told as done, and one that goes by the first look for a route.
+    #[test]
+    fn a_routeless_row_is_freed_behind_another_writer_and_kept_behind_a_new_route() {
+        for opens in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = std::rc::Rc::new(store(dir.path()));
+            let loaded = store.load("ses").unwrap();
+            let mut meta = loaded.meta;
+            meta.history_summarizer = HistorySummarizerDurableState {
+                state: HistorySummarizerPhase::AwaitingProducer,
+                firing_seq: 1,
+                producer_run_id: Some("run-1".into()),
+                ..Default::default()
+            };
+            store.commit("ses", None, &loaded.core, &meta).unwrap();
+            let pass = std::rc::Rc::clone(&store);
+            let attempts = write_ahead_of_the_firing(
+                |attempt| attempt == 1,
+                move || {
+                    commit_as_a_pass(&pass);
+                },
+            );
+            let is_routeless = || !(opens && attempts.get() > 0);
+            let freed = free_routeless_row(&store, "ses", is_routeless);
+            BEFORE_STATE_COMMIT.set(None);
+            freed.unwrap();
+            let state = store.load("ses").unwrap().meta.history_summarizer.state;
+            let left = [
+                HistorySummarizerPhase::Idle,
+                HistorySummarizerPhase::AwaitingProducer,
+            ];
+            assert_eq!(state, left[usize::from(opens)]);
+        }
+    }
+
+    /// The count by provider and the total stay in step. A pair of another limit gives its runs back to the total, as a pass with that limit does. A pair that is full takes no further run, and the total then takes none either. The run at the daemon's own limit stays through both.
+    #[test]
+    fn a_providers_count_and_the_total_stay_in_step() {
+        let range = HistorySummarizerChunkRange {
+            from_ordinal: 1,
+            to_ordinal: 9,
+        };
+        let key = retry_key(&["anthropic/a".to_owned()], 8_000);
+        let count = |kept: Option<&HistorySummarizerChunkRetry>, fault| {
+            let counted = count_on_chunk(kept, &range, None, &key, fault);
+            assert_eq!(counted.failures, 0);
+            counted
+        };
+        // Anthropic is the second of the providers that the daemon calls.
+        let of_anthropic = |pair| Some([None, Some(pair), None, None]);
+        let mut counted = count(None, ChunkFault::Overran);
+        for _ in 0..2 {
+            counted = count(Some(&counted), ChunkFault::HeldShort(1, 100));
+        }
+        let in_step = (counted.overruns, counted.held_short);
+        assert_eq!(in_step, (3, of_anthropic((100, 2))));
+        counted = count(Some(&counted), ChunkFault::HeldShort(1, 200));
+        let in_step = (counted.overruns, counted.held_short);
+        assert_eq!(in_step, (2, of_anthropic((200, 1))));
+        for _ in 0..300 {
+            counted = count(Some(&counted), ChunkFault::HeldShort(1, 200));
+        }
+        let in_step = (counted.overruns, counted.held_short);
+        assert_eq!(in_step, (256, of_anthropic((200, 255))));
     }
 }

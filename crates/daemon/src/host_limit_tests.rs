@@ -175,8 +175,10 @@ async fn a_run_that_is_taken_up_again_has_two_minutes_behind_the_second_close_to
     assert_eq!(producer.starts.load(Ordering::SeqCst), 2);
 }
 
-/// A model that works until it is cancelled.
-struct Cancellable;
+/// A model that works until it is cancelled, and behind that until `let_go`. It leaves a file behind.
+struct Cancellable {
+    let_go: CancellationToken,
+}
 
 impl host_runtime::model_execution::backend::LlmExecutionBackend for Cancellable {
     fn execute(
@@ -185,54 +187,103 @@ impl host_runtime::model_execution::backend::LlmExecutionBackend for Cancellable
         _: host_runtime::model_execution::backend::EventSink,
         cancel: CancellationToken,
     ) -> host_runtime::model_execution::backend::BackendFuture {
-        use host_runtime::model_execution::backend::{BackendTerminal, FinishReason};
+        use host_runtime::model_execution::backend::{BackendError, BackendTerminal, ErrorClass};
+        let let_go = self.let_go.clone();
         Box::pin(async move {
             cancel.cancelled().await;
-            BackendTerminal::Completed {
-                finish_reason: FinishReason::Completed,
-            }
+            let_go.cancelled().await;
+            BackendTerminal::Failed(BackendError {
+                class: ErrorClass::Permanent,
+                message: "stopped; additionally sensitive temp cleanup failed (PermissionDenied)"
+                    .to_owned(),
+                retry_after_secs: None,
+                provider_code: None,
+            })
         })
     }
 }
 
-/// Nobody follows a run that the host has: its cancel was refused at the first close, and the pass of the next visit could not take it up again. It ends at the host two minutes behind the close of the session's last route all the same, and the next visit begins the summary anew with no rest, behind the host's word that the first run is over. A route that stands by then keeps the run.
+/// A session whose run a real host has and nobody follows: its cancel was refused at the first close, and the pass of the next visit could not take it up again.
+struct Unfollowed {
+    handler: Handler,
+    store: Arc<MemoryStore>,
+    dir: tempfile::TempDir,
+    host: Arc<host_runtime::model_execution::supervisor::Supervisor>,
+    key: host_runtime::model_execution::supervisor::SessionKey,
+    run: String,
+    let_go: CancellationToken,
+}
+
+async fn unfollowed(producer: &Arc<ProducerState>) -> Unfollowed {
+    use host_runtime::model_execution::{backend::Harness, protocol, supervisor};
+    producer.block_output.store(true, Ordering::SeqCst);
+    producer.cancel_errors.lock().unwrap().push_back(refused());
+    let (handler, store, dir, project) =
+        handler_with_store(Arc::clone(producer), default_test_config());
+    let let_go = CancellationToken::new();
+    let model = Cancellable {
+        let_go: let_go.clone(),
+    };
+    let host = Arc::new(supervisor::Supervisor::new(Arc::new(model)));
+    assert!(handler.usage_supervisor.set(Arc::clone(&host)).is_ok());
+    let key = supervisor::SessionKey {
+        project_root: project,
+        harness: Harness::parse("opencode").unwrap(),
+        session: "producer-session".to_owned(),
+        principal: None,
+    };
+    let asks = protocol::SendRequest {
+        prompt: "a prompt".to_owned(),
+        system: None,
+        provider: "anthropic".to_owned(),
+        model: "model".to_owned(),
+        max_output_tokens: 1,
+    };
+    let run = host.send(&key, asks, b"the bytes of the send").unwrap();
+    let started = Ok(RunHandle {
+        run_id: run.clone(),
+    });
+    producer.start_errors.lock().unwrap().push_back(started);
+    call_transform(&handler, big_messages()).await;
+    wait_for_count(&producer.await_outputs, 1).await;
+    closes_for_two_minutes(&handler).await;
+    open_route(&handler, &dir, 7, ("daemon-test", "ses"));
+    not_taken_up(producer, &handler).await;
+    Unfollowed {
+        handler,
+        store,
+        dir,
+        host,
+        key,
+        run,
+        let_go,
+    }
+}
+
+/// A pass that cannot take the session's run up again, since the host gives it no connection.
+async fn not_taken_up(producer: &ProducerState, handler: &Handler) {
+    producer.connect_errors.lock().unwrap().push_back(refused());
+    let next = call_transform(handler, big_messages()).await;
+    assert_eq!(next["history_summarizer"]["no_fire"], "reattaching");
+    wait_for_reattach_to_finish(handler).await;
+}
+
+/// Nobody follows a run that the host has. It ends at the host two minutes behind the close of the session's last route all the same, and the next visit begins the summary anew with no rest. The file that the run left on the disk is no work that goes on, so the next visit asks for no end of it. A route that stands by then keeps the run.
 #[tokio::test(flavor = "current_thread")]
 async fn a_run_that_nobody_follows_ends_two_minutes_behind_the_last_route() {
-    use host_runtime::model_execution::{backend::Harness, protocol, supervisor};
+    use host_runtime::model_execution::protocol;
     for comes_back in [false, true] {
         let producer = Arc::new(ProducerState::default());
-        producer.block_output.store(true, Ordering::SeqCst);
-        producer.cancel_errors.lock().unwrap().push_back(refused());
-        let (handler, store, dir, project) =
-            handler_with_store(Arc::clone(&producer), default_test_config());
-        let host = Arc::new(supervisor::Supervisor::new(Arc::new(Cancellable)));
-        assert!(handler.usage_supervisor.set(Arc::clone(&host)).is_ok());
-        let key = supervisor::SessionKey {
-            project_root: project,
-            harness: Harness::parse("opencode").unwrap(),
-            session: "producer-session".to_owned(),
-            principal: None,
-        };
-        let asks = protocol::SendRequest {
-            prompt: "a prompt".to_owned(),
-            system: None,
-            provider: "anthropic".to_owned(),
-            model: "model".to_owned(),
-            max_output_tokens: 1,
-        };
-        let run = host.send(&key, asks, b"the bytes of the send").unwrap();
-        let started = Ok(RunHandle {
-            run_id: run.clone(),
-        });
-        producer.start_errors.lock().unwrap().push_back(started);
-        call_transform(&handler, big_messages()).await;
-        wait_for_count(&producer.await_outputs, 1).await;
-        closes_for_two_minutes(&handler).await;
-        open_route(&handler, &dir, 7, ("daemon-test", "ses"));
-        producer.connect_errors.lock().unwrap().push_back(refused());
-        let next = call_transform(&handler, big_messages()).await;
-        assert_eq!(next["history_summarizer"]["no_fire"], "reattaching");
-        wait_for_reattach_to_finish(&handler).await;
+        let Unfollowed {
+            handler,
+            store,
+            dir,
+            host,
+            key,
+            run,
+            let_go,
+        } = unfollowed(&producer).await;
+        let_go.cancel();
 
         tokio::time::pause();
         handler.unbind_route(test_route(7));
@@ -253,7 +304,92 @@ async fn a_run_that_nobody_follows_ends_two_minutes_behind_the_last_route() {
         let anew = call_transform(&handler, big_messages()).await;
         assert_eq!(anew["history_summarizer"]["fired"], true, "{anew}");
         wait_for_count(&producer.starts, 2).await;
+        assert_eq!(producer.cancels.lock().unwrap().len(), 1, "the refused one");
     }
+}
+
+/// The two minutes have passed and the host ends the run that nobody follows, which takes a while. The session is opened again meanwhile and begins its next run. That one is the new visit's: it stays in the row and among the host's runs. It rejects an end that forgets and frees by the session alone.
+#[tokio::test(flavor = "current_thread")]
+async fn the_end_of_a_closed_sessions_run_leaves_the_run_of_the_next_visit() {
+    let producer = Arc::new(ProducerState::default());
+    let left = unfollowed(&producer).await;
+    let (handler, store) = (&left.handler, &left.store);
+    closes_for_two_minutes(handler).await;
+    let status = || left.host.status(&left.key, &left.run).unwrap();
+    assert_eq!(status(), "cancelled", "and its work goes on");
+    // The row is another writer's to free, as a pass does that finds the run missing.
+    let missing = history_summarizer_producer::RunState::Missing { detail: None };
+    producer.status_results.lock().unwrap().push_back(missing);
+    open_route(handler, &left.dir, 7, ("daemon-test", "ses"));
+    call_transform(handler, big_messages()).await;
+    wait_for_reattach_to_finish(handler).await;
+    expire_history_summarizer_backoff(store);
+    let next = call_transform(handler, big_messages()).await;
+    assert_eq!(next["history_summarizer"]["fired"], true, "{next}");
+    wait_for_count(&producer.await_outputs, 2).await;
+    let row = || store.load("ses").unwrap().meta.history_summarizer;
+    let begun = row();
+    assert_eq!(begun.state, HistorySummarizerPhase::AwaitingProducer);
+
+    left.let_go.cancel();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(row(), begun);
+    let held = handler.host_runs.of("ses").and_then(|run| run.run_id);
+    assert_eq!(held, begun.producer_run_id);
+}
+
+/// The eleven minutes of a run pass while nobody follows it and a route of its session stands. The next pass ends it at the host, though it gets no connection to it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_run_whose_time_has_passed_ends_with_the_next_pass_and_no_connection() {
+    let producer = Arc::new(ProducerState::default());
+    let left = unfollowed(&producer).await;
+    left.let_go.cancel();
+    let status = || left.host.status(&left.key, &left.run).unwrap();
+    not_taken_up(&producer, &left.handler).await;
+    assert_eq!(status(), "running", "it has time left");
+    later(600).await;
+    not_taken_up(&producer, &left.handler).await;
+    assert_eq!(status(), "cancelled");
+}
+
+/// A run is taken up again under another path of its project, by which the host finds no run. That is no word of its end: it is asked for by the run's ID, and while that is refused no second run begins.
+#[tokio::test(flavor = "current_thread")]
+async fn a_run_that_the_host_does_not_find_by_its_session_is_ended_by_its_id() {
+    let producer = Arc::new(ProducerState::default());
+    for _ in 0..3 {
+        producer.cancel_errors.lock().unwrap().push_back(refused());
+    }
+    let missing = history_summarizer_producer::RunState::Missing { detail: None };
+    producer.status_results.lock().unwrap().push_back(missing);
+    let (handler, store, dir) = held_firing(&producer).await;
+    closes_for_two_minutes(&handler).await;
+    open_route(&handler, &dir, 7, ("daemon-test", "ses"));
+    call_transform(&handler, big_messages()).await;
+    wait_for_reattach_to_finish(&handler).await;
+    assert_eq!(asked_to_end(&producer), ["run-1", "run-1"]);
+
+    fires(&handler, &store, 45_000).await;
+    assert_eq!(asked_to_end(&producer), ["run-1", "run-1", "run-1"]);
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+}
+
+/// The session is deleted while a try asks the host for the end of its earlier run, and the host refuses that end. The try writes its rest nowhere: the row stays gone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_try_that_asks_for_an_end_over_a_delete_makes_no_row() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir) = left_unconfirmed(&producer, 2).await;
+    expire_history_summarizer_backoff(&store);
+    producer.block_cancel.store(true, Ordering::SeqCst);
+    call_transform_request(&handler, kept_request(big_messages(), 45_000)).await;
+    while producer.cancels.lock().unwrap().len() < 2 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    source_capture_tests::delete_session(&handler, "ses").await;
+    assert!(!store.has_cache_state("ses").unwrap());
+    producer.block_cancel.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    join_transform_firing(&handler).await;
+    assert!(!store.has_cache_state("ses").unwrap());
 }
 
 /// A pass is under way as the last route of its session closes. It begins no run behind that: nobody is there for the call, and the next visit begins it.
@@ -463,14 +599,48 @@ async fn no_second_run_begins_beside_a_start_whose_answer_was_lost() {
     }
 }
 
-/// A start that the host refused began no run. Nothing is ended for it, and the next model of the chain is asked in the same try.
+/// The answer to a start is lost, and the two minutes behind the close of the session's last route end ahead of its repeat. The repeat is not sent, since it could begin the run for nobody, and the run that the first can have begun is ended by its session. It rejects a look ahead of the first send alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_start_is_not_repeated_behind_the_two_minutes_and_is_ended_by_its_session() {
+    use history_summarizer_producer::{HistorySummarizerCallFailure, HistorySummarizerSendOutcome};
+    let producer = Arc::new(ProducerState::default());
+    producer.repeats_unknown.store(true, Ordering::SeqCst);
+    producer.block_start.store(true, Ordering::SeqCst);
+    let lost = HistorySummarizerCallFailure::untagged(
+        HistorySummarizerSendOutcome::OutcomeUnknown,
+        "connection_lost",
+        "no answer",
+    );
+    let lost = Err(HistorySummarizerProducerError::Call(lost));
+    producer.start_errors.lock().unwrap().push_back(lost);
+    let (handler, _store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    call_transform(&handler, big_messages()).await;
+    wait_for_count(&producer.starts, 1).await;
+    tokio::time::pause();
+    handler.unbind_route(test_route(7));
+    pass(Duration::from_millis(120_002)).await;
+    tokio::time::resume();
+    producer.block_start.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    join_transform_firing(&handler).await;
+    let sent = producer.sessions.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(*producer.purges.lock().unwrap(), sent);
+}
+
+/// A start that the host refused began no run. Nothing is ended for it, in this try or the next, and the next model of the chain is asked in the same try.
 #[tokio::test(flavor = "current_thread")]
 async fn a_start_that_the_host_refused_is_not_ended() {
     let producer = Arc::new(ProducerState::default());
-    let refused = Err(history_summarizer_producer::host_terminal_for_test(
-        "provider_unavailable",
-    ));
-    producer.start_errors.lock().unwrap().push_back(refused);
+    for _ in 0..2 {
+        let refused = history_summarizer_producer::host_terminal_for_test("provider_unavailable");
+        producer
+            .start_errors
+            .lock()
+            .unwrap()
+            .push_back(Err(refused));
+    }
     let config = DaemonConfig {
         model_chain: vec!["anthropic/model".to_owned(), "openai/model".to_owned()],
         ..default_test_config()
@@ -478,6 +648,8 @@ async fn a_start_that_the_host_refused_is_not_ended() {
     let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
     fires(&handler, &store, 45_000).await;
     assert_eq!(producer.starts.load(Ordering::SeqCst), 2);
+    fires(&handler, &store, 45_000).await;
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 3);
     assert!(producer.purges.lock().unwrap().is_empty());
     assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
 }

@@ -1254,7 +1254,10 @@ impl HistorySummarizerProducer {
     pub async fn cancel(&mut self, run_id: &str) -> Result<(), HistorySummarizerProducerError> {
         if let Some(supervisor) = &self.usage_supervisor {
             let ended = tokio::time::timeout(self.config.request_timeout, supervisor.end(run_id));
-            return work_is_over(ended.await, run_id);
+            let ended = ended
+                .await
+                .map_err(|_| HistorySummarizerProducerError::TimedOut)?;
+            return work_is_over(ended, run_id).map_err(own_host_error);
         }
         let route = self.ensure_command_route().await?;
         self.unary_json(
@@ -1275,7 +1278,10 @@ impl HistorySummarizerProducer {
             return self.purge_session(session_id).await;
         };
         let ended = tokio::time::timeout(self.config.request_timeout, supervisor.end_session(&key));
-        work_is_over(ended.await, session_id)
+        let ended = ended
+            .await
+            .map_err(|_| HistorySummarizerProducerError::TimedOut)?;
+        work_is_over(ended, session_id).map_err(own_host_error)
     }
 
     pub async fn purge_session(
@@ -1679,16 +1685,13 @@ fn own_host_error(error: RequestError) -> HistorySummarizerProducerError {
 }
 
 /// What the end of `run` by this process's own host says of its work. An end that is not proven outranks what the run left on the disk, so behind those two verdicts the work is over.
-fn work_is_over(
-    ended: Result<Result<(), RequestError>, tokio::time::error::Elapsed>,
-    run: &str,
-) -> Result<(), HistorySummarizerProducerError> {
-    match ended.map_err(|_| HistorySummarizerProducerError::TimedOut)? {
+pub(crate) fn work_is_over(ended: Result<(), RequestError>, run: &str) -> Result<(), RequestError> {
+    match ended {
         Err(left) if matches!(left.code, "cleanup_unconfirmed" | "record_unconfirmed") => {
             reportln!("daemon: run {run} has ended: {}", left.message);
             Ok(())
         }
-        ended => ended.map_err(own_host_error),
+        ended => ended,
     }
 }
 

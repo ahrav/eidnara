@@ -2387,6 +2387,54 @@ async fn terminal_cap_never_evicts_a_run_awaiting_teardown() {
     assert_eq!(resurrect.code, "session_deleted");
 }
 
+/// The end of a run that is gone counts as confirmed, so a run whose teardown is unproven leaves the full index behind the runs that are over, though it is the oldest, and its end stays unconfirmed until its time there has passed.
+#[tokio::test(start_paused = true)]
+async fn a_run_with_unproven_teardown_outlives_the_terminal_cap_and_no_longer_than_its_time() {
+    let backend = ScriptedBackend::with_behavior(|request, _events, _cancel| {
+        Box::pin(async move {
+            if request.session == "unproven" {
+                return BackendTerminal::FailedUnresolved(BackendError {
+                    class: ErrorClass::Transient,
+                    message: "process group teardown was not confirmed".to_owned(),
+                    retry_after_secs: None,
+                    provider_code: None,
+                });
+            }
+            BackendTerminal::Completed {
+                finish_reason: host_runtime::model_execution::backend::FinishReason::Completed,
+            }
+        })
+    });
+    let limits = ModelExecutionLimits {
+        max_terminal_sessions: 2,
+        ..ModelExecutionLimits::default()
+    };
+    let supervisor = Supervisor::with_limits(backend as Arc<_>, limits);
+    let mut runs = Vec::new();
+    for (session, ends) in [
+        ("unproven", "failed"),
+        ("s1", "completed"),
+        ("s2", "completed"),
+    ] {
+        let run = send(&supervisor, session, "p");
+        until(
+            || supervisor.status(&key(session), &run) == Ok(ends),
+            "the run ends",
+        )
+        .await;
+        runs.push(run);
+        tokio::time::advance(Duration::from_secs(1)).await;
+    }
+    assert_eq!(supervisor.status(&key("s1"), &runs[1]), Ok("missing"));
+    let refused = supervisor
+        .end(&runs[0])
+        .await
+        .expect_err("it can be at work");
+    assert_eq!(refused.code, "teardown_unconfirmed");
+    tokio::time::advance(TERMINAL_RETENTION).await;
+    supervisor.end(&runs[0]).await.expect("its time has passed");
+}
+
 #[tokio::test(start_paused = true)]
 async fn terminal_expiry_and_oldest_eviction_enforce_the_session_caps() {
     let backend = ScriptedBackend::completing("out");
