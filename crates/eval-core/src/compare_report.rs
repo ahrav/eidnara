@@ -1105,7 +1105,7 @@ harness's own, for the tasks alone, and `tokens_in` counts cached tokens in full
 `product_calls` and `upkeep_tokens`, for the tasks and the turns of history together, and `history_upkeep` says how \
 much of the two was the history's. `harness_history` is what the harness itself asked of the model for the turns of \
 history, its compactions and its titles, and is in no other score: an arm without Eidnara sums up its own history there, and \
-one with it leaves that to the product, whose summaries stand under `history_upkeep`. So what an arm's history cost is \
+one with the plugin leaves that to the product, whose summaries stand under `history_upkeep`. So what an arm's history cost is \
 what stands under `history_upkeep` and `harness_history` together. Under `index_upkeep`, `size` is what the daemon's stores hold at the last task, the \
 count of their pages times the size of one, and a bound on `index_upkeep` is on it; a record that leaves it out has no \
 such figure. `store` is the bytes of their files at that moment, and `processor_ms` is a running total of the daemon and not of the tasks. `indexes` names each search index that stood \

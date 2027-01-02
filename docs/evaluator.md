@@ -4815,9 +4815,10 @@ the work that the task caused, and leaves that wait out of `elapsed_ms`. No
 reader can tell that it did: a capture read too early looks like one that held
 nothing. A summary, the product's or a compaction of the harness's own, is listed
 under the work that it was made for and not under the turn that was open. It goes to
-the newest turn whose typed message stands in its request, be that a task, whose row
-then lists it, or a turn of history, and where none stands there to the turn of the
-summary of its own kind ahead of it. A compaction that comes ahead of the agent's first
+the turn of the last message in its request that the user typed, be that a task, whose
+row then lists it, or a turn of history, and where none stands there to the turn of the
+summary of its own kind ahead of it. What the agent said or a tool gave is no such
+message, whatever it quotes. A compaction that comes ahead of the agent's first
 request in the open turn is of what stood before, whatever its request holds. Every
 other call goes to the open turn. The budget of a task counts no summary that was made
 for an earlier turn, and each other call that was made while it was open.

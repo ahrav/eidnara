@@ -1165,6 +1165,11 @@ describe("what a request offers and what its turn did", () => {
                         messages: [{ role: "user", content: text("Go on.") }],
                         toolConfig: bash,
                     });
+                    // The driver asks for it behind each turn.
+                    expect(gateway.mainTurn("0:3")).toMatchObject({
+                        offered: ["bash"],
+                        exchanges: [],
+                    });
                     await send(again("[Assistant]: the work of this turn", first));
                     expect(heard.map(({ record: of }) => [of.caller, of.madeFor])).toEqual([
                         ["native_compaction", "0:2"],
@@ -1202,14 +1207,70 @@ describe("what a request offers and what its turn did", () => {
                             },
                         ],
                     });
-                    await send(summary(run));
-                    await send(summary(run, task));
-                    await send(summary("An answer.", run));
+                    await send(summary(`[1] U: ${run}`));
+                    await send(summary(`[1] U: ${run}`, `[3] U: ${task}`));
+                    await send(summary("[4] A: An answer.", `[5] U: ${run}`));
                     expect(heard.map(({ record: of }) => of.madeFor)).toEqual([
                         "0:0",
                         "0:4",
                         "0:5",
                     ]);
+                },
+            ));
+
+        it("takes for the user's only what stands under the user's name, and a short message only where it is all of it", () =>
+            withGateway(
+                async () => ({ output: { message: { content: [] } }, usage: {} }),
+                async (gateway, send, heard) => {
+                    const long = "Set the invented host to b, and the port to 7.";
+                    for (const [key, of] of [
+                        ["0:0", "ok"],
+                        ["0:2", long],
+                        ["0:1", prompt],
+                    ] as const)
+                        gateway.typing(key, of);
+                    const user = (of: string) => ({
+                        messages: [{ role: "user", content: text(of) }],
+                    });
+                    const listed = (...of: string[]) =>
+                        user(`<new_messages>\n${of.join("\n")}\n</new_messages>`);
+                    const pi = (...of: string[]) => ({
+                        system: text("You are a context summarization assistant."),
+                        ...user(`<conversation>\n${of.join("\n\n")}\n</conversation>\n\nIs it ok?`),
+                    });
+                    const claude = (...of: string[]) => ({
+                        messages: [
+                            ...of,
+                            "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\nok",
+                        ].map((one) => ({ role: "user", content: text(one) })),
+                        toolConfig: bash,
+                    });
+                    await send({ messages: [ask], toolConfig: bash });
+                    // A tool of the task's own found what was typed earlier, or an answer holds a short message's letters.
+                    await send(
+                        listed(
+                            `[1] U: «s1»${prompt}`,
+                            `[2] A: «s2»The token is set. / «s3»TC: ${long}`,
+                        ),
+                    );
+                    await send(
+                        pi(`[User]: ${prompt}`, `[Tool result]: ${long}`, "[Assistant]: It is ok."),
+                    );
+                    await send(claude(prompt, "# Environment\nIs it ok to go on?"));
+                    // Under the user's name each of them counts, the last of two in one line too.
+                    await send(listed(`[1-2] U: «s1»${long} / «s2»ok`));
+                    await send(pi(`[User]: ${prompt}`, `[User]: ${long}`));
+                    await send(claude(prompt, "ok"));
+                    expect(heard.slice(1).map(({ record: of }) => [of.caller, of.madeFor])).toEqual(
+                        [
+                            ["history_summarizer", undefined],
+                            ["native_compaction", undefined],
+                            ["native_compaction", undefined],
+                            ["history_summarizer", "0:0"],
+                            ["native_compaction", "0:2"],
+                            ["native_compaction", "0:0"],
+                        ],
+                    );
                 },
             ));
 

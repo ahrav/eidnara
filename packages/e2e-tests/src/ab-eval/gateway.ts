@@ -62,8 +62,29 @@ interface Typed {
     shown: string[];
 }
 
-/** What a text leaves of itself in a request that quotes, escapes or wraps it. */
-const squeezed = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
+/** The words of a text, which a request that quotes, escapes or wraps it holds all the same. */
+const worded = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** How much of `typed` stands in `part`, or 0. Any text can hold the words of a short one, such as "go on", so that has to be all of it. */
+const shownIn = (part: string, typed: string) =>
+    part === typed || (typed.length >= 20 && ` ${part} `.includes(` ${typed} `)) ? typed.length : 0;
+
+/**
+ * The messages under the user's name in the request for a summary, each by itself: nothing that the agent said, a tool
+ * gave or a summary of before quotes. The daemon, Pi and OpenCode send a transcript in one text, and Claude Code its session.
+ */
+function typedIn({ messages = [] }: ConverseBody): string[] {
+    const blocks = messages.flatMap(({ role, content }) => (role === "user" ? content : []));
+    const texts = blocks.map(({ text }) => (typeof text === "string" ? text : ""));
+    return texts.flatMap((text) => {
+        const transcript = /<(new_messages|conversation)>\n([\s\S]*)<\/\1>/.exec(text)?.[2];
+        if (transcript === undefined) return text.includes(CLAUDE_COMPACTS) ? [] : [text];
+        // `[3-4] U: «s5»a message / «s6»another`, and `[User]: a message`.
+        const said = transcript.split(/^(?=\[[\w -]+\](?: [A-Z]+)?: )/m);
+        const own = said.filter((line) => /^\[(?:[\d-]+\] U|User\]): /.test(line));
+        return own.flatMap((line) => line.replace(/^.*?: /, "").split(/«[^»]*»/));
+    });
+}
 
 /** Whether the call stands beside the agent's own requests: one of the product's, or a compaction, a title or the like of the harness's. */
 export const isBeside = (call: Pick<CallRecord, "role" | "caller">) =>
@@ -690,10 +711,12 @@ export class BedrockGateway {
         // The agent's own requests hold the driver's prompt, and so do a title's, a compaction's and the
         // product's own. A subagent's does not, unless its task quotes the prompt whole, nor does a late one of an earlier
         // turn, unless that turn had the same prompt, or one whose compaction cut the prompt. A request
-        // without the prompt leaves what the turn has.
+        // without the prompt leaves what the turn has, but where a compaction took the prompt with it: all that stands behind
+        // that one's summary is the turn's.
         const messages = body.messages ?? [];
         const start = promptAt(messages, scope?.turn?.user);
-        if (start >= 0 && caller === "main") {
+        const isFolded = this.folded !== undefined && this.folded === base.turn;
+        if ((start >= 0 || isFolded) && caller === "main") {
             this.newest = {
                 turn: base.turn,
                 offered: this.newest.turn === base.turn ? this.newest.offered : toolsOffered,
@@ -780,50 +803,41 @@ export class BedrockGateway {
 
     /** Takes what the user typed in the turn `key`, by which a later summary says what it is of. */
     typing(key: string, text: string): void {
-        const lines = text.split("\n").map(squeezed);
+        const lines = text.split("\n").map(worded);
         const line = lines.reduce((longest, line) =>
             line.length > longest.length ? line : longest,
         );
-        this.typed.push({ key, shown: [lines.join(""), line] });
+        this.typed.push({ key, shown: [worded(text), line] });
     }
 
     /**
      * The turn that a summary of the daemon's, or a compaction of the harness's own, is of, where that is not the open one:
-     * the newest whose message stands in the request. Two messages can share their longest line, so one that stands whole
-     * goes first. A part of a long turn can hold no typed message, and is of the turn of the part ahead of it, as its own kind
-     * of summary has it. A compaction ahead of the agent's first request in the open turn is of what stood before, also where the
-     * harness sends the new prompt with it.
+     * that of the last message in the request which the user typed. A part of a long turn can hold none, and is of the turn of
+     * the part ahead of it, as its own kind of summary has it. A compaction ahead of the agent's first request in the open
+     * turn is of what stood before, also where the harness sends the new prompt with it.
      */
     private summaryOf(body: ConverseBody, caller: Caller): string | undefined {
         const isHarness = caller === "native_compaction";
         if (!isHarness && caller !== "history_summarizer") return undefined;
         const open = this.scope?.key;
         const isEarly = isHarness && this.newestRequest.turn !== open;
-        // Ahead of the daemon's new messages stands memory of earlier work, and behind the conversation of a compaction the
-        // summary before it. Either can quote what was typed in a turn that this one is not of.
-        const request = requestText(body);
-        const from = isHarness ? 0 : Math.max(0, request.indexOf("<new_messages>\n"));
-        const to = isHarness ? request.lastIndexOf("</conversation>") : -1;
-        const text = squeezed(request.slice(from, to < 0 ? undefined : to));
         // Behind a compaction that took the new prompt with it, what the agent did since is of the open turn.
         const own = !isEarly && this.folded === open ? open : this.compacted;
-        const before = isHarness ? own : this.summarized;
-        const since = this.typed.findIndex(({ key }) => key === before);
-        /** The turn whose message stands last. Of two with one text it is the first behind the summary before this one. */
-        const by = (way: number) => {
-            let last: { key: string; place: number; end: number } | undefined;
-            for (const [place, { key, shown }] of this.typed.entries()) {
-                const line = shown[way];
-                const at = line && !(isEarly && key === open) ? text.lastIndexOf(line) : -1;
-                const end = at + (line?.length ?? 0);
-                const isTold = last && (last.end > end || (last.end === end && last.place > since));
-                if (at >= 0 && !isTold) last = { key, place, end };
-            }
-            return last?.key;
-        };
-        const turn = by(0) ?? by(1) ?? before;
-        const whole = this.typed.find(({ key }) => key === open)?.shown[0];
-        if (isEarly && whole && text.includes(whole)) {
+        let turn = isHarness ? own : this.summarized;
+        const parts = typedIn(body).map(worded);
+        for (const part of parts) {
+            // Of the messages that the part can be it is the longest, and of two with one text the first behind the one ahead.
+            const sizes = this.typed.map(({ key, shown }) =>
+                isEarly && key === open ? 0 : Math.max(...shown.map((of) => shownIn(part, of))),
+            );
+            const longest = Math.max(1, ...sizes);
+            const since = this.typed.findIndex(({ key }) => key === turn);
+            const same = [...sizes.keys()].filter((i) => sizes[i] === longest);
+            const at = same.find((i) => i > since) ?? same.at(-1);
+            if (at !== undefined) turn = this.typed[at]?.key;
+        }
+        const whole = this.typed.find(({ key }) => key === open)?.shown[0] ?? "";
+        if (isEarly && parts.some((part) => shownIn(part, whole) > 0)) {
             // The agent's first request can lack its prompt then, and is the turn's first step all the same.
             this.folded = open;
             this.served = { key: open, next: 0 };
