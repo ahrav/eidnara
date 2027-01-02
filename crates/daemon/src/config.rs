@@ -717,12 +717,19 @@ impl TierConfig {
         TransientTools::read(self.value.as_ref().filter(|_| self.warning.is_none()))
     }
 
-    /// Adds the tools that this read of the user's file lists to `effective`, or lists every tool, with the warning, where the list cannot be read.
+    /// Every tool, for a list that cannot be read, beside those that the last of two lists names: what a name withholds stays so behind the repair.
+    fn every_tool(&self) -> TransientTools {
+        let mut tools = TransientTools::read(self.value.as_ref()).unwrap_or_default();
+        tools.add(&TransientTools::every());
+        tools
+    }
+
+    /// Adds the tools that this read of the user's file lists to `effective`, or every tool, with the warning, where the list cannot be read.
     fn lists_tools_in(&self, effective: &mut DaemonConfig, warnings: &mut Vec<String>) {
         match self.transient_tools() {
             Ok(own) => effective.transient_tools.add(&own),
             Err(cause) => {
-                effective.transient_tools = TransientTools::every();
+                effective.transient_tools.add(&self.every_tool());
                 warnings.insert(0, transient::unread_line(&self.shown, &cause));
             }
         }
@@ -1344,9 +1351,7 @@ impl ConfigCache {
                 return None;
             }
         }
-        let mut tools = read
-            .transient_tools()
-            .unwrap_or_else(|_| TransientTools::every());
+        let mut tools = read.transient_tools().unwrap_or_else(|_| read.every_tool());
         if let Some(kept) = self.kept_list.as_ref().filter(|kept| began < kept.seen) {
             tools.add(&kept.tools);
             ended = ended.max(kept.seen);

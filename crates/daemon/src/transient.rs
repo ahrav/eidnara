@@ -152,9 +152,9 @@ impl TransientTools {
         Self::of(read.collect::<Vec<_>>())
     }
 
-    /// Lists the tools of `other` too.
+    /// Lists the tools of `other` too. A name stands beside [`Self::every`], which matches it: what it withholds stays so behind the repair.
     pub(crate) fn add(&mut self, other: &Self) {
-        let new = other.names.iter().filter(|name| !self.matches(name));
+        let new = other.names.iter().filter(|name| !self.names.contains(name));
         self.names = self.names.iter().chain(new).cloned().collect();
     }
 
