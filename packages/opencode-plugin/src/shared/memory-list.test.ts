@@ -2374,6 +2374,12 @@ describe("a rule marked stale", () => {
                 : reply(call);
         };
         const all = await h.list("list --all");
+        // The second question is the one that got no answer, so the first one named the disputed memory.
+        const chains = h.transport.calls.filter(({ method }) => method === "kernel.chain");
+        expect(chains.map(({ body }) => (body as { ids: string[] }).ids.includes(id(65)))).toEqual([
+            true,
+            false,
+        ]);
         expect(all).toContain(UNREAD);
         expect(all.replace(UNREAD, "")).not.toContain("disputed");
     });

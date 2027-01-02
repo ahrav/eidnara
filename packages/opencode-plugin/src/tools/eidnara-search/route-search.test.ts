@@ -217,6 +217,23 @@ describe("eidnara_search through the fused route", () => {
         }
     });
 
+    // Rejects a tag or a row note of the scan's on a ranked result, whose label is the daemon's.
+    it("leaves the daemon's label on a ranked memory that is disputed, and asks for no mark", async () => {
+        const { kernel, transport, run } = harness();
+        kernel.seedDecision({
+            object_id: id(1),
+            decision_kind: "PROJECT_RULES",
+            summary: "Keep an explicit retention policy.",
+            disposition: "disputed",
+        });
+        kernel.routeReply = () => fused([{ object: id(1), lanes: ["lexical"], labeled: true }]);
+        const ranked = await run({ query: "retention" });
+        if (ranked.status !== "complete") throw new Error(ranked.text);
+        const header = ranked.text.split("\n").find((line) => line.includes(`id=${id(1)} `));
+        expect(header).toEndWith(" match=fused lanes=lexical provenance=unknown trust=[labeled]");
+        expect(methods(transport)).toEqual(["retrieval.query", "kernel.read"]);
+    });
+
     it("can show a stale rule in a long word search while short queries still rank", async () => {
         const { kernel, transport, run } = harness();
         const projectRoot = resolveProjectRootDirectory(ctx.directory);

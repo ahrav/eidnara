@@ -2316,6 +2316,7 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         ]);
     });
 
+    // Rejects a tag for a stale result alone, and the words of an ended rejection on a disputed one.
     test("says of a disputed rejected approach that it is disputed, and leaves the rejection as it stands", async () => {
         const kernel = new FakeKernel();
         kernel.seedDecision({
@@ -2333,9 +2334,11 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         ]);
     });
 
+    // Rejects the disputed word ahead of the stale one, and a disputed row that moves up or down for its mark.
     test("labels a row that is in both sets stale, and one that is disputed alone keeps its place by rank", () => {
         const id = (letter: string) => `mem_${letter.repeat(32)}`;
-        const rows = ["a", "b", "c"].map((letter, index) =>
+        // All four have one score and one standing, so the newest stands first but for the stale one.
+        const rows = ["a", "b", "c", "d"].map((letter, index) =>
             readRow({
                 objectId: id(letter),
                 decisionKind: "PROJECT_RULES",
@@ -2346,11 +2349,12 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         const hits = searchKernelMemoryRows({
             rows,
             query: "backup",
-            limit: 3,
+            limit: 4,
             stale: new Set([id("b")]),
             disputed: new Set([id("b"), id("c")]),
         });
         expect(hits?.map(({ objectId, policyLabel }) => [objectId, policyLabel])).toEqual([
+            [id("d"), "labeled"],
             [id("c"), "disputed"],
             [id("a"), "labeled"],
             [id("b"), "stale"],
