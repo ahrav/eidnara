@@ -156,8 +156,10 @@ async fn a_binding_made_before_the_archive_is_answered_the_same() {
 /// A binding of another workspace that reaches the archived one by an alias finds and reads nothing under that alias, as
 /// under an alias of a workspace that holds nothing, while its own `memory` and the records that its host sends are
 /// answered as before; behind the restore the alias serves what it did. The same holds for an alias of an existing
-/// project, archived and restored with `--directory`. Rejects an archive that a `reach` does not meet, one that ends the
-/// binding or its other sources, and one with `--directory` that takes the id's own workspace.
+/// project, archived and restored with `--directory`. Of a Find over two sources the later one is read at the snapshot of
+/// the first, and an archived one answers there as well that it holds nothing. Rejects an archive that a `reach` does not
+/// meet, one that ends the binding or its other sources, one with `--directory` that takes the id's own workspace, and a
+/// gateway that takes the daemon's refusal of that snapshot for a source that failed.
 #[tokio::test]
 async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_binding_stands() {
     let state = tempfile::tempdir().expect("a state root");
@@ -190,18 +192,21 @@ async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_bi
         assert_eq!(gateway.exchange(&reach), reached);
         (gateway, handle)
     };
-    // The answer lines under each of the four sources: a Find, and a Read where the source takes one.
+    // The answer lines under each of the four sources, a Find and a Read where the source takes one, and those of a Find
+    // over the first and the third.
     let look = |(gateway, handle): &mut (GatewayProcess, String)| {
         let keys = [
-            ("memory", Some("theirs-note")),
-            ("host_records", None),
-            ("team", Some("ours-note")),
-            ("desk", Some("desk-note")),
+            (json!(["memory"]), Some("theirs-note")),
+            (json!(["host_records"]), None),
+            (json!(["team"]), Some("ours-note")),
+            (json!(["desk"]), Some("desk-note")),
+            (json!(["memory", "team"]), None),
         ];
-        keys.map(|(source, key)| {
+        keys.map(|(sources, key)| {
+            let source = sources[0].as_str().unwrap();
             let mut asked = find("f-1", handle, "shared words");
-            asked["find"]["sources"] = json!([source]);
-            if key.is_none() {
+            asked["find"]["sources"] = sources.clone();
+            if source == "host_records" {
                 let fields = ["the shared words of the host"];
                 asked["find"]["candidates"] =
                     json!([{"source": source, "key": "h-1", "revision": 1, "fields": fields}]);
@@ -220,11 +225,11 @@ async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_bi
         })
     };
     let mut empty = bound("workspace-empty", &bare);
-    let [_, _, no_team, no_desk] = look(&mut empty);
+    let [_, _, no_team, no_desk, memory_alone] = look(&mut empty);
     drop(empty);
     let mut reader = bound(SUBJECT, &desk);
     let first = look(&mut reader);
-    let served = ["theirs-note", "h-1", "ours-note", "desk-note"];
+    let served = ["theirs-note", "h-1", "ours-note", "desk-note", "ours-note"];
     for (answers, key) in first.iter().zip(served) {
         assert!(answers[0].contains(key), "{answers:?}");
     }
@@ -242,9 +247,15 @@ async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_bi
         let (status, _, stderr) = ended(workspace_command(&root, name, &args));
         assert_eq!(status, 0, "{stderr}");
     };
-    let [memory, host, team, desk_first] = first.clone();
+    let [memory, host, team, desk_first, both] = first.clone();
     archive(&root, SUBJECT);
-    let expected = [memory.clone(), host.clone(), no_team, desk_first];
+    let expected = [
+        memory.clone(),
+        host.clone(),
+        no_team,
+        desk_first,
+        memory_alone,
+    ];
     assert_eq!(look(&mut reader), expected, "the id's workspace");
     restore(&root, SUBJECT);
     assert_eq!(look(&mut reader), first, "behind its restore");
@@ -255,7 +266,7 @@ async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_bi
     on_desk("archive");
     assert_eq!(
         look(&mut reader),
-        [memory, host, team, no_desk],
+        [memory, host, team, no_desk, both],
         "the project"
     );
     on_desk("restore");
@@ -610,6 +621,33 @@ async fn an_archive_between_two_pages_refuses_the_snapshot_until_the_restore() {
     assert_eq!(look(snapshot, json!({"user_list": true})).await, stood);
     archive("restore", false).await;
     assert_eq!(look(snapshot, json!({})).await, stood);
+}
+
+/// An archive keeps nothing from a route whose configuration turned memory off, so each snapshot is answered there as ahead
+/// of it, by the empty page at 0. Rejects a refusal that each route of an archived project gets.
+#[tokio::test]
+async fn an_archive_refuses_no_snapshot_to_a_route_whose_memory_was_off() {
+    let off = json!({"memory": {"enabled": false}});
+    let daemon = KernelDaemon::start_with_project_config(Some(off)).await;
+    let operator = daemon.bind_another(9, "cli").await;
+    let commit = async |key: &str, operation: Value| {
+        let request = commit_request(daemon.project(), key, key, vec![operation]);
+        let answer = daemon.call_on(operator, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    };
+    commit("first", insert("first", "note")).await;
+    let plugin = daemon.bind_another(10, "pi").await;
+    let look = async || {
+        let request = read_request(daemon.project(), SESSION, "explicit_search", Some(1));
+        daemon.call_on(plugin, request).await
+    };
+    let ahead = look().await;
+    assert_eq!(
+        (&ahead["known_as_of"], &ahead["rows"]),
+        (&json!(0), &json!([]))
+    );
+    commit("archive", set("operator-1", true)).await;
+    assert_eq!(look().await, ahead);
 }
 
 /// The whole answer to an archive or a restore that is applied, whose own commit stands at `commit_seq`.
