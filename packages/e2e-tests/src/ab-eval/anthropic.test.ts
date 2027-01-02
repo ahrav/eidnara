@@ -279,6 +279,18 @@ describe("a request in the form of anthropic-messages", () => {
         expect(records).toMatchObject([{ caller: "native_compaction" }]);
     });
 
+    it("answers a short message of the history from the script, whatever the harness says behind it", async () => {
+        const messages = [
+            { role: "user", content: "ok" },
+            { role: "system", content: "# An invented environment\nA token stands here." },
+        ];
+        const steps = [{ kind: "text" as const, text: "The script's own." }];
+        const turn: Turn = { ...{ index: 0, kind: "filler", user: "ok", factIds: [], steps } };
+        const { events, records } = await answered({ ...ASKED, messages }, saying([]), { turn });
+        expect(events[2]?.[1].delta.text).toBe("The script's own.");
+        expect(records).toMatchObject([{ caller: "main_scripted" }]);
+    });
+
     it("tells the harness of a cut answer, and opens a text once however many pieces it comes in", async () => {
         const [start, , stop] = textEvents("");
         const piece = (text: string) =>
