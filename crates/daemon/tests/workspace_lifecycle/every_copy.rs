@@ -354,6 +354,42 @@ async fn an_erase_leaves_the_words_of_another_project_and_of_another_person() {
     }
 }
 
+/// A project is bound by a link above its directory when that is gone, and its sessions stand under the directory's own name.
+/// The erase reaches the stored text of such a session, and waits for a turn of the bound name ahead of it. Rejects an erase
+/// that goes by the bound name alone and answers `done`, and one that waits for the passes of the own name alone.
+#[tokio::test]
+async fn an_erase_reaches_a_session_under_the_own_name_of_a_gone_directory() {
+    let daemon = start().await;
+    let scratch = tempfile::tempdir().unwrap();
+    let above = std::fs::canonicalize(scratch.path()).unwrap();
+    std::fs::create_dir(above.join("real")).unwrap();
+    std::os::unix::fs::symlink(above.join("real"), above.join("link")).unwrap();
+    let bound = above.join("link/own");
+    let route = bind_as(&daemon, 8, &bound, "pi", "gone", None).await;
+    let send = async |key: &str, operation: Value| {
+        let request = commit_request(&bound, "gone", key, vec![operation], vec![]);
+        daemon.call_on(route, request).await
+    };
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, CAPTURED, "")});
+    assert_eq!(send("note", note).await["state"]["kind"], "available");
+    let stored = format!(
+        "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('gone','{}',1);
+         INSERT INTO tags(session_id,tag_number,block_id,kind,token_count,created_at_ms,source_bytes)
+         VALUES ('gone',1,'msg#0','message',9,1,CAST('We say: {CAPTURED}' AS BLOB))",
+        above.join("real/own").display()
+    );
+    let root = daemon.data_home();
+    memory_store(root).execute_batch(&stored).unwrap();
+    let memory = daemon.memory_store().unwrap();
+    let at_work = memory.begin_pass(&bound);
+    let held = send("erase", erase("note")).await;
+    assert_eq!(held["erase"], pending("session_history"));
+    assert!(!cells(root).is_empty());
+    drop((at_work, memory));
+    assert_eq!(send("erase", erase("note")).await["erase"], done());
+    assert_eq!(cells(root), BTreeSet::new());
+}
+
 /// A turn that read the memories ahead of the erase can still write them. While one is at work the answer is `pending`
 /// with `session_history`, the words stand, and the repeat behind its end is `done` and makes no further commit. Behind a
 /// restart the repeat is the same, though the memory's row tells the words no more. Rejects a cut that waits for no turn,
