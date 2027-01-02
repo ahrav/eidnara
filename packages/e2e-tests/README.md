@@ -359,7 +359,7 @@ Environment:
 - `EIDNARA_RUST_E2E_FOLD=1` and `EIDNARA_RUST_E2E_DUPLICATE_IDS=1` enable the
   two tests that drive the daemon past its pressure thresholds.
 - `EIDNARA_E2E_PAYLOAD_DIR` names a built payload package, such as
-  `packages/host-linux-x64-gnu` after `bun run payload:dev`, and runs
+  `packages/host-linux-x64-gnu` after `bun run payload:dev` on x64, and runs
   `tests/payload-fused-search.test.ts`. The suite starts that package's
   `eidnara-host` over the OpenCode harness's data root and points OpenCode and
   the Pi RPC process at it. It installs the fixture admission pair that the
@@ -447,8 +447,9 @@ model, tokenizer, corpus, and ONNX Runtime archive into `target/host-inputs`
 and verifies each against `release/production-inputs.lock.json`. Then run
 `cargo build -p daemon --bin eidnara-host --locked`,
 `bun run --cwd packages/shm-native build:native`, and `bun run payload:dev`,
-which stages `packages/host-linux-x64-gnu/payload-manifest.json` and
-`payload/` from that cache without a network. A cache copied from another
+which stages `payload-manifest.json` and
+`payload/` of the package for your machine, such as `packages/host-linux-x64-gnu`,
+from that cache without a network. A cache copied from another
 machine, or passed with `--inputs-dir <dir>`, is re-verified against the lock.
 
 The route in use is observable four ways:

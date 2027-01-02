@@ -714,8 +714,8 @@ On ARM64, where it prints `aarch64`:
 }
 ```
 
-Its last line gives npm the small addon package for the payload of x64, which Eidnara's packages name too: this machine
-does not need that payload, and without the line npm would ask its public registry for it, where nobody has published it.
+Its last line gives npm the small addon package for the payload of x64, which Eidnara's packages name too. Nothing uses
+that copy, but without the line npm would ask its public registry for the name, where nobody has published it.
 
 The `export` below holds for this terminal alone. Put it into your shell's profile with the directory's full path in
 place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`. The directory holds the commands of
