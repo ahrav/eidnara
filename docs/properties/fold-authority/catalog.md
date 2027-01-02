@@ -1527,7 +1527,7 @@ or `prune` (`plugin/rpc-handlers.ts:385-386` there), and it now says
 `auto`, which the code reads alone (`plugin/rpc-handlers.ts:791`).
 Existing check: `packages/opencode-plugin/src/shared/conflict-detector.test.ts:502`
 (seven mode-by-host rows asserting disposition, patch, and flags); `:558`
-(native `warn` plus DCP or OMO gives `disable` and keeps `{ auto: true }`);
+(native `warn` plus DCP or OMO stays `warn` and keeps `{ auto: true }`);
 `:578`, `:589`, `:606` (environment, inline, and host-only `auto = false`:
 `warn`, an empty patch, and one unresolved entry naming the source); `:625`
 ("formats a warning without claiming Eidnara is disabled");
@@ -1608,7 +1608,7 @@ Existing check: `packages/cli/src/commands/setup-opencode-authority.test.ts:142`
 `:524`, `:538`, `:548`, `:561`, `:573`, `:611`, `:628`, `:642`, `:669`;
 `packages/cli/src/commands/doctor-opencode.test.ts:425` (authority line and
 native `auto = true` repair without a registered plugin), `:464` (native
-repair beside a blocking DCP conflict), `:507`.
+repair beside DCP, which is no conflict there), `:507`.
 Impact: High. Setup leaves zero or two configured fold authorities, or
 reports a partial write as done.
 Open questions:

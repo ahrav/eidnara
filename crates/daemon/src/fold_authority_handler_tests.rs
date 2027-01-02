@@ -1915,7 +1915,6 @@ async fn a_route_whose_harness_compacts_gets_no_summary_ahead_of_the_hand_over_a
     assert_eq!(stored_authority(&store), Some(false));
     assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
 
-    // The same route without the entry folds.
     bind(&["another"]).await;
     let folds = at_the_wall().await;
     assert_eq!(folds["fired"], true, "{folds}");

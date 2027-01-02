@@ -25,18 +25,15 @@ const at = (...path: string[]) => join(home, ...path);
 beforeEach(() => {
     home = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "eidnara-conflict-")));
     for (const made of ["config/eidnara", "work/.git"]) fs.mkdirSync(at(made), { recursive: true });
-    const env = plugin.isolateEnv(plugin.HOST_CONFIG_ENV);
+    restore = plugin.isolateEnv(plugin.HOST_CONFIG_ENV);
     process.env.XDG_CONFIG_HOME = at("config");
     process.env.XDG_DATA_HOME = at("data");
     noNoticeWaits();
-    const starts = spyOn(rpcServer.EidnaraRpcServer.prototype, "start").mockResolvedValue();
-    restore = () => {
-        starts.mockRestore();
-        env();
-    };
+    spyOn(rpcServer.EidnaraRpcServer.prototype, "start").mockResolvedValue();
 });
 
 afterEach(() => {
+    mock.restore();
     restore();
     __setProjectIdentityTestHooks({});
     fs.rmSync(home, { recursive: true, force: true });
@@ -99,8 +96,7 @@ test.each<[string, object, Compaction | undefined, RegExp | undefined, (string |
     expect((await start(server, CHAIN, file, own)).told).toEqual([]);
 });
 
-// Rejects a session that nobody compacts since Eidnara turned OpenCode's own off and can make no summary, and one that both
-// do while OpenCode has not said its addresses yet.
+// Rejects a session that nobody compacts, and one that both do while OpenCode has not said its addresses yet.
 test("OpenCode's compaction is back where the daemon can make no summary, and off again where it can", async () => {
     const differs = { credentialDifferences: { anthropic: "differs" } } as const;
     const server = await plugin.freshPluginServer();

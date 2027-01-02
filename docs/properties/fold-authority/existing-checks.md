@@ -202,7 +202,7 @@ warning.
 | "rejects a raw lenient read that skips the loader pipeline" | `packages/opencode-plugin/src/config/index.test.ts:1179` | FA-N01, FA-E12 | #898 (#852); #904 (#856) | unaudited |
 | "every row matches through the Pi loader" | `packages/pi-plugin/src/config/index.test.ts:765` | FA-N01, FA-E11 | #898 (#852); #904 (#856) | unaudited |
 | `it.each` mode-by-host rows of "compaction-off mode matrix (issue #266)" | `packages/opencode-plugin/src/shared/conflict-detector.test.ts:502` | FA-N07, FA-E13 | #899 (#853); #904 (#856) | unaudited |
-| `it.each` "native folds + auto=false + %s → disable, keeping the auto=true patch" (DCP, OMO) | `packages/opencode-plugin/src/shared/conflict-detector.test.ts:558` | FA-N07 | #899 (#853); #904 (#856) | unaudited |
+| `it.each` "native folds + auto=false + %s → warn alone, with the auto=true patch" (DCP, OMO) | `packages/opencode-plugin/src/shared/conflict-detector.test.ts:558` | FA-N07 | #899 (#853); #904 (#856) | unaudited |
 | "reports an environment-forced auto=false under native folds as unresolved by its source" | `packages/opencode-plugin/src/shared/conflict-detector.test.ts:578` | FA-N07, FA-E13 | #899 (#853); #904 (#856) | unaudited |
 | "reports an inline OPENCODE_CONFIG_CONTENT auto=false under native folds as unresolved by its source" | `packages/opencode-plugin/src/shared/conflict-detector.test.ts:589` | FA-N07 | #899 (#853); #904 (#856) | unaudited |
 | "reports a host-resolved auto=false the config files do not set as unresolved" | `packages/opencode-plugin/src/shared/conflict-detector.test.ts:606` | FA-N07 | #899 (#853); #904 (#856) | unaudited |
@@ -233,7 +233,7 @@ warning.
 | "a rolled-back rerun whose files already match the proposal is not reported as written" | `packages/cli/src/commands/setup-opencode-authority.test.ts:438` | FA-N08 | #900 (#854); #904 (#856) | unaudited |
 | "a failure between the two writes reports the read-back of both files" | `packages/cli/src/commands/setup-opencode-authority.test.ts:465` | FA-N08 | #900 (#854); #904 (#856) | unaudited |
 | "reports the fold authority and repairs a native-folds auto=false without a registered plugin" | `packages/cli/src/commands/doctor-opencode.test.ts:359` | FA-N08, FA-N07, FA-E13 | #900 (#854); #904 (#856) | unaudited |
-| "turns auto back on under native folds even when a DCP conflict blocks the other repairs" | `packages/cli/src/commands/doctor-opencode.test.ts:398` | FA-N08, FA-E13 | #900 (#854); #904 (#856) | unaudited |
+| "turns auto back on under native folds and leaves DCP, which is no conflict there" | `packages/cli/src/commands/doctor-opencode.test.ts:398` | FA-N08, FA-E13 | #900 (#854); #904 (#856) | unaudited |
 | "treats a configuration that does not load as unresolved and leaves host settings alone" | `packages/cli/src/commands/doctor-opencode.test.ts:441` | FA-N08 | #900 (#854); #904 (#856) | unaudited |
 
 ## Categories with no checks

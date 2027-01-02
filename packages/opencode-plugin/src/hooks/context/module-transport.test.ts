@@ -616,10 +616,9 @@ describe("the connection of one process", () => {
             bring(asClient(servingClient({ routeOpen }).client));
             const compacts = () => stated.length > 0;
             const made = createHostModuleClient("/tmp/none.json", undefined, undefined, compacts);
-            const method = "session.status";
-            const call = { projectRoot: tmpdir(), method, body: { method } };
-            await made.call({ ...call, sessionId: "folds" });
-            await made.call({ ...call, sessionId: "compacts" });
+            const call = { projectRoot: tmpdir(), method: "session.status" };
+            await made.call({ ...call, sessionId: "folds", body: call });
+            await made.call({ ...call, sessionId: "compacts", body: call });
         });
         expect(stated).toEqual([undefined, ["harness_compacts"]]);
     });

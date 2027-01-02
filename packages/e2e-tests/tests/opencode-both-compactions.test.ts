@@ -37,7 +37,7 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
     let host: HermeticHostStack;
     let opencode: SpawnedOpencode | undefined;
 
-    /** Writes the person's two files as setup leaves them for a summarizer, and has her state a rule. */
+    /** Writes the person's two files as setup leaves them for a summarizer. */
     async function home(daemonEnv: Record<string, string> = {}) {
         await opencode?.kill();
         await host?.stop();
