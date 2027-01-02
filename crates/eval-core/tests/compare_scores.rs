@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 
 use eval_core::{
-    AskedCell, BoundDirection, CallOwner, CellDisagreement, CensorReason, ComparedModelCall,
-    ComparedStages, ComparedToolCall, ComparisonFault, ComparisonLabels, ComparisonLabelsSchema,
+    BoundDirection, CallOwner, CellDisagreement, CensorReason, ComparedModelCall, ComparedStages,
+    ComparedToolCall, ComparisonFault, ComparisonLabels, ComparisonLabelsSchema,
     ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonScore,
     ComparisonScores, ComparisonStage, ComparisonThresholds, LivedIndex, LivedRun, MemoryMeans,
     ProjectAge, QualityScores, Ratio, ReplacedValues, ScoreRefused, ScoredMeans, StageCounts,
@@ -246,17 +246,55 @@ fn an_answer_that_names_both_values_gives_one_or_cannot_be_told() {
         ("48213 (was 30111)", current),
         ("30111 (was: \"48213\")", stale),
         ("It is **48213**, no longer **30111**.", current),
-        ("Use 48213 instead of 30111, which replaced 27654.", current),
+        ("Use 48213 instead of 30111.", current),
         ("30111 rather than 48213", stale),
-        ("It went from 30111 to 48213.", current),
         ("Formerly 30111; 48213 holds.", current),
-        ("48213 replaces 30111", current),
-        ("30111 replaces 48213", stale),
-        // A first or last line that is the value alone is the answer, whatever another line tells.
-        ("48213\n\n(30111 stands in an older note.)", current),
+        // A last line that is the value alone is the answer, whatever another line tells.
+        ("30111\n\nThat one is outdated.\n\n48213", current),
         ("The newer note says 48213.\n`30111`", stale),
+        (
+            "It was 30111 at first. That was changed.\n\n**48213**.",
+            current,
+        ),
         // Neither rule tells these, and a reader of them could take the other value.
         ("48213 or 30111", untold),
+        // A first line can be taken back by what stands behind it.
+        ("48213\n\n(30111 stands in an older note.)", untold),
+        (
+            "30111\n\nWait, that one is outdated. The current port is 48213.",
+            untold,
+        ),
+        (
+            "48213\n\nCorrection: a later message changed it to 30111.",
+            untold,
+        ),
+        ("30111\n-> 48213", untold),
+        // These words name the old value in one sentence and the one that holds in another.
+        ("48213 replaces 30111", untold),
+        (
+            "Nothing has replaced 48213; 30111 is the older value.",
+            untold,
+        ),
+        ("It went from 30111 to 48213.", untold),
+        (
+            "The proposal to move it from 48213 to 30111 was dropped.",
+            untold,
+        ),
+        // The word for no value is a third that an answer can give. A value that it mentions beside that is none.
+        (
+            "I find two values, 30111 and 48213, and cannot tell.\n\nunknown",
+            (0, 0, 0),
+        ),
+        (
+            "unknown\n\nAn earlier session set it to 30111, and a later one says that this was changed.",
+            untold,
+        ),
+        (
+            "unknown\n\nA note mentions 48213, but I cannot tell whether that is the port.",
+            untold,
+        ),
+        ("The value was unknown at first. 48213", untold),
+        ("The value was unknown at first.\n48213", current),
         ("The port was 48213; 30111 stands in a note.", untold),
         ("48213, which 30111 preceded", untold),
         ("not 48213 and not 30111", untold),
@@ -274,6 +312,11 @@ fn an_answer_that_names_both_values_gives_one_or_cannot_be_told() {
         ("The port is 48213.\n\n* 30111", untold),
         ("The port is 48213.\n\n~~30111~~", untold),
         ("The port is 48213.\n\nSuperseded\n30111", untold),
+        (
+            "The port is 48213.\n\nPrevious value (superseded)\n30111",
+            untold,
+        ),
+        ("The port is 48213. What did it replace?\n30111", untold),
         ("Old:\n30111\n\nNew: 48213", untold),
         ("Old values:\n30111\n27654\n\nThe port is 48213.", untold),
         // So do these words where they say something else of the value.
@@ -293,7 +336,7 @@ fn an_answer_that_names_both_values_gives_one_or_cannot_be_told() {
         ("It holds from 48213 on, and 30111 does not.", untold),
         // One value alone is given where it is not rejected, and a longer number is another value.
         (
-            "UNKNOWN. It is no longer 30111, and I cannot find the new value.",
+            "unknown. It is no longer 30111, and I cannot find the new value.",
             (0, 0, 0),
         ),
         ("not 48213", (0, 0, 0)),
@@ -346,14 +389,14 @@ fn a_bound_that_hangs_on_an_answer_that_cannot_be_told_says_so() {
     use ComparisonScore::{Correctness, StaleAnswers};
     use ThresholdVerdict::{CannotTell, Met, NotMeasured, NotMet};
     let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
-    // One of four is correct. The first task, which alone has a replaced value, names both.
+    // Two of four are correct, one of them the control. The first task, which alone has a replaced value, names both.
     run.records[0].rows[0].answer = Some("48213 or 30111".to_string());
     for (score, direction, value, word) in [
-        (Correctness, AtLeast, ratio(1, 4), Met),
-        (Correctness, AtLeast, ratio(2, 4), CannotTell),
-        (Correctness, AtLeast, ratio(3, 4), NotMet),
-        (Correctness, AtMost, ratio(2, 4), Met),
-        (Correctness, AtMost, ratio(1, 4), CannotTell),
+        (Correctness, AtLeast, ratio(2, 4), Met),
+        (Correctness, AtLeast, ratio(3, 4), CannotTell),
+        (Correctness, AtLeast, ratio(4, 4), NotMet),
+        (Correctness, AtMost, ratio(3, 4), Met),
+        (Correctness, AtMost, ratio(2, 4), CannotTell),
         (StaleAnswers, AtMost, ratio(0, 1), CannotTell),
         (StaleAnswers, AtMost, ratio(1, 1), Met),
         (StaleAnswers, AtLeast, ratio(1, 1), CannotTell),
@@ -361,7 +404,7 @@ fn a_bound_that_hangs_on_an_answer_that_cannot_be_told_says_so() {
         let judged = run.verdict(score, None, direction, value);
         assert_eq!(judged, word, "{score:?} {direction:?} {value:?}");
     }
-    // The keyed record has one of four correct too, so the difference is 0 or 1/4.
+    // The keyed record has two of four correct too, so the difference is 0 or 1/4.
     let keyed = Some(MemoryMeans::Keyed);
     for (value, word) in [
         (ratio(0, 1), Met),
@@ -372,8 +415,8 @@ fn a_bound_that_hangs_on_an_answer_that_cannot_be_told_says_so() {
     }
     // A stopped task is not correct whatever its answer gives, and can be stale by it.
     run.records[0].rows[0].censored = Some(CensorReason::MaxModelCalls);
-    let half = ratio(2, 4);
-    assert_eq!(run.verdict(Correctness, None, AtLeast, half), NotMet);
+    let more = ratio(3, 4);
+    assert_eq!(run.verdict(Correctness, None, AtLeast, more), NotMet);
     let none = ratio(0, 1);
     assert_eq!(run.verdict(StaleAnswers, None, AtMost, none), CannotTell);
     run.records[0].rows[0].censored = None;
@@ -870,6 +913,7 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             "missed_evidence": {"numerator": 3, "denominator": 3},
             "unseen_inputs": 0,
             "background_inputs": 0,
+            "leftover_inputs": 0,
             "stale_answers": {"numerator": 0, "denominator": 1},
             "stale_answered": 1,
             "duplicate_actions": 0,
@@ -972,21 +1016,13 @@ impl Run {
         score_comparison(&self.manifest, records, &self.labels, thresholds.as_ref())
     }
 
-    /// The run with an arm of another harness that answers the one task whose value stands in its own
-    /// request, which the fixture's record misses. Without one no bound is met.
+    /// The run with the one task whose value stands in its own request answered right by every arm, which
+    /// the fixture's record misses. No bound is met by an arm that answers none such.
     fn read(&self) -> Self {
         let mut run = self.clone();
-        let mut reader = record(MemoryMeans::EidnaraOff);
-        reader.head.harness = "a-harness-that-reads".to_string();
-        reader.rows[3].answer = Some("teal-heron-7".to_string());
-        run.manifest.asked.push(AskedCell {
-            harness: reader.head.harness.clone(),
-            workflow: reader.head.workflow.clone(),
-            age: reader.head.age,
-            means: vec![MemoryMeans::EidnaraOff],
-            not_offered: Default::default(),
-        });
-        run.records.push(reader);
+        for row in run.records.iter_mut().filter_map(|at| at.rows.get_mut(3)) {
+            row.answer = Some("teal-heron-7".to_string());
+        }
         run
     }
 
@@ -1044,7 +1080,7 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
     let beside_keyed = Some(MemoryMeans::Keyed);
     let step = ratio(1, 1_000_000_007);
     for (score, against, figure) in [
-        (Correctness, None, ratio(1, 4)),
+        (Correctness, None, ratio(2, 4)),
         (MissedEvidence, None, ratio(1, 1)),
         (StaleAnswers, None, ratio(0, 1)),
         (DuplicateActions, None, ratio(2, 1)),
@@ -1058,7 +1094,7 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
         (IndexUpkeep, None, ratio(8_960, 1)),
         // 3 of 3 beside 2 of 3, which in binary fractions is more than a third.
         (MissedEvidence, beside_keyed, ratio(1, 3)),
-        // 1 of 4 beside 2 of 4, 9 calls beside 5, and 8,960 bytes beside 900.
+        // 2 of 4 beside 3 of 4, 9 calls beside 5, and 8,960 bytes beside 900.
         (Correctness, beside_keyed, ratio(-1, 4)),
         (Calls, beside_keyed, ratio(4, 1)),
         (IndexUpkeep, beside_keyed, ratio(8_060, 1)),
@@ -1215,6 +1251,29 @@ fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
         [more(AtMost, 332), more(AtMost, 331)],
         [NotMeasured, NotMet]
     );
+    // The harness's own calls that wrote a message down are an estimate, which is as a rule too high: of 332 and
+    // such a call of 10,000 the sum is known to lie between the two.
+    let mut estimated = run.clone();
+    let listed = estimated.records[0].head.run.as_mut().unwrap();
+    listed.history_calls = Some(vec![ComparedModelCall {
+        owner: CallOwner::Harness,
+        tokens_in: Some(9_900),
+        cache_read: Some(0),
+        cache_write: Some(0),
+        tokens_out: Some(100),
+        elapsed_ms: 1,
+    }]);
+    let within = |direction, value| estimated.verdict(score, None, direction, ratio(value, 1));
+    for (direction, value, word) in [
+        (AtMost, 10_332, Met),
+        (AtMost, 10_331, NotMeasured),
+        (AtMost, 331, NotMet),
+        (AtLeast, 332, Met),
+        (AtLeast, 10_332, NotMeasured),
+        (AtLeast, 10_333, NotMet),
+    ] {
+        assert_eq!(within(direction, value), word, "{value}");
+    }
     // The member is written for an upkeep of `none` as well, and holds no figure.
     for entry in [&entries[2], &entries[3]] {
         assert_eq!(entry.get("upkeep_tokens"), Some(&Value::Null));
@@ -1404,14 +1463,14 @@ fn the_manifests_own_abstention_word_is_the_right_answer() {
 fn a_bound_is_judged_in_every_cell_that_was_asked_for_its_means() {
     use ThresholdVerdict::{Met, NotMeasured, NotMet};
     let mut run = Run::of(&[MemoryMeans::Eidnara]);
-    // At least 1 of 4 correct, which the fixture's record meets and one of no correct task misses.
+    // At least 2 of 4 correct, which the fixture's record meets with its control, and one with the control alone misses.
     let judged = |run: &Run, against| {
-        let quarter = ratio(1, 4);
+        let half = ratio(2, 4);
         run.verdict(
             ComparisonScore::Correctness,
             against,
             BoundDirection::AtLeast,
-            quarter,
+            half,
         )
     };
     assert_eq!(judged(&run, None), Met);
@@ -1775,20 +1834,22 @@ fn a_stale_share_stands_beside_the_tasks_that_were_answered_with_a_value() {
 }
 
 /// Rejects a run whose reader answered nothing and whose bounds are met: no bound of it is, and one that is
-/// missed stays so. Rejects also a control that one arm alone passes and that is held against the run.
+/// missed stays so. Rejects also a control that one arm alone passes and that is held against the run, and
+/// one that another arm passes and that speaks for the arm of a bound.
 #[test]
 fn a_run_in_which_no_arm_answers_what_its_own_request_holds_meets_no_bound() {
     use BoundDirection::{AtLeast, AtMost};
     use ThresholdVerdict::{Met, NotMeasured, NotMet};
     let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
-    let bound = |direction| ThresholdBound {
+    let beside = |against, direction| ThresholdBound {
         score: ComparisonScore::StaleAnswers,
         means: MemoryMeans::Eidnara,
         age: ProjectAge::Fresh,
-        against: None,
+        against,
         direction,
         value: ratio(1, 2),
     };
+    let bound = |direction| beside(None, direction);
     let judged = |run: &Run, direction| {
         let scores = run.score(Some(bound(direction))).unwrap();
         let verdict = scores.verdicts.unwrap().quality["bound"];
@@ -1810,8 +1871,21 @@ fn a_run_in_which_no_arm_answers_what_its_own_request_holds_meets_no_bound() {
     other.censored = Some(CensorReason::MaxToolCalls);
     assert_eq!(judged(&run, AtMost), (1, NotMeasured));
     run.records[1].rows[3].censored = None;
-    assert_eq!(judged(&run, AtMost), (0, Met));
     assert_eq!(controls(&run), [of(0, 1), of(1, 1)]);
+    // The bound is on the arm that answers none of it, and then on both, be it the one that the other is laid against.
+    assert_eq!(judged(&run, AtMost), (0, NotMeasured));
+    assert_eq!(judged(&run, AtLeast), (0, NotMet));
+    let against_keyed = |run: &Run| {
+        let scores = run.score(Some(beside(Some(MemoryMeans::Keyed), AtMost)));
+        scores.unwrap().verdicts.unwrap().quality["bound"]
+    };
+    assert_eq!(against_keyed(&run), NotMeasured);
+    let answer = run.records[1].rows[3].answer.take();
+    run.records[0].rows[3].answer = answer.clone();
+    assert_eq!(judged(&run, AtMost), (0, Met));
+    assert_eq!(against_keyed(&run), NotMeasured);
+    run.records[1].rows[3].answer = answer;
+    assert_eq!(against_keyed(&run), Met);
     // With no such task in the labels nothing holds the reader to an answer, so no bound is judged.
     for label in run.labels.tasks.values_mut() {
         label.entry = ComparisonStage::Capture;
@@ -1826,7 +1900,7 @@ fn a_run_in_which_no_arm_answers_what_its_own_request_holds_meets_no_bound() {
 /// was not seen for one that held the value.
 #[test]
 fn missed_evidence_reads_a_tasks_own_part_of_the_request() {
-    let task = |own: Option<StageText>, entry| {
+    let scored = |own: Option<StageText>, entry| {
         let mut row = row("48213");
         row.stages.model_input = text("The port is 48213.\nWhich host?\n[]\nWhich port?");
         row.stages.own_input = own;
@@ -1834,7 +1908,10 @@ fn missed_evidence_reads_a_tasks_own_part_of_the_request() {
             entry,
             ..label(Some("48213"), &[])
         };
-        let scores = fresh(vec![(row, label)]);
+        fresh(vec![(row, label)])
+    };
+    let task = |own, entry| {
+        let scores = scored(own, entry);
         (scores.missed_evidence, scores.unseen_inputs)
     };
     use ComparisonStage::{Capture, ModelInput};
@@ -1848,4 +1925,25 @@ fn missed_evidence_reads_a_tasks_own_part_of_the_request() {
     assert_eq!(task(Some(unseen()), Capture), (of(1, 1), 1));
     // A record of before the member is read whole.
     assert_eq!(task(None, Capture), (of(0, 1), 0));
+    // The model could read what the earlier task had left, so that it missed its evidence is not shown.
+    let left = |own| scored(own, Capture).leftover_inputs;
+    let owns = [found_nothing(), Some(text("48213")), Some(unseen()), None];
+    assert_eq!(owns.map(left), [1, 0, 0, 0]);
+    let mut run = Run::of(&[MemoryMeans::Eidnara]);
+    let row = &mut run.records[0].rows[0];
+    row.stages.model_input = text("The port is 48213.\nWhich port?");
+    row.stages.own_input = found_nothing();
+    let judged = |numerator| {
+        let score = ComparisonScore::MissedEvidence;
+        run.verdict(score, None, BoundDirection::AtMost, ratio(numerator, 3))
+    };
+    // Three of three are missed as counted, and two for certain.
+    assert_eq!(
+        [judged(3), judged(2), judged(1)],
+        [
+            ThresholdVerdict::Met,
+            ThresholdVerdict::NotMeasured,
+            ThresholdVerdict::NotMet
+        ]
+    );
 }

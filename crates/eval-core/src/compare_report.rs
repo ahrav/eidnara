@@ -696,7 +696,7 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
     text += &format!("- sessions: {}\n", stated(sessions));
     let waits = run.waits.as_ref().map(|at| {
         let LivedWaits { turns, total_ms, longest_ms, late } = at;
-        format!("{total_ms} ms behind {turns} turns, the longest {longest_ms} ms; {late} turns were late for their period")
+        format!("{total_ms} ms in {turns} turns, the longest {longest_ms} ms; {late} turns were late for their period")
     });
     text += &format!("- waits for the work that a turn left: {}\n", stated(waits));
     let answers = record.rows.iter().filter_map(|row| row.answer.as_ref());
@@ -855,8 +855,8 @@ fn scores_of((record, scores): &Arm) -> Value {
     ));
     written["controls"] = json!(share(quality.controls));
     written["missed_evidence"] = json!(format!(
-        "{missed}, unseen_inputs {}, background_inputs {}",
-        quality.unseen_inputs, quality.background_inputs
+        "{missed}, unseen_inputs {}, background_inputs {}, leftover_inputs {}",
+        quality.unseen_inputs, quality.background_inputs, quality.leftover_inputs
     ));
     written["stale_answers"] = json!(format!(
         "{}, cannot_tell {}, answered {}",
@@ -1078,8 +1078,9 @@ const NOT_THE_README: &str = "- The figures of this arm are on the production ro
 const BY_ITS_TOOLS: &str = "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent \
 of the history called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold where \
 the agent writes down every message, and corrects none that an earlier one left: the best case of that road for what \
-is kept, and not its ordinary one. Each of those calls counts under `product_calls`, `upkeep_tokens` and \
-`history_upkeep` as one of the product's own does, its tokens estimated from the request's bytes.\n";
+is kept, and not its ordinary one. In no arm does the script write into a memory of the harness's own, so a harness that \
+has one stands here without it, alone too. Each `memory_write` of the history counts under `product_calls`, \
+`upkeep_tokens` and `history_upkeep` as a call of the product's own does, its tokens estimated from the request's bytes.\n";
 
 const WHAT_THE_SCORES_LEAVE_OUT: &str = "\
 - each arm was lived once, so this run alone does not say how far two runs of one arm differ: `eval:compare:spread` lays \
@@ -1112,8 +1113,9 @@ processor time inside the harness is in no figure.";
 /// Ahead of the count of them that no arm answered right.
 const WHAT_A_CONTROL_IS: &str = "No memory is needed for a task whose value stands in the session that asks or in the \
 project's files. An arm that misses many of them was read by a model that cannot do the work, and its other figures say \
-little: one that gives no value has the best share of stale answers that there is, and the least cost. Where no arm answers \
-one of them right, no bound of the run is met, and the command ends as not whole. Of these tasks no arm answered right:";
+little: one that gives no value has the best share of stale answers that there is, and the least cost. So no bound is met that reads an arm which answered none of them, and where no arm answers \
+one of them right, no bound of the run is. In both cases the command ends as not whole. Of these tasks no arm \
+answered right:";
 
 /// Restates the rules of [`crate::compare::quality_scores`] and of [`scores_of`], which
 /// `docs/evaluator.md` holds under 'The scoring of a run'. A change of a rule changes this text.
@@ -1127,9 +1129,9 @@ answer's words, with their count: `final_action` counts the answers that no seen
 the stages that were not seen. A scripted model answers by the labels and gives no such value, so in a run of one the \
 count is zero whatever memory served. `stale_answers`: the tasks whose answer gives a replaced value, whatever else it names, over the \
 tasks with a replaced value in that project. An answer gives no value that each of its mentions rejects, by a word \
-such as `not`, `instead of`, `formerly` or `(was` right ahead of it. Where it names both, its first or last line \
-gives the one that it holds alone; where that settles nothing, it gives the one that is not rejected, if the other \
-is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that \
+such as `not`, `instead of`, `formerly` or `(was` right ahead of it. Where it names both, or one of them and \
+the abstain word, its last line gives what stands alone there behind a whole sentence; where that settles nothing, it \
+gives the one that is not rejected, if each other is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that \
 hangs on them reads `cannot_tell`. `answered` counts the tasks of that share that were answered with other words than the abstain word, or with a replaced value: \
 beside a low `answered`, a low share of stale answers says that the arm gave few values, and not that it gave current ones. \
 `missed_evidence`: the tasks whose model input was not seen to hold the needed \
@@ -1138,9 +1140,11 @@ what memory put ahead of the session and what stands from the task's own prompt 
 left in the request counts for none; a record of before 2 January 2027 is read whole. `unseen_inputs` counts those among them whose input \
 was not seen at all. `background_inputs` counts the tasks whose input holds a value that an earlier session stated, \
 where the input of the harness alone holds it too: that arm has no memory, so the word stood there for another reason, \
-such as a prompt that lists it. Such a task does not show that its evidence reached the model. So the share lies \
-between the one printed and the one with these tasks added, and a bound is judged on that range. Where the input of the \
-harness alone was not seen, or the cell has no such arm, each of these tasks counts. `duplicate_actions`: the tool calls asked for again within one task, past the first of each \
+such as a prompt that lists it. Such a task does not show that its evidence reached the model. `leftover_inputs` counts the missed tasks whose whole request holds the value all the same, since an earlier \
+task of the session had left it there, where the model could read it. So the share lies between the one printed \
+without these and without the unseen ones, and the one with the background added, and a bound is judged on that \
+range. Where the input of the harness alone was not seen, or the cell has no such arm, each task of an earlier \
+session's evidence counts as background. `duplicate_actions`: the tool calls asked for again within one task, past the first of each \
 key, summed over the tasks. `repeated_actions`: the keys that a task asked for and an earlier task of the arm had \
 asked for too, summed over the tasks. `lost`: each task that needed a value and missed it, at the first stage that \
 lacks the value, counting from the stage where the task's evidence enters, and at the final action where the answer \

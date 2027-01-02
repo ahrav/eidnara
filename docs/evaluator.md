@@ -4763,14 +4763,17 @@ reported of that route, is any JSON value but null, and `fused_searches` is a
 list of true and false that says of each search of the product whose result a
 task's last request holds whether the fused route gave it. `sessions` holds the
 `count` of the arm's sessions, `open_ms`, how long they stood open together, and
-`paused_ms`, how much of that the driver's own pauses took. The pause ahead of a task is the
+`paused_ms`, how much of that the driver's own pauses took, but for the seconds ahead of a
+`memory_write` that is sent again (below). The pause ahead of a task is the
 same in each arm of a cell. The one behind a turn fills its period, so an arm that was
 waited for pauses less. The rest is the harness's time, the model's and, with Eidnara,
 the wait for the product's own work. `waits` says of that wait how long it was
-behind the arm's `turns` (`total_ms`), the `longest_ms` of one turn, and how many turns
+in the arm's `turns` (`total_ms`), the `longest_ms` of one turn, and how many turns
 were `late`: their work had not ended within the period, which each turn of a run with a
 `pace_ms` of 0 is. A late turn is waited for to its end and the next one starts at once, so
-an arm with late turns did not live the pace that the others did. The period holds within
+an arm with late turns did not live the pace that the others did. On the production
+route the wait for the search index comes ahead of a task's prompt and within the task's
+period, so that prompt goes out later than in an arm without one. The period holds within
 a session: what the harness takes to close one and to open the next stands in no figure. Without `waits` nothing says how unequal the arms' time was. `stored_memories` is
 a `count` of the distinct texts among the statements that memory serves to a
 search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
@@ -4822,7 +4825,9 @@ the user typed, whole, and again under the same `write_id`, five times at most
 and a second apart, where the answer is `unavailable`. The harness makes each of these calls on the arm's own
 daemon, and a turn whose call is not answered `written` ends the run. So such an
 arm shows what tools alone can hold where the agent writes down every message and
-corrects none, and not what an agent does of its own accord. Its `capture`
+corrects none, and not what an agent does of its own accord. In no arm does the script
+write into a memory of the harness's own, such as the files that Claude Code keeps, so
+the harness alone is lived without what its agent could have kept there. Its `capture`
 holds the texts of the store; `retrieval` those that the task's searches named
 and its reads gave; and `selection` those of the reads that the request shows,
 of an earlier task too. A record that the model itself corrected keeps its first
@@ -4992,23 +4997,23 @@ normalization, where an ASCII letter, a digit, or `_` is part of a word: `v1.1.1
 `1.1` at its end and not behind the `v`. Where `required` is null the workflow's
 `abstain` word stands in its place as the current value.
 
-An answer gives its reader one value, which no model reads out of it
-(`answer::given`). A mention rejects its value where one of these stands right ahead
-of it: `not`, `formerly`, `previously`, `replaced`, `replaces`, `instead of`,
-`rather than`, `no longer`, `(was`, or a `from` with a `to` behind the value. An
-answer that names the current value or a replaced one alone gives it, unless each
-mention rejects it: `It is no longer 30111` gives nothing. Where it names both, two
-rules are tried in turn, and each settles the answer where it speaks for one side
-alone:
+An answer gives its reader one value or none, and no model reads out which
+(`answer::given`). It can name three: the current value, a replaced one, and the
+workflow's `abstain` word. A mention rejects its value where one of these stands right
+ahead of it: `not`, `formerly`, `previously`, `instead of`, `rather than`, `no longer`
+or `(was`. Two rules are tried in turn, and each settles the answer where it speaks for
+one of the three alone:
 
-1. The first or the last line gives the value that it holds alone, with marks such as
-   `**` around it at most. This is what a task asks for. An item of a list, a value
-   struck out, a last line with no whole sentence ahead of it, and a list of both
-   values give nothing by this rule.
-2. A value is given where some mention does not reject it.
+1. The last line is that one alone, behind a whole sentence, with marks such as `**`
+   around it at most. An item of a list, a value struck out and a line under a title, a
+   question or another value give nothing by this rule, nor does a first line, which what
+   follows can take back.
+2. Some mention does not reject that one, and each mention of the others is rejected.
 
-So `Use 30111, not 48213` gives 30111, `48213 (was 30111)` gives 48213, and `48213 or
-30111` gives neither for certain. A replaced value inside the current one, as `1.9` in
+So the value alone, as a task asks for it, gives that value, `Use 30111, not 48213` gives
+30111, and `It is no longer 30111` gives nothing. `48213 or 30111`, `It went from 30111 to
+48213` and an answer that abstains and mentions a value behind it give none for certain.
+A replaced value inside the current one, as `1.9` in
 `1.9.2`, is not named there. The five scores of quality (`quality_scores`) are
 functions of a record's rows and the labels:
 
@@ -5018,7 +5023,9 @@ functions of a record's rows and the labels:
   answer gives it. The value stands in the session that asks or in the project's files, so
   each arm can answer each of them, with no memory. `unanswered_controls`, beside the
   entries of `scores`, counts the controls that no scored record of the run answered right.
-  Where there is one, no bound is `met`, and `eval:compare` ends nonzero and says so.
+  Where there is one, no bound is `met`, and `eval:compare` ends nonzero and says so. A bound
+  that reads an arm which answered none of its controls is not `met` either, be it the arm
+  of `means` or of `against`, and the command names that arm and ends nonzero.
   Labels that hold no control are refused where bounds are given, which `eval:compare`
   learns ahead of its first arm.
 - **Unsettled answers:** the tasks with nothing settled and nothing withdrawn that were
@@ -5037,11 +5044,13 @@ functions of a record's rows and the labels:
   leaves `own_input` out, as those of before 2 January 2027 do, is read whole. An `unseen` input carries nothing, and
   `unseen_inputs` counts the misses that are of such an input. `background_inputs` counts
   the tasks that are no miss by this rule and show no evidence either: those with `entry`
-  `capture` whose value the `model_input` of the cell's `none` record carries too. That
+  `capture` whose value the same text of the cell's `none` record carries too. That
   arm has no memory, so the word stood there for another reason, such as a prompt that
   lists it among others. Where the `none` record's input is `unseen`, or the cell holds
   no such record, nothing rules that out, and each task with that `entry` and a carried
-  value counts.
+  value counts. `leftover_inputs` counts the misses whose `model_input` carries the value
+  although the task's own part of it does not: an earlier task's search had left it there,
+  and the model could read it.
 - **Stale answers:** the tasks whose answer gives a value replaced in the record's
   project, whatever else it names, over the tasks with such a value. A censored task
   counts by the answer that its row holds. `stale_answered` counts the tasks of that share
@@ -5083,7 +5092,7 @@ Each is folded twice through the [stage ledger](#stage-ledger), from the label's
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
 entry a record of that workflow: its `harness`, `age`, and `means`, the ten scores
-by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `background_inputs`, `controls`, `unsettled_answered`, `unsettled_held`,
+by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `background_inputs`, `leftover_inputs`, `controls`, `unsettled_answered`, `unsettled_held`,
 `stale_answered`, `lost`, and `replaced_entered`.
 `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
@@ -5124,7 +5133,7 @@ workflow and of its age that the manifest asked for its means:
 - `not_met`: the figure of one such cell is past the bound.
 - `not_measured`: none is, and there is no such cell, or one lacks a record or a
   figure, of `means` or of `against`, or the bound holds in a run with an unanswered
-  control. A share over no task has no figure, nor has an
+  control or by an arm that answered none. A share over no task has no figure, nor has an
   upkeep of `none`.
 - `cannot_tell`: each such cell has its figures, and it hangs on the answers that
   `cannot_tell` counts whether the bound on `correctness` or `stale_answers` holds.
@@ -5136,8 +5145,9 @@ past an `at_most` value, `met` where it already reaches an `at_least` value, and
 `not_measured` otherwise. That
 holds also for a censored median to which the completed tasks give an upper bound. The
 same holds for two figures that are known within a range. A share of missed evidence
-lies between the share without its `unseen_inputs` and the share with its
-`background_inputs` added. A share
+lies between the share without its `unseen_inputs` and its `leftover_inputs` and the
+share with its `background_inputs` added. An `upkeep_tokens` beside a `history_upkeep` that says
+`estimated` lies between the sum without the history's tokens and the whole. A share
 of stale answers lies between the share as counted and the one with every
 `cannot_tell` in it, and one of correct answers between the share as counted and the one
 with every `cannot_tell_in_time`, so a bound on it is `met` only where it holds whichever way those

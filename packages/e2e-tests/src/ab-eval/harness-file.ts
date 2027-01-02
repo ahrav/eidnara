@@ -162,7 +162,13 @@ const HARNESS = form(
             // The whole environment of the harness, but for the model's two variables.
             env: (value, at) => {
                 for (const [name, member] of membersOf(value, at))
-                    filled("home", "project", "path", "output_tokens")(member, `${at}.${name}`);
+                    filled(
+                        "home",
+                        "project",
+                        "path",
+                        "model",
+                        "output_tokens",
+                    )(member, `${at}.${name}`);
                 return value as Record<string, string>;
             },
             model: form({

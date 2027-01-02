@@ -1,5 +1,5 @@
 {
-    "note": "Claude Code with the tool mode of `eidnara-host`, by the command lines of the README's section \"The gateway's tool mode\", with the listing of each tool in every request and no question on a tool's call. No test starts this harness.",
+    "note": "Claude Code with the tool mode of `eidnara-host`, by the command lines of the README's section \"The gateway's tool mode\", with the listing of each tool in every request, no question on a tool's call, a wait for a tool server that starts slowly, and the run's one model under each name that the harness has for one. No test starts this harness.",
     "name": "claude-code",
     "version": "2.1.358",
     "driver": "command",
@@ -23,6 +23,12 @@
             "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
             "CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK": "1",
             "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "{output_tokens}",
+            "CLAUDE_CODE_MCP_STARTUP_WAIT_MS": "20000",
+            "CLAUDE_CODE_SUBAGENT_MODEL": "{model}",
+            "ANTHROPIC_DEFAULT_FABLE_MODEL": "{model}",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL": "{model}",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL": "{model}",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL": "{model}",
             "ENABLE_TOOL_SEARCH": "false"
         },
         "model": {
