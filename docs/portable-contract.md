@@ -2174,10 +2174,11 @@ says so.
   a build of release 1, and they leave the mode of the data root and of every directory on the way to it as they found
   it and write nothing below the one that did not open. The pinned build's `start`, `stop` and `restart` set such a
   directory to mode 0700 and go on where the running user owns it and it is closed to group and others too.
-- Where the selected absolute data root is spelled with a `..` component, the host command's `start`, `stop`, `restart`
-  and `status` refuse it before checking its length, answer `unavailable` with the reason `data_dir_insecure` and the
-  remediation `secure_data_directory`, and name the variable on standard error in place of the length diagnostic in
-  [Deployment](#deployment); the gateway's Bind refusal is unchanged.
+- Where the selected absolute data root is spelled with a `..` component and is no longer than
+  [Deployment](#deployment) allows, the host command's `start`, `stop`, `restart` and `status` refuse it, answer
+  `unavailable` with the reason `data_dir_insecure` and the remediation `secure_data_directory`, and name the variable on
+  standard error; they answer a longer one as that section gives for every longer root. The gateway's Bind refusal is
+  unchanged.
 - A tool mode. A gateway started in it reads no line of this contract on its standard input and writes none on its
   standard output. Its one binding is made at its launch, from the fields of Bind's request that the host gives
   there, and a launch that cannot bind ends the gateway. Each call of its tools is one Find, without

@@ -157,8 +157,8 @@ pub(crate) fn io_err(op: &'static str, path: &Path, source: rustix::io::Errno) -
 
 /// The data root: an absolute override, else the root the environment implies, with the links on the way to it followed.
 /// The setup socket path derives from it, so a relative override and a root too long for that path are refused. A root that
-/// the environment spells with a `..` component is refused ahead of its length, as [`InstanceError::DataRootClimbs`]; an
-/// override so spelled is returned as it is, for the walks to judge.
+/// the environment spells with a `..` component is refused too, behind its length, as [`InstanceError::DataRootClimbs`];
+/// an override so spelled is returned as it is, for the walks to judge.
 pub fn data_dir_path(data_dir_override: Option<&Path>) -> Result<PathBuf, InstanceError> {
     let root = match data_dir_override {
         // The setup socket path uses this directory; `ConnectionInfo::validate` rejects relative `setup_socket` paths.
@@ -173,6 +173,11 @@ pub fn data_dir_path(data_dir_override: Option<&Path>) -> Result<PathBuf, Instan
         })
         .map(crate::data_root::follow_links_once),
     }?;
+    within_bound(root)
+}
+
+/// `root`, where the setup socket's path fits under it.
+fn within_bound(root: PathBuf) -> Result<PathBuf, InstanceError> {
     // Joining the empty path ends the root in one separator, as the setup socket's path does.
     if root.join("").as_os_str().len() > MAX_DATA_DIR_LEN + 1 {
         return Err(InstanceError::DataDirTooLong(root));
@@ -190,23 +195,25 @@ struct DataRootEnv {
 /// The data root implied by the environment: `XDG_DATA_HOME` where it is set, else
 /// `$HOME/.local/share` for an absolute `HOME`. A set value that is not an absolute path is
 /// refused, the empty one included: a fallback would act on the installed product's root. An
-/// absolute value with a `..` component is refused too: the walks of the root follow none, and
-/// folding it out would name another directory where a link stands ahead of it.
+/// absolute value with a `..` component is refused too, by its length where the root is past the
+/// bound: the walks of the root follow none, and folding it out would name another directory where
+/// a link stands ahead of it.
 fn default_data_root(env: DataRootEnv) -> Result<PathBuf, InstanceError> {
-    let taken = |variable, value: std::ffi::OsString| {
-        if normal_components(Path::new(&value)).is_none() {
-            return Err(InstanceError::DataRootClimbs { variable, value });
+    let (variable, root, value) = match (env.xdg_data_home, env.home) {
+        (Some(value), _) if Path::new(&value).is_absolute() => {
+            ("XDG_DATA_HOME", PathBuf::from(&value), value)
         }
-        Ok(PathBuf::from(value))
-    };
-    match (env.xdg_data_home, env.home) {
-        (Some(value), _) if Path::new(&value).is_absolute() => taken("XDG_DATA_HOME", value),
-        (Some(value), _) => Err(InstanceError::DataHomeNotAbsolute(value)),
+        (Some(value), _) => return Err(InstanceError::DataHomeNotAbsolute(value)),
         (None, Some(home)) if Path::new(&home).is_absolute() => {
-            Ok(taken("HOME", home)?.join(".local").join("share"))
+            ("HOME", Path::new(&home).join(".local").join("share"), home)
         }
-        (None, _) => Err(InstanceError::NoDataDir),
+        (None, _) => return Err(InstanceError::NoDataDir),
+    };
+    if normal_components(&root).is_none() {
+        within_bound(root)?;
+        return Err(InstanceError::DataRootClimbs { variable, value });
     }
+    Ok(root)
 }
 
 /// The managed-subtree constant defines the only managed segment; every managed path derives from it so a rename cannot leave part of the tree behind.

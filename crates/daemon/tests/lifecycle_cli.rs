@@ -3871,15 +3871,21 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
 }
 
 /// The two launches whose data root is `.local/share` below `home`, spelled with `..`: by `XDG_DATA_HOME`, and by `HOME`
-/// where `XDG_DATA_HOME` is absent. Each comes with its variable, its value and the words of its refusal.
+/// where `XDG_DATA_HOME` is absent. Each comes with its variable, its value and the words of its refusal: a root past the
+/// 84 bytes that a data root may take is refused for its length, and another for the component.
 #[cfg(target_os = "linux")]
 fn climbing_roots(home: &Path) -> [(&'static str, PathBuf, String); 2] {
     let climbing = home.join("..").join(home.file_name().expect("a name"));
     let root = climbing.join(".local/share");
+    let length = root.as_os_str().len();
+    let past = format!(
+        "data directory {root:?} is {length} bytes long; the daemon's setup socket allows at most 84 bytes"
+    );
     [("XDG_DATA_HOME", root), ("HOME", climbing)].map(|(variable, value)| {
-        let line = format!(
+        let climbs = format!(
             r#"{variable}={value:?} holds a ".." component: name the directory without it"#
         );
+        let line = if length > 84 { past.clone() } else { climbs };
         (variable, value, line)
     })
 }
@@ -3910,10 +3916,11 @@ fn assert_still_empty(homes: &[PathBuf]) {
 }
 
 /// Each command refuses a data root spelled with `..` in the words that the plugins give that spelling, with a line that
-/// names the variable: over an empty root, which stays empty, also where it is past the bound on the length, and beside a
-/// daemon that runs healthy under the plain spelling, which runs on and which a gateway binds by that spelling alone. A
-/// build that answers `wedged` with the four causes of insecure evidence fails here, and so does one that checks the
-/// length first, one that waits for the launcher's envelope and one that folds the `..` out and serves. Beside the
+/// names the variable: over an empty root, which stays empty, and beside a daemon that runs healthy under the plain
+/// spelling, which runs on and which a gateway binds by that spelling alone. One past the bound on the length is refused
+/// as every longer root is, with the bound. A build that answers `wedged` with the four causes of insecure evidence fails
+/// here, and so does one that names the component of a root past the bound, one that waits for the launcher's envelope
+/// and one that folds the `..` out and serves. Beside the
 /// daemon, a build whose command says the refusal and goes to the daemon under the root without the `..` all the same
 /// fails at the count of the daemon's connections, and one that keeps a refused value in a file under that root fails at
 /// the look through its files.
@@ -3968,7 +3975,12 @@ async fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_
             drop(held);
             out
         };
-        assert_root_refused(launch, "data_dir_insecure", "secure_data_directory", &line);
+        let [reason, remediation] = if line.starts_with("data directory ") {
+            ["data_dir_too_long", "set_data_directory"]
+        } else {
+            ["data_dir_insecure", "secure_data_directory"]
+        };
+        assert_root_refused(launch, reason, remediation, &line);
     }
     let bound = |variable: &str, value: &Path| {
         let mut command = gateway_command(value, &[]);
@@ -4105,8 +4117,9 @@ fn the_refusal_of_a_parent_component_takes_that_component_alone() {
 }
 
 /// Under a data root spelled with `..` the first line of a gateway's log says why its Bind answers `daemon_unreachable`,
-/// and a seeding and a `workspace` command end with 1 and a line of their own. A build whose log says of such a Bind
-/// only that discovery failed fails here, and so does one that names the bound where the root is longer too.
+/// and a seeding and a `workspace` command end with 1 and a line of their own, which names the bound where the root is
+/// past it. A build whose log says of such a Bind only that discovery failed fails here, and so does one that names the
+/// component where the root is longer too.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_unreachable() {
@@ -4142,17 +4155,21 @@ fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_un
             "--operator",
             "op-1",
         ];
+        let told = match line.starts_with("data directory ") {
+            true => &*line,
+            false => "no data directory",
+        };
         for (command, said) in [
             (
                 gateway_command(&value, &["--seed", &seed]),
-                "eidnara-host gateway: no data directory\n",
+                format!("eidnara-host gateway: {told}\n"),
             ),
             (
                 erase_command(&value, &erase),
-                "eidnara-host workspace: no data directory; nothing was written\n",
+                format!("eidnara-host workspace: {told}; nothing was written\n"),
             ),
         ] {
-            assert_eq!(ended(under(command)), (1, String::new(), said.to_owned()));
+            assert_eq!(ended(under(command)), (1, String::new(), said));
         }
     }
     assert_still_empty(&homes);
