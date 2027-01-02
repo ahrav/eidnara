@@ -69,14 +69,15 @@ renders eight corrections with 64-byte keys, all-`&` 128-byte values, and
 5,920 bytes, the bound 8 x (18 + 19 + 64 + 5 x 128) = 5,928 less the eight
 anchor bytes they replace. The footer form adds less.
 
+`history_summarizer_citations.rs::tests::a_segment_keeps_the_last_claim_per_key_then_the_first_eight`
+has `check_claim_set` keep 8 claims of a segment, by which a segment renders at
+most 8 markers or footer entries. A value that stands more than once in its anchor
+takes its further markers of what the claims leave of the 8:
+`decay_render.rs#a_correction_replaces_each_place_of_the_value_in_its_anchor_and_no_other_word`
+drives both sides.
+
 The committed tests do not check these spec clauses directly:
 
-- That `check_claim_set` keeps at most 8 claims per segment, by which a segment
-  renders at most 8 markers or footer entries. This holds by source reading. A
-  value that stands more than once in its anchor takes its further markers of
-  what the claims leave of the 8, which is checked:
-  `decay_render.rs#a_correction_replaces_each_place_of_the_value_in_its_anchor_and_no_other_word`
-  drives both sides.
 - At most 8 x |R| entries in the m1 block, one entry per claim on its rows.
 - The open-item retirement clause. This holds by source reading of
   `crates/daemon/src/history_open_items.rs`: per call `retirements` reads

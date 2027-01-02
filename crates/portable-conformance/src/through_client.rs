@@ -1313,21 +1313,41 @@ pub fn comparison(direct: &Report, through: &Report) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::sync::Mutex;
     use std::sync::atomic::Ordering;
     use std::sync::mpsc::channel;
     use std::time::Duration;
 
     use portable_contract::{
-        BindAnswer, CaptureAnswer, FindAnswer, MAX_LINE_BYTES, ReadAnswer, Request, WriteAnswer,
-        decode_answer, decode_request,
+        BindAnswer, CaptureAnswer, FindAnswer, LeasedWork, MAX_LINE_BYTES, MAX_WORK_PROMPT_BYTES,
+        MAX_WORK_SYSTEM_BYTES, ReadAnswer, Request, WriteAnswer, decode_answer, decode_request,
     };
     use serde::{Serialize, de::DeserializeOwned};
 
     use super::{
-        ASKED_PAIR, Echoes, Seen, Variation, asked_pair, carried, held, sent_capture, serve, varied,
+        ASKED_PAIR, Echoes, Seen, Variation, asked_pair, carried, held, keep, sent_capture, serve,
+        varied,
     };
     use crate::{Provider as _, ProviderError, ScriptedProvider};
+
+    /// A piece of the longest texts has 320 KiB, and 51 of them leave 64 KiB of the 16 MiB. Rejects a bound that is a piece
+    /// wider or narrower.
+    #[test]
+    fn the_relay_holds_51_of_the_longest_pieces_and_no_52nd() {
+        let mut kept = HashMap::new();
+        let mut is_held = |at: usize| {
+            let piece = LeasedWork {
+                work_id: at.to_string(),
+                system: "s".repeat(MAX_WORK_SYSTEM_BYTES),
+                prompt: "p".repeat(MAX_WORK_PROMPT_BYTES),
+                max_output_tokens: 1,
+                lease_ms: 90_000,
+            };
+            keep(&mut kept, &piece).is_ok()
+        };
+        assert_eq!((1..=60).find(|at| !is_held(*at)), Some(52));
+    }
 
     /// A far end of version 1 refuses a well-formed `reach`, and an `end`, with its request id and serves the next line, while another gateway's
     /// call holds the wrapped provider, here the test's own guard. It counts none of the lines as one the provider took: a
