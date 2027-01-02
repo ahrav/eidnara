@@ -6750,7 +6750,8 @@ pub struct AuthorityRow {
     pub checksum_ok: Option<bool>,
 }
 
-/// One append-only row of the notes changefeed. The snapshot is the complete row
+/// One append-only row of the notes changefeed. The snapshot is the complete row, and `{}` once
+/// [`MemoryStore::drop_replaced_note_texts`] has met a later row of the note.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChangefeedRow {
     pub feed_seq: i64,
@@ -10138,8 +10139,8 @@ impl MemoryStore {
     /// person or project queued ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
     /// is written.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
-    /// a note's text also in rows of `changefeed` and, for a note that an
-    /// authority seed carried, `authority_seed_rows`, which stay.
+    /// a note's last text also in a row of `changefeed` and, for a note that an
+    /// authority seed carried, the text of the seed in `authority_seed_rows`, which stay.
     pub fn delete_session_of(
         &self,
         session_id: &str,
@@ -17356,6 +17357,45 @@ impl MemoryStore {
                 })
             })
             .map_err(Into::into)
+    }
+
+    /// Empties what keeps the words that a note had ahead of its last write, and answers how many rows of the notes' feed
+    /// it took. A row that has a later one of the same note holds `{}` from here on and keeps its `feed_seq`, which is all
+    /// that the product reads of the feed. A note's newest row stays, and of a deleted note that is its last text. A
+    /// stored answer of the note tool with other words than the note has now ends ahead of them, so a command that is
+    /// delivered again is not told them. The words stand in the write-ahead log until [`Self::truncate_write_ahead_log`],
+    /// and in `authority_seed_rows` where an authority seed brought them.
+    pub fn drop_replaced_note_texts(&self) -> Result<usize, MemoryStoreError> {
+        let take = |tx: &GuardedConn<'_>| {
+            let emptied = tx.execute(
+                "UPDATE changefeed SET full_row_snapshot = '{}' WHERE full_row_snapshot <> '{}'
+                    AND feed_seq NOT IN (SELECT MAX(feed_seq) FROM changefeed GROUP BY module_row_id)",
+                [],
+            )?;
+            if emptied == 0 {
+                return Ok(0);
+            }
+            // Materialized, so that no answer is read as JSON ahead of the check that it is. An answer is compared whole,
+            // since SQLite's text functions end at a NUL, and a note's words can hold one.
+            tx.execute(
+                "WITH stored AS MATERIALIZED (
+                     SELECT rowid AS id, CAST(response_json AS TEXT) AS answer FROM facade_mutation_ledger
+                      WHERE tool = 'eidnara_note' AND json_valid(CAST(response_json AS TEXT))),
+                 told AS (SELECT *, substr(said, 1, instr(said, ':')) AS head FROM (
+                     SELECT id, answer, answer ->> '$.content[0].text' AS said FROM stored
+                      WHERE NOT answer ->> '$.isError'))
+                 UPDATE facade_mutation_ledger AS kept SET response_json =
+                        CAST(json_set(answer, '$.content[0].text', rtrim(head, ':') || '.') AS BLOB)
+                   FROM told WHERE kept.rowid = told.id AND head <> '' AND NOT EXISTS (
+                        SELECT 1 FROM notes WHERE id = CAST(substr(head, instr(head, '#') + 1) AS INTEGER)
+                           AND said IN (head || ' ' || content, head || char(10) || '- Content: ' || content
+                               || char(10) || '- Condition: ' || surface_condition))",
+                [],
+            )?;
+            self.mark_text_cleared();
+            Ok(emptied)
+        };
+        self.inner.with_conn_fenced(take).map_err(Into::into)
     }
 
     fn note_by_id(&self, note_id: i64) -> Result<Option<StoredNote>, MemoryStoreError> {
