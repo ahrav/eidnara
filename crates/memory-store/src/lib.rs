@@ -10171,7 +10171,7 @@ impl MemoryStore {
             let mut taken =
                 memory_capture::captures_of_deletion(tx, session_id, queues, asked.is_proven)?;
             memory_capture::keep_taken(tx, session_id, queues, &mut taken, now_ms)?;
-            memory_capture::delete_taken(tx, &self.memory_capture_said_at, &taken)?;
+            memory_capture::delete_taken(tx, &taken)?;
             taken.projects.extend(ended_for);
             memory_capture::lay_marks(tx, session_id, queues, &taken.projects, now_ms)?;
             let tables = {
@@ -10234,11 +10234,14 @@ impl MemoryStore {
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
-            Ok(Some((deleted, taken)))
+            Ok(Some((deleted, taken, self.said_times())))
         })?;
-        let Some((deleted, taken)) = deletion else {
+        let Some((deleted, taken, mut times)) = deletion else {
             return Ok(None);
         };
+        for (_, job, _) in &taken.rows {
+            times.remove(job);
+        }
         let pending = taken.rows.iter().filter(|(.., waits)| *waits).count();
         self.memory_capture_since_open
             .ended_with_session(pending as u64);
