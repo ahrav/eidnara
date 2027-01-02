@@ -213,10 +213,9 @@ export async function dropWaitingMessages(
     // A drop that is silent of these would read as one of all that waits.
     const stay = ({ left }: Waiting): string[] => {
         if (left === 0) return [];
-        const [stays, its] =
-            left === 1 ? ["stays", "its memory is"] : ["stay", "their memories are"];
+        const [stays, them] = left === 1 ? ["stays", "it"] : ["stay", "them"];
         return [
-            `${messages(left)} that a model has read already ${stays}, and ${its} still to be saved.`,
+            `${messages(left)} that a model has read already ${stays}, and a memory of ${them} can still be saved.`,
         ];
     };
     // Who is about to change a key must not take the queue for empty.
@@ -256,7 +255,7 @@ export async function dropWaitingMessages(
         const [wait, them] = waiting.count === 1 ? ["waits", "it"] : ["wait", "them"];
         const title = `Drop ${messages(waiting.count)}`;
         const question = [
-            `${title} of ${ofWhich} that ${wait} to be read for memory?${countsParts(waiting.count)} One that a model gives back before you answer is dropped as well. ${SAVED_STAYS} ${promise(waiting, input.harness)}`,
+            `${title} of ${ofWhich} that ${wait} to be read for memory?${countsParts(waiting.count)} One that a model gives back unread before you answer is dropped as well, and one that it has read by then stays. ${SAVED_STAYS} ${promise(waiting, input.harness)}`,
             ...stay(waiting),
         ].join("\n\n");
         if (input.confirm === undefined) {

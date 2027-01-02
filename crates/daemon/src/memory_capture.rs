@@ -115,12 +115,12 @@ impl CountedThrough {
     /// The count of what waits from `harness` in the queue `project`, or for `all` in those of the principal given, or of none. The signs differ from one
     /// process to the next, which can give the number of a row out again, from one row to another, and from one question to
     /// another: a yes covers what its own question counted, also where the user takes its line into another project, takes another
-    /// name, or changes it.
-    fn new(row: i64, harness: &str, project: Option<&str>) -> Self {
+    /// name, or changes it. They hold as well how many plans the store had `released` at the count.
+    fn new(row: i64, harness: &str, project: Option<&str>, released: usize) -> Self {
         static KEYED: std::sync::LazyLock<RandomState> = std::sync::LazyLock::new(RandomState::new);
         Self {
             row,
-            signs: KEYED.hash_one((harness, project, row)),
+            signs: KEYED.hash_one((harness, project, row, released)),
         }
     }
 
@@ -134,8 +134,17 @@ impl CountedThrough {
         (read.row > 0 && read.to_string() == text).then_some(read)
     }
 
-    fn answers(&self, harness: &str, project: Option<&str>) -> bool {
-        self.signs == Self::new(self.row, harness, project).signs
+    /// How many plans were released at the count that this is the answer to, where there was such a count. The text does not
+    /// say it, so each number up to `released`, that of today, is tried. Each release follows a model's answer, so these are few.
+    fn released_at_the_count(
+        &self,
+        harness: &str,
+        project: Option<&str>,
+        released: usize,
+    ) -> Option<usize> {
+        (0..=released)
+            .rev()
+            .find(|then| self.signs == Self::new(self.row, harness, project, *then).signs)
     }
 }
 
@@ -3101,11 +3110,19 @@ impl HandlerCore {
         let scope = queue
             .or(project.split_once(':').unzip().1)
             .map(str::to_owned);
-        if (through.as_ref()).is_some_and(|bound| !bound.answers(&harness, scope.as_deref())) {
-            return respond(json!({"state":"outdated"}));
-        }
         let Some(store) = self.store() else {
             return store_unavailable_error();
+        };
+        let through = match through {
+            None => None,
+            Some(bound) => {
+                let released = store.released_capture_plans();
+                let then = bound.released_at_the_count(&harness, scope.as_deref(), released);
+                let Some(then) = then else {
+                    return respond(json!({"state":"outdated"}));
+                };
+                Some((bound.row, then))
+            }
         };
         let review_reads = self.review_reads.clone();
         kernel_routes::blocking(move || {
@@ -3117,13 +3134,13 @@ impl HandlerCore {
                     let mut answer = json!({"state":"waiting","count":waiting.count,
                         "elsewhere":waiting.elsewhere,"prepared":waiting.left});
                     if let Some(row) = waiting.through {
-                        let through = CountedThrough::new(row, &harness, scope.as_deref());
+                        let (scope, released) = (scope.as_deref(), waiting.released);
+                        let through = CountedThrough::new(row, &harness, scope, released);
                         answer["through"] = json!(through.to_string());
                     }
                     answer
                 })
             } else {
-                let through = through.map(|bound| bound.row);
                 let dropped =
                     store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
                 dropped.map(|dropped| {
@@ -3881,6 +3898,7 @@ impl CaptureWork {
         }
         Ok(match recovery {
             Unpublished::Committed(seq) => Published::Completed(seq),
+            Unpublished::Retained => Published::Retained,
             _ => Published::Recovered,
         })
     }
@@ -3912,9 +3930,11 @@ pub(super) enum Published {
     /// window: the capture gate stayed held to the deadline, or the
     /// publication was not tried.
     Held,
-    /// Nothing committed: the plan was released, refused or kept on a
-    /// backoff, the queue held none, or the Kernel had the source already.
+    /// Nothing committed: the plan was released or refused, the queue held none, or the Kernel had the source already.
     Recovered,
+    /// The plan stays frozen on a backoff, and nobody can say that nothing committed: the Kernel answers an error also
+    /// where it could not record a commit that stands.
+    Retained,
 }
 
 /// One freeze of a plan: the bytes a publication read from the queue and the

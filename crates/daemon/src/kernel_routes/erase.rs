@@ -397,13 +397,17 @@ impl WaitingMessages {
     }
 
     /// The last message of `project` that waits, for a caller that holds the gate. `None` where no store is open or it does
-    /// not answer by `deadline`.
-    pub(super) fn last_of(&self, project: &str, deadline: Instant) -> Option<LastWaiting> {
-        (self
-            .store
-            .as_ref()?
-            .last_waiting_of_project(project, deadline))
-        .ok()
+    /// not answer by `deadline` and within `budget`.
+    pub(super) fn last_of(
+        &self,
+        project: &str,
+        deadline: Instant,
+        budget: &SharedBudget,
+    ) -> Option<LastWaiting> {
+        let (store, stopped) = (self.store.as_ref()?, budget.stop_predicate());
+        store
+            .last_waiting_of_project(project, deadline, stopped)
+            .ok()
     }
 
     /// Abandons the waiting messages of `project` that `act` names, under the gate that the caller holds. Answers whether it
