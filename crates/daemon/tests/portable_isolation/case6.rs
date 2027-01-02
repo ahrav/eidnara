@@ -1064,13 +1064,13 @@ fn selection([guidance, note]: [&str; 2]) -> Value {
 }
 
 /// The answers to `guidance.get` and `manifest.get` that send `texts`, in that order. The first carries the tools as well,
-/// so it holds both texts. A refusal holds none.
+/// so it holds both texts. A refusal is its code, and holds none.
 async fn surfaces(session: &Session<'_>, texts: [&str; 2]) -> [String; 2] {
     let guidance = session.call("guidance.get", selection(texts)).await;
     let manifest = session.call("manifest.get", selection(texts)).await;
     [guidance, manifest].map(|answer| match answer {
         Ok(answer) => answer.to_string(),
-        Err(refused) => refused.to_string(),
+        Err(refused) => refused.code().to_owned(),
     })
 }
 
@@ -1113,6 +1113,7 @@ async fn selected_by_reader(site: &Site, table: &mut Table) {
         let stands = surfaces(&first, HERONS).await == asked;
         seen.push((id, texts_in(&asked), texts_in(&answered), stands));
         let second_holds = if behind_a_pass {
+            assert_eq!(answered, [UNRESOLVED; 2], "probe {id}");
             <_>::default()
         } else {
             herons.clone()

@@ -2492,8 +2492,8 @@ OpenCode on that data root that ends a turn or, with capture on and a summarizer
 given up where that one is refused too. A session of an earlier release is kept apart only from the first message on that
 is sent under a name. With no name set such a session is refused as well, since Eidnara cannot tell who you are then:
 `/eidnara-status` says in each session that is refused, whatever the cause, to set a name again that you set earlier. A
-session that you began with no name goes on, with its summaries, under the name that you set, and is that name's from its
-next message on.
+session that you began with no name goes on, with its summaries, under the name that you set, and is that name's once
+Eidnara has served a message there under it.
 
 Named statements, and the notes that the agent writes for you alone, are not indexed for ranked `eidnara_search`, but
 its direct reads may still find them. Where ranked search is set up, a named statement that is kept for search alone,
