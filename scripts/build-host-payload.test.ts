@@ -667,6 +667,15 @@ describe("build-host-payload", () => {
         expect(existsSync(join(tmp, "out-cjs"))).toBe(false);
     });
 
+    test("the CLI takes no launcher of the caller's for a payload on the oldest glibc", () => {
+        const script = join(rootDir, "scripts", "build-host-payload.ts");
+        const given = ["bun", script, "--floor", "--out", "out-floor", "--launcher", releaseLauncherPath];
+        const run = Bun.spawnSync(given, { cwd: tmp, stdout: "pipe", stderr: "pipe" });
+        expect(run.exitCode).toBe(2);
+        expect(run.stderr.toString()).toContain("--floor builds the launcher and the addon itself");
+        expect(existsSync(join(tmp, "out-floor"))).toBe(false);
+    });
+
     test("payloadManifestDigest equals the digest of the written file minus its newline", async () => {
         const bytes = readFileSync(built.manifestPath);
         expect(bytes.at(-1)).toBe(0x0a);
