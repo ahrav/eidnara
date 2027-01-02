@@ -1061,25 +1061,27 @@ describe("what a status says of memory", () => {
     });
 
     it("says of a refused session no word that what is said still waits, and keeps the cause and every other word on a model", () => {
-        // Fails where "what you say still waits" stands behind "its messages are not queued", and where a refused session is
-        // not told why the messages of others wait.
+        // Fails where "what you say still waits" stands behind "its messages are not queued", also where the store did not
+        // say whether they are, and where a refused session is not told why the messages of others wait.
         const chain = { history_summarizer: { model: "provider/model", disable: true } };
         const turnedOff = memoryExtractionNotice(chain, { status: "admitted" });
         expect(turnedOff).toContain("What you say still waits");
         const waiting = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23) };
         for (const waits of [{}, { waiting_messages: waiting, given_up: 2 }]) {
             const on = { ...waits, capture: "on" };
-            const refused = { ...waits, ...captureAnswer("refused") };
             expect(memoryStatusText(on, turnedOff)).toContain("What you say still waits");
-            const said = memoryStatusText(refused, turnedOff) ?? "";
-            expect(said).toContain("no memory is taken from new messages");
-            expect(said).toContain("can be dropped once it has waited more than seven days");
-            expect(said).not.toContain("still waits");
-            expect(said.includes("3 messages wait")).toBe("waiting_messages" in waits);
-            expect(said.includes("gave up on 2 messages")).toBe("given_up" in waits);
-            const unlisted = "OpenCode does not list the model that reads them.";
-            for (const kept of [MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE, unlisted])
-                expect(memoryStatusText(refused, kept)).toContain(kept);
+            for (const capture_refused of [true, null]) {
+                const refused = { ...on, capture_refused };
+                const said = memoryStatusText(refused, turnedOff) ?? "";
+                expect(said).toContain("no memory is taken from new messages");
+                expect(said).toContain("can be dropped once it has waited more than seven days");
+                expect(said).not.toContain("still waits");
+                expect(said.includes("3 messages wait")).toBe("waiting_messages" in waits);
+                expect(said.includes("gave up on 2 messages")).toBe("given_up" in waits);
+                const unlisted = "OpenCode does not list the model that reads them.";
+                const others = [MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE, unlisted];
+                for (const kept of others) expect(memoryStatusText(refused, kept)).toContain(kept);
+            }
         }
     });
 

@@ -983,7 +983,9 @@ describe("Pi /eidnara-status", () => {
         ] as const)
             for (const offersCapture of [true, false]) {
                 const { pi, run } = harness();
-                const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, capture } }));
+                const module = fakeModuleClient(() => ({
+                    result: { ...DAEMON_STATUS, ...captureAnswer(capture) },
+                }));
                 registerCtxStatusCommand(pi, {
                     ...statusDeps(module.client),
                     resolveProjectSettings: () => ({

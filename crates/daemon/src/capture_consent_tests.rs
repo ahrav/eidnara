@@ -12,6 +12,12 @@ async fn capturing() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) 
     (handler, store, dir, project)
 }
 
+/// The store takes no mark of the user's word from here on.
+const REFUSES_THE_MARK: &str = "CREATE TRIGGER refuses BEFORE INSERT ON cache_state
+    BEGIN SELECT RAISE(ABORT,'full'); END;
+    CREATE TRIGGER refuses_too BEFORE UPDATE ON cache_state
+    BEGIN SELECT RAISE(ABORT,'full'); END";
+
 /// The answer of `method` on route 7.
 async fn answer(handler: &HandlerCore, method: &str, fields: Value) -> Value {
     let mut request = json!({"method": method, "session_id": "ses"});
@@ -1216,10 +1222,11 @@ async fn a_status_tells_a_change_of_the_users_file_ahead_of_the_next_message() {
 
 /// A status calls capture on for no session that was deleted, also in a harness that has
 /// it open still and also where what is said behind the delete is taken. A no of the user's file is told of it as of any
-/// other. Fails for a status that asks the file alone, and for one that says nothing at all of an id that was deleted.
+/// other, also where the store does not take the mark of it. Fails for a status that asks the file alone, and for one that
+/// says nothing at all of an id that was deleted.
 #[tokio::test]
 async fn a_status_of_a_deleted_session_does_not_call_capture_on() {
-    let (handler, _store, _dir, _project) = capturing().await;
+    let (handler, store, _dir, _project) = capturing().await;
     let ask = async |request: Value| {
         tool_body(
             handler
@@ -1234,8 +1241,57 @@ async fn a_status_of_a_deleted_session_does_not_call_capture_on() {
     assert_eq!(offer(&handler, &[later]).await, ("accepted".to_owned(), 1));
     let told = ask(status.clone()).await;
     assert_eq!(told.get("capture"), None, "{told}");
+    store.execute_tag_sql_for_test(REFUSES_THE_MARK).unwrap();
     handler.capture_yeses.store(0, SeqCst);
-    assert_eq!(ask(status).await["capture"], "off");
+    let told = ask(status).await;
+    assert_eq!(told["capture"], "off", "{told}");
+    assert_eq!(told.get("capture_refused"), None, "{told}");
+    assert!(store.capture_mark().unwrap().off_ms.is_none());
+}
+
+/// A deletion that ends while a status reads the session, behind its look at the file, is known to the answer. Fails for a
+/// status that asks of deletions as it looks.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_status_that_a_deletion_overtakes_does_not_call_capture_on() {
+    let (handler, _store, _dir, _project) = capturing().await;
+    let handler = Arc::new(handler);
+    let status = json!({"method": "session.status", "session_id": "ses", "looks": true});
+    let deleting = Arc::clone(&handler);
+    *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
+        let delete = json!({"method": "session.delete", "session_id": "ses"});
+        let deleted = super::question_and_act_tests::answer_apart(7, &deleting, delete);
+        assert!(deleted.contains("\"ok\":true"), "{deleted}");
+    }));
+    let told = handler.dispatch_value_for_test(test_route(7), status).await;
+    assert!(handler.status_snapshot_hook.lock().unwrap().is_none());
+    let told = tool_body(told);
+    assert_eq!(told.get("capture"), None, "{told}");
+}
+
+/// A deletion or a publication of any session holds the commit gate for as long as it takes, and a status waits for none of
+/// them. Fails for a status that asks the gate which sessions were deleted.
+#[tokio::test]
+async fn a_status_that_looks_waits_for_no_writer() {
+    let (handler, _store, _dir, _project) = capturing().await;
+    let gate = Arc::clone(&handler.capture_commit_gate);
+    let (taken, is_taken) = std::sync::mpsc::channel();
+    let (release, is_released) = std::sync::mpsc::channel::<()>();
+    let writer = std::thread::spawn(move || {
+        let _held = gate.lock().unwrap();
+        taken.send(()).unwrap();
+        let _ = is_released.recv();
+    });
+    is_taken.recv().unwrap();
+    for (yeses, says) in [(usize::MAX, "on"), (0, "off")] {
+        handler.capture_yeses.store(yeses, SeqCst);
+        let request = json!({"method": "session.status", "session_id": "ses", "looks": true});
+        let status = handler.dispatch_value_for_test(test_route(7), request);
+        let status = tokio::time::timeout(Duration::from_secs(20), status).await;
+        let status = tool_body(status.expect("no status while a writer holds the gate"));
+        assert_eq!(status["capture"], says, "{yeses}");
+    }
+    drop(release);
+    writer.join().unwrap();
 }
 
 /// A harness asks the status for its own purposes too, some of them each second. No look at the user's file comes with that,
@@ -1310,14 +1366,10 @@ async fn a_store_that_does_not_keep_the_mark_is_no_wish_of_the_users() {
             .unwrap()
             .pending
     };
-    let refuses = "CREATE TRIGGER refuses BEFORE INSERT ON cache_state
-                   BEGIN SELECT RAISE(ABORT,'full'); END;
-                   CREATE TRIGGER refuses_too BEFORE UPDATE ON cache_state
-                   BEGIN SELECT RAISE(ABORT,'full'); END";
     let takes = "DROP TRIGGER refuses; DROP TRIGGER refuses_too";
     let late = said("late", Some(now_ms()));
 
-    store.execute_tag_sql_for_test(refuses).unwrap();
+    store.execute_tag_sql_for_test(REFUSES_THE_MARK).unwrap();
     handler.capture_yeses.store(0, SeqCst);
     let refused = answer(&handler, "memory.capture", json!({"messages": [late]})).await;
     assert_eq!(refused, json!({"state": "disabled"}));
