@@ -102,10 +102,10 @@ impl Cell {
         folds.filter(|sequence| *sequence <= newest).collect()
     }
 
-    /// The folds that a walk may offer, the newest first: of those that the answer holds, the ones up to the newest
-    /// that a request has declared. A request that declares the fold in use has declared it; any other leaves what
-    /// was declared when it came in, which is the fold in use of `state`.
-    fn listed(&self, state: Held) -> Vec<i64> {
+    /// The folds that a walk lists, the newest first, each with whether it is in use: those that the answer holds,
+    /// of which the ones up to the newest that a request has declared are in use. A request that declares the fold in
+    /// use has declared it; any other leaves what was declared when it came in, which is the fold in use of `state`.
+    fn listed(&self, state: Held) -> Vec<(i64, bool)> {
         let declared = match state {
             Held::Nothing | Held::Stored => None,
             Held::LaterInUse => F3,
@@ -113,7 +113,9 @@ impl Cell {
         };
         let declared = declared.map_or(i64::MIN, |(_, sequence)| sequence);
         let folds = self.summaries().into_iter();
-        folds.filter(|sequence| *sequence <= declared).collect()
+        folds
+            .map(|sequence| (sequence, sequence <= declared))
+            .collect()
     }
 
     fn told(&self, faults: Faults) -> Option<String> {
@@ -182,7 +184,7 @@ async fn holding_as(
     }
     let used = call(&handler, body(&seen, Value::Null)).await;
     assert_eq!(used["boundary"], declared(F2), "F2 is in use: {used}");
-    // The consumer applied that answer: its next request declares F2, and from then on a walk lists it.
+    // The consumer applied that answer: its next request declares F2, and from then on a walk lists it as in use.
     let held = call(&handler, body(&seen[3..], declared(F2))).await;
     assert_eq!(held["boundary"], declared(F2), "F2 is declared: {held}");
     if state == Held::InUse {
@@ -757,7 +759,8 @@ impl Faults {
     }
 }
 
-/// Looks at the page that a walk gets: no fold that the window has disproved, and none that no request has declared.
+/// Looks at the page that a walk gets: no fold that the window has disproved, and as in use none that no request has
+/// declared.
 async fn look_at_walk(faults: &mut Faults, handler: &Handler, (state, cell): (Held, &Cell)) {
     let request = json!({ "method": "transform.boundary", "session_id": session() });
     let PreparedOutcome::Response(bytes) = handler.dispatch_value(test_route(7), request).await
@@ -768,7 +771,13 @@ async fn look_at_walk(faults: &mut Faults, handler: &Handler, (state, cell): (He
     let anchors: Vec<Value> = cell
         .listed(state)
         .into_iter()
-        .map(|sequence| anchor(read_by(sequence)[1], sequence))
+        .map(|(sequence, is_in_use)| {
+            let mut listed = anchor(read_by(sequence)[1], sequence);
+            if !is_in_use {
+                listed["in_use"] = json!(false);
+            }
+            listed
+        })
         .collect();
     faults.same("walk, anchors", &page["anchors"], &json!(anchors));
 }

@@ -332,14 +332,19 @@ function asksWhole(unanswered: TransformSessionState["unanswered"]): boolean {
 }
 
 /** Whether a request does not fit by itself: more than a pass or a frame may hold, or a message that cannot be read. */
-function doesNotFit(error: unknown): boolean {
-    if (error instanceof PassDeclined)
-        return error.reason === "unsupported_source" || error.reason === "context_changed";
+/** Whether a window is too large for a request of its own, whatever other sessions hold. */
+function isTooLarge(error: unknown): boolean {
     // What other sessions hold at the moment, of the pool or of the connection's memory, says nothing of this request.
     if (error instanceof CaptureBudgetExceeded) return !error.isShared;
     return (
         isHostCallError(error) && error.kind === "not_sent" && error.code === "frame_body_too_large"
     );
+}
+
+function doesNotFit(error: unknown): boolean {
+    if (error instanceof PassDeclined)
+        return error.reason === "unsupported_source" || error.reason === "context_changed";
+    return isTooLarge(error);
 }
 
 /** `undefined` when `value` is neither `null` nor a well-formed anchor. */
@@ -401,20 +406,24 @@ function reportedKeepsFailing(response: Record<string, unknown>): boolean | unde
     return typeof says === "boolean" ? says : undefined;
 }
 
-/** One `transform.boundary` page, newest first and strictly below `before`; `undefined` when malformed or over the page cap. */
+/**
+ * One `transform.boundary` page, newest first and strictly below `before`, and those of its anchors that are in use: an
+ * entry with `in_use` at `false` is one that no request has declared. `undefined` when malformed or over the page cap.
+ */
 function parseAnchorPage(
     reply: unknown,
     before: number | undefined,
-): TransformBoundary[] | undefined {
+): { all: TransformBoundary[]; inUse: TransformBoundary[] } | undefined {
     const anchors = isRecord(reply) ? reply.anchors : undefined;
     if (!Array.isArray(anchors) || anchors.length > MAX_ANCHOR_PAGE) return undefined;
-    const page: TransformBoundary[] = [];
+    const page = { all: [] as TransformBoundary[], inUse: [] as TransformBoundary[] };
     let bound = before ?? Number.POSITIVE_INFINITY;
     for (const entry of anchors) {
         const anchor = parseBoundary(entry);
         if (!anchor || anchor.sequence >= bound) return undefined;
         bound = anchor.sequence;
-        page.push(anchor);
+        page.all.push(anchor);
+        if ((entry as { in_use?: unknown }).in_use !== false) page.inUse.push(anchor);
     }
     return page;
 }
@@ -1135,10 +1144,20 @@ export interface TransformPassSource {
     ): { detail: string } | undefined;
     /**
      * Called with the outcome at the publication, while the pass holds its lease. `run` returns
-     * behind the delivery of the pass's notes, and a later pass can have published by then. It must
-     * not throw.
+     * behind the delivery of the pass's notes, and a later pass can have published by then.
+     * `isDeclared` says that the request declared the outcome's boundary, so that the daemon has it
+     * as in use. It must not throw.
      */
-    applied?(outcome: Extract<TransformPassOutcome, { kind: "applied" }>): void;
+    applied?(
+        outcome: Extract<TransformPassOutcome, { kind: "applied" }>,
+        isDeclared: boolean,
+    ): void;
+    /**
+     * Called where the daemon has recorded `boundary`, which the answer that this pass published named and its
+     * request did not declare, as in use (`transform.applied`). The pass has ended by then, and no call comes where
+     * the word to the daemon or its answer is lost. It must not throw.
+     */
+    confirmed?(boundary: TransformBoundary): void;
 }
 
 export interface TransformSessionClientOptions {
@@ -1573,6 +1592,8 @@ export function createTransformSessionClient(
             measuresAnew?: boolean;
             /** The daemon gave no answer to a window from the first message on. What was served last can begin at a fold. */
             ended?: { readonly error: unknown };
+            /** The newest anchor of a walk in which none was in use, where the window from the first message was too large. */
+            offered?: TransformBoundary;
             /** The request passes the limit by this count, and the pass can wait `until` then. */
             ahead?: {
                 readonly tokens: number;
@@ -2473,12 +2494,19 @@ export function createTransformSessionClient(
                     throw failed;
                 }
                 assertCurrentPass();
-                const page = parseAnchorPage(reply, before);
-                if (!page)
+                const listed = parseAnchorPage(reply, before);
+                if (!listed)
                     throw new PassDeclined(sessionId, "discovery_declined", "malformed page");
-                if (before === undefined) host.listed?.(page);
-                const last = page.at(-1);
-                if (!last) return { boundary: null, index: 0 };
+                if (before === undefined) host.listed?.(listed.all);
+                const last = listed.all.at(-1);
+                if (!last) {
+                    // Only where no anchor at all is in use is one that is not in use a place to begin at.
+                    if (isAnyInUse) offered = undefined;
+                    return { boundary: null, index: 0 };
+                }
+                const page = listed.inUse;
+                isAnyInUse ||= page.length > 0;
+                offered ??= listed.all.find((anchor) => host.holds?.(anchor.mid) !== false);
                 state.hasFolded = true;
                 // Both paths declare the held anchor latest in the host, the newest by sequence
                 // when two share a mid. Host order follows segment sequence (D16: writers append
@@ -2546,6 +2574,9 @@ export function createTransformSessionClient(
         };
         /** The window begins at the first message, and the host is all that this pass has to go by. */
         let startsAtFirst = false;
+        /** The newest anchor that a walk listed and the host holds, where the walk listed none that is in use. */
+        let offered: TransformBoundary | undefined;
+        let isAnyInUse = false;
         /** What the daemon answered in the place of an output, where the pass goes on to look at what was served last. */
         let ended = rerun?.ended;
         try {
@@ -2558,7 +2589,7 @@ export function createTransformSessionClient(
             assertCurrentPass();
             routeRoot ??= directory;
             // An unknown boundary, or one the scan cannot find, needs a discovery walk.
-            const known = asksWhole(state.unanswered) ? null : state.boundary;
+            const known = rerun?.offered ?? (asksWhole(state.unanswered) ? null : state.boundary);
             let boundary = known ?? null;
             let boundaryIndex = !known
                 ? 0
@@ -3092,7 +3123,7 @@ export function createTransformSessionClient(
                     deliveries.until = until;
                     const again = (hasWaited: boolean): Promise<DeliveryPlan> => {
                         applyLap();
-                        const published = ahead ? ahead.published : state.boundary;
+                        const published = ahead ? ahead.published : boundary;
                         // `null` is an answer too. Without it the next attempt would walk the anchors again.
                         if (nextBoundary !== undefined) state.boundary = nextBoundary;
                         lease.refund();
@@ -3291,7 +3322,35 @@ export function createTransformSessionClient(
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),
                 };
                 deliveries.outcome = outcome;
-                source.applied?.(outcome);
+                // A boundary that the request declared is in use at the daemon by that.
+                const isDeclared = !nextBoundary || sameBoundary(boundary, nextBoundary);
+                source.applied?.(outcome, isDeclared);
+                // The daemon is told that the answer is in use, so that a walk of the consumer's next process is given its
+                // boundary. The turn does not wait for the word, and where it is lost, the next request's declaration says
+                // the same.
+                if (nextBoundary && !isDeclared) {
+                    const named = nextBoundary;
+                    void (async () => {
+                        try {
+                            const answer = await options.moduleClient.call({
+                                sessionId,
+                                projectRoot,
+                                method: "transform.applied",
+                                body: {
+                                    method: "transform.applied",
+                                    session_id: sessionId,
+                                    boundary: named,
+                                },
+                                expectedPerson: { name: person },
+                                timeoutMs: DISCOVERY_BUDGET_MS,
+                            });
+                            if (isRecord(answer) && answer.recorded === true)
+                                source.confirmed?.(named);
+                        } catch {
+                            // No failure of the pass: its answer is published.
+                        }
+                    })();
+                }
                 applyLap();
             } catch (error) {
                 applyLap("failed=true");
@@ -3303,6 +3362,18 @@ export function createTransformSessionClient(
             if (startsAtFirst && !rerun?.ended) {
                 // A pass that was stopped or overtaken says nothing of its request.
                 const isOver = signal.aborted || source.turn?.aborted === true;
+                // Nothing of the session is in use, and its array from the first message is too large for a request: the
+                // pass begins at the newest anchor that the walk listed. Its request declares that one, which confirms it.
+                if (offered && !rerun?.offered && !isOver && isTooLarge(caught)) {
+                    lease.refund();
+                    return execute(sessionId, source, lease, {
+                        ...rerun,
+                        deliveries,
+                        timings,
+                        startedAt: passStartedAt,
+                        offered,
+                    });
+                }
                 if (asksWhole(state.unanswered) && !isOver) {
                     const isRefused =
                         isHostCallError(caught) &&
@@ -3326,8 +3397,9 @@ export function createTransformSessionClient(
                     });
                 }
             }
-            // The attempts of this pass declared each other's answers, and none of them went out.
-            if (rerun?.ahead && !lease.signal.aborted) state.boundary = rerun.ahead.published;
+            // The attempts of this pass declared each other's answers, and none of them went out. No other pass of the
+            // session runs before this one gives up its lease, so a stop or a newer call has published nothing either.
+            if (rerun?.ahead) state.boundary = rerun.ahead.published;
             servedFrom = "raw";
             materializeReason = "none";
             // Read ahead of the try below with the last output, whose publication can write into the host's own array.

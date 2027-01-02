@@ -1327,7 +1327,7 @@ fn over_store(
 }
 
 /// One discovery walk and transform as the plugin runs them for `host`: the newest listed
-/// anchor present in the host, else `null` with the whole host.
+/// anchor in use that the host holds, else `null` with the whole host.
 async fn plugin_pass(handler: &Handler, host: &[&str]) -> Value {
     let (at, boundary) = discovered(handler, host).await;
     call(handler, body(&host[at..], boundary)).await
@@ -1349,7 +1349,8 @@ async fn discovered(handler: &Handler, host: &[&str]) -> (usize, Value) {
         let Some(last) = anchors.last() else {
             return (0, Value::Null);
         };
-        if let Some(found) = anchors.iter().find_map(|found| {
+        let in_use = anchors.iter().filter(|anchor| anchor["in_use"] != false);
+        if let Some(found) = in_use.into_iter().find_map(|found| {
             let at = host.iter().position(|mid| found["mid"] == *mid)?;
             Some((at, found.clone()))
         }) {
@@ -1376,7 +1377,7 @@ async fn interrupted_revert(
         plugin_pass(&handler, &names).await["boundary"],
         anchor("m4", 2)
     );
-    // The plugin applied that answer and declares its boundary, so a walk lists it from here on.
+    // The plugin applied that answer and declares its boundary, so a walk lists it as in use from here on.
     let declared = call(&handler, body(&names[3..], anchor("m4", 2))).await;
     assert_eq!(declared["boundary"], anchor("m4", 2), "{declared}");
     let epoch = store.load(session()).unwrap().meta.revert_epoch;

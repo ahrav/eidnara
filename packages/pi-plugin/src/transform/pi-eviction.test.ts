@@ -83,6 +83,7 @@ function foldingDaemon(
     const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (input) => {
         const body = input.body as Json;
         if (input.method === "transform.boundary") return { anchors: [] };
+        if (input.method === "transform.applied") return { recorded: true };
         if (input.method !== "transform") {
             if (otherCallMs > 0) await Bun.sleep(otherCallMs);
             return { state: "accepted" };
@@ -141,6 +142,7 @@ function unfoldedDaemon() {
     return spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (input) => {
         const body = input.body as Json;
         if (input.method === "transform.boundary") return { anchors: [] };
+        if (input.method === "transform.applied") return { recorded: true };
         if (input.method !== "transform") return { state: "accepted" };
         return {
             status: "ok",

@@ -699,7 +699,6 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
     let declared_boundary = object(&inventory!(memory_store::DeclaredBoundary {
         revert_epoch => int;
         segment => 2 * int + 3;
-        held => int;
     }));
     let synthetic_todo = {
         let built = serde_json::to_vec(&worst_case_synthetic_todo())
@@ -1018,7 +1017,6 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         declared_boundary: Some(memory_store::DeclaredBoundary {
             revert_epoch: u64::MAX,
             segment: Some((i64::MIN, i64::MIN)),
-            held: u8::MAX,
         }),
         coverage_start_ordinal: Some(u64::MAX),
         carried_message: Some(memory_store::CarriedMessage {

@@ -283,59 +283,88 @@ pub fn assign_ordinals(
     ordinals
 }
 
+/// The session of a body of `method` and the one member of its own, beside the envelope's `method`, `kind` and
+/// `project_root`. A body with another field, or without a non-blank `session_id`, is refused.
+fn session_and_member<'a>(
+    request: &'a Value,
+    method: &str,
+    member: &str,
+) -> Result<(&'a str, Option<&'a Value>), String> {
+    let Some(fields) = request.as_object() else {
+        return Err(format!("{method} requires an object body"));
+    };
+    let is_of_the_envelope =
+        |key: &str| matches!(key, "method" | "kind" | "session_id" | "project_root");
+    if let Some(key) = (fields.keys()).find(|key| !is_of_the_envelope(key) && *key != member) {
+        return Err(format!("{method} does not accept {key:?}"));
+    }
+    let session_id = fields.get("session_id").and_then(Value::as_str);
+    let Some(session_id) = session_id.filter(|session| !session.trim().is_empty()) else {
+        return Err(format!("{method} requires a non-blank session_id"));
+    };
+    Ok((session_id, fields.get(member)))
+}
+
+fn safe_integer(value: &Value) -> Option<i64> {
+    let is_safe = |number: &i64| (-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(number);
+    value.as_i64().filter(is_safe)
+}
+
 /// Validates a `transform.boundary` body: a non-blank `session_id`, an optional
 /// `before_sequence` that is a JavaScript safe integer, and nothing else beyond the envelope's
 /// `method`, `kind`, and `project_root`. Returns the session and the cursor.
 pub fn parse_boundary_request(request: &Value) -> Result<(&str, Option<i64>), String> {
-    let Some(fields) = request.as_object() else {
-        return Err("transform.boundary requires an object body".to_string());
-    };
-    if let Some(key) = fields.keys().find(|key| {
-        !matches!(
-            key.as_str(),
-            "method" | "kind" | "session_id" | "project_root" | "before_sequence"
-        )
-    }) {
-        return Err(format!("transform.boundary does not accept {key:?}"));
-    }
-    let Some(session_id) = fields
-        .get("session_id")
-        .and_then(Value::as_str)
-        .filter(|session| !session.trim().is_empty())
-    else {
-        return Err("transform.boundary requires a non-blank session_id".to_string());
-    };
-    let before_sequence = match fields.get("before_sequence") {
+    let (session_id, before) =
+        session_and_member(request, "transform.boundary", "before_sequence")?;
+    let before_sequence = match before {
         None => None,
-        Some(value) => Some(
-            value
-                .as_i64()
-                .filter(|before| (-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(before))
-                .ok_or("before_sequence must be a JavaScript safe integer")?,
-        ),
+        Some(value) => {
+            Some(safe_integer(value).ok_or("before_sequence must be a JavaScript safe integer")?)
+        }
     };
     Ok((session_id, before_sequence))
+}
+
+/// Validates a `transform.applied` body: a non-blank `session_id`, a `boundary` that has the form of an anchor and
+/// no other member (a `mid` that is not empty and holds no `#`, a `sequence` that is a JavaScript safe integer), and
+/// nothing else beyond the envelope's `method`, `kind`, and `project_root`. Returns the session and the pair.
+pub fn parse_applied_request(request: &Value) -> Result<(&str, &str, i64), String> {
+    let (session_id, boundary) = session_and_member(request, "transform.applied", "boundary")?;
+    let pair = boundary.and_then(Value::as_object);
+    let pair = pair.filter(|pair| pair.len() == 2);
+    let mid = pair.and_then(|pair| pair.get("mid")?.as_str());
+    let mid = mid.filter(|mid| !mid.is_empty() && !mid.contains('#'));
+    let sequence = pair.and_then(|pair| safe_integer(pair.get("sequence")?));
+    match (mid, sequence) {
+        (Some(mid), Some(sequence)) => Ok((session_id, mid, sequence)),
+        _ => Err("transform.applied requires a boundary of a mid and a sequence".to_string()),
+    }
 }
 
 /// One `transform.boundary` page: anchors at or below the rendered boundary and below
 /// `before_sequence`, newest first. A row whose end block names no message is not an anchor
 /// and is left out, as is a row whose sequence has a magnitude above `2^53 - 1`, so every listed
-/// sequence is a safe integer.
+/// sequence is a safe integer. An anchor of a segment that is not in use says so by its member
+/// `in_use`, which is `false` there and absent otherwise.
 pub fn boundary_page(
     store: &MemoryStore,
     session_id: &str,
     before_sequence: Option<i64>,
 ) -> Result<Value, MemoryStoreError> {
-    let anchors: Vec<Value> = store
-        .coverage_anchor_page(
-            session_id,
-            -MAX_SAFE_INTEGER..=before_sequence.map_or(MAX_SAFE_INTEGER, |before| before - 1),
-            BOUNDARY_PAGE_LIMIT,
-        )?
+    let (rows, in_use) = store.coverage_anchor_page(
+        session_id,
+        -MAX_SAFE_INTEGER..=before_sequence.map_or(MAX_SAFE_INTEGER, |before| before - 1),
+        BOUNDARY_PAGE_LIMIT,
+    )?;
+    let anchors: Vec<Value> = rows
         .iter()
         .filter_map(|(sequence, end_id)| {
             let (mid, _) = split_block_id(end_id)?;
-            Some(json!({ "mid": mid, "sequence": sequence }))
+            let mut anchor = json!({ "mid": mid, "sequence": sequence });
+            if *sequence > in_use {
+                anchor["in_use"] = json!(false);
+            }
+            Some(anchor)
         })
         .collect();
     Ok(json!({ "anchors": anchors }))

@@ -311,6 +311,11 @@ export interface PiEviction {
 interface Acknowledged {
     boundary: TransformBoundary;
     summary: string;
+    /**
+     * Whether the daemon has `boundary` as in use: the request of the answer declared it, or the daemon has recorded
+     * the answer as applied. Only such a boundary is listed for a walk, so Pi's history is cut at no other.
+     */
+    isConfirmed: boolean;
 }
 
 /**
@@ -728,15 +733,28 @@ export function createPiTransform(options: PiTransformOptions) {
                 } else replacement = messages;
                 return undefined;
             },
-            applied({ boundary, grew }) {
+            applied({ boundary, grew }, isDeclared) {
                 // An applied pass at a rendered boundary leads with m0 and m1, which hold what the
                 // boundary covers; one with no boundary, as after a store reset, leaves nothing to
                 // evict.
-                if (boundary && summary) acknowledged.set(inputs.sessionId, { boundary, summary });
+                if (boundary && summary)
+                    acknowledged.set(inputs.sessionId, {
+                        boundary,
+                        summary,
+                        isConfirmed: isDeclared,
+                    });
                 else acknowledged.delete(inputs.sessionId);
                 // A declined pass returns nothing, so Pi keeps its own array. A pass let grow past
                 // the limit came with no fold either, so Pi's compaction stays the recovery too.
                 if (!grew) declined.delete(inputs.sessionId);
+            },
+            confirmed(boundary) {
+                const ack = acknowledged.get(inputs.sessionId);
+                if (
+                    ack?.boundary.mid === boundary.mid &&
+                    ack.boundary.sequence === boundary.sequence
+                )
+                    ack.isConfirmed = true;
             },
         });
         // One signal spans every pass of a run.
@@ -755,7 +773,7 @@ export function createPiTransform(options: PiTransformOptions) {
     /**
      * The compaction that evicts the history before the acknowledged rendered boundary: its end
      * entry is the first kept entry, so the boundary stays in view (C3). `undefined` when no
-     * boundary is acknowledged, its end entry is off the branch (as after a navigation), the
+     * boundary is acknowledged, the daemon has not confirmed it, its end entry is off the branch (as after a navigation), the
      * latest context edit naming its end entry omits it (a later edit with content restores it),
      * or the branch's latest compaction already evicted through it, whichever path committed that
      * one.
@@ -772,7 +790,7 @@ export function createPiTransform(options: PiTransformOptions) {
         cause: "asked" | "unasked" | "overflow" = "asked",
     ): PiEviction | undefined {
         const ack = acknowledged.get(sessionId);
-        if (!ack) return undefined;
+        if (!ack?.isConfirmed) return undefined;
         // Eviction keeps from `row.entryId`. A `compactionSummary` row names a compaction entry,
         // so eviction requires a boundary on a message, custom message, or branch summary row.
         const row = rowEntry(ack.boundary.mid);

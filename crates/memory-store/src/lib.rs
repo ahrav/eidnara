@@ -3319,17 +3319,15 @@ pub struct DeferredCoverageCut {
     pub survivor: Option<HistorySegmentEdge>,
 }
 
-/// The newest history segment that a request has declared as its boundary, and the passes in a row behind requests
-/// that did not declare the rendered one. A summary is in use once a request has declared it, so `transform.boundary`
-/// lists no later segment. It holds under the revert epoch that it names: a removal of segments writes it anew, since
-/// a sequence is used again behind one.
+/// The newest history segment that is in use: a request has declared it as its boundary, or a consumer has told of
+/// the answer that named it (`transform.applied`). `transform.boundary` marks each later segment that it lists. The
+/// record holds under the revert epoch that it names: a removal of segments writes it anew, since a sequence is used
+/// again behind one. A session without it, as one that an earlier build stored, has each rendered segment in use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeclaredBoundary {
     pub revert_epoch: u64,
-    /// The segment's sequence and the number of its end message. `None` where no request has declared a segment.
+    /// The segment's sequence and the number of its end message. `None` where no segment is in use.
     pub segment: Option<(i64, i64)>,
-    /// A request that declares the rendered boundary sets it back to 0.
-    pub held: u8,
 }
 
 /// A message of a numbered window, as [`MemoryStore::coverage_snapshot`] takes it.
@@ -14283,16 +14281,19 @@ impl MemoryStore {
     }
 
     /// At most `limit` `(sequence, end_message_id)` pairs of rows at or below the rendered
-    /// boundary, at or below the newest one that a request has declared where the session records
-    /// that, and within `sequences`, newest first, in one read transaction; empty when the
+    /// boundary and within `sequences`, newest first, in one read transaction; empty when the
     /// daemon holds no coverage. Only rows whose end id is `<mid>#<digits>` with no other `#`
     /// count toward `limit`, so a run of rows without a message id cannot end a walk early.
+    /// Beside them, by the same read, the sequence that the session's segments are in use through:
+    /// a request has declared that segment, or a consumer has told of the answer that named it. A
+    /// session without such a record, as one that an earlier build stored, has each rendered
+    /// segment in use, and one whose record names no segment has none.
     pub fn coverage_anchor_page(
         &self,
         session_id: &str,
         sequences: std::ops::RangeInclusive<i64>,
         limit: usize,
-    ) -> Result<Vec<(i64, String)>, MemoryStoreError> {
+    ) -> Result<(Vec<(i64, String)>, i64), MemoryStoreError> {
         Ok(self.inner.with_conn(|conn| {
             let RenderedCoverage {
                 rendered,
@@ -14300,27 +14301,81 @@ impl MemoryStore {
                 declared,
                 ..
             } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
+            let in_use = declared.map_or(i64::MAX, |declared| declared.unwrap_or(i64::MIN));
             let Some(rendered) = deferred_boundary.unwrap_or(rendered) else {
-                return Ok(Vec::new());
+                return Ok((Vec::new(), in_use));
             };
-            // A segment that an answer has named and no request has declared is not yet one to begin at.
-            let through = match declared {
-                Some(declared) => declared.unwrap_or(i64::MIN).min(rendered.sequence),
-                None => rendered.sequence,
-            };
-            let through = through.min(*sequences.end());
-            conn.prepare_cached(
-                "SELECT sequence, end_message_id FROM history_segments
-                  WHERE session_id = ?1 AND sequence BETWEEN ?4 AND ?2
-                    AND end_message_id GLOB '?*#[0-9]*' AND end_message_id NOT GLOB '*#*[^0-9]*'
-                  ORDER BY sequence DESC LIMIT ?3",
-            )?
-            .query_map(
-                params![session_id, through, sql_limit(limit), sequences.start()],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )?
-            .collect()
+            let through = rendered.sequence.min(*sequences.end());
+            let anchors = conn
+                .prepare_cached(
+                    "SELECT sequence, end_message_id FROM history_segments
+                      WHERE session_id = ?1 AND sequence BETWEEN ?4 AND ?2
+                        AND end_message_id GLOB '?*#[0-9]*' AND end_message_id NOT GLOB '*#*[^0-9]*'
+                      ORDER BY sequence DESC LIMIT ?3",
+                )?
+                .query_map(
+                    params![session_id, through, sql_limit(limit), sequences.start()],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok((anchors, in_use))
         })?)
+    }
+
+    /// `transform.applied`: a consumer has applied the answer that named the segment `sequence`, whose end block is
+    /// one of the message `mid`. Where that segment is the rendered one, it is in use from here on, and the session's
+    /// record names it. So is a segment at or below the newest that was in use, for which nothing is written. Every
+    /// other pair, and a session without a row, changes nothing and answers `false`. No segment and nothing that a
+    /// pass renders changes.
+    pub fn confirm_applied_boundary(
+        &self,
+        session_id: &str,
+        mid: &str,
+        sequence: i64,
+    ) -> Result<bool, MemoryStoreError> {
+        let mut last_conflict = None;
+        for _ in 0..8 {
+            let (coverage, named) = self.inner.with_conn(|conn| {
+                let coverage = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
+                let at = EdgeAt::Sequence(sequence);
+                Ok((coverage, history_segment_edge_tx(conn, session_id, at)?))
+            })?;
+            let ends_on_mid = |row: &HistorySegmentEdge| {
+                let index = row.end_message_id.strip_prefix(mid);
+                let index = index.and_then(|index| index.strip_prefix('#'));
+                index.is_some_and(|index| index.bytes().all(|digit| digit.is_ascii_digit()))
+            };
+            let rendered = coverage.deferred_boundary.unwrap_or(coverage.rendered);
+            let (Some(rendered), Some(named)) = (rendered, named.filter(ends_on_mid)) else {
+                return Ok(false);
+            };
+            // A session without a record has its rendered segment in use.
+            let in_use = coverage.declared.unwrap_or(Some(rendered.sequence));
+            if in_use.is_some_and(|in_use| named.sequence <= in_use) {
+                return Ok(true);
+            }
+            if named.sequence != rendered.sequence {
+                return Ok(false);
+            }
+            let loaded = self.load(session_id)?;
+            if loaded.row_version != coverage.row_version {
+                continue;
+            }
+            let mut meta = loaded.meta;
+            meta.declared_boundary = Some(DeclaredBoundary {
+                revert_epoch: meta.revert_epoch,
+                segment: Some((named.sequence, named.end_message)),
+            });
+            let (expected, core) = (loaded.row_version, &loaded.core);
+            match self.commit_with_consumed_drops(session_id, expected, core, &meta, &[], None) {
+                Ok(_) => return Ok(true),
+                Err(error @ MemoryStoreError::CasConflict { .. }) => last_conflict = Some(error),
+                Err(error) => return Err(error),
+            }
+        }
+        Err(last_conflict.unwrap_or_else(|| {
+            MemoryStoreError::Serde("the applied boundary exceeded the CAS retry limit".to_string())
+        }))
     }
 
     /// Reads, in one snapshot, only the rows a decay fold can render. `horizon` gets the newest
@@ -14441,19 +14496,29 @@ impl MemoryStore {
     }
 
     /// Rows with `sequence > after_sequence`, at most `cap` of them read newest first, plus
-    /// the newest row of the set, in one snapshot.
+    /// the newest row of the set, in one snapshot. `through` leaves out every row of a higher
+    /// sequence, also from the cap and from `newest`.
     pub fn load_history_segments_above(
         &self,
         session_id: &str,
         after_sequence: i64,
+        through: Option<i64>,
         cap: usize,
     ) -> Result<HistorySegmentsAbove, MemoryStoreError> {
         Ok(self.inner.with_conn(|conn| {
-            let newest = history_segment_edge_tx(conn, session_id, EdgeAt::Newest)?;
+            let through = through.unwrap_or(i64::MAX);
+            let end = (through.checked_add(1)).map_or(EdgeAt::Newest, EdgeAt::Before);
+            let newest = history_segment_edge_tx(conn, session_id, end)?;
             let mut rows = query_history_segments_tx(
                 conn,
-                "WHERE session_id = ?1 AND sequence > ?2 ORDER BY sequence DESC LIMIT ?3",
-                params![session_id, after_sequence, sql_limit(cap.saturating_add(1))],
+                "WHERE session_id = ?1 AND sequence > ?2 AND sequence <= ?4
+                 ORDER BY sequence DESC LIMIT ?3",
+                params![
+                    session_id,
+                    after_sequence,
+                    sql_limit(cap.saturating_add(1)),
+                    through
+                ],
             )?;
             let overflow = rows.len() > cap;
             rows.truncate(cap);
@@ -15000,6 +15065,12 @@ impl MemoryStore {
                     "root prior lineage has no cache state for the publish fence".to_string(),
                 ));
             };
+            // No row of the prior session changes, so what a request has declared there stands under the new epoch.
+            let fenced_epoch = prior_meta.revert_epoch;
+            let declared = prior_meta.declared_boundary.as_mut();
+            if let Some(declared) = declared.filter(|declared| declared.revert_epoch == fenced_epoch) {
+                declared.revert_epoch = fenced_epoch.saturating_add(1);
+            }
             prior_meta.revert_epoch = prior_meta.revert_epoch.saturating_add(1);
             prior_meta.last_recut = Some(redacted_prefix_within_serialized_bytes(
                 &format!(
@@ -15870,7 +15941,7 @@ impl MemoryStore {
             meta.revert_epoch = next_epoch;
             meta.last_recut = last_recut.clone();
             meta.deferred_coverage_cut = None;
-            // What was declared and went is declared no more, and the passes that were held stood behind it.
+            // What was in use and went is in use no more.
             if let Some(declared) = meta.declared_boundary.as_mut() {
                 if (declared.segment).is_some_and(|(sequence, _)| sequence > keep_through_seq) {
                     declared.segment = tx
@@ -15883,7 +15954,7 @@ impl MemoryStore {
                         )
                         .optional()?;
                 }
-                (declared.revert_epoch, declared.held) = (next_epoch, 0);
+                declared.revert_epoch = next_epoch;
             }
             meta.trim_history_identity_runs(keep_through_seq);
             if let Some(seqs) = meta.legacy_history_segment_seqs.as_mut() {
@@ -29324,7 +29395,9 @@ mod tests {
     fn rows_above_the_folded_sequence_are_capped_newest_first() {
         let dir = tempfile::tempdir().unwrap();
         let store = bounded_read_store(dir.path(), 20, &[]);
-        let fits = store.load_history_segments_above("ses", 15, 5).unwrap();
+        let fits = store
+            .load_history_segments_above("ses", 15, None, 5)
+            .unwrap();
         assert!(!fits.overflow);
         assert_eq!(
             fits.history_segments
@@ -29333,13 +29406,23 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![16, 17, 18, 19, 20]
         );
-        let over = store.load_history_segments_above("ses", 14, 5).unwrap();
+        let over = store
+            .load_history_segments_above("ses", 14, None, 5)
+            .unwrap();
         assert!(over.overflow);
         assert_eq!(
             over.history_segments.first().map(|row| row.sequence),
             Some(16)
         );
         assert_eq!(over.newest.map(|edge| edge.sequence), Some(20));
+        // A bound leaves the rows behind it out of the cap as well: here the newest two at or below 17.
+        let bounded = store
+            .load_history_segments_above("ses", 14, Some(17), 2)
+            .unwrap();
+        assert!(bounded.overflow);
+        let sequences = bounded.history_segments.iter().map(|row| row.sequence);
+        assert_eq!(sequences.collect::<Vec<_>>(), vec![16, 17]);
+        assert_eq!(bounded.newest.map(|edge| edge.sequence), Some(17));
     }
 
     /// Each per-pass read below visits the same rows whatever the session's size: the work

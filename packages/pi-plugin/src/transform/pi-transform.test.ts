@@ -281,15 +281,22 @@ type Reply = (body: Json) => unknown;
 
 function fakeTransport(replies: Record<string, Reply[]>) {
     const calls: { method: string; body: Json }[] = [];
+    /** The boundary of each `transform.applied`. The daemon records each, but for one that `replies` has an answer to. */
+    const confirmations: Json[] = [];
     const client: RustModeModuleClient = {
         async call({ method, body }) {
+            if (method === "transform.applied") {
+                confirmations.push((body as Json).boundary as Json);
+                const answer = replies[method]?.shift();
+                return answer ? answer(body as Json) : { recorded: true };
+            }
             calls.push({ method, body: body as Json });
             const reply = replies[method]?.shift();
             if (!reply) throw new Error(`no scripted reply for ${method}`);
             return reply(body as Json);
         },
     };
-    return { client, calls };
+    return { client, calls, confirmations };
 }
 
 const m0 = { id: "eidnara:synthetic:m0", message: { role: "user", content: "m0", timestamp: 0 } };
@@ -3162,6 +3169,53 @@ describe("Pi eviction past entries the context event omits", () => {
         manager.appendContextEdit(head, { content: "head again" });
         expect(transform.eviction("ses", manager, 42)?.firstKeptEntryId).toBe(head);
         expect(new PiAlignment(agentMessages(manager), branch, manager).holds(head)).toBe(true);
+    });
+
+    // Rejects a cut at the boundary of an applied answer before the daemon has it as in use: a process that starts
+    // behind such a cut would be given no anchor that its array holds.
+    it("offers no eviction through a boundary before the daemon has confirmed it", async () => {
+        const lost: Reply = () => {
+            throw new Error("the connection closed");
+        };
+        const recorded = (is: boolean) => () => ({ recorded: is });
+        for (const [answer, isConfirmed] of [
+            [lost, false],
+            [recorded(false), false],
+            [recorded(true), true],
+        ] as const) {
+            const manager = SessionManager.inMemory("/project");
+            manager.appendMessage(user("one"));
+            manager.appendMessage(assistant("two"));
+            const head = manager.appendMessage(user("head"));
+            manager.appendMessage(assistant("reply"));
+            manager.appendMessage(user("now"));
+            const boundary = { mid: head, sequence: 3 };
+            // The walk lists no anchor, so the request declares none, and its answer names the first one.
+            const replies = {
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [foldReply(boundary, "of the first answer")],
+                "transform.applied": [answer],
+            };
+            const transport = fakeTransport(replies);
+            const pass = passOver(manager, agentMessages(manager));
+            const transform = transformOver(transport.client, pass.branch);
+            expect((await transform.run(pass)).outcome).toEqual({ kind: "applied", boundary });
+            await Bun.sleep(0);
+            expect(transport.confirmations).toEqual([boundary]);
+            const offered = transform.eviction("ses", manager, 42);
+            expect(offered?.firstKeptEntryId).toBe(isConfirmed ? head : undefined);
+            if (isConfirmed) continue;
+            // The next request declares the boundary, which confirms it, and the cut writes that answer's summaries.
+            replies.transform.push(foldReply(boundary, "of the answer that declared it"));
+            const next = passOver(manager, agentMessages(manager), pass.branch);
+            expect((await transform.run(next)).outcome).toEqual({ kind: "applied", boundary });
+            expect(transport.calls.at(-1)?.body.boundary).toEqual(boundary);
+            expect(transport.confirmations).toEqual([boundary]);
+            expect(transform.eviction("ses", manager, 42)).toMatchObject({
+                firstKeptEntryId: head,
+                summary: "of the answer that declared it",
+            });
+        }
     });
 });
 

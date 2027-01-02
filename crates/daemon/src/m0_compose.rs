@@ -45,7 +45,8 @@ pub struct M0Composition {
     pub first_covered_ordinal: Option<u64>,
     /// `folded_history_segment_seq` advances only on a HARD.
     pub folded_history_segment_seq: i64,
-    /// The legacy sequences this composition read, to persist in `ModuleMeta`.
+    /// The legacy sequences this composition read: those of the session up to the bound of its inputs. Only a
+    /// composition without that bound has the whole list, which `ModuleMeta` may persist.
     pub legacy_history_segment_seqs: Vec<i64>,
 }
 
@@ -74,7 +75,7 @@ pub struct M0ComposeInputs<'a> {
     pub temporal_awareness: bool,
     /// The persisted legacy sequence list; `None` captures it with one scan.
     pub legacy_history_segment_seqs: Option<&'a [i64]>,
-    /// The highest sequence m0 renders; `None` renders every stored segment, as a HARD does.
+    /// The highest sequence m0 renders; `None` renders every stored segment, as a HARD of a pass that is not held does.
     pub through_history_segment_seq: Option<i64>,
 }
 
@@ -1984,6 +1985,7 @@ mod bounded_read_tests {
                         .load_history_segments_above(
                             SESSION,
                             (segments - new_rows) as i64,
+                            None,
                             crate::m1_compose::DEFAULT_M1_ROW_CAP,
                         )
                         .expect("m1 read")
@@ -2042,6 +2044,7 @@ mod bounded_read_tests {
                     .load_history_segments_above(
                         SESSION,
                         folded,
+                        None,
                         crate::m1_compose::DEFAULT_M1_ROW_CAP,
                     )
                     .expect("m1 read")

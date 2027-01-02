@@ -307,23 +307,16 @@ pub fn compose_m1(
     row_cap: usize,
     through: Option<i64>,
 ) -> Result<M1Composition, MemoryStoreError> {
-    let mut above =
-        store.load_history_segments_above(session_id, meta.folded_history_segment_seq, row_cap)?;
-    let newest = match through {
-        Some(through) => {
-            above.history_segments.retain(|row| row.sequence <= through);
-            let newest = above.history_segments.last();
-            newest.map(|row| (row.end_message_id.clone(), row.end_message as u64))
-        }
-        None => above
-            .newest
-            .map(|newest| (newest.end_message_id, newest.end_message as u64)),
-    };
+    let folded = meta.folded_history_segment_seq;
+    let above = store.load_history_segments_above(session_id, folded, through, row_cap)?;
     let rendered_history_segments = render_rows(&above.history_segments, temporal_awareness);
     let memory_updates = render_memory_updates(&above.history_segments);
     let history_segment_refs = rendered_history_segments.iter().collect::<Vec<_>>();
     let new_history_segments_block = render_new_history_segments(&history_segment_refs);
-    let new_coverage = newest.filter(|(_, end)| Some(*end) > meta.coverage_ordinal);
+    let new_coverage = above
+        .newest
+        .map(|newest| (newest.end_message_id, newest.end_message as u64))
+        .filter(|(_, end)| Some(*end) > meta.coverage_ordinal);
 
     let (notes_block, note_deliveries) = claim_and_render_notes(
         store,

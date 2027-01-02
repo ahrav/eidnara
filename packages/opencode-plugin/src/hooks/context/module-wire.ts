@@ -872,6 +872,7 @@ export type ModuleMethod =
     | "memory.review.classify.submit"
     | "transform"
     | "transform.boundary"
+    | "transform.applied"
     | "session.status"
     | "session.delete"
     | "session.flush"

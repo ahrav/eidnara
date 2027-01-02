@@ -81,15 +81,24 @@ type Reply = (body: Record<string, unknown>) => unknown;
 function fakeTransport(replies: Record<string, Reply[]>): {
     client: RustModeModuleClient;
     calls: { method: string; body: Record<string, unknown> }[];
+    /** The boundary of each `transform.applied`. The daemon records each, but for one that `replies` has an answer to. */
+    confirmations: unknown[];
 } {
     const calls: { method: string; body: Record<string, unknown> }[] = [];
+    const confirmations: unknown[] = [];
     return {
         calls,
+        confirmations,
         client: {
             // Like the real one, it gives a call up with its signal. A promise that is resolved with
             // an answer that never comes can no longer be rejected, so the two are raced.
             async call({ method, body, signal }) {
                 const record = body as Record<string, unknown>;
+                if (method === "transform.applied") {
+                    confirmations.push(record.boundary);
+                    const answer = replies[method]?.shift();
+                    return answer ? answer(record) : { recorded: true };
+                }
                 calls.push({ method, body: record });
                 const reply = replies[method]?.shift();
                 if (!reply) throw new Error(`no scripted reply for ${method}`);
@@ -471,6 +480,80 @@ describe("transform session client over plain data", () => {
         });
     });
 
+    describe("the word to the daemon that an answer was applied", () => {
+        const [m7, m9] = [
+            { mid: "m7", sequence: 3 },
+            { mid: "m9", sequence: 4 },
+        ];
+        /** A session over ten messages, and what the daemon confirmed to its source. */
+        function told(replies: Record<string, Reply[]>) {
+            const host = plainHost(10);
+            const transport = fakeTransport(replies);
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission();
+            const confirmed: unknown[] = [];
+            const send = async (): Promise<TransformPassOutcome> => {
+                const admitted = admission.admit("ses");
+                if (!("lease" in admitted)) throw new Error("admission declined");
+                const outcome = await client.run("ses", admitted.lease, {
+                    ...source(host),
+                    confirmed: (boundary) => void confirmed.push(boundary),
+                });
+                // The pass does not wait for the daemon's answer to the word.
+                await Bun.sleep(0);
+                return outcome;
+            };
+            const declared = () =>
+                transport.calls
+                    .filter(({ method }) => method === "transform")
+                    .map(({ body }) => body.boundary);
+            return { send, declared, confirmed, confirmations: transport.confirmations };
+        }
+
+        // Rejects a word for each answer, which would write the session's row at each pass, and a word for none,
+        // which leaves the boundary of an applied answer out of the next walk.
+        it("goes out once for a published answer that names another boundary than its request declared", async () => {
+            const { send, declared, confirmed, confirmations } = told({
+                "transform.boundary": [() => ({ anchors: [m7] })],
+                transform: [foldReply(m7), foldReply(m9), foldReply(m9)],
+            });
+            // The request declares what the walk listed, and the answer names the same.
+            expect(await send()).toEqual({ kind: "applied", boundary: m7 });
+            expect(confirmations).toEqual([]);
+            expect(await send()).toEqual({ kind: "applied", boundary: m9 });
+            expect(confirmations).toEqual([m9]);
+            expect(confirmed).toEqual([m9]);
+            // The next request declares it, which says the same.
+            expect(await send()).toEqual({ kind: "applied", boundary: m9 });
+            expect(confirmations).toEqual([m9]);
+            expect(declared()).toEqual([m7, m7, m9]);
+        });
+
+        it.each<[string, Reply]>([
+            [
+                "answers with an error",
+                () => {
+                    throw new HostCallError("terminal", "no store is open", "store_unavailable");
+                },
+            ],
+            ["records nothing", () => ({ recorded: false })],
+            ["answers in another form", () => ({ recorded: "true" })],
+        ])("is no failure of the pass where the daemon %s", async (_, answer) => {
+            const { send, declared, confirmed, confirmations } = told({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [foldReply(m7), foldReply(m7)],
+                "transform.applied": [answer],
+            });
+            expect(await send()).toEqual({ kind: "applied", boundary: m7 });
+            expect(confirmations).toEqual([m7]);
+            expect(confirmed).toEqual([]);
+            // The next request declares the boundary as before.
+            expect(await send()).toEqual({ kind: "applied", boundary: m7 });
+            expect(declared()).toEqual([null, m7]);
+            expect(confirmations).toEqual([m7]);
+        });
+    });
+
     it("discovers an anchor through the id reader and reaches a steady state", async () => {
         const host = plainHost(10);
         const transport = fakeTransport({
@@ -743,6 +826,50 @@ describe("transform session client over plain data", () => {
                 newest: ["m4", "m5", "m6"],
                 walks: 2,
             });
+        }
+    });
+
+    // Rejects a consumer that begins at an anchor which is not in use as at any other, and one that never does: the
+    // session whose first summary's answer was lost, and whose array fits no request, would send nothing.
+    it("begins at an anchor that is not in use only where none is in use and the array fits no request", async () => {
+        const unused = { ...ENDS[0], in_use: false };
+        const long = "word ".repeat(40_000);
+        for (const isTooLong of [true, false]) {
+            const host = plainHost(6);
+            if (isTooLong) (host.values[0] as { text: string }).text = long;
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [unused] }), nothingFolded],
+                transform: [foldReply(isTooLong ? ENDS[0] : null)],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission({ maxPasses: 4, maxBytes: 600_000 });
+            expect((await pass(client, admission, host)).kind).toBe("applied");
+            expect(requestsOf(transport.calls)).toEqual({
+                boundaries: [isTooLong ? ENDS[0] : null],
+                newest: isTooLong ? ["m4", "m5", "m6"] : ["m1", "m2", "m3", "m4", "m5", "m6"],
+                walks: 2,
+            });
+            // The request declared the segment, which says that it is in use.
+            await Bun.sleep(0);
+            expect(transport.confirmations).toEqual([]);
+        }
+        // No place to begin at: an anchor that the array does not hold, and one beside an anchor that is in use.
+        const gone = { mid: "gone", sequence: 1 };
+        for (const [anchors, walks] of [
+            [[{ ...gone, in_use: false }], 4],
+            [[unused, gone], 2],
+        ] as const) {
+            const host = plainHost(6);
+            (host.values[0] as { text: string }).text = long;
+            const pages = Array.from({ length: walks }, (_, at) =>
+                at % 2 === 0 ? () => ({ anchors }) : nothingFolded,
+            );
+            const transport = fakeTransport({ "transform.boundary": pages, transform: [] });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission({ maxPasses: 4, maxBytes: 600_000 });
+            expect((await pass(client, admission, host)).kind).toBe("declined");
+            const asked = transport.calls.map(({ method }) => method);
+            expect(asked).toEqual(Array.from({ length: walks }, () => "transform.boundary"));
         }
     });
 
@@ -2544,6 +2671,48 @@ describe("a request that would pass the model's limit", () => {
             expect((await bed.send()).kind).toBe("applied");
             // The second attempt brings a fold, and the third, which declares it, brings no answer.
             expect((await bed.send(longest)).kind).toBe("declined");
+            await bed.send();
+            expect(bed.declared()).toEqual([null, m8, m8, n3, m8]);
+        });
+
+        // Rejects a return to the shared cache, which holds nothing where the first attempt walked: the next pass
+        // would walk again and be given the boundary that only the attempt declared.
+        it("goes back to the boundary that a walk gave the first attempt where no attempt of a pass is published", async () => {
+            const [m8, n3] = [
+                { mid: "m8", sequence: 1 },
+                { mid: "n3", sequence: 1 },
+            ];
+            const host = edgeHost(0);
+            host.values = branch(17);
+            const replies = [whole(BUSY), foldedWith(FIRED, "n3"), lost, whole(IDLE)];
+            const bed = edge(host, replies, [over, over]);
+            bed.discoveries.splice(0, 1, () => ({ anchors: [m8] }));
+            expect((await bed.send(longest)).kind).toBe("declined");
+            await bed.send();
+            expect(bed.declared()).toEqual([m8, m8, n3, m8]);
+        });
+
+        // Rejects a return that a stopped pass skips: its attempt's boundary would stay, and the next request would
+        // declare a summary that went into no request.
+        it("goes back to what it published last where another call takes the place of an attempt", async () => {
+            const [m8, n3] = [
+                { mid: "m8", sequence: 1 },
+                { mid: "n3", sequence: 1 },
+            ];
+            const host = edgeHost(0);
+            host.values = branch(17);
+            const admission = new TransformCaptureAdmission();
+            const replies = [folded, whole(BUSY), foldedWith(FIRED, "n3"), whole(IDLE)];
+            const bed = edge(host, replies, [over, over], NOW, "ses", admission);
+            bed.discoveries.splice(0, 1, () => ({ anchors: [] }));
+            expect((await bed.send()).kind).toBe("applied");
+            // The third attempt declares the fold of the second, and another call takes its place as its answer comes.
+            bed.settled.last = () => {
+                bed.settled.last = () => {};
+                admission.admit("ses");
+            };
+            expect((await bed.send(longest)).kind).toBe("declined");
+            replies.push(whole(IDLE));
             await bed.send();
             expect(bed.declared()).toEqual([null, m8, m8, n3, m8]);
         });

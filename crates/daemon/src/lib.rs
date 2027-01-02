@@ -7099,9 +7099,8 @@ impl HandlerCore {
         // The pass left folds in use that its window disproves, as it does for a session that was switched or whose
         // lineage anchor fails its check. A run or an archive of this pass would stand behind those folds and count from
         // their end, over messages that are in no fold once they go. A pass that removes them has cleared the mark by
-        // now, so it can begin the run itself. The pass that ends a hold begins none either: the folds that it withdrew
-        // stand behind its boundary until a request declares that one.
-        if loaded.core.reconcile_pending || transform::withdrew_folds(&loaded.meta) {
+        // now, so it can begin the run itself.
+        if loaded.core.reconcile_pending {
             blocked("reconcile_pending");
             return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
                 no_fire: Some("reconcile_pending".to_string()),
@@ -8512,7 +8511,40 @@ impl HandlerCore {
             Ok(parsed) => parsed,
             Err(message) => return invalid_params_error(message),
         };
-        let route = match self.management_binding(channel, request, "transform.boundary") {
+        let page = |store: &MemoryStore| {
+            window_coverage::boundary_page(store, session_id, before_sequence)
+        };
+        (self.answer_of_coverage(channel, request, ("transform.boundary", session_id), page)).await
+    }
+
+    /// `transform.applied` (Section 7.10.6 of the wire protocol): the consumer has applied the answer that named the
+    /// pair. It folds, renders and removes nothing.
+    async fn handle_transform_applied_value(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        let (session_id, mid, sequence) = match window_coverage::parse_applied_request(request) {
+            Ok(parsed) => parsed,
+            Err(message) => return invalid_params_error(message),
+        };
+        let record = |store: &MemoryStore| {
+            let recorded = store.confirm_applied_boundary(session_id, mid, sequence)?;
+            Ok(json!({ "recorded": recorded }))
+        };
+        (self.answer_of_coverage(channel, request, ("transform.applied", session_id), record)).await
+    }
+
+    /// What `answer` gives of the store for a method that asks about a session's coverage, behind the checks of the
+    /// route and of the person.
+    async fn answer_of_coverage(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        (method, session_id): (&str, &str),
+        answer: impl Fn(&MemoryStore) -> Result<Value, memory_store::MemoryStoreError>,
+    ) -> PreparedOutcome {
+        let route = match self.management_binding(channel, request, method) {
             Ok((_, binding)) => binding.reader(),
             Err(outcome) => return outcome,
         };
@@ -8531,7 +8563,7 @@ impl HandlerCore {
             {
                 return error;
             }
-            let page = window_coverage::boundary_page(&store, session_id, before_sequence);
+            let page = answer(&store);
             #[cfg(test)]
             self.at_step(&format!("boundary_read:{session_id}"));
             if person.is_none() || asked == store.first_marks() {
@@ -17326,6 +17358,9 @@ impl HandlerCore {
                 }
                 "transform.boundary" => {
                     (self.handle_transform_boundary_value(channel, &request)).await
+                }
+                "transform.applied" => {
+                    (self.handle_transform_applied_value(channel, &request)).await
                 }
                 "state_sync" => self.handle_state_sync_value(channel, request).await,
                 "agent_drops.append" => self.handle_agent_drops_value(channel, request).await,
@@ -43135,7 +43170,7 @@ mod tests {
         let shown = (1..=5).map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "a"));
         let folded = call_transform_request(&handler, request(shown.collect())).await;
         assert_eq!(folded["committed"], json!(true), "{folded}");
-        // The consumer applied the fold and declares its boundary, so a walk lists it.
+        // The consumer applied the fold and declares its boundary, so a walk lists it as in use.
         let shown = (1..=5).map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "a"));
         call_transform_request(&handler, request(shown.collect())).await;
         let rows = rows_of(&store, "ses");
@@ -44539,7 +44574,7 @@ mod tests {
     }
 
     /// A session that the route `made_by` made by three accepted passes, with two history segments that the second
-    /// folds. The third declares the boundary that the second named, so `transform.boundary` lists both.
+    /// folds. The third declares the boundary that the second named, so `transform.boundary` lists both as in use.
     async fn session_made_by(
         made_by: u16,
         config: DaemonConfig,
@@ -45236,19 +45271,25 @@ mod tests {
     }
 
     /// `transform.boundary` checks the body ahead of the route, and the route ahead of the person: with a field more each of
-    /// three routes is answered for the body, and without it each for itself.
+    /// three routes is answered for the body, and without it each for itself. `transform.applied` is checked alike.
     #[tokio::test(flavor = "current_thread")]
     async fn a_boundarys_body_is_checked_ahead_of_its_route_and_its_person() {
         const UNBOUND: u16 = 30;
         let (handler, _store, _dir, _root) = session_made_by(HERS, default_test_config()).await;
-        for (channel, code) in [
-            (HIS, "session_unresolved: "),
-            (HIS_FORK, "session_mismatch: "),
-            (UNBOUND, "route_unbound: "),
-        ] {
-            let mut more = boundary_of_ses();
+        let applied = json!({
+            "method": "transform.applied", "session_id": "ses",
+            "boundary": { "mid": "m2", "sequence": 1 },
+        });
+        for (of_ses, channel, code) in [boundary_of_ses(), applied].iter().flat_map(|of_ses| {
+            [
+                (of_ses, HIS, "session_unresolved: "),
+                (of_ses, HIS_FORK, "session_mismatch: "),
+                (of_ses, UNBOUND, "route_unbound: "),
+            ]
+        }) {
+            let mut more = of_ses.clone();
             more["v"] = json!(1);
-            for (request, code) in [(more, "invalid_params: "), (boundary_of_ses(), code)] {
+            for (request, code) in [(more, "invalid_params: "), (of_ses.clone(), code)] {
                 let answer = answer_on(&handler, channel, request).await;
                 assert!(answer.starts_with(code), "{channel}: {answer}");
             }
@@ -61625,13 +61666,13 @@ mod tests {
     }
 
     /// A later run of one pass is held as its first run was, and not by what that run did. The first run of a pass that
-    /// was not held renders what is stored, so its request no longer declares the rendered segment: its later run
-    /// folds the summary that the pass waited for all the same. The first run that ends a hold withdrew the segments
-    /// behind the declared one: its later run renders none of them, and not the one that landed either.
+    /// is not held renders what is stored, so its request no longer declares the rendered segment: its later run
+    /// folds the summary that the pass waited for all the same.
     #[tokio::test(flavor = "current_thread")]
     async fn handler_emergency_rerun_is_held_as_its_first_run_was() {
         const AT_EASE: (u64, u64) = (1_000, 2_000_000);
         const CHANNEL: u16 = 8;
+        let session = "ses-rerun-not-held";
         let segment = |sequence: i64| StoredHistorySegment {
             sequence,
             start_message: sequence,
@@ -61644,77 +61685,35 @@ mod tests {
             importance: 50,
             ..Default::default()
         };
-        // The hook stands under the session's name for the whole process.
-        for (session, ends_a_hold) in [("ses-rerun-not-held", false), ("ses-rerun-held", true)] {
-            let producer = Arc::new(ProducerState::default());
-            let (handler, store, _dir, project) =
-                handler_with_store(Arc::clone(&producer), default_test_config());
-            handler.bind_route(
-                test_route(CHANNEL),
-                binding_with_harness(project.to_str().unwrap(), "daemon-test", session),
-            );
-            // A request that declares `boundary`, at so many of so many tokens.
-            let pass = |boundary: Value, (used, limit): (u64, u64)| {
-                let mut request = request_with_usage(big_messages(), used, limit);
-                request["session_id"] = json!(session);
-                request["boundary"] = boundary;
-                call_transform_request_on_channel(&handler, CHANNEL, request)
-            };
-            let rendered = || {
-                let meta = store.load(session).unwrap().meta;
-                meta.rendered_history_segment_seq()
-            };
-            let s1 = json!({ "mid": "m1", "sequence": 1 });
-            store
-                .replace_history_segments(session, &[segment(1)])
-                .unwrap();
-            assert_eq!(pass(Value::Null, AT_EASE).await["boundary"], s1);
-            store
-                .append_history_segments(session, &[segment(2)])
-                .unwrap();
-            if !ends_a_hold {
-                // The first run renders the second segment and starts the run whose summary lands.
-                let answer = pass(s1.clone(), (48_000, 50_000)).await;
-                assert_eq!(answer["history_summarizer"]["fired"], true, "{answer}");
-                assert_eq!(store.load_history_segments(session).unwrap().len(), 3);
-                assert_eq!(answer["boundary"]["sequence"], 3, "{answer}");
-                assert_eq!(rendered(), 3);
-                continue;
-            }
-            store.arm_soft_refresh(session).unwrap();
-            let lost = pass(s1.clone(), AT_EASE).await;
-            assert_eq!(lost["boundary"]["sequence"], 2, "{lost}");
-            store
-                .append_history_segments(session, &[segment(3)])
-                .unwrap();
-            let held = pass(s1.clone(), AT_EASE).await;
-            assert_eq!(held["boundary"]["sequence"], 2, "{held}");
-            // The second held pass starts a run. Its summary lands behind the commit of the pass that ends the hold,
-            // which begins no run and waits for none, so that pass runs again for the summary.
-            producer.block_output.store(true, Ordering::SeqCst);
-            let held = pass(s1.clone(), (45_000, 50_000)).await;
-            assert_eq!(held["boundary"]["sequence"], 2, "{held}");
-            assert_eq!(held["history_summarizer"]["fired"], true, "{held}");
-            wait_for_count(&producer.starts, 1).await;
-            let (lands, published) = (Arc::clone(&producer), Arc::clone(&store));
-            *handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
-                lands.block_output.store(false, Ordering::SeqCst);
-                lands.notify.notify_waiters();
-                let until = Instant::now() + TEST_WAIT_BUDGET;
-                while published.load_history_segments(session).unwrap().len() < 4 {
-                    assert!(Instant::now() < until, "the summary lands");
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-            }));
-            let end = pass(s1.clone(), (48_000, 50_000)).await;
-            assert_eq!(end["history_summarizer"]["fired"], false, "{end}");
-            assert_eq!(store.load_history_segments(session).unwrap().len(), 4);
-            assert_eq!(end["boundary"], s1, "{end}");
-            assert_eq!(rendered(), 1);
-            store.arm_soft_refresh(session).unwrap();
-            let next = pass(s1.clone(), AT_EASE).await;
-            assert_eq!(next["boundary"]["sequence"], 4, "{next}");
-        }
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        handler.bind_route(
+            test_route(CHANNEL),
+            binding_with_harness(project.to_str().unwrap(), "daemon-test", session),
+        );
+        // A request that declares `boundary`, at so many of so many tokens.
+        let pass = |boundary: Value, (used, limit): (u64, u64)| {
+            let mut request = request_with_usage(big_messages(), used, limit);
+            request["session_id"] = json!(session);
+            request["boundary"] = boundary;
+            call_transform_request_on_channel(&handler, CHANNEL, request)
+        };
+        let s1 = json!({ "mid": "m1", "sequence": 1 });
+        store
+            .replace_history_segments(session, &[segment(1)])
+            .unwrap();
+        assert_eq!(pass(Value::Null, AT_EASE).await["boundary"], s1);
+        store
+            .append_history_segments(session, &[segment(2)])
+            .unwrap();
+        // The first run renders the second segment and starts the run whose summary lands.
+        let answer = pass(s1.clone(), (48_000, 50_000)).await;
+        assert_eq!(answer["history_summarizer"]["fired"], true, "{answer}");
+        assert_eq!(store.load_history_segments(session).unwrap().len(), 3);
+        assert_eq!(answer["boundary"]["sequence"], 3, "{answer}");
+        let meta = store.load(session).unwrap().meta;
+        assert_eq!(meta.rendered_history_segment_seq(), 3);
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -1548,9 +1548,7 @@ repository.
 
 ### D78. A message that the model had before stays in the request, or under a summary
 
-- State: in force from 2026-12-25; since #1324 a summary is in use from the first request that declares it or a later
-  one, and no longer from the first answer that holds it. It takes back the cold import of a long session from its
-  newest messages.
+- State: in force from 2026-12-25. It takes back the cold import of a long session from its newest messages.
 - Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." The
   message that the user typed last is in the request as well where a summary covers it, unless it is a command or a
   template sent at a terminal, or in Pi the prompt of a run without a terminal, is longer than the part that the
@@ -1570,12 +1568,9 @@ repository.
   the messages stay, so the model reads the new text. It is the same with what an earlier pass had made of the part of a
   message that is edited, be it dropped, shortened or cleaned: that goes, and a later pass decides about the new text. A
   tool's output that was dropped with its call stays out with it, whatever it is edited to. Under a summary that is in
-  use an edit is not seen by a request that begins at that summary or a later one. The message that the summary ends on
-  is an exception where it is the one typed last. A summary is in use from the first request that declares it or a
-  later one. An edit between the answer that brought the summary into a request and that first request is not seen
-  either. A request that begins at an older summary, or at the first message, shows the messages again, and an edit
-  that it shows takes the summary away, also one that was in use. The newest answer of a turn is compared once with
-  what an earlier pass had
+  use an edit is not seen. The message that the summary ends on is an exception where it is the one typed last. It is in
+  use from the first answer of the daemon that holds it, also where that answer was
+  lost on its way and no request had it. The newest answer of a turn is compared once with what an earlier pass had
   taken as settled, and an edit behind that is not seen either. The plugin measures a window on from the size of the
   last one, and anew where a message of that one was edited. A run of the summarizer that fails takes nothing out of the
   request of OpenCode or Pi either: the window stands still and the next run starts at the same message.

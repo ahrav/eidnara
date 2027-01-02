@@ -942,6 +942,7 @@ fn the_sql_anchor_grammar_matches_split_block_id() {
         let paged = store
             .coverage_anchor_page(SESSION, i64::MIN..=i64::MAX, 10)
             .unwrap()
+            .0
             .iter()
             .any(|(sequence, _)| *sequence == 1);
         let mid = id.rsplit_once('#').map_or(id, |(mid, _)| mid);

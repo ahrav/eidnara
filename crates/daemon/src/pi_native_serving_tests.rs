@@ -3248,17 +3248,8 @@ async fn a_statement_whose_message_was_cut_from_the_window_joins_with_the_next_f
     s.state(9, OwnSession::said_in(9));
     s.summarize(3, (7, 8));
     s.flush().await;
-    // The request declares the older summary, so the answer that named the newer one was not applied: the daemon names
-    // that one again, folds nothing behind it and leaves the block as it stands.
-    let fields = || json!({ "boundary": older, "suffix_follows": true });
-    let held = s.pass_of(3..10, fields()).await;
-    assert_eq!(held["boundary"]["mid"], "00000006", "{held}");
-    assert_eq!(OwnSession::shown(&held, 3), NOWHERE);
-    // The third such request in a row is served from its own summary on, and the one behind it gets the later folds.
-    s.pass_of(3..10, fields()).await;
-    let withdrawn = s.pass_of(3..10, fields()).await;
-    assert_eq!(withdrawn["boundary"], older, "{withdrawn}");
-    let capped = s.pass_of(3..10, fields()).await;
+    let fields = json!({ "boundary": older, "suffix_follows": true });
+    let capped = s.pass_of(3..10, fields).await;
     assert_eq!(capped["boundary"]["mid"], "00000008", "{capped}");
     assert_eq!(OwnSession::shown(&capped, 3), IN_BLOCK);
     assert_eq!(OwnSession::shown(&capped, 9), NOWHERE);

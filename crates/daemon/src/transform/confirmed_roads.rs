@@ -8,9 +8,10 @@
 //! `null` where it holds none or starts anew. Each request tells 60,200 of 70,000 tokens, so the
 //! scheduler takes each pass as one that may fold.
 //!
-//! A segment is in use once a request has declared it. So no pass moves the rendered boundary on
-//! behind a request that did not declare it, and on every road each message of the host array stands
-//! in each answer, served or under a summary.
+//! A segment is in use once a request has declared it, or its consumer has told the daemon of the
+//! answer that named it. So no pass below the window's cap moves the rendered boundary on behind a
+//! request that did not declare it, and on every road each message of the host array stands in each
+//! answer, served or under a summary.
 
 use super::*;
 
@@ -21,6 +22,8 @@ enum Declares {
     Applied,
     /// `null` with the whole array: a consumer that starts anew and holds no answer.
     Nothing,
+    /// The newest anchor that `transform.boundary` lists: a consumer whose process starts for the request.
+    Listed,
 }
 
 /// One request of a road.
@@ -32,15 +35,16 @@ struct Step {
     /// False for a body that goes out again behind a lost answer: the same array, and no segment
     /// published in between.
     grows: bool,
-    /// The message that has another text under its id behind this step's answer.
-    edits: Option<u32>,
+    /// Whether the consumer tells the daemon of the answer that it applied, where that names another boundary than
+    /// the request declared: `transform.applied`.
+    confirms: bool,
 }
 
 const APPLIES: Step = Step {
     declares: Declares::Applied,
     applies: true,
     grows: true,
-    edits: None,
+    confirms: false,
 };
 const LOSES: Step = Step {
     applies: false,
@@ -59,13 +63,6 @@ const ANEW_LOSES: Step = Step {
     ..ANEW
 };
 
-const fn loses_then_edits(message: u32) -> Step {
-    Step {
-        edits: Some(message),
-        ..LOSES
-    }
-}
-
 /// One pass as the table shows it.
 #[derive(Debug)]
 struct Row {
@@ -76,10 +73,8 @@ struct Row {
     rendered: (i64, i64),
     /// The numbers of the messages that the answer serves, in order.
     served: Vec<u32>,
-    /// The messages that the summaries of the answer cover, and whether a summary among them was
-    /// made of an edited text.
+    /// The messages that the summaries of the answer cover.
     covered: Vec<u32>,
-    holds_edited_text: bool,
 }
 
 impl Row {
@@ -138,33 +133,20 @@ fn body_of(host: &[String], from: usize, boundary: Value, edited: Option<u32>) -
 }
 
 /// The next run of the stand-in summarizer: the two messages behind the newest stored segment,
-/// where the host holds them. Its summary names them and the text that it was made of.
-fn publish_next(store: &MemoryStore, host_len: usize, edited: Option<u32>) {
+/// where the host holds them. Its summary names them.
+fn publish_next(store: &MemoryStore, host_len: usize) {
     let stored = store.load_history_segments(session()).unwrap();
-    let (sequence, end) = stored
-        .last()
-        .map_or((0, 0), |newest| (newest.sequence, newest.end_message));
-    if (end + 2) as usize > host_len {
-        return;
+    let newest = stored.last().map_or(0, |newest| newest.sequence);
+    if (2 * newest + 2) as usize <= host_len {
+        let next = fold(newest + 1);
+        store.append_history_segments(session(), &[next]).unwrap();
     }
-    let mut next = segment(sequence + 1, end + 1, end + 2);
-    let is_of_edit = edited.is_some_and(|edited| (end + 1..=end + 2).contains(&i64::from(edited)));
-    let made_of = if is_of_edit { "EDITED" } else { "first" };
-    let words = format!(
-        "summary of m{}..m{}, made of the {made_of} text",
-        end + 1,
-        end + 2
-    );
-    next.content = words.clone();
-    next.p1 = Some(words);
-    store.append_history_segments(session(), &[next]).unwrap();
 }
 
-/// The messages that the summaries in `answer` cover, each once, and whether one of the summaries
-/// was made of an edited text.
-fn covered_by(answer: &str) -> (Vec<u32>, bool) {
-    let mut covered = std::collections::BTreeSet::new();
-    let mut is_of_edit = false;
+/// The messages that the summaries in `answer` cover, in the order of the summaries. A message that stands under
+/// two of them fails the test.
+fn covered_by(answer: &str) -> Vec<u32> {
+    let mut covered = Vec::new();
     for (at, _) in answer.match_indices("summary of m") {
         let words = &answer[at + "summary of m".len()..];
         let number = |text: &str| -> u32 {
@@ -172,25 +154,44 @@ fn covered_by(answer: &str) -> (Vec<u32>, bool) {
             digits.parse().unwrap()
         };
         let (first, rest) = words.split_once("..m").unwrap();
-        covered.extend(number(first)..=number(rest));
-        is_of_edit |= rest
-            .split_once(", made of the ")
-            .unwrap()
-            .1
-            .starts_with("EDITED");
+        for message in number(first)..=number(rest) {
+            assert!(
+                !covered.contains(&message),
+                "m{message} stands under two summaries"
+            );
+            covered.push(message);
+        }
     }
-    (covered.into_iter().collect(), is_of_edit)
+    covered
+}
+
+/// The ids of the consumer's own messages that `answer` serves, and its messages as text, under the serializer of
+/// either plugin, whose answer is one of native rows, and under none.
+fn served_of(answer: &Value) -> (Vec<String>, String) {
+    let Some(native) = answer["native_messages"].as_array() else {
+        return (served_mids(answer), answer["messages"].to_string());
+    };
+    fn id(row: &Value) -> Option<&str> {
+        row["id"].as_str().or(row["info"]["id"].as_str())
+    }
+    let own = native.iter().filter_map(id);
+    let own = own.filter(|id| !id.starts_with("eidnara"));
+    (own.map(str::to_owned).collect(), json!(native).to_string())
 }
 
 /// Runs `steps` as one session and returns its rows. Each answer is `ok`, and each message of the
 /// host array stands in it once: served, or under a summary.
 async fn road(name: &str, steps: &[Step]) -> Vec<Row> {
+    road_of(name, steps, "owned-llmrunner").await
+}
+
+/// [`road`] of a consumer with the serializer `profile`.
+async fn road_of(name: &str, steps: &[Step], profile: &str) -> Vec<Row> {
     let session: &'static str = Box::leak(format!("road-{name}").into_boxed_str());
     let (handler, store, _dir) = handler_for(session);
     let mut rows = Vec::new();
     let mut applied = Value::Null;
     let mut host: Vec<String> = mids(1..=6);
-    let mut edited = None;
     for step in steps {
         if step.grows {
             let next = host.len() as u32 + 1;
@@ -199,11 +200,16 @@ async fn road(name: &str, steps: &[Step]) -> Vec<Row> {
         let boundary = match step.declares {
             Declares::Applied => applied.clone(),
             Declares::Nothing => Value::Null,
+            Declares::Listed => {
+                let newest = walked(&handler).await.into_iter().next();
+                newest.unwrap_or(Value::Null)
+            }
         };
         let from = boundary["mid"]
             .as_str()
             .map_or(0, |mid| host.iter().position(|name| name == mid).unwrap());
-        let request = body_of(&host, from, boundary.clone(), edited);
+        let mut request = body_of(&host, from, boundary.clone(), None);
+        request["serializer_profile"] = json!(profile);
         let resolution = resolution(&store, &request).resolution;
         let rendered = |store: &MemoryStore| {
             let meta = store.load(session).unwrap().meta;
@@ -214,15 +220,15 @@ async fn road(name: &str, steps: &[Step]) -> Vec<Row> {
         assert_eq!(answer["status"], "ok", "{name}: {answer}");
         if step.applies {
             applied = answer["boundary"].clone();
+            if step.confirms && applied != boundary && !applied.is_null() {
+                assert!(confirm(&handler, &applied).await, "{name}: {answer}");
+            }
         }
-        let text = answer["messages"].to_string();
-        let served: Vec<u32> = served_mids(&answer)
-            .iter()
-            .map(|mid| mid[1..].parse().unwrap())
-            .collect();
-        let (covered, is_of_edit) = covered_by(&text);
-        let mut all: Vec<u32> = covered.iter().chain(&served).copied().collect();
-        all.sort_unstable();
+        let (served, text) = served_of(&answer);
+        let served: Vec<u32> = served.iter().map(|mid| mid[1..].parse().unwrap()).collect();
+        let covered = covered_by(&text);
+        // Each message once and in its place: under the summaries first, and served behind them.
+        let all: Vec<u32> = covered.iter().chain(&served).copied().collect();
         let whole: Vec<u32> = (1..=host.len() as u32).collect();
         assert_eq!(all, whole, "{name}, pass {}: {answer}", rows.len() + 1);
         rows.push(Row {
@@ -233,11 +239,9 @@ async fn road(name: &str, steps: &[Step]) -> Vec<Row> {
             rendered: (before, rendered(&store)),
             served,
             covered,
-            holds_edited_text: is_of_edit || text.contains("EDITED text"),
         });
-        edited = edited.or(step.edits);
         if step.grows {
-            publish_next(&store, host.len(), edited);
+            publish_next(&store, host.len());
         }
     }
     rows
@@ -272,8 +276,7 @@ fn roads() -> Vec<Road> {
                 "m10/5 | Normal | SOFT | m12/6 | 5>6 | m13..m20 | m1..m12",
             ],
         ),
-        // A consumer that never declares: a fold, two holds and the whole array, at every fourth pass behind the
-        // first fold, and the fold of all that is stored behind it.
+        // A consumer that never declares: the first fold, and a hold at it for as long as it goes on so.
         (
             "applies-none-sends-null",
             vec![ANEW_LOSES; 10],
@@ -282,12 +285,12 @@ fn roads() -> Vec<Road> {
                 BEGINS[1],
                 "null | StaleSlice { cut: 1 } | SOFT+ | m2/1 | 1>1 | m3..m12 | m1..m2",
                 "null | StaleSlice { cut: 1 } | SOFT+ | m2/1 | 1>1 | m3..m14 | m1..m2",
-                "null | StaleSlice { cut: 1 } | HARD | null | 1>0 | m1..m16 | -",
-                "null | FirstPass | HARD | m10/5 | 0>5 | m11..m18 | m1..m10",
-                "null | StaleSlice { cut: 9 } | SOFT+ | m10/5 | 5>5 | m11..m20 | m1..m10",
-                "null | StaleSlice { cut: 9 } | SOFT+ | m10/5 | 5>5 | m11..m22 | m1..m10",
-                "null | StaleSlice { cut: 9 } | HARD | null | 5>0 | m1..m24 | -",
-                "null | FirstPass | HARD | m18/9 | 0>9 | m19..m26 | m1..m18",
+                "null | StaleSlice { cut: 1 } | SOFT+ | m2/1 | 1>1 | m3..m16 | m1..m2",
+                "null | StaleSlice { cut: 1 } | SOFT+ | m2/1 | 1>1 | m3..m18 | m1..m2",
+                "null | StaleSlice { cut: 1 } | SOFT+ | m2/1 | 1>1 | m3..m20 | m1..m2",
+                "null | StaleSlice { cut: 1 } | SOFT+ | m2/1 | 1>1 | m3..m22 | m1..m2",
+                "null | StaleSlice { cut: 1 } | SOFT+ | m2/1 | 1>1 | m3..m24 | m1..m2",
+                "null | StaleSlice { cut: 1 } | SOFT+ | m2/1 | 1>1 | m3..m26 | m1..m2",
             ],
         ),
         (
@@ -346,7 +349,7 @@ fn roads() -> Vec<Road> {
                 "m6/3 | Normal | SOFT | m12/6 | 3>6 | m13..m20 | m1..m12",
             ],
         ),
-        // The third held pass ends the hold: from the declared boundary on, with no row removed.
+        // The hold goes on behind a third lost answer, and the request that declares its segment gets what is stored.
         (
             "three-answers-lost-in-a-row",
             vec![
@@ -359,8 +362,8 @@ fn roads() -> Vec<Road> {
                 BEGINS[3],
                 "m4/2 | StaleSlice { cut: 2 } | SOFT+ | m6/3 | 3>3 | m7..m16 | m1..m6",
                 "m4/2 | StaleSlice { cut: 2 } | SOFT+ | m6/3 | 3>3 | m7..m18 | m1..m6",
-                "m4/2 | StaleSlice { cut: 2 } | HARD | m4/2 | 3>2 | m5..m20 | m1..m4",
-                "m4/2 | Normal | SOFT | m14/7 | 2>7 | m15..m22 | m1..m14",
+                "m4/2 | StaleSlice { cut: 2 } | SOFT+ | m6/3 | 3>3 | m7..m20 | m1..m6",
+                "m6/3 | Normal | SOFT | m14/7 | 3>7 | m15..m22 | m1..m14",
             ],
         ),
         // A client that refuses the answer with the first fold declares `null` again.
@@ -392,67 +395,8 @@ fn roads() -> Vec<Road> {
                 "m10/5 | Normal | SOFT | m12/6 | 5>6 | m13..m20 | m1..m12",
             ],
         ),
-        // The summary of m5 and m6 goes with its lost answer, and the next one is made of the new text.
-        (
-            "edited-behind-a-lost-answer",
-            vec![
-                APPLIES,
-                APPLIES,
-                APPLIES,
-                loses_then_edits(6),
-                APPLIES,
-                APPLIES,
-                APPLIES,
-            ],
-            EDITED_BEHIND_A_LOST_ANSWER,
-        ),
-        (
-            "edited-ahead-of-the-end-behind-a-lost-answer",
-            vec![
-                APPLIES,
-                APPLIES,
-                APPLIES,
-                loses_then_edits(5),
-                APPLIES,
-                APPLIES,
-                APPLIES,
-            ],
-            EDITED_BEHIND_A_LOST_ANSWER,
-        ),
-        // Behind `null` the first fold goes, and the request is served from its first message.
-        (
-            "edited-behind-a-lost-answer-to-null",
-            vec![
-                APPLIES,
-                loses_then_edits(2),
-                APPLIES,
-                APPLIES,
-                APPLIES,
-                APPLIES,
-                APPLIES,
-            ],
-            &[
-                BEGINS[0],
-                BEGINS[1],
-                "null | StaleSlice { cut: 1 } | HARD | null | 1>0 | m1..m12 | -",
-                "null | FirstPass | HARD | m2/1 | 0>1 | m3..m14 | m1..m2",
-                "m2/1 | Normal | SOFT | m4/2 | 1>2 | m5..m16 | m1..m4",
-                "m4/2 | Normal | SOFT | m6/3 | 2>3 | m7..m18 | m1..m6",
-                "m6/3 | Normal | SOFT | m8/4 | 3>4 | m9..m20 | m1..m8",
-            ],
-        ),
     ]
 }
-
-const EDITED_BEHIND_A_LOST_ANSWER: &[&str] = &[
-    BEGINS[0],
-    BEGINS[1],
-    BEGINS[2],
-    BEGINS[3],
-    "m4/2 | StaleSlice { cut: 2 } | HARD | m4/2 | 3>2 | m5..m16 | m1..m4",
-    "m4/2 | Normal | SOFT | m6/3 | 2>3 | m7..m18 | m1..m6",
-    "m6/3 | Normal | SOFT | m8/4 | 3>4 | m9..m20 | m1..m8",
-];
 
 /// Every road against its stored rows. The rows of the ordinary road are those of the build ahead
 /// of the hold, so a consumer that applies every answer is answered as before. A road that fails
@@ -469,13 +413,6 @@ async fn no_pass_folds_behind_a_boundary_that_its_request_did_not_declare() {
         let unconfirmed = rows.iter().filter(|row| row.advanced_unconfirmed()).count();
         if unconfirmed != 0 {
             failures.push(format!("{name}: {unconfirmed} passes advanced unconfirmed"));
-        }
-        // A person's corrected words reach the model: as they are, or in a summary made of them.
-        let is_edited = steps.iter().any(|step| step.edits.is_some());
-        if is_edited && !rows.last().unwrap().holds_edited_text {
-            failures.push(format!(
-                "{name}: the last answer holds the first text alone"
-            ));
         }
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
@@ -513,19 +450,36 @@ fn state(store: &MemoryStore) -> (i64, Vec<i64>, u64) {
     (rendered, sequences(store), meta.revert_epoch)
 }
 
-/// The anchors that `transform.boundary` lists, the newest first.
-async fn listed(handler: &Handler) -> Vec<String> {
+/// The first page of `transform.boundary`.
+async fn first_page(handler: &Handler) -> Value {
     let walk = json!({ "method": "transform.boundary", "session_id": session() });
     let PreparedOutcome::Response(bytes) = handler.dispatch_value(test_route(7), walk).await else {
         panic!("a walk is answered with a page");
     };
-    let page: Value = serde_json::from_slice(&bytes).unwrap();
-    page["anchors"]
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+/// The anchors that `transform.boundary` lists, the newest first.
+async fn walked(handler: &Handler) -> Vec<Value> {
+    first_page(handler).await["anchors"]
         .as_array()
         .unwrap()
-        .iter()
-        .map(short)
-        .collect()
+        .clone()
+}
+
+/// `transform.applied` of a consumer that has applied the answer which named `boundary`: whether the daemon
+/// recorded it.
+async fn confirm(handler: &Handler, boundary: &Value) -> bool {
+    let applied = json!({
+        "method": "transform.applied", "session_id": session(), "boundary": boundary,
+    });
+    let told = handler.dispatch_value(test_route(7), applied).await;
+    let PreparedOutcome::Response(bytes) = told else {
+        panic!("an applied answer is told to a daemon that says whether it recorded it");
+    };
+    let answer: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(answer.as_object().unwrap().len(), 1, "{answer}");
+    answer["recorded"].as_bool().unwrap()
 }
 
 /// A session of m1..m`last` behind a lost answer: S1 over m1..m2 is in use, since a request has declared it. S2 over
@@ -565,6 +519,24 @@ fn assert_held_at_s2(store: &MemoryStore, answer: &Value, last: u32) {
     assert_eq!(state(store), (2, vec![1, 2, 3], 0), "{answer}");
 }
 
+/// The segment that is in use, by the session's record: its sequence and the number of its end message.
+fn in_use(store: &MemoryStore) -> Option<(i64, i64)> {
+    let declared = store.load(session()).unwrap().meta.declared_boundary;
+    declared.expect("a pass has written the record").segment
+}
+
+/// The anchors of the first page, the newest first, each with `?` behind it where it is not in use.
+async fn marked(handler: &Handler) -> Vec<String> {
+    let mark = |anchor: &Value| match anchor.get("in_use") {
+        None => short(anchor),
+        Some(is) => {
+            assert_eq!(*is, json!(false), "{anchor}");
+            format!("{}?", short(anchor))
+        }
+    };
+    walked(handler).await.iter().map(mark).collect()
+}
+
 /// A `HARD` that another cause owes runs during a hold and commits: its fence is the store's newest sequence, and
 /// what it renders ends at the segment that it may name. A fence at the held sequence would refuse every retry.
 #[tokio::test(flavor = "current_thread")]
@@ -589,96 +561,67 @@ async fn a_hard_that_another_cause_owes_is_served_during_a_hold() {
     assert_eq!(served_mids(&confirmed), mids(7..=8));
 }
 
-/// The window cap and a suffix behind the window each make a pass fold what is published, whatever the pressure. A
-/// pass that is held folds nothing there either.
+/// A pass whose window is at the cap, or that a suffix follows, folds what is published, whatever the pressure and
+/// whatever its request declares: its answer names the newest segment and is whole from the declared boundary on.
+/// What is in use moves only with a confirmation, so behind such an answer the record stands where it stood, and
+/// the same request can be sent again.
 #[tokio::test(flavor = "current_thread")]
-async fn a_hold_stands_at_the_window_cap_and_ahead_of_a_suffix() {
+async fn a_pass_at_the_window_cap_folds_what_is_published_and_leaves_what_is_in_use() {
     let cap = crate::history_summarizer_archive::WINDOW_CAP_BLOCKS as u32 + 100;
-    for (id, last, suffix_follows) in [("hold-cap", cap, false), ("hold-suffix", 8, true)] {
+    for (id, last, suffix_follows) in [("cap", cap, false), ("suffix", 8, true)] {
         let (handler, store, _dir) = behind_a_lost_answer(id, last).await;
-        let mut request = declares_s1(last);
-        request["suffix_follows"] = json!(suffix_follows);
-        let held = call(&handler, request).await;
-        assert_held_at_s2(&store, &held, last);
-        let mut request = declaring(last, anchor("m4", 2), None);
-        request["suffix_follows"] = json!(suffix_follows);
-        let confirmed = call(&handler, request).await;
+        let with_suffix = |mut request: Value| {
+            request["suffix_follows"] = json!(suffix_follows);
+            request
+        };
+        for _ in 0..2 {
+            let folded = call(&handler, with_suffix(declares_s1(last))).await;
+            assert_eq!(short(&folded["boundary"]), "m6/3", "{id}: {folded}");
+            assert_eq!(served_mids(&folded), mids(7..=last), "{id}");
+            let covered = covered_by(&folded["messages"].to_string());
+            assert_eq!(covered, [1, 2, 3, 4, 5, 6], "{id}");
+            assert_eq!(state(&store), (3, vec![1, 2, 3], 0), "{id}");
+            assert_eq!(in_use(&store), Some((1, 2)), "{id}");
+            assert_eq!(marked(&handler).await, ["m6/3?", "m4/2?", "m2/1"], "{id}");
+        }
+        let confirmed = call(
+            &handler,
+            with_suffix(declaring(last, anchor("m6", 3), None)),
+        )
+        .await;
         assert_eq!(short(&confirmed["boundary"]), "m6/3", "{id}: {confirmed}");
+        assert_eq!(marked(&handler).await, ["m6/3", "m4/2", "m2/1"], "{id}");
     }
 }
 
-/// The third pass in a row that is held ends the hold. It runs `HARD` from the boundary that its request declares and
-/// names that one. No row is removed, no run of the summarizer starts for it and the revert epoch stands, so the
-/// next request that declares that boundary gets everything that is stored.
+/// A hold has no end. However often a consumer declares the older segment, each pass is cut at the rendered one and
+/// names it again, folds nothing newer, removes nothing and writes nothing, also where a message that the rendered
+/// segment covers has left the array. The request that declares the rendered segment folds what is stored.
 #[tokio::test(flavor = "current_thread")]
-async fn the_third_held_pass_in_a_row_ends_the_hold_and_removes_no_row() {
-    let (handler, store, _dir) = behind_a_lost_answer("hold-end", 8).await;
-    for _ in 0..2 {
-        let held = call(&handler, declares_s1(8)).await;
+async fn a_hold_has_no_end() {
+    let (handler, store, _dir) = behind_a_lost_answer("hold-no-end", 8).await;
+    let without_m3: Vec<String> = [2, 4, 5, 6, 7, 8].map(|n| format!("m{n}")).to_vec();
+    let written = durable(&store);
+    for pass in 0..6 {
+        let request = match pass % 2 {
+            0 => declares_s1(8),
+            _ => body_of(&without_m3, 0, anchor("m2", 1), None),
+        };
+        let held = call(&handler, request).await;
         assert_held_at_s2(&store, &held, 8);
+        assert_eq!(covered_by(&held["messages"].to_string()), [1, 2, 3, 4]);
+        assert_eq!(durable(&store), written, "{pass}");
     }
-    let firings = |store: &MemoryStore| {
-        let meta = store.load(session()).unwrap().meta;
-        meta.history_summarizer.firing_seq
-    };
-    let fired = firings(&store);
-    let end = call(&handler, declares_s1(8)).await;
-    assert_eq!(end["action"], "HARD", "{end}");
-    assert_eq!(short(&end["boundary"]), "m2/1", "{end}");
-    assert_eq!(served_mids(&end), mids(3..=8));
-    assert_eq!(covered_by(&end["messages"].to_string()).0, [1, 2]);
-    assert_eq!(state(&store), (1, vec![1, 2, 3], 0));
-    assert_eq!(firings(&store), fired);
-    // The consumer applied the end's answer, and a walk lists what it declared and nothing that was withdrawn.
-    assert_eq!(listed(&handler).await, ["m2/1"]);
-    let next = call(&handler, declares_s1(8)).await;
-    assert_eq!(short(&next["boundary"]), "m6/3", "{next}");
-    assert_eq!(served_mids(&next), mids(7..=8));
-    assert_eq!(
-        covered_by(&next["messages"].to_string()).0,
-        [1, 2, 3, 4, 5, 6]
-    );
-    assert_eq!(state(&store), (3, vec![1, 2, 3], 0));
-}
-
-/// Behind the end of a hold the segments that it withdrew are rendered by no answer. An edit under one of them takes
-/// it and the later ones, as under a fold that no request has held: the end wrote down nothing of them as rendered.
-#[tokio::test(flavor = "current_thread")]
-async fn an_edit_behind_the_end_of_a_hold_takes_the_folds_that_were_withdrawn() {
-    let (handler, store, _dir) = behind_a_lost_answer("hold-end-edit", 8).await;
-    for _ in 0..3 {
-        call(&handler, declares_s1(8)).await;
-    }
-    assert_eq!(state(&store), (1, vec![1, 2, 3], 0));
-    let edited = call(&handler, declaring(8, anchor("m2", 1), Some(3))).await;
-    assert_eq!(short(&edited["boundary"]), "m2/1", "{edited}");
-    assert_eq!(served_mids(&edited), mids(3..=8));
-    assert!(edited["messages"].to_string().contains("EDITED text of m3"));
-    assert_eq!(state(&store), (1, vec![1], 1));
-}
-
-/// A request that declares the rendered segment ends the count of the held passes. So two holds, that request and a
-/// request of a consumer that starts anew make no end: the last one is held as a first one is.
-#[tokio::test(flavor = "current_thread")]
-async fn a_request_that_declares_the_rendered_segment_ends_the_count() {
-    let (handler, store, _dir) = behind_a_lost_answer("hold-count", 10).await;
-    for _ in 0..2 {
-        let held = call(&handler, declares_s1(10)).await;
-        assert_held_at_s2(&store, &held, 10);
-    }
-    let confirmed = call(&handler, declaring(10, anchor("m4", 2), None)).await;
+    assert_eq!(marked(&handler).await, ["m4/2?", "m2/1"]);
+    let confirmed = call(&handler, declaring(8, anchor("m4", 2), None)).await;
     assert_eq!(short(&confirmed["boundary"]), "m6/3", "{confirmed}");
-    store
-        .append_history_segments(session(), &[fold(4)])
-        .unwrap();
-    let anew = call(&handler, declaring(10, Value::Null, None)).await;
-    assert_eq!(short(&anew["boundary"]), "m6/3", "{anew}");
-    assert_eq!(served_mids(&anew), mids(7..=10));
-    assert_eq!(state(&store), (3, vec![1, 2, 3, 4], 0));
+    assert_eq!(served_mids(&confirmed), mids(7..=8));
+    assert_eq!(state(&store), (3, vec![1, 2, 3], 0));
+    assert_eq!(marked(&handler).await, ["m6/3?", "m4/2", "m2/1"]);
 }
 
-/// The count of the held passes stands in the session's row. A daemon that starts anew during a hold goes on where
-/// the one before it stopped: the second held pass is held, and the third ends the hold.
+/// A hold is decided by the request and the rendered segment alone, so a daemon that starts anew during one goes on
+/// where the one before it stopped.
 #[tokio::test(flavor = "current_thread")]
 async fn a_hold_goes_on_behind_a_restart_of_the_daemon() {
     let (handler, store, dir) = behind_a_lost_answer("hold-restart", 8).await;
@@ -689,11 +632,7 @@ async fn a_hold_goes_on_behind_a_restart_of_the_daemon() {
     let (handler, store) = reopened(&dir).await;
     let held = call(&handler, declares_s1(8)).await;
     assert_held_at_s2(&store, &held, 8);
-    let end = call(&handler, declares_s1(8)).await;
-    assert_eq!(short(&end["boundary"]), "m2/1", "{end}");
-    assert_eq!(state(&store), (1, vec![1, 2, 3], 0));
-    let next = call(&handler, declares_s1(8)).await;
-    assert_eq!(short(&next["boundary"]), "m6/3", "{next}");
+    assert_eq!(marked(&handler).await, ["m4/2?", "m2/1"]);
 }
 
 /// A subagent's session renders no segment, so its requests declare `null` and there is nothing to hold: each is
@@ -716,10 +655,10 @@ async fn a_session_of_a_subagent_has_nothing_to_hold() {
     }
 }
 
-/// A real segment can have the sequence 0. A pass that is held at it renders it, and the end of a hold behind `null`
-/// renders none: no segment is another bound than the segment 0.
+/// A real segment can have the sequence 0. A pass that is held at it renders it: no segment is another bound than
+/// the segment 0.
 #[tokio::test(flavor = "current_thread")]
-async fn a_hold_at_the_segment_zero_renders_it_and_its_end_renders_none() {
+async fn a_hold_at_the_segment_zero_renders_it() {
     let (handler, store, _dir) = handler_for("hold-zero");
     let zero = |sequence: i64| StoredHistorySegment {
         sequence,
@@ -733,207 +672,110 @@ async fn a_hold_at_the_segment_zero_renders_it_and_its_end_renders_none() {
     store
         .append_history_segments(session(), &[zero(1)])
         .unwrap();
-    for _ in 0..2 {
+    for _ in 0..3 {
         let held = call(&handler, declaring(8, Value::Null, None)).await;
         assert_eq!(short(&held["boundary"]), "m2/0", "{held}");
         assert_eq!(served_mids(&held), mids(3..=8));
-        assert_eq!(covered_by(&held["messages"].to_string()).0, [1, 2]);
+        assert_eq!(covered_by(&held["messages"].to_string()), [1, 2]);
     }
-    let end = call(&handler, declaring(8, Value::Null, None)).await;
-    assert_eq!(short(&end["boundary"]), "null", "{end}");
-    assert_eq!(served_mids(&end), mids(1..=8));
-    assert!(
-        covered_by(&end["messages"].to_string()).0.is_empty(),
-        "{end}"
-    );
     assert_eq!(sequences(&store), [0, 1]);
+    assert_eq!(marked(&handler).await, ["m2/0?"]);
 }
 
-/// `transform.boundary` lists a segment once a request has declared it. The first fold of a session comes to a
-/// request that declares `null`, so the page is empty behind it. The request that declares the fold writes that
-/// down, once: a second one commits nothing. A plugin that starts anew behind it begins at that anchor.
+/// `transform.boundary` lists every anchor at or below the rendered boundary, and says of each whether it is in
+/// use. The first fold of a session comes to a request that declares `null`, so it is listed as not in use behind
+/// it. The request that declares the fold writes that down, once: a second one commits nothing. A plugin that
+/// starts anew behind it begins at that anchor.
 #[tokio::test(flavor = "current_thread")]
-async fn the_first_fold_is_listed_from_the_request_that_declares_it() {
+async fn the_first_fold_is_in_use_from_the_request_that_declares_it() {
     let (handler, store, _dir) = handler_for("mark-first-fold");
     store
         .replace_history_segments(session(), &[fold(1)])
         .unwrap();
     let first = call(&handler, declaring(8, Value::Null, None)).await;
     assert_eq!(short(&first["boundary"]), "m2/1", "{first}");
-    assert!(listed(&handler).await.is_empty());
+    assert_eq!(marked(&handler).await, ["m2/1?"]);
+    let host = mids(1..=8);
+    let host: Vec<&str> = host.iter().map(String::as_str).collect();
+    assert_eq!(discovered(&handler, &host).await, (0, Value::Null));
 
     let declared = call(&handler, declaring(8, anchor("m2", 1), None)).await;
     assert_eq!(short(&declared["boundary"]), "m2/1", "{declared}");
-    assert_eq!(listed(&handler).await, ["m2/1"]);
+    assert_eq!(marked(&handler).await, ["m2/1"]);
     let written = durable(&store);
     let again = call(&handler, declaring(8, anchor("m2", 1), None)).await;
     assert_eq!(again["committed"], false, "{again}");
     assert_eq!(durable(&store), written);
 
-    let host = mids(1..=8);
-    let host: Vec<&str> = host.iter().map(String::as_str).collect();
     assert_eq!(discovered(&handler, &host).await, (1, anchor("m2", 1)));
     let anew = plugin_pass(&handler, &host).await;
     assert_eq!(short(&anew["boundary"]), "m2/1", "{anew}");
     assert_eq!(served_mids(&anew), mids(3..=8));
 }
 
-/// An edit that a request shows again takes the segment that covers the message and the later ones, also where a
-/// request had declared them: the request begins ahead of them, and its person is promised the new text. What an
-/// edit is goes by the check of the window's identities, so other numbers of a step in an OpenCode answer are none.
+/// An edit under a rendered segment is not seen, as before: the request that declares the older segment shows the
+/// message with its new text, and the pass is cut at the rendered segment and removes nothing. An edit under a
+/// segment that no answer has rendered takes that one, as before.
 #[tokio::test(flavor = "current_thread")]
-async fn an_edit_that_a_request_shows_again_takes_the_folds_that_were_declared() {
-    let answer = |text: &str, tokens: u64| {
-        json!({
-            "info": { "id": "m2", "role": "assistant" },
-            "parts": [
-                { "type": "text", "text": text },
-                { "type": "step-finish", "reason": "stop", "tokens": { "input": tokens } },
-            ],
-        })
+async fn an_edit_under_a_rendered_segment_removes_nothing() {
+    let (handler, store, _dir) = behind_a_lost_answer("edit-rendered", 8).await;
+    let held = call(&handler, declaring(8, anchor("m2", 1), Some(3))).await;
+    assert_held_at_s2(&store, &held, 8);
+    assert_eq!(covered_by(&held["messages"].to_string()), [1, 2, 3, 4]);
+    assert!(!held["messages"].to_string().contains("EDITED text"));
+
+    let unrendered = call(&handler, declaring(8, anchor("m2", 1), Some(5))).await;
+    assert_eq!(short(&unrendered["boundary"]), "m4/2", "{unrendered}");
+    assert_eq!(served_mids(&unrendered), mids(5..=8));
+    assert!(
+        unrendered["messages"]
+            .to_string()
+            .contains("EDITED text of m5")
+    );
+    assert_eq!(state(&store), (2, vec![1, 2], 1));
+}
+
+/// The record of the segment in use names it by its sequence, its end message and the revert epoch. A removal lowers
+/// it to what stays, so a segment that is published anew under a removed one's sequence is not in use before a
+/// request declares it, and behind a reset the record is that of a session in which none is in use.
+#[tokio::test(flavor = "current_thread")]
+async fn the_record_of_the_segment_in_use_follows_a_removal_and_a_reset() {
+    let (handler, store, _dir) = behind_a_lost_answer("mark-removal", 8).await;
+    assert!(confirm(&handler, &anchor("m4", 2)).await);
+    assert_eq!(in_use(&store), Some((2, 4)));
+    assert_eq!(marked(&handler).await, ["m4/2", "m2/1"]);
+
+    // A message has come in ahead of the end of the second segment, so that one and the third go.
+    let host = ["m2", "m3", "put-in", "m4", "m5", "m6", "m7", "m8"];
+    let host: Vec<String> = host.map(String::from).to_vec();
+    let reverted = call(&handler, body_of(&host, 0, anchor("m2", 1), None)).await;
+    assert_eq!(short(&reverted["boundary"]), "m2/1", "{reverted}");
+    assert_eq!(state(&store), (1, vec![1], 1));
+    assert_eq!(in_use(&store), Some((1, 2)));
+    assert_eq!(marked(&handler).await, ["m2/1"]);
+
+    // Another one is published under the second one's sequence and rendered by an answer that nobody confirms.
+    let again = StoredHistorySegment {
+        end_message_id: "put-in#0".to_string(),
+        ..fold(2)
     };
-    for (id, text, tokens, stay) in [
-        ("shown-as-sent", "as sent", 1, true),
-        ("shown-other-step", "as sent", 2, true),
-        ("shown-edited", "edited", 1, false),
-    ] {
-        let (handler, store, _dir) = handler_for(id);
-        let host = |text: &str, tokens: u64| {
-            let mut host: Vec<Value> = (1..=6).map(|n| native_user(&format!("m{n}"))).collect();
-            host[1] = answer(text, tokens);
-            host
-        };
-        let sent = host("as sent", 1);
-        store
-            .replace_history_segments(session(), &[segment(1, 1, 2), segment(2, 3, 4)])
-            .unwrap();
-        let first = call(&handler, native_rows(&sent, Value::Null)).await;
-        assert_eq!(short(&first["boundary"]), "m4/2", "{first}");
-        let declared = call(&handler, native_rows(&sent[3..], first["boundary"].clone())).await;
-        assert_eq!(short(&declared["boundary"]), "m4/2", "{declared}");
-        assert_eq!(listed(&handler).await, ["m4/2", "m2/1"]);
-
-        let anew = call(&handler, native_rows(&host(text, tokens), Value::Null)).await;
-        assert_eq!(anew["status"], "ok", "{id}: {anew}");
-        if stay {
-            assert_eq!(short(&anew["boundary"]), "m4/2", "{id}: {anew}");
-            assert_eq!(native_served(&anew), ["m5", "m6"], "{id}");
-            assert_eq!(state(&store), (2, vec![1, 2], 0), "{id}");
-        } else {
-            assert_eq!(anew["action"], "HARD", "{id}: {anew}");
-            assert_eq!(short(&anew["boundary"]), "null", "{id}: {anew}");
-            assert_eq!(
-                native_served(&anew),
-                ["m1", "m2", "m3", "m4", "m5", "m6"],
-                "{id}"
-            );
-            assert!(
-                anew["native_messages"].to_string().contains("edited"),
-                "{anew}"
-            );
-            assert_eq!(state(&store), (0, vec![], 1), "{id}");
-        }
-    }
-}
-
-/// A message edited under the segment that a lost answer rendered: the request that declares the segment before it,
-/// or `null`, shows the message, so the pass takes that segment and the later ones, runs `HARD`, and serves the new
-/// text.
-#[tokio::test(flavor = "current_thread")]
-async fn an_edit_under_the_segment_of_a_lost_answer_takes_it_from_the_store() {
-    let (handler, store, _dir) = behind_a_lost_answer("lost-edit", 8).await;
-    let shown = call(&handler, declaring(8, anchor("m2", 1), Some(4))).await;
-    assert_eq!(shown["action"], "HARD", "{shown}");
-    assert_eq!(short(&shown["boundary"]), "m2/1", "{shown}");
-    assert_eq!(served_mids(&shown), mids(3..=8));
-    assert!(shown["messages"].to_string().contains("EDITED text of m4"));
-    assert_eq!(state(&store), (1, vec![1], 1));
-
-    let (handler, store, _dir) = handler_for("lost-edit-null");
-    store
-        .replace_history_segments(session(), &[fold(1)])
-        .unwrap();
-    let lost = call(&handler, declaring(8, Value::Null, None)).await;
-    assert_eq!(short(&lost["boundary"]), "m2/1", "{lost}");
-    let shown = call(&handler, declaring(8, Value::Null, Some(2))).await;
-    assert_eq!(shown["action"], "HARD", "{shown}");
-    assert_eq!(short(&shown["boundary"]), "null", "{shown}");
-    assert_eq!(served_mids(&shown), mids(1..=8));
-    assert!(shown["messages"].to_string().contains("EDITED text of m2"));
-    assert_eq!(state(&store), (0, vec![], 1));
-}
-
-/// The record of the declared segment names it by its sequence, its end message and the revert epoch. A removal
-/// lowers it to what stays, so a segment that is published anew under a removed one's sequence is not listed before
-/// a request declares it, and a reset takes the record away.
-#[tokio::test(flavor = "current_thread")]
-async fn the_record_of_the_declared_segment_follows_a_removal_and_a_reset() {
-    let (handler, store, _dir) = handler_for("mark-removal");
-    store
-        .replace_history_segments(session(), &[fold(1), fold(2)])
-        .unwrap();
-    let first = call(&handler, declaring(8, Value::Null, None)).await;
-    assert_eq!(short(&first["boundary"]), "m4/2", "{first}");
-    call(&handler, declaring(8, anchor("m4", 2), None)).await;
-    assert_eq!(listed(&handler).await, ["m4/2", "m2/1"]);
-
-    // The request shows m3 with another text, so the second segment goes.
-    let edited = call(&handler, declaring(8, anchor("m2", 1), Some(3))).await;
-    assert_eq!(short(&edited["boundary"]), "m2/1", "{edited}");
-    assert_eq!(state(&store), (1, vec![1], 1));
-    assert_eq!(listed(&handler).await, ["m2/1"]);
-
-    // Another one is published under its sequence and rendered by an answer that no request confirms.
-    store
-        .append_history_segments(session(), &[fold(2)])
-        .unwrap();
-    let lost = call(&handler, declaring(8, anchor("m2", 1), Some(3))).await;
-    assert_eq!(short(&lost["boundary"]), "m4/2", "{lost}");
-    assert_eq!(listed(&handler).await, ["m2/1"]);
+    store.append_history_segments(session(), &[again]).unwrap();
+    let lost = call(&handler, body_of(&host, 0, anchor("m2", 1), None)).await;
+    assert_eq!(short(&lost["boundary"]), "put-in/2", "{lost}");
+    assert_eq!(marked(&handler).await, ["put-in/2?", "m2/1"]);
     let declared = store.load(session()).unwrap().meta.declared_boundary;
     let declared = declared.map(|declared| (declared.revert_epoch, declared.segment));
     assert_eq!(declared, Some((1, Some((1, 2)))));
 
-    // A window that holds none of the folded messages resets the session.
+    // A window that holds none of the folded messages resets the session. Its pass writes the record of a session
+    // in which no segment is in use.
     let reset = call(&handler, body(&["n1", "n2"], Value::Null)).await;
     assert_eq!(short(&reset["boundary"]), "null", "{reset}");
     assert!(sequences(&store).is_empty());
-    assert!(listed(&handler).await.is_empty());
-    assert_eq!(store.load(session()).unwrap().meta.declared_boundary, None);
-}
-
-/// A request that does not declare the rendered segment, behind which no newer one is stored, holds nothing back. It
-/// is answered as before the hold, it writes no count, and however many of them come, none ends a hold. The count
-/// begins with the first pass that has a segment to hold back.
-#[tokio::test(flavor = "current_thread")]
-async fn a_pass_with_nothing_stored_behind_the_rendered_segment_counts_nothing() {
-    let (handler, store, _dir) = handler_for("hold-nothing-behind");
-    store
-        .replace_history_segments(session(), &[fold(1)])
-        .unwrap();
-    let first = call(&handler, declaring(8, Value::Null, None)).await;
-    assert_eq!(short(&first["boundary"]), "m2/1", "{first}");
-    store
-        .append_history_segments(session(), &[fold(2)])
-        .unwrap();
-    let lost = call(&handler, declaring(8, anchor("m2", 1), None)).await;
-    assert_eq!(short(&lost["boundary"]), "m4/2", "{lost}");
-    let written = durable(&store);
-    for _ in 0..4 {
-        let again = call(&handler, declares_s1(8)).await;
-        assert_eq!(short(&again["boundary"]), "m4/2", "{again}");
-        assert_eq!(served_mids(&again), mids(5..=8));
-        assert_eq!(durable(&store), written);
-    }
-    store
-        .append_history_segments(session(), &[fold(3)])
-        .unwrap();
-    for _ in 0..2 {
-        let held = call(&handler, declares_s1(8)).await;
-        assert_held_at_s2(&store, &held, 8);
-    }
-    let end = call(&handler, declares_s1(8)).await;
-    assert_eq!(short(&end["boundary"]), "m2/1", "{end}");
+    assert!(marked(&handler).await.is_empty());
+    let declared = store.load(session()).unwrap().meta.declared_boundary;
+    let declared = declared.map(|declared| (declared.revert_epoch, declared.segment));
+    assert_eq!(declared, Some((2, None)));
 }
 
 /// A pass that is held reads the folds up to its bound. What it read is no index of the session's legacy rows: one
@@ -985,8 +827,205 @@ async fn a_held_fold_leaves_no_index_without_a_legacy_row_behind_its_bound() {
     let confirmed = call(&handler, other_config(declaring(8, anchor("m4", 2), None))).await;
     assert_eq!(short(&confirmed["boundary"]), "m6/3", "{confirmed}");
     assert_eq!(
-        covered_by(&confirmed["messages"].to_string()).0,
+        covered_by(&confirmed["messages"].to_string()),
         [1, 2, 3, 4, 5, 6]
     );
     assert!(index().is_none_or(|rows| rows.contains(&3)));
+}
+
+/// A window whose part ahead of the rendered segment's end does not project, here by a tool's result with no call, is
+/// cut there unread, so each pass of a hold serves it.
+#[tokio::test(flavor = "current_thread")]
+async fn each_pass_of_a_hold_serves_a_window_whose_hidden_part_does_not_project() {
+    let (handler, store, _dir) = behind_a_lost_answer("hold-no-projection", 8).await;
+    let orphaned = || {
+        let mut request = declaring(8, anchor("m2", 1), None);
+        let result = json!({ "kind": {
+            "type": "tool_result", "id": "call-gone", "tool_name": "read",
+            "output": { "kind": { "type": "json", "value": { "ok": true } } },
+        } });
+        let content = &mut request["messages"][1]["ck"]["content"];
+        content.as_array_mut().unwrap().push(result);
+        request
+    };
+    for _ in 0..3 {
+        let held = call(&handler, orphaned()).await;
+        assert_eq!(held["status"], "ok", "{held}");
+        assert_held_at_s2(&store, &held, 8);
+    }
+}
+
+/// A process of its own for the request: it walks `transform.boundary`, declares the newest anchor in use that it
+/// is given, applies the answer and tells the daemon so.
+const PROCESS: Step = Step {
+    declares: Declares::Listed,
+    confirms: true,
+    ..APPLIES
+};
+
+/// A consumer that starts a process for each request, over five new segments, under the serializer of each plugin.
+/// Every answer that it applied is in use for the next process: no pass is held, and each window begins at the
+/// newest rendered segment. Its rows are those of the consumer that keeps its answers.
+#[tokio::test(flavor = "current_thread")]
+async fn a_process_for_each_request_begins_at_the_newest_rendered_segment() {
+    let (_, _, keeps_its_answers) = roads().swap_remove(0);
+    for profile in ["pi", "opencode-aisdk"] {
+        let name = format!("a-process-a-request-{profile}");
+        let rows = road_of(&name, &[PROCESS; 7], profile).await;
+        let lines: Vec<String> = rows.iter().map(Row::line).collect();
+        assert_eq!(lines, keeps_its_answers, "{profile}");
+    }
+}
+
+/// `transform.applied` for the rendered segment: it is in use at once, so the next walk gives it as one to begin
+/// at. Nothing that is stored or rendered changes, and the same word once more writes nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn an_applied_answer_is_in_use_at_once() {
+    let (handler, store, _dir) = behind_a_lost_answer("applied-in-use", 8).await;
+    let held = call(&handler, declares_s1(8)).await;
+    assert_held_at_s2(&store, &held, 8);
+    assert_eq!(marked(&handler).await, ["m4/2?", "m2/1"]);
+    assert_eq!(in_use(&store), Some((1, 2)));
+
+    assert!(confirm(&handler, &held["boundary"]).await);
+    assert_eq!(marked(&handler).await, ["m4/2", "m2/1"]);
+    assert_eq!(in_use(&store), Some((2, 4)));
+    assert_eq!(state(&store), (2, vec![1, 2, 3], 0));
+    let written = durable(&store);
+    assert!(confirm(&handler, &held["boundary"]).await);
+    assert_eq!(durable(&store), written);
+}
+
+/// A pair that no applied answer can have named changes nothing: a stored segment behind the rendered one, a
+/// sequence under another segment's message, and a pair of no segment. A segment that is in use is answered as
+/// recorded, and nothing is written for it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pair_that_is_neither_rendered_nor_in_use_is_not_recorded() {
+    let (handler, store, _dir) = behind_a_lost_answer("applied-other", 8).await;
+    let written = durable(&store);
+    for (mid, sequence) in [("m6", 3), ("m4", 1), ("m2", 2), ("m9", 9)] {
+        assert!(!confirm(&handler, &anchor(mid, sequence)).await, "{mid}");
+        assert_eq!(durable(&store), written, "{mid}");
+    }
+    assert!(confirm(&handler, &anchor("m2", 1)).await);
+    assert_eq!(durable(&store), written);
+    assert_eq!(marked(&handler).await, ["m4/2?", "m2/1"]);
+}
+
+/// A body of `transform.applied` that is not a session and one pair of an anchor's form is refused as a body of
+/// `transform.boundary` is, and changes nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn an_applied_body_without_a_pair_of_an_anchors_form_is_refused() {
+    let (handler, store, _dir) = behind_a_lost_answer("applied-body", 8).await;
+    let written = durable(&store);
+    let of = |boundary: Value| json!({ "method": "transform.applied", "session_id": session(), "boundary": boundary });
+    let mut without = of(Value::Null);
+    without.as_object_mut().unwrap().remove("boundary");
+    let mut with_more = of(anchor("m4", 2));
+    with_more["before_sequence"] = json!(3);
+    let mut three = anchor("m4", 2);
+    three["v"] = json!(1);
+    let bodies = [
+        without,
+        with_more,
+        of(Value::Null),
+        of(three),
+        of(json!({ "mid": "m4" })),
+        of(json!({ "mid": "m4#0", "sequence": 2 })),
+        of(json!({ "mid": "", "sequence": 2 })),
+        of(json!({ "mid": "m4", "sequence": 2.5 })),
+        of(json!({ "mid": "m4", "sequence": "2" })),
+        of(json!({ "mid": "m4", "sequence": 9_007_199_254_740_992_i64 })),
+    ];
+    for body in bodies {
+        let refused = handler.dispatch_value(test_route(7), body.clone()).await;
+        let PreparedOutcome::Error { code, .. } = refused else {
+            panic!("{body} is answered");
+        };
+        assert_eq!(code, "invalid_params", "{body}");
+    }
+    assert_eq!(durable(&store), written);
+}
+
+/// The first answer that names a segment, to a consumer that cuts its own history at a boundary once the daemon has
+/// confirmed it, as Pi does, and whose process ends behind that answer. Where the daemon was told of the applied
+/// answer, the next process is given the segment's anchor as one in use and finds it in what the cut kept. Where
+/// that word was lost, the consumer has cut nothing: the next process is given no anchor in use and sends its whole
+/// array, and its pass holds the segment for it. On neither way a stored segment goes or the epoch moves.
+#[tokio::test(flavor = "current_thread")]
+async fn the_first_segment_stays_whether_its_confirmation_arrives_or_is_lost() {
+    for (id, arrives) in [("first-confirmed", true), ("first-unconfirmed", false)] {
+        let (handler, store, _dir) = handler_for(id);
+        store
+            .replace_history_segments(session(), &[fold(1)])
+            .unwrap();
+        let first = call(&handler, declaring(8, Value::Null, None)).await;
+        assert_eq!(short(&first["boundary"]), "m2/1", "{first}");
+        if arrives {
+            assert!(confirm(&handler, &first["boundary"]).await);
+        }
+        let given = if arrives { "m2/1" } else { "m2/1?" };
+        assert_eq!(marked(&handler).await, [given]);
+        let host = mids(1..=8);
+        let host: Vec<&str> = host.iter().map(String::as_str).collect();
+        let next = plugin_pass(&handler, &host).await;
+        assert_eq!(short(&next["boundary"]), "m2/1", "{next}");
+        assert_eq!(served_mids(&next), mids(3..=8));
+        assert_eq!(covered_by(&next["messages"].to_string()), [1, 2]);
+        assert_eq!(state(&store), (1, vec![1], 0));
+        // The answer of the pass that held the segment is applied and told in its turn.
+        assert!(confirm(&handler, &next["boundary"]).await);
+        assert_eq!(marked(&handler).await, ["m2/1"]);
+        assert_eq!(in_use(&store), Some((1, 2)));
+    }
+}
+
+/// An answer is lost and its consumer's process ends. Ahead of the end of the segment that the answer named, a
+/// message is put in, with or without another text for a message beside it. The next process begins at the anchor
+/// in use, so its window shows what came in: the segments that were made without it go, and the answer serves each
+/// of the texts once.
+#[tokio::test(flavor = "current_thread")]
+async fn a_new_process_behind_a_lost_answer_is_served_what_came_in_ahead_of_its_end() {
+    for (id, edited) in [("lost-edit-and-insert", Some(3)), ("lost-insert", None)] {
+        let (handler, store, _dir) = behind_a_lost_answer(id, 8).await;
+        assert_eq!(marked(&handler).await, ["m4/2?", "m2/1"]);
+        let host = ["m2", "m3", "put-in", "m4", "m5", "m6", "m7", "m8"];
+        let host: Vec<String> = host.map(String::from).to_vec();
+        let answer = call(&handler, body_of(&host, 0, anchor("m2", 1), edited)).await;
+        assert_eq!(answer["status"], "ok", "{id}: {answer}");
+        assert_eq!(short(&answer["boundary"]), "m2/1", "{id}: {answer}");
+        assert_eq!(served_mids(&answer), host[1..], "{id}: {answer}");
+        let text = answer["messages"].to_string();
+        let third = edited.map_or("text of m3", |_| "EDITED text of m3");
+        for new in [third, "text of put-in"] {
+            assert_eq!(text.matches(new).count(), 1, "{id}, {new}: {answer}");
+        }
+        assert_eq!(state(&store), (1, vec![1], 1), "{id}");
+    }
+}
+
+/// The answer that named the first segment is lost, and the consumer's array from its first message on fits no
+/// request. The page lists the segment as not in use, and in this one case the consumer begins there: its request
+/// declares the segment, which confirms it, so the pass is one of an ordinary request and the segment is in use.
+#[tokio::test(flavor = "current_thread")]
+async fn a_consumer_whose_array_fits_no_request_begins_at_a_segment_that_is_not_in_use() {
+    let (handler, store, _dir) = handler_for("not-in-use");
+    store
+        .replace_history_segments(session(), &[fold(1)])
+        .unwrap();
+    let lost = call(&handler, declaring(8, Value::Null, None)).await;
+    assert_eq!(short(&lost["boundary"]), "m2/1", "{lost}");
+    store
+        .append_history_segments(session(), &[fold(2)])
+        .unwrap();
+    let page = first_page(&handler).await;
+    let unused = json!({ "mid": "m2", "sequence": 1, "in_use": false });
+    assert_eq!(page, json!({ "anchors": [unused] }));
+
+    let begun = call(&handler, declaring(8, anchor("m2", 1), None)).await;
+    assert_eq!(begun["action"], "SOFT", "{begun}");
+    assert_eq!(short(&begun["boundary"]), "m4/2", "{begun}");
+    assert_eq!(served_mids(&begun), mids(5..=8));
+    assert_eq!(state(&store), (2, vec![1, 2], 0));
+    assert_eq!(marked(&handler).await, ["m4/2?", "m2/1"]);
 }
