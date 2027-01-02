@@ -1719,6 +1719,8 @@ statement record is valid, and then the rule stated again. A client that does no
 
 Beside `replaced` the answer can carry `replaced_starts`, an object that gives, for an id of that array, a string: how the stored text of that memory starts, its first line that is not blank, without the label that capture put ahead of it (`User stated: `, `Relayed text: ` or `Assistant reported: `) and masked as a `kernel.read` of it was, at most 80 characters. An id without an entry has none, as where an erase overwrote the text since, and a client then shows the id and says that it has no words. The daemon holds a start as long as its id, in memory, and gives it to the callers that it gives the id to. A client writes no start to a log and shows none outside the session it asked for.
 
+An answer can also carry `earlier`, an object with `replaced`, `replaced_starts` and `not_replaced`, each in the form above and each absent where it would be empty. They tell of statements in messages of other sessions of the calling route's queue, its project, harness and name, that have no route open as the call comes in, so that the next session says what such a one can say no more. What they name is told once in all: it ends its wait for the session that the statement was made in too. A call that is `unattended` is answered without `earlier` and leaves what would stand there waiting. A client shows it in the session it asked for and says that the words were said in an earlier one; one that does not know the member passes over it.
+
 A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the unjudged lasting memories that the route reads (the
 `block-order` records, section on the `<project-memory>` block, below) on the

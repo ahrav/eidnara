@@ -168,8 +168,9 @@ sessions, and a long session keeps working inside its context window where the h
   and how to have it back, and the newest version behind it. Of a version whose text was erased it says so and gives
   neither text nor source. Where the list shows the newest version no more, as behind an archive or a reject, `show`
   shows no earlier one either. The session that says behind the turn which rule your correction replaced names it by its
-  id and by how its words begin, or says under the id that the words cannot be given, as behind an erase. The log and a
-  terminal of another session get none of the words.
+  id and by how its words begin, or says under the id that the words cannot be given, as behind an erase. Where that
+  session is closed by then, the next one of the same harness and name in the project says it. The log and a terminal of
+  another session get none of the words.
   Of a memory that the agent wrote with the memory tool it says that no source is kept; of a memory that came another
   way, such as one that a gateway seeded under a name of its own, it says that name. Of a captured memory whose stored
   line an agent has replaced with a reason of its own, it says that the line names no source. Where that line is

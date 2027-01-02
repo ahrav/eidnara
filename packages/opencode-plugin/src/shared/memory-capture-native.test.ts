@@ -630,7 +630,15 @@ describe("memory capture drain", () => {
                 rejected_repeat_starts: { [first]: "Of another member" },
             },
             { state: "ready", not_replaced: [second, first] },
-            { state: "ready", retired: [first] },
+            {
+                state: "ready",
+                retired: [first],
+                earlier: {
+                    replaced: [second],
+                    replaced_starts: { [second]: "Name every log file" },
+                    not_replaced: [first],
+                },
+            },
             { state: "ready", not_replaced: ["mem-agent"] },
             { state: "ready", replaced: ["a memo\n\u202e"] },
             { state: "ready", replaced: first, not_replaced: [] },
@@ -681,6 +689,12 @@ describe("memory capture drain", () => {
                 "s3",
                 `${kept} these rules, which still stand; a correction in a plain sentence of its own can replace one:\n${second}\n${first}`,
                 true,
+            ],
+            // What a session that is closed by now said, which is no word of this one's.
+            [
+                "s4",
+                `Memory replaced this rule with what was said in an earlier session:\n${second}\n  "Name every log file…"\n${back}\nMemory kept what was said in an earlier session for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:\n${first}`,
+                false,
             ],
             [
                 "s5",

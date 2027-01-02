@@ -7,7 +7,7 @@ use crate::model_usage::{Call, ProjectKind};
 use host_runtime::model_execution::usage::TokenUsage;
 use memory_store::MemoryStoreError;
 use memory_store::memory_capture::RipeSource;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const LEASE_DURATION: Duration = Duration::from_secs(180);
@@ -175,20 +175,23 @@ impl NativeCaptureState {
 
     /// `answer`, which ends a drain of `session`, with the memories the session is
     /// to be told of. They are given once, and once before that to a
-    /// caller that `is_unattended`: what its log has is still for the user's terminal.
+    /// caller that `is_unattended`: what its log has is still for the user's terminal. What a correction of a session
+    /// without a route did stands apart, in `earlier`, and waits for a caller that somebody sees.
     ///
     /// `looked` is what [`CaptureWork::look_at_left`] found. A rule left standing goes by the row that it stands under
     /// now, which an unattended caller has not heard of, and one that stands under none is dropped. One that was not
     /// looked at waits on.
     fn end_of_drain(
         &mut self,
-        (key, session, is_unattended): (&LeaseKey, &str, bool),
+        (key, session, is_unattended, open): Caller<'_>,
         looked: Option<Standing>,
-        mut answer: Value,
+        answer: Value,
     ) -> PreparedOutcome {
-        let mut told: HashMap<&str, Vec<String>> = HashMap::new();
+        let mut answers = [answer, Value::Null];
+        let mut told: HashMap<(usize, &str), Vec<String>> = HashMap::new();
         self.held.retain_mut(|held| {
-            if held.key != *key || held.session != session {
+            let part = usize::from(held.session != session);
+            if !held.is_due(key, session, open) || (is_unattended && part == 1) {
                 return true;
             }
             if held.member == "not_replaced" {
@@ -202,7 +205,7 @@ impl NativeCaptureState {
                     }
                 }
             }
-            let ids = told.entry(held.member).or_default();
+            let ids = told.entry((part, held.member)).or_default();
             // Two of its corrections can have named one rule under two of its rows.
             if ids.contains(&held.memory) {
                 return false;
@@ -214,15 +217,19 @@ impl NativeCaptureState {
                         "replaced" => "replaced_starts",
                         _ => "rejected_repeat_starts",
                     };
-                    answer[starts][&held.memory] = json!(start);
+                    answers[part][starts][&held.memory] = json!(start);
                 }
                 held.is_logged = true;
             }
             is_unattended
         });
         told.retain(|_, ids| !ids.is_empty());
-        for (member, ids) in told {
-            answer[member] = json!(ids);
+        for ((part, member), ids) in told {
+            answers[part][member] = json!(ids);
+        }
+        let [mut answer, earlier] = answers;
+        if !earlier.is_null() {
+            answer["earlier"] = earlier;
         }
         respond(answer)
     }
@@ -267,7 +274,7 @@ impl NativeCaptureState {
 
     /// The rows of the sources under a lease that holds issued work and has not run out, for the health report. A lease
     /// that a claim displaced while it looks for work is one of them, since it stands again where the claim gets none.
-    pub(crate) fn leased_rows(&self) -> std::collections::HashSet<i64> {
+    pub(crate) fn leased_rows(&self) -> HashSet<i64> {
         let now = Instant::now();
         self.leases
             .values()
@@ -376,6 +383,9 @@ impl NativeCaptureState {
 /// Each memory that was looked at, with the row that it stands under, if any.
 type Standing = HashMap<String, Option<String>>;
 
+/// Who is answered: the queue, the session, whether nobody sees the answer, and the sessions that have a route.
+type Caller<'a> = (&'a LeaseKey, &'a str, bool, &'a HashSet<String>);
+
 /// A memory that `session` is to be told of.
 struct HeldId {
     /// The member of the answer that names it.
@@ -392,6 +402,12 @@ struct HeldId {
 }
 
 impl HeldId {
+    /// Whether it is told to `session`: its own, or the next of its queue where its own is not among the `open` ones.
+    fn is_due(&self, key: &LeaseKey, session: &str, open: &HashSet<String>) -> bool {
+        let is_left = self.member != "rejected_repeats" && !open.contains(&self.session);
+        self.key == *key && (self.session == session || is_left)
+    }
+
     fn is_of(&self, other: &Self) -> bool {
         (self.member, &self.key, &self.session, &self.memory)
             == (other.member, &other.key, &other.session, &other.memory)
@@ -742,7 +758,12 @@ impl HandlerCore {
             return respond(json!({"state":"disabled"}));
         }
         let key = (capture_project(&binding), binding.harness.clone());
-        let caller = (&key, session.as_str(), is_unattended);
+        let open: HashSet<String> = {
+            let bindings = self.bindings.lock().expect("bindings mutex");
+            let sessions = bindings.participating().map(|(_, bound)| &bound.session);
+            sessions.cloned().collect()
+        };
+        let caller = (&key, session.as_str(), is_unattended, &open);
         // The handler uses the request's `model` only for format validation.
         let _model = match request.get("model") {
             None => None,
@@ -867,7 +888,8 @@ impl HandlerCore {
                     return respond(answer);
                 }
                 NextStep::Done(answer) => {
-                    let looked = work.look_at_left(&guard.key, &session);
+                    let caller = (&guard.key, &*session, is_unattended, &open);
+                    let looked = work.look_at_left(caller);
                     #[cfg(test)]
                     step_for_test(&state, "looked");
                     let mut state = state.lock().expect("native capture leases mutex");
@@ -875,7 +897,6 @@ impl HandlerCore {
                     if !wanted.load(Ordering::Acquire) {
                         return respond(answer);
                     }
-                    let caller = (&guard.key, &*session, is_unattended);
                     return state.end_of_drain(caller, looked, answer);
                 }
             };
@@ -1793,11 +1814,10 @@ impl CaptureWork {
     /// contest and its settlement write a rule again on the approval that it has, and a statement that replaces a rule
     /// has an approval of its own, so the live row behind a memory is that memory where the two rest on one approval.
     /// None where the store does not answer in time.
-    fn look_at_left(&self, key: &LeaseKey, session: &str) -> Option<Standing> {
+    fn look_at_left(&self, (key, session, _, open): Caller<'_>) -> Option<Standing> {
         let native = self.native.lock().expect("native capture leases mutex");
-        let is_left = |held: &&HeldId| {
-            held.member == "not_replaced" && held.key == *key && held.session == session
-        };
+        let is_left =
+            |held: &&HeldId| held.member == "not_replaced" && held.is_due(key, session, open);
         let left = native.held.iter().filter(is_left);
         let left: Vec<String> = left.map(|held| held.memory.clone()).collect();
         drop(native);

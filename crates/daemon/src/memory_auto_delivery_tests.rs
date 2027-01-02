@@ -3862,6 +3862,48 @@ async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
     }
 }
 
+/// Where the session that a correction was said in has no route any more, the next session of its queue that somebody sees
+/// is told of it, apart from what is its own, and once: of a memory that was replaced, with its start, and of a rule that
+/// was left standing. While that session has a route nobody else is told, and a run that nobody sees, another harness and
+/// another name are told nothing. An answer to the session of the correction alone, as of the build before, fails here,
+/// and so does one under the members that tell of the caller's own words.
+#[tokio::test]
+async fn what_a_closed_sessions_correction_did_is_told_to_the_next_session() {
+    for (message, is_replaced) in [(TUESDAY, true), (LISTED_ALONE, false)] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let rule = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        correct(&handler, "m2", message, (TUESDAY, &[THURSDAY])).await;
+        for (channel, harness, principal) in [(35, "opencode", None), (36, "pi", Some("alice"))] {
+            let binding = SessionBinding {
+                config: capture_config(),
+                principal: principal.map(str::to_owned),
+                ..binding_with_harness(project.to_str().unwrap(), harness, "other")
+            };
+            handler.bind_route(test_route(channel), binding);
+        }
+        let asks = async |channel, session, more: Value| {
+            let answer = end_of_drain(&handler, channel, session, more).await;
+            assert_eq!(members_of(&answer), UNTOLD, "{answer}");
+            answer.get("earlier").cloned()
+        };
+        assert_eq!(asks(33, "works", json!({})).await, None);
+        handler.route_gone(test_route(32)).await;
+        assert_eq!(asks(33, "works", json!({"unattended": true})).await, None);
+        for channel in [35, 36] {
+            assert_eq!(asks(channel, "other", json!({})).await, None);
+        }
+        let told = match is_replaced {
+            true => json!({"replaced": [rule], "replaced_starts": {rule.as_str(): THURSDAY}}),
+            false => json!({"not_replaced": [rule]}),
+        };
+        assert_eq!(asks(33, "works", json!({})).await, Some(told), "{message}");
+        bind(&handler, 32, &project, "says", capture_config());
+        for (channel, session) in [(33, "works"), (32, "says")] {
+            assert_eq!(asks(channel, session, json!({})).await, None);
+        }
+    }
+}
+
 /// The start of a replaced memory goes with an erase of its record, which the correction's id names as well, and with one
 /// of the project. The session is told the id alone then. The erase of another memory takes none, and a run that nobody
 /// sees is told what the user's terminal is told behind it.

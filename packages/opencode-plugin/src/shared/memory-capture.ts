@@ -1688,26 +1688,28 @@ const CORRECTIONS = {
     ],
 } as const;
 
-/** What `response` tells of corrections, empty where it tells of none. It is one notice, since a toast covers the one
- * before it. Each id has a line to itself, to be copied as a word, and below that of a replaced memory stands how its
- * words start, or that the answer has none. */
+/** What `response` tells of corrections, in its `earlier` of those of a session that is closed; empty where it tells of
+ * none. It is one notice, since a toast covers the one before it. Each id has a line to itself, to be copied as a word,
+ * and below that of a replaced memory stands how its words start, or that the answer has none. */
 export function correctionNotice(response: unknown): CorrectionNotice {
-    const told = Object.entries(CORRECTIONS).flatMap(
-        ([member, [one, several, elsewhere, ...back]]) => {
-            // A person can correct a memory of another writer, which chose its id. It stands as a command takes it.
-            const memories = namedMemories(response, member, /^\P{Cs}+$/u);
-            if (memories.length === 0) return [];
-            const starts = startsIn(response, `${member}_starts`, memories);
-            const words = (id: string) =>
-                starts.has(id) ? `  "${starts.get(id)}…"` : "  (its words cannot be given)";
-            const opening = memories.length === 1 ? one : several;
-            const ids = memories.map(markableId);
-            const lines =
-                back.length > 0 ? memories.map((id, at) => `${ids[at]}\n${words(id)}`) : ids;
-            const logged = [opening, ...ids].join("\n");
-            return [{ notice: [opening, ...lines, ...back].join("\n"), logged, elsewhere }];
-        },
+    const earlier = record(response)?.earlier;
+    const answers = [response, earlier].flatMap((answer) =>
+        Object.entries(CORRECTIONS).map((row) => [answer, ...row] as const),
     );
+    const told = answers.flatMap(([answer, member, [one, several, elsewhere, ...back]]) => {
+        // A person can correct a memory of another writer, which chose its id. It stands as a command takes it.
+        const memories = namedMemories(answer, member, /^\P{Cs}+$/u);
+        if (memories.length === 0) return [];
+        const starts = startsIn(answer, `${member}_starts`, memories);
+        const words = (id: string) =>
+            starts.has(id) ? `  "${starts.get(id)}…"` : "  (its words cannot be given)";
+        const said = answer === earlier ? "what was said in an earlier session" : "$&";
+        const opening = (memories.length === 1 ? one : several).replace("what you said", said);
+        const ids = memories.map(markableId);
+        const lines = back.length > 0 ? memories.map((id, at) => `${ids[at]}\n${words(id)}`) : ids;
+        const logged = [opening, ...ids].join("\n");
+        return [{ notice: [opening, ...lines, ...back].join("\n"), logged, elsewhere }];
+    });
     return {
         notice: told.map(({ notice }) => notice).join("\n"),
         logged: told.map(({ logged }) => logged).join("\n"),
