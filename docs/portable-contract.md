@@ -2100,7 +2100,9 @@ says so.
   takes it out. A `correct` is also refused with
   `record_protected` if the build cannot keep the current record's source kind or its `applies_to`, or if the record
   has had 65,000 corrections or more on the way from its first version in the store;
-  those facts alone do not prevent a `retire`. A `put` or a `correct` whose binding names a principal that the store's
+  those facts alone do not prevent a `retire`. A host that may not read cannot tell by a Read whether a `correct` whose
+  answer it lost went in, and sends a new one only on a person's word. A `put` or a `correct` whose binding names a
+  principal that the store's
   scan flags can answer `unavailable` without writing a revision, while an otherwise allowed `retire` can still take
   effect. Where the `rationale` that a `put` or a `correct` stored is a JSON object whose member `source` is the string
   `memory_capture`, the form of the record that the product's capture writes, Read answers in its place that object's
