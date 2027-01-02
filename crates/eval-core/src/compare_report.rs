@@ -1022,7 +1022,7 @@ const NOT_THE_README: &str = "- The figures of this arm are on the production ro
 const BY_ITS_TOOLS: &str = "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent \
 of the history called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold where \
 the agent writes down every message, and corrects none that an earlier one left: the best case of that road for what \
-is kept, and not its ordinary one. In no arm does the script write into a memory of the harness's own, so a harness that \
+the user typed, and not its ordinary one. Nothing that the agent said or read is written down. In no arm does the script write into a memory of the harness's own, so a harness that \
 has one stands here without it, alone too.\n";
 
 const WHAT_THE_SCORES_LEAVE_OUT: &str = "\
