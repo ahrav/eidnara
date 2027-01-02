@@ -1371,7 +1371,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const pipedFileNoticed = new Set<string>();
     // Pi 1.10.0 puts piped input ahead of the files given with it, and the daemon knows a given file at a message's start
     // alone. Such a run has no interface, and its standard output carries the answer.
-    pi.on("input", ({ text }, ctx) => {
+    const tellFile = (text: string, ctx: ExtensionContext) => {
         try {
             const at = typeof text === "string" ? text.indexOf('<file name="/') : -1;
             const isBeside = at > 0 && text.includes("</file>", at) && !ctx.hasUI;
@@ -1387,7 +1387,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // Nothing of what was thrown is logged: it can quote the message.
             warn("the notice of a file beside piped input was not shown");
         }
-    });
+    };
+    // Told as the run starts, since nothing is kept of a prompt that another extension took away at the input; a message that joins a run already going starts none and is told as it comes in.
+    pi.on("before_agent_start", (run, ctx) => tellFile("prompt" in run ? run.prompt : "", ctx));
+    pi.on("input", (event, ctx) => void (event.streamingBehavior && tellFile(event.text, ctx)));
 
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");
