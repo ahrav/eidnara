@@ -40,6 +40,8 @@ const PRODUCTION_INPUTS_LOCK_PATH = "release/production-inputs.lock.json";
 export const MANIFEST_FILE_NAME = "payload-manifest.json";
 const PACKAGE_DOCS = ["README.md", "LICENSE", "NOTICE"] as const;
 const PACKAGE_FILES = ["payload", MANIFEST_FILE_NAME, ...PACKAGE_DOCS] as const;
+/** Every payload has the same libraries of others in it, so one file serves each package, and a build lays it there. */
+export const NOTICE_PATH = `${packageDir(PLATFORMS[0] as Platform)}/NOTICE`;
 const FORBIDDEN_PACKAGE_FIELDS = [
     "scripts",
     "dependencies",
@@ -661,6 +663,7 @@ export async function buildPayload(
     rmSync(payloadDir, { recursive: true, force: true });
     rmSync(manifestPath, { force: true });
     mkdirSync(outDir, { recursive: true });
+    if (NOTICE_PATH !== `${PAYLOAD_TARGET.dir}/NOTICE`) copyFileSync(join(rootDir, NOTICE_PATH), join(outDir, "NOTICE"));
 
     const launcherDest = join(outDir, LAUNCHER_PATH);
     const addonDest = join(outDir, ADDON_PATH);
@@ -773,15 +776,14 @@ export function validatePayloadPackageDir(rootDir: string, platform: Platform = 
     for (const field of FORBIDDEN_PACKAGE_FIELDS) {
         if (field in pkg) fail(`${where}: ${field} is not allowed`);
     }
-    for (const doc of PACKAGE_DOCS) {
-        if (lstatIfPresent(join(packagePath, doc))?.isFile() !== true) {
-            fail(`${dir}: missing ${doc}`);
-        }
-    }
     const manifestPresent = regularFilePresent(
         join(packagePath, MANIFEST_FILE_NAME),
         `${dir}/${MANIFEST_FILE_NAME}`,
     );
+    for (const doc of PACKAGE_DOCS) {
+        const at = doc === "NOTICE" && !manifestPresent ? NOTICE_PATH : `${dir}/${doc}`;
+        if (lstatIfPresent(join(rootDir, at))?.isFile() !== true) fail(`missing ${at}`);
+    }
     // npm packs `payload/` whether or not a manifest sits beside it, and `packages/shm-native/index.ts` refuses a package without one, so both must be present or both absent.
     if (payloadRootPresent(packagePath) && !manifestPresent) {
         fail(

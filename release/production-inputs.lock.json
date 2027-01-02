@@ -239,6 +239,64 @@
     "reason": "offline semantic-oracle evidence not yet recorded against real locked ORT/model bytes"
   },
   "platforms": {
+    "linux-arm64-gnu": {
+      "closures": {
+        "opencode": {
+          "1.19.6": {
+            "manifest_path": "release/harness-closures/opencode-linux-arm64-1.19.6.json",
+            "qualified": true,
+            "sha256": "bde7cc0d0cd9acaf7d23215c9a716c4ed5719686f723988fa1d4bf9243f4a147"
+          }
+        },
+        "pi": {
+          "1.10.0": {
+            "manifest_path": "release/harness-closures/pi-linux-arm64-1.10.0-node-24.24.0.json",
+            "qualified": true,
+            "sha256": "06f0e6e78e7ad62b87efaa95117131a17aeb96109a67fac13879e73d749780b3"
+          },
+          "1.11.0": {
+            "manifest_path": "release/harness-closures/pi-linux-arm64-1.11.0-node-24.24.0.json",
+            "qualified": true,
+            "sha256": "c847fb48d1306be131701a4a5d92942a87848f98f5a93d4fe55c03e758480f2c"
+          },
+          "1.12.0": {
+            "manifest_path": "release/harness-closures/pi-linux-arm64-1.12.0-node-24.24.0.json",
+            "qualified": true,
+            "sha256": "6ee1f5ee46d484fcdd1eb914cd22817595becce1e6a1c6a86b388d07b3a0d392"
+          }
+        }
+      },
+      "inputs": {
+        "ort_runtime": {
+          "archive": {
+            "member": "onnxruntime-linux-aarch64-1.24.2/lib/libonnxruntime.so.1.24.2",
+            "sha256": "6715b3d19965a2a6981e78ed4ba24f17a8c30d2d26420dbed10aac7ceca0085e",
+            "size_bytes": 7135756
+          },
+          "license": {
+            "approved_by": "host SPDX allowlist",
+            "redistribution_approved": true,
+            "spdx": "MIT"
+          },
+          "payload_path": "payload/ort/libonnxruntime.so",
+          "provenance": "lib/libonnxruntime.so.1.24.2 extracted from Microsoft ONNX Runtime v1.24.2 official CPU linux-aarch64 release archive SHA-256 6715b3d19965a2a6981e78ed4ba24f17a8c30d2d26420dbed10aac7ceca0085e, first published at https://github.com/microsoft/onnxruntime/releases/download/v1.24.2/onnxruntime-linux-aarch64-1.24.2.tgz and fetched from the project's byte-identical mirror of that archive",
+          "qualified": true,
+          "sha256": "e18fe095919d8613ead3a31ff78212bde4fad929418a9b48f49d61c829ed5c82",
+          "size_bytes": 18559840,
+          "source": "https://github.com/ahrav/eidnara/releases/download/host-inputs-2/onnxruntime-linux-aarch64-1.24.2.tgz"
+        }
+      },
+      "node_package": "node-linux-arm64",
+      "package_size_limits_bytes": {
+        "compressed_max": 471859200,
+        "unpacked_max": 943718400
+      },
+      "pi_runner_bytes": {
+        "archives": 62405358,
+        "copied": 139376760,
+        "unpacked": 216890022
+      }
+    },
     "linux-x64-gnu": {
       "closures": {
         "opencode": {
@@ -290,6 +348,11 @@
       "package_size_limits_bytes": {
         "compressed_max": 471859200,
         "unpacked_max": 943718400
+      },
+      "pi_runner_bytes": {
+        "archives": 62552414,
+        "copied": 142875120,
+        "unpacked": 220388430
       }
     }
   },
@@ -298,7 +361,7 @@
     "id": "eidnara-host-release",
     "version": "0.1.0"
   },
-  "release_contract_sha256": "0a8fb00b80a91ee0e2a7a98816d04c456bde1f7ee52657fd85fac15262d8d83c",
+  "release_contract_sha256": "dac0ddcbd8a1222339e422efb8e9719d2b8289c38972f4dbf09e64ae49430221",
   "rust_runtime": {
     "fastembed": "6.0.0",
     "ort": "2.0.0-rc.13",
