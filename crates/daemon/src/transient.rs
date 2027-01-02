@@ -328,6 +328,8 @@ pub(crate) struct LastWindow<'a> {
     pub(crate) first: Option<&'a str>,
     /// Whether the folds were reset since.
     pub(crate) is_reset: bool,
+    /// Whether that wait does not end only because the list could not be read ([`UNREAD_ONLY`]).
+    pub(crate) unread_only: bool,
 }
 
 /// The transient answers of one window, and the harness's own summaries in it, of which as little is kept. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, whether or not the list names its own tool.
@@ -411,9 +413,14 @@ impl TransientAnswers {
         let runs: BTreeSet<&str> = runs.collect();
         let commands = ids(&|row| is_a_persons_command(row, &runs));
         // Under the scope of the session no wait ends: one that the last pass left goes on from where it is awaited again.
-        let resumes_at = last.resumes_at(messages, known, tools.to_the_end);
+        // One that stands for want of a readable list alone goes on while the list cannot be read. It is none in what stays
+        // under the list as far as it was read, and none behind the repair: the window tells what is awaited there.
+        let is_over = last.unread_only && (read.is_some() || !tools.is_unread());
+        let goes_on = tools.to_the_end && !is_over;
+        let resumes_at = (!is_over).then(|| last.resumes_at(messages, known, goes_on));
+        let resumes_at = resumes_at.flatten();
         let mut is_awaited = resumes_at == Some(0);
-        let goes_on_at = resumes_at.filter(|_| tools.to_the_end);
+        let goes_on_at = resumes_at.filter(|_| goes_on);
         let mut is_latched = false;
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         // The calls so far whose results repeat them, by the id of their execution, and whether each is withheld.
@@ -1002,7 +1009,8 @@ impl TransientAnswers {
 impl<'a> LastWindow<'a> {
     pub(crate) fn of(meta: &'a ModuleMeta) -> Self {
         let behind = meta.transient_behind.as_deref();
-        let behind = behind.map(|behind| behind.strip_suffix(SUFFIX_FOLLOWS).unwrap_or(behind));
+        let unread_only = behind.is_some_and(|behind| behind.ends_with(UNREAD_ONLY));
+        let behind = behind.map(|behind| behind.trim_end_matches([SUFFIX_FOLLOWS, UNREAD_ONLY]));
         let kept = behind.and_then(|behind| behind.split_once('@'));
         Self {
             waits_behind: kept.map(|(_, behind)| behind).or(behind),
@@ -1012,6 +1020,7 @@ impl<'a> LastWindow<'a> {
             }
             .filter(|first| first.len() >= 8),
             is_reset: kept.is_some(),
+            unread_only,
         }
     }
 
@@ -1073,11 +1082,21 @@ pub(crate) fn place_of(mid: &str) -> String {
 
 /// Stands behind the place in the session's state where later messages followed the window. The answer is among them, or the user's next words are.
 const SUFFIX_FOLLOWS: char = '+';
+/// Stands behind the place where the wait does not end only because the list could not be read. It takes the place of
+/// [`SUFFIX_FOLLOWS`], which such a wait never has.
+const UNREAD_ONLY: char = '?';
 
 /// What the session's state keeps of the wait that `answers` leave ([`ModuleMeta::transient_behind`]). A wait that does not end goes by no later message.
 pub(crate) fn stored_wait(answers: &TransientAnswers, suffix_follows: bool) -> Option<String> {
     let mut behind = answers.waits_behind.clone()?;
-    behind.extend((suffix_follows && !answers.is_latched).then_some(SUFFIX_FOLLOWS));
+    // What stays under the list as far as it was read tells whether the wait would not end under a readable list either.
+    let unread = answers.unread.as_ref().filter(|unread| unread.is_now);
+    let suffix = match answers.is_latched {
+        true if unread.is_some_and(|unread| !unread.staying.is_latched) => Some(UNREAD_ONLY),
+        true => None,
+        false => suffix_follows.then_some(SUFFIX_FOLLOWS),
+    };
+    behind.extend(suffix);
     Some(behind)
 }
 

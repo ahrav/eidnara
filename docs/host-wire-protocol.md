@@ -3467,7 +3467,10 @@ message that the wait names, each block of which the daemon holds no stored row 
 the harness folds the daemon holds rows of withheld messages alone, so there this can also withhold what the model said
 ahead of the first transient result, once that result has left its message or the user has taken its turn back. A
 conversation that goes on under a new key takes the wait over if no pass of the new key has committed. On a route with
-the scope `"answer"` a stored wait ends with the next answer, and what a pass has withheld stays withheld.
+the scope `"answer"` a stored wait ends with the next answer, and what a pass has withheld stays withheld. A wait that does
+not end only because the list cannot be read, at a result of a tool that the list does not name as far as it reads, goes
+on while the list cannot be read, also behind a fold. Behind the repair it is none: the first pass under a readable list
+awaits what its window shows.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)

@@ -1311,6 +1311,69 @@ fn a_wait_of_the_sessions_scope_goes_on_at_a_later_pass() {
     }
 }
 
+/// A wait that does not end only because the list could not be read goes on while it cannot be read, also behind a fold,
+/// and is none behind the repair: what the agent says from then on is kept, the answer to the result of a tool that the
+/// repaired list does not name is taken up, and what the agent said later in those passes stays out. A repaired list that
+/// names the tool keeps the wait, and so does a wait that a tool of the list's readable part began, whatever a later
+/// list names. Each expectation is worked by hand from those rules. A walk that lets such a wait go on behind the
+/// repair withholds the new answer there, and one that drops it while the list cannot be read keeps the answer behind
+/// the fold.
+#[test]
+fn a_wait_for_want_of_a_readable_list_alone_ends_behind_the_repair() {
+    let to_the_end = super::transient_tests::to_the_end;
+    let unread = |names: &[&str]| {
+        let mut tools = to_the_end(names);
+        tools.add(&transient::TransientTools::every());
+        tools
+    };
+    type Rows = BTreeMap<String, Vec<BlockIdentity>>;
+    // One pass over a window of Pi's: what it withholds of the model's, the rows that it stores and the wait that it leaves.
+    let pass = |shown: &str,
+                first,
+                tools: &transient::TransientTools,
+                stored: &Rows,
+                behind: &Option<String>| {
+        let shown: Vec<&str> = shown.split(" | ").collect();
+        let (messages, native) = window("pi", first, &shown);
+        let meta = ModuleMeta {
+            transient_behind: behind.clone(),
+            first_message_digest: Some(id_digest("m3")),
+            ..ModuleMeta::default()
+        };
+        let last = LastWindow::of(&meta);
+        let answers = TransientAnswers::of(&messages, &native, tools, stored, last);
+        let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+        let rows = projection.with_covered_head().project(tools);
+        let rows: Rows = (stored.clone().into_iter())
+            .chain(rows.unwrap().identity_by_mid)
+            .collect();
+        let held = withheld(&answers, &messages).join(" ");
+        (held, rows, transient::stored_wait(&answers, false))
+    };
+    let behind = |mid: &str, mark: &str| Some(format!("{}{mark}", place_of(mid)));
+    let (begun, folded) = (
+        "ask | call lathe | result lathe | say | ask | say",
+        "ask | say",
+    );
+    let longer = format!("{begun} | {folded}");
+
+    // The list cannot be read and names no tool as far as it reads: the wait is for want of the list alone.
+    let (held, rows, wait) = pass(begun, 3, &unread(&[]), &Rows::new(), &None);
+    assert_eq!((&*held, &wait), ("m6#0 m8#0", &behind("m8", "?")));
+    let (held, _, again) = pass(folded, 9, &unread(&[]), &rows, &wait);
+    assert_eq!((&*held, again), ("m10#0", behind("m10", "?")));
+    let (held, _, left) = pass(&longer, 3, &to_the_end(&[VAULT]), &rows, &wait);
+    assert_eq!((&*held, left), ("m8#0", None));
+    let (held, _, left) = pass(&longer, 3, &to_the_end(&["lathe"]), &rows, &wait);
+    assert_eq!((&*held, left), ("m6#0 m8#0 m10#0", behind("m10", "")));
+
+    // The list names the tool as far as it reads: the wait is the list's own, and no later list ends it.
+    let (held, rows, wait) = pass(begun, 3, &unread(&["lathe"]), &Rows::new(), &None);
+    assert_eq!((&*held, &wait), ("m6#0 m8#0", &behind("m8", "")));
+    let (held, _, left) = pass(folded, 9, &to_the_end(&[VAULT]), &rows, &wait);
+    assert_eq!((&*held, left), ("m10#0", behind("m10", "")));
+}
+
 /// What a pass under `tools` stores of the window `shown`, whose messages are named from `m3` on, over what `stored` holds.
 fn stored_behind(
     harness: &str,
