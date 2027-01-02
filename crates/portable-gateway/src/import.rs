@@ -185,6 +185,7 @@ impl WorkspaceImport {
         let mut persons = owners.map_err(|word| refused(&word))?;
         for owner in persons.values() {
             let rows = read(owner).await?.into_iter();
+            // The workspace's own rows stand in `held` already, and a page of them for each person would fill the memory.
             held.extend(rows.filter(|row| row.own.is_some()));
         }
         let (missing, mut stored, mut dropped) =
