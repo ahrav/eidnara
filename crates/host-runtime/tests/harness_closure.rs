@@ -1,3 +1,6 @@
+#[path = "support/platform.rs"]
+mod platform;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
@@ -930,12 +933,14 @@ fn production_closures_from_environment_materialize() {
     )
     .expect("decode production inputs lock");
     let locked_pi = locked_pi(&lock, &pi_install);
+    let closures = platform::locked_platform(&lock)["closures"].clone();
     let locked = |harness: &str, field: &str| -> String {
         let entry = match harness {
             "pi" => &locked_pi,
             _ => &lock["harnesses"][harness],
         };
-        entry["closure"][field]
+        let version = entry["version"].as_str().expect("the locked version");
+        closures[harness][version][field]
             .as_str()
             .unwrap_or_else(|| panic!("lock names {field} for the {harness} closure"))
             .to_owned()
@@ -1502,7 +1507,9 @@ fn child_runs_the_closure_hook_at_a_provider_peer() {
     )
     .expect("decode production inputs lock");
     let locked_pi = locked_pi(&lock, &pi_install);
-    let manifest_path = locked_pi["closure"]["manifest_path"]
+    let version = locked_pi["version"].as_str().expect("the locked version");
+    let closures = &platform::locked_platform(&lock)["closures"];
+    let manifest_path = closures["pi"][version]["manifest_path"]
         .as_str()
         .expect("lock names the Pi closure manifest");
     let mut manifest: ClosureManifest = serde_json::from_slice(

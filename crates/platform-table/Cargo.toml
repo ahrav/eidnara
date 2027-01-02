@@ -1,0 +1,12 @@
+[package]
+name = "platform-table"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Reads the supported platforms of release/host-release.json for build scripts and sets cfg(supported_platform)."
+
+[dependencies]
+serde_json = { workspace = true }

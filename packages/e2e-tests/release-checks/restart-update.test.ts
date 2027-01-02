@@ -15,6 +15,7 @@
  *
  * `EIDNARA_E2E_UPDATE_FROM` names the install of the earlier release and `EIDNARA_E2E_UPDATE_TO` that of the newer one.
  */
+
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
@@ -41,6 +42,7 @@ import {
     type User,
 } from "../src/installed-update";
 import { foldedIn, numbered, numberedAnswer } from "../src/numbered-talk";
+import { PAYLOAD_PACKAGE } from "../src/payload-package";
 import {
     type Rule,
     requestsFor,
@@ -111,7 +113,7 @@ const named = (env: Record<string, string>): Record<string, string> =>
 
 const manifestOf = (release: string): string =>
     readFileSync(
-        join(release, "node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json"),
+        join(release, "node_modules/@eidnara", PAYLOAD_PACKAGE, "payload-manifest.json"),
         "utf8",
     );
 

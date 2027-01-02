@@ -5544,6 +5544,7 @@ const CLIENT_MODULES = [
     "shared/network-report.ts",
     "shared/open-files.ts",
     "shared/path-spelling.ts",
+    "shared/platform.ts",
     "shared/provider-address.ts",
     "shared/record-type-guard.ts",
     "shared/redaction.ts",

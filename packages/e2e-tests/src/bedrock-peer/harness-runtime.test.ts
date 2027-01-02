@@ -17,7 +17,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import lock from "../../../../release/production-inputs.lock.json";
+import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import { ensurePiInstall, piClosureEntrypoint, requireStartedOpencode } from "./harness-runtime";
 
 const temporary: string[] = [];
@@ -33,7 +33,8 @@ function scratch(prefix: string): string {
 
 const ENTRY = "node_modules/@sample/pi/dist/bundle/cli.js";
 const BYTES = "console.log(42);\n";
-const PREFIX_NAME = `pi-${lock.harnesses.pi.closure.sha256}`;
+const [PI] = lockedHarnessClosures("pi");
+const PREFIX_NAME = `pi-${PI?.manifest_sha256}`;
 
 const manifest = {
     source_roots: ["pi-install", "runtime"],
@@ -331,12 +332,9 @@ test("a run whose rename finds a prefix unlike its pins stops and names it", () 
 
 test("the Pi arm entrypoint is the file the closure pins as a pi process's bin", () => {
     const closure = JSON.parse(
-        readFileSync(
-            join(import.meta.dir, "../../../..", lock.harnesses.pi.closure.manifest_path),
-            "utf8",
-        ),
+        readFileSync(join(import.meta.dir, "../../../..", PI?.manifest_path ?? ""), "utf8"),
     ) as { entrypoint: string; nodes: Array<{ path: string; source_root: string }> };
-    const anchor = lock.harnesses.pi.closure.anchors["pi-install"].source_path;
+    const anchor = PI?.anchors["pi-install"]?.source_path;
     expect(piClosureEntrypoint("/install")).toBe(`/install/${anchor}`);
     const pinned = new Set(
         closure.nodes.filter((node) => node.source_root === "pi-install").map((node) => node.path),
