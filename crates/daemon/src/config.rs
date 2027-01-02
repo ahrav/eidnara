@@ -720,11 +720,21 @@ impl TierConfig {
         let (own, fault) = self.transient_tools();
         // A list that cannot be read stands in the place of what was listed, and not beside it.
         match own.is_unread() {
-            true => effective.transient_tools = own.in_place_of(&effective.transient_tools),
+            true => effective.transient_tools = own.beside(&effective.transient_tools),
             false => effective.transient_tools.add(&own),
         }
         let told = fault.map(|fault| format!("{}: {fault}", self.shown));
         warnings.splice(0..0, told);
+    }
+
+    /// Whether a load does not take this read of the user's file whole: it gives no object, or it holds what the user's tier
+    /// may not, so that an earlier document stands in for it.
+    fn is_refused(&self) -> bool {
+        let mut rejections = Vec::new();
+        if let Some(document) = &self.value {
+            authority_rejections(document, true, &mut rejections);
+        }
+        self.gives_no_object() || !rejections.is_empty()
     }
 
     /// Whether this read of a tier found no file at `path`, where that is one of the tier's own. Discovery takes the `.json` only where it finds no `.jsonc`.
@@ -1289,10 +1299,11 @@ impl ConfigCache {
         if let Some(found) = found {
             found.lists_tools_in(Arc::make_mut(&mut effective), &mut warnings);
         }
-        if let Some(list) = &kept_list {
+        if let Some((list, _)) = &kept_list {
             Arc::make_mut(&mut effective).transient_tools.add(list);
         }
-        if missing || review_off || kept_list.is_some() {
+        let is_kept = kept_list.is_some_and(|(_, is_missing)| is_missing);
+        if missing || review_off || is_kept {
             Arc::make_mut(&mut effective).opt_out_missing = true;
         }
         (effective, warnings)
@@ -1317,12 +1328,16 @@ impl ConfigCache {
         config
     }
 
-    /// The list that stands for the user's file, where `read`, whose lookup began and ended at `looked`, misses the file it is of. Any other read leaves its own list for the loads to come, unless a later lookup has seen the file or missed it by then.
+    /// The list that stands for the user's file beside what the load reads, and whether `read`, whose lookup began and
+    /// ended at `looked`, misses the file it is of. A read that the load does not take whole ([`TierConfig::is_refused`])
+    /// has what the admitted document and the kept list of its path gave beside its own, so that neither a miss between two
+    /// reads nor the file's next absence loses a tool or the wider scope. Any other read that finds its file has none, and
+    /// each that finds it leaves its list for the loads to come, unless a later lookup has seen the file or missed it by then.
     fn list_of_a_missing_file(
         &mut self,
         read: &TierConfig,
         looked: (Instant, Instant),
-    ) -> Option<TransientTools> {
+    ) -> Option<(TransientTools, bool)> {
         let (began, ended) = looked;
         if let Some(kept) = &mut self.kept_list {
             if read.misses(&kept.path) {
@@ -1336,20 +1351,32 @@ impl ConfigCache {
                     if young.is_none() && began > kept.seen {
                         kept.missed = Some(looked);
                     }
-                    return Some(kept.tools.clone());
+                    return Some((kept.tools.clone(), true));
                 }
             } else if ended < kept.missed.map_or(kept.seen, |(first, _)| first) {
                 return None;
             }
         }
-        let tools = read.transient_tools().0;
-        self.kept_list = (tools != TransientTools::default()).then(|| KeptList {
+        let mut tools = read.transient_tools().0;
+        let is_refused = read.is_refused();
+        if is_refused {
+            let admitted = self.admitted_user.as_ref();
+            let admitted = admitted.map(|held| held.tier.transient_tools().0);
+            let kept = self
+                .kept_list
+                .as_ref()
+                .filter(|kept| kept.path == read.path);
+            for earlier in admitted.iter().chain(kept.map(|kept| &kept.tools)) {
+                tools = tools.beside(earlier);
+            }
+        }
+        self.kept_list = (!tools.says_nothing()).then(|| KeptList {
             path: read.path.clone(),
-            tools,
+            tools: tools.clone(),
             seen: ended,
             missed: None,
         });
-        None
+        is_refused.then_some((tools, false))
     }
 
     /// Writes the line on the user's file that a daemon's start owes, unless a route's load wrote one first. It admits nothing: a document admitted at the start would stand in for a file that breaks ahead of the first route.
@@ -1779,8 +1806,16 @@ impl ConfigCache {
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
         }
-        // The user's file as it stands says whether the list can be read. A document that stands in for it adds its tools.
+        // The user's file as it stands says whether the list can be read. A document that stands in for it adds its tools,
+        // under the scope that its own read gave, also where that read took the scope from the file's text.
         if user_path.is_some() {
+            if let Some(held) = self
+                .admitted_user
+                .as_ref()
+                .filter(|_| !user_rejections.is_empty())
+            {
+                effective.transient_tools = held.tier.transient_tools().0.as_read();
+            }
             self.user.lists_tools_in(&mut effective, &mut warnings);
         }
         // An earlier version stands in for a refused file and does not undo that file's own no.
@@ -3235,10 +3270,10 @@ fn apply_key(
                 cfg.contradiction_candidates_enabled = enabled;
             }
         }
-        // The load reads the user's file once more, and answers there for a list that cannot be read.
+        // The load reads the user's file once more, and answers there for a list that cannot be read. Of a document that
+        // stands in for a later file, the names that were read and the scope stand, whatever warning it drew.
         ConfigKey::RetentionTransientTools => {
-            let (tools, fault) = TransientTools::read(Some(tier), false);
-            cfg.transient_tools = fault.map_or(tools, |_| TransientTools::default());
+            cfg.transient_tools = TransientTools::read(Some(tier), false).0.as_read();
         }
         ConfigKey::RetentionTransientScope => {}
         ConfigKey::VerifierEnabled => {

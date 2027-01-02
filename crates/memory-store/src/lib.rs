@@ -2702,6 +2702,10 @@ pub struct ModuleMeta {
     /// behind it later messages followed the window, nobody knows whose the step is, and the writes are taken. A reset of the
     /// folds puts the beginning of `first_message_digest`, or nothing, and an `@` ahead of it: the row names no message then,
     /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
+    /// Under `retention.transient_scope` at `"session"` the value stays set behind answers too, and where the window holds the
+    /// result no more: the wait goes to the session's end, has no `+`, and the writes are refused while it stands. A `?` in the
+    /// place of the `+` marks such a wait that stands only because the user's list could not be read; a value holds at most one
+    /// of the two marks. Behind the repair of the list a pass over a window that begins whole takes no `?` wait up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
     /// Whether a pass of the session has withheld anything as transient. What it withheld stays withheld once the user's list

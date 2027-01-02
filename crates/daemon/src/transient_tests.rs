@@ -13,17 +13,18 @@ pub(super) const VAULT: &str = "vault";
 const LEDGER: &str = "mcp__made__ledger";
 
 pub(super) fn listed(names: &[&str]) -> TransientTools {
-    TransientTools::read(
-        Some(&json!({ "retention": { "transient_tools": names } })),
-        false,
-    )
-    .0
+    let user = json!({ "retention": { "transient_tools": names } });
+    let (tools, fault) = TransientTools::read(Some(&user), false);
+    assert_eq!(fault, None, "{names:?}");
+    tools
 }
 
 /// The tools `names` under the scope of the session.
 pub(super) fn to_the_end(names: &[&str]) -> TransientTools {
     let retention = json!({ "transient_tools": names, "transient_scope": "session" });
-    TransientTools::read(Some(&json!({ "retention": retention })), false).0
+    let (tools, fault) = TransientTools::read(Some(&json!({ "retention": retention })), false);
+    assert_eq!(fault, None, "{names:?}");
+    tools
 }
 
 /// Every consent under which a result is kept is on.
@@ -1014,11 +1015,15 @@ fn a_list_that_cannot_be_read_makes_every_result_transient() {
                 assert!(config.transient_tools.matches(tool), "{name}: {tool}");
             }
         }
-        // A list that holds to the session's end is the same with no tool added under that scope.
-        let mut wider = to_the_end(&[]);
-        wider.add(&config.transient_tools);
+        // The scope shows on a list that names a tool, so each is told beside one tool more: a list that holds to the
+        // session's end is the same under that scope, and no other one is.
+        let beside = |mut tools: TransientTools| {
+            tools.add(&config.transient_tools);
+            tools
+        };
         let (is_to_the_end, is_no_scope) = (row["scope"] == "session", row["scope_fault"] == true);
-        assert_eq!(wider == config.transient_tools, is_to_the_end, "{name}");
+        let is_held = beside(to_the_end(&["crane"])) == beside(listed(&["crane"]));
+        assert_eq!(is_held, is_to_the_end, "{name}");
         let path = home.path().join("eidnara/eidnara.jsonc");
         let form = match (is_no_scope, is_to_the_end) {
             (true, _) => "line_of_the_scope",
@@ -1137,6 +1142,12 @@ fn a_list_stands_while_its_file_is_moved_aside() {
     };
     let one = || listed(&[VAULT]);
     let every = TransientTools::every;
+    // What the file that was moved aside listed stands beside a list that cannot be read.
+    let every_and_one = || {
+        let mut both = every();
+        both.add(&one());
+        both
+    };
     let none = TransientTools::default;
     for (user, json, stands, gone, removed) in [
         (
@@ -1172,14 +1183,14 @@ fn a_list_stands_while_its_file_is_moved_aside() {
             lists(json!([VAULT])).to_string(),
             Some("{".to_owned()),
             one(),
-            every(),
+            every_and_one(),
             every(),
         ),
         (
             beside("memory", json!({ "enabled": false })),
             Some("{".to_owned()),
             one(),
-            every(),
+            every_and_one(),
             every(),
         ),
         (
@@ -1196,6 +1207,21 @@ fn a_list_stands_while_its_file_is_moved_aside() {
             one(),
             to_the_end(&[VAULT]),
             to_the_end(&[VAULT]),
+        ),
+        // The scope of the file that was moved aside holds with its list, and goes with it.
+        (
+            scoped("session"),
+            Some(scoped("answer")),
+            to_the_end(&[VAULT]),
+            to_the_end(&[VAULT]),
+            one(),
+        ),
+        (
+            scoped("session"),
+            None,
+            to_the_end(&[VAULT]),
+            to_the_end(&[VAULT]),
+            none(),
         ),
     ] {
         let cache = Mutex::default();
@@ -1221,8 +1247,142 @@ fn a_list_stands_while_its_file_is_moved_aside() {
     }
 }
 
+/// What an earlier read of the user's file gave holds beside a later one that the load does not take whole: through a
+/// miss between the two, through the file's next absence, and whatever warning the earlier document drew. A list that
+/// cannot be read stands in the place of the names, under the wider scope, and one that reads again brings no `*` back.
+#[test]
+fn what_was_read_holds_beside_a_file_that_is_not_taken_whole() {
+    let (home, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let reader = config::tiers_with_the_users_in(home.path());
+    let file = home.path().join("eidnara/eidnara.jsonc");
+    std::fs::create_dir(file.parent().unwrap()).unwrap();
+    let whole =
+        r#"{ "retention": { "transient_tools": ["vault"], "transient_scope": "session" } }"#;
+    // Refused for a key of another block, with a list that reads, under the scope of the answer.
+    let refused =
+        r#"{ "compaction": { "enabled": "no" }, "retention": { "transient_tools": ["ledger"] } }"#;
+    let every_to_the_end = || TransientTools::read(None, true).0;
+    let loads = |cache: &Mutex<config::ConfigCache>, text: Option<&str>| {
+        match text {
+            Some(text) => std::fs::write(&file, text).unwrap(),
+            None => std::fs::remove_file(&file).unwrap(),
+        }
+        config::ConfigCache::load_for_project(cache, &*reader, project.path()).0
+    };
+    // The first document, what stands behind it, whether a load misses the file between the two, and what holds then and
+    // in the first load that misses the file behind it.
+    for (first, is_admitted, second, misses, holds, gone) in [
+        (
+            whole,
+            true,
+            "{",
+            true,
+            every_to_the_end(),
+            every_to_the_end(),
+        ),
+        (
+            whole,
+            true,
+            "{",
+            false,
+            every_to_the_end(),
+            every_to_the_end(),
+        ),
+        (
+            whole,
+            true,
+            refused,
+            true,
+            to_the_end(&["ledger", VAULT]),
+            to_the_end(&["ledger", VAULT]),
+        ),
+        (
+            whole,
+            true,
+            refused,
+            false,
+            to_the_end(&[VAULT, "ledger"]),
+            to_the_end(&["ledger", VAULT]),
+        ),
+        // A scope of another value beside a list that reads.
+        (
+            r#"{ "retention": { "transient_tools": ["vault"], "transient_scope": "sesion" } }"#,
+            true,
+            "{",
+            false,
+            every_to_the_end(),
+            every_to_the_end(),
+        ),
+        (
+            r#"{ "retention": { "transient_tools": ["vault"], "transient_scope": "sesion" } }"#,
+            true,
+            refused,
+            false,
+            to_the_end(&[VAULT, "ledger"]),
+            to_the_end(&["ledger", VAULT]),
+        ),
+        // A list that cannot be read under the scope of the session, and a block that is none where the text names the scope.
+        (
+            r#"{ "retention": { "transient_tools": "vault", "transient_scope": "session" } }"#,
+            true,
+            refused,
+            false,
+            to_the_end(&["ledger"]),
+            to_the_end(&["ledger"]),
+        ),
+        (
+            r#"{ "retention": "transient_scope" }"#,
+            true,
+            refused,
+            false,
+            to_the_end(&["ledger"]),
+            to_the_end(&["ledger"]),
+        ),
+        // Nothing holds of a first document that names neither a tool nor the scope.
+        (
+            "{}",
+            true,
+            "{",
+            true,
+            TransientTools::every(),
+            TransientTools::every(),
+        ),
+    ] {
+        let case = format!("{first} then {second}, a miss between them: {misses}");
+        let cache = Mutex::default();
+        let admitted = loads(&cache, Some(first));
+        let is_whole = admitted.admission == config::ConfigAdmission::Admitted;
+        assert_eq!(is_whole, is_admitted, "{case}");
+        if misses {
+            let aside = loads(&cache, None);
+            assert_eq!(aside.transient_tools, admitted.transient_tools, "{case}");
+        }
+        let later = loads(&cache, Some(second));
+        assert_eq!(later.transient_tools, holds, "{case}");
+        assert_eq!(later.transient_tools.refusal(), holds.refusal(), "{case}");
+        assert!(!later.opt_out_missing, "{case}");
+        let aside = loads(&cache, None);
+        assert_eq!(aside.transient_tools, gone, "{case}");
+        assert!(aside.opt_out_missing, "{case}");
+    }
+    // A whole file that the load takes narrows the scope again, and its list alone holds for the file's absence.
+    let cache = Mutex::default();
+    loads(&cache, Some(whole));
+    loads(&cache, Some("{"));
+    let narrow = r#"{ "retention": { "transient_tools": ["vault"] } }"#;
+    assert_eq!(
+        loads(&cache, Some(narrow)).transient_tools,
+        listed(&[VAULT])
+    );
+    assert_eq!(loads(&cache, None).transient_tools, listed(&[VAULT]));
+    std::thread::sleep(config::REMOVAL_WAIT);
+    let removed = config::ConfigCache::load_for_project(&cache, &*reader, project.path()).0;
+    assert_eq!(removed.transient_tools, TransientTools::default());
+}
+
 /// An open looks twice where the first look misses a project's opt-out. The second look finds the user's file gone and an
-/// `eidnara.json` in its place that cannot be read, so the route that it binds has every tool listed.
+/// `eidnara.json` in its place that cannot be read, so the route that it binds has every tool listed. Each route is
+/// bound with the list under the scope that the user's file gave, which holds for the file's absence too.
 #[tokio::test]
 async fn a_route_binds_by_the_file_that_its_last_look_found() {
     let (mut handler, _store, dir, project) =
@@ -1233,7 +1393,7 @@ async fn a_route_binds_by_the_file_that_its_last_look_found() {
     for (file, text) in [
         (
             &user,
-            r#"{ "retention": { "transient_tools": ["vault"] } }"#,
+            r#"{ "retention": { "transient_tools": ["vault"], "transient_scope": "session" } }"#,
         ),
         (&theirs, r#"{ "memory": { "enabled": false } }"#),
     ] {
@@ -1265,6 +1425,11 @@ async fn a_route_binds_by_the_file_that_its_last_look_found() {
             .unwrap_or_else(|_| panic!("a bound route"));
         assert!(bound.config.transient_tools.matches(VAULT));
         assert_eq!(bound.config.transient_tools.matches("abacus"), matches_all);
+        let held = to_the_end(&[VAULT]);
+        assert_eq!(bound.config.transient_tools.refusal(), held.refusal());
+        if !matches_all {
+            assert_eq!(bound.config.transient_tools, held);
+        }
         assert_eq!(looks.load(Ordering::SeqCst), looked);
         let _ = std::fs::remove_file(&theirs);
     }

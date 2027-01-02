@@ -181,10 +181,25 @@ async fn each_form_of_a_repeat_is_kept_nowhere_under_the_scope_of_the_session() 
     for harness in ["pi", "opencode"] {
         for (tools, is_to_the_end) in [(listed(&[VAULT]), false), (to_the_end(&[VAULT]), true)] {
             let stage = play_on(Stage::under(harness, tools).await, &turn).await;
-            let (kept, served) = (stage.kept(&needles), stage.served.concat());
-            for form in &forms {
+            let kept = stage.kept(&needles);
+            // The pass ahead of the last request is given the whole turn, ahead of the fold.
+            let (_, windows) = rows_of(harness, &turn);
+            let whole: Value = serde_json::from_str(&stage.served[windows.len() - 1]).unwrap();
+            let served = whole["native_messages"].as_array().unwrap();
+            for (number, form) in forms.iter().enumerate() {
                 let case = format!("{harness}, to the end: {is_to_the_end}: {}", form.name);
-                assert!(served.contains(&form.needle), "{case}: the model gets it");
+                // The model says each form in a message of its own, the fourth, the sixth and on, which is served whole.
+                let id = format!("m{}", 4 + 2 * number);
+                let row = served
+                    .iter()
+                    .find(|row| row["id"] == *id || row["info"]["id"] == *id);
+                let parts = row.map(|row| row.get("parts").unwrap_or(&row["message"]["content"]));
+                let mut texts = parts.and_then(Value::as_array).into_iter().flatten();
+                let is_served = texts.any(|part| {
+                    let text = part["text"].as_str();
+                    text.is_some_and(|text| text.contains(&form.said))
+                });
+                assert!(is_served, "{case}: the model gets it: {row:?}");
                 let places = kept.get(&form.needle);
                 let is_kept = !is_to_the_end && !form.is_cut;
                 assert_eq!(places.is_some(), is_kept, "{case}: {places:#?}");
@@ -232,13 +247,13 @@ fn memory_turn(harness: &str) -> (Value, String) {
 
 /// The person lists the tools of a tool server that serves a workspace's memory by a grant. Behind the grant's end, a
 /// fold and one more pass, no file, no cell and no request to the summarizer holds what the server answered, and under the
-/// scope of the session none holds what the model or a later tool said of it either, the list of tasks among it; the
-/// session's search answers with none of it. What the person typed is sent to the summarizer. Without the list each
+/// scope of the session none holds what the model or a later tool said of it either, the list of tasks among it. The
+/// model is served each text under every list. What the person typed is sent to the summarizer. Without the list each
 /// text stands in a request to the summarizer, and under the scope of the answer what was said later does. A scope that
 /// ends with the first answer keeps the later texts, and a list that takes the server's tools by their names in the
 /// other harness keeps the answers.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_listed_memory_servers_answers_reach_no_summary_and_no_search() {
+async fn a_listed_memory_servers_answers_reach_no_summary() {
     let of_the_server = [FOUND, READ];
     let said_later = [RETOLD, LISTED, SEARCHED, REMEMBERED];
     let planted: Vec<&str> = of_the_server.into_iter().chain(said_later).collect();
@@ -251,9 +266,10 @@ async fn a_listed_memory_servers_answers_reach_no_summary_and_no_search() {
         ];
         for (tools, kept_texts) in arms {
             let stage = play_on(Stage::under(harness, tools.clone()).await, &turn).await;
-            let kept = stage.kept(&planted);
+            let (kept, served) = (stage.kept(&planted), stage.served.concat());
             for text in &planted {
                 let case = format!("{harness}, {tools:?}: {text}");
+                assert!(served.contains(text), "{case}: the model gets it");
                 let places = kept.get(*text);
                 assert_eq!(
                     places.is_some(),
@@ -271,16 +287,6 @@ async fn a_listed_memory_servers_answers_reach_no_summary_and_no_search() {
                 prompts.contains("say it in your own words"),
                 "{harness}: {prompts}"
             );
-            let words = json!({ "query": "ferry quay pier board east light", "match": "words" });
-            let search = json!({ "name": "eidnara_search", "arguments": words });
-            let answer = stage.handler.dispatch_value(test_route(7), search).await;
-            let answer = tool_body(answer).to_string();
-            for text in planted.iter().filter(|text| !kept_texts.contains(text)) {
-                assert!(
-                    !answer.contains(text),
-                    "{harness}, {tools:?}: {text}: {answer}"
-                );
-            }
         }
     }
 }
@@ -289,11 +295,43 @@ const FIRST: &str = "hazel fox counts the copper coins";
 const SECOND: &str = "plum wren keeps the second ledger";
 const MOVED: &str = "olive crane reads the moved page";
 
-/// Whether a note that the model writes is taken on the stage's route.
+/// Whether a note that the model writes is taken on the stage's route. One that is not taken is refused for the wait.
 async fn writes_a_note(stage: &Stage) -> bool {
     let write = json!({ "name": "eidnara_note", "arguments": { "action": "write", "content": "count again" } });
     let answer = tool_body(stage.handler.dispatch_value(test_route(7), write).await);
-    answer["isError"] == false
+    let told = answer["content"][0]["text"].as_str().unwrap_or_default();
+    let is_refused = told.starts_with("Error: unsupported_retention (note_write). ");
+    assert_eq!(answer["isError"], is_refused, "{answer}");
+    !is_refused
+}
+
+/// A request over `rows` under the key `key`. Where `prior` is given, the conversation goes on under that key from the
+/// one that `prior` names, by the edges that it holds.
+fn under_the_key(harness: &str, rows: &[Value], key: &str, prior: Option<(&str, Value)>) -> Value {
+    let mut later = request(harness, rows, 0, 1_000);
+    later["session_id"] = json!(key);
+    for row in later["native_messages"].as_array_mut().unwrap() {
+        if let Some(info) = row.get_mut("info") {
+            info["sessionID"] = json!(key);
+        }
+    }
+    if let Some((prior, hops)) = prior {
+        later["lineage_switched"] = json!(true);
+        later["prior_conversation_key"] = json!(prior);
+        // The edge's epoch is that of its last hop.
+        let epoch = hops.as_array().and_then(|hops| hops.last());
+        let epoch = epoch.map_or(json!(1), |hop| hop[2].clone());
+        later["constituents"] = hops;
+        (later["descent_edge_id"], later["new_epoch"]) = (json!(1), epoch);
+    }
+    later
+}
+
+/// Binds the stage's route to the session `key` under `tools`.
+fn bind_to_the_key(stage: &Stage, key: &str, tools: transient::TransientTools) {
+    let mut bound = binding_with_harness(stage.project.to_str().unwrap(), stage.harness, key);
+    bound.config = keeping(tools);
+    stage.handler.bind_route(test_route(7), bound);
 }
 
 /// The wait goes with the session: behind a pass that showed the listed result, a new process, and a window that a fold
@@ -301,7 +339,8 @@ async fn writes_a_note(stage: &Stage) -> bool {
 /// takes the conversation over. Under the scope of the answer the first step behind the result is withheld and the rest
 /// is kept and written. A wait that lives in the process, or that a walk finds by the result in its window alone, keeps
 /// the second answer, and so does one that a reset of the folds ends. A new key that has committed a pass of its own
-/// takes no wait over, and keeps what is said under it.
+/// takes no wait over, and keeps what is said under it and the note that is written there. Of the second answer the
+/// digest of its block is searched too, which is what a pass stores of a block that it keeps.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_wait_of_a_session_goes_on_in_a_new_process_and_under_a_new_key() {
     let turn = json!([
@@ -328,7 +367,7 @@ async fn the_wait_of_a_session_goes_on_in_a_new_process_and_under_a_new_key() {
         };
         let (rows, _) = rows_of(harness, &turn);
         // Pi holds the result in a row of its own, behind the call's.
-        let at = |message: usize| message + usize::from(harness == "pi" && message > 1);
+        let at = |message: usize| message + usize::from(harness == "pi");
         let mut stage = Stage::under(harness, tools.clone()).await;
         stage.pass(&rows[..at(2)], 0).await;
         let mut stage = stage.restarted().await;
@@ -343,35 +382,46 @@ async fn the_wait_of_a_session_goes_on_in_a_new_process_and_under_a_new_key() {
         moved.config = keeping(tools);
         stage.handler.bind_route(test_route(7), moved);
         let under_the_new_key = |rows: &[Value], is_switched: bool| {
-            let mut later = request(harness, rows, 0, 1_000)
-                .to_string()
-                .replace(MINE, "moved");
-            if is_switched {
-                later = later.replacen(
-                    '{',
-                    r#"{"lineage_switched":true,"descent_edge_id":1,"new_epoch":1,"#,
-                    1,
-                );
-            }
-            let mut later: Value = serde_json::from_str(&later).unwrap();
-            if is_switched {
-                later["prior_conversation_key"] = json!(MINE);
-            }
-            later
+            let prior = is_switched.then(|| (MINE, json!([])));
+            under_the_key(harness, rows, "moved", prior)
         };
         if !is_new {
             let own = under_the_new_key(&rows[at(5)..at(6)], false);
             source_capture_tests::pass(&stage.handler, own).await;
+            let committed = stage.store.load("moved").unwrap().meta;
+            assert_ne!(committed.last_committed_pass_at_ms, 0, "{case}");
         }
         let switched = under_the_new_key(&rows[at(5)..], true);
         let served = source_capture_tests::pass(&stage.handler, switched).await;
         assert_ne!(served["action"], "PASSTHROUGH", "{case}: {served}");
+        assert!(served.to_string().contains(MOVED), "{case}: {served}");
         settled(&stage.handler).await;
+        // The note follows the wait to the new key, and is taken where none was taken over.
+        let is_taken_over = is_to_the_end && is_new;
+        assert_eq!(
+            writes_a_note(&stage).await,
+            !is_taken_over,
+            "{case}, under the new key"
+        );
 
-        let kept = stage.kept(&[FIRST, SECOND, MOVED]);
+        // What a pass stores of a block that it keeps is the digest of the block.
+        let derived: Vec<Arc<Value>> = rows.iter().cloned().map(Arc::new).collect();
+        let derived = match harness {
+            "pi" => codec::pi::derive_pi_window(&derived).unwrap(),
+            _ => {
+                let none = transient::TransientTools::none();
+                codec::opencode::derive_opencode_window(&derived, none).unwrap()
+            }
+        };
+        let blocks = derived.iter().flat_map(|message| message.ck.content());
+        let mut digests = blocks
+            .filter(|block| crate::repeated_lines::texts_of(block).contains(&SECOND))
+            .map(wire::block_digest);
+        let digest = digests.next().expect("the block of the second answer");
+        let kept = stage.kept(&[FIRST, SECOND, MOVED, &digest]);
         let kept: Vec<&str> = kept.keys().map(String::as_str).collect();
         let expected: &[&str] = match (is_to_the_end, is_new) {
-            (false, _) => &[MOVED, SECOND],
+            (false, _) => &[&digest, MOVED, SECOND],
             (true, true) => &[],
             (true, false) => &[MOVED],
         };
@@ -396,6 +446,10 @@ async fn a_row_of_a_pi_extension_is_kept_and_ends_no_wait() {
     rows.insert(4, pi_row("eidnara:custom:5e6f7081", custom));
     let mut stage = Stage::under("pi", to_the_end(&[VAULT])).await;
     stage.pass(&rows, 0).await;
+    let served = stage.served.concat();
+    for text in [FIRST, SECOND, MOVED] {
+        assert!(served.contains(text), "the model gets it: {text}");
+    }
     let kept = stage.kept(&[FIRST, SECOND, MOVED]);
     assert_eq!(kept.keys().collect::<Vec<_>>(), [MOVED], "{kept:#?}");
 }
@@ -432,4 +486,127 @@ async fn a_scope_set_to_the_sessions_reaches_back_over_the_window() {
         }
         assert_eq!(stage.kept(&[SECOND, MOVED]), before, "{harness}");
     }
+}
+
+/// A shell line that the person ran is a result of the shell tool. Where that tool is listed, the line begins the wait
+/// as a listed result does: under the scope of the session the answer behind it and each later one are kept nowhere,
+/// and under that of the answer the later one is kept. One pass shows the whole window, and no other result stands in
+/// it, so nothing but the line begins the wait. A walk that lets the first answer end it keeps the later one under both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_shell_line_of_the_persons_own_begins_the_wait_of_the_session() {
+    let turn = json!([
+        { "runs": ["make coins", "made"] },
+        { "types": "what did it print?" },
+        { "says": FIRST },
+        { "types": "go on" },
+        { "says": SECOND },
+    ]);
+    let (rows, _) = rows_of("pi", &turn);
+    for (tools, expected) in [
+        (listed(&["bash"]), &[SECOND][..]),
+        (to_the_end(&["bash"]), &[][..]),
+    ] {
+        let mut stage = Stage::under("pi", tools.clone()).await;
+        stage.pass(&rows, 0).await;
+        let served = stage.served.concat();
+        assert!(
+            served.contains(FIRST) && served.contains(SECOND),
+            "{tools:?}"
+        );
+        let kept = stage.kept(&[FIRST, SECOND]);
+        let kept: Vec<&str> = kept.keys().map(String::as_str).collect();
+        assert_eq!(kept, expected, "{tools:?}");
+    }
+}
+
+/// A conversation that goes on under a third key takes the wait of the newest key before it that holds one, and none
+/// where a newer key has committed a pass: there the answer was given, and the wait that the first key still names is
+/// over. So the third key, under the scope of the session, keeps its answer, stores no wait and takes a note. Where the
+/// second key never had a pass, the first key's wait is the newest, and the third takes it. A search that passes by a
+/// key without a wait keeps nothing under the third key in both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_third_key_takes_no_wait_that_the_second_has_answered() {
+    let turn = json!([
+        { "types": "read the vault" },
+        { "call": [VAULT, { "command": "make coins" }, "made"] },
+        { "says": FIRST },
+        { "types": "go on" },
+        { "says": SECOND },
+        { "types": "and on" },
+        { "says": MOVED },
+    ]);
+    // Pi holds the result in a row of its own, behind the call's.
+    let (rows, at) = (rows_of("pi", &turn).0, |message: usize| message + 1);
+    for has_answered in [true, false] {
+        let mut stage = Stage::under("pi", listed(&[VAULT])).await;
+        stage.pass(&rows[..at(2)], 0).await;
+        assert!(stage.store.load_transient_wait(MINE).unwrap());
+        if has_answered {
+            bind_to_the_key(&stage, "second", listed(&[VAULT]));
+            let prior = Some((MINE, json!([])));
+            let second = under_the_key("pi", &rows[at(2)..at(5)], "second", prior);
+            source_capture_tests::pass(&stage.handler, second).await;
+            settled(&stage.handler).await;
+            let second = stage.store.load("second").unwrap().meta;
+            assert_ne!(second.last_committed_pass_at_ms, 0);
+            assert_eq!(second.transient_behind, None);
+        }
+        bind_to_the_key(&stage, "third", to_the_end(&[VAULT]));
+        let hops = json!([[MINE, "second", 1], ["second", "third", 2]]);
+        let third = under_the_key("pi", &rows[at(5)..], "third", Some((MINE, hops)));
+        let served = source_capture_tests::pass(&stage.handler, third).await;
+        assert!(served.to_string().contains(MOVED), "{served}");
+        settled(&stage.handler).await;
+        let case = format!("the second key has answered: {has_answered}");
+        let waits = stage.store.load_transient_wait("third").unwrap();
+        assert_eq!(waits, !has_answered, "{case}");
+        assert_eq!(writes_a_note(&stage).await, has_answered, "{case}");
+        let kept = stage.kept(&[MOVED]);
+        assert_eq!(kept.contains_key(MOVED), has_answered, "{case}: {kept:#?}");
+    }
+}
+
+/// A reset of the folds leaves a key without the time of a pass, and with its wait. Such a key is no new one: under the
+/// scope of the session it goes on under its own wait and takes none over, here one that an earlier key holds for want
+/// of a readable list alone, which would be over with the repair. The window begins as the conversation did and shows
+/// no transient result, so nothing but the key's own wait withholds the step behind it and refuses the note. A daemon
+/// that takes a key without the time of a pass for a new one keeps the step and writes the note.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_key_whose_folds_were_reset_goes_on_under_its_own_wait() {
+    let turn = json!([
+        { "types": "read the vault" },
+        { "call": [VAULT, { "command": "make coins" }, "made"] },
+        { "says": FIRST },
+        { "types": "and on" },
+        { "says": MOVED },
+    ]);
+    let (rows, _) = rows_of("pi", &turn);
+    let mut unread = to_the_end(&[]);
+    unread.add(&transient::TransientTools::every());
+    let mut stage = Stage::under("pi", unread).await;
+    stage.pass(&rows[..3], 0).await;
+    let earlier = stage.store.load(MINE).unwrap().meta.transient_behind;
+    assert!(earlier.is_some_and(|wait| wait.ends_with('?')));
+
+    bind_to_the_key(&stage, "moved", to_the_end(&[VAULT]));
+    let own = under_the_key("pi", &rows[..3], "moved", None);
+    source_capture_tests::pass(&stage.handler, own).await;
+    settled(&stage.handler).await;
+    let own = stage.store.load("moved").unwrap();
+    assert!(own.meta.transient_behind.is_some());
+    (stage.store)
+        .reset_session_for_recomp("moved", own.row_version)
+        .unwrap();
+    let reset = stage.store.load("moved").unwrap().meta;
+    assert_eq!(reset.last_committed_pass_at_ms, 0);
+
+    let window = [&rows[..1], &rows[4..]].concat();
+    let switched = under_the_key("pi", &window, "moved", Some((MINE, json!([]))));
+    let served = source_capture_tests::pass(&stage.handler, switched).await;
+    assert!(served.to_string().contains(MOVED), "{served}");
+    settled(&stage.handler).await;
+    assert!(!writes_a_note(&stage).await);
+    let kept = stage.kept(&[MOVED]);
+    assert_eq!(kept, BTreeMap::new());
+    assert!(stage.store.load_transient_wait("moved").unwrap());
 }

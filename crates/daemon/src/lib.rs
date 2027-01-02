@@ -8697,7 +8697,8 @@ impl HandlerCore {
         matches!(waits, Some(Ok(true)))
     }
 
-    /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window
+    /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window, or
+    /// stands behind one under the scope of the session, where the wait does not end with an answer
     /// ([`memory_store::ModuleMeta::transient_behind`]), also where the user's list names no tool any more. A state that
     /// cannot be read counts as such a step on a route that lists one. On a route that lists none a wait that cannot be read tells
     /// of no step, and neither does a session of another root; a told wait counts where the rest of the state cannot be read.

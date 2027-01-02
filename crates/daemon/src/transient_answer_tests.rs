@@ -42,6 +42,9 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
                             json!({ "type": "toolCall", "id": format!("c-{tool}"), "name": tool, "arguments": { "command": "made" } })
                         }
                         None if part == "step" => json!({ "type": "step-start" }),
+                        None if part == "think" => {
+                            json!({ "type": "thinking", "thinking": "made" })
+                        }
                         None => text(part),
                     };
                     assistant("stop", shown.split(", ").map(part).collect())
@@ -146,6 +149,25 @@ fn withheld(answers: &TransientAnswers, messages: &[Arc<IngressMessage>]) -> Vec
         .filter(|(mid, index)| answers.hold(mid, *index))
         .map(|(mid, index)| format!("{mid}#{index}"))
         .collect()
+}
+
+/// What passes have stored of the blocks of each message: its id, the kind of a block and what stands for its digest,
+/// with `, unread` behind a word that stands for want of a readable list alone.
+fn stored(rows: &[[&str; 3]]) -> BTreeMap<String, Vec<BlockIdentity>> {
+    let mut stored = BTreeMap::<_, Vec<_>>::new();
+    for [mid, kind_tag, word] in rows {
+        let (word, unread_list) = match word.strip_suffix(", unread") {
+            Some(word) => (word, true),
+            None => (*word, false),
+        };
+        let block = BlockIdentity {
+            kind_tag: kind_tag.to_string(),
+            byte_fingerprint: word.to_string(),
+            unread_list,
+        };
+        stored.entry(mid.to_string()).or_default().push(block);
+    }
+    stored
 }
 
 /// Each window with the blocks of it that are transient answers, and whether a transient result waits for one at its end,
@@ -298,25 +320,6 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
 #[test]
 fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
     let tools = listed(&[VAULT]);
-    let stored = |rows: &[[&str; 3]]| -> BTreeMap<String, Vec<BlockIdentity>> {
-        let row = |[mid, kind_tag, word]: &[&str; 3]| {
-            let (word, unread_list) = match word.strip_suffix(", unread") {
-                Some(word) => (word, true),
-                None => (*word, false),
-            };
-            let block = BlockIdentity {
-                kind_tag: kind_tag.to_string(),
-                byte_fingerprint: word.to_string(),
-                unread_list,
-            };
-            (mid.to_string(), block)
-        };
-        let mut stored = BTreeMap::<_, Vec<_>>::new();
-        for (mid, block) in rows.iter().map(row) {
-            stored.entry(mid).or_default().push(block);
-        }
-        stored
-    };
     let (kept, none) = (stored(&[["m3", "text", "a digest"]]), stored(&[]));
     let (digest, word) = ("a digest", TRANSIENT_DIGEST);
     let kinds = ["opaque", "tool_call", "tool_result", "opaque", "text"];
@@ -1123,6 +1126,33 @@ fn under_the_scope_of_the_session_the_wait_does_not_end() {
     );
     let answers = TransientAnswers::of(&messages, &native, &none, &BTreeMap::new(), last);
     assert_eq!(answers, TransientAnswers::default());
+    // Nor does it where an earlier list has left a wait or a withheld result: the first answer is withheld as under the
+    // scope of the answer, the next one is kept, and the wait is over. A scope that held without a list would withhold
+    // the next one too and leave a wait.
+    let shown = ["call vault", "result vault", "say", "ask", "say"];
+    let (messages, native) = window("pi", 3, &shown);
+    let word = TRANSIENT_DIGEST;
+    let waits = ModuleMeta {
+        transient_behind: Some(place_of("m4")),
+        ..ModuleMeta::default()
+    };
+    let answered = ModuleMeta::default();
+    for (known, meta, expected) in [
+        (stored(&[["m4", "tool_result", word]]), &waits, "m4#0 m5#0"),
+        (
+            stored(&[["m4", "tool_result", word], ["m5", "text", word]]),
+            &answered,
+            "m4#0 m5#0",
+        ),
+    ] {
+        for tools in [listed(&[]), super::transient_tests::to_the_end(&[])] {
+            let last = LastWindow::of(meta);
+            let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
+            assert_eq!(withheld(&answers, &messages).join(" "), expected);
+            assert_eq!(transient::stored_wait(&answers, false), None, "{tools:?}");
+            assert_eq!(tools.refusal(), listed(&[VAULT]).refusal());
+        }
+    }
     // A bare text of Pi's has no block: each one behind the result is an answer under the scope of the session.
     let shown = ["call vault", "result vault", "bare", "ask", "bare"];
     let (messages, native) = window("pi", 0, &shown);
@@ -1146,19 +1176,6 @@ fn under_the_scope_of_the_session_the_wait_does_not_end() {
 /// ahead of a turn that was taken back. A session that Eidnara folds keeps the first durable.
 #[test]
 fn a_wait_of_the_sessions_scope_goes_on_at_a_later_pass() {
-    let stored = |rows: &[[&str; 3]]| -> BTreeMap<String, Vec<BlockIdentity>> {
-        let mut stored = BTreeMap::<_, Vec<_>>::new();
-        for [mid, kind_tag, word] in rows {
-            let (kind_tag, byte_fingerprint) = (kind_tag.to_string(), word.to_string());
-            let block = BlockIdentity {
-                kind_tag,
-                byte_fingerprint,
-                unread_list: false,
-            };
-            stored.entry(mid.to_string()).or_default().push(block);
-        }
-        stored
-    };
     let (digest, word) = ("a digest", TRANSIENT_DIGEST);
     // The window from `m3` on; the stored identities; the message behind which the last pass left the wait; the names on
     // the list; what `"answer"` withholds and whether it waits at the end; what `"session"` withholds, which always waits.
@@ -1286,6 +1303,56 @@ fn a_wait_of_the_sessions_scope_goes_on_at_a_later_pass() {
             ("m4#0", false),
             "m4#0 m6#0",
         ),
+        (
+            "the user took the turn back in a session that Eidnara folds, and what the model said ahead of it was kept",
+            "pi",
+            "say | ask | say | ask | say",
+            stored(&[["m3", "text", digest], ["m5", "text", digest]]),
+            Some("m9"),
+            VAULT,
+            ("", false),
+            "m7#0",
+        ),
+        (
+            "the message of the wait has gained a step, and its rows tell what it said ahead of that",
+            "opencode",
+            "step, say, step, say",
+            stored(&[["m3", "opaque", digest], ["m3", "text", digest]]),
+            Some("m3"),
+            VAULT,
+            ("", true),
+            "m3#2 m3#3",
+        ),
+        (
+            "the message of the wait has gained a text, with no mark of a step ahead of it",
+            "pi",
+            "say, say",
+            stored(&[["m3", "text", digest]]),
+            Some("m3"),
+            VAULT,
+            ("", true),
+            "m3#1",
+        ),
+        (
+            "it has gained what the model thought",
+            "pi",
+            "say, think",
+            stored(&[["m3", "text", digest]]),
+            Some("m3"),
+            VAULT,
+            ("", true),
+            "m3#1",
+        ),
+        (
+            "it has gained a call",
+            "pi",
+            "say, call lathe",
+            stored(&[["m3", "text", digest]]),
+            Some("m3"),
+            VAULT,
+            ("", true),
+            "m3#1",
+        ),
     ];
     for (case, harness, shown, known, behind, name, of_the_answer, to_the_end) in table {
         let shown: Vec<&str> = shown.split(" | ").collect();
@@ -1296,29 +1363,55 @@ fn a_wait_of_the_sessions_scope_goes_on_at_a_later_pass() {
             ..ModuleMeta::default()
         };
         let scopes = [
-            (listed(&[name]), of_the_answer),
+            (listed(&[name]), of_the_answer, false),
             (
                 super::transient_tests::to_the_end(&[name]),
                 (to_the_end, true),
+                true,
             ),
         ];
-        for (tools, (expected, waits)) in scopes {
+        for (tools, (expected, waits), is_to_the_end) in scopes {
             let last = LastWindow::of(&meta);
             let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
             let case = format!("{case}: {tools:?}");
             assert_eq!(withheld(&answers, &messages).join(" "), expected, "{case}");
             assert_eq!(answers.waits_behind.is_some(), waits, "{case}");
+            // A wait that does not end goes by no later message, so its stored form has no mark of one.
+            let follows = transient::stored_wait(&answers, true);
+            let is_marked = follows.is_some_and(|wait| wait.ends_with('+'));
+            assert_eq!(is_marked, waits && !is_to_the_end, "{case}");
         }
+    }
+    // A text of Pi's without a block has no stored row. Behind it the last pass left the wait, so it was withheld there and
+    // is withheld again under the scope of the session, which the blocks of the table cannot show.
+    let (messages, native) = window("pi", 3, &["bare", "ask", "say"]);
+    let meta = ModuleMeta {
+        transient_behind: Some(place_of("m3")),
+        first_message_digest: Some(id_digest("m0")),
+        ..ModuleMeta::default()
+    };
+    for (tools, is_withheld) in [
+        (listed(&[VAULT]), false),
+        (super::transient_tests::to_the_end(&[VAULT]), true),
+    ] {
+        let last = LastWindow::of(&meta);
+        let answers = TransientAnswers::of(&messages, &native, &tools, &stored(&[]), last);
+        assert_eq!(answers.include("m3"), is_withheld, "{tools:?}");
+        assert_eq!(withheld(&answers, &messages), ["m5#0"], "{tools:?}");
     }
 }
 
-/// A wait that does not end only because the list could not be read goes on while it cannot be read, also behind a fold,
-/// and is none behind the repair: what the agent says from then on is kept, the answer to the result of a tool that the
-/// repaired list does not name is taken up, and what the agent said later in those passes stays out. A repaired list that
-/// names the tool keeps the wait, and so does a wait that a tool of the list's readable part began, whatever a later
-/// list names. Each expectation is worked by hand from those rules. A walk that lets such a wait go on behind the
-/// repair withholds the new answer there, and one that drops it while the list cannot be read keeps the answer behind
-/// the fold.
+/// A wait that does not end only because the list could not be read goes on while it cannot be read, also behind a fold.
+/// Behind the repair it is none where the window begins whole: what the agent says from then on is kept, the answer to
+/// the result of a tool that the repaired list does not name is taken up, and what the agent said later in those passes
+/// stays out. Where the front of the window has gone, nobody can tell which tool began the wait, and it goes on under the
+/// scope of the session, whatever the repaired list names; under the scope of the answer the first answer is awaited. A
+/// repaired list that names the tool keeps the wait, and so does a wait that a tool of the list's readable part began,
+/// whatever a later list names. A wait that was left under the scope of the answer, which has no mark, is none under the
+/// scope of the session where the walk lets go of the result that it was for. Each expectation is worked by hand from
+/// those rules. A walk that lets a wait for want of a list go on behind the repair over a whole window withholds the new
+/// answer there, one that drops it while the list cannot be read keeps the answer behind the fold, and one that ends it
+/// behind the repair whatever the window shows keeps the answer to a result that has left it.
 #[test]
 fn a_wait_for_want_of_a_readable_list_alone_ends_behind_the_repair() {
     let to_the_end = super::transient_tests::to_the_end;
@@ -1328,51 +1421,110 @@ fn a_wait_for_want_of_a_readable_list_alone_ends_behind_the_repair() {
         tools
     };
     type Rows = BTreeMap<String, Vec<BlockIdentity>>;
-    // One pass over a window of Pi's: what it withholds of the model's, the rows that it stores and the wait that it leaves.
-    let pass = |shown: &str,
-                first,
-                tools: &transient::TransientTools,
-                stored: &Rows,
-                behind: &Option<String>| {
-        let shown: Vec<&str> = shown.split(" | ").collect();
-        let (messages, native) = window("pi", first, &shown);
-        let meta = ModuleMeta {
-            transient_behind: behind.clone(),
-            first_message_digest: Some(id_digest("m3")),
-            ..ModuleMeta::default()
+    let pass =
+        |shown: &str, first, tools: &transient::TransientTools, stored: &Rows, behind: &_| {
+            one_pass("pi", shown, first, tools, stored, behind)
         };
-        let last = LastWindow::of(&meta);
-        let answers = TransientAnswers::of(&messages, &native, tools, stored, last);
-        let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
-        let rows = projection.with_covered_head().project(tools);
-        let rows: Rows = (stored.clone().into_iter())
-            .chain(rows.unwrap().identity_by_mid)
-            .collect();
-        let held = withheld(&answers, &messages).join(" ");
-        (held, rows, transient::stored_wait(&answers, false))
-    };
     let behind = |mid: &str, mark: &str| Some(format!("{}{mark}", place_of(mid)));
     let (begun, folded) = (
         "ask | call lathe | result lathe | say | ask | say",
         "ask | say",
     );
+    let asked = "ask | call lathe | result lathe";
     let longer = format!("{begun} | {folded}");
 
     // The list cannot be read and names no tool as far as it reads: the wait is for want of the list alone.
     let (held, rows, wait) = pass(begun, 3, &unread(&[]), &Rows::new(), &None);
     assert_eq!((&*held, &wait), ("m6#0 m8#0", &behind("m8", "?")));
-    let (held, _, again) = pass(folded, 9, &unread(&[]), &rows, &wait);
-    assert_eq!((&*held, again), ("m10#0", behind("m10", "?")));
+    let (held, folded_rows, again) = pass(folded, 9, &unread(&[]), &rows, &wait);
+    assert_eq!((&*held, &again), ("m10#0", &behind("m10", "?")));
+    // Run again over its own rows and its own wait, that pass leaves the same wait with its mark.
+    let (_, _, once_more) = pass(folded, 9, &unread(&[]), &folded_rows, &again);
+    assert_eq!(once_more, behind("m10", "?"));
     let (held, _, left) = pass(&longer, 3, &to_the_end(&[VAULT]), &rows, &wait);
     assert_eq!((&*held, left), ("m8#0", None));
     let (held, _, left) = pass(&longer, 3, &to_the_end(&["lathe"]), &rows, &wait);
     assert_eq!((&*held, left), ("m6#0 m8#0 m10#0", behind("m10", "")));
+    // Behind the repair, over a window whose front has gone, the wait goes on whatever the repaired list names, and no
+    // longer for want of a list. Under the scope of the answer the first answer is awaited there.
+    for name in [VAULT, "lathe"] {
+        let (held, _, left) = pass(folded, 9, &to_the_end(&[name]), &rows, &wait);
+        assert_eq!((&*held, left), ("m10#0", behind("m10", "")), "{name}");
+    }
+    let (_, rows, wait) = pass(asked, 3, &unread(&[]), &Rows::new(), &None);
+    assert_eq!(wait, behind("m5", "?"));
+    let gone = "say | ask | say";
+    let (held, _, left) = pass(gone, 6, &to_the_end(&[VAULT]), &rows, &wait);
+    assert_eq!((&*held, left), ("m6#0 m8#0", behind("m8", "")));
+    let (held, _, left) = pass(gone, 6, &listed(&[VAULT]), &rows, &wait);
+    assert_eq!((&*held, left), ("m6#0", None));
+    // The same rows and the same wait under a whole window, which shows the result that the repaired list does not name.
+    let (held, _, left) = pass(begun, 3, &to_the_end(&[VAULT]), &rows, &wait);
+    assert_eq!((&*held, left), ("", None));
+
+    // A wait that the list left while it could not be read under the scope of the answer has no mark, with or without
+    // later messages behind its window. Under a repaired list with the scope of the session it is none where the walk
+    // lets go of its result, and goes on where the repaired list names the tool.
+    let every = transient::TransientTools::every();
+    for (harness, first_pass, whole, of_the_named) in [
+        ("pi", asked, begun, "m6#0 m8#0"),
+        // In OpenCode the result stands in the message of its call, which gains the later steps.
+        (
+            "opencode",
+            "ask | step, call lathe",
+            "ask | step, call lathe, step, say | ask | step, say",
+            "m4#3 m4#4 m6#0 m6#1",
+        ),
+    ] {
+        let (_, rows, wait) = one_pass(harness, first_pass, 3, &every, &Rows::new(), &None);
+        let place = wait.clone().expect("a wait");
+        assert!(!place.ends_with('?'), "{harness}");
+        for wait in [wait, Some(format!("{place}+"))] {
+            let (held, _, left) = one_pass(harness, whole, 3, &to_the_end(&[VAULT]), &rows, &wait);
+            assert_eq!((&*held, left), ("", None), "{harness}, {wait:?}");
+            let (held, _, left) =
+                one_pass(harness, whole, 3, &to_the_end(&["lathe"]), &rows, &wait);
+            assert_eq!(held, of_the_named, "{harness}, {wait:?}");
+            assert!(
+                left.is_some_and(|left| !left.ends_with(['?', '+'])),
+                "{harness}"
+            );
+        }
+    }
 
     // The list names the tool as far as it reads: the wait is the list's own, and no later list ends it.
     let (held, rows, wait) = pass(begun, 3, &unread(&["lathe"]), &Rows::new(), &None);
     assert_eq!((&*held, &wait), ("m6#0 m8#0", &behind("m8", "")));
     let (held, _, left) = pass(folded, 9, &to_the_end(&[VAULT]), &rows, &wait);
     assert_eq!((&*held, left), ("m10#0", behind("m10", "")));
+}
+
+/// One pass under `tools` over the window `shown`, whose conversation begins at `m3`, over what `stored` holds and the
+/// wait that the pass ahead left `behind`: what it withholds of the model's, the rows that stand behind it and the wait
+/// that it leaves.
+fn one_pass(
+    harness: &str,
+    shown: &str,
+    first: usize,
+    tools: &transient::TransientTools,
+    stored: &BTreeMap<String, Vec<BlockIdentity>>,
+    behind: &Option<String>,
+) -> (String, BTreeMap<String, Vec<BlockIdentity>>, Option<String>) {
+    let shown: Vec<&str> = shown.split(" | ").collect();
+    let (messages, native) = window(harness, first, &shown);
+    let meta = ModuleMeta {
+        transient_behind: behind.clone(),
+        first_message_digest: Some(id_digest("m3")),
+        ..ModuleMeta::default()
+    };
+    let last = LastWindow::of(&meta);
+    let answers = TransientAnswers::of(&messages, &native, tools, stored, last);
+    let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+    let rows = projection.with_covered_head().project(tools);
+    let rows = rows.unwrap().identity_by_mid;
+    let rows = stored.clone().into_iter().chain(rows).collect();
+    let held = withheld(&answers, &messages).join(" ");
+    (held, rows, transient::stored_wait(&answers, false))
 }
 
 /// What a pass under `tools` stores of the window `shown`, whose messages are named from `m3` on, over what `stored` holds.
@@ -1383,18 +1535,7 @@ fn stored_behind(
     tools: &transient::TransientTools,
     stored: &BTreeMap<String, Vec<BlockIdentity>>,
 ) -> BTreeMap<String, Vec<BlockIdentity>> {
-    let shown: Vec<&str> = shown.split(" | ").collect();
-    let (messages, native) = window(harness, first, &shown);
-    let begins = id_digest("m3");
-    let last = LastWindow {
-        first: Some(&begins),
-        ..LastWindow::default()
-    };
-    let answers = TransientAnswers::of(&messages, &native, tools, stored, last);
-    let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
-    let projection = projection.with_covered_head().project(tools);
-    let rows = projection.unwrap().identity_by_mid;
-    stored.clone().into_iter().chain(rows).collect()
+    one_pass(harness, shown, first, tools, stored, &None).1
 }
 
 /// The words and the marks of an answer whose result leaves the window while the list cannot be read, or ahead of the pass
@@ -3250,7 +3391,12 @@ async fn what_a_pass_shows_holds_for_the_routes_of_its_list() {
     wider.config = keeping(super::transient_tests::to_the_end(&[VAULT]));
     handler.bind_route(test_route(11), wider);
     let before = queued(&dir);
-    assert_eq!(offer_on(&handler, 11, said).await, 0);
+    // The second fragment has words that no route has queued, so a release by the classes of another scope adds a row.
+    let unqueued = json!([
+        assistant(&answer, "say"),
+        assistant(&durable, "say once more")
+    ]);
+    assert_eq!(offer_on(&handler, 11, unqueued).await, 0);
     source_capture_tests::pass_on(&handler, test_route(9), shown.clone()).await;
     settled(&handler).await;
     assert_eq!(held(&handler, 11).len(), 2, "by another scope");
@@ -4274,6 +4420,18 @@ async fn refuses_writes(is_to_the_end: bool) {
         }
         assert_eq!(note(json!({ "action": "read" })).await, read);
     }
+    let refused_note = json!({ "content": [{ "type": "text", "text": said }], "isError": true });
+    if is_to_the_end {
+        // Behind a fold, with later messages behind the window and no result in it, the wait that the last pass left
+        // stands alone, and has no mark of later messages.
+        let mut capped = window(&shown[5..8]);
+        capped["suffix_follows"] = json!(true);
+        pass(&handler, capped).await;
+        let one = commit("one", "assistant", create("one", VALUE)).await;
+        assert_eq!(one, refusal);
+        let answer = note(json!({ "action": "write", "content": VALUE })).await;
+        assert_eq!(answer, refused_note);
+    }
     assert_eq!(sequence(), before);
     // A reset of the folds shows no answer.
     let version = store.load(SESSION).unwrap().row_version;
@@ -4315,8 +4473,12 @@ async fn refuses_writes(is_to_the_end: bool) {
     let digest = sha256_hex(eight.to_string().as_bytes()).into_bytes();
     let taken = commit("eight", "assistant", eight).await;
     assert_eq!(taken["state"]["kind"], kind, "{taken}");
-    let taken = note(json!({ "action": "write", "content": REMINDED })).await;
-    assert_eq!(taken["isError"], is_to_the_end, "{taken}");
+    let taken_note = note(json!({ "action": "write", "content": REMINDED })).await;
+    assert_eq!(taken_note["isError"], is_to_the_end, "{taken_note}");
+    // Under the scope of the session each is refused for the wait, and for nothing else.
+    if is_to_the_end {
+        assert_eq!((taken, taken_note), (refusal.clone(), refused_note.clone()));
+    }
     // Each stores what it wrote, as any such write does.
     let text = ("the text".to_owned(), REMINDED.as_bytes().to_vec());
     let found = found_below(dir.path(), &[text, ("the digest".to_owned(), digest)]);
@@ -4357,12 +4519,21 @@ async fn refuses_writes(is_to_the_end: bool) {
     pass(&handler, window(&shown)).await;
     let taken = commit("one", "assistant", create("one", "plain words")).await;
     assert_eq!(taken["state"]["kind"], kind, "{taken}");
-    let taken = note(json!({ "action": "write", "content": "plain words" })).await;
-    assert_eq!(taken["isError"], is_to_the_end, "{taken}");
+    let taken_note = note(json!({ "action": "write", "content": "plain words" })).await;
+    assert_eq!(taken_note["isError"], is_to_the_end, "{taken_note}");
+    if is_to_the_end {
+        assert_eq!((taken, taken_note), (refusal.clone(), refused_note));
+    }
 
-    // A result that waits is told behind an emptied list too. The answer to it is taken by no door.
+    // A result that waits is told behind an emptied list too, under either scope: without a list the scope does nothing,
+    // so the answer to the result is taken by no door and the next write is.
     pass(&handler, window(&shown[..3])).await;
-    bind(&handler, 7, &project, "pi", &[]);
+    let mut emptied = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+    emptied.config = keeping(match is_to_the_end {
+        true => super::transient_tests::to_the_end(&[]),
+        false => listed(&[]),
+    });
+    handler.bind_route(test_route(7), emptied);
     let later = async |key: &str| commit(key, "assistant", create(key, "plain words")).await;
     let write = async || note(json!({ "action": "write", "content": "plain words" })).await;
     assert_eq!(later("eleven").await, refusal);
@@ -4375,7 +4546,7 @@ async fn refuses_writes(is_to_the_end: bool) {
     ] {
         told.push(note(arguments).await["content"][0]["text"].clone());
     }
-    // The route's own list is empty by now, so its scope is that of the answer.
+    // The route's own list is empty by now, so the words are those of the scope of the answer.
     assert_eq!(told, [of_the_answer; 3]);
     pass(&handler, window(&shown)).await;
     assert_eq!(later("eleven").await["state"]["kind"], "available");
@@ -4799,25 +4970,48 @@ async fn a_report_that_comes_behind_an_emptied_list_is_withheld_for_its_subagent
 
 /// Under the scope of the session a subagent that met a listed result waits to its session's end. So the report by which
 /// `task` brings its answer is withheld in its parent though the subagent took a further step, and so is each step of the
-/// parent behind the report. A scope that the subagent's own next step ends keeps the report, as that of the answer does.
+/// parent behind the report, by its text and by the digest of its block. The model is served both. A scope that the
+/// subagent's own next step ends keeps the report, as that of the answer does, under which the same passes keep the
+/// parent's later step and its digest.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn under_the_scope_of_the_session_a_subagents_report_is_withheld_though_it_went_on() {
-    let tools = super::transient_tests::to_the_end(&[VAULT]);
-    let (handler, store, dir) = with_a_child_under(false, tools).await;
-    child_pass(&handler, GONE_ON).await;
     let said = json!([{ "type": "step-start" }, { "type": "text", "text": REMINDED }]);
     let later = [
         row("opencode", "m3", "ask"),
         opencode_row("m4", "assistant", AT_MS, said),
     ];
+    let step = derived("opencode", &[Arc::new(later[1].clone())]);
+    let digest = wire::block_digest(&step[0].ck.content()[1]);
     let rows = [&reported("task", Some(CHILD))[..], &later].concat();
-    for shown in [2, 3, 5] {
-        pass(&handler, request("opencode", &rows[..shown], 0, 1_000)).await;
+    for (tools, is_to_the_end) in [
+        (listed(&[VAULT]), false),
+        (super::transient_tests::to_the_end(&[VAULT]), true),
+    ] {
+        let (handler, store, dir) = with_a_child_under(false, tools).await;
+        child_pass(&handler, GONE_ON).await;
+        let mut served = String::new();
+        for shown in [2, 3, 5] {
+            let request = request("opencode", &rows[..shown], 0, 1_000);
+            served.push_str(&pass(&handler, request).await.to_string());
+        }
+        assert!(
+            served.contains(RESULT) && served.contains(REMINDED),
+            "{served}"
+        );
+        assert_eq!(store.load_transient_wait(SESSION).unwrap(), is_to_the_end);
+        let mut needles = report_needles("task", Some(CHILD));
+        let of_the_step = [REMINDED.as_bytes(), digest.as_bytes()];
+        needles.extend(of_the_step.map(|needle| (REMINDED.to_owned(), needle.to_vec())));
+        let found = found_below(dir.path(), &needles);
+        if is_to_the_end {
+            assert_eq!(found, BTreeSet::new());
+            continue;
+        }
+        for place in ["tags.source_bytes", "block_identities"] {
+            let is_kept = |found: &String| found.contains(place) && found.ends_with(REMINDED);
+            assert!(found.iter().any(is_kept), "{place}: {found:#?}");
+        }
     }
-    assert!(store.load_transient_wait(SESSION).unwrap());
-    let mut needles = report_needles("task", Some(CHILD));
-    needles.push((REMINDED.to_owned(), REMINDED.as_bytes().to_vec()));
-    assert_eq!(found_below(dir.path(), &needles), BTreeSet::new());
 }
 
 /// Under the id of a message that a pass has stored with other blocks, a report can stand where a text stood. The subagent's

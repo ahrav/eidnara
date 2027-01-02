@@ -27,7 +27,7 @@
 //!
 //! `retention.transient_scope` says how far this reaches in a session. Under `"session"` the wait for the first answer
 //! does not end: each later step of the model is a transient answer, and each later result one that brings what a
-//! transient one held, until the session ends.
+//! transient one held, until the session ends. A command that the person ran goes by the list there too, with its output.
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
@@ -84,15 +84,15 @@ const NO_SCOPE: &str = "/retention/transient_scope is neither \"answer\" nor \"s
 pub struct TransientTools {
     /// Tool names, and beginnings of them that end in `*`. A file cannot hold the empty beginning, which is every name's.
     names: Arc<[String]>,
-    /// Whether `retention.transient_scope` is `"session"`, or counts as that: behind the first transient result of a session no step of the model and no tool result is kept until the session ends.
+    /// Whether `retention.transient_scope` is `"session"`, or counts as that: behind the first transient result of a session no step of the model and no tool result is kept until the session ends, but for a command that the person ran, which goes by the list. It holds where the list names a tool ([`Self::latches`]).
     to_the_end: bool,
     told: Arc<Mutex<BTreeSet<&'static str>>>,
 }
 
-/// Two routes of one list and one scope are configured the same, whatever each has told the log.
+/// Two routes are configured the same where they hold one list, to the session's end or not: on a route that lists no tool the scope has no effect, whatever each has told the log.
 impl PartialEq for TransientTools {
     fn eq(&self, other: &Self) -> bool {
-        self.names == other.names && self.to_the_end == other.to_the_end
+        self.names == other.names && self.latches() == other.latches()
     }
 }
 
@@ -110,7 +110,19 @@ impl TransientTools {
         self.names.is_empty()
     }
 
-    /// Every tool, under the scope of the answer: what holds where the list cannot be read and nothing names the scope.
+    /// Whether the read gave no tool and no scope, so that a later read of its file has nothing of it to hold.
+    pub(crate) fn says_nothing(&self) -> bool {
+        self.names.is_empty() && !self.to_the_end
+    }
+
+    /// Whether a transient result begins a wait that does not end: under the scope of the session, where a tool is listed or
+    /// the list cannot be read.
+    fn latches(&self) -> bool {
+        self.to_the_end && !self.is_empty()
+    }
+
+    /// Every tool, under the scope of the answer: what holds where the list cannot be read and nothing names the scope. A
+    /// read gives the scope of the session with it where something does ([`Self::read`]).
     pub(crate) fn every() -> Self {
         Self::of([EVERY.to_owned()], false)
     }
@@ -129,8 +141,9 @@ impl TransientTools {
     /// The list and the scope of `tier`, a user's file as it was read, with what a warning says of it behind the file's path
     /// where one of the two cannot be read. A document without the keys lists none, under the scope of the answer. A scope of
     /// another value counts as `"session"` and leaves the list as it reads, and a list that cannot be read is every tool
-    /// under the scope that its key gives. Where the file is no object, or its `retention` is none, the scope goes by
-    /// `names_scope`: whether the file's text holds the key's name, or could not be read.
+    /// under the scope that its key gives. Where `retention` holds a key that the schema does not hold, which can be the
+    /// scope misspelled, it is every tool under the scope of the session. Where the file is no object, or its `retention`
+    /// is none, the scope goes by `names_scope`: whether the file's text holds the key's name, or could not be read.
     pub(crate) fn read(tier: Option<&Value>, names_scope: bool) -> (Self, Option<String>) {
         let every = |to_the_end, cause: &str| {
             let tools = Self {
@@ -196,28 +209,34 @@ impl TransientTools {
         }
     }
 
-    /// The list without what [`Self::every`] leaves in it.
-    fn as_read(&self) -> Self {
+    /// The list without what [`Self::every`] leaves in it, under its scope.
+    pub(crate) fn as_read(&self) -> Self {
         let read = self.names.iter().filter(|name| *name != EVERY).cloned();
         Self::of(read.collect::<Vec<_>>(), self.to_the_end)
     }
 
-    /// Lists the tools of `other` too, under the wider scope of the two.
+    /// Lists the tools of `other` too, under the wider scope of the two. What [`Self::every`] leaves stands beside the
+    /// names that were read, by which a later walk tells what is withheld for want of a readable list alone.
     pub(crate) fn add(&mut self, other: &Self) {
-        let new = other.names.iter().filter(|name| !self.matches(name));
+        let new = other.names.iter().filter(|name| !self.names.contains(name));
         self.names = self.names.iter().chain(new).cloned().collect();
         self.to_the_end |= other.to_the_end;
     }
 
-    /// This list where it takes the place of `other`, under the wider scope of the two.
-    pub(crate) fn in_place_of(self, other: &Self) -> Self {
-        let to_the_end = self.to_the_end || other.to_the_end;
-        Self { to_the_end, ..self }
+    /// This list, of one read of a file, beside `other`, which stands for an earlier read of it, under the wider scope of the
+    /// two. A list that cannot be read stands in the place of what was listed, and not beside it. One that was read lists
+    /// the tools of `other` too, without what [`Self::every`] left there: the file reads again.
+    pub(crate) fn beside(mut self, other: &Self) -> Self {
+        match self.is_unread() {
+            true => self.to_the_end |= other.to_the_end,
+            false => self.add(&other.as_read()),
+        }
+        self
     }
 
     /// What the note tool answers to a write that is refused beside a transient result of this list.
     pub(crate) fn refusal(&self) -> &'static str {
-        match self.to_the_end {
+        match self.latches() {
             true => REFUSED_TO_THE_END,
             false => REFUSED_WRITE,
         }
@@ -322,7 +341,7 @@ impl TransientTools {
 /// What the last committed pass left of a session.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct LastWindow<'a> {
-    /// The last message of its window, by its [`place_of`], where that window held a transient result that no assistant message answered.
+    /// The last message of its window, by its [`place_of`], where that window held a transient result that no assistant message answered, or, under the scope of the session, where the session waits to its end, whatever that window held.
     pub(crate) waits_behind: Option<&'a str>,
     /// The first message of the harness's array, by the beginning of its [`id_digest`]: 16 digits, or 8 behind a reset. A shorter one tells nothing, so there is none then.
     pub(crate) first: Option<&'a str>,
@@ -332,7 +351,7 @@ pub(crate) struct LastWindow<'a> {
     pub(crate) unread_only: bool,
 }
 
-/// The transient answers of one window, and the harness's own summaries in it, of which as little is kept. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, whether or not the list names its own tool.
+/// The transient answers of one window, and the harness's own summaries in it, of which as little is kept. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result, and under the scope of the session each later one too: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, whether or not the list names its own tool.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct TransientAnswers {
     /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, the result of a call that it repeats ([`repeats_its_call`]), a shell line of the user's that is a transient result, and a result that brings what a transient one held.
@@ -347,7 +366,7 @@ pub(crate) struct TransientAnswers {
     repeats: Arc<BTreeMap<String, Arc<Cuts>>>,
     /// What the pass's look found, for the passes behind it.
     pub(crate) looked: Arc<Looked>,
-    /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
+    /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers, or the session waits to its end ([`Self::is_latched`]).
     pub(crate) waits_behind: Option<String>,
     /// Whether that wait is one that does not end, under the scope of the session.
     is_latched: bool,
@@ -413,14 +432,19 @@ impl TransientAnswers {
         let runs: BTreeSet<&str> = runs.collect();
         let commands = ids(&|row| is_a_persons_command(row, &runs));
         // Under the scope of the session no wait ends: one that the last pass left goes on from where it is awaited again.
-        // One that stands for want of a readable list alone goes on while the list cannot be read. It is none in what stays
-        // under the list as far as it was read, and none behind the repair: the window tells what is awaited there.
-        let is_over = last.unread_only && (read.is_some() || !tools.is_unread());
-        let goes_on = tools.to_the_end && !is_over;
-        let resumes_at = (!is_over).then(|| last.resumes_at(messages, known, goes_on));
+        // One that stands for want of a readable list alone goes on while the list cannot be read, and is none in what stays
+        // under the list as far as it was read. Behind the repair it is none where the window begins whole, which then tells
+        // what is awaited. Where the front of the window has gone, nobody can tell which tool began the wait, and it goes on.
+        let is_over = last.unread_only
+            && match tools.is_unread() {
+                true => read.is_some(),
+                false => last.begins_whole(messages),
+            };
+        let latches = tools.latches();
+        let resumes_at = (!is_over).then(|| last.resumes_at(messages, known, latches));
         let resumes_at = resumes_at.flatten();
         let mut is_awaited = resumes_at == Some(0);
-        let goes_on_at = resumes_at.filter(|_| goes_on);
+        let mut goes_on_at = resumes_at.filter(|_| latches);
         let mut is_latched = false;
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         // The calls so far whose results repeat them, by the id of their execution, and whether each is withheld.
@@ -458,9 +482,12 @@ impl TransientAnswers {
         let mut step = usize::from(last.begins_whole(messages));
         // The calls that have no result yet, and the number of the step that answers each. A message that has lost one stands here without an id, so no result ends it.
         let (mut has_ended, mut freed, mut open) = (false, 0, Vec::new());
+        // Whether the walk has let go of each result that the step under way answers, so that a wait for such a result is none.
+        let is_freed = |freed: usize, step: usize, open: &[(Option<&str>, usize)]| {
+            freed >= step.max(1) && !open.iter().any(|(_, by)| *by >= step.max(1))
+        };
         for (at, message) in messages.iter().enumerate() {
             is_latched |= goes_on_at.is_some_and(|from| from <= at);
-            is_awaited |= is_latched;
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
             // A summary is told by its row alone: the word that a pass has stored of its blocks says nothing of a result in it.
@@ -489,7 +516,12 @@ impl TransientAnswers {
             let mut withheld = withheld_before(content, said);
             let mut cuts = Cuts::new();
             withheld.retain(|index| !takes_each_copy || !marked(*index));
-            let mut is_withheld = is_the_models && is_awaited;
+            // A row of Pi without a block has no stored word. Behind it the last pass left the wait that goes on, so it was
+            // withheld there, unless the walk has let go of the result that it answers.
+            let is_the_waits = goes_on_at == Some(at + 1)
+                && bare.contains(&message.mid)
+                && !is_freed(freed, step, &open);
+            let mut is_withheld = is_the_models && (is_awaited || is_latched || is_the_waits);
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
             let (mut says, mut has_answered) = (false, false);
@@ -521,12 +553,17 @@ impl TransientAnswers {
                 if block.shell_output.is_some() && takes_its_copy() {
                     copies.extend(saved_copies(row, Default::default()));
                 }
-                // The message behind which the last pass left such a wait can have gained a step since.
-                is_latched |= goes_on_at == Some(at + 1) && stored.get(index).is_none();
-                is_awaited |= is_latched;
+                // The message behind which the last pass left such a wait can have gained a step since: each block of it that
+                // no pass has stored is behind the wait. The wait is none where the walk has let go of the result that it was for.
+                if goes_on_at == Some(at + 1) && stored.get(index).is_none() && !is_latched {
+                    match is_freed(freed, step, &open) {
+                        true => goes_on_at = None,
+                        false => (is_latched, is_withheld) = (true, is_withheld || is_the_models),
+                    }
+                }
                 if block.shell_output.is_some() && tools.marks(block) {
                     is_awaited = true;
-                    is_latched |= tools.to_the_end;
+                    is_latched |= tools.latches();
                     withheld.insert(index);
                     copies.extend(saved_copies(row, Default::default()));
                     look.pass_by(texts_of(block));
@@ -618,7 +655,7 @@ impl TransientAnswers {
                     }
                     if brings_one || tools.marks(block) {
                         is_awaited = true;
-                        is_latched |= tools.to_the_end;
+                        is_latched |= tools.latches();
                         look.pass_by(shown);
                         // The provider ran the tool within the step, and what stands behind the result answers it.
                         if *provider_executed && is_the_models {
@@ -641,7 +678,7 @@ impl TransientAnswers {
                     // The step that has ended can be the answer to the result that the stored wait is for.
                     has_answered |= has_ended && step > 0 && freed == step;
                     step += usize::from(std::mem::take(&mut has_ended));
-                    is_withheld = is_the_models && is_awaited;
+                    is_withheld = is_the_models && (is_awaited || is_latched);
                     (opens_the_next, says, is_behind) = (false, false, false);
                 }
                 // Where a result of the step ahead is gone, it can be a listed tool's.
@@ -697,8 +734,11 @@ impl TransientAnswers {
             if had.any(|part| has.next() != Some(part)) {
                 open.push((None, step + usize::from(has_ended)));
             }
-            let is_freed = freed >= step.max(1) && !open.iter().any(|(_, by)| *by >= step.max(1));
+            let is_freed = is_freed(freed, step, &open);
             is_awaited |= resumes_at == Some(at + 1) && !has_answered && !is_freed;
+            if goes_on_at == Some(at + 1) && is_freed && !is_latched {
+                goes_on_at = None;
+            }
         }
         let has_a_mark = known.values().flatten().any(|block| block.unread_list);
         let newest = messages.last().map(|message| place_of(&message.mid));
@@ -787,7 +827,10 @@ impl TransientAnswers {
         let mids: Vec<_> = mids.collect();
         let mut known = store.load_block_identities(&request.session_id, &mids)?;
         // A conversation that goes on under a new key takes over in this very pass what is stored under the ones before it.
+        // A key is new that has neither committed a pass nor had its folds reset, which leaves no time of a pass. It takes the
+        // wait of the newest key before it that holds one, and none where a newer one has committed a pass or was reset.
         let mut taken_over = None;
+        let mut is_settled = meta.last_committed_pass_at_ms != 0 || meta.revert_epoch != 0;
         if request.lineage_switched {
             let hops = request
                 .constituents
@@ -798,8 +841,11 @@ impl TransientAnswers {
                 for (mid, stored) in store.load_block_identities(earlier, &mids)? {
                     known.entry(mid).or_insert(stored);
                 }
-                if meta.last_committed_pass_at_ms == 0 && taken_over.is_none() {
+                if !is_settled {
                     let earlier = store.load_meta(earlier)?;
+                    is_settled = earlier.transient_behind.is_some()
+                        || earlier.last_committed_pass_at_ms != 0
+                        || earlier.revert_epoch != 0;
                     taken_over = Some(earlier).filter(|meta| meta.transient_behind.is_some());
                 }
             }
@@ -1100,7 +1146,7 @@ pub(crate) fn stored_wait(answers: &TransientAnswers, suffix_follows: bool) -> O
     Some(behind)
 }
 
-/// Whether `meta` says that the step under way answers a transient result. Where later messages followed the window, it does not know that.
+/// Whether `meta` says that the step under way answers a transient result, or stands behind one under the scope of the session. Where later messages followed the window of a wait that ends with an answer, it does not know that; a wait that does not end has no mark of later messages, so the step counts.
 pub(crate) fn step_answers(meta: &ModuleMeta) -> bool {
     let behind = meta.transient_behind.as_deref();
     behind.is_some_and(|behind| !behind.ends_with(SUFFIX_FOLLOWS))
@@ -1279,7 +1325,7 @@ fn has_part(row: &Value, kind: &str) -> bool {
     parts.any(|part| part.get("type").and_then(Value::as_str) == Some(kind))
 }
 
-/// The entries of `/retention/transient_tools`, where the file holds the key. The error names the first fault and nothing of the entry. The plugins find the same faults in the same words (`faultOf` in `config/transient-tools.ts`).
+/// The entries of `/retention/transient_tools`, where the file holds the key. The error names the first fault and nothing of the entry. The plugins find the same faults in the same words (`faultOfList` in `config/transient-tools.ts`).
 fn names(entries: Option<&Value>) -> Result<Vec<String>, String> {
     let Some(entries) = entries else {
         return Ok(Vec::new());
@@ -1317,7 +1363,7 @@ fn is_admissible(entry: &str) -> bool {
 }
 
 /// What a warning says, behind the path of a user's file, of a list that cannot be read for `cause`, under the scope that
-/// then holds. The plugins write the same words from their own read of the file (`takeUnreadTransientTools` in
+/// then holds. The plugins write the same words from their own read of the file (`unreadLine` in
 /// `config/transient-tools.ts`).
 fn unread_line(cause: &str, to_the_end: bool) -> String {
     let of_the_agent = match to_the_end {

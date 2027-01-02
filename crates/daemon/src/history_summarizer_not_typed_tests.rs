@@ -7,7 +7,8 @@ use serde_json::json;
 fn chunk(messages: Vec<IngressMessage>, transient: &[&str]) -> HistorySummarizerBuiltChunk {
     let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
     let listed = json!({ "retention": { "transient_tools": transient } });
-    let tools = TransientTools::read(Some(&listed), false).0;
+    let (tools, fault) = TransientTools::read(Some(&listed), false);
+    assert_eq!(fault, None, "{transient:?}");
     let window = crate::wire::MessageProjection::new(&messages);
     let blocks = window.project(&tools).unwrap().blocks;
     build_history_summarizer_chunk(&messages, &blocks, 1, 10_000, 100)
