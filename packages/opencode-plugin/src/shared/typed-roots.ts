@@ -9,7 +9,7 @@
  * message under the root of that time. The notes of a session go once the daemon has deleted it.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
     physicalIdentityPath,
@@ -18,42 +18,60 @@ import {
 import { getEidnaraStorageDir } from "./data-path";
 import { sessionLog } from "./logger";
 import { isRecord } from "./record-type-guard";
-import { readRegularFileSync } from "./regular-file";
 
 const NOTE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1_000;
-const MAX_NOTE_BYTES = 64 * 1024;
 /** In the place of a root, which no root is. */
 export const UNREAD = "";
 const LOOK_EVERY_MS = 60 * 60 * 1_000;
 /** When this process last looked for notes of that age, by `Date.now()`. */
 let lookedAt = 0;
-/** What each note holds that this process wrote or read, by its path, so that a checkpoint reads none twice. */
-const known = new Map<string, string[]>();
 const directory = () => join(getEidnaraStorageDir(), "typed-roots");
 const digest = (words: string): string => createHash("sha256").update(words).digest("hex");
 const physical = (path: string): string => physicalIdentityPath(path) ?? path;
 export const noteName = (sessionId: string, id: string) => [sessionId, id].map(digest).join("-");
+const isGone = (error: unknown): boolean => isRecord(error) && error.code === "ENOENT";
 const notesOf = (sessionId: string): string[] => {
     const own = digest(sessionId);
-    const names = existsSync(directory()) ? readdirSync(directory()) : [];
-    return names.filter((name) => name.startsWith(own));
+    try {
+        return readdirSync(directory()).filter((name) => name.startsWith(own));
+    } catch (error) {
+        if (isGone(error)) return [];
+        throw error;
+    }
 };
+/** The root of a note and, where that was a guess, the folder that the guess was of. */
+function readNote(name: string): [string, string?] {
+    const roots: unknown = JSON.parse(readFileSync(join(directory(), name), "utf8"));
+    if (!Array.isArray(roots) || typeof roots[0] !== "string")
+        throw new Error("the note is damaged");
+    return [roots[0], roots[1]];
+}
+
+/** Whether the daemon alone can have named `root`: it lies below its checkout's, and is in use as a project of its own. */
+const isNamedByDaemon = (root: string) => physical(resolveProjectRootDirectory(root)) !== root;
+/** Whether `root` is no answer to the guess of the note, but a repository that was made or taken away since. */
+function isLater(name: string, root: string): boolean {
+    try {
+        const [noted, folder] = readNote(name);
+        return !!folder && noted !== root && !(folder === root && isNamedByDaemon(root));
+    } catch (error) {
+        return !isGone(error);
+    }
+}
 
 /**
- * Notes that the messages of `ids` were typed while the session went by `root`, in the place of what was noted of them
- * before. `folder` is the session's own where no daemon has said yet whether that is in use as a project, and `root` is its
- * checkout's then.
+ * Notes that the messages of `ids` were typed while the session went by `root`. `folder` is the session's own where no
+ * daemon has said yet whether that is in use as a project, and `root` is its checkout's then: a guess, in whose place the
+ * daemon's word on it is noted later, without a `folder`.
  */
 export function noteTyped(sessionId: string, ids: string[], root: string, folder?: string): void {
     const now = Date.now();
     try {
         mkdirSync(directory(), { recursive: true, mode: 0o700 });
         const roots = [root, ...(folder ? [folder] : [])].map(physical);
-        for (const id of ids) {
-            const file = join(directory(), noteName(sessionId, id));
-            writeFileSync(file, JSON.stringify(roots));
-            known.set(file, roots);
-        }
+        for (const name of ids.map((id) => noteName(sessionId, id)))
+            if (folder || !isLater(name, physical(root)))
+                writeFileSync(join(directory(), name), JSON.stringify(roots));
         if (now - lookedAt < LOOK_EVERY_MS) return;
         lookedAt = now;
         for (const name of readdirSync(directory())) {
@@ -78,23 +96,20 @@ export function dropTyped(sessionId: string): void {
 
 /**
  * The messages that were typed in the session under another root than `root`, by {@link noteName}, each with that root, or
- * with {@link UNREAD} where its note cannot be read. It throws where the directory of the notes cannot. A `root` below its checkout's
- * is one that the daemon has named as in use: that is its answer for what was typed there ahead of it.
+ * with {@link UNREAD} where its note cannot be read. It throws where the directory of the notes cannot. A `root` that the
+ * daemon has named is its answer to each guess of that folder.
  */
 export function typedElsewhere(sessionId: string, root: string): Map<string, string> {
     const own = physical(root);
-    const isNamed = physical(resolveProjectRootDirectory(own)) !== own;
+    const isNamed = isNamedByDaemon(own);
     const at = new Map<string, string>();
     for (const name of notesOf(sessionId)) {
         try {
-            const file = join(directory(), name);
-            const roots = known.get(file) ?? JSON.parse(readRegularFileSync(file, MAX_NOTE_BYTES));
-            if (typeof roots[0] !== "string") throw new Error("the note is damaged");
-            known.set(file, roots);
-            if (roots[isNamed && roots[1] ? 1 : 0] !== own) at.set(name, roots[0]);
+            const [noted, folder] = readNote(name);
+            if (((isNamed && folder) || noted) !== own) at.set(name, noted);
         } catch (error) {
             // A deletion can take a note away meanwhile.
-            if (isRecord(error) && error.code === "ENOENT") continue;
+            if (isGone(error)) continue;
             sessionLog.warn(sessionId, "the note of a typed message cannot be read:", error);
             at.set(name, UNREAD);
         }

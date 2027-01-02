@@ -2082,10 +2082,13 @@ export function foreignSessionNotice(): string {
 export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
     "Another session goes on where Eidnara took what was said in it earlier for another folder, or under another name or none, so its messages are not queued for new memory. To save memory there, start a new session there.";
 
-/** What the user is told where the daemon refuses what was typed under the root `from` of a session that goes on under `to`.
- * A terminal that does not show the session is told of `session`. */
-const typedElsewhereNotice = (from: string, to: string, session: string): string =>
-    `What you typed in ${shownFilePath(from)} is not in that project's memory: ${session} came to belong to ${shownFilePath(to)} before Eidnara had stored it. Type it in ${shownFilePath(from)} in a new session if it should hold.`;
+/** What the user is told where the daemon refuses what was typed under the root `from` of a session that goes on under
+ * another. It can have taken a part, and can refuse for the name too. A terminal that does not show the session is told of
+ * `session`. */
+const typedElsewhereNotice = (from: string, session: string): string => {
+    const path = shownFilePath(from, Number.POSITIVE_INFINITY);
+    return `Not all that you typed in ${path} is in that project's memory: Eidnara took ${session} ${TAKEN_FOR_ANOTHER}, before it had stored it. Type it in ${path} in a new session if it should hold.`;
+};
 
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.
@@ -2101,11 +2104,11 @@ const typedElsewhereNotice = (from: string, to: string, session: string): string
  * What is noted as typed under another root goes to that one and never to `projectRoot`, and so does an answer to it. It goes
  * once a pass is `served` under `projectRoot`, since the daemon can give a session to the first root that it hears of it from,
  * and ahead of what was typed here, since that can have it refused there. So what holds such a message waits for the pass, and
- * an offer has `earlier` hand in what stands ahead of it until such messages have gone. Where the daemon refuses
- * them as another project's, the rest goes on, and `tell` gets the words for the session's terminal and for the others again where it
- * answers `false`, since they were not shown. Another failure ends the checkpoint, which is to come again. What `isLast` waits for nothing,
- * and what was typed here goes first. A message whose note cannot be read is held back, and the checkpoint fails for it once the
- * rest stands.
+ * an offer has `earlier` hand in what stands ahead of it until such messages have gone. What `isLast` waits for nothing: with
+ * no pass it goes alone. Where the daemon refuses the earlier words as another project's, the rest goes on, and `tell` gets a
+ * notice for the session's terminal and one for the others, again where it answers `false` since none was shown. Another
+ * failure ends the checkpoint, which is to come again. A message whose note cannot be read is held back, and the checkpoint
+ * fails for it once the rest stands.
  */
 export function createMemoryCaptureCheckpoint(
     client: Pick<RustModeModuleClient, "call">,
@@ -2231,10 +2234,13 @@ export function createMemoryCaptureCheckpoint(
     /** The sessions whose earlier messages have gone, each with the root under which it goes on. */
     const clearedAt = new BoundedSessionMap<string>(1_000);
     const waiting = new Set<string>();
-    const told = new Set<string>();
+    /** The roots whose projects refused a session's words, by session, each with whether its user was told. */
+    const refusals = new Map<string, Map<string, boolean>>();
     type Input = Parameters<typeof handIn>[0] & {
         isLast?: boolean;
         earlier?: () => Promise<unknown>;
+        /** The messages that a later reading offers, asked behind the last of `messages`. */
+        unlisted?: () => Iterable<string>;
     };
     const handInByRoot = async (input: Input): ReturnType<typeof handIn> => {
         const { sessionId, projectRoot, isLast, earlier } = input;
@@ -2250,39 +2256,53 @@ export function createMemoryCaptureCheckpoint(
         const others = [...parts.keys()].filter((root) => root !== projectRoot);
         const isServed = servedAt.peek(sessionId) === projectRoot;
         const isCleared = () => clearedAt.peek(sessionId) === projectRoot;
-        if (earlier && !isLast && isServed && !isCleared()) await earlier();
-        if (!isLast && (earlier ? !isCleared() : others.length > 0 && !isServed)) {
+        if (earlier && isServed && !isCleared()) await earlier();
+        // An earlier line whose command no listing has named yet is still to come, and goes ahead of the rest too.
+        const isCut = [...(input.unlisted?.() ?? [])].some((id) =>
+            elsewhere.has(noteName(sessionId, id)),
+        );
+        const mayGo = earlier ? isCleared() : !isCut && (isServed || others.length === 0);
+        if (!isLast && !mayGo) {
             waiting.add(sessionId);
             return "stopped";
         }
-        const refused: string[] = [];
-        for (const root of isLast ? [projectRoot, ...others] : [...others, projectRoot]) {
+        const refused = refusals.get(sessionId) ?? new Map<string, boolean>();
+        refusals.set(sessionId, refused);
+        for (const root of isServed ? [...others, projectRoot] : [projectRoot]) {
             const isOwn = root === projectRoot;
-            // Without a pass this is the last hand-in, and a later process has the rest.
-            if (!isOwn && !isServed) return "stopped";
             const messages = parts.get(root) ?? [];
             const part = { ...input, projectRoot: root, messages };
             const outcome = await handIn(part).catch((error) => {
                 if (isOwn || !refusesForeignSession(error)) throw error;
-                refused.push(root);
+                refused.set(root, refused.get(root) ?? false);
             });
             // A project whose own file says no keeps nothing of what was typed in it, and the rest goes on.
             if (outcome === "stopped" || (isOwn && outcome === "disabled")) return outcome;
         }
-        if (!earlier) clearedAt.set(sessionId, projectRoot);
-        // Another checkpoint of the session can have run beside this one.
-        for (const from of refused.filter((from) => !told.has(`${sessionId}\n${from}`))) {
-            const notice = (session: string) => typedElsewhereNotice(from, projectRoot, session);
-            if (tell?.(sessionId, notice("this session"), notice("that session")) !== false)
-                told.add(`${sessionId}\n${from}`);
+        if (!earlier && !isLast && !isCut) clearedAt.set(sessionId, projectRoot);
+        for (const [from, isTold] of refused) {
+            const here = typedElsewhereNotice(from, "this session");
+            const inOthers = typedElsewhereNotice(from, "that session");
+            if (!isTold) refused.set(from, tell?.(sessionId, here, inOthers) !== false);
         }
+        // The last words of a session that had no pass: a later process has the earlier ones.
+        if (!isServed && others.length > 0) return "stopped";
         if (isUnread) throw new Error("the note of where a message was typed cannot be read");
         return "accepted";
     };
-    /** Says that a pass of the session was applied, and answers whether something of it has waited for that. */
+    /** Says that a pass of the session was applied, and answers whether something of it has waited for that, or can have:
+     * a process that goes on with a session need not have offered anything of it yet. */
     const served = (sessionId: string, projectRoot: string): boolean => {
+        const isFirst = servedAt.peek(sessionId) !== projectRoot;
         servedAt.set(sessionId, projectRoot);
-        return waiting.delete(sessionId);
+        try {
+            return (
+                waiting.delete(sessionId) ||
+                (isFirst && typedElsewhere(sessionId, projectRoot).size > 0)
+            );
+        } catch {
+            return true;
+        }
     };
     return Object.assign(handInByRoot, { served });
 }

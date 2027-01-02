@@ -62,17 +62,18 @@ it("says under which other root each message of a session was typed", () => {
 });
 
 it("goes by the daemon's word on a folder, and by its checkout in any other while there is none", () => {
-    noteTyped("typed", ["open", "said"], checkout, folder);
+    noteTyped("typed", ["open", "said", "used"], checkout, folder);
     noteTyped("typed", ["said"], checkout);
     expect(elsewhere(folder)).toEqual(named({ said: checkout }));
     expect(elsewhere(checkout)).toEqual({});
     const third = join(top, "third");
-    expect(elsewhere(third)).toEqual(named({ open: checkout, said: checkout }));
-    // A repository that was made in the folder since is the folder's own word, and not the daemon's.
+    expect(elsewhere(third)).toEqual(named({ open: checkout, said: checkout, used: checkout }));
+    noteTyped("typed", ["used"], folder);
+    expect(elsewhere(third)).toEqual(named({ open: checkout, said: checkout, used: folder }));
+    // A repository that was made in the folder since is no word of the daemon's, also where a process goes by it.
     mkdirSync(join(folder, ".git"));
-    expect(elsewhere(folder)).toEqual(named({ open: checkout, said: checkout }));
     noteTyped("typed", ["open"], folder);
-    expect(elsewhere(third)).toEqual(named({ open: folder, said: checkout }));
+    expect(elsewhere(folder)).toEqual(named({ open: checkout, said: checkout }));
 });
 
 it("keeps a root alone, under a name that tells neither the session nor the message, until the session is deleted", async () => {
@@ -115,19 +116,30 @@ it("names a message whose note cannot be read, and says so in the log", () => {
         dropTyped("typed");
         noteTyped("typed", ["whole"], checkout);
         expect(warn).not.toHaveBeenCalled();
-        const damaged = { number: "1", none: "null", part: '["/hal', empty: "", list: "[]" };
+        // Another process can have noted the daemon's word since, and a disk can lose what this one has read.
+        writeFileSync(join(notes(), nameOf("whole")), JSON.stringify([folder]));
+        expect(elsewhere(checkout)).toEqual(named({ whole: folder }));
+        const damaged = {
+            whole: "",
+            number: "1",
+            none: "null",
+            words: '"/else"',
+            part: '["/hal',
+            list: "[]",
+        };
         for (const [id, words] of Object.entries(damaged))
             writeFileSync(join(notes(), nameOf(id)), words);
         const unread = Object.fromEntries(Object.keys(damaged).map((id) => [id, UNREAD]));
-        expect(elsewhere(folder)).toEqual(named({ whole: checkout, ...unread }));
-        expect(warn).toHaveBeenCalledTimes(5);
+        expect(elsewhere(folder)).toEqual(named(unread));
+        expect(warn).toHaveBeenCalledTimes(6);
 
-        rmSync(notes(), { recursive: true });
-        writeFileSync(notes(), "a file in its place");
+        // A directory that cannot be looked into is not one that stands nowhere.
+        rmSync(getEidnaraStorageDir(), { recursive: true });
+        writeFileSync(getEidnaraStorageDir(), "a file in its place");
         noteTyped("typed", ["m3"], checkout);
         dropTyped("typed");
         expect(() => typedElsewhere("typed", folder)).toThrow("ENOTDIR");
-        expect(warn.mock.calls.slice(5).map(([id, words]) => `${id}: ${words}`)).toEqual([
+        expect(warn.mock.calls.slice(6).map(([id, words]) => `${id}: ${words}`)).toEqual([
             "typed: the root of a typed message is not noted:",
             "typed: the notes of typed messages are not removed:",
         ]);

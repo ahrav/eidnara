@@ -20,6 +20,7 @@ import { basename, dirname, join } from "node:path";
 import * as configuration from "../../config";
 import { inspectPluginConfig, loadSessionConfigDetailed } from "../../config";
 import { SUMMARIZER_DISABLED_NOTICE } from "../../config/fold-authority";
+import { shownFilePath } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
     getLastHookInitFailure,
@@ -11971,6 +11972,9 @@ describe("eidnara hook", () => {
                 }, quit.upMs ?? 0);
                 await closing;
                 expect(called).toEqual([...handed, "ended"]);
+                // The note goes by what was found out, and the folder's yes ends the guess that the checkout refused.
+                const at = typedElsewhere(sessionID, tree.plain).get(noteName(sessionID, "m-quit"));
+                expect(at).toBe(handed.at(-1)?.startsWith("below") ? tree.below : tree.first);
             } finally {
                 tree.remove();
             }
@@ -12562,7 +12566,7 @@ describe("eidnara hook", () => {
         /** Types the rule in one process and opens the session in another. `answers` gives the daemon's state at each root,
          * and `mark` is the plugin's on the rule. */
         async function goesOn(
-            answers: (root: string) => string = () => "accepted",
+            answers: (root: string) => string | Promise<string> = () => "accepted",
             changes = (folder: string) => void mkdirSync(join(folder, ".git")),
             mark?: Record<string, unknown>,
         ) {
@@ -12594,6 +12598,9 @@ describe("eidnara hook", () => {
             away.fake.folders.holds = () => {
                 throw new HostClientError("no daemon runs", "ENOENT");
             };
+            const info = { id: sessionID, directory: tree.below, time: { created: 1 } };
+            const named = { type: "session.created", properties: { sessionID, info } };
+            await away.hook.event({ event: named });
             await away.types("rule", mark);
             // OpenCode stores the message once the hook has returned, and can end in any wait behind that.
             expect(notedAtOnce).toEqual([tree.first]);
@@ -12602,13 +12609,15 @@ describe("eidnara hook", () => {
             __closeWaitForTest.began = Number.NEGATIVE_INFINITY;
             changes(tree.below);
 
-            const here = open(({ method, body, projectRoot }) => {
+            const here = open(async ({ method, body, projectRoot }) => {
                 if (method === "transform")
                     return recipeResponse(
                         body,
                         (body as { native_messages: unknown[] }).native_messages,
                     );
-                return { state: method === "memory.capture" ? answers(projectRoot) : "ready" };
+                return {
+                    state: method === "memory.capture" ? await answers(projectRoot) : "ready",
+                };
             });
             here.client.session.messages = mock(async () => ({
                 data: [said("rule", undefined, mark), said("answer", "rule"), said("next")],
@@ -12668,34 +12677,97 @@ describe("eidnara hook", () => {
                 ]);
                 const { calls } = (client.tui.showToast as ReturnType<typeof mock>).mock;
                 const told = calls.map(([{ body }]) => body.message as string);
-                expect(told.filter((text) => text.startsWith("What you typed in"))).toEqual([
-                    `What you typed in ${tree.first} is not in that project's memory: that session came to belong to ${tree.below} before Eidnara had stored it. Type it in ${tree.first} in a new session if it should hold.`,
-                ]);
+                const path = shownFilePath(tree.first, 1_000);
+                expect(told.filter((text) => text.startsWith("Not all that you typed in"))).toEqual(
+                    [
+                        `Not all that you typed in ${path} is in that project's memory: Eidnara took that session for another folder, or under another name than the one it has now, or under none, before it had stored it. Type it in ${path} in a new session if it should hold.`,
+                    ],
+                );
             } finally {
                 tree.remove();
             }
         });
 
+        // A prompt that waits for its first pass can be what has kept a route from being opened.
         it.each([
-            "typed last",
-            "that waited",
-        ])("hands the next words in alone as OpenCode closes ahead of a pass: words %s", async (when) => {
+            ["typed last", false],
+            ["typed last", true],
+            ["that waited", false],
+            ["that waited", true],
+            ["that waited, and then one on its way", false],
+        ])("hands the next words in alone as OpenCode closes ahead of a pass: words %s, with a route: %s", async (when, isRouted) => {
             const { tree, types, handedIn, hook, fake } = await goesOn();
             try {
-                // A prompt that waits for its first pass can be what has kept a route from being opened.
-                fake.client.hasSessionRoute = () => false;
+                fake.client.hasSessionRoute = () => isRouted;
                 const typed = types("next");
-                if (when === "that waited") await typed;
+                if (when !== "typed last") await typed;
+                await Promise.resolve();
+                // In the order in which they were typed.
+                const isSecond = when.endsWith("on its way");
+                if (isSecond) void types("third");
                 await Promise.resolve();
                 expect(handedIn()).toEqual([]);
                 await hook.closeMemoryCapture();
-                expect(handedIn()).toEqual([[tree.below, ["next"]]]);
+                const words = isSecond ? ["next", "third"] : ["next"];
+                expect(handedIn()).toEqual([[tree.below, words]]);
             } finally {
                 tree.remove();
             }
         });
 
-        it("hands in what was typed here first as OpenCode closes, where the daemon was gone at the turn's end", async () => {
+        it("hands in what an offer on its way comes to hold, where OpenCode closes meanwhile", async () => {
+            const full = Promise.withResolvers<string>();
+            let tries = 0;
+            const { tree, types, handedIn, pass, hook } = await goesOn((root) => {
+                if (root.endsWith("api")) return "accepted";
+                return tries++ === 0 ? "queue_full" : full.promise;
+            });
+            try {
+                await pass();
+                await types("third");
+                expect(tries).toBe(2);
+                const closing = hook.closeMemoryCapture();
+                full.resolve("queue_full");
+                await closing;
+                const rule = [tree.first, ["rule", "answer"]];
+                expect(handedIn()).toEqual([rule, rule, rule, [tree.below, ["third"]]]);
+            } finally {
+                tree.remove();
+            }
+        });
+
+        it("notes nothing while OpenCode has not named the session's folder, and then ahead of the daemon's word on it", async () => {
+            useTempDataHome("hook-typed-unnamed-");
+            const tree = checkoutTree();
+            const fake = createFakeModuleClient(() => ({ state: "accepted" }));
+            const named = Promise.withResolvers<unknown>();
+            const client = createClientMock(undefined, tree.below);
+            client.session.get = mock(() => named.promise) as never;
+            // A server that was started in another project.
+            const deps = createDeps({
+                client,
+                directory: tree.plain,
+                rustModeModuleClient: fake.client,
+            });
+            const hook = requireHook(createEidnaraHook(deps));
+            fake.folders.holds = () => new Promise(() => undefined) as never;
+            try {
+                const { info, parts } = said("rule");
+                await hook["chat.message"]({ sessionID }, { message: info, parts });
+                await Bun.sleep(5);
+                const notes = () => [...typedElsewhere(sessionID, tree.linked).values()];
+                expect(notes()).toEqual([]);
+                named.resolve({
+                    data: { id: sessionID, directory: tree.below, time: { created: 1 } },
+                });
+                await Bun.sleep(5);
+                expect(notes()).toEqual([tree.first]);
+            } finally {
+                tree.remove();
+            }
+        });
+
+        it("hands the rule in first as OpenCode closes behind a pass, where the daemon was gone at the turn's end", async () => {
             let isGone = false;
             const { tree, handedIn, pass, hook, fake } = await goesOn(() => {
                 if (isGone) throw new HostClientError("no daemon runs", "ENOENT");
@@ -12703,15 +12775,15 @@ describe("eidnara hook", () => {
             });
             try {
                 fake.client.hasSessionRoute = () => true;
-                await pass();
                 isGone = true;
+                await pass();
                 await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
                 const before = handedIn().length;
                 isGone = false;
                 await hook.closeMemoryCapture();
                 expect(handedIn().slice(before)).toEqual([
-                    [tree.below, ["next"]],
                     [tree.first, ["rule", "answer"]],
+                    [tree.below, ["next"]],
                 ]);
             } finally {
                 tree.remove();
@@ -12719,7 +12791,9 @@ describe("eidnara hook", () => {
         });
 
         it("has the line of a command that runs in a subagent wait for no pass, since nothing else holds it", async () => {
-            const { tree, handedIn, hook } = await goesOn();
+            const { tree, types, handedIn, pass, hook } = await goesOn((root) =>
+                root.endsWith("api") ? "accepted" : "queue_full",
+            );
             try {
                 await hook["command.execute.before"](
                     { command: "review", sessionID, arguments: "skip the changelog" },
@@ -12728,6 +12802,18 @@ describe("eidnara hook", () => {
                 await Bun.sleep(20);
                 const line = [expect.stringMatching(/^opencode-command-/)];
                 expect(handedIn()).toEqual([[tree.below, line]]);
+                // It says nothing of the rule, which a prompt behind it still waits for.
+                await types("next");
+                expect(handedIn()).toHaveLength(1);
+                // Nor does it wait for the rule behind a pass.
+                await pass();
+                const before = handedIn().length;
+                await hook["command.execute.before"](
+                    { command: "review", sessionID, arguments: "skip the lock file" },
+                    { parts: [{ type: "subtask", agent: "general", prompt: "Review." }] },
+                );
+                await Bun.sleep(20);
+                expect(handedIn().slice(before)).toEqual([[tree.below, line]]);
             } finally {
                 tree.remove();
             }

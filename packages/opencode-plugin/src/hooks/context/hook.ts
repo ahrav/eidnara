@@ -508,8 +508,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return showCaptureWarning(notice, holds, 20_000);
         },
     );
-    const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient, (id, notice, inOthers) =>
-        warnForeignSession(id, () => notice, inOthers),
+    const captureCheckpoint = createMemoryCaptureCheckpoint(
+        captureClient,
+        (id, notice, inOthers) => {
+            warnForeignSession(id, () => notice, inOthers);
+            // It keeps count itself of what was shown, since that comes at the notice's turn.
+            return false;
+        },
     );
     // The names of this instance's commands, so that capture takes a part's mark only for one: those it
     // ran, and those the server lists, read once a transcript is to be offered.
@@ -926,27 +931,34 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (folderFileSaysNo(directory)) return undefined;
         return knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
     };
-    /** Notes where the messages of `ids` were typed, as far as it is known by now, since OpenCode can end in any wait: while
-     * no daemon has said whether the session's folder is in use, in its checkout. Once more is known that is noted. */
-    const noteHere = (sessionId: string, ids: string[]): void => {
-        const note = (): void => {
-            if (deletedSessions.has(sessionId)) return;
-            const directory = knownSessionDirectory(sessionDirectoryDeps, sessionId);
+    /** Notes where the messages of `ids` were typed, once OpenCode has named the session's folder: the one in which it was
+     * started can be another project's. While no daemon has said whether the folder is in use that is a guess, which its word
+     * replaces. It waits for no daemon, since OpenCode can end in that wait. Where a read that failed has pinned another
+     * folder, neither is certain, and nothing is noted. */
+    const noteHere = async (sessionId: string, ids: string[]): Promise<void> => {
+        const guard = guardCheckpoint(sessionId);
+        try {
+            let directory: unknown = namedDirectoryBySession.get(sessionId);
+            if (!directory) {
+                void Promise.resolve(sessionDirectoryFor(sessionId)).catch(() => undefined);
+                directory = (await sessionMetadataReadStateBySession.get(sessionId)?.inFlight)
+                    ?.directory;
+            }
+            const pinned = sessionDirectoryBySession.get(sessionId) ?? directory;
+            if (typeof directory !== "string" || !directory || pinned !== directory || guard.stop())
+                return;
             const root = knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
             noteTyped(sessionId, ids, root, hasRoot(sessionId) ? undefined : directory);
-        };
-        note();
-        if (hasRoot(sessionId)) return;
-        void Promise.resolve(sessionDirectoryFor(sessionId)).then(note, () => undefined);
+        } catch {
+            // OpenCode did not answer, so nothing says where the session is.
+        } finally {
+            guard.release();
+        }
     };
-    /** What waits for the session's first pass, since words that it typed under another root go first. */
-    const heldForPass = new BoundedSessionMap<CaptureMessage[]>(MAX_LIVE_USAGE_SESSIONS);
-    const offerHeld = (sessionId: string): void => {
-        const messages = heldForPass.peek(sessionId) ?? [];
-        heldForPass.delete(sessionId);
-        offerPrompt(sessionId, messages);
-    };
-    const offerPrompt = (sessionId: string, messages: CaptureMessage[]): void => {
+    /** What waits for the session's first pass, since words that it typed under another root go first. The next offer of the
+     * session takes it along. */
+    const heldForPass = new Map<string, CaptureMessage[]>();
+    const offerPrompt = (sessionId: string, messages: CaptureMessage[] = []): void => {
         void offerUserMessages(sessionId, messages).catch((error) => {
             log(`memory capture user checkpoint pending: ${failureMessage(error)}`);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
@@ -958,7 +970,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * passes `offer`, is not there, and an agent posts none, so it asks for no name and waits only
      * for what was typed ahead of it. `"copied"` says that text written at `writtenAt` is older than
      * the session, so a fork copied it. `"held"` says that capture is off for the session here before
-     * all of it was sent. */
+     * all of it was sent, or that it waits for the session's first pass. */
     const offerUserMessages = (
         sessionId: string,
         messages: CaptureMessage[],
@@ -973,7 +985,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const guard = guardCheckpoint(sessionId);
         // A command's line stands in no transcript that a later process reads.
         const typed = offer ? [] : messages.map(({ id }) => id);
-        noteHere(sessionId, typed);
+        void noteHere(sessionId, typed);
         return inOrder(sessionId, async () => {
             try {
                 if (guard.stop()) return guard.stoppedBy();
@@ -992,30 +1004,38 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 const model = liveModelBySession.get(sessionId);
                 const projectRoot = await rootForOffer(sessionId, directory);
                 if (projectRoot === undefined) return "held";
-                noteHere(sessionId, typed);
                 const isGuess = isCaptureClosing && !hasRoot(sessionId);
+                if (!isGuess) void noteHere(sessionId, typed);
                 // The one call of such a hand-in is not to meet the pause that the question's tries left in the transport.
                 if (isGuess) moduleClient.endBackoff?.();
-                const handed = {
+                // A command's line waits for no pass, and takes nothing along that does.
+                if (!offer) entry.messages = [...(heldForPass.get(sessionId) ?? []), ...messages];
+                if (!offer) heldForPass.delete(sessionId);
+                const handed = () => ({
                     sessionId,
                     projectRoot,
                     model: model ? `${model.providerID}/${model.modelID}` : undefined,
-                    messages,
+                    messages: entry.messages,
                     stop: () => guard.stop() || captureDisabled(sessionId),
                     signal: captureStop.signal,
                     offer,
                     isLast: isCaptureClosing || offer !== undefined,
-                    earlier: () => checkpointMemory(sessionId, true, true),
-                };
+                    earlier: offer ? undefined : () => checkpointMemory(sessionId, true, true),
+                });
                 // Where the store keeps the session's earlier messages for another project, its refusal is the answer that
                 // the question did not give: the session is the folder's, and the folder is asked once, and no other root.
-                const outcome = await captureCheckpoint(handed).catch((error) => {
+                let outcome = await captureCheckpoint(handed()).catch((error) => {
                     if (!isGuess || !refusesForeignSession(error)) throw error;
-                    return captureCheckpoint({ ...handed, projectRoot: physical(directory) });
+                    const folder = physical(directory);
+                    noteTyped(sessionId, typed, folder);
+                    return captureCheckpoint({ ...handed(), projectRoot: folder });
                 });
+                // A close that began meanwhile waits for this offer, and no later one takes along what waits for a pass.
+                if (outcome === "stopped" && isCaptureClosing && !guard.stop())
+                    outcome = await captureCheckpoint(handed());
                 if (outcome !== "stopped") return outcome;
                 if (guard.stop()) return guard.stoppedBy();
-                heldForPass.set(sessionId, [...(heldForPass.get(sessionId) ?? []), ...messages]);
+                heldForPass.set(sessionId, entry.messages);
                 return "held";
             } finally {
                 guard.release();
@@ -1130,7 +1150,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             ];
             // Its answer goes by this note, and so does the line of a command that no listing has named yet.
             const id = readOwnDataProperty(readOwnDataProperty(output, "message"), "id");
-            if (typeof id === "string" && !captureDisabled(sessionId)) noteHere(sessionId, [id]);
+            if (typeof id === "string" && !captureDisabled(sessionId))
+                void noteHere(sessionId, [id]);
             if (messages.length === 0) return;
             void tellNewName(sessionId).catch(() => undefined);
             if (isCaptureClosing || captureDisabled(sessionId)) return;
@@ -1330,7 +1351,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 }),
                 stop: () => guard.stop() || captureDisabled(sessionId),
                 signal: captureStop.signal,
-                isLast: isCaptureClosing,
+                unlisted: () => (listed ? [] : unknownCommands.keys()),
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
@@ -1556,7 +1577,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (leftMs > HAND_IN_MS) setTimeout(endQuestions, leftMs - HAND_IN_MS).unref();
         else endQuestions();
         if (leftMs > 0) nameLinesOnTheirWay();
-        if (leftMs > 0) for (const [sessionId] of [...heldForPass.entries()]) offerHeld(sessionId);
+        if (leftMs > 0) for (const sessionId of [...heldForPass.keys()]) offerPrompt(sessionId);
         // The close's own try of a waiting session lasts as long as the wait: the question of its folder holds it to the
         // last second, in which it is handed in.
         const attempted = attemptAtClose(leftMs);
@@ -2093,7 +2114,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             standingNotices.delete(sessionId);
             if (outcome.kind !== "applied") return;
             const root = knownSessionRoot(sessionDirectoryDeps, sessionId);
-            if (captureCheckpoint.served(sessionId, root)) offerHeld(sessionId);
+            if (captureCheckpoint.served(sessionId, root)) offerPrompt(sessionId);
             if (outcome.hasProjectMemory) withoutMemory.delete(sessionId);
             if (outcome.kernelStoreRefused)
                 noticeKernelRefusal(sessionId, outcome.kernelStoreRefused);

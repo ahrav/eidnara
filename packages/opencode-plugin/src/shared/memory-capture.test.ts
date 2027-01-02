@@ -1113,7 +1113,11 @@ describe("memory capture checkpoint", () => {
         const sessionId = "typed-elsewhere";
         let top: string;
         let dataHome: string | undefined;
-        const roots = () => [join(top, "checkout"), join(top, "checkout", "app")] as const;
+        // Longer than the paths of files are shown.
+        const roots = () => {
+            const checkout = join(top, "c".repeat(200), "d".repeat(100));
+            return [checkout, join(checkout, "app")] as const;
+        };
         const says = (id: string, answers?: string): CaptureMessage => ({
             id,
             role: answers ? "assistant" : "user",
@@ -1210,13 +1214,13 @@ describe("memory capture checkpoint", () => {
             expect(sent).toEqual([["folder", ["next"]]]);
         });
 
-        it("hands in the last words first, and the earlier ones behind a pass alone, and never here", async () => {
+        it("hands in the last words alone ahead of a pass, and behind one the earlier words first", async () => {
             const { capture, folder, sent, send } = checkpoint();
             expect(await send(transcript, { isLast: true })).toBe("stopped");
             expect(sent).toEqual(inOrder.slice(1));
             capture.served(sessionId, folder);
             expect(await send([...transcript, says("third")], { isLast: true })).toBe("accepted");
-            expect(sent.slice(1)).toEqual([["folder", ["third"]], ...inOrder.slice(0, 1)]);
+            expect(sent.slice(1)).toEqual([...inOrder.slice(0, 1), ["folder", ["third"]]]);
         });
 
         // Rejects a build that drops a note once its words are acknowledged: this transcript is read anew by each process.
@@ -1258,8 +1262,31 @@ describe("memory capture checkpoint", () => {
         it("sends nothing more once it is stopped at the other root", async () => {
             const { capture, folder, sent, send } = checkpoint();
             capture.served(sessionId, folder);
-            expect(await send(transcript, { stop: () => true })).toBe("stopped");
+            const stop = mock(() => stop.mock.calls.length === 1);
+            expect(await send(transcript, { stop })).toBe("stopped");
             expect(sent).toEqual([]);
+        });
+
+        it("waits for an earlier line whose command no listing has named yet", async () => {
+            const { capture, folder, sent, send } = checkpoint();
+            capture.served(sessionId, folder);
+            const earlier = () => send([says("next")], { unlisted: () => ["rule"] });
+            expect(await send([says("third")], { earlier })).toBe("stopped");
+            expect(sent).toEqual([]);
+            expect(await send([says("next")], { unlisted: () => ["rule"], isLast: true })).toBe(
+                "accepted",
+            );
+            expect(await send([says("third")], { earlier })).toBe("stopped");
+            expect(sent).toEqual([["folder", ["next"]]]);
+            // A line of the present root holds nothing back.
+            expect(await send([says("fourth")], { unlisted: () => ["third"] })).toBe("accepted");
+        });
+
+        it("has a first pass hand in the earlier words also where nothing was offered ahead of it", () => {
+            const { capture, folder } = checkpoint();
+            expect(capture.served("another", folder)).toBe(false);
+            expect(capture.served(sessionId, folder)).toBe(true);
+            expect(capture.served(sessionId, folder)).toBe(false);
         });
 
         it("goes on where the other root's project keeps nothing", async () => {
@@ -1275,20 +1302,21 @@ describe("memory capture checkpoint", () => {
         it("tells of earlier words that are refused, once the rest stands, until that was shown", async () => {
             let atFolder = "store_failed";
             let isShown = false;
-            const { capture, folder, sent, told, send } = checkpoint(
+            const { capture, sent, told, send } = checkpoint(
                 (at) => (at === "folder" ? atFolder : "project_mismatch"),
                 () => isShown,
             );
-            capture.served(sessionId, folder);
+            capture.served(sessionId, roots()[1]);
             await expect(send(transcript)).rejects.toThrow("store_failed");
             expect(told).toEqual([]);
             atFolder = "accepted";
             await send(transcript);
             isShown = true;
-            for (let n = 0; n < 2; n++) await send(transcript);
-            const [checkout] = roots();
+            // The refused words stand behind what a harness reads by then.
+            for (const id of ["third", "fourth"]) await send([says(id)]);
+            const path = shownFilePath(roots()[0], 1_000);
             const notice = (session: string) =>
-                `What you typed in ${checkout} is not in that project's memory: ${session} came to belong to ${folder} before Eidnara had stored it. Type it in ${checkout} in a new session if it should hold.`;
+                `Not all that you typed in ${path} is in that project's memory: Eidnara took ${session} for another folder, or under another name than the one it has now, or under none, before it had stored it. Type it in ${path} in a new session if it should hold.`;
             const words = [sessionId, notice("this session"), notice("that session")];
             expect(told).toEqual([words, words]);
             expect(sent.filter(([at]) => at === "folder").flatMap(([, ids]) => ids)).not.toContain(

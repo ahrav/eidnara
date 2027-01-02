@@ -9,6 +9,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { shownFilePath } from "../../opencode-plugin/src/config/schema/eidnara";
 import { waitFor } from "../src/harness-primitives";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
@@ -25,8 +26,10 @@ const RULE = "Name every temporary file with the prefix zq17.";
 const NEXT = "Begin every branch with hx42.";
 const CONTROL = "Write every changelog entry under the heading kp93.";
 const NO_ANSWER = { status: 400, type: "invalid_request_error", message: "not now" };
-const refusedIn = (checkout: string): string =>
-    `What you typed in ${checkout} is not in that project's memory: this session came to belong to ${checkout}/app before Eidnara had stored it. Type it in ${checkout} in a new session if it should hold.`;
+const refusedIn = (path: string): string => {
+    const checkout = shownFilePath(path, 1_000);
+    return `Not all that you typed in ${checkout} is in that project's memory: Eidnara took this session for another folder, or under another name than the one it has now, or under none, before it had stored it. Type it in ${checkout} in a new session if it should hold.`;
+};
 
 /** What became of the rule: the projects that keep it, those of the control and of the next words, and what Pi showed. */
 async function typedWithNoDaemon(isAnswered: boolean) {
@@ -101,7 +104,7 @@ async function typedWithNoDaemon(isAnswered: boolean) {
         expect(ofFolder).not.toEqual(ofCheckout);
         // The session's end settles what was still on its way.
         await close();
-        const told = shown.filter((text) => text.startsWith("What you typed in"));
+        const told = shown.filter((text) => text.startsWith("Not all that you typed in"));
         return { rule: projectsOf(RULE), ofCheckout, told, refused: refusedIn(checkout) };
     } finally {
         await close();

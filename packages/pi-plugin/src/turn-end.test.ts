@@ -717,6 +717,8 @@ it("what_is_typed_counts_for_the_root_of_that_moment_and_for_none_where_pi_keeps
     // The home directory is no project, so Pi checkpoints nothing in it.
     const home = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-home-")));
     undo.push(() => rmSync(home, { recursive: true, force: true }));
+    // No checkout around the temporary directory counts for it.
+    mkdirSync(join(home, ".git"));
     __setProjectIdentityTestHooks({ homeDirectory: () => home });
     undo.push(__resetProjectIdentityForTests);
     pi.ctx.cwd = home;

@@ -9,6 +9,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { shownFilePath } from "../../opencode-plugin/src/config/schema/eidnara";
 import { waitFor } from "../src/harness-primitives";
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
@@ -42,8 +43,10 @@ const RULE = "Name every temporary file with the prefix zq17.";
 const NEXT = "Begin every branch with hx42.";
 const CONTROL = "Write every changelog entry under the heading kp93.";
 /** No terminal shows the session here, so each is told, of another one. */
-const refusedIn = (checkout: string): string =>
-    `What you typed in ${checkout} is not in that project's memory: that session came to belong to ${checkout}/app before Eidnara had stored it. Type it in ${checkout} in a new session if it should hold.`;
+const refusedIn = (path: string): string => {
+    const checkout = shownFilePath(path, 1_000);
+    return `Not all that you typed in ${checkout} is in that project's memory: Eidnara took that session for another folder, or under another name than the one it has now, or under none, before it had stored it. Type it in ${checkout} in a new session if it should hold.`;
+};
 
 describe.skipIf(!prereqs.ok)("a rule typed in an OpenCode session while no daemon ran", () => {
     it("is kept for the project in which it was typed or for none, with a word on that, and the next words for the folder's own", async () => {
@@ -106,7 +109,8 @@ describe.skipIf(!prereqs.ok)("a rule typed in an OpenCode session while no daemo
             const ofFolder = await stored(NEXT);
             expect(ofFolder).toHaveLength(1);
             expect(ofFolder).not.toEqual(ofCheckout);
-            const told = () => toasts.filter((text) => text.startsWith("What you typed in"));
+            const told = () =>
+                toasts.filter((text) => text.startsWith("Not all that you typed in"));
             await waitFor(
                 "the rule in a project, or a word on it",
                 () => projectsOf(RULE).length + told().length > 0 || undefined,
