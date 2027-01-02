@@ -187,9 +187,7 @@ pub async fn run_connection<H: HostHandler>(
     let held = crate::ring_transport::HeldEgress {
         egress: shared.egress_budget.clone(),
         bound: shared.timing.stall_bound,
-        budget_wait: shared
-            .timing
-            .budget_wait(shared.limits.lasting_connections() - 1),
+        budget_wait: shared.timing.budget_wait(&shared.limits),
     };
     let mut prepared = tokio::task::spawn_blocking(move || {
         let room_by = place_deadline.into_std();

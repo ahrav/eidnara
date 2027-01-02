@@ -136,14 +136,9 @@ impl Default for HostLimits {
 impl HostLimits {
     /// The connections that can stand at once, those of the host's own process and of an operator's commands among them.
     pub fn all_connections(&self) -> usize {
-        self.lasting_connections()
+        self.max_connections
+            .saturating_add(self.own_connections)
             .saturating_add(self.command_connections)
-    }
-
-    /// The connections by whose number a frame's wait for a shared budget grows ([`HostTiming::budget_wait`]): all but those of
-    /// an operator's commands, which lengthen it for nobody.
-    pub(crate) fn lasting_connections(&self) -> usize {
-        self.max_connections.saturating_add(self.own_connections)
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
@@ -303,11 +298,16 @@ pub struct HostTiming {
 
 impl HostTiming {
     /// How long a frame, on its way in or out, waits for bytes of a budget that all connections
-    /// share before its own connection is retired (protocol §7.6). Each of the `others` can hold
+    /// share before its own connection is retired (protocol §7.6). Each other connection, but those kept
+    /// for an operator's commands, which lengthen the wait for nobody, counts as one that can hold
     /// those bytes for the stall bound, one behind the other, and is then retired; where the frame
     /// deadline is the shorter of the two, it ends a holder first. What the stall bound does not
     /// end, such as a handler that has not sent yet, has the frame deadline on top.
-    pub fn budget_wait(&self, others: usize) -> Duration {
+    pub fn budget_wait(&self, limits: &HostLimits) -> Duration {
+        let others = limits
+            .max_connections
+            .saturating_add(limits.own_connections)
+            - 1;
         let others = u32::try_from(others).unwrap_or(u32::MAX);
         self.stall_bound
             .min(self.frame_deadline)
@@ -870,22 +870,23 @@ mod tests {
     }
 
     /// The wire document states what a frame waits for the bytes of a shared budget at most with the
-    /// defaults (Section 7.6): the stall bound once for each other connection, and the frame deadline. A
+    /// defaults (Section 7.6): the stall bound once for each other connection of a client and of the host itself, and the
+    /// frame deadline. Those of an operator's commands do not count. A
     /// frame deadline below the stall bound ends a holder first, so it counts in its place.
     #[test]
     fn the_wait_for_a_shared_budget_grows_with_the_connections_as_the_wire_document_states() {
         let mut timing = HostTiming::default();
-        let others = HostLimits::default().lasting_connections() - 1;
-        let wait = timing.budget_wait(others);
+        let limits = HostLimits::default();
+        let wait = timing.budget_wait(&limits);
         assert_eq!(wait, Duration::from_secs(62));
         assert!(
             include_str!("../../../docs/host-wire-protocol.md").contains(&format!(
-                "{others} others, {} s with the defaults",
+                "With 16 others, {} s with the defaults",
                 wait.as_secs()
             ))
         );
         timing.frame_deadline = Duration::from_millis(100);
-        assert_eq!(timing.budget_wait(others), Duration::from_millis(1_700));
+        assert_eq!(timing.budget_wait(&limits), Duration::from_millis(1_700));
     }
 
     /// A host that waited for a place until its setup deadline would close the socket and say nothing.
