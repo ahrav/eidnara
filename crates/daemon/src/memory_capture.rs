@@ -2525,7 +2525,7 @@ fn job_settlement(settlements: &JobSettlements, job: &CaptureJob) -> SettlementO
 /// differ only in bytes a lossy string would fold together stay distinct. A
 /// source stands in the queue of the route that queued it, and a route of
 /// that queue alone leases, extracts and publishes it.
-fn capture_project(binding: &SessionBinding) -> String {
+pub(crate) fn capture_project(binding: &SessionBinding) -> String {
     binding.reader().reader_key()
 }
 
@@ -3045,32 +3045,32 @@ impl HandlerCore {
             let Ok(mut route) = route else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
+            // What could not be asked about is not held, and is told behind the rest.
+            let mut failed = None;
             if withholds {
                 // No pass can have taken what another person's mark refuses, so nothing of it is held: the store keeps the
                 // message's id in memory. So it does of what the queue alone refuses, which is held too, since a pass is open
-                // to the route. One that a pass of that other person has shown already is theirs.
-                route.is_unseen = true;
+                // to the route. One that a pass has shown already to the person whom it would be refused for is theirs.
                 let others = routes
                     .lock()
                     .expect("bindings mutex")
                     .holds_of_others(&binding);
-                let mut is_kept = true;
                 offered.retain(|offered| {
                     if !lock_hold(&hold).waits(&tools, offered) {
                         return true;
                     }
-                    let (asked, id) = (offered.enqueue(&store, Some(&route)), &offered.message.id);
-                    let is_refused = matches!(asked, Ok(CaptureEnqueue::ProjectMismatch));
-                    if others.iter().any(|hold| lock_hold(hold).has_shown(id)) {
-                        store.forget_unseen_refusal(&queue.session, id);
+                    let id = &offered.message.id;
+                    let shown = (others.iter()).filter(|(_, hold)| lock_hold(hold).has_shown(id));
+                    route.unseen = Some(shown.map(|(person, _)| person.clone()).collect());
+                    let asked = offered.enqueue(&store, Some(&route));
+                    match &asked {
+                        Ok(CaptureEnqueue::Full) => failed = Some("queue_full"),
+                        Err(_) => failed = Some("store_failed"),
+                        _ => {}
                     }
-                    is_kept &= asked.is_ok();
-                    !is_refused
+                    matches!(asked, Ok(CaptureEnqueue::Accepted { .. }))
                 });
-                if !is_kept {
-                    return respond(json!({"state":"store_failed","accepted":[]}));
-                }
-                route.is_unseen = false;
+                route.unseen = None;
                 offered.retain_mut(|offered| offered.cut_given_files(&tools));
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
@@ -3094,6 +3094,9 @@ impl HandlerCore {
                         return respond(json!({"state":"store_failed","accepted":accepted}));
                     }
                 }
+            }
+            if let Some(state) = failed {
+                return respond(json!({"state":state,"accepted":accepted}));
             }
             let mut answer = json!({"state":"accepted","jobs":accepted});
             if let Some(since_ms) = read_from.untold_since() {

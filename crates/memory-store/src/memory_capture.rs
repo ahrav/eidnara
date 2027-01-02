@@ -742,16 +742,17 @@ const FRAGMENT_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-fragment-v1";
 const EARLIER_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-source-v1";
 
 /// The messages that were refused for the person whose route offered them, before any pass had shown whether they are the
-/// answer to a transient result: the session and the [`message_key`], with that person's part of the queue's key. Nothing of
-/// them is stored. Each stands here until an enqueue for somebody else meets it, which is refused and leaves the record, or
-/// until the session is deleted or the store is closed.
-pub(crate) type UnseenRefusals = HashMap<(String, String), String>;
+/// answer to a transient result: the session and the [`message_key`], with each queue that the refusal is for and whether the
+/// route still holds the message for a pass. Nothing of them is stored. A queue stands here until an enqueue of its person
+/// meets it, which is refused and, where nothing is held, leaves the record; until such a record stands; or until the session
+/// or the project is deleted or the store is closed.
+pub(crate) type UnseenRefusals = HashMap<(String, String), HashMap<String, bool>>;
 
-/// How many [`UnseenRefusals`] are kept. One more leaves its record at once.
+/// How many messages [`UnseenRefusals`] keeps. One more is not taken, since nothing is written of what no pass has shown.
 const MAX_UNSEEN_REFUSALS: usize = 4_096;
 
 /// The person's part of a queue's key, and nothing for a queue that names nobody.
-fn person_of(project: &str) -> &str {
+pub fn queue_person(project: &str) -> &str {
     project.split_once(':').map_or("", |(_, person)| person)
 }
 
@@ -971,9 +972,10 @@ pub struct CaptureRoute<'a> {
     own: Vec<PathBuf>,
     /// Whether the daemon's process holds the session on another root alone, asked inside the enqueue.
     is_elsewhere: Box<dyn Fn() -> bool + 'a>,
-    /// No pass has shown yet what the route offers: the store takes nothing of it, and answers as if it had but for what
-    /// another person's mark refuses. Of what it would refuse for the route's person it keeps the message's id in memory.
-    pub is_unseen: bool,
+    /// No pass has shown the route what it offers: the store takes nothing of it, and answers as if it had but for what
+    /// another person's mark refuses. Of what it would refuse for the route's person it keeps the message's id in memory, but
+    /// not for these persons ([`queue_person`]): a pass of theirs has shown them the message already.
+    pub unseen: Option<Vec<String>>,
 }
 
 /// `None` where `rows` leave the session to a route whose root goes by the names `own` and that names `person`. Else, as they
@@ -1391,7 +1393,7 @@ impl MemoryStore {
             lineage,
             own,
             is_elsewhere: Box::new(is_elsewhere),
-            is_unseen: false,
+            unseen: None,
         })
     }
 
@@ -1425,22 +1427,34 @@ impl MemoryStore {
         self.enqueue_memory_capture_fragment(source, BesideFragment::default(), None, None, now_ms)
     }
 
-    /// Fills the room for the ids of messages that were refused unseen with those of a session that no test opens.
+    /// Fills the room for the ids of messages that were refused unseen with those of a session that no test opens, each for
+    /// `queue`.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn fill_unseen_refusals_for_test(&self) {
-        let kept = |at: usize| (("filled".to_owned(), at.to_string()), String::new());
+    pub fn fill_unseen_refusals_for_test(&self, queue: &str) {
+        let queues = HashMap::from([(queue.to_owned(), false)]);
+        let kept = |at: usize| (("filled".to_owned(), at.to_string()), queues.clone());
         self.unseen_refusals()
             .extend((0..MAX_UNSEEN_REFUSALS).map(kept));
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn count_unseen_refusals_for_test(&self) -> usize {
+        self.unseen_refusals().len()
     }
 
     pub(crate) fn unseen_refusals(&self) -> MutexGuard<'_, UnseenRefusals> {
         (self.memory_capture_unseen.lock()).unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Lets go of the id of a message that was refused unseen, since a pass had shown it for somebody else ahead of the offer.
-    pub fn forget_unseen_refusal(&self, session_id: &str, message_id: &str) {
-        let message = (session_id.to_owned(), message_key(message_id));
-        self.unseen_refusals().remove(&message);
+    /// Lets go of what was refused unseen for the queues of `projects`, in `session` alone where one is given.
+    pub fn forget_unseen_refusals(&self, session: Option<&str>, projects: &BTreeSet<String>) {
+        self.unseen_refusals().retain(|(of, _), queues| {
+            queues.retain(|queue, _| {
+                session.is_some_and(|session| session != of)
+                    || !projects.contains(queue_project(queue))
+            });
+            !queues.is_empty()
+        });
     }
 
     pub(crate) fn said_times(&self) -> MutexGuard<'_, SaidTimes> {
@@ -1686,9 +1700,9 @@ impl MemoryStore {
         let earlier = earlier_job_id(&source, &text);
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
-        let is_unseen = route.is_some_and(|route| route.is_unseen);
+        let unseen = route.and_then(|route| route.unseen.as_ref());
         let message = (source.session_id.to_owned(), message_key(source.message_id));
-        let (mut is_remembered, mut is_met) = (false, false);
+        let mut is_recorded = false;
         let mut pruned = None;
         let mut said = None;
         let enqueued = write.execute(&self.inner, |tx| {
@@ -1709,7 +1723,7 @@ impl MemoryStore {
                     let has_no_root = rows.iter().all(|row| row.contains(super::MARK));
                     // Ahead of the look at what the process holds: a pass that leaves its root there compares the count behind it.
                     // One with stored state gets no lineage from a source, and a pass asked again would be let in, so its count stands.
-                    gives_lineage = has_no_root && !tx.query_row_cached(super::KNOWS_SESSION, [source.session_id], |row| row.get::<_, bool>(0))?;
+                    gives_lineage = has_no_root && unseen.is_none() && !tx.query_row_cached(super::KNOWS_SESSION, [source.session_id], |row| row.get::<_, bool>(0))?;
                     self.first_marks.fetch_add(u64::from(gives_lineage), Ordering::SeqCst);
                     // A root that is no text is none here, and refuses nothing by itself.
                     let by_root = !route.lineage.root.is_empty();
@@ -1719,19 +1733,34 @@ impl MemoryStore {
             };
             if refusal.is_some() || is_held_elsewhere(tx, source.session_id, source.project)? {
                 let marks = refusal.unwrap_or_default();
-                let queues = refusing_queues(tx, &source, &marks)?;
                 // Where no person's mark refuses the route a pass is still open to it, so what it offers waits for that.
-                let is_open = is_unseen && marks.is_empty();
-                is_remembered = is_unseen && !queues.is_empty() && self.unseen_refusals().len() < MAX_UNSEEN_REFUSALS;
-                for queue in queues.iter().filter(|_| !is_remembered && !is_open) {
-                    let theirs = job_id(domain, &CaptureSource { project: queue, ..source }, &text);
-                    if !tx.query_row_cached("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [theirs], |row| row.get(0))? {
-                        self.record_refused(tx, &source, queue, now_ms)?;
+                let is_open = unseen.is_some() && marks.is_empty();
+                let mut queues = Vec::new();
+                for queue in refusing_queues(tx, &source, &marks)? {
+                    let theirs = CaptureSource { project: &queue, ..source };
+                    let alone = alone.is_some().then(|| alone_job_id(&theirs, &text));
+                    let jobs = [Some(job_id(domain, &theirs, &text)), Some(earlier_job_id(&theirs, &text)), alone];
+                    let has_it = jobs.iter().flatten().try_fold(false, |has_it, id| {
+                        Ok::<_, rusqlite::Error>(has_it || tx.query_row_cached("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [id], |row| row.get(0))?)
+                    })?;
+                    if !has_it && !unseen.is_some_and(|shown| shown.iter().any(|person| person == queue_person(&queue))) {
+                        queues.push(queue);
                     }
+                }
+                // Kept ahead of the commit, which writes nothing else then: an enqueue that comes next finds them.
+                let mut kept = self.unseen_refusals();
+                if unseen.is_some() && !queues.is_empty() && (kept.len() < MAX_UNSEEN_REFUSALS || kept.contains_key(&message)) {
+                    let kept = kept.entry(message.clone()).or_default();
+                    queues.drain(..).for_each(|queue| { kept.entry(queue).or_insert(is_open); });
+                }
+                drop(kept);
+                if unseen.is_some() && !queues.is_empty() { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Full))); }
+                for queue in &queues {
+                    self.record_refused(tx, &source, queue, now_ms)?;
                 }
                 if !is_open { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch))); }
             }
-            if is_unseen { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false }))); }
+            if unseen.is_some() { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false }))); }
             // A record of this message in a queue of the same person, in whatever folder, makes it a replay here, whatever part
             // and text is offered. The answer names the job that the source would have. A record of #2560 has the message's id
             // alone, or that of the part.
@@ -1740,12 +1769,17 @@ impl MemoryStore {
             let refused = refused.query_map([source.session_id, CAPTURE_REFUSED, source.project, source.message_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
             for (queue, has_its_id) in refused.collect::<rusqlite::Result<Vec<(String, bool)>>>()? {
                 if has_its_id || tx.query_row_cached("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [record_id(&source, &queue)], |row| row.get(0))? {
+                    is_recorded = true;
                     return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: true })));
                 }
             }
-            is_met = (self.unseen_refusals().get(&message)).is_some_and(|person| person != person_of(source.project));
-            if is_met {
-                self.record_refused(tx, &source, source.project, now_ms)?;
+            let kept = self.unseen_refusals().get(&message).and_then(|queues| {
+                let hers = queues.iter().filter(|(queue, _)| queue_person(queue) == queue_person(source.project));
+                hers.map(|(_, is_held)| *is_held).reduce(|one, other| one && other)
+            });
+            if let Some(is_held) = kept {
+                is_recorded = !is_held;
+                if is_recorded { self.record_refused(tx, &source, source.project, now_ms)?; }
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: true })));
             }
             // A placeholder can be longer than what it stands for. The bound is one of a new row:
@@ -1772,11 +1806,14 @@ impl MemoryStore {
             said = said_at_ms.filter(|_| !is_edit).map(|said_at_ms| (self.said_times(), said_at_ms.min(now_ms)));
             Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
         })?;
-        if is_remembered {
-            let person = person_of(source.project).to_owned();
-            self.unseen_refusals().entry(message).or_insert(person);
-        } else if is_met {
-            self.unseen_refusals().remove(&message);
+        if is_recorded {
+            let mut kept = self.unseen_refusals();
+            if let Some(queues) = kept.get_mut(&message) {
+                queues.retain(|queue, _| queue_person(queue) != queue_person(source.project));
+                if queues.is_empty() {
+                    kept.remove(&message);
+                }
+            }
         }
         if let Some((mut times, said_at_ms)) = said {
             times.insert(job, said_at_ms);
@@ -8666,6 +8703,26 @@ mod tests {
         store.enqueue_memory_capture_fragment(offer, beside, None, Some(&route), now_ms)
     }
 
+    /// Offers the message `id` of the model on a route that no pass has shown it, and has shown it to `shown`.
+    fn offer_unseen(
+        store: &MemoryStore,
+        lineage: RouteLineage<'_>,
+        id: &str,
+        text: &str,
+        shown: &[&str],
+    ) -> Result<CaptureEnqueue, MemoryStoreError> {
+        let digest = format!("{:x}", Sha256::digest(lineage.bound.to_str().unwrap()));
+        let person = lineage.person.map(|person| format!(":{person}"));
+        let mut route = store.capture_route("session", lineage, || false).unwrap();
+        route.unseen = Some(shown.iter().map(|person| person.to_string()).collect());
+        let offer = CaptureSource {
+            project: &(digest + &person.unwrap_or_default()),
+            message_id: id,
+            ..source(text)
+        };
+        store.enqueue_memory_capture_fragment(offer, Default::default(), None, Some(&route), 5)
+    }
+
     const ALICE: Option<&str> = Some("principal:alice");
     const BOB: Option<&str> = Some("principal:bob");
 
@@ -8914,47 +8971,126 @@ mod tests {
         assert_eq!(counted.unwrap(), 1);
     }
 
-    /// At the bound of what is kept in memory a message that no pass has shown leaves its record at once, and where that cannot
-    /// be written the offer fails. Fails for a bound that lets go of the message, and for one that counts a session's own.
+    /// At the bound of what is kept in memory a message that no pass has shown is not taken, and nothing is written of it. One
+    /// that is kept already needs no room. Fails for a bound that lets go of the message in silence, for a record that stands
+    /// for a message which nobody was shown, and for a bound that counts a repeat.
     #[test]
-    fn an_unseen_refusal_past_the_bound_leaves_its_record_at_once() {
+    fn an_unseen_refusal_past_the_bound_is_not_taken() {
         let (_dir, store) = session_of(&[], &[]);
         accepted(hand_in(&store, route_of("/acme", ALICE), "hers"));
-        let kept = |at: usize| (("another".to_owned(), at.to_string()), String::new());
+        let kept = |at: usize| (("another".to_owned(), at.to_string()), HashMap::new());
         store
             .unseen_refusals()
             .extend((1..MAX_UNSEEN_REFUSALS).map(kept));
-        let mut route = store
-            .capture_route("session", route_of("/acme", BOB), || false)
-            .unwrap();
-        route.is_unseen = true;
-        let project = format!("{ACME}:principal:bob");
-        let offer = |id| {
-            let offer = CaptureSource {
-                project: &project,
-                message_id: id,
-                role: "assistant",
-                ..source("Said.")
-            };
-            store.enqueue_memory_capture_fragment(offer, Default::default(), None, Some(&route), 5)
+        for (person, id, answer) in [
+            (BOB, "last", CaptureEnqueue::ProjectMismatch),
+            (BOB, "past", CaptureEnqueue::Full),
+            (BOB, "last", CaptureEnqueue::ProjectMismatch),
+            (None, "past", CaptureEnqueue::Full),
+        ] {
+            let offered = offer_unseen(&store, route_of("/acme", person), id, "Said.", &[]);
+            assert_eq!(offered.unwrap(), answer, "{person:?}, {id}");
+            assert_eq!(queues_of(&store).len(), 1);
+        }
+        assert!(is_replay(hand_in(&store, route_of("/acme", ALICE), "last")));
+        assert_eq!(store.unseen_refusals().len(), MAX_UNSEEN_REFUSALS - 1);
+    }
+
+    /// What is kept in memory of a refusal ahead of a pass goes by its queues. In a session of alice in one project and of carol
+    /// in another bob's message is kept out for each, and for none whom a pass had shown it already, whose word takes no
+    /// earlier refusal back. A deletion for another project leaves it. The same words that wait in her queue, under whatever id
+    /// a build gave their job, keep no edit of hers out. A message that its route still holds is refused with no record, and
+    /// one whose record stands takes no room. It rejects an entry for one person, one that the next pass takes back, one that a
+    /// deletion takes by the session alone, one beside her own job, and one that stays behind its record.
+    #[test]
+    fn a_refusal_ahead_of_a_pass_is_kept_for_each_queue_that_it_is_for() {
+        const CAROL: Option<&str> = Some("principal:carol");
+        let marks = [("/acme", ALICE), ("/globex", CAROL)];
+        let (_dir, store) = session_of(&["/acme", "/globex"], &[]);
+        for (root, person) in marks {
+            let person = person.unwrap();
+            let mark = format!(
+                "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                 VALUES ('session','{root}'||char(0)||'{person}',0);"
+            );
+            store.execute_tag_sql_for_test(&mark).unwrap();
+        }
+        let text = "Run the linter before each commit.";
+        let bobs = |id, shown: &[&str]| {
+            let offered = offer_unseen(&store, route_of("/acme", BOB), id, text, shown);
+            assert_eq!(offered.unwrap(), CaptureEnqueue::ProjectMismatch);
         };
-        assert_eq!(offer("last").unwrap(), CaptureEnqueue::ProjectMismatch);
-        assert_eq!(queues_of(&store).len(), 1);
-        assert_eq!(offer("past").unwrap(), CaptureEnqueue::ProjectMismatch);
-        assert_eq!(queues_of(&store).len(), 2);
-        let fails = "CREATE TRIGGER fails BEFORE INSERT ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'made'); END;";
-        store.execute_tag_sql_for_test(fails).unwrap();
-        assert!(offer("fails").is_err());
-        store
-            .execute_tag_sql_for_test("DROP TRIGGER fails;")
-            .unwrap();
-        for id in ["last", "past"] {
+        bobs("hers", &["principal:alice", "principal:carol"]);
+        assert!(store.unseen_refusals().is_empty());
+        bobs("his", &[]);
+        bobs("his", &["principal:alice"]);
+        let globex = format!("{:x}", Sha256::digest("/globex"));
+        store.forget_unseen_refusals(Some("another"), &[ACME.to_owned(), globex].into());
+        store.forget_unseen_refusals(Some("session"), &["elsewhere".to_owned()].into());
+        for (root, person) in marks {
             assert!(
-                is_replay(hand_in(&store, route_of("/acme", ALICE), id)),
-                "{id}"
+                is_replay(hand_in(&store, route_of(root, person), "his")),
+                "{root}"
             );
         }
-        assert_eq!(store.unseen_refusals().len(), MAX_UNSEEN_REFUSALS - 1);
+        accepted(hand_in(&store, route_of("/acme", ALICE), "hers"));
+        assert!(store.unseen_refusals().is_empty());
+
+        // A route that names nobody holds what the queue alone refuses it.
+        let held = offer_unseen(&store, route_of("/acme", None), "held", text, &[]);
+        accepted(held.unwrap());
+        let rows = queues_of(&store);
+        assert!(is_replay(hand_in(&store, route_of("/acme", ALICE), "held")));
+        assert_eq!(
+            (queues_of(&store), store.unseen_refusals().len()),
+            (rows.clone(), 1)
+        );
+        // Its release leaves the record, and with that the id goes.
+        assert_eq!(
+            hand_in(&store, route_of("/acme", None), "held"),
+            CaptureEnqueue::ProjectMismatch
+        );
+        assert_eq!(queues_of(&store).len(), rows.len() + 1);
+        assert!(is_replay(hand_in(&store, route_of("/acme", ALICE), "held")));
+        assert!(store.unseen_refusals().is_empty());
+
+        // Her own job keeps the id away, under this build's id and under an earlier one's.
+        let alices = format!("{ACME}:principal:alice");
+        let hers = CaptureSource {
+            project: &alices,
+            message_id: "hers",
+            ..source(text)
+        };
+        let earlier = format!(
+            "UPDATE memory_capture_jobs SET job_id='{}' WHERE message_id='hers' AND project='{alices}'",
+            earlier_job_id(&hers, text)
+        );
+        for earlier in [None, Some(&earlier)] {
+            if let Some(earlier) = earlier {
+                store.execute_tag_sql_for_test(earlier).unwrap();
+            }
+            for is_seen in [false, true] {
+                if is_seen {
+                    hand_in(&store, route_of("/acme", BOB), "hers");
+                } else {
+                    bobs("hers", &["principal:carol"]);
+                }
+                assert!(store.unseen_refusals().is_empty());
+                let in_hers = queues_of(&store)
+                    .into_iter()
+                    .filter(|queue| *queue == alices);
+                assert_eq!(in_hers.count(), 3);
+            }
+        }
+
+        bobs("deleted", &[]);
+        deletes(&store, &[alices], false, 9).unwrap();
+        let left = store.unseen_refusals().clone();
+        let left: Vec<_> = left.into_values().flat_map(HashMap::into_keys).collect();
+        assert!(
+            !left.is_empty() && left.iter().all(|queue| queue.ends_with("carol")),
+            "{left:?}"
+        );
     }
 
     /// Two whole messages whose own ids look like parts are two messages, a message is the same for each harness, and a record
@@ -9040,7 +9176,7 @@ mod tests {
             ("held", "user", true),
             (&long, "assistant", true),
         ] {
-            his_route.is_unseen = is_unseen;
+            his_route.unseen = is_unseen.then(Vec::new);
             for text in ["One text.", "Another text."] {
                 let offer = CaptureSource {
                     project: &his_queue,
@@ -9104,13 +9240,9 @@ mod tests {
             .unwrap();
         let his_own = hand_in(&store, route_of("/globex", BOB), "his");
         assert!(!is_replay(his_own));
-        let unseen = |id: &str| {
-            (
-                ("session".to_owned(), message_key(id)),
-                "principal:bob".to_owned(),
-            )
-        };
-        store.unseen_refusals().extend([unseen("both")]);
+        let hers = HashMap::from([(format!("{ACME}:principal:alice"), false)]);
+        let unseen = (("session".to_owned(), message_key("both")), hers);
+        store.unseen_refusals().extend([unseen]);
         assert!(!is_replay(hand_in(
             &store,
             route_of("/globex", BOB),

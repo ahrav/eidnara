@@ -571,11 +571,16 @@ impl RouteBindings {
     pub(crate) fn holds_of_others(
         &self,
         binding: &SessionBinding,
-    ) -> Vec<memory_capture::RouteHold> {
+    ) -> Vec<(String, memory_capture::RouteHold)> {
         let others = self.by_route.values().filter(|route| {
             route.binding.session == binding.session && route.binding.principal != binding.principal
         });
-        others.map(|route| Arc::clone(&route.held)).collect()
+        let with_person = others.map(|route| {
+            let queue = memory_capture::capture_project(&route.binding);
+            let person = memory_store::memory_capture::queue_person(&queue);
+            (person.to_owned(), Arc::clone(&route.held))
+        });
+        with_person.collect()
     }
 
     /// Drops what each route holds for the queues of `project`.

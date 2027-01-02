@@ -10340,7 +10340,7 @@ impl MemoryStore {
         for (_, job, ..) in &taken.rows {
             times.remove(job);
         }
-        (self.unseen_refusals()).retain(|(session, _), _| session != session_id);
+        self.forget_unseen_refusals(Some(session_id), &taken.projects);
         let pending = taken.rows.iter().filter(|(.., waits)| *waits).count();
         self.memory_capture_since_open
             .ended_with_session(pending as u64);

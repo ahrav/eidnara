@@ -2998,9 +2998,11 @@ async fn a_fragment_is_on_its_way_until_its_write() {
 /// is held waits on.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_holds_of_all_routes_share_one_budget() {
-    let (mut handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let (mut handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let core = Arc::get_mut(&mut handler.core).unwrap();
-    core.hold_budget = host_runtime::wire::ByteBudget::new(2_600);
+    // A fragment's charge has the length of the project's path in it.
+    let room = 2_600 + project.as_os_str().len() as u64;
+    core.hold_budget = host_runtime::wire::ByteBudget::new(room);
     for id in ["m0", "m1"] {
         assert_eq!(
             offer(&handler, json!([assistant(id, &"say ".repeat(120))])).await,
@@ -3303,16 +3305,18 @@ async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
     );
     let shown = [("u0", "ask"), ("a3", "step, say"), ("m0", "step, say")];
     pass(&handler, shown_as("opencode", &shown)).await;
+    // Her pass shows it behind his offer, and his plugin offers it again.
+    offer_on(&handler, 8, json!([assistant("m0", "say")])).await;
     assert_eq!(
         (queued(&dir), held(&handler, 8)),
         (Vec::<String>::new(), Vec::<String>::new())
     );
     offer_on(&handler, 7, json!([assistant("m0", "say")])).await;
-    let record = "SELECT project||' '||text||last_error FROM memory_capture_jobs";
+    let record = "SELECT group_concat(project||' '||message_id||' '||text||last_error) FROM memory_capture_jobs";
     let record: String = store
         .with_conn_for_test(|conn| conn.query_row(record, [], |row| row.get(0)))
         .unwrap();
-    assert_eq!(record, format!("{her_queue} refused_for_principal"));
+    assert_eq!(record, format!("{her_queue} m0 refused_for_principal"));
 
     // What her pass had shown ahead of his offer is hers.
     assert_eq!(
@@ -3322,23 +3326,52 @@ async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
     offer_on(&handler, 7, json!([assistant("a3", "say")])).await;
     assert_eq!(live_rows(&dir, "a3"), 1);
 
-    // With no room for the id, and no record of it, his offer fails.
-    store.fill_unseen_refusals_for_test();
-    let fails = "CREATE TRIGGER fails BEFORE INSERT ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'made'); END;";
-    store.execute_tag_sql_for_test(fails).unwrap();
-    let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [assistant("m9", "say")] });
-    let failed = handler.handle_memory_capture(test_route(8), &offer).await;
-    assert_eq!(
-        tool_body(failed),
-        json!({ "state": "store_failed", "accepted": [] })
-    );
+    // What a route that names nobody has shown is not shown to her, so his offer is refused for her still.
+    bind(&handler, 9, &project, "opencode", &[VAULT]);
+    let shown = [&shown[..], &[("m7", "step, say")]].concat();
+    source_capture_tests::pass_on(&handler, test_route(9), shown_as("opencode", &shown)).await;
+    offer_on(&handler, 8, json!([assistant("m7", "say")])).await;
+    pass(&handler, shown_as("opencode", &shown)).await;
+    offer_on(&handler, 7, json!([assistant("m7", "say")])).await;
+    assert_eq!(live_rows(&dir, "m7"), 0);
+
+    // What the store cannot be asked about is told, and what is beside it is taken.
+    let like_a_key = ["glpat-", "q8Zt3Kp1Lm9Xw2Vb7Ny4"].concat();
+    let typed = json!({ "id": "u8", "role": "user", "text": "her words" });
+    let messages = json!([assistant(&like_a_key, "say"), typed]);
+    let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": messages });
+    let failed = tool_body(handler.handle_memory_capture(test_route(7), &offer).await);
+    let taken = failed["accepted"].as_array().unwrap().len();
+    assert_eq!((&failed["state"], taken), (&json!("store_failed"), 1));
+    assert_eq!(live_rows(&dir, "u8"), 1);
+
+    // With no room for the id his offer is not taken, and what he typed beside it is refused as ever.
+    offer_on(&handler, 8, json!([assistant("m8", "say")])).await;
+    store.fill_unseen_refusals_for_test("");
+    let typed = json!({ "id": "u9", "role": "user", "text": "his words" });
+    for (messages, state) in [
+        (json!([assistant("m9", "say")]), "queue_full"),
+        (json!([assistant("m9", "say"), typed]), "project_mismatch"),
+    ] {
+        let offer =
+            json!({ "method": "memory.capture", "session_id": SESSION, "messages": messages });
+        let full = handler.handle_memory_capture(test_route(8), &offer).await;
+        assert_eq!(tool_body(full), json!({ "state": state, "accepted": [] }));
+        assert_eq!(live_rows(&dir, "m9"), 0);
+    }
+
+    // An erase of the project takes what is kept for its queues, and no other.
+    let kept = store.count_unseen_refusals_for_test();
+    erase_the_project(&handler, &project).await;
+    assert_eq!(store.count_unseen_refusals_for_test(), kept - 1);
 }
 
 /// Bob goes on in alice's session, and his plugin offers the model's answer to him: his answer has no job, nothing of it is
 /// held, and nothing is written. His route closes, and alice goes on. Her plugin offers the message and a later one, and her
 /// pass shows both: the later one is captured, and his leaves one record, under a list of his, in a session that has withheld
-/// something, and with neither. So it is of what he typed, whether his list could have had his route hold it or not. It is the
-/// same for a route that names nobody, which a pass is open to and her queue is not. Fails for a record that is written at his
+/// something, and with neither. So it is of what he typed, whether his list could have had his route hold it or not. What a
+/// route that names nobody offers is held, since a pass is open to it and her queue is not: that pass leaves the record, and
+/// what no pass of it shows is kept out all the same and leaves none. Fails for a record that is written at his
 /// offer, for an offer of hers that is taken, and for a question that goes by what the process serves.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_the_model_answered_another_person_is_not_captured_once_the_first_goes_on() {
@@ -3422,11 +3455,9 @@ async fn what_the_model_answered_another_person_is_not_captured_once_the_first_g
             rows("message_id||' '||text")
         );
         assert_eq!(of_his("m5"), ["m5 refused_for_principal"], "{case}");
-        assert_eq!(
-            of_his(&typed),
-            [format!("{typed} refused_for_principal")],
-            "{case}"
-        );
+        // What his route held to its end was never shown, and leaves no record.
+        let record = (waits.is_empty()).then(|| format!("{typed} refused_for_principal"));
+        assert_eq!(of_his(&typed), Vec::from_iter(record), "{case}");
         assert_eq!(of_his("m6"), ["m6 say"], "{case}");
     }
 }

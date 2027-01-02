@@ -1689,6 +1689,8 @@ async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_
         };
         let has_its_row: Vec<_> = session.iter().zip(&jobs).map(has_its_row).collect();
         assert_eq!(has_its_row, [true, false, false, true], "{case}");
+        let rows = rig.queue_rows();
+        assert!(!rows.concat().contains("Juniper"), "{case}: {rows:?}");
         let work = rig.next(first).await;
         assert_eq!(work["state"], "work", "{case}: {work}");
         let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
