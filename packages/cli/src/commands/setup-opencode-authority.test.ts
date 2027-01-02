@@ -1325,18 +1325,19 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.transcript()).toContain("opencode-dcp plugin is installed");
     });
 
-    // Rejects a repair, or a first setup, that turns OpenCode's compaction off while no edit takes out the plugin beside which
-    // Eidnara makes no summary.
+    // Rejects a repair, or a first setup, that turns OpenCode's compaction off while no edit takes out what keeps Eidnara from
+    // its summaries.
     it.each([
-        ["oh-my-opencode without a configuration file", "oh-my-opencode", false],
-        ["an opencode-dcp of the variable", "@tarquinen/opencode-dcp", true],
-    ])("beside %s OpenCode's compaction stays on, whatever the answers", async (_which, plugin, inline) => {
+        ["oh-my-opencode without a configuration file", { plugin: ["oh-my-opencode"] }, false],
+        ["an opencode-dcp of the variable", { plugin: ["@tarquinen/opencode-dcp"] }, true],
+        ["the variable's own pruning", { compaction: { prune: true } }, true],
+    ])("beside %s OpenCode's compaction stays on, whatever the answers", async (_which, config, inline) => {
         writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
         const project = join(process.cwd(), "opencode.json");
-        const entry = JSON.stringify({ plugin: [plugin] });
+        const layer = JSON.stringify(config);
         try {
-            if (inline) process.env.OPENCODE_CONFIG_CONTENT = entry;
-            else writeFileSync(project, entry);
+            if (inline) process.env.OPENCODE_CONFIG_CONTENT = layer;
+            else writeFileSync(project, layer);
             for (const before of [
                 null,
                 { plugin: [] },

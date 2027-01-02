@@ -547,6 +547,15 @@ describe("fixConflicts", () => {
             );
         });
 
+        it("turns no auto off while a variable has OpenCode prune, beside which Eidnara makes no summary", () => {
+            const file = join(projectDir, "opencode.json");
+            const text = JSON.stringify({ compaction: { auto: true } });
+            writeFileSync(file, text);
+            process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ compaction: { prune: true } });
+            expect(fixConflicts(projectDir, detectConflicts(projectDir))).toEqual([]);
+            expect(readFileSync(file, "utf-8")).toBe(text);
+        });
+
         // Rejects a repair behind which neither Eidnara nor OpenCode compacts.
         it.each([
             ["an opencode-dcp of the variable", "@tarquinen/opencode-dcp", true, []],
