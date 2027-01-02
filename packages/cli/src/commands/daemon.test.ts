@@ -1,5 +1,5 @@
 import { describe, expect, mock, onTestFinished, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
@@ -11,6 +11,8 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle";
 import * as hostContract from "@eidnara/opencode/shared/host-lifecycle/contract";
 import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
+import { mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
 import hostRelease from "../../../../release/host-release.json";
 import {
     type DaemonCommandDependencies,
@@ -635,6 +637,50 @@ describe("daemon command contract", () => {
         } finally {
             factory.mockRestore();
         }
+    });
+
+    // The launcher's copy without the right to execute stands for a file system that lets no program run. Rejects a surface
+    // that names no path or says to report a bug.
+    test.each([
+        ["the system refuses to run the launcher's copy", 0o600, "rw"],
+        ["the mount table has it as noexec", 0o700, "rw,noexec"],
+    ])("a start and each doctor name the data root on which nothing may run, where %s", async (_, mode, options) => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-cli-exec-")));
+        onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+        const launcher = join(root, "launcher");
+        writeFileSync(launcher, "#!/bin/sh\nexit 1\n", { mode });
+        const policy = new HostLifecyclePolicy({
+            env: { XDG_DATA_HOME: root },
+            platformReaders: {
+                platform: "linux",
+                arch: "x64",
+                kernelRelease: () => "6.1.0",
+                glibcVersion: () => "2.34",
+                procSelfFdUsable: () => true,
+            },
+            launchTarget: { kind: "test-binary", path: launcher },
+            admissionIo: { platform: "linux", readMounts: () => mountTable(root, options) },
+        });
+        const said = noProgramRuns(shellQuote(root));
+        const factory = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue(
+            policy as never,
+        );
+        onTestFinished(() => factory.mockRestore());
+        const h = harness((command) => result(command));
+        h.dependencies.createPolicy = () => policy;
+        for (const command of ["start", "doctor"] as const) {
+            expect(await runDaemonCommand([command], h.dependencies)).toBe(1);
+            expect((h.stdout.pop() ?? "").split("\n").slice(0, 3)).toEqual([
+                `Daemon ${command}: stopped (unsupported_filesystem)`,
+                said,
+                "Remediation: set_data_directory",
+            ]);
+        }
+        expect(await daemonStorageCheck()).toEqual({
+            status: "fail",
+            reason: "unsupported_filesystem",
+            message: `No daemon can start (unsupported_filesystem). ${said} Remediation: set_data_directory.`,
+        });
     });
 
     test("the harness storage line is the readiness.storage check of a full doctor report", async () => {

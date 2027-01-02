@@ -1170,7 +1170,8 @@ empty directories and lock files of the product can then stand under the data ro
 not load at all. `start` copies the build into the data root and runs the program from that copy, so the file system of
 the data root has to allow execution. Where it does not and the build's own does, the pinned build answers
 `internal_error` with `report_bug`, and standard error says
-`daemon child failed before exec (Permission denied (os error 13))`: name a data root on another file system.
+`daemon child failed before exec (Permission denied (os error 13))`: name a data root on another file system. A build
+of this checkout's source answers `unsupported_filesystem` with `set_data_directory` there, behind the same line.
 
 From the root of a checkout, check the sum, unpack the build and start it:
 
