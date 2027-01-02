@@ -970,12 +970,13 @@ fn keyed(store: &KernelStore, key: &str) -> (ArtifactHandle, String) {
 /// one of nobody's; one of each project's has the same bytes. An erase of the memory, and a delete of its project, ends the
 /// project's own two, and tells nobody's beside `done` until its time is over. It rejects an erase that ends whatever its
 /// decisions alone cited, one that asks live source descriptors whose a message is, one that keeps its own row for another's
-/// equal bytes, one that is silent on nobody's or `pending` for it, and one that tells the other project's.
+/// equal bytes, one that is silent on nobody's, also where its retirement failed, or `pending` for it, and one that tells the
+/// other project's.
 #[tokio::test]
 async fn an_erase_ends_no_message_that_another_project_holds() {
     for operation in [erase("note"), delete()] {
         let daemon = start_opencode().await;
-        refuse_citation_ends(&daemon);
+        let direct = refuse_citation_ends(&daemon);
         let (store, elsewhere) = (daemon.store(), tempfile::tempdir().unwrap());
         write(&daemon, "note", vec![insert("note", "note")]).await;
         let said =
@@ -989,7 +990,13 @@ async fn an_erase_ends_no_message_that_another_project_holds() {
         delete_session(&daemon).await;
         delete_session_in(&daemon, elsewhere.path(), SESSION).await;
 
-        write(&daemon, "end", vec![operation.clone()]).await;
+        let refuse = "CREATE TRIGGER claims BEFORE INSERT ON commit_log WHEN NEW.operation_key LIKE 'claims:%'
+                      BEGIN SELECT RAISE(ABORT,'refused'); END";
+        direct.execute_batch(refuse).unwrap();
+        let failed = write(&daemon, "end", vec![operation.clone()]).await;
+        let failed = [&failed["erase"]["state"], &failed["erase"]["source_left"]];
+        assert_eq!(failed, ["pending", "owner_unknown"]);
+        direct.execute_batch("DROP TRIGGER claims").unwrap();
         materialize(&store);
         let mut told = done();
         told["source_left"] = json!("owner_unknown");

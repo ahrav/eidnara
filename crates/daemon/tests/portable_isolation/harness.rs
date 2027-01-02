@@ -725,13 +725,12 @@ impl Site {
             let sent = self.plugin_commit(root, key, vec![erase.clone()], Some(10_000));
             let erased = sent.await;
             receipts.push(erased["receipt"].clone());
-            if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
+            if is_settled(&erased["erase"]) || Instant::now() >= limit {
                 break erased;
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         };
-        let answer = [&erased["erase"]["state"], &erased["erase"]["joined"]];
-        assert_eq!(answer, [&json!("done"), &json!([])], "{key}: {erased}");
+        assert!(is_settled(&erased["erase"]), "{key}: {erased}");
         let first = receipts.remove(0);
         let replay = json!({"commit_seq": first["commit_seq"], "replayed": true});
         assert!(first["commit_seq"].is_u64(), "{key}: {first}");
@@ -971,11 +970,11 @@ impl Site {
             self.settled(1).await;
             let (status, stdout, stderr) = run(erase_command(&self.root, &args));
             let erase: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
-            if [&erase["state"], &erase["joined"]] == [&json!("done"), &json!([])] {
+            if is_settled(&erase) {
                 assert_eq!(status, 0, "{stderr}");
                 return;
             }
-            assert_eq!((status, &erase["state"]), (1, &json!("pending")), "{erase}");
+            assert_eq!(status, i32::from(erase["state"] != "done"), "{erase}");
             assert!(real_build() && Instant::now() < deadline, "{erase}");
             assert_ne!(
                 erase["cause"], "search_projection",
@@ -2405,6 +2404,13 @@ fn the_run_prints_the_ruled_figure_and_the_names_behind_its_counts() {
     let parsed = |number: &&str| number.parse::<usize>().is_ok();
     assert!(numbers.iter().all(parsed), "{printed}");
     assert_eq!(lines.next(), Some(&*named), "{printed}");
+}
+
+/// Whether `erase` is the whole answer of an erase that left nothing. A real build can be of a release that does not tell
+/// the log.
+fn is_settled(erase: &Value) -> bool {
+    let whole = json!({"state": "done", "joined": [], "memory_store_log": "emptied"});
+    *erase == whole || real_build() && *erase == json!({"state": "done", "joined": []})
 }
 
 /// Whether [`DAEMON_VARIABLE`] chooses a real build.

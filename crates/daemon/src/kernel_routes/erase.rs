@@ -12,8 +12,8 @@ use kernel::applicability::EvalBudget;
 use kernel::source_identity::identity_digest;
 use kernel::{
     CommitIntent, CommitReadIncarnation, ConsumerTipSnapshot, Envelope, KernelError, KernelStore,
-    ObjectRow, ObjectState, RemediationTarget, SupersessionPredecessor, SupersessionPredecessors,
-    is_forgotten_address,
+    ObjectRow, ObjectState, ProjectScope, RemediationTarget, SupersessionPredecessor,
+    SupersessionPredecessors, is_forgotten_address,
 };
 use memory_store::MemoryStore;
 use memory_store::memory_capture::OperatorAct;
@@ -253,13 +253,17 @@ pub(super) fn settle(
         let memory = waiting.store.as_ref();
         memory.is_none_or(|memory| memory.truncate_log(Some(deadline)).is_ok())
     };
-    let left = left_outside(store, &decisions, false, behind, data_home, emptied, until);
+    let of = (project.scope(), false);
+    let left = left_outside(store, &decisions, of, behind, data_home, emptied, until);
     Ok(erase_member(left, &record.joined))
 }
 
 /// What an erase left: the first cause for which its answer is `pending`, whether this call emptied the Memory Store's
 /// log, and whether a live source message of which the store does not tell the project stays though no live row cites it.
 type Left = (Option<&'static str>, bool, bool);
+
+/// The project whose decisions are erased, and whether all of them are.
+type Of<'a> = (&'a ProjectScope, bool);
 
 fn erase_member((cause, log_is_empty, of_nobody): Left, joined: &BTreeSet<String>) -> Value {
     let log = if log_is_empty { "emptied" } else { "pending" };
@@ -288,7 +292,7 @@ type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 fn left_outside(
     store: &KernelStore,
     decisions: &[ObjectRow],
-    project: bool,
+    of @ (_, project): Of,
     (commit_seq, consumer): ConsumerBehind,
     data_home: Option<&Path>,
     memory_log_emptied: impl Fn(Duration) -> bool,
@@ -302,12 +306,12 @@ fn left_outside(
     });
     // The artifacts are asked ahead of the projection's files: a build whose snapshot holds one of them pins it until
     // its own files stand. The checkpoint comes behind the commits of this step.
-    let (artifacts_gone, clean_from, addressed, of_nobody) =
-        clear_claims(store, decisions, project, commit_seq, (deadline, stopped)).unwrap_or((
+    let (mut of_nobody, until) = (false, (deadline, stopped));
+    let (artifacts_gone, clean_from, addressed) =
+        clear_claims(store, decisions, of, commit_seq, until, &mut of_nobody).unwrap_or((
             false,
             commit_seq,
             Vec::new(),
-            false,
         ));
     let truncated = || !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
     // The Memory Store's log is tried ahead of the wait for a held log of the Kernel, which can spend the deadline, and is
@@ -545,7 +549,7 @@ pub(super) fn erase_project(
     answer(left_outside(
         store,
         &decisions,
-        true,
+        (project.scope(), true),
         behind,
         data_home,
         |_| log_is_truncated,
@@ -559,28 +563,33 @@ pub(super) fn erase_project(
 /// speaks of the published evidence alone: it is set where each artifact of it that is left is named by other live
 /// evidence and no live row cites the evidence of a project. The number is the first commit that a clean projection can
 /// be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs. The ids are those of
-/// the retired published evidence that still holds its artifact's address. Of the captures it takes those of the
-/// decisions' own project; the last flag says that one stays whose project the store does not tell.
+/// the retired published evidence that still holds its artifact's address. Of the captures it takes those that the project
+/// holds, and sets `of_nobody` where one stays whose project the store does not tell.
 fn clear_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
-    project: bool,
+    (scope, project): Of,
     commit_seq: i64,
     (deadline, stopped): Until,
-) -> Result<(bool, i64, Vec<String>, bool), KernelError> {
+    of_nobody: &mut bool,
+) -> Result<(bool, i64, Vec<String>), KernelError> {
     let width = if project {
         CLAIMED_DECISIONS
     } else {
         usize::MAX
     };
-    let (mut digests, mut of_nobody) = (BTreeSet::new(), false);
+    let mut digests = BTreeSet::new();
     for decisions in decisions.chunks(width) {
         if stopped() {
             return Err(KernelError::Deadline);
         }
-        let (named, left) = retire_claims(store, decisions, commit_seq, (deadline, stopped))?;
-        digests.extend(named);
-        of_nobody |= left;
+        digests.extend(retire_claims(
+            store,
+            (decisions, scope),
+            commit_seq,
+            (deadline, stopped),
+            of_nobody,
+        )?);
     }
     let mut held = BTreeSet::new();
     for digest in digests {
@@ -622,7 +631,7 @@ fn clear_claims(
             Ok(())
         })?;
     }
-    Ok((!stands, end, addressed, of_nobody))
+    Ok((!stands, end, addressed))
 }
 
 /// Overwrites the address and the length in the rows of the retired `evidence`, each with the descriptors that
@@ -663,15 +672,15 @@ fn forget_addresses(
 /// The retirement of [`clear_claims`], in one commit where any is owed, and in further ones for the captures past
 /// [`COMMIT_OBJECTS`], each under a key of the tip ahead of it. Returns the digests of the artifacts that the evidence
 /// names: of the captures those that this call ends or that ended before, so that a repeat asks again for a file that a
-/// hold kept, and none that a live row cited at the read. The collector asks again. The flag is [`clear_claims`]'s last.
+/// hold kept, and none that a live row cited at the read. The collector asks again.
 fn retire_claims(
     store: &KernelStore,
-    decisions: &[ObjectRow],
+    (decisions, scope): (&[ObjectRow], &ProjectScope),
     commit_seq: i64,
     until: Until,
-) -> Result<(BTreeSet<String>, bool), KernelError> {
+    of_nobody: &mut bool,
+) -> Result<BTreeSet<String>, KernelError> {
     let (descriptors, mut evidence) = published_ids(decisions.iter())?;
-    let mut of_nobody = false;
     let (mut tip, read) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let mut owed = false;
         for id in &descriptors {
@@ -689,12 +698,14 @@ fn retire_claims(
         }
         let mut captures = BTreeSet::new();
         for row in decisions {
-            for (id, standing) in preview.uncited_captures_of_decision(&row.object_id)? {
+            for (id, standing) in preview.uncited_captures_of_decision(&row.object_id, scope)? {
+                if standing.live && !standing.retirable {
+                    *of_nobody = true;
+                    continue;
+                }
                 digests.insert(standing.artifact_digest);
                 if standing.retirable {
                     captures.insert(id);
-                } else {
-                    of_nobody |= standing.live;
                 }
             }
         }
@@ -714,7 +725,7 @@ fn retire_claims(
             Ok(String::new())
         })?;
     }
-    Ok((digests, of_nobody))
+    Ok(digests)
 }
 
 /// Commits a step that the erase behind `commit_seq` owes for `evidence`, under a key of its `kind`, which a later tip
@@ -813,12 +824,15 @@ mod tests {
             let read = store.preview(until.0, |preview| preview.evidence_standing(&capture));
             read.unwrap().1.unwrap().retirable
         };
-        let refused = retire_claims(&store, &note, erased_at, until);
+        let project = ProjectBinding::new(&project);
+        let of = (&note[..], project.scope());
+        let retire = || retire_claims(&store, of, erased_at, until, &mut false);
+        let refused = retire();
         assert_eq!((refused, is_owed()), (Err(KernelError::Conflict), true));
         store
             .commit(intent("later"), |_| Ok(String::new()))
             .unwrap();
-        assert!(retire_claims(&store, &note, erased_at, until).is_ok());
+        assert!(retire().is_ok());
         assert!(!is_owed());
         // The retirement's own receipt answers the intent built here, so the refusal above was of a receipt with its digest.
         let replay = store.commit(spent(erased_at + 2), |_| Ok(String::new()));
@@ -974,7 +988,7 @@ mod tests {
             left_outside(
                 &store,
                 &decisions,
-                true,
+                (ProjectBinding::new(dir.path()).scope(), true),
                 behind(&store),
                 Some(dir.path()),
                 |_| true,
@@ -1021,7 +1035,7 @@ mod tests {
             left_outside(
                 &store,
                 &decisions,
-                false,
+                (ProjectBinding::new(dir.path()).scope(), false),
                 behind(&store),
                 Some(dir.path()),
                 |_| true,

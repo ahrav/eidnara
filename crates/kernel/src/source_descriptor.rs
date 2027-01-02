@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::KernelStore;
 use super::envelope::{Envelope, Sensitivity};
-use super::evidence_holder::holds;
+use super::evidence_holder::{holder_in, holds};
 use super::redaction::{identity, redact};
 use super::slice::{EVIDENCE_CITED_SQL, EvidenceStanding, ObservationPayload, ObservationSpec};
 use super::source_hold::{Descriptors, descriptor_rows_sql};
@@ -1446,7 +1446,7 @@ impl Envelope<'_> {
         Ok(found)
     }
 
-    /// The harness captures of the decision's own project that the decision `object_id`, live or retired, cites by its own row or by one of its events and that no live row cites: each evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] by its object id, which is not its evidence id, the ended ones too. One that another project holds is left out. One is `retirable` here where it is live, but for one whose project or whose decision's is not readable ([`KernelStore::evidence_holder`]): that one is listed while it is live alone. A row of the class whose object is of another kind than `evidence`, as a caller's ingest can store one, is left out, since [`Self::retire_evidence`] refuses it.
+    /// The harness captures that the decision `object_id`, live or retired, cites by its own row or by one of its events and that no live row cites: each evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] by its object id, which is not its evidence id, the ended ones too. One that another project than `project` holds is left out. One is `retirable` here where it is live, but for one whose holder is not readable ([`KernelStore::evidence_holder`]): that one is listed while it is live alone. A row of the class whose object is of another kind than `evidence`, as a caller's ingest can store one, is left out, since [`Self::retire_evidence`] refuses it.
     ///
     /// # Errors
     ///
@@ -1454,11 +1454,10 @@ impl Envelope<'_> {
     pub fn uncited_captures_of_decision(
         &self,
         object_id: &str,
+        project: &ProjectScope,
     ) -> Result<Vec<(String, EvidenceStanding)>, KernelError> {
         let sql = format!(
-            "SELECT e.object_id,e.artifact_digest,e.invalidated_commit_seq IS NULL,e.evidence_id,
-                    (SELECT t.exact_value FROM decisions n JOIN scope_term t USING(scope_id)
-                     WHERE n.object_id=?1 AND t.dimension='project' AND t.operator='exact')
+            "SELECT e.object_id,e.artifact_digest,e.invalidated_commit_seq IS NULL,e.evidence_id
              FROM evidence_meta e
              JOIN object_registry g ON g.object_id=e.object_id AND g.object_kind='evidence'
              WHERE e.evidence_id IN (SELECT n.evidence_id FROM decisions n WHERE n.object_id=?1
@@ -1474,17 +1473,15 @@ impl Envelope<'_> {
                 live: row.get(2)?,
                 retirable: row.get(2)?,
             };
-            let cited = (row.get::<_, String>(3)?, row.get::<_, Option<String>>(4)?);
-            Ok((row.get(0)?, standing, cited))
+            Ok((row.get(0)?, standing, row.get::<_, String>(3)?))
         };
         let of = [object_id, crate::HARNESS_CAPTURE_RETENTION_CLASS];
         let cited: Vec<_> = (self.tx.prepare_cached(&sql))
             .and_then(|mut statement| statement.query_map(of, standing)?.collect())
             .map_err(map_sqlite)?;
         let mut captures = Vec::new();
-        for (id, mut standing, (evidence, project)) in cited {
-            let project = project.and_then(|digest| ProjectScope::new(&digest).ok());
-            let is_own = project.map_or(Ok(None), |project| holds(self.tx, &evidence, &project))?;
+        for (id, mut standing, evidence) in cited {
+            let is_own = holds(self.tx, &evidence, project)?;
             standing.retirable &= is_own == Some(true);
             if is_own.unwrap_or(standing.live) {
                 captures.push((id, standing));
@@ -1493,7 +1490,7 @@ impl Envelope<'_> {
         Ok(captures)
     }
 
-    /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, covers at `now`. A review reads a message through its live row. A backup and a search projection read the file, which the collector keeps under their holds, so those do not count here: a row that waited for them would stay readable while one such hold follows the other. The change that adds a kind of hold decides whether it counts here. A hold with no deadline stands until its release. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out. So is one that no decision of the project that holds it cited, by its commit's key or its source descriptors' scope, but for one that its session's delete let go of: another project's citation shortens no message's time. And so is one that [`Self::retire_evidence`] refuses, since its object is of another kind than `evidence` or since today's scanner would rewrite its id: one refusal would roll a caller's page back. At most `max_rows` of the rest, the oldest retention deadline first. One call reads the live captures of every session.
+    /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, covers at `now`. A review reads a message through its live row. A backup and a search projection read the file, which the collector keeps under their holds, so those do not count here: a row that waited for them would stay readable while one such hold follows the other. The change that adds a kind of hold decides whether it counts here. A hold with no deadline stands until its release. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out. So is one that no decision of the project that holds it ([`KernelStore::evidence_holder`]) cited, but for one whose source descriptor the delete of its session ended: another project's citation shortens no message's time. One whose holder is not readable is left out. And so is one that [`Self::retire_evidence`] refuses, since its object is of another kind than `evidence` or since today's scanner would rewrite its id: one refusal would roll a caller's page back. At most `max_rows` of the rest, the oldest retention deadline first. One call reads the live captures of every session.
     ///
     /// # Errors
     ///
@@ -1505,23 +1502,19 @@ impl Envelope<'_> {
     ) -> Result<Vec<String>, KernelError> {
         // Two covering indexes answer whether a decision ever cited the row, so that test stands ahead of the others.
         let sql = format!(
-            "SELECT e.object_id FROM evidence_meta e INDEXED BY idx_evidence_live_retention
+            "SELECT e.object_id,e.evidence_id,
+                    CASE WHEN EXISTS(SELECT 1 FROM observations b JOIN commit_log r ON r.commit_seq=b.invalidated_commit_seq
+                                     WHERE b.evidence_id=e.evidence_id AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}'
+                                       AND r.operation_key GLOB 'source-session-retire:*') THEN '*'
+                    ELSE (SELECT COALESCE(group_concat(t.exact_value),'') FROM decisions n CROSS JOIN scope_term t USING(scope_id)
+                          WHERE n.decision_id IN (SELECT d.decision_id FROM decisions d WHERE d.evidence_id=e.evidence_id
+                                                  UNION SELECT c.decision_id FROM decision_events c WHERE c.evidence_id=e.evidence_id)
+                            AND t.dimension='project' AND t.operator='exact') END
+             FROM evidence_meta e INDEXED BY idx_evidence_live_retention
              WHERE e.retention_class=?1 AND e.invalidated_commit_seq IS NULL
                AND (EXISTS(SELECT 1 FROM decisions n WHERE n.evidence_id=e.evidence_id)
                     OR EXISTS(SELECT 1 FROM decision_events c WHERE c.evidence_id=e.evidence_id))
                AND NOT {EVIDENCE_CITED_SQL}
-               AND (EXISTS(SELECT 1 FROM observations b JOIN commit_log r ON r.commit_seq=b.invalidated_commit_seq
-                           WHERE b.evidence_id=e.evidence_id AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}'
-                             AND r.operation_key GLOB 'source-session-retire:*')
-                    OR EXISTS(SELECT 1 FROM decisions n CROSS JOIN scope_term t USING(scope_id)
-                              WHERE n.decision_id IN (SELECT d.decision_id FROM decisions d WHERE d.evidence_id=e.evidence_id
-                                                      UNION SELECT c.decision_id FROM decision_events c WHERE c.evidence_id=e.evidence_id)
-                                AND t.dimension='project' AND t.operator='exact'
-                                AND (EXISTS(SELECT 1 FROM commit_log k WHERE k.commit_seq=e.created_commit_seq
-                                              AND substr(k.operation_key,1,65)=t.exact_value||':')
-                                     OR EXISTS(SELECT 1 FROM observations b CROSS JOIN scope_term s USING(scope_id)
-                                               WHERE b.evidence_id=e.evidence_id AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}'
-                                                 AND s.dimension='project' AND s.operator='exact' AND s.exact_value=t.exact_value))))
                AND EXISTS(SELECT 1 FROM object_registry g WHERE g.object_id=e.object_id
                             AND g.object_kind='evidence' AND g.invalidated_commit_seq IS NULL)
                AND NOT EXISTS(SELECT 1 FROM capture_pin_refs r JOIN capture_pins p USING(capture_pin_id)
@@ -1536,15 +1529,24 @@ impl Envelope<'_> {
             crate::MEMORY_REVIEWER_REVIEW_HOLD_KIND,
             now,
         ];
-        let is_refused = |id: &String| !crate::is_clean_identity(id);
-        self.tx
-            .prepare_cached(&sql)
-            .and_then(|mut statement| {
-                let ids = statement.query_map(of, |row| row.get(0))?;
-                let ids = ids.filter(|id| !id.as_ref().is_ok_and(is_refused));
-                ids.take(max_rows.get()).collect()
-            })
-            .map_err(map_sqlite)
+        let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
+        let listed = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+        let mut ids = Vec::new();
+        for row in statement.query_map(of, listed).map_err(map_sqlite)? {
+            let (id, evidence, projects): (String, String, String) = row.map_err(map_sqlite)?;
+            let holder = match holder_in(self.tx, &evidence) {
+                Err(KernelError::CorruptCanonicalRow) => None,
+                holder => holder?,
+            };
+            let is_own = holder.is_some_and(|it| projects == "*" || projects.contains(&it));
+            if is_own && crate::is_clean_identity(&id) {
+                ids.push(id);
+            }
+            if ids.len() == max_rows.get() {
+                break;
+            }
+        }
+        Ok(ids)
     }
 }
 

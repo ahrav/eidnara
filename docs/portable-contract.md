@@ -2325,7 +2325,7 @@ says so.
   backups, or the memory of a daemon, a gateway or a harness that still runs. A source message here is a message, or the result of a tool call, that source capture stored. One of the record's own project that the
   record cited and that no live row cites when the call looks is retired by that call, in a commit behind the erase's
   own; where that commit fails the answer is `pending`, and from the retirement on the store answers no read of it.
-  One that stays since the store does not tell its project is told beside either answer, as `source_left` with `owner_unknown`.
+  One that no live row cites and that stays since the store does not tell its project is told beside either answer, as `source_left` with `owner_unknown`.
   The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
   kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest
   of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. The operation key of
