@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { execFile, execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
@@ -374,7 +374,10 @@ describe("git predicates", () => {
         const before = await poll(config);
         const broken = join(repo, ".git", "refs", "tags", "v2");
         await writeFile(broken, "");
-        await expect(poll(config, before.scalar)).rejects.toMatchObject({ code: "git_error" });
+        await expect(poll(config, before.scalar)).rejects.toMatchObject({
+            code: "git_error",
+            message: expect.stringMatching(/ ended with 0: Git ignores a broken tag$/),
+        });
         await rm(broken);
         await git(repo, "tag", "v2");
         expect((await poll(config, before.scalar)).events).toHaveLength(0);
@@ -754,7 +757,7 @@ describe("path fence", () => {
 });
 
 describe("CLI exit discipline", () => {
-    async function invoke(input: unknown, home: string) {
+    async function invoke(input: unknown, home: string, path = process.env.PATH) {
         const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
         const child = Bun.spawn({
             cmd: ["bun", cli],
@@ -762,6 +765,7 @@ describe("CLI exit discipline", () => {
             env: {
                 ...process.env,
                 HOME: home,
+                PATH: path,
                 XDG_DATA_HOME: join(home, ".local", "share"),
             },
             stdin: "pipe",
@@ -807,6 +811,110 @@ describe("CLI exit discipline", () => {
         expect(JSON.parse(result.stderr)).toMatchObject({ code: "unreadable_path" });
         expect(result.stderr.trim().split("\n")).toHaveLength(1);
     });
+
+    // Rejects a poll whose message repeats what Git says of a file that it cannot read: a line of it, here of one behind
+    // the fence to which a link in the repository leads. Each file is read by the command beside it, or ahead of it.
+    test("a git_error repeats no line of a file that the repository links to", async () => {
+        const home = await temporaryDirectory("fs-observer-home-");
+        const run = join(home, ".local", "share", "eidnara", "run");
+        await mkdir(run, { recursive: true });
+        const line = "a-line-from-behind-the-fence";
+        await writeFile(join(run, "stand-in"), `${line}\n`);
+        for (const [file, kind, command] of [
+            ["packed-refs", "git_tag_matching", "git tag --list"],
+            ["shallow", "git_commit_after", "git rev-parse --verify HEAD"],
+            ["info/grafts", "git_commit_after", "git merge-base --is-ancestor"],
+            ["objects/info/alternates", "git_commit_after", "git merge-base --is-ancestor"],
+        ] as const) {
+            const { repo, firstSha } = await createRepository();
+            // The commits themselves are known, and the one between them is lost.
+            const lost = await commit(repo, "two\n");
+            await commit(repo, "three\n");
+            await rm(join(repo, ".git", "objects", lost.slice(0, 2), lost.slice(2)));
+            await symlink(join(run, "stand-in"), join(repo, ".git", file));
+            const config =
+                kind === "git_tag_matching"
+                    ? { kind, repo_path: repo, pattern: "*" }
+                    : { kind, repo_path: repo, sha: firstSha };
+            const result = await invoke({ scalar: null, config }, home);
+            expect(result.exitCode).not.toBe(0);
+            const { code, message } = JSON.parse(result.stderr);
+            expect(code).toBe("git_error");
+            expect(message).toContain(command);
+            expect(result.stdout + result.stderr).not.toContain(line);
+        }
+    });
+
+    // Rejects a message that leaves a person with no cause where one can be told without Git's words.
+    test("a git_error tells in its own words what can be told", async () => {
+        const home = await temporaryDirectory("fs-observer-home-");
+        const { repo } = await createRepository();
+        const sha = "1".repeat(40);
+        const message = async (repo_path: string, path?: string) => {
+            const config = { kind: "git_commit_after", repo_path, sha };
+            const { stderr } = await invoke({ scalar: null, config }, home, path);
+            return JSON.parse(stderr).message;
+        };
+        const asked = (revision: string) =>
+            `git rev-parse --verify ${revision}^{commit} ended with`;
+        const plain = await temporaryDirectory();
+        expect(await message(plain)).toBe(
+            `Could not inspect ${plain}: ${asked("HEAD")} 128: the directory is no Git repository`,
+        );
+        expect(await message(repo)).toBe(
+            `Could not inspect ${repo}: ${asked(sha)} 128: the repository has no such commit`,
+        );
+        // Stand-ins for a Git that meets another owner, and for one that fails with words of no known start.
+        for (const [words, cause] of [
+            [
+                "fatal: detected dubious ownership in repository at",
+                "another user owns it, and no safe.directory is read here",
+            ],
+            ["fatal: something else", "run this command in the checkout to see what Git says"],
+        ]) {
+            const bin = await temporaryDirectory();
+            const script = `#!/bin/sh\necho '${words}' >&2\nexit 128\n`;
+            await writeFile(join(bin, "git"), script, { mode: 0o755 });
+            expect(await message(repo, `${bin}:${process.env.PATH}`)).toBe(
+                `Could not inspect ${repo}: ${asked("HEAD")} 128: ${cause}`,
+            );
+        }
+        // The runtime stands beside its own program alone here, and no Git.
+        const bare = await temporaryDirectory();
+        await symlink(process.execPath, join(bare, "bun"));
+        expect(await message(repo, bare)).toBe(
+            `Could not inspect ${repo}: ${asked("HEAD")} ENOENT: there is no git on the PATH`,
+        );
+    });
+
+    // Rejects a walk that looks for a link's end in this process alone. Git starts in the repository and comes to the
+    // fenced directory; this process starts elsewhere and finds nothing there.
+    test.skipIf(process.platform !== "linux")(
+        "git_tag_matching refuses a link that leads Git elsewhere than this process",
+        async () => {
+            const home = await temporaryDirectory("fs-observer-home-");
+            const run = join(home, ".local", "share", "eidnara", "run");
+            await mkdir(run, { recursive: true });
+            const { repo, firstSha } = await createRepository();
+            await writeFile(join(run, "told"), `${firstSha}\n`);
+            const byProcess = `/proc/self/cwd/${relative(repo, run)}`;
+            const between = join(await temporaryDirectory(), "between");
+            await symlink(byProcess, between);
+            const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" };
+            const listed = join(repo, ".git", "refs", "tags", "link");
+            const near = relative(dirname(listed), between);
+            for (const target of [byProcess, between, near, "/dev/fd/0"]) {
+                await symlink(target, listed);
+                if (target !== "/dev/fd/0") {
+                    expect(await git(repo, "tag", "--list")).toBe("link/told");
+                }
+                const result = await invoke({ scalar: null, config }, home);
+                expect(result.stdout).toBe("");
+                expect(JSON.parse(result.stderr).code).toBe("fenced_path");
+                await rm(listed);
+            }
+        },
+    );
 
     test("returns nonzero for invalid config and fence refusal", async () => {
         const home = await temporaryDirectory("fs-observer-home-");

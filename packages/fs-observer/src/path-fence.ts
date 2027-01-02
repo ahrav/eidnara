@@ -169,6 +169,23 @@ async function canonicalPath(
     }
 }
 
+/** Whether the system comes through `/proc` or `/dev/fd` on its way along `path`. A name there is another thing to each
+ *  process, so what this one finds says nothing of what Git finds. */
+export async function leadsByProcess(path: string): Promise<boolean> {
+    const names = path.split(sep);
+    let at: string = sep;
+    for (let hops = 0; names.length > 0 && hops <= MAX_SYMLINK_HOPS; ) {
+        const next = resolve(at, names.shift() ?? "");
+        if (next === "/proc" || next === "/dev/fd") return true;
+        const target = await readlink(next).catch(() => "");
+        if (target) names.unshift(...target.split(sep));
+        if (target) hops += 1;
+        else at = next;
+        if (isAbsolute(target)) at = sep;
+    }
+    return false;
+}
+
 /** Both arguments must already be canonical: the comparison is lexical, so a
  *  symlinked spelling of either side would place a fenced path outside the root. */
 export function isFencedPath(canonicalPath: string, canonicalDataDirectory: string): boolean {

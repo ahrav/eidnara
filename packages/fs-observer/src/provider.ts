@@ -5,7 +5,7 @@ import { access, type FileHandle, open, opendir, readlink, stat } from "node:fs/
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fsError, hasErrnoCode, isMissingError, ProviderError } from "./errors";
-import { resolveAndFenceProviderPath, revalidateProviderPath } from "./path-fence";
+import { leadsByProcess, resolveAndFenceProviderPath, revalidateProviderPath } from "./path-fence";
 
 export { ProviderError } from "./errors";
 
@@ -369,6 +369,26 @@ async function pathExists(path: string): Promise<boolean> {
     }
 }
 
+// What can be told in words of our own where a Git command fails, by its code and the start of its complaint.
+const GIT_CAUSES = [
+    [/^ENOENT/, "there is no git on the PATH"],
+    [/^ERR_CHILD_PROCESS_STDIO_MAXBUFFER/, "its answer is above 16 MiB"],
+    [/^fatal: not a git repository/m, "the directory is no Git repository"],
+    [/^fatal: detected dubious owner/m, "another user owns it, and no safe.directory is read here"],
+    [/^fatal: (Needed a single|Not a valid)/m, "the repository has no such commit"],
+    [/^warning: ignoring broken ref/m, "Git ignores a broken tag"],
+] as const;
+
+/** Git quotes a line of any file that it cannot read, also of one behind the fence to which a link in the repository
+ *  leads. So its words choose the cause that is told and are never passed on. */
+function gitError(path: string, args: string[], error: unknown): ProviderError {
+    const { code, signal, stderr } = Object(error) as Record<string, unknown>;
+    const known = GIT_CAUSES.find(([words]) => words.test(`${code}\n${stderr}`));
+    const cause = known?.[1] ?? "run this command in the checkout to see what Git says";
+    const command = `git ${args.join(" ")} ended with ${code ?? signal}`;
+    return new ProviderError("git_error", `Could not inspect ${path}: ${command}: ${cause}`);
+}
+
 async function git(pathAtUse: () => Promise<string>, args: string[]): Promise<string> {
     const repoPath = await pathAtUse();
     try {
@@ -378,11 +398,10 @@ async function git(pathAtUse: () => Promise<string>, args: string[]): Promise<st
             maxBuffer: GIT_OUTPUT_MAX_BYTES,
         });
         // A listing ends with 0 where Git left out a ref that it could not read, and says so on standard error.
-        if (args[0] === "tag" && stderr.includes("ignoring broken ref")) throw new Error(stderr);
+        if (args[0] === "tag" && stderr.includes("ignoring broken ref")) throw { code: 0, stderr };
         return stdout.trim();
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        throw new ProviderError("git_error", `Could not inspect ${repoPath}: ${message}`);
+        throw gitError(repoPath, args, error);
     }
 }
 
@@ -397,6 +416,8 @@ async function requireListableTags(pathAtUse: (below?: string) => Promise<string
             // The fence judges the resolved path. The directory is opened as it stands, so that the system follows a
             // link, also to a target whose bytes are no text.
             const resolved = await pathAtUse(next);
+            if (resolved !== next && (await leadsByProcess(next)))
+                throw new ProviderError("fenced_path", `Refusing a process's own path: ${next}`);
             if (read.has(resolved)) continue;
             read.add(resolved);
             for await (const entry of await opendir(next)) {
@@ -420,22 +441,15 @@ async function gitIsAncestor(
     descendant: string,
 ): Promise<boolean> {
     const repoPath = await pathAtUse();
+    const args = ["merge-base", "--is-ancestor", ancestor, descendant];
     try {
-        await execFileAsync(
-            "git",
-            ["-C", repoPath, "merge-base", "--is-ancestor", ancestor, descendant],
-            { env: GIT_ENV },
-        );
+        await execFileAsync("git", ["-C", repoPath, ...args], { env: GIT_ENV });
         return true;
     } catch (error) {
         if (typeof error === "object" && error !== null && "code" in error && error.code === 1) {
             return false;
         }
-        const message = error instanceof Error ? error.message : String(error);
-        throw new ProviderError(
-            "git_error",
-            `Could not compare commits in ${repoPath}: ${message}`,
-        );
+        throw gitError(repoPath, args, error);
     }
 }
 
