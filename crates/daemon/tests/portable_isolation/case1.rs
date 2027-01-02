@@ -14,18 +14,19 @@ use super::harness::{
     assert_missing, attribution, content, ended, found, import, real_build, set,
 };
 use super::support::applied::applied_messages;
+use super::support::gateway_process::{GatewayProcess, find, handle_of};
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-pub(super) const NAMES: [&str; 29] = [
+pub(super) const NAMES: [&str; 30] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
     "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23", "1.24", "1.25",
-    "1.26", "1.28", "1.29", "1.30",
+    "1.26", "1.28", "1.29", "1.30", "1.33",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
 /// each. Under version 2 the first separates the records that are kept for one of them alone, the notes that each wrote for
-/// itself and what a capture kept of each one's words, and nothing else a Find or a Read serves,
+/// itself and what a capture kept of each one's words, and nothing else a Find or a Read serves of `memory`,
 /// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
 /// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person
@@ -159,10 +160,77 @@ async fn case1_two_users() {
     marked_session(&site, &mut table).await;
     captured_through_a_host(&site, [&alice, &bob], &shared_note, &mut table).await;
     imported_line(&site, &mut table).await;
+    reference_fields([&site, &own], &alice).await;
+    table.same(
+        "1.33",
+        "two data roots bind the same principal at the same project and session, hand in one pair with different fields, and the first retires it",
+        "each finds only its own field; after the retire only the second finds its field",
+        "each finds only its own live reference",
+    );
     // The deletion's site is its own, and each site's daemon ends with it.
     drop((own, site));
     deleted_session(&mut table).await;
     table.finish(&NAMES);
+}
+
+/// Row 1.33. Equal pairs do not say whose fields matched, so each reader asks for both terms.
+async fn reference_fields(sites: [&Site; 2], who: &Who) {
+    const SOURCE: &str = "host_references";
+    const TERMS: [&str; 2] = ["cobalt", "saffron"];
+    let key = "berth-board";
+    let who = who.mapped(&sites[0].project("references"));
+    let write = |process: &mut GatewayProcess, handle: &str, form: &str, body: Value| {
+        let request = json!({"write": {"request_id": form, "handle": handle, "source": SOURCE,
+            "write_id": form, "deadline_ms": 5000, form: body}});
+        assert_eq!(
+            process.exchange(&request),
+            json!({"request_id": form, "outcome": "written", "key": key, "revision": 7}),
+            "probe 1.33: {form}"
+        );
+    };
+    let mut readers = Vec::new();
+    for ((site, order), term) in sites.into_iter().zip([41, 1]).zip(TERMS) {
+        let mut process = site.gateway(1).await;
+        let mut bind = who.line("b-1");
+        bind["bind"]["sources"] = json!([SOURCE]);
+        bind["bind"]["operations"] = json!(["find", "write"]);
+        let handle = handle_of(&process.exchange(&bind), "b-1");
+        write(
+            &mut process,
+            &handle,
+            "refer",
+            json!({"key": key, "revision": 7, "order": order, "fields": [term]}),
+        );
+        readers.push((process, handle));
+    }
+    for retired in [false, true] {
+        if retired {
+            let (first, handle) = &mut readers[0];
+            let pointer = json!({"key": key, "revision": 7, "order": 41});
+            write(first, handle, "retire", pointer);
+        }
+        for (writer, term) in TERMS.iter().enumerate() {
+            let id = format!("f-{retired}-{term}");
+            for (reader, (process, handle)) in readers.iter_mut().enumerate() {
+                let mut request = find(&id, handle, term);
+                request["find"]["sources"] = json!([SOURCE]);
+                let results = if reader == writer && !(retired && writer == 0) {
+                    json!([{"source": SOURCE, "key": key, "revision": 7}])
+                } else {
+                    json!([])
+                };
+                assert_eq!(
+                    process.exchange(&request),
+                    json!({"request_id": id, "results": results,
+                    "sources": [{"source": SOURCE, "outcome": "complete", "freshness": "stale"}]}),
+                    "probe 1.33: reader {reader} searches for {term}, retired={retired}"
+                );
+            }
+        }
+    }
+    for (process, _) in readers {
+        ended(process);
+    }
 }
 
 /// The rule alice types for her own notes.

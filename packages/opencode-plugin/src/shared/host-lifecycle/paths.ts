@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
-import { getTestBackstopDataRoot, needsTestBackstop } from "../data-path";
+import { getTestBackstopDataRoot, needsTestBackstop, storageSubtreePath } from "../data-path";
 import { hasParentPathComponent } from "../path-spelling";
 import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
 import { shellQuote } from "../shell-quote";
@@ -251,6 +251,21 @@ function lookAt(entry: string): Stats | undefined {
     }
 }
 
+/**
+ * The directory of the Memory Store under `dataRoot` where a start would begin a new one, since no store's file is there.
+ * `undefined` where one is, where the look failed for any reason but "no such file", which is no sign of a new store, and
+ * where a link or a file stands in the directory's place, since the daemon opens no store there.
+ */
+export function newStoreDirectory(dataRoot: string): string | undefined {
+    const directory = storageSubtreePath(dataRoot);
+    try {
+        if (lookAt(directory)?.isDirectory() === false) return undefined;
+        return lookAt(path.join(directory, "store.db")) === undefined ? directory : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 export function coordinationDirPath(dataRoot: string): string {
     return path.join(dataRoot, hostRelease.coordination.directory);
 }
@@ -399,6 +414,8 @@ export type FilesystemAdmission =
           reason: Extract<FailingReason, "unsupported_filesystem">;
           remediation: Extract<Remediation, "set_data_directory">;
           detail: string;
+          /** The data root, where the table of mounts did not tell what file system it is on. */
+          refused?: StagingFault;
       }
     | {
           ok: false;
@@ -628,6 +645,8 @@ export function admitLifecycleFilesystem(
         remediation: "set_data_directory",
         detail,
     });
+    const unknown = (fault: string): FilesystemAdmission =>
+        Object.assign(rejected(fault), { refused: { directory: dataRoot, fault } });
     if (!path.isAbsolute(dataRoot)) return rejected("data root is not absolute");
     if (io.platform !== "linux" && io.platform !== "darwin") {
         return {
@@ -656,10 +675,10 @@ export function admitLifecycleFilesystem(
                 ? parseDarwinMounts(io.readMounts())
                 : parseMounts(io.readMounts());
     } catch {
-        return rejected("mount table is unreadable");
+        return unknown("mount table is unreadable");
     }
     const mount = longestMountFor(lookupRoot, mounts);
-    if (!mount) return rejected("no mount contains the data root");
+    if (!mount) return unknown("no mount contains the data root");
     const baseType = mount.fsType.toLowerCase();
     if (
         UNSUPPORTED_FS_TYPES.has(baseType) ||
