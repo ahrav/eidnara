@@ -77,7 +77,9 @@ fn a_pass_of_a_secret_session_writes_its_id_to_no_cell_and_no_log_line() {
             handler.kernel.set_expected(false);
             (handler, store)
         };
-        handler.bind_route(test_route(7), binding(dir.path().to_str().unwrap(), SECRET));
+        let mut bound = binding_with_harness(dir.path().to_str().unwrap(), PI_HARNESS, SECRET);
+        bound.config.memory_auto_capture = true;
+        handler.bind_route(test_route(7), bound);
         let stood = rows_of_the_key(&store);
         for table in [
             "cache_state",
@@ -112,6 +114,11 @@ fn a_pass_of_a_secret_session_writes_its_id_to_no_cell_and_no_log_line() {
             };
             assert_eq!(answer, "true", "{named}");
         }
+        let typed = json!({ "id": "u1", "role": "user", "text": "Use port 4321 for staging." });
+        let offer = json!({ "method": "memory.capture", "messages": [typed] });
+        let taken = call_dispatch_request(&handler, of_the_secret(offer)).await;
+        assert_eq!(taken["state"], "accepted", "{taken}");
+        assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
         assert_eq!(store.cells_holding_for_test(SECRET), []);
 
         let deleted = call_dispatch_request(
