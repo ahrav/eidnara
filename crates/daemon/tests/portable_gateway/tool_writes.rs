@@ -326,6 +326,7 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
     ];
     let commits = daemon.tip().await;
     for (arguments, _, broken) in &refused {
+        assert!(arguments.contains("zebrine"), "{arguments}");
         let refused = result(&mut server, &call(1, "memory_write", arguments));
         let answer = &refused["structuredContent"];
         assert_eq!(answer["refusal"], "malformed_request", "{arguments}");

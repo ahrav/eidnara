@@ -22,7 +22,7 @@
 //! answer, the example says on standard error that the outcome is unknown. The same command then sends the same write again
 //! on a new gateway, but only where that gateway has the same store and the same workspace: on any other, as with another
 //! principal, it is a first write and can take effect a second time. A `denied` of that start leaves the earlier one open
-//! too, and the example says so behind each `denied`, since it knows no earlier start.
+//! too, and the example says so behind a first `denied`, since it knows no earlier start.
 //!
 //! It prints each answer to the write or the Read as one JSON line, and the answer of a refused Bind; that of a Bind that
 //! bound holds the handle, and it prints none. An `outcome` of a write or a Read that the example does not know is printed
