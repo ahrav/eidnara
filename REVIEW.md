@@ -85,6 +85,9 @@ Do not turn a PR review into a repository-wide redesign.
   comparison does not prove a per-item claim.
 - Confirm new tests are collected by the CI job and feature set that the claim
   depends on.
+- The reason in a line `Sentence <id>: <reason>` is a claim: hold it against the old
+  words, which `bun scripts/check-taken-sentences.ts <base> <head>` prints beside the
+  new ones.
 - Changed property, contract, or test-evidence claims in Markdown are review
   scope. After the last commit and after each merge of `main`, re-resolve every
   `path:line` and `path#Lnnn` anchor that points into a changed file. A new citation
