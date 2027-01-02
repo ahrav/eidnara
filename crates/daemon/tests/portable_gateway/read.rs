@@ -741,6 +741,7 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
             "head_id": "h-1",
             "head_first_id": "k",
             "head_revision": 2,
+            "head_hops": 1,
             "head_live": true,
         }],
         "gated": false,
