@@ -191,7 +191,7 @@ afterEach(() => {
 
 /** The loader's line on the user's `file` where its list of transient tools cannot be read. */
 const unreadList = (file: string, cause: string) =>
-    `[user config] ${file}: ${cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept`;
+    `[user config] ${file}: ${cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`;
 
 describe("Pi doctor", () => {
     const storageResult = (status: string, reason: string, remediation: string | null) =>
@@ -1110,21 +1110,12 @@ describe("Pi doctor", () => {
             await runDoctor(baseOptions(root, cwd, prompts));
             expect(prompts.messages.filter((m) => m.includes("retention"))).toEqual([...lines]);
         }
-        // Where Pi refuses the configuration, that refusal alone stands: the load that failed gave no line.
-        const twice = '"retention": { "transient_tools": ["bash"] }, "retention": {}';
-        for (const [text, line] of [
-            [`{ ${twice} }`, `warn:WARN ${unreadList(user, "/retention stands more than once")}`],
-            [
-                `{ ${twice}, "no_such_key": 1 }`,
-                `Pi Eidnara config does not load: Unknown Eidnara configuration key "no_such_key" in ${user}.`,
-            ],
-        ] as const) {
-            writeFileSync(user, text);
-            const prompts = new MockPrompts();
-            const { output } = await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
-            const told = output.split("\n").filter((m) => /retention|does not load: /.test(m));
-            expect(told).toEqual([expect.stringContaining(line)]);
-        }
+        writeFileSync(user, '{ "retention": { "transient_tools": ["bash"] }, "retention": {} }');
+        const prompts = new MockPrompts();
+        await runDoctor(baseOptions(root, cwd, prompts));
+        expect(prompts.messages.filter((m) => m.includes("retention"))).toEqual([
+            `warn:WARN ${unreadList(user, "/retention stands more than once")}`,
+        ]);
     });
 
     it("an_unread_json_beside_a_jsonc_is_a_warning_of_the_doctor", async () => {

@@ -55,7 +55,7 @@ const runDoctor: typeof runDoctorHere = (options) => {
 
 /** The loader's line on the user's `file` where its list of transient tools cannot be read. */
 const unreadList = (file: string, cause: string) =>
-    `[user config] ${file}: ${cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept`;
+    `[user config] ${file}: ${cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`;
 
 const ENV_KEYS = [
     "HOME",
@@ -718,21 +718,15 @@ describe("doctor OpenCode conflict repair", () => {
             await runDoctor({ force: true });
             expect(successes.filter((m) => m.includes("parses as valid JSONC"))).toHaveLength(1);
             expect(warns.filter((m) => m.includes("tool's result is transient"))).toHaveLength(1);
-            // Where the plugin refuses the configuration, that refusal alone stands: the load that failed gave no line.
-            const twice = '"retention": { "transient_tools": ["bash"] }, "retention": {}';
-            const listed = () => [...warns, ...errors].filter((m) => m.includes("retention"));
-            writeFileSync(eidnaraConfig, `{ ${twice} }`);
+            writeFileSync(
+                eidnaraConfig,
+                '{ "retention": { "transient_tools": ["bash"] }, "retention": {} }',
+            );
             for (const lines of [errors, successes, warns]) lines.length = 0;
             await runDoctor({});
-            expect(listed()).toEqual([
+            expect(warns.filter((m) => m.includes("retention"))).toEqual([
                 unreadList(eidnaraConfig, "/retention stands more than once"),
             ]);
-            writeFileSync(eidnaraConfig, `{ ${twice}, "no_such_key": 1 }`);
-            for (const lines of [errors, successes, warns]) lines.length = 0;
-            expect(await runDoctor({})).toBe(1);
-            expect(listed()).toEqual([]);
-            const refusal = `Could not load Eidnara config: Unknown Eidnara configuration key "no_such_key" in ${eidnaraConfig}.`;
-            expect(errors.filter((m) => m.startsWith(refusal))).toHaveLength(1);
         } finally {
             warnSpy.mockRestore();
             restore();

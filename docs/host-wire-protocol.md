@@ -3360,8 +3360,8 @@ are unchanged.
 
 The daemon reads `retention.transient_tools` from the user's own configuration when the route binds; it ignores a
 project value with a warning, and each plugin strips it from the project tier before merging. The setting takes up to
-64 tool names as the harness reports them or prefixes ending in a single `*`, matched byte for byte; an absent key gives
-an empty list except in the cases below. A tool that the list names is a transient tool of the route. The daemon matches the name on
+64 tool names as the harness reports them or prefixes ending in a single `*`, matched byte for byte; if the key is
+absent the list is empty. A tool that the list names is a transient tool of the route. The daemon matches the name on
 the result itself, not the name on the call it answers. On a route that lists any tool, the daemon also checks
 `nestedCalls` when a Pi result carries it. If `complete` is not `true`, `calls` is not an array, or any entry lacks a
 string `name`, has the name `""` or `"tool"`, or names a tool the list matches, the result is transient as if the list
@@ -3388,10 +3388,10 @@ not empty, and nothing for a file part or an image. What source capture retains 
 `memory.capture` queues of a Pi message, have it too; no other such part of an OpenCode message comes to either. All else
 in the message is kept, each typed word with it; only a message typed in Pi's form, or one sent from an editor whose first
 line is that of an attachment, is itself read as a given file.
-The list cannot be read where the user's file cannot be read whole as a JSON object, or where its `retention` block or
-the list in it is invalid or stands more than once. The route then treats every tool result as transient, and the
-daemon's log names the file and the cause. Each harness's doctor reports the same of the file that it reads, or the
-refusal if the configuration does not load. The daemon writes neither the content nor a digest of a transient result, does not
+If the value is invalid or the user's file cannot be read
+whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
+harness's doctor also reports. That holds as well where the file is no JSON object, and where its `retention` block or
+the list in it is invalid or stands more than once. The daemon writes neither the content nor a digest of a transient result, does not
 summarize the output, and publishes neither a captured source nor a failed-command fact from it. Where a list cannot be read, a digest that an earlier pass has stored of an unchanged result or answer stays stored, unless a part of the list that could be read, or another rule, withholds it as well. While Eidnara
 holds the session's fold authority, it stores that the result stood in the session, its place and its kind, and can
 store its token count; in a session that the harness folds it stores at most its place and its kind.

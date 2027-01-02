@@ -2545,9 +2545,8 @@ again behind a change of the list, and mind that listing a tool removes nothing 
 What Eidnara has withheld in a session stays withheld there when you take its tool off the list, once this version has withheld something in that session. Where your harness makes the session's summaries itself, a result that only an earlier version withheld can be kept again once you take its tool off the list. In a fork made later, Eidnara keeps what the session still shows of it. The output of a command that you run with `!` in Pi, a file that you give with a message, and what you type into OpenCode's question tool, go by the list alone.
 Where
 Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases, until you repair the file and start your harness again. A list, or its block `retention`, that stands twice in the file counts as one that Eidnara cannot read. Behind the repair it takes up again the results that this version withheld only because it could not read the list, but for those of the tools that the repaired list names. It takes up the answer to such a result only where the conversation still shows that result.
-Pi, where it has an interface, OpenCode in its terminal when it starts, and `eidnara doctor` say so once, with the
-cause, each of the file that it reads itself; where the daemon reads another file, that one decides. Where a plugin
-refuses your configuration, you see that refusal in the place of this line.
+Pi, where it
+has an interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
 
 Some things of a listed tool are still kept in this version. What the agent repeats of a result behind that first
 answer, in a later answer or a later tool call, or what a tool that is not listed prints back to it, is kept as any

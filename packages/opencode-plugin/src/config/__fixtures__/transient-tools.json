@@ -8,7 +8,7 @@
         "`plugins_refuse` marks a file that the plugins refuse for a key that the schema does not hold, so no session of theirs starts over it.",
         "Each loader reads with MADE_UP_TOOL=bash in its environment, since a plugin replaces a token that the daemon does not."
     ],
-    "line": "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept",
+    "line": "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again",
     "rows": [
         {
             "name": "no key",
