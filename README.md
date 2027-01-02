@@ -829,10 +829,12 @@ scan knows masked, also where a rule that it quotes has changed since.
 
 The daemon makes its own Pi model calls with a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0, and
 not with the Pi that you type into. A session on a Pi of one of these releases, under that Node.js, brings the daemon
-both. Where a file of yours is another, `eidnara setup --harness pi` asks once whether to fetch them, on x64 Linux: 63
-MB to load, and 364 MB of the disk for good, of which 221 MB are what comes and 143 MB the daemon's copy. A Node.js
+both. Where a file of yours is another, `eidnara setup --harness pi` asks once whether to fetch them. On x64 that is 63
+MB to load, and 364 MB of the disk for good, of which 221 MB are what comes and 143 MB the daemon's copy; on ARM64 it is
+63 MB to load and 357 MB of the disk, 217 MB and 140 MB. A Node.js
 24.24.0 that a distribution built counts as another one. A yes has your npm lay Pi, three packages that Pi needs, and
-`node-linux-x64` in `eidnara/pi-runner` below the data root, from the registry and through the proxy that you gave npm.
+`node-linux-x64`, or on ARM64 `node-linux-arm64`, in `eidnara/pi-runner` below the data root, from the registry and
+through the proxy that you gave npm.
 No script of a package runs, and your Pi, your Node.js and your `PATH` stay as they are. npm refuses each archive that
 differs from the one in npm's own registry, so a registry that repacks packages does not serve, and the daemon compares
 each file again as it copies it. After a no, or where the fetch fails, the daemon folds no history of Pi sessions and
@@ -3012,5 +3014,4 @@ changes are made and reviewed. `docs/DECISIONS.md`, `docs/SPEND.md`, and `docs/R
 
 ## License
 
-MIT. Third-party notices for the native payload are in the `NOTICE` of each daemon package, as
-`packages/host-linux-x64-gnu/NOTICE`.
+MIT. Third-party notices for the native payload are in `packages/host-linux-x64-gnu/NOTICE`.

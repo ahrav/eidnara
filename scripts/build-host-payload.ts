@@ -6,15 +6,18 @@ import {
     existsSync,
     lstatSync,
     mkdirSync,
+    mkdtempSync,
     readdirSync,
     readFileSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { buildForFloor } from "./floor-build";
 import {
     defaultInputsDir,
     isRecord,
@@ -37,6 +40,8 @@ const PRODUCTION_INPUTS_LOCK_PATH = "release/production-inputs.lock.json";
 export const MANIFEST_FILE_NAME = "payload-manifest.json";
 const PACKAGE_DOCS = ["README.md", "LICENSE", "NOTICE"] as const;
 const PACKAGE_FILES = ["payload", MANIFEST_FILE_NAME, ...PACKAGE_DOCS] as const;
+/** Every payload has the same libraries of others in it, so one file serves each package, and a build lays it there. */
+export const NOTICE_PATH = `${packageDir(PLATFORMS[0] as Platform)}/NOTICE`;
 const FORBIDDEN_PACKAGE_FIELDS = [
     "scripts",
     "dependencies",
@@ -658,6 +663,7 @@ export async function buildPayload(
     rmSync(payloadDir, { recursive: true, force: true });
     rmSync(manifestPath, { force: true });
     mkdirSync(outDir, { recursive: true });
+    if (NOTICE_PATH !== `${PAYLOAD_TARGET.dir}/NOTICE`) copyFileSync(join(rootDir, NOTICE_PATH), join(outDir, "NOTICE"));
 
     const launcherDest = join(outDir, LAUNCHER_PATH);
     const addonDest = join(outDir, ADDON_PATH);
@@ -770,15 +776,14 @@ export function validatePayloadPackageDir(rootDir: string, platform: Platform = 
     for (const field of FORBIDDEN_PACKAGE_FIELDS) {
         if (field in pkg) fail(`${where}: ${field} is not allowed`);
     }
-    for (const doc of PACKAGE_DOCS) {
-        if (lstatIfPresent(join(packagePath, doc))?.isFile() !== true) {
-            fail(`${dir}: missing ${doc}`);
-        }
-    }
     const manifestPresent = regularFilePresent(
         join(packagePath, MANIFEST_FILE_NAME),
         `${dir}/${MANIFEST_FILE_NAME}`,
     );
+    for (const doc of PACKAGE_DOCS) {
+        const at = doc === "NOTICE" && !manifestPresent ? NOTICE_PATH : `${dir}/${doc}`;
+        if (lstatIfPresent(join(rootDir, at))?.isFile() !== true) fail(`missing ${at}`);
+    }
     // npm packs `payload/` whether or not a manifest sits beside it, and `packages/shm-native/index.ts` refuses a package without one, so both must be present or both absent.
     if (payloadRootPresent(packagePath) && !manifestPresent) {
         fail(
@@ -794,8 +799,35 @@ export function validatePayloadPackageDir(rootDir: string, platform: Platform = 
     }
 }
 
+/** Gives `build` a launcher and an addon that stand on the platform's oldest glibc, whatever the one of this machine is. */
+async function withFloorPrograms<T>(
+    rootDir: string,
+    build: (paths: { launcherPath: string; addonPath: string }) => Promise<T>,
+): Promise<T> {
+    const floor = platformFloorFor(loadReleaseContext(rootDir).contract, PAYLOAD_TARGET.target).glibc_min;
+    const programs = mkdtempSync(join(tmpdir(), "floor-programs-"));
+    const launcherPath = join(programs, "eidnara-host");
+    const addonPath = join(programs, "libshm_native.so");
+    const products = [
+        { cargo: ["-p", "daemon", "--bin", "eidnara-host"], path: "eidnara-host" },
+        { cargo: ["-p", "shm-native"], path: "libshm_native.so" },
+    ];
+    try {
+        buildForFloor(rootDir, process.env, { rustTarget: PAYLOAD_TARGET.rust_target, floor }, products, (built) => {
+            for (const [name, { file, glibc }] of Object.entries(built.products)) {
+                copyFileSync(file, join(programs, name));
+                console.log(`${name}: highest glibc symbol version ${glibc}`);
+            }
+        });
+        return await build({ launcherPath, addonPath });
+    } finally {
+        rmSync(programs, { recursive: true, force: true });
+    }
+}
+
 const USAGE =
     "usage: bun scripts/build-host-payload.ts (--dev | --release) [--out <dir>] [--launcher <path>] [--addon <path>] [--inputs-dir <dir>]\n" +
+    "       bun scripts/build-host-payload.ts --floor [--out <dir>] [--inputs-dir <dir>]\n" +
     "       bun scripts/build-host-payload.ts --check";
 
 const PATH_OPTIONS = ["--out", "--launcher", "--addon", "--inputs-dir"] as const;
@@ -821,16 +853,19 @@ async function main(): Promise<void> {
             }
             values[arg as PathOption] = value;
             i += 1;
-        } else if (arg === "--check" || arg === "--dev" || arg === "--release") {
+        } else if (arg === "--check" || arg === "--dev" || arg === "--release" || arg === "--floor") {
             flags.add(arg);
         } else {
             usageError(`unknown argument: ${arg}`);
         }
     }
     if (flags.size !== 1)
-        usageError("exactly one of --dev, --release, or --check is required");
+        usageError("exactly one of --dev, --release, --floor, or --check is required");
     if (flags.has("--check") && Object.keys(values).length > 0) {
-        usageError("--out, --launcher, --addon, and --inputs-dir apply to --dev and --release only");
+        usageError("--out, --launcher, --addon, and --inputs-dir apply to --dev, --release, and --floor only");
+    }
+    if (flags.has("--floor") && (values["--launcher"] ?? values["--addon"]) !== undefined) {
+        usageError("--floor builds the launcher and the addon itself");
     }
     const addon = values["--addon"];
     if (addon !== undefined && !NATIVE_ADDON_EXTENSIONS.has(extname(addon))) {
@@ -853,12 +888,18 @@ async function main(): Promise<void> {
         const mode: PayloadMode = flags.has("--dev") ? "development" : "production";
         const launcher = values["--launcher"];
         const inputsDir = values["--inputs-dir"];
-        const result = await buildPayload(rootDir, mode, {
-            outDir: values["--out"] ?? join(rootDir, PAYLOAD_TARGET.dir),
-            ...(launcher === undefined ? {} : { launcherPath: launcher }),
-            ...(addon === undefined ? {} : { addonPath: addon }),
-            ...(inputsDir === undefined ? {} : { inputsDir }),
-        });
+        const build = (paths: Pick<BuildPayloadOptions, "launcherPath" | "addonPath">) =>
+            buildPayload(rootDir, mode, {
+                outDir: values["--out"] ?? join(rootDir, PAYLOAD_TARGET.dir),
+                ...paths,
+                ...(inputsDir === undefined ? {} : { inputsDir }),
+            });
+        const result = flags.has("--floor")
+            ? await withFloorPrograms(rootDir, build)
+            : await build({
+                  ...(launcher === undefined ? {} : { launcherPath: launcher }),
+                  ...(addon === undefined ? {} : { addonPath: addon }),
+              });
         console.log(
             `built ${mode} payload at ${result.outDir} ` +
                 `(payload-manifest digest ${result.digest}, launcher sha256 ${result.launcherSha256})`,

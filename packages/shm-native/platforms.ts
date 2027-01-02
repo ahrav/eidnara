@@ -6,4 +6,9 @@ export const PLATFORM_PACKAGES = {
         target: "linux-x64-gnu",
         nativeTarget: "linux-x86_64",
     },
+    "linux-arm64": {
+        package: "@eidnara/host-linux-arm64-gnu",
+        target: "linux-arm64-gnu",
+        nativeTarget: "linux-aarch64",
+    },
 } as const;

@@ -542,20 +542,16 @@ export function readmeInstall(
     return { manifest: manifest.replaceAll("file:T/", `file:${packsDir}/`), command };
 }
 
-/** The README's `package.json` of `eidnara-2026.12.29`. A user who updates keeps the one that she has. */
-const LAST_MANIFEST = {
-    name: "eidnara-install",
-    private: true,
-    dependencies: {
-        "@eidnara/cli": "file:T/eidnara-cli-0.1.0.tgz",
-        "@eidnara/pi": "file:T/eidnara-pi-0.1.0.tgz",
-        "@eidnara/opencode": "file:T/eidnara-opencode-0.1.0.tgz",
-    },
-    overrides: {
-        "@eidnara/shm-native": "file:T/eidnara-shm-native-0.1.0.tgz",
-        "@eidnara/host-linux-x64-gnu": "file:T/eidnara-host-linux-x64-gnu-0.1.0.tgz",
-    },
-};
+/**
+ * README's `package.json` as it was while the packages' own platforms were all that there were. A user who updates keeps
+ * the one that she has, so the packages may name no platform that it does not.
+ */
+function manifestFromBefore(manifest: string): string {
+    const { optionalDependencies: _, overrides, ...rest } = JSON.parse(manifest);
+    for (const row of PLATFORMS) if (!row.named_by_packages) delete overrides[row.package];
+    return JSON.stringify({ ...rest, overrides });
+}
+
 const REGISTRY = join(rootDir, "packages/e2e-tests/src/prove-install/registry-process.ts");
 
 /**
@@ -950,18 +946,15 @@ function main(): void {
         );
         for (const umask of ["022", "002"] as const) checkReadmeInstall(packsDir, umask);
         if (OWN_PLATFORM.named_by_packages) {
-            const last = join(tmpRoot, "last-project");
-            mkdirSync(last);
-            installAskingNoOwnName(
-                "an update over the package.json of the release before",
-                readmeInstall(readFileSync(join(rootDir, "README.md"), "utf8"), packsDir).command,
-                {
-                    project: last,
-                    manifest: JSON.stringify(LAST_MANIFEST).replaceAll("file:T/", `file:${packsDir}/`),
-                    env: scratchEnv(),
-                },
-            );
-            rmSync(last, { recursive: true, force: true });
+            const project = join(tmpRoot, "update-project");
+            mkdirSync(project);
+            const { manifest, command } = readmeInstall(readFileSync(join(rootDir, "README.md"), "utf8"), packsDir);
+            installAskingNoOwnName("an update over the package.json from before", command, {
+                project,
+                manifest: manifestFromBefore(manifest),
+                env: scratchEnv(),
+            });
+            rmSync(project, { recursive: true, force: true });
         }
 
         const fileDeps = Object.fromEntries(

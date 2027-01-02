@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import hostRelease from "../../../release/host-release.json";
 import { type Came, Home } from "../src/prove-install/home";
 import {
     chapterFile,
@@ -90,8 +91,12 @@ type Learned = Partial<
     >
 >;
 
-const ARCH = { x64: "x64", arm64: "arm64" }[process.arch as string] ?? process.arch;
-const MACHINE = `linux-${ARCH}-gnu`;
+const SUPPORTED = hostRelease.platforms.supported;
+/** This machine's row of the table that all of Eidnara goes by. */
+const PLATFORM = SUPPORTED.find((row) => row.os === process.platform && row.cpu === process.arch);
+/** What Node.js calls it, where there is no row. */
+const MACHINE = PLATFORM?.target ?? `${process.platform} ${process.arch}`;
+const OWN_PACKAGE = PLATFORM?.package ?? "";
 const START_MS = 300_000;
 const TURN_MS = 180_000;
 const READ_MS = 120_000;
@@ -193,13 +198,12 @@ async function takeFiles(): Promise<void> {
     readme = readReadme(readFileSync(text, "utf8"));
     report.note(`the commands come from ${text}`);
     const packages = tarballsOf(readme.manifest);
-    const own = `@eidnara/host-${MACHINE}`;
-    if (!packages.has(own))
+    if (!packages.has(OWN_PACKAGE))
         throw new Red(
-            `the README's package.json names no package for this machine, which is ${own}`,
+            `the README's package.json names no package for this machine, which is ${MACHINE}`,
         );
     for (const [name, file] of packages) {
-        if (name.startsWith("@eidnara/host-") && name !== own) {
+        if (name.startsWith("@eidnara/host-") && name !== OWN_PACKAGE) {
             report.note(`not taken, since it is for another machine: ${file}`);
             continue;
         }
@@ -219,7 +223,7 @@ async function takeNode(): Promise<void> {
     const named = options.node as string;
     let archive = resolve(named);
     if (!existsSync(named)) {
-        const name = `node-v${named}-linux-${ARCH}.tar.gz`;
+        const name = `node-v${named}-${process.platform}-${process.arch}.tar.gz`;
         const page = `https://nodejs.org/dist/v${named}`;
         mkdirSync(join(homeDir, "downloads"), { recursive: true });
         archive = join(homeDir, "downloads", name);
@@ -252,7 +256,7 @@ async function installPackages(): Promise<void> {
     );
     await type(readme.install, "npm install", home.install);
     const { output } = await type(LOOK, "ls", home.install);
-    const wanted = ["cli", `host-${MACHINE}`, "opencode", "pi", "shm-native"];
+    const wanted = ["cli", OWN_PACKAGE.slice("@eidnara/".length), "opencode", "pi", "shm-native"];
     if (output.split("\n").join(" ") !== wanted.join(" "))
         throw new Red(
             `npm installed ${output.split("\n").join(", ")}, and not ${wanted.join(", ")}`,
@@ -264,7 +268,7 @@ async function installPackages(): Promise<void> {
         throw new Red(`eidnara is not the one of ${home.install}`);
     if (isUpdate) await type(readme.stop, "the second stop");
     await type(
-        `sha256sum node_modules/@eidnara/host-${MACHINE}/payload-manifest.json`,
+        `sha256sum node_modules/${OWN_PACKAGE}/payload-manifest.json`,
         "the digest of the build",
         home.install,
     );
@@ -844,6 +848,10 @@ async function main(): Promise<number> {
         await model?.start();
         await report.step("machine", "Look at the machine", [], async () => {
             report.note(`home: ${homeDir}`);
+            if (PLATFORM === undefined)
+                throw new Red(
+                    `this machine is ${MACHINE}, and Eidnara supports ${SUPPORTED.map(({ target }) => target).join(" and ")}`,
+                );
             await type(
                 "uname -srm; getconf GNU_LIBC_VERSION; echo pages of $(getconf PAGESIZE) bytes; id -un",
                 "uname",

@@ -30,14 +30,10 @@ describe("the README's Install, as the proof types it", () => {
             removes: ["node_modules", "package-lock.json"],
         });
         expect(README).toContain(`\`${LOOK}\``);
-        expect([...tarballsOf(manifest).keys()].sort()).toEqual([
-            "@eidnara/cli",
-            "@eidnara/host-linux-arm64-gnu",
-            "@eidnara/host-linux-x64-gnu",
-            "@eidnara/opencode",
-            "@eidnara/pi",
-            "@eidnara/shm-native",
-        ]);
+        const platforms = hostRelease.platforms.supported.map((row) => row.package);
+        const same = ["cli", "opencode", "pi", "shm-native"].map((name) => `@eidnara/${name}`);
+        expect([...tarballsOf(manifest).keys()].sort()).toEqual([...same, ...platforms].sort());
+        expect(README.match(/^\| `linux-[\w-]+` \|/gm)).toHaveLength(platforms.length);
     });
 
     it.each(hostRelease.platforms.supported)("has the row and the tarball of $target", (row) => {

@@ -1,10 +1,12 @@
-Third-party notices for @eidnara/host-linux-x64-gnu
+Third-party notices for the host packages of Eidnara
 ====================================================
 
 - eidnara-host and the shm-native addon (this repository) — MIT. See LICENSE.
 - ONNX Runtime (CPU shared library, payload/ort/) — MIT.
   Its license text and its third-party notices follow this list. Source of
   the archive: https://github.com/ahrav/eidnara/releases/tag/host-inputs-1
+  for x64, and https://github.com/ahrav/eidnara/releases/tag/host-inputs-2
+  for ARM64.
 - gte-modernbert-base f32 ONNX model, tokenizer, and configuration files
   (payload/model/gte-modernbert-base-f32/) — Apache-2.0. The license text
   follows this list.
