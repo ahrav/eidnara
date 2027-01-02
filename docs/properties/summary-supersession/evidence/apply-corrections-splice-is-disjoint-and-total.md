@@ -16,7 +16,10 @@ anchors, an absent anchor, an empty tier body).
 
 `crates/daemon/src/decay_render.rs::apply_corrections` computes one hit per
 correction with `body.find(anchor)` on the original body, treating a `None`
-or empty anchor as a miss. It computes each hit's overlap degree over the
+or empty anchor as a miss. Where `corrections_where` found a place of the
+claim's value inside the anchor, by `history_summarizer_citations.rs#stated_at`
+and with the scanner silent on the marker between the anchor's other words, the
+hit is that place alone. It computes each hit's overlap degree over the
 other hits and splices hit `i` only when every hit it overlaps has a strictly
 greater degree. Two spliced hits cannot overlap: each would need the greater
 degree. The kept hits sort by `Reverse(hit.start)` and splice with
@@ -51,6 +54,10 @@ Tests:
   marker or a footer entry, that footer indices increase, that a found anchor
   overlapping no other found anchor splices, and that replacing each marker
   with its anchor reproduces the body.
+- `crates/daemon/src/decay_render.rs#a_correction_replaces_the_value_inside_its_anchor_and_no_other_word`
+  takes the corrections from claims: a value at the end of its anchor, two values
+  of one anchor, a value behind a longer number that holds it, and three anchors
+  that go whole.
 - `crates/daemon/src/decay_render.rs#a_true_correction_stands_at_its_place_beside_and_inside_a_false_mark`
   renders a splice behind a false marker, one inside a false marker's words, one
   whose anchor is a whole marker form, and one whose anchor stands behind the same

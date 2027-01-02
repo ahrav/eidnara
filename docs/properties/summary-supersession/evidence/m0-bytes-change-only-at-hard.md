@@ -31,7 +31,7 @@ publishes s1 (`db.port = 6543`), arms a SOFT refresh, and runs two passes;
 each pass is SOFT and returns m0 bytes equal to the recorded m0. A second
 fold publishes s2 (`db.port = 7000`); the next SOFT pass still returns the
 recorded m0. A config change then forces a HARD, and that HARD's m0 holds
-`the db [corrected @3: db.port = 7000]` and no longer holds `listens on 5432`.
+`the db listens on [corrected @3: db.port = 7000]` and no longer holds `listens on 5432`.
 The test writes rows through `MemoryStore::replace_history_segments`, not
 the History Summarizer publish path.
 
@@ -45,7 +45,7 @@ with claims; that is a queued gap.
 
 `crates/daemon/src/m0_compose.rs::correction_compose_tests::a_hard_under_budget_pressure_renders_one_correction_set_and_replays`
 stores two rows padded with 400 filler words. At budget 60,000 s1 renders at
-tier 1 with `we [corrected @2: k.v = b] word`. At budget 500 s1 is demoted to
+tier 1 with `we set k to [corrected @2: k.v = b] word`. At budget 500 s1 is demoted to
 its dense tier, which lacks the anchor, so the correction becomes the footer
 `[corrections: k.v = b @2]`. A second compose at budget 500 returns the same
 bytes.

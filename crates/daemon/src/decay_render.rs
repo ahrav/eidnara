@@ -17,6 +17,7 @@ use context_core::decay::{Tier, compute_budget_pressure, rendered_tier};
 use context_core::redaction::{contains_redaction_token, redact_durable_text};
 use memory_store::{Claim, StoredHistorySegment};
 
+use crate::history_summarizer_citations::stated_at;
 use crate::memory_capture::is_line_break;
 use crate::served_text::served;
 
@@ -69,11 +70,13 @@ pub struct DecayRenderHistorySegment {
     pub corrections: Vec<Correction>,
 }
 
-/// A superseded claim of a rendered row: the `p1` span that states it, its key, and the
-/// value and ordinal of the key's live claim. An empty `live_value` is a retraction.
+/// A superseded claim of a rendered row: the `p1` span that states it, the place of its value inside that span, its key,
+/// and the value and ordinal of the key's live claim. An empty `live_value` is a retraction. Where the span does not hold
+/// the value by itself, or its other words and the marker together read as a secret, it has no such place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Correction {
     pub anchor: Option<String>,
+    pub stated: Option<Range<usize>>,
     pub key: String,
     pub live_value: String,
     pub live_ordinal: i64,
@@ -141,12 +144,19 @@ fn corrections_where(
                     }
                     let splices = *splices
                         .entry(claim.key.as_str())
-                        .or_insert_with(|| splice_passes_scanner(&claim.key, current));
+                        .or_insert_with(|| splice_passes_scanner(&claim.key, current, [""; 2]));
                     // Two spans can hide different secrets behind one mark, so a span with a mark is no place.
                     let is_place =
                         |anchor: &String| splices && !contains_redaction_token(&served(anchor));
+                    let anchor = claim.anchor.clone().filter(is_place);
                     Some(Correction {
-                        anchor: claim.anchor.clone().filter(is_place),
+                        stated: anchor.as_deref().and_then(|anchor| {
+                            let at = stated_at(anchor, &claim.value)?;
+                            let value = at..at + claim.value.len();
+                            let around = [&anchor[..at], &anchor[value.end..]];
+                            splice_passes_scanner(&claim.key, current, around).then_some(value)
+                        }),
+                        anchor,
                         key: claim.key.clone(),
                         live_value: current.value.clone(),
                         live_ordinal: current.ordinal,
@@ -157,9 +167,10 @@ fn corrections_where(
         .collect()
 }
 
-fn splice_passes_scanner(key: &str, live: &Claim) -> bool {
+/// Whether the scanner finds nothing in the marker between the words `around` it.
+fn splice_passes_scanner(key: &str, live: &Claim, around: [&str; 2]) -> bool {
     let marker = correction_marker(MarkerForm::Splice, key, &live.value, live.ordinal);
-    redact_durable_text(&escape_xml_content(&marker))
+    redact_durable_text(&escape_xml_content(&around.join(&marker)))
         .detections
         .is_empty()
 }
@@ -266,7 +277,8 @@ pub(crate) fn corrections_line(entries: &[String]) -> String {
 /// marker, and the corrections that cannot splice listed on one footer line in their given order.
 ///
 /// Each anchor is located by its first occurrence in `body`; an absent anchor goes to the
-/// footer. A hit is spliced only when every hit it overlaps overlaps more hits than it does,
+/// footer. Where the anchor has a place of the claim's value, the hit is that place alone, and the anchor's other words,
+/// which can state something else, stay. A hit is spliced only when every hit it overlaps overlaps more hits than it does,
 /// so both hits of an overlapping or identical pair footer, the middle of a three-way chain
 /// footers, and two spliced hits never overlap: each would need the greater degree. Splices
 /// run from the highest offset down, each at its offset in `body`. The footer renders even for
@@ -281,7 +293,8 @@ pub fn apply_corrections<'a>(body: &'a str, corrections: &[Correction]) -> Cow<'
             let anchor = correction.anchor.as_deref().filter(|a| !a.is_empty())?;
             #[cfg(any(test, feature = "test-support"))]
             ANCHOR_SEARCHES.with(|searches| searches.set(searches.get() + 1));
-            body.find(anchor).map(|start| start..start + anchor.len())
+            let within = correction.stated.clone().unwrap_or(0..anchor.len());
+            (body.find(anchor)).map(|start| start + within.start..start + within.end)
         })
         .collect();
     let overlap = |i: usize, j: usize| {
@@ -1770,6 +1783,7 @@ mod tests {
                         .iter()
                         .map(|c| Correction {
                             anchor: c.anchor.clone(),
+                            stated: None,
                             key: c.key.clone(),
                             live_value: c.value.clone(),
                             live_ordinal: c.ordinal,
@@ -1959,9 +1973,61 @@ mod tests {
     fn fix(anchor: Option<&str>, key: &str, value: &str, ordinal: i64) -> Correction {
         Correction {
             anchor: anchor.map(Into::into),
+            stated: None,
             key: key.into(),
             live_value: value.into(),
             live_ordinal: ordinal,
+        }
+    }
+
+    /// The marker stands in the place of the stated value, where the anchor holds it by itself, and the other words of the
+    /// anchor stay. Two claims on one anchor so have a place each. Where the anchor holds the value within a longer word
+    /// alone or not at all, or where what stays would make a secret of the marker, the whole of it goes.
+    #[test]
+    fn a_correction_replaces_the_value_inside_its_anchor_and_no_other_word() {
+        let body = "CI is optional on Monday, port 8080 or 80, v1.5 is out, password = none.";
+        let new = |key: &str| format!("[corrected @9: {key} = new]");
+        let (day, mode) = (
+            ("ci.day", "Monday", "optional on Monday"),
+            ("ci.mode", "optional", "optional on Monday"),
+        );
+        for (claims, from, to) in [
+            (vec![day], "Monday", new("ci.day")),
+            (
+                vec![day, mode],
+                "optional on Monday",
+                new("ci.mode") + " on " + &new("ci.day"),
+            ),
+            (
+                vec![("a.port", "80", "port 8080 or 80")],
+                "80,",
+                new("a.port") + ",",
+            ),
+            (
+                vec![("a.out", "1.5", "v1.5 is out")],
+                "v1.5 is out",
+                new("a.out"),
+            ),
+            (
+                vec![("a.out", "released", "is out")],
+                "is out",
+                new("a.out"),
+            ),
+            (
+                vec![("a.login", "none", "password = none")],
+                "password = none",
+                new("a.login"),
+            ),
+        ] {
+            let stated = claims.iter().map(|(key, value, anchor)| Claim {
+                anchor: Some(anchor.to_string()),
+                ..claim(key, value, 1)
+            });
+            let live = claims.iter().map(|(key, ..)| claim(key, "new", 9));
+            let segments = [row(1, stated.collect()), row(2, live.collect())];
+            let (ahead, behind) = body.rsplit_once(from).unwrap();
+            let shown = apply_corrections(body, &corrections_for(&segments)[0]);
+            assert_eq!(shown, format!("{ahead}{to}{behind}"));
         }
     }
 
@@ -2205,6 +2271,7 @@ mod tests {
         let corrections = corrections_for(&segments);
         let to = |key: &str, value: &str, ordinal: i64, from: &str| Correction {
             anchor: Some(format!("{key} is {from}")),
+            stated: Some(key.len() + 4..key.len() + 4 + from.len()),
             key: key.into(),
             live_value: value.into(),
             live_ordinal: ordinal,
@@ -2247,7 +2314,7 @@ mod tests {
         let rendered = render_history_segment_at_tier(&rows[0], 1);
         assert!(
             rendered.ends_with(
-                "\ntoken.ttl is 3600 and [corrected @4: db.port = 2]\n[corrections: token.ttl = 7200 @3]"
+                "\ntoken.ttl is 3600 and db.port is [corrected @4: db.port = 2]\n[corrections: token.ttl = 7200 @3]"
             ),
             "{rendered}"
         );
@@ -2386,6 +2453,11 @@ mod tests {
                                 .unwrap();
                             (*at != (s.sequence, i)).then(|| Correction {
                                 anchor: c.anchor.clone(),
+                                stated: (c.anchor.as_ref().zip(Some(&c.value)))
+                                    .filter(|(_, value)| !value.is_empty())
+                                    .map(|(anchor, value)| {
+                                        anchor.len() - value.len()..anchor.len()
+                                    }),
                                 key: c.key.clone(),
                                 live_value: live.value.clone(),
                                 live_ordinal: live.ordinal,
@@ -2541,7 +2613,7 @@ mod tests {
             .collect();
         assert_eq!(
             render_decayed_history_segments(&rows, 0.0, no_guard),
-            "## 1-2 · old\n[corrected @3: db.port = 6543] and mode is fast\n[corrections: ui.mode retracted @4]\n\n## 3-4 · new\nmoved to 6543; mode dropped"
+            "## 1-2 · old\nthe port is [corrected @3: db.port = 6543] and mode is fast\n[corrections: ui.mode retracted @4]\n\n## 3-4 · new\nmoved to 6543; mode dropped"
         );
     }
 }

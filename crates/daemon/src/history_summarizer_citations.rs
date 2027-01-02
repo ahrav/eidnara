@@ -219,6 +219,18 @@ pub enum ClaimsOutcome {
     },
 }
 
+/// The first place at which `text` states `value` by itself: not within a longer word or number, as `80` stands in `8080`
+/// and in `80.5`. An empty value is stated nowhere.
+pub(crate) fn stated_at(text: &str, value: &str) -> Option<usize> {
+    let mut places = text.match_indices(value).map(|(at, _)| at);
+    places.find(|&at| {
+        let behind = text[at + value.len()..].trim_start_matches(['.', '-']);
+        !value.is_empty()
+            && !text[..at].ends_with(|c: char| c.is_alphanumeric() || ".-".contains(c))
+            && !behind.starts_with(char::is_alphanumeric)
+    })
+}
+
 /// The D-7 claim-key grammar `[a-z0-9_-]+(\.[a-z0-9_-]+)+` within the byte bound.
 pub(crate) fn is_claim_key(key: &str) -> bool {
     let part = |part: &str| {
@@ -319,14 +331,8 @@ pub fn check_claim_set(
         };
         let offered = candidate.anchor.as_deref();
         let offers_lift = offered.is_some_and(crate::history_open_items::is_lifted_line);
-        // Within a longer word or number, as `80` in `8080` or in `80.5`, the value is not stated.
         let states_value = |line: &str| {
-            !crate::history_open_items::is_lifted_line(line)
-                && line.match_indices(value).any(|(at, _)| {
-                    let behind = line[at + value.len()..].trim_start_matches(['.', '-']);
-                    !line[..at].ends_with(|c: char| c.is_alphanumeric() || ".-".contains(c))
-                        && !behind.starts_with(char::is_alphanumeric)
-                })
+            !crate::history_open_items::is_lifted_line(line) && stated_at(line, value).is_some()
         };
         let is_restated = || anchor.is_some() && p1.lines().any(states_value);
         let keeps_own_lift = anchor.as_deref().is_some_and(lifts_key);
