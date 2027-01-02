@@ -136,7 +136,9 @@ anchors above identify each branch.
   blocks of a transient answer too: they have the fixed word, and a text counts
   what its tag row counts, a call nothing. Since #2362 it leaves out a shell line that
   the user ran in Pi where the list takes `bash`, which counts as such a text does. Since #2361 it
-  leaves out those of a summary that the harness made itself, while a tool is listed.
+  leaves out those of a summary that the harness made itself, while a tool is listed. Since #1324 it leaves
+  out, under `retention.transient_scope` at `"session"`, each block of a step of the model and each tool result behind
+  the first transient result of a session.
 
 ### Q: Does the bounded memo preserve measurements and account for retention?
 

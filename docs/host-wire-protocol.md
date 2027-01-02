@@ -3446,7 +3446,8 @@ transcript.
 
 The daemon reads `retention.transient_scope` with the list, from the user's own configuration alone: `"answer"`, the
 default, or `"session"`. It ignores a project value with a warning of its own, and each plugin strips it from the
-project tier with the list. The scope has no effect on a route that lists no tool. A value that is neither of the two
+project tier with the list. The scope has no effect on a route that lists no tool: a wait that an earlier list left ends
+there with the next answer, as under `"answer"`. A value that is neither of the two
 counts as `"session"`, with one warning naming the file and the cause, and leaves the list as it reads. A list that
 cannot be read leaves the scope as its key says. Where the file does not read as a JSON object, or its `retention` is
 no object, the scope is `"session"` if the text of the file holds `transient_scope`, in a comment too, or cannot be
@@ -3461,14 +3462,23 @@ its output, and what the user types into `question`. Where a window holds no tra
 pass stored goes on behind the message that ended that pass's window. Where the window does not hold that message, it
 goes on behind the last message of which the daemon holds a stored row, and where it holds none, at the window's
 beginning. So neither a fold, nor the harness's own compaction, nor a turn that the user took back ends the wait. Of the
-message that the wait names, each block of which the daemon holds no stored row is behind the wait. In a session that
+message that the wait names, each block of which the daemon holds no stored row is behind the wait, and so is that
+message where it is a row of Pi without a block. In a session that
 the harness folds the daemon holds rows of withheld messages alone, so there this can also withhold what the model said
 ahead of the first transient result, once that result has left its message or the user has taken its turn back. A
-conversation that goes on under a new key takes the wait over if no pass of the new key has committed. On a route with
+conversation that goes on under a new key, one that has neither committed a pass nor had its folds reset, takes over the
+wait of the newest earlier key that holds one, and none where a newer of the earlier keys has committed a pass or was
+reset and holds none. On a route with
 the scope `"answer"` a stored wait ends with the next answer, and what a pass has withheld stays withheld. A wait that does
 not end only because the list cannot be read, at a result of a tool that the list does not name as far as it reads, goes
-on while the list cannot be read, also behind a fold. Behind the repair it is none: the first pass under a readable list
-awaits what its window shows.
+on while the list cannot be read, also behind a fold. Behind the repair it is none where the window begins with the
+first message of the conversation: the first such pass under a readable list awaits what its window shows. Where the
+front of the window has gone, nothing tells which tool began the wait, and it goes on as any other. A wait that the list
+left while it could not be read under the scope `"answer"` has no mark of its cause: a later pass under `"session"` ends it
+where its window shows the result and the list does not name that result's tool, and lets it go on otherwise. A
+subagent's wait counts in its parent whatever its cause: the report that brings its answer begins a wait there that the
+repair does not end, and so does a call that names the file to which the harness saved a result while the list could
+not be read.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)

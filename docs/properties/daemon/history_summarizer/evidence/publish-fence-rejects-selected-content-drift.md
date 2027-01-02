@@ -213,3 +213,6 @@ Dependencies:
   (`crates/daemon/src/transient_tests.rs#a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is`).
   Since #2627 it holds of a block that repeats a line of a transient result, whose other words the summary can
   hold stale (`crates/daemon/src/transient.rs#REPEATS`).
+  Since #1324 it holds, under `retention.transient_scope` at `"session"`, of each step of the model and each tool result
+  behind the first transient result of a session, of which the summarizer is shown sizes and the names of tools
+  (`crates/daemon/src/transient_answer_tests.rs#under_the_scope_of_the_session_the_wait_does_not_end`).

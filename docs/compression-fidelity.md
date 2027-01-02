@@ -188,7 +188,7 @@ answer to such a result the summarizer is shown
 shown as `TC: <tool>` alone, also beside the text, and so is it on the line of its
 result. The result of a to-do call or of a `question` call in it is shown as a transient tool's is. Under
 `retention.transient_scope` at `"session"` it is shown each later answer and each later result of the session in the
-same way.
+same way, but for the output of a command that the user ran, which goes by the list there too.
 Within the limits that Section 7.9 of the [host wire protocol](host-wire-protocol.md) states, a line of a transient result that a later text, call or result of the model or a tool repeats is shown as `[line withheld]`, and the size of
 such a result is that of what is left.
 While a tool is listed, or the list cannot be read, a summary that the harness

@@ -1423,6 +1423,7 @@ and, since #2396, of each result whose call names the file that the row of an ea
 and of each withheld report of a subagent, and, since #2423, of each result of a listed tool itself,
 and, since #2361, of each of the harness's own summaries among its messages (`crates/daemon/src/transient.rs#in_window`),
 and, since #2627, of each message that repeats a line of a transient result ahead of it
+and, since #1324, under `retention.transient_scope` at `"session"`, of each step of the model and of each tool result behind the first transient result of the session
 (`crates/daemon/src/transient_answer_tests.rs#a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alone`),
 and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`;
 `crates/daemon/src/transient_tests.rs#a_session_that_pi_folds_stores_the_fixed_word_of_a_transient_shell_line`,

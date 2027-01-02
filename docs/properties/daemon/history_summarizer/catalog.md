@@ -532,6 +532,16 @@ Open questions:
   words, so an edit of these can make the summary stale
   (`crates/daemon/src/transient_repeat_tests.rs#an_edit_that_brings_a_line_takes_an_unrendered_fold_back`).
   An edit that brings such a line to a block that had none changes the entry.
+- Update, 2027-01-02 (#1324): nor, under `retention.transient_scope` at
+  `"session"`, of any step of the model or any tool result behind the first
+  transient result of the session
+  (`crates/daemon/src/transient_answer_tests.rs#under_the_scope_of_the_session_the_wait_does_not_end`):
+  each such block has the fixed word, and the summarizer is shown its size and
+  the names of its tools. A message under the role user, a row of a Pi extension
+  and a command that the user ran keep their digests. Where a pass between the
+  fire and the commit first goes by that scope, a stored digest becomes the
+  word, the two sides differ and the commit is rejected; no test fires a run
+  between two scopes.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid

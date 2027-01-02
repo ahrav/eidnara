@@ -2347,19 +2347,22 @@ says so.
   nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte count
   of the result, and it keeps the call with its arguments as it keeps any call, unless the call is part of a transient
   answer. A transient answer is what the model says or calls in the first step that answers such a result, not every
-  step of the message that holds it, or, where the same file sets `retention.transient_scope` to `"session"`, in every
+  step of the message that holds it, or, where the same file's `retention.transient_scope` is `"session"` or counts as
+  that by the README's rules, in every
   step from the first such result to the session's end; where the provider runs the tool within that step, the answer
-  starts behind the result. Under that scope the result of every later call of the session is such a result too,
-  whichever tool gave it.
+  starts behind the result. Under that scope the result of every later call that the model makes is such a result too,
+  whichever tool gave it. A command that the user ran, which Pi records as a shell line and OpenCode as a tool call with
+  its result, goes by the list and the other rules there as under `"answer"`.
   A step that breaks off while the result waits is withheld too, but does not answer it. What it stored before
   the tool was named stays, and the harness's own transcript is outside the store. The daemon writes neither the content
   of a transient answer, including reasoning and call arguments, nor a digest of that content under the data root, into
   a log or into a temporary file; it can keep the answer's size and which tools it called. The exception is a memory or
   note write that a call of the answer makes where Section 7.21 of the host wire protocol does not have the daemon
-  refuse it, as while no committed pass has shown the daemon the result, or behind a committed window that later
+  refuse it, as while no committed pass has shown the daemon the result, or, under the scope `"answer"`, behind a committed window that later
   messages followed: the daemon can take that write, and it then stores what the call wrote, and of a memory write a
   digest too, as it does for any such write. An answer that first reaches the daemon in a window that no longer holds
-  the result can be kept as any message is. A later message or a later tool call that repeats the content is kept as any
+  the result can be kept as any message is, unless a wait that the session stored under the scope `"session"` stands ahead
+  of it. A later message or a later tool call that repeats the content is kept as any
   text is if it is not itself withheld, with two exceptions. On a build whose
   Section 7.9 of the host wire protocol states it, a line of such a result that the model or a tool repeats in a later
   message or call is not kept, within the limits that the section states. The result of a to-do call in the transient
