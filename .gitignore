@@ -9,6 +9,7 @@ docs/specifications/
 docs/prepared-context-reuse.md
 docs/selective-indexing.md
 plans/
+/dist-tarballs/
 /packages/*/dist/
 /packages/*/dist-scripts/
 /packages/opencode-plugin/.entry-smoke-dist-*/
