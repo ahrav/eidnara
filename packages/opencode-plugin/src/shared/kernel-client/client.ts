@@ -773,6 +773,7 @@ export class KernelClient {
         return await this.chain(
             { ...args, deadlineMs: args.deadlineMs ?? 2_000 },
             parseContestMarks,
+            { head_hidden: true },
         );
     }
 
@@ -1096,12 +1097,13 @@ export class KernelClient {
     private async chain<P>(
         args: CallOptions & { objectIds: readonly string[] },
         parse: (raw: unknown, ids: readonly string[]) => Parsed<P>,
+        asks: { head_hidden?: true } = {},
     ): Promise<KernelResult<P>> {
         const deadline = this.deadline(args);
         if (!(deadline instanceof Deadline)) return { state: deadline };
         const { result } = await this.call(
             "kernel.chain",
-            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
+            () => this.wireBody("kernel.chain", { ids: args.objectIds, ...asks }),
             { signal: args.signal, deadline, reissuable: true },
             (raw) => parse(raw, args.objectIds),
         );

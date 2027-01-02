@@ -1112,7 +1112,7 @@ export class FakeKernel {
     }
 
     /** `kernel.chain` for the project alone: the head that each id's corrections lead to, `absent` for an id that the project does not hold or whose chain leaves it. */
-    private chainReply(ids: string[], projectRoot: string | null): WireReply {
+    private chainReply(ids: string[], projectRoot: string | null, asksHidden: boolean): WireReply {
         if (ids.length === 0 || ids.length > 64)
             throw invalidParams("kernel.chain takes 1 to 64 ids");
         const held = (id: string): FakeObject | undefined => {
@@ -1124,7 +1124,9 @@ export class FakeKernel {
             while (head?.superseded_by) head = held(head.superseded_by);
             if (!head) return { state: "absent" };
             const head_live = head.invalidated_commit_seq === null;
-            const labeled = FakeKernel.visibilityOn(head, "explicit_search") === "labeled";
+            const visibility = FakeKernel.visibilityOn(head, "explicit_search");
+            const labeled = visibility === "labeled";
+            const isHidden = head_live && visibility === "hidden";
             const { disposition } = head;
             const caution =
                 disposition === "stale"
@@ -1137,6 +1139,7 @@ export class FakeKernel {
                 head_id: head.object_id,
                 head_live,
                 ...(head_live && labeled ? { caution } : {}),
+                ...(asksHidden && isHidden ? { head_hidden: true } : {}),
             };
         });
         return { state: { kind: "available" }, chains };
@@ -1153,7 +1156,11 @@ export class FakeKernel {
             case "kernel.read":
                 return this.readReply(body, projectRoot);
             case "kernel.chain":
-                return this.chainReply(body.ids as string[], projectRoot);
+                return this.chainReply(
+                    body.ids as string[],
+                    projectRoot,
+                    body.head_hidden === true,
+                );
             case "retrieval.query":
                 checkQueryRequest(body);
                 return this.routeReply(body);

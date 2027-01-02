@@ -715,7 +715,9 @@ const MAX_LABELED_ROWS = CHAIN_IDS;
  *
  * Which labeled rows are marked stale is asked once, behind the scan. So an unmarked labeled row behind
  * `MAX_LABELED_ROWS` labeled rows of better rank is not asked about, and it can lose its place where most of those
- * are marked stale or expire while the scan reads. A caller that asks more often gives each group a room of its own.
+ * are marked stale or expire while the scan reads. A caller that asks more often gives each group a room of its own, and
+ * then the rows that the query finds by capture's session or message alone are a group too, since their text can hold none
+ * of its words.
  */
 function retainRankedRows(
     rows: readonly ReadRow[],
@@ -724,15 +726,23 @@ function retainRankedRows(
     each?: number,
 ): { kept: ReadRow[]; dropped: boolean } {
     const room = {
+        named: each ?? 0,
         labeled: each ?? MAX_LABELED_ROWS,
         lasting: each ?? limit,
         expiring: each ?? limit,
     };
     const kept: ReadRow[] = [];
     let dropped = false;
-    for (const { row } of rankLexicalRows(rows, words, Number.POSITIVE_INFINITY)) {
+    for (const { row, matchType } of rankLexicalRows(rows, words, Number.POSITIVE_INFINITY)) {
         const canExpire = antiMemoryPayloadOfRow(row)?.expiresAt != null;
-        const group = row.labeled ? "labeled" : canExpire ? "expiring" : "lasting";
+        const isNamed = each !== undefined && matchType === "exact";
+        const group = isNamed
+            ? "named"
+            : row.labeled
+              ? "labeled"
+              : canExpire
+                ? "expiring"
+                : "lasting";
         if (room[group]-- > 0) kept.push(row);
         else dropped = true;
     }

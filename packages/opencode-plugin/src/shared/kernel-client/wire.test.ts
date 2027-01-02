@@ -355,6 +355,8 @@ test("only the same live head answers the contest-mark check", () => {
         "absent",
         "unread",
         "unknown",
+        "hidden",
+        "hidden-disputed",
     ];
     const chains = [
         resolved("stale", "outdated"),
@@ -366,11 +368,13 @@ test("only the same live head answers the contest-mark check", () => {
         { state: "absent" },
         { state: "unresolved" },
         resolved("unknown", "another-caution"),
+        { ...resolved("hidden"), head_hidden: true },
+        { ...resolved("hidden-disputed", "disputed"), head_hidden: true },
     ];
     expect(parseContestMarks({ state: { kind: "available" }, chains }, ids)).toStrictEqual({
         state: { kind: "available" },
         payload: {
-            marked: ["stale", "disputed"],
+            marked: ["stale", "disputed", "hidden", "hidden-disputed"],
             disputed: ["disputed"],
             unread: ["moved", "retired", "absent", "unread", "unknown"],
         },

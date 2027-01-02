@@ -16462,7 +16462,7 @@ describe("rust-mode guidance fetch", () => {
                 get.mockImplementationOnce(named as never);
                 get.mockImplementation((async () => away) as never);
                 const moved = await searches(BACK);
-                expect(moved).toContain("this session moved to another project during the search");
+                expect(moved).toContain("this session moved to another project");
                 expect(moved).not.toContain("Parquet");
                 expect(String(await searches(BACK))).toContain(`id=${ELSEWHERE}`);
             });

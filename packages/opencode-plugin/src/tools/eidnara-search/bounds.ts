@@ -158,12 +158,13 @@ export function memoryIdList(query: string): string[] | null {
 }
 
 /**
- * A selector among other words, where the daemon reads one (`selector_head` and `bare_len` of the crate `retrieval`): its
- * keyword stands at the start, or behind white space or an ASCII mark other than `_`. Its value is one JSON string, or it
- * runs to white space, a control character, a quote, a backslash, a comma or a semicolon. What a value holds opens no other.
+ * The head of a selector among other words, where the daemon reads one (`selector_head` of the crate `retrieval`): at the
+ * start, or behind white space or an ASCII mark other than `_`.
  */
-const SELECTOR =
-    /(?<![^\p{White_Space}!-/:-@[-^`{-~])(id|sha|path|symbol|command|config|error):("(?:[^"\\]|\\.)*"|[^\p{White_Space}\p{Cc}"'\\,;]+)/gu;
+const SELECTOR_HEAD =
+    /(?<![^\p{White_Space}!-/:-@[-^`{-~])(id|sha|path|symbol|command|config|error):/gu;
+/** Its value (`token_extent`): one JSON string, or what runs to white space, a control character, a quote, a backslash, a comma or a semicolon. */
+const SELECTOR_VALUE = /"(?:[^"\\]|\\.)*"|[^\p{White_Space}\p{Cc}"'\\,;]+/uy;
 
 /** The text of a selector's value, bare or one JSON string; `undefined` for a string that is none or is empty. */
 function selectorValue(value: string): string | undefined {
@@ -175,18 +176,40 @@ function selectorValue(value: string): string | undefined {
     }
 }
 
-/** The ids that `query` names, as a whole list of memories' or by selectors, and the `prose` that is left beside them. */
+/** Whether the daemon takes `value` for a selector of `family` (`decode_value`). Of a bare path it reads each `%` with two digits as one byte. */
+function isSelectorValue(family: string, value: string, isBare: boolean): boolean {
+    if (value.includes("\0")) return false;
+    if (family === "sha") return /^[0-9a-f]{1,64}$/i.test(value);
+    if (family !== "path") return true;
+    if (isBare && /%(?![0-9a-f]{2})/i.test(value)) return false;
+    const byte = (_: string, hex: string) => String.fromCharCode(Number.parseInt(hex, 16));
+    const path = isBare ? value.replace(/%([0-9a-f]{2})/gi, byte) : value;
+    return !path.includes("\0") && path.split("/").every((part) => !["", ".", ".."].includes(part));
+}
+
+/**
+ * The ids that `query` names, as a whole list of memories' or by selectors, and the `prose` that is left beside all
+ * selectors. What the value of one holds opens no other, and where the daemon refuses a value it reads on inside it.
+ */
 export function namedMemoryIds(query: string): { ids: string[]; prose: string } {
     const list = memoryIdList(query);
     if (list !== null) return { ids: list, prose: "" };
     const ids = new Set<string>();
-    const prose = query.replace(SELECTOR, (selector: string, family: string, value: string) => {
-        const id = family === "id" ? selectorValue(value) : undefined;
-        if (id === undefined) return selector;
-        ids.add(id);
-        return " ";
-    });
-    return { ids: [...ids], prose };
+    let prose = "";
+    let end = 0;
+    for (const head of query.matchAll(SELECTOR_HEAD)) {
+        if (head.index < end) continue;
+        const token = new RegExp(SELECTOR_VALUE);
+        token.lastIndex = head.index + head[0].length;
+        const [given] = token.exec(query) ?? [];
+        const value = given && selectorValue(given);
+        const family = head[1] as string;
+        if (!given || !value || !isSelectorValue(family, value, given === value)) continue;
+        if (family === "id") ids.add(value);
+        prose += `${query.slice(end, head.index)} `;
+        end = token.lastIndex;
+    }
+    return { ids: [...ids], prose: prose + query.slice(end) };
 }
 
 export type ExplicitQueryPreparation =

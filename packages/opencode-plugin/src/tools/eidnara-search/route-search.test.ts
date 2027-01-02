@@ -525,6 +525,18 @@ describe("eidnara_search through the fused route", () => {
         // What the value of another selector holds names nothing, and an id is any text that the daemon reads as one.
         const held = await run({ query: `error:"reported ${named}"` });
         expect(held.text).not.toContain("heron.");
+        // Nor is it a word of the question; a value that the daemon refuses is, and what stands in it is read.
+        for (const query of ["path:src/heron", "what of sha:0e70 and config:heron"]) {
+            expect((await run({ query })).text).not.toContain("heron.");
+        }
+        for (const query of [
+            `find sha:nope/${named}`,
+            `find path:/${named}`,
+            `a path:%zz/${named}`,
+        ]) {
+            const inner = await run({ query, limit: 1 });
+            expect(inner.status === "complete" && inner.prePack[0]?.objectId).toBe(id(2));
+        }
         const spaced = "reviewed decision, 7";
         kernel.seedDecision({ ...note, object_id: spaced, summary: "Herons nest in May." });
         kernel.scopeIds.set(spaced, aliceScopeId(ctx.directory));
@@ -730,7 +742,8 @@ describe("eidnara_search through the fused route", () => {
             const left = await run({ query });
             expect(left.text).not.toContain("is egret.");
             expect(left.text).toContain("is ibis.");
-            expect(left.text).toContain(LEFT_OUT);
+            // A rejected one is left out as a stale one is.
+            expect(left.text.includes(LEFT_OUT)).toBe(isArchived);
             kernel.seedDecision(egret);
         }
     });
@@ -738,20 +751,18 @@ describe("eidnara_search through the fused route", () => {
     // Rejects one of hers that is shown by an answer that came behind the time for it, and a rejected approach whose time
     // ended while the daemon was asked.
     it("returns nothing of hers by a late answer, and no rejected approach that ended meanwhile", async () => {
-        for (const method of ["kernel.chain", "kernel.read"]) {
-            const late = alicesSearch(["The staging host is heron."]);
-            late.answering(method, (given, body) => {
-                const { object_ids } = body as { object_ids?: string[] };
-                if (method === "kernel.chain" || object_ids?.includes(id(1))) late.time.ms += 2_000;
-                return given;
-            });
-            expect(await late.search("staging host")).toMatchObject({
-                ids: [id(0)],
-                notes: [LEFT_OUT],
-            });
-        }
+        const late = alicesSearch(["The staging host is heron."]);
+        late.answering("kernel.chain", (given) => {
+            late.time.ms += ROUTE_SEARCH_DEADLINE_MS / 2;
+            return given;
+        });
+        expect(await late.search("staging host")).toMatchObject({
+            ids: [id(0)],
+            notes: [LEFT_OUT],
+        });
         const ending = alicesSearch([]);
-        const endsAt = Date.now() + 60_000;
+        const endsAt = Date.UTC(2040, 0, 1);
+        setSystemTime(endsAt - 60_000);
         ending.kernel.seedDecision({
             object_id: id(1),
             decision_kind: "REJECTED_APPROACH",
@@ -790,14 +801,21 @@ describe("eidnara_search through the fused route", () => {
         });
         kernel.seedDecision({ object_id: id(9), decision_kind: "NAMING", summary: "Other words." });
         expect((await run({ query: "staging host" })).text).toContain("Other words.");
-        answering("kernel.read", (given, body) => {
-            const row = kernel.objects.get(id(9));
-            if (row && isScan(body)) row.invalidated_commit_seq = kernel.tip;
-            return given;
-        });
-        const both = await run({ query: "staging host" });
-        expect(both.text).toContain("Shared words.");
-        expect(both.text).not.toContain("Other words.");
+        const contesting9 = { object_id: id(9), decision_kind: "NAMING", summary: "Other words." };
+        for (const isArchived of [false, true]) {
+            answering("kernel.read", (given, body) => {
+                if (!isScan(body)) return given;
+                const row = kernel.objects.get(id(9));
+                if (row && isArchived) row.invalidated_commit_seq = kernel.tip;
+                // A rejected one lives on in its chain.
+                else if (row) row.disposition = "rejected";
+                return given;
+            });
+            const both = await run({ query: "staging host" });
+            expect(both.text).toContain("Shared words.");
+            expect(both.text).not.toContain("Other words.");
+            kernel.seedDecision(contesting9);
+        }
         const contesting = kernel.objects.get(id(9));
         if (contesting) contesting.invalidated_commit_seq = null;
         answering("kernel.chain", (given, body) =>
@@ -868,13 +886,115 @@ describe("eidnara_search through the fused route", () => {
             kernel.seedDecision({ ...weak, labeled: false });
             kernel.scopeIds.set(id(5_000), aliceScopeId(ctx.directory));
             const { ids, notes } = await search("staging host", 1);
+            // Of the two that stand, the weak one is the answer only where the other found no room, and the answer says so.
+            expect([id(1), id(5_000)]).toContain(ids[0]);
             const isMissed = lives && ids[0] !== id(1);
             expect(notes).toEqual(isMissed ? [NOT_ALL_READ] : []);
             if (stale === 129) expect(ids).toEqual([id(1)]);
             if (!lives) expect(ids).toEqual([id(5_000)]);
         }
-        const { search } = alicesSearch(Array(1_025).fill("The staging host."));
+        const { kernel, search } = alicesSearch(Array(1_025).fill("The staging host."));
         expect(await search("staging host", 1)).toMatchObject({ ids: [id(1_025)], notes: [] });
+        for (let n = 66; n <= 1_025; n += 1) {
+            const row = kernel.objects.get(id(n));
+            if (row) row.disposition = "stale";
+        }
+        expect(await search("staging host", 1)).toMatchObject({ ids: [id(65)], notes: [] });
+    });
+
+    // Rejects one of hers that is returned by the answer on an earlier question, though it was gone at the last one.
+    it("asks about each of hers that it returns in the last question of all", async () => {
+        const { kernel, search, transport, answering } = alicesSearch(
+            Array(70).fill("The staging host."),
+        );
+        for (let n = 7; n <= 69; n += 1) {
+            const row = kernel.objects.get(id(n));
+            if (row) row.disposition = "stale";
+        }
+        expect((await search("staging host", 2)).ids).toEqual([id(70), id(0)]);
+        const asked = transport.calls.filter(({ method }) => method === "kernel.chain");
+        expect(asked.map(({ body }) => (body as { ids: string[] }).ids.length)).toEqual([64, 7]);
+        let questions = 0;
+        answering("kernel.chain", (given) => {
+            questions += 1;
+            const row = kernel.objects.get(id(70));
+            if (row) row.invalidated_commit_seq = kernel.tip;
+            return given;
+        });
+        const { ids, notes } = await search("staging host", 2);
+        expect([questions, ids, notes]).toEqual([2, [id(6), id(0)], [LEFT_OUT]]);
+    });
+
+    // Rejects a search of little time that never looks for hers, since all of it is kept for the last question.
+    it("looks for hers also in a search that has little time left", async () => {
+        const { transport, time } = alicesSearch(["The staging host is heron."]);
+        const clock = () => time.ms;
+        const scope = { sessionId: ctx.sessionID, projectRoot: ctx.directory };
+        const client = new KernelClient({ transport, enabled: true, clock, ...scope });
+        const deadline = Deadline.start(3_000, clock);
+        const found = await searchThroughRoute({
+            client,
+            query: "staging host",
+            limit: 5,
+            deadline,
+        });
+        expect(found.kind === "ranked" && found.results.map((hit) => hit.objectId)).toEqual([
+            id(1),
+            id(0),
+        ]);
+    });
+
+    // Rejects the room that one group of the scan takes from another: those that only the message of capture finds hold none
+    // of the question's words.
+    it("finds one of hers that holds the words behind a thousand that the message of capture finds", async () => {
+        const { kernel, search } = alicesSearch(["Port 77 takes each msg."]);
+        for (let n = 2; n <= 1_026; n += 1) {
+            kernel.seedDecision({
+                object_id: id(n),
+                decision_kind: "NAMING",
+                summary: "User stated: Call the host heron.",
+                rationale: JSON.stringify({ source: "memory_capture", message: "msg-77" }),
+                source_id: "memory_capture",
+            });
+            kernel.scopeIds.set(id(n), aliceScopeId(ctx.directory));
+        }
+        expect(await search("msg-77", 1)).toMatchObject({ ids: [id(1)], notes: [] });
+    });
+
+    // Rejects an answer to a session that reads under another name by its end, and one out of the project that it left, also
+    // where the summaries alone were searched.
+    it("shows nothing where the session has another reader or another project by the end", async () => {
+        const { transport } = alicesSearch(["The staging host is heron."]);
+        let directories = 0;
+        const searched = (args: object, moves: () => string) =>
+            executeEidnaraSearch(
+                {
+                    kernelClient: ({ sessionId, projectRoot }) =>
+                        new KernelClient({ transport, enabled: true, sessionId, projectRoot }),
+                    resolveProjectPath: () => "git:route-project",
+                    resolveSessionDirectory: async () => {
+                        directories += 1;
+                        return directories % 2 === 0 ? moves() : ctx.directory;
+                    },
+                    summaries: async () => ({
+                        content: [{ type: "text", text: "[]" }],
+                        isError: false,
+                    }),
+                },
+                { query: "staging host", ...args },
+                ctx,
+            );
+        expect((await searched({}, () => ctx.directory)).text).toContain("is heron.");
+        const renamed = await searched({}, () => {
+            transport.person = { ...ALICE, name: "bob" };
+            return ctx.directory;
+        });
+        transport.person = ALICE;
+        const moved = await searched({ sources: ["session"] }, () => `${ctx.directory}-other`);
+        for (const { status, text } of [renamed, moved]) {
+            expect(status).toBe("invalid");
+            expect(text).toContain("moved to another project, or reads under another name");
+        }
     });
 
     // Rejects hers as the answer to a search that its caller cancelled while the daemon was asked whether they stand.

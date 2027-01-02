@@ -20,7 +20,6 @@ import {
     antiMemoryPayloadOfRow,
     CHAIN_IDS,
     contestMemoryId,
-    type KernelMemoryMatchType,
     type KernelMemorySearchResult,
     memoryResultFromRow,
     prepareSnapshotWords,
@@ -91,15 +90,16 @@ interface Asked {
 
 /** The rows that the scan for the person's own memories keeps of each group: sixteen questions whether they still stand. */
 const OWN_ROWS = 16 * CHAIN_IDS;
-/** What the reads of those rows leave of the time for these questions. */
+/** What the reads of those rows leave of the time for these questions, or half of it where that is less. */
 const CHECKS_DEADLINE_MS = 2_000;
 
 interface Weighed {
     result: KernelMemorySearchResult;
+    row: ReadRow;
     share: number;
 }
 
-/** Puts beside each of `results` the share of the question's words that the text of its row holds, or the whole where the question names its id. */
+/** Puts beside each of `results` its row and the share of the question's words that its text holds, or the whole where the question names its id. */
 function weighed(
     results: readonly KernelMemorySearchResult[],
     rows: readonly ReadRow[],
@@ -109,43 +109,53 @@ function weighed(
     return results.map((result) => {
         const row = byId.get(result.objectId) as ReadRow;
         const isNamed = ids.includes(result.objectId);
-        return { result, share: isNamed ? 1 : shareOfWords(row, words.terms) };
+        return { result, row, share: isNamed ? 1 : shareOfWords(row, words.terms) };
     });
 }
 
 /**
  * Searches what the index of the ranking leaves out: the memories that are kept for the person of the session's route alone.
  * They are found by the ids that the question names, and by its words as a search of the stored rows finds them, and those
- * whose text holds most of the words come first. Each is then read once more: it is returned as an explicit search is served
- * it at that time, and only where the daemon says that it is no stale one. What the time or the daemon left unread is
+ * whose text holds most of the words come first. One answer of the daemon's, the last of all, then says of each that is
+ * returned that it is live, no stale one, and served to an explicit search. What the time or the daemon left unread is
  * missing, and a note says so.
  */
 async function searchOwnMemories(
     args: RouteSearchArgs,
     asked: Asked,
     deadline: Deadline,
-): Promise<{ own: Weighed[]; rows: ReadRow[]; asOf: number | null; notes: string[] }> {
+): Promise<{ own: Weighed[]; asOf: number | null; notes: string[] }> {
     const { client, limit, signal } = args;
     const { ids, words } = asked;
-    const read = { client, surface: "explicit_search", gated: false, signal } as const;
     const isOwn = (row: ReadRow) => keptFor(row) === "person";
-    const finding = deadline.stage(Math.max(0, deadline.remainingMs() - CHECKS_DEADLINE_MS));
+    const left = deadline.remainingMs();
+    const finding = deadline.stage(left - Math.min(CHECKS_DEADLINE_MS, left / 2));
+    const read = {
+        client,
+        surface: "explicit_search",
+        gated: false,
+        signal,
+        deadline: finding,
+    } as const;
     const found: Weighed[] = [];
     const find = (rows: ReadRow[], of: readonly string[] | null) => {
         const all = { rows, query: words, ids: of, limit: rows.length, nowMs: args.nowMs };
         found.push(...weighed(searchKernelMemoryRows(all) ?? [], rows, asked));
     };
+    let asOf: number | null = null;
     let isWhole = true;
     let dropped = false;
     if (ids.length > 0) {
-        const named = await readObjectRowsChunked({ ...read, deadline: finding, objectIds: ids });
+        const named = await readObjectRowsChunked({ ...read, objectIds: ids });
         isWhole = named.ok && named.unresolvedObjectIds.length === 0;
-        if (named.ok) find(named.rows.filter(isOwn), ids);
+        if (named.ok) {
+            find(named.rows.filter(isOwn), ids);
+            asOf = named.knownAsOf;
+        }
     }
     if (words.terms.length > 0) {
         const scan = await scanSnapshotForLexicalSearch({
             ...read,
-            deadline: finding,
             query: words,
             limit,
             keeps: (row) => isOwn(row) && !ids.includes(row.object.object_id),
@@ -155,49 +165,42 @@ async function searchOwnMemories(
         if (scan.ok) {
             find(scan.rows, null);
             dropped = scan.dropped === true;
+            asOf = scan.knownAsOf;
         }
     }
     found.sort((left, right) => right.share - left.share);
 
-    const own: Weighed[] = [];
-    const rows: ReadRow[] = [];
-    let asOf: number | null = null;
+    let own: Weighed[] = [];
     let isTold = true;
     let next = 0;
-    const checking = deadline.stage(CHECKS_DEADLINE_MS);
     while (next < found.length && own.length < limit) {
-        const candidates = found.slice(next, next + CHAIN_IDS);
-        next += candidates.length;
+        // Those that stand so far are asked about once more, so that the last answer speaks for all.
+        const candidates = [...own, ...found.slice(next, next + CHAIN_IDS - own.length)];
+        next += candidates.length - own.length;
         const objectIds = candidates.map(({ result }) => result.objectId);
-        const deadlineMs = checking.remainingMs();
+        const deadlineMs = deadline.remainingMs();
         const marks = await client.contestMarks({ objectIds, deadlineMs, signal });
-        // A chain does not tell a memory that was rejected from one that stands, and a read does.
-        const now = await readObjectRowsChunked({ ...read, deadline: checking, objectIds });
-        if (!isAvailable(marks) || !now.ok || checking.isExpired()) {
+        if (!isAvailable(marks) || deadline.isExpired()) {
             isTold = false;
             break;
         }
         const nowMs = args.nowMs ?? Date.now();
-        asOf = now.knownAsOf;
-        for (const { result, share } of candidates) {
-            if (own.length >= limit) break;
-            const { objectId, matchType } = result;
-            if (marks.marked.includes(objectId) && !marks.disputed.includes(objectId)) continue;
-            const row = now.rows.find(({ object }) => object.object_id === objectId);
-            if (row === undefined || marks.unread.includes(objectId)) {
+        const standing = candidates.filter(({ result: { objectId }, row }) => {
+            if (marks.unread.includes(objectId)) {
                 isTold = false;
-                continue;
+                return false;
             }
+            if (marks.marked.includes(objectId) && !marks.disputed.includes(objectId)) return false;
             const antiMemory = antiMemoryPayloadOfRow(row);
-            if (antiMemory && antiMemoryExpired(antiMemory, nowMs)) continue;
-            const matched = matchType as KernelMemoryMatchType;
-            own.push({ result: memoryResultFromRow(row, share, matched, antiMemory), share });
-            rows.push(row);
-        }
+            return !(antiMemory && antiMemoryExpired(antiMemory, nowMs));
+        });
+        own = standing.slice(0, limit);
     }
     const notes: string[] = [];
-    // A row that found no room ranks behind as many of its group, so it can be missing only where those were all asked about.
-    if (!isWhole || (dropped && next >= OWN_ROWS)) {
+    // A row that found no room ranks behind as many of its group, so it is missing where the answer is short or goes that far.
+    const last = own.at(-1);
+    const isShort = last === undefined || own.length < limit || found.indexOf(last) >= OWN_ROWS;
+    if (!isWhole || (dropped && isShort)) {
         notes.push(
             "Memory: not all memories were read, so one that is kept for you alone can be missing here.",
         );
@@ -207,7 +210,7 @@ async function searchOwnMemories(
             "Memory: some memories that are kept for you alone are left out here, since their state could not be read or changed meanwhile.",
         );
     }
-    return { own, rows, asOf, notes };
+    return { own, asOf, notes };
 }
 
 /**
@@ -366,14 +369,14 @@ export async function searchThroughRoute(args: RouteSearchArgs): Promise<RouteSe
         const { ids, prose } = namedMemoryIds(args.query);
         const asked = { ids, words: prepareSnapshotWords(prose) };
         const half = deadline.stage(deadline.remainingMs() / 2);
-        const { own, notes: ownNotes, ...read } = await searchOwnMemories(args, asked, half);
+        const { own, asOf, notes: ownNotes } = await searchOwnMemories(args, asked, half);
         results = laidAmong(weighed(results, hydrated, asked), own, args.limit);
         notes.push(...ownNotes);
         const isOwn = ({ objectId }: KernelMemorySearchResult) =>
             own.some(({ result }) => result.objectId === objectId);
         groups = [
             { ...groups[0], results: results.filter((result) => !isOwn(result)) },
-            { ...read, results: results.filter(isOwn) },
+            { results: results.filter(isOwn), rows: own.map(({ row }) => row), asOf },
         ];
     }
     const contestNotes = new Set<string | undefined>();
