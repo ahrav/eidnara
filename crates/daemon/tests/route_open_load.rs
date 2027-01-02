@@ -141,7 +141,7 @@ fn open(
         };
         let outcome = daemon
             .handler()
-            .bind_compared(route(channel), identity, compare)
+            .bind_compared(route(channel), identity, Default::default(), compare)
             .await;
         assert_eq!(is_compared, outcome == BindOutcome::Accept);
         (outcome, began.elapsed())

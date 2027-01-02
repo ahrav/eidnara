@@ -229,13 +229,16 @@ describe("managed start notice", () => {
         for (let i = 0; i < 2; i++)
             announcer.refused("connections_full", remediation, {}, "running");
         expect(seen).toEqual([
-            "Eidnara already serves sixteen terminals, as many as it can, so it is off in this one (connections_full). " +
-                "Close another terminal, wait half a minute, and send your next message here.",
+            "Eidnara already serves sixteen terminals of this project or thirty-two in all, as many as it can, so it is off in " +
+                "this one (connections_full). Close another terminal, one of this project first, wait half a minute, and send " +
+                "your next message here.",
         ]);
         // The daemon's test holds the fixture to its limit.
         const readme = readFileSync(join(import.meta.dir, "../../../../cli/README.md"), "utf8");
-        const { in_words } = connections;
-        expect(CONNECTIONS_FULL_NOTICE).toContain(`already serves ${in_words} terminals,`);
+        const { in_words, of_one_project_in_words } = connections;
+        expect(CONNECTIONS_FULL_NOTICE).toContain(
+            `already serves ${of_one_project_in_words} terminals of this project or ${in_words} in all,`,
+        );
         expect(readme.replace(/\s+/g, " ")).toContain(
             `clients hold all ${in_words} of its connections`,
         );

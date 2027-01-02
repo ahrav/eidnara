@@ -6982,7 +6982,7 @@ fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
     assert_eq!(mode & 0o7777, 0o777);
 }
 
-/// A daemon started from a shell with a low soft limit on open files raises it to what sixteen connections need. Where
+/// A daemon started from a shell with a low soft limit on open files raises it to what its connections need. Where
 /// the hard limit is lower than that it takes all of it, says the present and the needed number once in its log, and
 /// says them in `host.status`, where doctor reads them.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

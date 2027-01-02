@@ -2519,6 +2519,52 @@ describe("the connection of one process", () => {
         }
     });
 
+    test("tells of a daemon without a place for this project's connection, lets go of it and pauses", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const full = new HostCallError(
+                "terminal",
+                "as many as one may have",
+                "connections_full",
+            );
+            const routeOpen = mock(async () => {
+                throw full;
+            });
+            const hostStatus = async () => ({ health: "ok", metrics: {}, wireDigest: WIRE_DIGEST });
+            const client = clientOf(daemonId, { routeOpen, hostStatus });
+            bring(asClient(client));
+            const onRefusal = mock((..._refusal: unknown[]) => {});
+            const named = transport();
+            named.demandStart = createLazyManagedDemandStart({
+                declaringModuleUrl: import.meta.url,
+                parentPackageName: "@eidnara/opencode",
+                onRefusal,
+            });
+            await expect(status(named)).rejects.toBe(full);
+            expect(onRefusal.mock.calls).toEqual([
+                ["connections_full", "close_a_terminal", undefined, "running"],
+            ]);
+            expect(client.closeAsync).toHaveBeenCalledTimes(1);
+            const paused = await status(named).catch((error: unknown) => error);
+            expect([paused, answersLater(paused)]).toEqual([
+                expect.objectContaining({ code: "EIDNARA_HOST_CONNECTION_BACKOFF" }),
+                "full",
+            ]);
+            expect(routeOpen).toHaveBeenCalledTimes(1);
+
+            // The daemon waits a moment for a place that comes free, and a call can be over ahead of its answer.
+            named.endBackoff();
+            bring(
+                asClient(
+                    clientOf(daemonId, { routeOpen: () => new Promise(() => {}), hostStatus }),
+                ),
+            );
+            const late = await status(named, "s", 50).catch((error: unknown) => error);
+            expect(late).toBeInstanceOf(WaiterDetachedError);
+            expect(answersLater(late)).toBe("full");
+            expect(onRefusal).toHaveBeenCalledTimes(1);
+        });
+    });
+
     test("reports the user's connection file that is not there, and no other file that fails", async () => {
         const directory = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-named-file-"));
         const file = (name: string, content?: string, mode = 0o600): string => {
@@ -5795,6 +5841,7 @@ describe("a failed call that can be made again", () => {
             [new HostCallError("terminal", "full", "server_busy"), "absent"],
             [new WaiterDetachedError("deadline"), "starting"],
             [new WaiterDetachedError("deadline", "while it waited"), "absent"],
+            [new HostCallError("terminal", "no place", "connections_full"), "full"],
             [new HostCallError("not_sent", "large", "frame_body_too_large"), undefined],
             // A place that comes free: in the ring, and behind the pages of another pass.
             [new HostCallError("not_sent", "full", "ring_full"), "absent"],

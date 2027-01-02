@@ -1,4 +1,6 @@
 {
-    "max_connections": 16,
-    "in_words": "sixteen"
+    "max_connections": 32,
+    "in_words": "thirty-two",
+    "of_one_project": 16,
+    "of_one_project_in_words": "sixteen"
 }

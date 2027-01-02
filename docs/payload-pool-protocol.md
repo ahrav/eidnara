@@ -276,10 +276,10 @@ process lifetime. Storage whose release is unproved is never refunded.
 
 One connection commits 191,668,296 bytes: two mappings of 95,825,920 bytes and
 two ledgers of 8,228 bytes (187 blocks at 44 bytes). The host uses a fixed
-ceiling of 3,136 MiB (`MAX_RING_COMMITTED_BYTES` in
-`crates/host-runtime/src/ring_transport.rs`), which affords 17. One of them is
+ceiling of 6 GiB (`MAX_RING_COMMITTED_BYTES` in
+`crates/host-runtime/src/ring_transport.rs`), which affords 33. One of them is
 for clients in the host's own process (`own_connections`), so the default and
-maximum `max_connections` is 16. All 17 commit 3,258,361,032 bytes.
+maximum `max_connections` is 32. All 33 commit 6,325,053,768 bytes.
 
 Blocks are backed on first touch. Pages are never returned to the kernel, so
 resident bytes grow toward the connection's charge over its lifetime. The free

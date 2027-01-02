@@ -486,6 +486,7 @@ mod tests {
                 crate::config::TERMINAL_CREDITS_PER_CONNECTION,
             )),
             next_ping_corr: AtomicU64::new(1),
+            place: Default::default(),
         })
     }
 

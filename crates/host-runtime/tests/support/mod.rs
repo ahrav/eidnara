@@ -473,6 +473,25 @@ impl HostHandler for TestHandler {
         }
     }
 
+    /// Counts each connection for the project root of its first route.
+    async fn bind_compared(
+        &self,
+        route: RouteHandle,
+        target: RouteTarget,
+        identity: RouteIdentity,
+        place: host_runtime::ConnectionPlace,
+    ) -> (BindOutcome, Option<host_runtime::RouteDifferences>) {
+        let holder = identity.project_root.to_string_lossy().into_owned();
+        if !place.take_for(&holder).await {
+            let refused = BindOutcome::Reject {
+                code: host_runtime::CODE_CONNECTIONS_FULL.to_owned(),
+                message: "the holder has all of its own".to_owned(),
+            };
+            return (refused, None);
+        }
+        (self.bind(route, target, identity).await, None)
+    }
+
     async fn bind(
         &self,
         route: RouteHandle,

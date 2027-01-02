@@ -85,10 +85,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_limits_need_864_files_and_fewer_fall_short() {
+    fn the_default_limits_need_1184_files_and_fewer_fall_short() {
         let limits = HostLimits::default();
-        assert_eq!(OpenFiles::of(&limits, None).needed, 864);
-        for (soft, short) in [(Some(863), true), (Some(864), false), (None, false)] {
+        assert_eq!(OpenFiles::of(&limits, None).needed, 1_184);
+        for (soft, short) in [(Some(1_183), true), (Some(1_184), false), (None, false)] {
             assert_eq!(
                 OpenFiles::of(&limits, soft).falls_short(),
                 short,

@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use host_runtime::{Client, TargetKind};
 use rustix::process::Signal;
-use serde_json::json;
+use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, wait_for_store};
 use support::gateway_process::{GatewayProcess, bind, gateway_command};
 use support::stopped_peer::{StoppedPeer, ask_and_stop, fill_workspaces};
@@ -61,13 +61,18 @@ fn gateways_at_the_bound() -> usize {
     host_runtime::HostLimits::default().max_connections - 1
 }
 
+/// The Bind of the gateway `index`, for two workspaces in turn: one workspace has half of the connections at most.
+fn bind_of(index: usize) -> Value {
+    bind("b", &format!("{WORKSPACE}-{}", index % 2))
+}
+
 /// How many of those gateways, held open together, bind.
 async fn bind_all(fixture: &FixtureProcess, client: &Client) -> usize {
     let mut gateways = Vec::new();
     let mut bound = 0;
-    for _ in 0..gateways_at_the_bound() {
+    for index in 0..gateways_at_the_bound() {
         let mut process = GatewayProcess::start(fixture.root(), &[]);
-        let answer = process.exchange(&bind("b", WORKSPACE));
+        let answer = process.exchange(&bind_of(index));
         bound += usize::from(answer["handle"].is_string() && answer["refusal"].is_null());
         gateways.push(process);
     }
@@ -119,11 +124,11 @@ async fn stalled_gateways_cost_no_connection(resumed: bool) {
     rustix::fs::mkfifoat(rustix::fs::CWD, &gate, owner_only).expect("mkfifo");
     let all = gateways_at_the_bound();
     let mut stalled = Vec::new();
-    for _ in 0..all {
+    for index in 0..all {
         let mut command = gateway_command(fixture.root(), &[]);
         command.env("EIDNARA_ACTIVATION_GATE", &gate);
         let mut process = GatewayProcess::spawn(command);
-        process.send(bind("b", WORKSPACE).to_string().as_bytes());
+        process.send(bind_of(index).to_string().as_bytes());
         stalled.push(process);
     }
     // The start of them all, the handshake's two seconds, and the two of the release grace.
@@ -137,7 +142,7 @@ async fn stalled_gateways_cost_no_connection(resumed: bool) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let mut further = GatewayProcess::start(fixture.root(), &[]);
-    let refused = further.exchange(&bind("b", WORKSPACE));
+    let refused = further.exchange(&bind_of(all));
     assert_eq!(
         refused["refusal"], "daemon_busy",
         "a daemon with {all} quarantined connections beside the test's own has no place: {refused}"
@@ -179,16 +184,17 @@ async fn a_gateway_that_stalled_in_its_connect_and_was_resumed_costs_the_daemon_
 #[tokio::test]
 async fn tool_servers_that_a_signal_ended_cost_the_daemon_no_connection() {
     let (fixture, client) = ready_daemon().await;
-    let launch = bind("launch", WORKSPACE)["bind"].to_string();
+    let launch = |index| bind_of(index)["bind"].to_string();
     let ping = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"});
     let mut servers = Vec::new();
-    for _ in 0..gateways_at_the_bound() {
-        let mut server = GatewayProcess::start(fixture.root(), &["--tools", &launch]);
+    for index in 0..gateways_at_the_bound() {
+        let mut server = GatewayProcess::start(fixture.root(), &["--tools", &launch(index)]);
         let pong = json!({"jsonrpc": "2.0", "id": 1, "result": {}});
         assert_eq!(server.exchange(&ping), pong, "the server bound");
         servers.push(server);
     }
-    let further = GatewayProcess::start(fixture.root(), &["--tools", &launch]);
+    let further = launch(gateways_at_the_bound());
+    let further = GatewayProcess::start(fixture.root(), &["--tools", &further]);
     let (status, written, log) = further.finish();
     assert_eq!((status, written), (3, Vec::new()), "{log}");
     assert!(log.contains(r#""outcome":"daemon_busy""#), "{log}");

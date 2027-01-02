@@ -1261,12 +1261,12 @@ impl HostHandler for RunHost {
     async fn shutdown(&self) {}
 }
 
-/// The daemon's own runs find a connection while sixteen clients have theirs, and they share one, so a second run needs no
+/// The daemon's own runs find a connection while the clients have all of theirs, and they share one, so a second run needs no
 /// second place. Each is served under its own sign-in there, whichever other ones are on the connection or have been. A run
 /// that ends or is dropped takes its own routes along and leaves the others theirs, and the last one gives the place back.
 /// Each route states the addresses of its own run.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients() {
+async fn the_daemons_runs_share_one_connection_beside_all_those_of_its_clients() {
     use daemon::history_summarizer_producer::{
         HistorySummarizerProducer, HistorySummarizerProducerConfig, OwnConnection, StatedAddresses,
     };

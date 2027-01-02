@@ -17,6 +17,8 @@ pub const CODE_UNKNOWN_MODULE: &str = "unknown_module";
 pub const CODE_TARGET_UNAVAILABLE: &str = "target_unavailable";
 pub const CODE_UNKNOWN_CHANNEL: &str = "unknown_channel";
 pub const CODE_SERVER_BUSY: &str = "server_busy";
+/// A `route.open` of a connection that would be one more than its holder may have ([`crate::ConnectionPlace`]).
+pub const CODE_CONNECTIONS_FULL: &str = "connections_full";
 pub const CODE_CANCELLED: &str = "cancelled";
 pub const CODE_INTERNAL_ERROR: &str = "internal_error";
 

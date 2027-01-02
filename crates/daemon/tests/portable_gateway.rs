@@ -1280,6 +1280,60 @@ async fn at_the_daemons_bound_a_bind_right_behind_a_close_is_bound() {
     }
 }
 
+/// Sixteen gateways are the most that one workspace has at once: the next Bind for it is `daemon_busy`, though as many
+/// connections again are free, and each of those is another workspace's. A gateway counts for the workspace of its Bind and
+/// not for one that it reaches, and one that closes gives its place back to its own workspace: twenty Binds, each right
+/// behind such a close, are bound. Fails for a daemon whose connections go to whoever binds first, for a count of routes,
+/// and for a place that a closed gateway keeps.
+#[tokio::test]
+async fn one_workspace_has_half_of_the_connections_and_leaves_the_other_half() {
+    let daemon = Daemon::start().await;
+    let reaching = |workspace: &str| BindRequest {
+        sources: vec!["memory".to_owned(), "other".to_owned()],
+        operations: vec!["find".to_owned(), "reach".to_owned()],
+        ..bind_request("b-1", &[2], workspace, "p-1")
+    };
+    let mut held = Vec::new();
+    for index in 0..16 {
+        let mut gateway = daemon.gateway();
+        let handle = handle_of(&gateway.bind(&reaching("ws-one")).await);
+        if index == 0 {
+            let reached = gateway
+                .reach(&reach::reach_of(&handle, &[("other", "ws-two")]))
+                .await;
+            let reached = serde_json::to_value(reached).unwrap();
+            assert_eq!(reached["outcome"], "reached", "{reached}");
+        }
+        held.push(gateway);
+    }
+    let busy = refusal_of(&daemon.gateway().bind(&reaching("ws-one")).await);
+    assert_eq!(busy, Refusal::DaemonBusy);
+    for _ in 0..20 {
+        held.pop().unwrap().close().await;
+        let mut gateway = daemon.gateway();
+        handle_of(&gateway.bind(&reaching("ws-one")).await);
+        held.push(gateway);
+    }
+    // The fixture's own client holds one of the other half's.
+    for _ in 0..15 {
+        let mut gateway = daemon.gateway();
+        handle_of(&gateway.bind(&reaching("ws-two")).await);
+        held.push(gateway);
+    }
+    let busy = refusal_of(&daemon.gateway().bind(&reaching("ws-two")).await);
+    assert_eq!(busy, Refusal::DaemonBusy, "each connection is taken");
+    held.remove(1).close().await;
+    let mut sixteenth = daemon.gateway();
+    handle_of(&sixteenth.bind(&reaching("ws-two")).await);
+    held.push(sixteenth);
+    held.remove(1).close().await;
+    let busy = refusal_of(&daemon.gateway().bind(&reaching("ws-two")).await);
+    assert_eq!(busy, Refusal::DaemonBusy, "its own half is taken");
+    for gateway in held {
+        gateway.close().await;
+    }
+}
+
 /// A connect that runs past the internal client's time limit for a connect is no busy connect: the Bind answers
 /// `daemon_unreachable`, which a gateway that reads every connect that failed behind its dial as a daemon with no
 /// connection to give answers `daemon_busy`. The daemon here is stopped behind its publication, so the connect

@@ -732,11 +732,17 @@ fn the_texts_for_a_full_daemon_have_the_number_of_its_connections() {
         "../../../packages/opencode-plugin/src/shared/host-lifecycle/__fixtures__/connections.json"
     ))
     .expect("the fixture is JSON");
-    let connections = host_runtime::HostLimits::default().max_connections;
-    assert_eq!(connections, 16);
+    let limits = host_runtime::HostLimits::default();
+    let bounds = (limits.max_connections, limits.connections_of_one_holder());
+    assert_eq!(bounds, (32, 16));
     assert_eq!(
         named,
-        serde_json::json!({"max_connections": connections, "in_words": "sixteen"})
+        serde_json::json!({
+            "max_connections": bounds.0,
+            "in_words": "thirty-two",
+            "of_one_project": bounds.1,
+            "of_one_project_in_words": "sixteen",
+        })
     );
 }
 
@@ -751,10 +757,13 @@ fn the_portable_contract_has_the_number_of_a_later_builds_connections() {
         .expect("the section on the default branch's build");
     let later = later.split("\n## ").next().unwrap_or_default();
     let later = later.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert_eq!(host_runtime::HostLimits::default().max_connections, 16);
+    let limits = host_runtime::HostLimits::default();
+    let bounds = (limits.max_connections, limits.connections_of_one_holder());
+    assert_eq!(bounds, (32, 16));
     for stated in [
-        "Sixteen connections for the daemon's clients",
-        "binds at most fifteen gateways at a time",
+        "Thirty-two connections for the daemon's clients",
+        "at most sixteen of them for one workspace",
+        "binds at most thirty-one gateways at a time",
     ] {
         assert!(later.contains(stated), "{stated}");
     }

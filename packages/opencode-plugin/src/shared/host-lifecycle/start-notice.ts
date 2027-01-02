@@ -155,13 +155,13 @@ export const STORAGE_UNAVAILABLE_NOTICE =
     "baseline aside: messages, summaries, prompts, notes; statements stay.";
 
 /**
- * The notice of a terminal for which the running daemon has no connection. The number is
- * `HostLimits::default().max_connections`; `__fixtures__/connections.json` ties this text to it. The wait covers the pause
- * that the transport makes behind failed connects, thirty seconds at most.
+ * The notice of a terminal for which the running daemon has no connection, be it of all or of its project's. The numbers are
+ * those of `HostLimits::default()`; `__fixtures__/connections.json` ties this text to them. The wait covers the pause that
+ * the transport makes behind failed connects, thirty seconds at most.
  */
 export const CONNECTIONS_FULL_NOTICE =
-    "Eidnara already serves sixteen terminals, as many as it can, so it is off in this one (connections_full). " +
-    "Close another terminal, wait half a minute, and send your next message here.";
+    "Eidnara already serves sixteen terminals of this project or thirty-two in all, as many as it can, so it is off in this " +
+    "one (connections_full). Close another terminal, one of this project first, wait half a minute, and send your next message here.";
 
 export const KERNEL_UNSUPPORTED_NOTICE =
     "Eidnara's project memory is off: this build cannot use the Kernel store (kernel_unavailable: store_unsupported). " +

@@ -198,6 +198,8 @@ export class WaiterDetachedError extends Error {
     readonly isOfStartup: boolean;
     /** The native start that the caller let go of. It goes on, and its end can still be heard. */
     start?: Promise<DaemonResultV1>;
+    /** The try ahead of this one met a daemon that had no place. */
+    isBehindFull?: boolean;
 
     /** `message` names what the caller waited for where that is no managed startup. */
     constructor(

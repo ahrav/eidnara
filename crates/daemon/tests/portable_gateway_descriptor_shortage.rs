@@ -16,7 +16,7 @@
 //! descriptors low a table of 64, doubles it at the first descriptor past its end, and where threads share the table
 //! holds the call that opens that descriptor for an RCU grace period. One of the daemon's first three connections opens
 //! such a descriptor, so the daemon grows its table in its start: as the first act of its process, while it is one
-//! thread, to 1,024 slots or to those that its soft limit on open files takes, and once more behind the raise of a soft
+//! thread, to 2,048 slots or to those that its soft limit on open files takes, and once more behind the raise of a soft
 //! limit below what it needs, with the runtime's threads still to start. The kernel reports the table's size as
 //! `FDSize` in `/proc/<pid>/status`. The tests' fixture daemon raises no limit: it makes the first reservation alone
 //! and is held to that table, and to a start that goes on where the reservation is refused. Found by the outside seat
@@ -292,12 +292,12 @@ fn table_slots(process: Pid) -> u64 {
 /// takes the whole of a higher limit.
 #[test]
 fn a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_grow() {
-    // Only a limit above 1,024 tells a table of 1,024 from one of the whole limit.
-    let host = Host::start_under(Some(Limit::soft(2048)));
+    // Only a limit above 2,048 tells a table of 2,048 from one of the whole limit.
+    let host = Host::start_under(Some(Limit::soft(4096)));
     let daemon = host.daemon();
     let started_with = table_slots(daemon);
     assert_eq!(
-        started_with, 1024,
+        started_with, 2048,
         "the daemon started with a table of {started_with} descriptors"
     );
 
@@ -349,7 +349,7 @@ fn a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit() {
 
 /// A daemon that raises its soft limit starts with the table that covers the raised one. It raises a soft limit of 256
 /// to the descriptors it needs for every connection it admits, or as far as its hard limit lets it, and reserves again:
-/// 512 slots under a hard limit of 400, and 1,024 under one of 600 and under the test's own. A daemon that reserves
+/// 512 slots under a hard limit of 400, 1,024 under one of 600, and 2,048 under the test's own. A daemon that reserves
 /// under the limit it was started with alone keeps 256 slots in every row and doubles them while it serves; one that
 /// reserves again only where the raise reached what it needs keeps them under 400 and 600, and one that does so only
 /// above a limit of 512 keeps them under 400. The 600 stand above 512, the last limit that a table of 512 slots
@@ -361,18 +361,18 @@ fn a_daemon_that_raises_a_lower_descriptor_limit_starts_with_the_table_of_the_ra
     starts_with_the_table(&[
         (Limit::under(256, 400), 512),
         (Limit::under(256, 600), 1024),
-        (Limit::soft(256), 1024),
+        (Limit::soft(256), 2048),
     ]);
 }
 
 /// The daemon reserves its table as the first act of its process. `serve` is started directly, under a soft limit of
-/// 2,048 and with its standard input held open, so that it waits for its envelope behind that act and ahead of the
-/// rest of its start, the raise of its limit and the second reservation among them: there its table has 1,024 slots.
+/// 4,096 and with its standard input held open, so that it waits for its envelope behind that act and ahead of the
+/// rest of its start, the raise of its limit and the second reservation among them: there its table has 2,048 slots.
 /// A `serve` that reserves behind the raise alone waits with the table it was given.
 #[test]
 fn a_daemon_reserves_its_descriptor_table_ahead_of_its_envelope() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
-    let mut serve = under_descriptor_limit(2048, Path::new(BIN))
+    let mut serve = under_descriptor_limit(4096, Path::new(BIN))
         .arg("serve")
         .env_clear()
         .env("XDG_DATA_HOME", scratch.path())
@@ -382,7 +382,7 @@ fn a_daemon_reserves_its_descriptor_table_ahead_of_its_envelope() {
         .spawn()
         .expect("serve starts");
     let process = Pid::from_raw(serve.id().cast_signed()).expect("a process id");
-    let reserved = within(Duration::from_secs(30), || table_slots(process) == 1024);
+    let reserved = within(Duration::from_secs(30), || table_slots(process) == 2048);
     let waited_with = table_slots(process);
     serve.kill().expect("serve is ended");
     serve.wait().expect("serve is reaped");
@@ -397,17 +397,17 @@ fn process_of(fixture: &FixtureProcess) -> Pid {
     Pid::from_raw(fixture.pid().cast_signed()).expect("a process id")
 }
 
-/// The tests' fixture daemon starts with a table of 1,024 descriptors, as the shipped daemon does, under a soft limit
+/// The tests' fixture daemon starts with a table of 2,048 descriptors, as the shipped daemon does, under a soft limit
 /// above them that the test sets on its own child. A fixture that grows no table starts with the 64 of a process whose
 /// parent holds its descriptors low.
 #[test]
-fn the_fixture_daemon_starts_with_a_descriptor_table_of_1024_slots() {
+fn the_fixture_daemon_starts_with_a_descriptor_table_of_2048_slots() {
     let root = tempfile::tempdir().expect("a state root");
     let launch = Launch::at(root.path().to_owned());
-    let fixture = launch.descriptor_limit(2048).start();
+    let fixture = launch.descriptor_limit(4096).start();
     let started_with = table_slots(process_of(&fixture));
     assert_eq!(
-        started_with, 1024,
+        started_with, 2048,
         "the fixture daemon started with a table of {started_with} descriptors"
     );
     fixture.shutdown();

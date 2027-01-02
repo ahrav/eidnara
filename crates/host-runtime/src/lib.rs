@@ -33,6 +33,7 @@ pub mod frame_channel;
 pub mod inbound_copy_gate;
 mod instance;
 mod panic_boundary;
+mod places;
 mod projects;
 mod routing;
 mod runtime;
@@ -71,7 +72,7 @@ pub use connection_file::{
 };
 #[cfg(feature = "test-support")]
 pub use control::host_status_response_json;
-pub use control::{MAX_FAILED_MODELS, MAX_UNSUPPORTED_SESSIONS};
+pub use control::{CODE_CONNECTIONS_FULL, MAX_FAILED_MODELS, MAX_UNSUPPORTED_SESSIONS};
 pub use frame_channel::DirectWrite;
 pub use handler::{
     AddressDifference, AddressDifferences, BindOutcome, BlockingWorkFailed, CancelSignal,
@@ -92,6 +93,7 @@ pub use lifecycle::{
     is_canonical_payload_digest, lifecycle_dir_path, probe_lifecycle,
 };
 pub use open_files::OpenFiles;
+pub use places::ConnectionPlace;
 pub use projects::{ProjectList, StoredProject};
 pub use runtime::{HostError, run, run_with_publish_hook};
 

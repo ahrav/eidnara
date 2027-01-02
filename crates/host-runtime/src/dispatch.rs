@@ -1402,11 +1402,13 @@ pub async fn open_route<H: HostHandler>(
     };
 
     let handler = Arc::clone(&shared.handler);
+    let place = generation.place.clone();
     let bind_deadline = shared.timing.lifecycle_callback_deadline;
     let bind_watchdog = Arc::clone(&shared);
     let bind_task = shared.spawn_lifecycle(async move {
-        let callback =
-            crate::panic_boundary::redact_sync(|| handler.bind_compared(handle, target, identity));
+        let callback = crate::panic_boundary::redact_sync(|| {
+            handler.bind_compared(handle, target, identity, place)
+        });
         match crate::lifecycle_deadline::within(
             bind_deadline,
             crate::panic_boundary::redact(callback),
@@ -1493,6 +1495,12 @@ pub async fn open_route<H: HostHandler>(
                 &message,
             )
             .await;
+            // Left open, the connection would keep a place of the other holders. Its client has the time of a wait for a
+            // place to read the answer and to close.
+            if code == crate::control::CODE_CONNECTIONS_FULL {
+                let _ = timeout(shared.timing.place_wait, generation.read_cancel.cancelled()).await;
+                generation.read_cancel.cancel();
+            }
         }
     }
 }

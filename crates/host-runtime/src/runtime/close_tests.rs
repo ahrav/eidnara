@@ -80,6 +80,7 @@ fn shared() -> Arc<HostShared<UnusedHandler>> {
         handshake_permits: Arc::new(Semaphore::new(1)),
         connection_permits: Arc::new(Semaphore::new(1)),
         own_permits: Arc::new(Semaphore::new(0)),
+        holders: Holders::new(1),
         runner_questions: Arc::new(Semaphore::new(1)),
         runner_answers: Arc::default(),
         tracker: TaskTracker::new(),
@@ -152,6 +153,7 @@ fn fixture_on(shared: Arc<HostShared<UnusedHandler>>, generation_id: u64) -> Clo
             crate::config::TERMINAL_CREDITS_PER_CONNECTION,
         )),
         next_ping_corr: AtomicU64::new(1),
+        place: Default::default(),
     });
     let route = shared
         .registry
@@ -1348,6 +1350,7 @@ async fn a_stop_at_its_connections_bound_is_never_answered_busy() {
             busy_rejects: Arc::clone(&bound),
             terminal_credits: Arc::new(Semaphore::new(1)),
             next_ping_corr: AtomicU64::new(1),
+            place: Default::default(),
         });
         let stop = crate::control::ControlAction::HostShutdown;
         crate::connection::handle_control(&shared, &generation, 1, stop).await;
@@ -1496,6 +1499,7 @@ async fn host_status_is_answered_from_the_terminal_reserve_one_credit_an_answer(
         busy_rejects: Arc::new(Semaphore::new(4)),
         terminal_credits: Arc::new(Semaphore::new(2)),
         next_ping_corr: AtomicU64::new(1),
+        place: Default::default(),
     });
     let reserve = shared.terminal_budget.available();
     let mut ask = async |corr: u64| {
@@ -1692,6 +1696,7 @@ async fn a_charge_waits_by_the_budgets_bound_and_its_frame_by_the_writers_own() 
         busy_rejects: Arc::new(Semaphore::new(4)),
         terminal_credits: Arc::new(Semaphore::new(2)),
         next_ping_corr: AtomicU64::new(1),
+        place: Default::default(),
     });
     let answer = |corr| {
         crate::dispatch::emit_frame(

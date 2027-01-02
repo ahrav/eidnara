@@ -157,6 +157,8 @@ export interface ManagedDemandStart {
     reportRefusedRoot?: (obstacle?: string) => void;
     /** Reports that the daemon the user's connection file names is of another build. A managed one is judged by the start check. */
     reportForeignDaemon?: () => void;
+    /** Reports that the daemon has no place for this process, at its dial or at a route's opening. A start check tells of its own. */
+    reportFull?: () => void;
     /** Reports that the user's connection file is not there. A file that is refused, or whose daemon is gone, is no such case. */
     reportAbsentConnectionFile?: (file: string) => void;
 }
@@ -514,6 +516,10 @@ export function createLazyManagedDemandStart(
         options.onRefusal?.(reason, remediation, undefined, "unavailable", obstacle);
     };
     start.reportForeignDaemon = () => options.onForeignDaemon?.();
+    start.reportFull = () => {
+        const reason = "connections_full";
+        options.onRefusal?.(reason, remediationForReason(reason), undefined, "running");
+    };
     start.reportAbsentConnectionFile = (file) => options.onAbsentConnectionFile?.(file);
     return start;
 }
@@ -717,14 +723,18 @@ export type Later =
 
 /** `undefined` for a failure that says nothing of the daemon, or one that no waiting mends. */
 export function answersLater(error: unknown): Later | undefined {
-    if (error instanceof WaiterDetachedError) return error.isOfStartup ? "starting" : "absent";
+    if (error instanceof WaiterDetachedError) {
+        if (error.isBehindFull) return "full";
+        return error.isOfStartup ? "starting" : "absent";
+    }
     const code = errorCodeOf(error) ?? "";
+    // A start check has the word, and so has a route whose project has as many connections as one may have.
+    if (code === "connections_full") return "full";
     // The failure that began the pause says more than the pause.
     if (code === CONNECTION_BACKOFF_CODE && isRecord(error) && error.behind)
         return answersLater(error.behind);
     // A call that the daemon answered can fail under a word that a refused start has too.
     if (!isHostCallError(error) && isDaemonReason(code)) {
-        if (code === "connections_full") return "full";
         if (isRecord(error) && error.isUnobserved === true) return "absent";
         if (isPersistentStartRefusal(code)) return "failed";
         return remediationForReason(code) === "wait_and_retry" ? "starting" : "absent";
@@ -1349,6 +1359,9 @@ export class HostModuleTransport {
                     return response;
                 } catch (error) {
                     if (!requestInvoked && isRecord(error)) routeFailures.add(error);
+                    // The daemon of the last try was up and full, and this one was given up ahead of its answer.
+                    if (error instanceof WaiterDetachedError)
+                        error.isBehindFull = answersLater(this.failure) === "full";
                     const callerAborted = args.signal?.aborted === true;
                     // The caller's own reason comes ahead of the write. Whatever it looks like, it says nothing of the route or the connection.
                     if (callerAborted && error === args.signal?.reason) {
@@ -1759,6 +1772,7 @@ export class HostModuleTransport {
                 throw error;
             }
             this.metDaemonId ??= client.authenticated?.daemonId;
+            this.failure = undefined;
             this.routes.set(routeKey, {
                 route,
                 generation,
@@ -1774,11 +1788,11 @@ export class HostModuleTransport {
         void promise
             .catch((error: unknown) => {
                 // Its waiters can have left, and no call would let go of a client that has met a daemon which no start check
-                // named. It keeps a place there that the next start check can need.
+                // named, or which refused it a place. It keeps one there that the next start check can need.
                 const code = errorCodeOf(error);
-                if (code === "incompatible_daemon" && generation === this.connectionGeneration)
-                    this.beginBackoff(error);
-                if (code === DAEMON_GENERATION_CHANGED_CODE || code === "incompatible_daemon")
+                const isForNone = code === "incompatible_daemon" || code === "connections_full";
+                if (isForNone && generation === this.connectionGeneration) this.beginBackoff(error);
+                if (code === DAEMON_GENERATION_CHANGED_CODE || isForNone)
                     void this.letGoAfter(error, connection);
             })
             .finally(() => {
@@ -2315,6 +2329,7 @@ export class HostModuleTransport {
         this.nextProbeMs = performance.now() + this.backoffMs;
         this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
         this.failure = failure;
+        if (answersLater(failure) === "full") this.demandStart?.reportFull?.();
     }
 
     private connectionBackoffError(): Error & { code?: string; behind?: unknown } {

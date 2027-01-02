@@ -22,6 +22,7 @@ use crate::dispatch::{
 use crate::frame_channel::{FrameSender, InboundEvent, OutboundFrame, ReadClose, RejectedFrame};
 use crate::handler::HostHandler;
 use crate::panic_boundary::redact;
+use crate::places::ConnectionPlace;
 use crate::ring_transport::{PrepareError, PreparedRing, ShmReceiver};
 use crate::routing::CloseDecision;
 use crate::runtime::HostShared;
@@ -107,6 +108,8 @@ pub struct GenerationCore {
     /// pre-admission rejection.
     pub terminal_credits: Arc<tokio::sync::Semaphore>,
     pub next_ping_corr: std::sync::atomic::AtomicU64,
+    /// The connection's place among those of its holder, once a route has named one.
+    pub(crate) place: ConnectionPlace,
 }
 
 /// Runs one accepted setup socket to completion: authenticate, transfer the
@@ -175,9 +178,7 @@ pub async fn run_connection<H: HostHandler>(
     let held = crate::ring_transport::HeldEgress {
         egress: shared.egress_budget.clone(),
         bound: shared.timing.stall_bound,
-        budget_wait: shared
-            .timing
-            .budget_wait(shared.limits.all_connections() - 1),
+        budget_wait: shared.timing.budget_wait(shared.limits.stalled_others()),
     };
     let mut prepared = tokio::task::spawn_blocking(move || {
         let room_by = place_deadline.into_std();
@@ -241,7 +242,12 @@ pub async fn run_connection<H: HostHandler>(
     shared.ring.record_activation();
 
     let io_task = AbortOnDropHandle::new(shared.tracker.spawn(io));
-    let generation = new_generation(&shared, root.clone(), read_cancel.clone(), sender);
+    let place = match is_own {
+        true => ConnectionPlace::default(),
+        false => ConnectionPlace::among(&shared.holders, shared.timing.place_wait),
+    };
+    let (root, read) = (root.clone(), read_cancel.clone());
+    let generation = new_generation(&shared, root, read, sender, place.clone());
     let peer_gen = Arc::clone(&generation);
     let peer_read_cancel = read_cancel.clone();
     let peer_ring = Arc::clone(&shared.ring);
@@ -259,6 +265,7 @@ pub async fn run_connection<H: HostHandler>(
         }
     }));
     serve_generation(&shared, generation, receiver, io_task).await;
+    place.give_back().await;
     shared.ring.record_reclamation();
 }
 
@@ -289,6 +296,7 @@ fn new_generation<H: HostHandler>(
     token: CancellationToken,
     read_cancel: CancellationToken,
     writer: FrameSender,
+    place: ConnectionPlace,
 ) -> Arc<GenerationCore> {
     Arc::new(GenerationCore {
         id: shared.gen_counter.fetch_add(1, Ordering::SeqCst),
@@ -305,6 +313,7 @@ fn new_generation<H: HostHandler>(
             crate::config::TERMINAL_CREDITS_PER_CONNECTION.min(shared.limits.max_pending_requests),
         )),
         next_ping_corr: std::sync::atomic::AtomicU64::new(1),
+        place,
     })
 }
 
@@ -1123,6 +1132,7 @@ mod tests {
                 crate::config::TERMINAL_CREDITS_PER_CONNECTION,
             )),
             next_ping_corr: std::sync::atomic::AtomicU64::new(1),
+            place: Default::default(),
         };
 
         discard_unregistered_generation(&generation);

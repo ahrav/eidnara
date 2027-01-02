@@ -1214,7 +1214,11 @@ repository.
 
 ### D52. The daemon serves sixteen connections, and its ceiling counts what could become resident
 
-- State: in force with the pull request that adds this entry.
+- State: in force with the pull request that adds this entry. The number is 32 since 2 January 2027, and the ceiling
+  6 GiB: one project could hold all sixteen, and every other one on the daemon was refused. One project has at most
+  sixteen of them now, so a user of one project alone has what the sixteen gave. The sixteen shared out would have
+  taken terminals from that user, and a rule that lets one project have more while nobody else asks frees no
+  connection for the one who comes, since an open one is not taken back. The figures below are of the sixteen.
 - Choice: `MAX_RING_COMMITTED_BYTES` is 3,136 MiB in place of 1 GiB, so the daemon admits 16 connections in place of 5,
   and has one more for its own runs. The blocks of a connection stay as they are, and so does what the wire promises.
 - Reason: each harness process holds one connection until it ends, so the sixth terminal ran without Eidnara. The old
@@ -1255,9 +1259,9 @@ repository.
 - Open files: a connection holds fourteen descriptors in the daemon and twenty while it is set up, so sixteen take up to
   320. At its start the daemon raises its own soft limit to the 864 that it needs with everything else, as far as the
   hard limit lets it. Where that is too low it still admits sixteen, and its log and `eidnara doctor` give both numbers.
-- Evidence: `sixteen_connections_serve_side_by_side_and_one_more_is_refused` in
+- Evidence: `thirty_two_connections_serve_side_by_side_and_one_more_is_refused` in
   `crates/host-runtime/tests/shm_failure_modes.rs`,
-  `production_profile_affords_sixteen_connections_under_the_byte_ceiling` in
+  `production_profile_affords_thirty_two_connections_under_the_byte_ceiling` in
   `crates/host-runtime/src/ring_transport.rs`,
   `a_client_behind_a_row_of_still_ones_waits_past_the_frame_deadline_and_is_served` in
   `crates/host-runtime/tests/dispatch.rs`, `a_connection_takes_no_more_files_than_the_daemon_counts_for_it` in
@@ -1266,7 +1270,7 @@ repository.
   one terminal more, `stop_says_that_each_connection_of_the_daemon_is_taken` and
   `start_and_restart_say_that_each_connection_of_the_daemon_is_taken` in
   `crates/daemon/tests/lifecycle_status_query.rs`. For the daemon's own runs,
-  `the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients` there, the three tests in
+  `the_daemons_runs_share_one_connection_beside_all_those_of_its_clients` there, the three tests in
   `crates/daemon/src/history_summarizer_producer/host_tests.rs`, and
   `no_other_client_takes_the_room_of_the_hosts_own_process` in `crates/host-runtime/src/ring_transport.rs`.
 

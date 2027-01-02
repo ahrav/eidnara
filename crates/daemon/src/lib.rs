@@ -159,9 +159,10 @@ use crate::conditional_note_evaluation::{
 use async_trait::async_trait;
 use chrono::{Local, TimeZone};
 use host_runtime::{
-    BindOutcome, CompositeComponent, HealthReport, HealthStatus, HostInit, InitError,
-    ManifestSnapshot, PrimaryComponent, ProjectList, RequestCtx, RequestOutcome,
-    ResourceDeclaration, RouteDifferences, RouteHandle, RouteIdentity, ShutdownError,
+    BindOutcome, CODE_CONNECTIONS_FULL, CompositeComponent, ConnectionPlace, HealthReport,
+    HealthStatus, HostInit, InitError, ManifestSnapshot, PrimaryComponent, ProjectList, RequestCtx,
+    RequestOutcome, ResourceDeclaration, RouteDifferences, RouteHandle, RouteIdentity,
+    ShutdownError,
 };
 use lease::LeaseError;
 #[cfg(test)]
@@ -16439,13 +16440,15 @@ impl CompositeComponent for Handler {
     }
 
     async fn bind(&self, route: RouteHandle, identity: RouteIdentity) -> BindOutcome {
-        self.bind_compared(route, identity, || None).await
+        self.bind_compared(route, identity, Default::default(), || None)
+            .await
     }
 
     async fn bind_compared(
         &self,
         route: RouteHandle,
         identity: RouteIdentity,
+        place: ConnectionPlace,
         compare: impl FnOnce() -> Option<RouteDifferences> + Send,
     ) -> BindOutcome {
         let Some(loaded) = self.load_for_open(&identity.project_root).await else {
@@ -16455,6 +16458,12 @@ impl CompositeComponent for Handler {
                 message: "the route's config and project root did not load in time".to_owned(),
             };
         };
+        if !place.take_for(loaded.1.digest()).await {
+            return BindOutcome::Reject {
+                code: CODE_CONNECTIONS_FULL.to_owned(),
+                message: "the project has as many connections as one may have".to_owned(),
+            };
+        }
         self.bind_session(route, identity, compare().as_ref(), loaded);
         BindOutcome::Accept
     }

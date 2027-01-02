@@ -810,6 +810,8 @@ impl Route {
                 project_root: root.to_path_buf(),
                 session: session.to_owned(),
             }),
+            // The workspace has as many connections as one may have.
+            Err(error) if error.code() == "host.connections_full" => Err(Unreachable::Busy),
             Err(_) => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
     }

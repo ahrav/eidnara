@@ -334,6 +334,71 @@ async fn a_client_of_the_hosts_own_process_has_a_place_beside_all_others() {
     host.shutdown_gracefully().await;
 }
 
+/// Opens a route of `root` on `client`.
+async fn route_of(client: &Client, root: &str) -> Result<(), String> {
+    let target = RouteTarget {
+        module_id: support::LINKED_MODULE_ID.to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let identity = RouteIdentity {
+        project_root: PathBuf::from(root),
+        harness: "failure-mode".to_owned(),
+        session: "of a holder".to_owned(),
+        principal: None,
+        consumer_module_id: None,
+        consumer_launch_nonce: None,
+        consumer_capabilities: Vec::new(),
+        admission_facts: None,
+        credential_fingerprints: Default::default(),
+        provider_addresses: Default::default(),
+    };
+    let opened = client.open_route(target, identity).await;
+    opened.map(drop).map_err(|error| error.code().to_owned())
+}
+
+/// Two of four connections are the most that one holder has. A third of its own is told so at its first route, and the
+/// host closes it, so that it takes no place of the others: another holder gets its two. A connection counts for the first
+/// holder that a route of it names, whatever it opens behind that. One that waits gets the place that another of its
+/// holder gives back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_holder_has_half_of_the_connections() {
+    let _serial = serial_failure_test().await;
+    let host = TestHost::start_with(|config| config.limits.max_connections = 4).await;
+    let client = async || {
+        let client = Client::connect(host.publication_path()).await;
+        client.expect("a place among all")
+    };
+    let (first, second) = (client().await, client().await);
+    for held in [&first, &second] {
+        assert_eq!(route_of(held, "/one").await, Ok(()));
+        assert_eq!(route_of(held, "/two").await, Ok(()));
+    }
+    let third = client().await;
+    let full = Err("host.connections_full".to_owned());
+    assert_eq!(route_of(&third, "/one").await, full);
+    let closed = Instant::now();
+    while third.is_live() {
+        assert!(closed.elapsed() < BUDGET, "the host keeps the connection");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let others = [client().await, client().await];
+    for other in &others {
+        assert_eq!(route_of(other, "/two").await, Ok(()));
+    }
+    let [other, last] = others;
+    other.close().await.unwrap();
+    let next = client().await;
+    let (opened, ()) = tokio::join!(route_of(&next, "/one"), async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        second.close().await.unwrap();
+    });
+    assert_eq!(opened, Ok(()));
+    for client in [first, next, last, third] {
+        let _ = client.close().await;
+    }
+    host.shutdown_gracefully().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn setup_active_and_idle_sigkill_each_return_exact_capacity() {
     let _serial = serial_failure_test().await;
@@ -480,12 +545,12 @@ async fn daemon_restart_discards_old_rings_and_accepts_fresh_client() {
 /// Every connection that the default limits admit serves a request while the others are open, one more is refused, and
 /// a closed one makes room.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn sixteen_connections_serve_side_by_side_and_one_more_is_refused() {
+async fn thirty_two_connections_serve_side_by_side_and_one_more_is_refused() {
     let _serial = serial_failure_test().await;
     let data_root = tempfile::tempdir().expect("data root");
     let host = support::echo_host::InProcessHost::start(data_root.path());
     let mut clients = Vec::new();
-    for index in 0..16 {
+    for index in 0..32 {
         let client = Client::connect(&host.publication)
             .await
             .unwrap_or_else(|error| panic!("connection {index}: {error}"));
@@ -494,7 +559,7 @@ async fn sixteen_connections_serve_side_by_side_and_one_more_is_refused() {
     }
     let refused = Client::connect(&host.publication)
         .await
-        .expect_err("a seventeenth connection is refused");
+        .expect_err("one connection more is refused");
     assert_eq!(
         (refused.code(), refused.is_daemon_full()),
         ("setup_failed", true)
@@ -507,7 +572,7 @@ async fn sixteen_connections_serve_side_by_side_and_one_more_is_refused() {
             .unwrap_or_else(|error| panic!("request {index}: {error}"));
         assert_eq!(response.body, body, "connection {index}");
     }
-    let (closed, _) = clients.pop().expect("sixteen clients");
+    let (closed, _) = clients.pop().expect("thirty-two clients");
     closed.close().await.unwrap();
     let next = Client::connect(&host.publication)
         .await

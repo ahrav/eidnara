@@ -836,11 +836,13 @@ pub trait HostHandler: Send + Sync + 'static {
     /// A handler compares behind an accepted bind alone: the first claim for a provider that the host holds no credential
     /// for is remembered, and so is the first address under the host's own claim or under that one, and a route that was
     /// refused must set neither. It compares once, since another route can set one between two comparisons.
+    /// A handler that shares the host's connections between those who have them counts the route's own by `_place`.
     fn bind_compared(
         &self,
         route: RouteHandle,
         target: RouteTarget,
         identity: RouteIdentity,
+        _place: crate::ConnectionPlace,
     ) -> impl Future<Output = (BindOutcome, Option<RouteDifferences>)> + Send {
         async move { (self.bind(route, target, identity).await, None) }
     }
@@ -911,6 +913,7 @@ pub(crate) mod tests {
                 crate::config::TERMINAL_CREDITS_PER_CONNECTION,
             )),
             next_ping_corr: 1.into(),
+            place: Default::default(),
         });
         let route = RouteHandle {
             channel: 1,

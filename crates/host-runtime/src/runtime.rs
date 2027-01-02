@@ -22,6 +22,7 @@ use crate::handler::{
     HealthReport, HealthStatus, HostHandler, ResourceDeclaration, RouteClass, TargetKind,
 };
 use crate::instance::{ConnectionKey, InstanceError, InstanceGuard, SETUP_SOCKET_NAME};
+use crate::places::Holders;
 use crate::routing::RouteRegistry;
 use crate::wire::ByteBudget;
 
@@ -123,6 +124,8 @@ pub struct HostShared<H> {
     pub connection_permits: Arc<Semaphore>,
     /// For clients of this process alone.
     pub own_permits: Arc<Semaphore>,
+    /// What one holder has of `connection_permits`.
+    pub(crate) holders: Arc<Holders>,
     /// One question at a time to the handler about a missing runner, for the answer to a `route.open`.
     pub runner_questions: Arc<Semaphore>,
     /// What such a question last said, for a route whose own one is late.
@@ -952,6 +955,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         handshake_permits: Arc::new(Semaphore::new(config.limits.max_handshakes)),
         connection_permits: Arc::new(Semaphore::new(config.limits.max_connections)),
         own_permits: Arc::new(Semaphore::new(config.limits.own_connections)),
+        holders: Holders::new(config.limits.connections_of_one_holder()),
         runner_questions: Arc::new(Semaphore::new(1)),
         runner_answers: Arc::default(),
         tracker: TaskTracker::new(),
@@ -1362,6 +1366,7 @@ mod tests {
                     crate::config::TERMINAL_CREDITS_PER_CONNECTION,
                 )),
                 next_ping_corr: std::sync::atomic::AtomicU64::new(1),
+                place: Default::default(),
             }),
             queue,
         )

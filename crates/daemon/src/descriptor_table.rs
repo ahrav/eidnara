@@ -2,16 +2,16 @@
 
 /// The slots of the table that [`reserve`] asks for.
 #[cfg(unix)]
-const SLOTS: u64 = 1024;
+const SLOTS: u64 = 2048;
 
-/// Grows the process's descriptor table once, to at least 1,024 slots, or under a lower soft limit on open files to the
-/// power of two that covers the limit, 64 at the least, by duplicating standard error at the first free slot from 1,023
-/// on, or at the limit's last, and closing the duplicate: Linux keeps a table at the size it has reached. The 1,024
-/// slots are above the 864 descriptors that `host_runtime::OpenFiles` counts for the default limits of the daemon. The
-/// soft limit is the one at the call: `eidnara-host serve` raises one below those 864 later in its start, as far as its
+/// Grows the process's descriptor table once, to at least 2,048 slots, or under a lower soft limit on open files to the
+/// power of two that covers the limit, 64 at the least, by duplicating standard error at the first free slot from 2,047
+/// on, or at the limit's last, and closing the duplicate: Linux keeps a table at the size it has reached. The 2,048
+/// slots are above the 1,184 descriptors that `host_runtime::OpenFiles` counts for the default limits of the daemon. The
+/// soft limit is the one at the call: `eidnara-host serve` raises one below those 1,184 later in its start, as far as its
 /// hard limit lets it, and calls again behind that raise, so that the table covers the soft limit that stands then and
-/// does not double while the daemon serves: 1,024 slots for a limit raised past 512, and the power of two that covers
-/// a limit that the hard limit holds at 512 or less.
+/// does not double while the daemon serves: 2,048 slots for a limit raised past 1,024, and the power of two that
+/// covers a limit that the hard limit holds at 1,024 or less.
 ///
 /// Linux sizes a new process's table by the highest descriptor its parent holds at the fork, in powers of two from
 /// 64, and doubles it at the first descriptor past its end. Where threads share the table, the call that opens that

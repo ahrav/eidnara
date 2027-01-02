@@ -84,10 +84,10 @@ pub fn per_connection_limits() -> ShmHostLimits {
 }
 
 /// The most transport bytes that can become resident, not the bytes that are: every admitted
-/// connection's whole layout and private ledgers. It has room for seventeen of them: sixteen clients, and the daemon's own
-/// runs together. A touched page is never returned to the kernel, so
+/// connection's whole layout and private ledgers. It has room for thirty-three of them: thirty-two clients, and the daemon's
+/// own runs together. A touched page is never returned to the kernel, so
 /// what one holds depends on how many blocks of a class were in use at once and on their bodies.
-pub const MAX_RING_COMMITTED_BYTES: u64 = (3 << 30) + (64 << 20);
+pub const MAX_RING_COMMITTED_BYTES: u64 = 6 << 30;
 
 /// Connections whose complete checked transport charge fits under
 /// [`MAX_RING_COMMITTED_BYTES`]; never below one.
@@ -2183,14 +2183,15 @@ mod tests {
     }
 
     #[test]
-    fn production_profile_affords_sixteen_connections_under_the_byte_ceiling() {
+    fn production_profile_affords_thirty_two_connections_under_the_byte_ceiling() {
         let one = per_connection_limits();
         assert_eq!(one.mapping_bytes, 2 * 95_825_920);
         assert_eq!(one.ledger_bytes, 2 * 187 * 44);
-        assert_eq!(MAX_RING_COMMITTED_BYTES, 3_288_334_336);
-        assert_eq!(affordable_connections(), 17);
+        assert_eq!(MAX_RING_COMMITTED_BYTES, 6_442_450_944);
+        assert_eq!(affordable_connections(), 33);
         let limits = crate::config::HostLimits::default();
-        assert_eq!((limits.max_connections, limits.own_connections), (16, 1));
+        assert_eq!((limits.max_connections, limits.own_connections), (32, 1));
+        assert_eq!(limits.connections_of_one_holder(), 16);
     }
 
     #[test]

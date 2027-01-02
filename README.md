@@ -490,8 +490,9 @@ contract's release and the `eidnara-host` of the release `eidnara-2026.12.29` ar
 you build yourself can need a glibc as new as the one of the machine that built it, and `libgcc_s.so.1`, whatever its
 manifest says. The plugins and the `eidnara` command require Node.js 24.15 or newer.
 
-The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
-without Eidnara and says so.
+The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. They may all be of one
+project, and it then serves sixteen more for other projects. A terminal past either number runs without Eidnara and says
+so.
 
 In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
 set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the

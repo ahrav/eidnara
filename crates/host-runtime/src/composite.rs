@@ -21,6 +21,7 @@ use crate::handler::{
     RequestOutcome, ResourceDeclaration, RouteDifferences, RouteHandle, RouteIdentity, RouteTarget,
     RunnerQuestion,
 };
+use crate::places::ConnectionPlace;
 use crate::projects::ProjectList;
 
 /// The composite reports a `ShutdownError` message's byte length, not its contents.
@@ -74,6 +75,7 @@ pub trait CompositeComponent: Send + Sync + 'static {
         &self,
         route: RouteHandle,
         identity: RouteIdentity,
+        _place: ConnectionPlace,
         _compare: impl FnOnce() -> Option<RouteDifferences> + Send,
     ) -> impl Future<Output = BindOutcome> + Send {
         self.bind(route, identity)
@@ -321,7 +323,8 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
         target: RouteTarget,
         identity: RouteIdentity,
     ) -> BindOutcome {
-        self.bind_compared(route, target, identity).await.0
+        let place = ConnectionPlace::default();
+        self.bind_compared(route, target, identity, place).await.0
     }
 
     /// The primary binds by the comparison that the client is told of.
@@ -330,6 +333,7 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
         route: RouteHandle,
         target: RouteTarget,
         identity: RouteIdentity,
+        place: ConnectionPlace,
     ) -> (BindOutcome, Option<RouteDifferences>) {
         let child = if target.module_id == self.primary_id.as_ref() {
             Child::Primary
@@ -363,7 +367,7 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
             found.get_or_init(ask).clone()
         };
         let outcome = match child {
-            Child::Primary => self.primary.bind_compared(route, identity, compare).await,
+            Child::Primary => (self.primary.bind_compared(route, identity, place, compare)).await,
             Child::Secondary => self.secondary.bind(route, identity).await,
             Child::Tertiary => self.tertiary.bind(route, identity).await,
         };
@@ -545,6 +549,7 @@ mod tests {
             &self,
             route: RouteHandle,
             identity: RouteIdentity,
+            _place: ConnectionPlace,
             compare: impl FnOnce() -> Option<RouteDifferences> + Send,
         ) -> BindOutcome {
             self.compared.lock().unwrap().push(compare());
@@ -649,7 +654,8 @@ mod tests {
         .expect("distinct ids");
         for (channel, module) in [(1, "primary"), (2, "secondary"), (3, "tertiary")] {
             let route = RouteHandle { channel, epoch: 1 };
-            let answer = composite.bind_compared(route, target(module), identity());
+            let answer =
+                composite.bind_compared(route, target(module), identity(), Default::default());
             assert!(matches!(answer.await, (BindOutcome::Accept, Some(told)) if told == found));
             let asked = composite.tertiary.asked.load(Ordering::SeqCst);
             assert_eq!(asked, usize::from(channel), "{module}");
@@ -658,7 +664,8 @@ mod tests {
             channel: 4,
             epoch: 1,
         };
-        let answer = composite.bind_compared(nowhere, target("nobody"), identity());
+        let answer =
+            composite.bind_compared(nowhere, target("nobody"), identity(), Default::default());
         assert!(matches!(answer.await, (BindOutcome::Reject { .. }, None)));
         assert_eq!(composite.tertiary.asked.load(Ordering::SeqCst), 3);
         assert_eq!(

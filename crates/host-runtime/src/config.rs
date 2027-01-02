@@ -133,6 +133,19 @@ impl HostLimits {
         self.max_connections.saturating_add(self.own_connections)
     }
 
+    /// The connections of one holder at most ([`crate::ConnectionPlace`]): half of those of all clients, so that the other
+    /// half is left to the others.
+    pub fn connections_of_one_holder(&self) -> usize {
+        self.max_connections.div_ceil(2)
+    }
+
+    /// The others that a frame's wait for a shared budget counts ([`HostTiming::budget_wait`]): each other connection that
+    /// can stand, and no more than one holder has. Each of them stalls it for the stall bound alone, so the time that is
+    /// counted on top covers nearly as many again.
+    pub(crate) fn stalled_others(&self) -> usize {
+        (self.all_connections() - 1).min(self.connections_of_one_holder())
+    }
+
     pub fn validate(&self) -> Result<(), ConfigError> {
         let zeros = [
             ("max_handshakes", self.max_handshakes),
@@ -860,7 +873,7 @@ mod tests {
     #[test]
     fn the_wait_for_a_shared_budget_grows_with_the_connections_as_the_wire_document_states() {
         let mut timing = HostTiming::default();
-        let others = HostLimits::default().all_connections() - 1;
+        let others = HostLimits::default().stalled_others();
         let wait = timing.budget_wait(others);
         assert_eq!(wait, Duration::from_secs(62));
         assert!(

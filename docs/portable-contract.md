@@ -2044,8 +2044,11 @@ says so.
   62 seconds, the longest that an answer waits for its bytes before the daemon closes the connection that waits. The
   first case no longer waits longer. The gateway stops waiting sooner: for a Find, a Read, a `write` or a
   `capture`, at its deadline, and for Bind's route to open, after 30 seconds, when it answers `daemon_unreachable`.
-- Sixteen connections for the daemon's clients, in place of the five of the section above, so a host that stops its
-  daemon by command keeps one connection free for that and binds at most fifteen gateways at a time, in place of four.
+- Thirty-two connections for the daemon's clients, in place of the five of the section above, at most sixteen of them for
+  one workspace, so that the gateways of one workspace leave sixteen to the others. A connection counts for the workspace
+  of its gateway's first Bind until it ends, whatever that gateway reaches behind it. A Bind past the sixteen of its
+  workspace waits for one of these as the next point says, and then answers `daemon_busy`. A host that stops its daemon by
+  command keeps one connection free for that, so it binds at most thirty-one gateways at a time, in place of four.
 - A wait for a connection, where the pinned build does not wait. Where every connection is in use, the daemon waits
   for one that is given back until one second after it accepted the connect. So one connection that is kept free
   serves a `restart` too, which connects twice in a row: this replaces the two connections that the section above and
