@@ -3241,9 +3241,12 @@ serve versions 1 and 2 already.
     provider, stays `model_failed`: an answer with no error names no cause. Behind such an error the researcher of
     `/eidnara-aug` asks no further model of its list: in a run, OpenCode had carried out a cancel and the next model
     was asked behind it. Until #1324 what the researcher had written by then was taken for its answer. It is dropped
-    since, as is each other answer of the researcher with an error or without the finish `stop`: a fragment is no
-    finding. In a run over OpenCode 1.19.6, "Temporary files take the pre", cut at the model's output limit, had gone to
-    the agent as what the memory says. By their code, OpenCode 1.15.0 and 1.19.6 record `stop` for `end_turn`,
+    since, as is each other answer of the researcher with an error, with a tool call or without the finish `stop`: a
+    fragment is no finding. So is one without a search of the memory that gave an answer, since the block names the
+    memory as its source. OpenCode also writes no summary of a researcher's session any more: its `compaction` agent can
+    have a model of its own, and in a run over OpenCode 1.19.6 what the user had typed went there. In another,
+    "Temporary files take the pre", cut at the model's output limit, had gone to the agent as what the memory says. By
+    their code, OpenCode 1.15.0 and 1.19.6 record `stop` for `end_turn`,
     `stop_sequence` and `pause_turn` of Anthropic, the first two of Bedrock, `stop` of the OpenAI form, a Responses
     answer that names no reason to be incomplete, Google's `STOP`, and Cohere's `COMPLETE` and `STOP_SEQUENCE`. A word
     that they do not know is recorded as `other` in 1.15.0, and in runs over 1.15.12 and later as `unknown`. So is the
@@ -3251,9 +3254,10 @@ serve versions 1 and 2 already.
     runs over 1.18.35 and 1.19.6 it reached nobody before either, since OpenCode asks the model again behind `unknown`.
     Evidence: "submits no failure for three aborts by OpenCode, and then the message's answer" in
     `packages/opencode-plugin/src/hooks/context/memory-capture-native.test.ts`, "asks no further model of the list
-    where OpenCode ended the researcher's session by its own cancel" and "takes no answer that was cut off for a
-    finding, and asks the next model of the list" in
-    `packages/opencode-plugin/src/features/context/context-researcher/agent.test.ts`, and
+    where OpenCode ended the researcher's session by its own cancel", the cases of `readAnswer` and "gives no text that
+    was cut off, asks the next model, and ends the list behind an abort" in
+    `packages/opencode-plugin/src/features/context/context-researcher/agent.test.ts`, "refuses OpenCode a summary of a
+    child of Eidnara's, and of no other session" in `packages/opencode-plugin/src/hooks/context/hook.test.ts`, and
     `crates/daemon/tests/capture_model_faults.rs#cancelled_and_unreported_calls_spend_none_of_a_typed_statements_nine`.
   - **A name that is written and not in force is told, and nothing is refused (#2676).** Where a `principal` stands in
     a file in which Eidnara reads no name, and no name is in force, or where the name in force is a token that nothing
