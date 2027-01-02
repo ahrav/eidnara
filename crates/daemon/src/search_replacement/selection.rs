@@ -71,6 +71,29 @@ impl Bootstrap {
         }
     }
 
+    /// Whether this certificate of the family `digest` names one seed, one operation and one predecessor throughout.
+    fn binds(&self, digest: &str) -> bool {
+        self.schema == 2
+            && self.seed.shape_matches_schema()
+            && self.intent.validate().is_ok()
+            && self.seed.stage_manifest().digest() == digest
+            && self.intent.staged_seed_digest.as_deref() == Some(digest)
+            && self.intent.consumer.generation_id == self.seed.generation_id
+            && self.intent.kernel_incarnation_id == self.seed.kernel_incarnation_id
+            && self.intent.recovery_target.map(|target| target.commit_seq)
+                == Some(self.seed.checkpoint_commit_seq)
+            && self
+                .intent
+                .replacement_capture
+                .as_deref()
+                .and_then(|capture| capture.stage.as_deref())
+                == Some(&self.seed)
+            && self
+                .retiring
+                .as_ref()
+                .is_none_or(|old| self.retiring_is_bound(old))
+    }
+
     fn retiring_is_bound(&self, old: &RetiringFamily) -> bool {
         old.seed.shape_matches_schema()
             && old.seed.stage_manifest().digest() == self.intent.selected_generation
@@ -297,7 +320,7 @@ impl SearchSelection {
         self.selected
             .load()
             .as_ref()
-            .is_some_and(|family| family.names_operation(intent))
+            .is_some_and(|family| family.certificate.names_operation(intent))
     }
 
     /// Reads the selected family's coverage without gate admission: `HookGate` judges this observation, so a denial of the previous observation cannot prevent the next one.
@@ -743,29 +766,7 @@ impl SearchSelection {
         let bytes = certificate_bytes(&home)?;
         let certificate: Bootstrap =
             serde_json::from_slice(&bytes).map_err(|_| BuildError::Invalid("bootstrap corrupt"))?;
-        if certificate.schema != 2
-            || !certificate.seed.shape_matches_schema()
-            || certificate.intent.validate().is_err()
-            || certificate.seed.stage_manifest().digest() != digest
-            || certificate.intent.staged_seed_digest.as_deref() != Some(digest)
-            || certificate.intent.consumer.generation_id != certificate.seed.generation_id
-            || certificate.intent.kernel_incarnation_id != certificate.seed.kernel_incarnation_id
-            || certificate
-                .intent
-                .recovery_target
-                .map(|target| target.commit_seq)
-                != Some(certificate.seed.checkpoint_commit_seq)
-            || certificate
-                .intent
-                .replacement_capture
-                .as_deref()
-                .and_then(|capture| capture.stage.as_deref())
-                != Some(&certificate.seed)
-            || certificate
-                .retiring
-                .as_ref()
-                .is_some_and(|old| !certificate.retiring_is_bound(old))
-        {
+        if !certificate.binds(digest) {
             return Err(BuildError::Invalid("bootstrap binding mismatch"));
         }
         certificate
@@ -1155,10 +1156,10 @@ fn owner_only_bytes(record: &Path) -> Result<Vec<u8>, BuildError> {
     Ok(bytes)
 }
 
-impl SelectedFamily {
-    /// Whether `intent` is the operation this family's certificate bound at selection. Consumed episodes, the capture record, and the prior disable move after selection, a renewal stamps a rebuild's recording and deadline anew together, and a recertified recovery target moves only forward from the bound one.
+impl Bootstrap {
+    /// Whether `intent` is the operation this certificate bound at selection. Consumed episodes, the capture record, and the prior disable move after selection, a renewal stamps a rebuild's recording and deadline anew together, and a recertified recovery target moves only forward from the bound one.
     fn names_operation(&self, intent: &LifecycleIntent) -> bool {
-        let bound = &self.certificate.intent;
+        let bound = &self.intent;
         let renewed = intent.renewable() && intent.recorded_at != bound.recorded_at;
         let stamped = if renewed { bound } else { intent };
         bound.recovery_target.is_some()
@@ -1177,7 +1178,9 @@ impl SelectedFamily {
                     ..intent.clone()
                 }
     }
+}
 
+impl SelectedFamily {
     fn generation(&self) -> VectorGeneration {
         let seed = &self.certificate.seed;
         VectorGeneration {

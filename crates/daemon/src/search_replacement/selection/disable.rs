@@ -354,7 +354,7 @@ impl SearchSelection {
                 }
                 _ => false,
             };
-            if !family.names_operation(intent) || past_tip {
+            if !family.certificate.names_operation(intent) || past_tip {
                 return Err(BuildError::Invalid(
                     "disabled handoff differs from selected certificate",
                 ));

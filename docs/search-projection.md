@@ -27,7 +27,8 @@ are written anew: each carries the projection's identity, schema version
 included. While either names version 8 the gate refuses it, as `manifest_identity`
 or `evidence_identity`. A `retrieval.query` then answers `lane_unavailable`, and
 both plugins read the stored memories and say so. With both records in place the
-next slice records the rebuild. As in any rebuild, a query that arrives while a
+next slices record the rebuild; an authorized recovery that was not completed by its
+deadline still waits for its operator. As in any rebuild, a query that arrives while a
 slice holds the manager waits for it and can end as `deadline`.
 A data home without admission records serves no projection, before and after.
 
@@ -288,13 +289,16 @@ Current record.
 
 A replacement that was selected under another identity and not completed, as when
 an update that changes the schema version stops the daemon between two slices, is
-opened by no slice. The first slice that finds it completes its record on the
-certificate alone (`SearchSelection::complete_unopened`): it removes the family that
-the replacement replaced, retires that family's consumer, and writes the record
-Current. It then asks for the rebuild that the changed identity earns, which
-replaces the unopened family and retires its consumer. A rebuild's record is
-completed so whatever is left of its deadline, an authorized recovery's only within
-the bound its operator authorized.
+opened by no slice. The completion slice completes its record on the certificate
+alone (`SearchSelection::complete_unopened`), within the record's deadline and
+allowance and under the admissions that any completion takes: it removes the family
+that the replacement replaced, retires that family's consumer through the commit it
+had acknowledged, and writes the record Current. No receipt is written, since the
+replacement's own file stays closed. The next slice asks for the rebuild that a
+Current family of another identity earns, which replaces the unopened family and
+retires its consumer. A replacement whose consumer the Kernel does not know, as
+behind a restore of a copy made before the selection, is left as it is and the slice
+reports it.
 
 A staging temp that a killed stager left, and a replaced seed whose removal was
 cut, are removed under the exclusive lifecycle lock by the next stage and by the

@@ -858,6 +858,16 @@ impl SearchLifecycleOwner {
         }
         // The record is stamped at a clock read after the waits above and after the lifecycle handle opens, so the renewed attempt gets its whole bound; a renewal the waits made no longer due records nothing.
         let renew = || -> Result<Option<LifecycleIntent>, BuildError> {
+            let mut expired = expired;
+            // A staged seed's certificate binds the accounting that the renewal stamps anew. The selected one is taken up by its certificate all the same; any other is discarded, and the renewed attempt builds it again.
+            if expired.staged_seed_digest.is_some() {
+                let selection = selection.ok_or(BuildError::Invalid("search unavailable"))?;
+                if !selection.staged_is_selected(&expired)? {
+                    let gate = self.admission.gate();
+                    selection.abandon_staged(&self.kernel, gate, &expired, budget)?;
+                    expired.staged_seed_digest = None;
+                }
+            }
             let lifecycle = ProjectionLifecycle::open(&self.home)?;
             let now = crate::now_ms();
             if !expired.renewal_due(now) {
@@ -1310,35 +1320,6 @@ impl SearchLifecycleOwner {
         // Work on an active record ends within the record's own deadline and starts only outside the margin before it; a completed record is revalidated under the slice's bound alone. A record whose deadline has passed, or whose renewal is due, is observed under nothing, but the records stay installed with no coverage so a cleanup keeps its evidence while every hook is denied; the loop renews a record whose renewal is due, and an expired authorized recovery waits for the operator.
         let now = crate::now_ms();
         let renewal_due = !completed && intent.renewal_due(now);
-        // Two records with a staged seed are settled ahead of the deadline, within the bound of an authorized recovery: one whose seed was selected under another identity, which no slice opens, is completed unopened and asks for the rebuild that the identity earns, and the seed of a lapsed rebuild that is not selected is discarded, since its certificate binds the accounting that the renewal stamps anew.
-        if !completed
-            && intent.staged_seed_digest.is_some()
-            && (intent.renewable() || now <= intent.episodes.deadline)
-        {
-            let selected = match selection.staged_is_selected(&intent) {
-                Ok(selected) => selected,
-                Err(error) => return SliceOutcome::Blocked(error.to_string()),
-            };
-            let built = selection.selected_seed_identity().filter(|_| selected);
-            let earned = built.and_then(|built| identity_mismatch_cause(&built, &identity));
-            if earned.is_some() || (renewal_due && !selected) {
-                if let Refresh::Closed(closed) =
-                    self.refresh(&inputs, Some(selection), &identity, &budget)
-                {
-                    return blocked(closed);
-                }
-                let gate = self.admission.gate();
-                let settled = match earned {
-                    Some(_) => selection.complete_unopened(&self.kernel, gate, &intent, &budget),
-                    None => selection.abandon_staged(&self.kernel, gate, &intent, &budget),
-                };
-                match (settled, earned) {
-                    (Err(error), _) => return SliceOutcome::Blocked(error.to_string()),
-                    (Ok(()), Some(cause)) => return SliceOutcome::Rebuild(cause),
-                    (Ok(()), None) => {}
-                }
-            }
-        }
         let deadline_at = (!completed).then(|| {
             let until = u64::try_from(intent.episodes.deadline.saturating_sub(now)).unwrap_or(0);
             Instant::now() + Duration::from_millis(until)

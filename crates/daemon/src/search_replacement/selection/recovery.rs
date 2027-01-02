@@ -256,14 +256,7 @@ impl SearchSelection {
             _ => return Err(BuildError::Intent(IntentRefusal::Disabled).into()),
         };
         self.check_recovery_kernel(kernel, budget, &intent.attempt_id)?;
-        let selected = GenerationStore::open(Some(&self.data_home))
-            .map_err(BuildError::from)?
-            .read_search_current()
-            .map_err(BuildError::from)?;
-        let is_selected = intent
-            .staged_seed_digest
-            .as_ref()
-            .is_some_and(|digest| selected == CurrentProfile::Current(digest.clone()));
+        let is_selected = self.staged_is_selected(&intent)?;
         if completed {
             if !is_selected {
                 return Err(BuildError::Invalid("completed selection missing").into());
@@ -284,7 +277,7 @@ impl SearchSelection {
                 .load_full()
                 .ok_or(BuildError::Invalid("missing selected owner"))?;
             // A completed target is a commit the family applied, so it lies at or before the checkpoint the reopen validated.
-            if !family.names_operation(&intent)
+            if !family.certificate.names_operation(&intent)
                 || intent.recovery_target.is_none_or(|target| {
                     target.commit_seq > validated.report.checkpoint.checkpoint_commit_seq
                 })
@@ -364,12 +357,21 @@ impl SearchSelection {
         if lifecycle.read() != ControlState::Intent(intent.clone()) {
             return Err(BuildError::Invalid("recovery operation changed").into());
         }
+        // A family of another identity is opened by no slice, so its record is completed on its certificate.
+        if self.selected_seed_identity().is_some_and(|built| {
+            built != self.identity
+                && built.kernel_incarnation_id == self.identity.kernel_incarnation_id
+        }) {
+            self.complete_unopened(kernel, gate, spec, budget, intent, &transaction)?;
+            observer(RecoveryEvent::Current);
+            return Ok(RecoveryProgress::Current);
+        }
         let reopened = self.reopen_locked(kernel, gate, budget, &transaction)?;
         let family = self
             .selected
             .load_full()
             .ok_or(BuildError::Invalid("missing selected owner"))?;
-        if !family.names_operation(&intent) {
+        if !family.certificate.names_operation(&intent) {
             return Err(BuildError::Invalid("selected operation differs").into());
         }
         observer(RecoveryEvent::BeforeEpisode);
@@ -553,47 +555,62 @@ impl SearchSelection {
         Ok(staged.is_some_and(|staged| selected == CurrentProfile::Current(staged)))
     }
 
-    /// Completes `intent`, whose selected replacement was built under another identity, without opening that family: what was left to do for it is the retirement of its predecessor, which the certificate alone binds. The predecessor's family is removed whole, so its consumer is retired at whatever commit it had reached. The completed family serves no reader of this identity, and the rebuild that follows replaces it and retires its consumer. Every step is found done by a repeated call.
+    /// Completes `intent`, whose selected replacement was built under another identity, without opening that family. What was left to do for it is the retirement of its predecessor, and the certificate alone binds that. The predecessor's family is removed whole, so its consumer is retired at whatever commit it had reached. The completed family serves no reader of this identity; the rebuild that a Current family of another identity earns replaces it and retires its consumer.
     ///
     /// # Errors
     ///
-    /// Returns the refusal of a changed record or certificate, and the kernel's or the lifecycle's own; the record stays as it was.
-    pub fn complete_unopened(
+    /// Returns the refusal of an operation that the certificate does not name, of a kernel that does not know the replacement's consumer, of a spent allowance or a passed deadline, and the gate's, the kernel's and the lifecycle's own. Each step is found done by a repeated call.
+    fn complete_unopened(
         &self,
         kernel: &KernelStore,
         gate: &HookGate,
-        intent: &LifecycleIntent,
+        spec: &ReplacementSpec,
         budget: &EvalBudget,
+        mut intent: LifecycleIntent,
+        transaction: &LifecycleTransactionLock,
     ) -> Result<(), BuildError> {
         let lifecycle = ProjectionLifecycle::open(&self.data_home)?;
-        let transaction = LifecycleTransactionLock::acquire_exclusive(Some(&self.data_home))?;
-        if lifecycle.admitted_intent(gate)?.0 != *intent {
-            return Err(BuildError::Invalid("recovery operation changed"));
-        }
-        let digest = intent.staged_seed_digest.as_deref().unwrap_or_default();
+        #[cfg(feature = "test-support")]
+        let lifecycle = self.recovery_lifecycle(lifecycle);
+        let digest = intent.staged_seed_digest.clone().unwrap_or_default();
+        let selected =
+            GenerationStore::open(Some(&self.data_home))?.reconcile_search(transaction)?;
         let certificate: Bootstrap =
-            serde_json::from_slice(&certificate_bytes(&self.family_home(digest)?)?)
+            serde_json::from_slice(&certificate_bytes(&self.family_home(&digest)?)?)
                 .map_err(|_| BuildError::Invalid("bootstrap corrupt"))?;
-        if certificate.intent.attempt_id != intent.attempt_id
-            || certificate.seed.stage_manifest().digest() != digest
+        if selected != CurrentProfile::Current(digest.clone())
+            || !certificate.binds(&digest)
+            || !certificate.names_operation(&intent)
         {
             return Err(BuildError::Invalid("selected operation differs"));
         }
+        let incarnation = kernel
+            .capture_commit_read_target_within_budget(budget)?
+            .incarnation;
+        let reached =
+            |consumer: &str| kernel.outbox_consumer_checkpoint_within_budget(budget, consumer);
+        // A kernel restored from a copy made before the selection knows the predecessor alone, which then stays.
+        if reached(&intent.consumer.consumer_id)?
+            .is_none_or(|ack| ack < certificate.seed.checkpoint_commit_seq)
+        {
+            return Err(BuildError::FamilyPrefix(
+                "selected consumer checkpoint mismatch",
+            ));
+        }
+        intent.episodes = lifecycle.consume_expected_episode(gate, &intent, wall_ms()?)?;
+        let check = |intent| self.check_recovery_admission(gate, spec, budget, intent);
         if let Some(old) = &certificate.retiring {
-            if !certificate.retiring_is_bound(old) {
-                return Err(BuildError::Invalid("retirement binding mismatch"));
-            }
-            self.remove_retiring_family(old, &transaction)?;
-            let tip = kernel.capture_commit_read_target_within_budget(budget)?;
-            let consumer = &old.consumer.consumer_id;
-            let reached = kernel.outbox_consumer_checkpoint_within_budget(budget, consumer)?;
-            if let Some(reached) = reached {
-                retire_consumer(kernel, old, digest, reached, tip.incarnation, budget)?;
+            check(&intent)?;
+            self.remove_retiring_family(old, transaction)?;
+            if let Some(through) = reached(&old.consumer.consumer_id)? {
+                check(&intent)?;
+                retire_consumer(kernel, old, &digest, through, incarnation, budget)?;
             }
         }
-        let disposal = Disposal::Completed(intent);
-        self.dispose_construction(kernel, gate, &lifecycle, disposal, &transaction, budget)?;
-        let cleaned = lifecycle.finish_construction(gate, intent)?;
+        let disposal = Disposal::Completed(&intent);
+        self.dispose_construction(kernel, gate, &lifecycle, disposal, transaction, budget)?;
+        let cleaned = lifecycle.finish_construction(gate, &intent)?;
+        check(&cleaned)?;
         Ok(lifecycle.complete(gate, &cleaned)?)
     }
 

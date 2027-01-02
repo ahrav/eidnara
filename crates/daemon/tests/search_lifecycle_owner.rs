@@ -2085,9 +2085,9 @@ async fn a_staged_rebuild_found_lapsed_by_a_start_is_renewed_and_completed() {
         let owner = owner(home, &corpus.kernel);
         let outcome = owner.run_slice(&slice_budget());
         assert!(matches!(outcome, SliceOutcome::Expired), "{outcome:?}");
-        assert_eq!(staged.exists(), selected);
         let renewed = owner.renew_expired_rebuild(&slice_budget()).unwrap();
         assert!(renewed.unwrap().episodes.deadline > now());
+        assert_eq!(staged.exists(), selected);
         if selected {
             let outcome = owner.run_slice(&slice_budget());
             assert!(
@@ -2121,7 +2121,95 @@ fn select_the_replaced_family(
     std::fs::write(selector, value.to_string()).unwrap();
 }
 
-/// A daemon that stops between the slice that selects a replacement and the one that completes it leaves a record whose family only a build of the same identity opens. A start under another identity completes the record unopened and asks for the rebuild its identity earns: where the replacement was the home's first build, where it replaced a family, which is then removed and whose consumer is retired, and where an authorized recovery built it. A cut that leaves the record as it was behind every other step changes nothing. A rebuild whose deadline has passed is completed too, and an authorized recovery waits for its operator. A replacement that was staged and not yet selected is built anew under its own record, a lapsed one once it is renewed. Of all the consumers the rebuilt family's alone stays registered.
+/// Opens an owner over `home` whose tokenizer, and the records that admit `hooks`, are of another identity than the fixture's.
+fn retokenized_owner(
+    home: &Path,
+    corpus: &Corpus,
+    hooks: &[ProjectionHook],
+) -> SearchLifecycleOwner {
+    let mut running = identity(&kernel_incarnation_id(home));
+    running.tokenizer_fingerprint = RETOKENIZED.to_owned();
+    write_records(
+        home,
+        &manifest_json(&running, hooks),
+        &campaign_json(&running),
+    );
+    let mut lane = support::embedding_fixtures::lane(support::embedding_fixtures::FINGERPRINT);
+    lane.fingerprint = RETOKENIZED.to_owned();
+    SearchLifecycleOwner::for_home(
+        home,
+        Arc::clone(&corpus.kernel),
+        support::embedding_fixtures::component_with_lane(
+            &TestEngine::new(),
+            LocalEmbeddingsLimits::default(),
+            lane,
+        ),
+    )
+}
+
+/// A replacement of another identity is completed unopened within the bounds of its record alone. Each refusal leaves the record, the replaced family and its consumer as they were: an allowance that earlier slices spent, a record that the certificate does not name, a hook that the running records do not admit, and a Kernel that does not know the replacement's consumer, as one restored from a copy made before the selection.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_replacement_of_another_identity_is_completed_within_its_records_bounds_alone() {
+    for (case, refusal) in [
+        ("spent", "allowance"),
+        ("another operation", "selected operation differs"),
+        ("no bootstrap", "embedding.bootstrap is not enabled"),
+        ("restored", "selected consumer checkpoint mismatch"),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let corpus = Corpus::open(home);
+        corpus.seed();
+        corpus.publish("a-row", "alpha text");
+        records(home);
+        let replaced = converge_once(home, &corpus).await;
+        let first = owner(home, &corpus.kernel);
+        let _ = first.run_slice(&slice_budget());
+        let recorded = first.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+        assert!(recorded.unwrap().is_some());
+        let unfinished = stop_behind_the_selection(home, first).await;
+        let mut hooks = ProjectionHook::ALL.to_vec();
+        match case {
+            "spent" => {
+                rewrite_record(home, |it| it.episodes.consumed = it.episodes.allowance);
+            }
+            "another operation" => {
+                rewrite_record(home, |it| it.episodes.deadline -= 1);
+            }
+            "no bootstrap" => hooks.retain(|hook| *hook != ProjectionHook::EmbeddingBootstrap),
+            _ => {
+                let consumer = &unfinished.consumer.consumer_id;
+                let reached = corpus.kernel.outbox_consumer_checkpoint(consumer);
+                let commit = kernel::CommitIntent {
+                    producer: "test".to_owned(),
+                    operation_key: "forget".to_owned(),
+                    request_digest: "0".repeat(64),
+                    actor: "test".to_owned(),
+                    cause: "a kernel that does not know the consumer".to_owned(),
+                };
+                let forgotten = corpus.kernel.commit(commit, |envelope| {
+                    envelope.retire_outbox_consumer(consumer, reached.unwrap().unwrap(), now())?;
+                    Ok(String::new())
+                });
+                forgotten.unwrap();
+            }
+        }
+        let stood = control(home);
+        let owner = retokenized_owner(home, &corpus, &hooks);
+        let outcome = owner.run_slice(&slice_budget());
+        assert!(
+            matches!(&outcome, SliceOutcome::Blocked(reason) if reason.contains(refusal)),
+            "{case}: {outcome:?}"
+        );
+        assert_eq!(control(home), stood, "{case}");
+        assert!(replaced.exists(), "{case}");
+        let old = corpus.kernel.outbox_consumer_checkpoint(CONSUMER);
+        assert!(old.unwrap().is_some(), "{case}");
+        owner.shutdown().await.unwrap();
+    }
+}
+
+/// A daemon that stops between the slice that selects a replacement and the one that completes it leaves a record whose family only a build of the same identity opens. A start under another identity completes the record unopened, and the next slice asks for the rebuild its identity earns: where the replacement was the home's first build, where it replaced a family, which is then removed and whose consumer is retired, and where an authorized recovery built it. A cut that leaves the record as it was behind every other step changes nothing. A rebuild whose deadline has passed is renewed first, and an authorized recovery waits for its operator. A replacement that was staged and not yet selected is built anew under its own record, a lapsed one once it is renewed. Of all the consumers the rebuilt family's alone stays registered.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_replacement_selected_under_another_identity_is_rebuilt() {
     for (built_by, lapsed) in [
@@ -2162,33 +2250,17 @@ async fn a_replacement_selected_under_another_identity_is_rebuilt() {
             support::projection_gate::lapse_staged_record(home);
         }
         let unfinished_record = std::fs::read(&record).unwrap();
-
-        let mut running = identity(&kernel_incarnation_id(home));
-        running.tokenizer_fingerprint = RETOKENIZED.to_owned();
-        write_records(
-            home,
-            &manifest_json(&running, &ProjectionHook::ALL),
-            &campaign_json(&running),
-        );
-        let mut lane = support::embedding_fixtures::lane(support::embedding_fixtures::FINGERPRINT);
-        lane.fingerprint = RETOKENIZED.to_owned();
-        let owner = SearchLifecycleOwner::for_home(
-            home,
-            Arc::clone(&corpus.kernel),
-            support::embedding_fixtures::component_with_lane(
-                &TestEngine::new(),
-                LocalEmbeddingsLimits::default(),
-                lane,
-            ),
-        );
+        let owner = retokenized_owner(home, &corpus, &ProjectionHook::ALL);
         if built_by == "a rebuild, unselected" {
             select_the_replaced_family(home, &unfinished);
-            if lapsed {
-                let outcome = owner.run_slice(&slice_budget());
-                assert!(matches!(outcome, SliceOutcome::Expired), "{outcome:?}");
-                let renewed = owner.renew_expired_rebuild(&slice_budget()).unwrap();
-                assert!(renewed.is_some());
-            }
+        }
+        if built_by != "a recovery" && lapsed {
+            let outcome = owner.run_slice(&slice_budget());
+            assert!(matches!(outcome, SliceOutcome::Expired), "{outcome:?}");
+            let renewed = owner.renew_expired_rebuild(&slice_budget()).unwrap();
+            assert!(renewed.is_some());
+        }
+        if built_by == "a rebuild, unselected" {
             assert!(drive(&owner, 20, || current_attempt(home).is_some()).await < 20);
             let (attempt, cause) = current_attempt(home).unwrap();
             assert_eq!((attempt, cause), (unfinished.attempt_id, unfinished.cause));
@@ -2206,10 +2278,11 @@ async fn a_replacement_selected_under_another_identity_is_rebuilt() {
             owner.shutdown().await.unwrap();
             continue;
         }
+        let unfinished_record = std::fs::read(&record).unwrap();
         for cut in [true, false] {
             let outcome = owner.run_slice(&slice_budget());
             assert!(
-                matches!(outcome, SliceOutcome::Rebuild(Cause::TokenizerMismatch)),
+                matches!(outcome, SliceOutcome::Advanced(RecoveryProgress::Current)),
                 "{built_by}, lapsed {lapsed}: {outcome:?}"
             );
             assert!(matches!(control(home), ControlState::Current(_)));
@@ -9038,41 +9111,44 @@ async fn an_expired_rebuild_holding_an_unselected_staged_seed_is_renewed_without
     owner.shutdown().await.unwrap();
 }
 
-/// A renewal whose lifecycle write is refused, here because another holder has the lifecycle directory locked, leaves the expired record as it was and installs the records with no coverage again, so no reader pins the expired record; the renewal succeeds once the lock is released.
+/// A renewal whose lifecycle write is refused, here because another holder has the lifecycle directory locked, leaves the expired record as it was and installs the records with no coverage again, so no reader pins the expired record; the renewal succeeds once the lock is released. The same holds where the record names a staged seed that the renewal discards first.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_refused_renewal_leaves_the_expired_record_and_admits_no_reader() {
-    let root = tempfile::tempdir().unwrap();
-    let home = root.path();
-    let corpus = Corpus::open(home);
-    corpus.seed();
-    let owner = current_owner(home, &corpus);
-    owner
-        .request_rebuild(Cause::CatchUpHoldLost, now(), &slice_budget())
-        .unwrap()
-        .expect("a Current record takes the rebuild");
-    step_clock_past_deadline(home);
-    assert!(matches!(
-        owner.run_slice(&slice_budget()),
-        SliceOutcome::Expired
-    ));
-    let record = home.join("search-lifecycle").join("intent.json");
-    let bytes = std::fs::read(&record).unwrap();
-    let held = std::fs::File::open(home.join("search-lifecycle")).unwrap();
-    rustix::fs::flock(&held, rustix::fs::FlockOperation::NonBlockingLockExclusive).unwrap();
-    assert!(owner.renew_expired_rebuild(&slice_budget()).is_err());
-    assert_eq!(std::fs::read(&record).unwrap(), bytes);
-    assert!(
-        owner.pin(&slice_budget()).is_err(),
-        "the expired record admits no reader"
-    );
-    drop(held);
-    assert!(
+    for staged in [None, Some("e".repeat(64))] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let corpus = Corpus::open(home);
+        corpus.seed();
+        let owner = current_owner(home, &corpus);
         owner
-            .renew_expired_rebuild(&slice_budget())
+            .request_rebuild(Cause::CatchUpHoldLost, now(), &slice_budget())
             .unwrap()
-            .is_some()
-    );
-    owner.shutdown().await.unwrap();
+            .expect("a Current record takes the rebuild");
+        rewrite_record(home, |intent| intent.staged_seed_digest = staged);
+        step_clock_past_deadline(home);
+        assert!(matches!(
+            owner.run_slice(&slice_budget()),
+            SliceOutcome::Expired
+        ));
+        let record = home.join("search-lifecycle").join("intent.json");
+        let bytes = std::fs::read(&record).unwrap();
+        let held = std::fs::File::open(home.join("search-lifecycle")).unwrap();
+        rustix::fs::flock(&held, rustix::fs::FlockOperation::NonBlockingLockExclusive).unwrap();
+        assert!(owner.renew_expired_rebuild(&slice_budget()).is_err());
+        assert_eq!(std::fs::read(&record).unwrap(), bytes);
+        assert!(
+            owner.pin(&slice_budget()).is_err(),
+            "the expired record admits no reader"
+        );
+        drop(held);
+        assert!(
+            owner
+                .renew_expired_rebuild(&slice_budget())
+                .unwrap()
+                .is_some()
+        );
+        owner.shutdown().await.unwrap();
+    }
 }
 
 /// A manifest whose `B_recovery_ms` lies within the one-second start margin leaves a renewal no time any slice could start in, so the renewal is refused before admission is touched: the expired record stays as written and admits no reader.
