@@ -2668,6 +2668,14 @@ fn pairs(served: &Value) -> Vec<String> {
     calls.map(str::to_owned).collect()
 }
 
+/// Brings the session's state to one that a hook or an edit leaves behind.
+fn edit_state(store: &MemoryStore, edit: impl FnOnce(&mut memory_store::ModuleMeta)) {
+    let mut loaded = store.load(SESSION).unwrap();
+    edit(&mut loaded.meta);
+    let (version, core) = (loaded.row_version, &loaded.core);
+    store.commit(SESSION, version, core, &loaded.meta).unwrap();
+}
+
 /// Folds the messages of `rows` behind the first `folded`.
 fn fold(store: &MemoryStore, rows: &[Value], folded: usize) {
     let last = rows.last().unwrap();
@@ -2941,12 +2949,12 @@ async fn a_fold_over_a_withheld_call_leaves_the_list_that_was_written_behind_it(
         // The window still shows the folded call to a pass that defers, which takes nothing more.
         let again = pass(&handler, configured(harness, &window, "cfg3")).await;
         assert_eq!(again["action"], "SOFT+", "{again}");
-        let mut loaded = store.load(SESSION).unwrap();
-        assert_eq!(loaded.meta.synthetic_todo.is_some(), !is_followed);
-        loaded.meta.last_todo_state_owner_message_id = None;
-        loaded.meta.last_todo_state_place = None;
-        let (version, meta) = (loaded.row_version, loaded.meta);
-        store.commit(SESSION, version, &loaded.core, &meta).unwrap();
+        let meta = store.load(SESSION).unwrap().meta;
+        assert_eq!(meta.synthetic_todo.is_some(), !is_followed);
+        edit_state(&store, |meta| {
+            meta.last_todo_state_owner_message_id = None;
+            meta.last_todo_state_place = None;
+        });
         pass(&handler, configured(harness, &window, "cfg3")).await;
         let kept = store.load(SESSION).unwrap().meta.last_todo_state;
         assert_eq!(kept, meta.last_todo_state);
@@ -3051,22 +3059,26 @@ async fn a_followed_fold_over_a_withheld_call_goes_by_what_the_window_shows_of_t
     let served = pass(&handler, configured(harness, &window, "cfg3")).await;
     assert_eq!(pairs(&served), ["the third list"], "{served}");
 
-    // An edit took the messages up to the older list, so the place of that list is a number of another message now.
-    let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
-    let ahead =
-        ["u6", "u7", "u8"].map(|id| [ask(id), row(harness, &id.replace('u', "a"), "step, say")]);
-    let whole = [&ahead.concat()[..], &superseded].concat();
-    rendered(&handler, harness, &whole[..8], "cfg1").await;
-    pass(&handler, configured(harness, &whole, "cfg1")).await;
-    let behind = ["u3", "u4", "u5", "u9"]
-        .map(|id| [ask(id), row(harness, &id.replace('u', "b"), "step, say")]);
-    let mut edited = [&newer[..], &behind.concat()].concat();
-    // The last message of the window stands at the number that the place names. It is empty and has no block.
-    edited.truncate(7);
-    edited.push(row(harness, "b7", "nothing"));
-    fold(&store, &newer, 0);
-    folds(&handler, &edited, "cfg2").await;
-    assert_eq!(store.load(SESSION).unwrap().meta.last_todo_state, None);
+    // An edit took the messages up to the older list, so the place of that list is a number of another message now. Where
+    // that is the last message of the window, it is empty and has no block.
+    for is_empty in [false, true] {
+        let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
+        let ahead = ["u6", "u7", "u8"]
+            .map(|id| [ask(id), row(harness, &id.replace('u', "a"), "step, say")]);
+        let whole = [&ahead.concat()[..], &superseded].concat();
+        rendered(&handler, harness, &whole[..8], "cfg1").await;
+        pass(&handler, configured(harness, &whole, "cfg1")).await;
+        let behind = ["u3", "u4", "u5", "u9"]
+            .map(|id| [ask(id), row(harness, &id.replace('u', "b"), "step, say")]);
+        let mut edited = [&newer[..], &behind.concat()].concat();
+        if is_empty {
+            edited.truncate(7);
+            edited.push(row(harness, "b7", "nothing"));
+        }
+        fold(&store, &newer, 0);
+        folds(&handler, &edited, "cfg2").await;
+        assert_eq!(store.load(SESSION).unwrap().meta.last_todo_state, None);
+    }
 
     // The current list repeats the older one, whose pair stands ahead of the tail, also where the store masks the text.
     let secret = ["Rotate password", "=", "hunter-two"].concat();
@@ -3101,11 +3113,8 @@ async fn a_followed_fold_over_a_withheld_call_goes_by_what_the_window_shows_of_t
 
     // The tool was listed in the middle of the session, and the pair waits for a message past the window.
     let (handler, store, _dir, project) = bound(Arc::default(), harness, &[]).await;
-    let turns = [
-        &superseded[..],
-        &[ask("u3"), row(harness, "a5", "step, say")],
-    ]
-    .concat();
+    let said = row(harness, "a5", "step, say");
+    let turns = [&superseded[..], &[ask("u3"), said]].concat();
     rendered(&handler, harness, &turns, "cfg1").await;
     let anchor = || store.load(SESSION).unwrap().meta.synthetic_todo?.anchor_mid;
     assert_eq!(anchor().as_deref(), Some("a5"));
@@ -3117,32 +3126,50 @@ async fn a_followed_fold_over_a_withheld_call_goes_by_what_the_window_shows_of_t
     assert_eq!(anchor().as_deref(), Some("a5"));
 }
 
-/// Pi's calls lose what stands behind the bar of their id, so two calls of one step can share one. Rejects a pass that takes
-/// the first result of that id for the to-do call's own.
+/// Pi's calls lose what stands behind the bar of their id, so two calls of one step can share one, and a later step can use
+/// one again. Rejects a pass that takes the result of another call, and one that asks each result for its tool's name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_withheld_call_goes_by_the_result_of_its_own_tool() {
+async fn a_withheld_call_goes_by_its_own_result() {
     let harness = "pi";
-    for is_refused in [true, false] {
-        let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
-        let [older, newer] = two_lists(harness);
-        let mut answer = to_do(harness, "a3", "the newer list");
+    let [older, newer] = two_lists(harness);
+    let made = |id: &str| {
+        let mut rows = to_do(harness, "a3", "the newer list");
+        rows[0]["message"]["content"][0]["id"] = json!(id);
+        rows[1]["message"]["toolCallId"] = json!(id);
+        rows
+    };
+    let shared = |is_refused: bool| {
+        let (mut rows, mut ran) = (made("c|two"), row(harness, "b3", "result bash"));
         let bash = json!({ "type": "toolCall", "id": "c|one", "name": "bash", "arguments": { "command": "made" } });
-        answer[0]["message"]["content"][0]["id"] = json!("c|two");
-        let written = answer[0]["message"]["content"][0].take();
-        answer[0]["message"]["content"] = json!([bash, written]);
-        answer[1]["message"]["toolCallId"] = json!("c|two");
-        answer[1]["message"]["isError"] = json!(is_refused);
-        let mut ran = row(harness, "b3", "result bash");
+        rows[0]["message"]["content"] = json!([bash, rows[0]["message"]["content"][0]]);
+        rows[1]["message"]["isError"] = json!(is_refused);
         ran["message"]["toolCallId"] = json!("c|one");
         ran["message"]["isError"] = json!(!is_refused);
-        answer.insert(1, ran);
+        rows.insert(1, ran);
+        rows
+    };
+    let mut unnamed = made("c");
+    unnamed[1]["message"]["toolName"] = Value::Null;
+    unnamed[1]["message"]["isError"] = json!(true);
+    // The withheld call has no result, and a later step uses its id again.
+    let mut again = made("c");
+    (again[0]["id"], again[1]["id"]) = (json!("a4"), json!("a4-result"));
+    again[0]["message"]["content"][0]["arguments"] = json!({});
+    again[1]["message"]["isError"] = json!(true);
+    let reused = [&made("c")[..1], &[row(harness, "u5", "ask")], &again].concat();
+    for (answer, is_refused) in [
+        (shared(true), true),
+        (shared(false), false),
+        (unnamed, true),
+        (reused, false),
+    ] {
+        let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
         let turns = [&older[..], &newer[..3], &answer].concat();
         rendered(&handler, harness, &older, "cfg1").await;
         fold(&store, &turns, 0);
         let window = [&turns[..], &[row(harness, "u4", "ask")]].concat();
         let served = pass(&handler, configured(harness, &window, "cfg2")).await;
-        let shown: &[&str] = if is_refused { &["the older list"] } else { &[] };
-        assert_eq!(pairs(&served), shown, "{served}");
+        assert_eq!(pairs(&served).len(), usize::from(is_refused), "{served}");
     }
 }
 
@@ -3174,30 +3201,15 @@ async fn a_pair_whose_call_is_folded_stays_behind_the_result_that_is_not() {
     let harness = "pi";
     let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[]).await;
     let [older, _] = two_lists(harness);
-    let step = [
-        row(harness, "a2", "call bash"),
-        row(harness, "a2-result", "result bash"),
-    ];
-    let turns = [&older[..], &[row(harness, "u2", "ask")], &step].concat();
+    let step = [("u2", "ask"), ("a2", "call bash"), ("b2", "result bash")];
+    let step = step.map(|(id, shown)| row(harness, id, shown));
+    let turns = [&older[..], &step].concat();
     rendered(&handler, harness, &turns, "cfg1").await;
     fold(&store, &older, 0);
     rendered(&handler, harness, &turns, "cfg2").await;
-    let mut loaded = store.load(SESSION).unwrap();
-    assert_eq!(
-        loaded
-            .meta
-            .synthetic_todo
-            .as_ref()
-            .unwrap()
-            .anchor_mid
-            .as_deref(),
-        Some("a2")
-    );
-    loaded.meta.last_todo_state = None;
-    let version = loaded.row_version;
-    store
-        .commit(SESSION, version, &loaded.core, &loaded.meta)
-        .unwrap();
+    let pair = store.load(SESSION).unwrap().meta.synthetic_todo.unwrap();
+    assert_eq!(pair.anchor_mid.as_deref(), Some("a2"));
+    edit_state(&store, |meta| meta.last_todo_state = None);
     let call = turns.len() - 1;
     fold(&store, &turns[..call], older.len());
     let served = pass(&handler, configured(harness, &turns, "cfg3")).await;
@@ -3276,13 +3288,10 @@ async fn a_followed_window_clears_a_list_of_no_known_place_and_the_pair_with_its
     rendered(&handler, harness, &older, "cfg1").await;
     fold(&store, &older, 0);
     rendered(&handler, harness, &turns[..=older.len()], "cfg2").await;
-    let mut loaded = store.load(SESSION).unwrap();
-    loaded.meta.last_todo_state_owner_message_id = None;
-    loaded.meta.last_todo_state_place = None;
-    let version = loaded.row_version;
-    store
-        .commit(SESSION, version, &loaded.core, &loaded.meta)
-        .unwrap();
+    edit_state(&store, |meta| {
+        meta.last_todo_state_owner_message_id = None;
+        meta.last_todo_state_place = None;
+    });
     let mut followed = configured(harness, &turns, "cfg2");
     followed["suffix_follows"] = json!(true);
     let served = pass(&handler, followed.clone()).await.to_string();

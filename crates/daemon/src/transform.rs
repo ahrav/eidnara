@@ -6749,7 +6749,7 @@ fn apply_once(
     if let Some(taken) = taken {
         let owner = meta.last_todo_state_owner_message_id.as_ref();
         let place = meta.last_todo_state_place.as_ref();
-        let end = (req.projection.live_messages().last()).map(|message| message.ordinal);
+        let end = (req.projection.live_messages().next_back()).map(|message| message.ordinal);
         // The newest durable list of the owner's message. Where it is not the stored one, no pass has read it.
         let held = live.iter().rposition(|block| {
             let is_owner = owner == Some(&block.mid)
@@ -9651,17 +9651,20 @@ fn newest_todo_call_is_withheld(live: &[&FlatBlock], coverage: Option<u64>) -> b
 
 /// Whether `call` is a to-do call that wrote a list. A durable one counts where the capture can read its list. A withheld one
 /// goes by its result, since the harness can take a list that the daemon cannot read and refuse one that it can: an error
-/// wrote none. Without a result it counts where its input holds a list.
+/// wrote none. Two calls of a message can share an id, and then the result has to be a to-do tool's. Without a result the call
+/// counts where its input holds a list.
 fn wrote_a_list(call: &FlatBlock, live: &[&FlatBlock]) -> bool {
     let is_read = || call.hash_of_written_list().is_some();
     let is_to_do = call.name.as_deref().is_some_and(is_injected_todo_tool);
     if !call.transient || !is_to_do || call.kind_tag != "tool_call" {
         return is_read();
     }
-    let mut behind = live.iter().filter(|block| block.ordinal >= call.ordinal);
-    let result = behind.find(|it| {
-        it.tool_call_id == call.tool_call_id
-            && matches!(it.wire.kind(), wire::BlockKind::ToolResult { tool_name, .. } if is_injected_todo_tool(tool_name))
+    let is_alone = call.arc_id.as_ref() == Some(&call.id);
+    let result = live.iter().find(|it| match it.wire.kind() {
+        wire::BlockKind::ToolResult { tool_name, .. } => {
+            it.arc_id == call.arc_id && (is_alone || is_injected_todo_tool(tool_name))
+        }
+        _ => false,
     });
     result.map_or_else(is_read, |it| {
         matches!(it.output_kind, Some("text" | "json" | "content"))
