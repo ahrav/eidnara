@@ -138,9 +138,10 @@ interface Mutant {
   line: string;
   /** The bytes of the line that hold the fault: the member or the entry, or the closing brace of an object that lacks one. */
   span: [number, number];
-  /** The count of places in the request, and under `top`, that the line holds. */
+  /** The count of places in the request, under `top`, and in the entry of `top` on the way to the fault, each with itself. */
   places: number;
   under: number;
+  within: number;
 }
 
 const RID = "RIDXXXX";
@@ -155,7 +156,7 @@ const OTHER_TYPE = (n: Node): Node[] => {
 function* mutantsOf(label: string, value: Record<string, unknown>, entries?: number[]): Generator<Mutant> {
   const op = Object.keys(value)[0];
   let count = 0;
-  const emit = (root: Node, fault: object | [number, number], m: Omit<Mutant, "id" | "base" | "op" | "line" | "span" | "places" | "under">): Mutant => {
+  const emit = (root: Node, fault: object | [number, number], m: Omit<Mutant, "id" | "base" | "op" | "line" | "span" | "places" | "under" | "within">): Mutant => {
     const { line, at } = write(root);
     const span = Array.isArray(fault) && typeof fault[0] === "number" ? (fault as [number, number]) : at.get(fault)!;
     if (count >= 999) throw new Error(`${label}: more than 999 lines`);
@@ -163,6 +164,8 @@ function* mutantsOf(label: string, value: Record<string, unknown>, entries?: num
     const top = request.t === "obj" ? request.members.find(([name]) => name === m.top) : undefined;
     const id = `m${String(++count).padStart(3, "0")}${label.slice(0, 3)}`;
     const byte = (i: number) => bytes(line.slice(0, i));
+    const index = /\[(\d+)\]/.exec(m.path)?.[1];
+    const entry = top && top[1].t === "list" && index !== undefined ? top[1].items[Number(index)] : undefined;
     return {
       id,
       base: label,
@@ -172,6 +175,7 @@ function* mutantsOf(label: string, value: Record<string, unknown>, entries?: num
       span: [byte(span[0]), byte(span[1])],
       places: places(request),
       under: top ? 1 + places(top[1]) : 0,
+      within: entry ? 1 + places(entry) : 0,
     };
   };
   const fresh = (): { root: Node; request: Node } => {
@@ -392,7 +396,7 @@ async function run(mutantsFile: string, outFile: string, program: string[]) {
 interface Result extends Omit<Mutant, "line"> {
   bytes: number;
   answer: { refusal?: string; [member: string]: unknown } | null;
-  note: { fault?: { what?: string; member?: string; at?: number; entry?: number; inner?: string }; outcome?: string } | null;
+  note: { fault?: { what?: string; member?: string; at?: number; entry?: number }; outcome?: string } | null;
 }
 
 const GROUP: Record<string, string> = {
@@ -417,22 +421,26 @@ const GROUP: Record<string, string> = {
   past_u64: "no integer of its range",
 };
 
+/** Whether the log's `at`, the count of bytes read where the decode stopped, stands in the fault's own text or at a byte beside it. */
+const byBytes = (r: Result): boolean => {
+  const at = r.note?.fault?.at;
+  return at !== undefined && at >= r.span[0] - 1 && at <= r.span[1] + 1;
+};
+
 /** How the log's line names the place of the fault, and how many places of the line it leaves. */
 function named(r: Result): { how: string; suspects: number } {
   const fault = r.note?.fault;
   const member = fault?.member;
-  // The prototype's members: `entry`, the index in the list, and `inner`, the member of that entry.
+  // The prototype's `entry`: the place of the entry in its list, counted from 0.
   const steps = r.path.split(/[.[\]]+/).filter(Boolean).slice(1);
   if (r.depth >= 2 && member === r.top && fault?.entry !== undefined) {
-    const entryOk = String(fault.entry) === steps[1];
-    const innerOk = r.depth === 2 || fault.inner === steps[2] || (r.depth === 3 && r.kind.startsWith("unknown") && fault.inner === undefined);
-    if (entryOk && innerOk && fault.inner !== undefined && r.depth >= 3) return { how: "entry and member", suspects: 1 };
-    if (entryOk && (r.depth === 2 || (r.depth === 3 && r.kind.startsWith("unknown")))) return { how: "entry", suspects: 1 };
-    if (entryOk) return { how: "entry", suspects: Math.max(1, Math.round(r.under / 2)) };
-    return { how: "another entry", suspects: r.under };
+    if (String(fault.entry) !== steps[1]) return { how: "another entry", suspects: r.under };
+    return { how: "entry", suspects: r.depth === 2 ? 1 : r.within };
   }
   if (r.depth === 0) return { how: member ? "another member" : "no member, and none to name", suspects: member ? r.places : 1 };
   if (r.depth === 1) {
+    // A Bind whose `existing_project` is true and whose `directory` is absent: the contract's fault is the statement.
+    if (r.kind === "absent" && r.path.endsWith(".directory") && member === "existing_project") return { how: "the member", suspects: 1 };
     if (r.top !== null && member === r.top) return { how: "the member", suspects: 1 };
     return { how: member ? "another member" : "no member", suspects: r.places };
   }
@@ -442,7 +450,7 @@ function named(r: Result): { how: string; suspects: number } {
 
 async function score(resultsFile: string) {
   const results = (await Bun.file(resultsFile).text()).split("\n").filter(Boolean).map((text) => JSON.parse(text) as Result);
-  const rows = new Map<string, { n: number; refused: number; how: Map<string, number>; suspects: number[]; whats: Map<string, number> }>();
+  const rows = new Map<string, { n: number; refused: number; bytes: number; one: number; how: Map<string, number>; suspects: number[]; whats: Map<string, number> }>();
   const escaped: string[] = [];
   const controls: string[] = [];
   for (const r of results) {
@@ -454,7 +462,7 @@ async function score(resultsFile: string) {
     const long = r.bytes > 65536 ? "over 64 KiB" : "64 KiB or less";
     const group = r.depth === 0 ? "outer form" : (GROUP[r.kind] ?? r.kind);
     const key = `${long}\t${r.depth}\t${group}`;
-    const row = rows.get(key) ?? { n: 0, refused: 0, how: new Map(), suspects: [], whats: new Map() };
+    const row = rows.get(key) ?? { n: 0, refused: 0, bytes: 0, one: 0, how: new Map(), suspects: [], whats: new Map() };
     rows.set(key, row);
     row.n++;
     if (!refused) {
@@ -462,18 +470,21 @@ async function score(resultsFile: string) {
       continue;
     }
     row.refused++;
-    const { how, suspects } = named(r);
+    const { how, suspects: byName } = named(r);
+    const suspects = byBytes(r) ? 1 : byName;
+    if (byBytes(r)) row.bytes++;
+    if (suspects === 1) row.one++;
     row.how.set(how, (row.how.get(how) ?? 0) + 1);
     row.suspects.push(suspects);
     const what = r.note?.fault?.what ?? "(no fault in the log)";
     row.whats.set(what, (row.whats.get(what) ?? 0) + 1);
   }
-  const hows = ["the member", "entry and member", "entry", "its list alone", "no member", "another member", "another entry", "no member, and none to name"];
+  const hows = ["the member", "entry", "its list alone", "no member", "another member", "another entry", "no member, and none to name"];
   const median = (values: number[]) => (values.length ? [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] : 0);
-  console.log(["line", "depth", "fault", "lines", "refused", ...hows, "median places left", "most places left", "what"].join("\t"));
+  console.log(["line", "depth", "fault", "lines", "refused", ...hows, "at in the fault's text", "one place left", "median places left", "most places left", "what"].join("\t"));
   for (const [key, row] of [...rows.entries()].sort()) {
     const whats = [...row.whats.entries()].map(([what, n]) => `${what} ${n}`).join(", ");
-    console.log([key, row.n, row.refused, ...hows.map((how) => row.how.get(how) ?? 0), median(row.suspects), Math.max(0, ...row.suspects), whats].join("\t"));
+    console.log([key, row.n, row.refused, ...hows.map((how) => row.how.get(how) ?? 0), row.bytes, row.one, median(row.suspects), Math.max(0, ...row.suspects), whats].join("\t"));
   }
   console.log(`\n# lines not refused: ${escaped.length}`);
   for (const line of escaped) console.log(`NOT_REFUSED\t${line}`);
