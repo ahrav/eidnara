@@ -911,6 +911,15 @@ function main(): void {
                 `file:${path}`,
             ]),
         );
+        // README's install file names the payload package of every platform. Those of the others stand here without a payload.
+        const payloadDeps: Record<string, string | undefined> = { [PAYLOAD_PACKAGE]: fileDeps[PAYLOAD_PACKAGE] };
+        const otherPacks = join(tmpRoot, "other-packs");
+        mkdirSync(otherPacks);
+        for (const other of PLATFORMS.filter(({ target }) => target !== OWN_PLATFORM.target)) {
+            const pack = run(["npm", "pack", "--pack-destination", otherPacks, "--silent"], { cwd: join(rootDir, packageDir(other)) });
+            assert(pack.code === 0, `npm pack ${other.package}`, describe(pack));
+            payloadDeps[other.package] = `file:${join(otherPacks, tarballName(other.package))}`;
+        }
         // The Pi extension declares its host packages as optional peers because Pi provides them at load time; the smoke project stands in for Pi, so it installs the pinned versions the package develops against.
         const piPeers = readPiPeerVersions(rootDir);
         // The leaves are absent from `dependencies` so a parent that forgets to declare one fails here.
@@ -924,9 +933,10 @@ function main(): void {
                 ),
                 ...piPeers,
             },
+            optionalDependencies: payloadDeps,
             overrides: {
                 "@eidnara/shm-native": fileDeps["@eidnara/shm-native"],
-                [PAYLOAD_PACKAGE]: fileDeps[PAYLOAD_PACKAGE],
+                ...payloadDeps,
             },
         };
         writeFileSync(
