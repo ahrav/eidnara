@@ -272,8 +272,8 @@ sessions, and a long session keeps working inside its context window where the h
   right. The model that writes a summary is told which text beside your words a record of the harness shows as added, such
   as the output of a `!` command in Pi or a file attached in OpenCode. It is shown an answer that you typed when the agent
   asked you something in OpenCode as your words, on a line of yours behind the agent's question, and an option that you chose
-  as the output of the agent's tool; so is an answer among more than 64 to one call, and where `question` is a transient
-  tool it is shown neither. The agent is told that the later statement holds, beside the history and in the tool's answer.
+  as the output of the agent's tool; where `question` is a transient tool it is shown neither. The agent is told that
+  the later statement holds, beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. The summary's own call is the daemon's: it goes on when
   you press Escape, until it is answered or its time limit ends. When you quit the harness or it is killed, or you leave

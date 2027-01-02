@@ -138,21 +138,47 @@ fn a_typed_answer_stands_on_a_line_of_the_users_behind_its_tools_line() {
         let is_shown = parts[2].presented.ends_with("Drop the rule.");
         assert!(is_shown && parts[2].user_text.is_empty(), "{:?}", parts[2]);
     }
-    // A long answer leaves the rest of the output short: that is shown whole, under the size of all that the tool
-    // printed, 113 bytes around the answer's 2,800.
-    let (long, line) = ("squash ".repeat(400), ASKED_LINE.replace("=145", "=2913"));
-    let lines = format!("{line}\n[2] U: «s3»{}\n", long.trim_end());
+    // The output's own size says whether it is shown whole, as where nobody typed: 2,913 bytes with a long answer are
+    // shown by their outer lines, though 135 stand around the mark, and the answer stands whole on its line.
+    let long = "squash ".repeat(400);
+    let head = "bytes=2913; head=\"User has answered your questions: 'Which merge policy?'='[typed by the user: 1]'. You can now continue with the user's answer…\"";
+    let lines = format!(
+        "TC: question; completed; {head}\n[2] U: «s3»{}\n",
+        long.trim_end()
+    );
     let shown = chunk(session(policy(&[&long])));
     assert!(shown.contains(&lines), "{shown}");
-    // The size with the marks decides what is shown: an output of 1,990 bytes has 2,011 with its mark, and is shown by its
-    // outer lines under its own size, with the answer on its line all the same.
-    let question = "q".repeat(1_990 - 94 - 1);
-    let clipped = chunk(session(asked(&[(&question, &["no"], &["x"])])));
-    let is_clipped = clipped.contains("bytes=1990; ") && !clipped.contains("bytes=1990; output=");
-    assert!(
-        is_clipped && clipped.contains("\n[2] U: «s3»x\n"),
-        "{clipped}"
-    );
+    // An output of 1,990 bytes is shown whole, as where the answer was the tool's text: its last words stand, a chosen
+    // option among them. With the mark it would take 2,011 bytes, past the 2,000 of a whole output, so the answer's place
+    // stands empty, and an output of 21 bytes less holds its mark.
+    for (bytes, place) in [(1_990, ""), (1_969, "[typed by the user: 1]")] {
+        let question = "q".repeat(bytes - 98 - 1);
+        let whole = chunk(session(asked(&[(&question, &["no"], &["x", "no"])])));
+        let end = format!(
+            "'='{place}, no'. You can now continue with the user's answers in mind.\"\n[2] U: «s3»x\n"
+        );
+        let is_whole = whole.contains(&format!(
+            "bytes={bytes}; output=\"User has answered your questions: '{question}{end}"
+        ));
+        assert!(is_whole, "{whole}");
+    }
+    // A whole output keeps its bound of 2,000 bytes: 77 answers of one byte and their marks would stand on 2,014, so their
+    // places stand empty, and each answer stands on the user's line with its marker. With 76 the marks stand, on 1,989.
+    for (count, bytes, is_marked) in [(76, 326, true), (77, 329, false)] {
+        let shown = chunk(session(asked(&[("Which?", &[], &vec!["x"; count])])));
+        let tools = shown.lines().nth(1).unwrap();
+        let places = if is_marked {
+            "'='[typed by the user: 1], [typed by the user: 2], "
+        } else {
+            "'=', , , "
+        };
+        let line = format!(
+            "TC: question; completed; bytes={bytes}; output=\"User has answered your questions: 'Which?{places}"
+        );
+        assert!(tools.contains(&line) && tools.len() < 2_100, "{tools}");
+        assert_eq!(tools.contains("[typed by the user: "), is_marked);
+        assert_eq!(shown.lines().nth(2).unwrap().matches("»x").count(), count);
+    }
     // An answer's place is counted in bytes, behind letters of two, and is its own: its words stand in its question and in
     // a later one too.
     let placed = chunk(session(asked(&[
@@ -193,6 +219,15 @@ fn a_typed_answer_stands_on_a_line_of_the_users_behind_its_tools_line() {
     (read["tool"], read["state"]["output"]) = (json!("read"), json!("[typed\u{1b}by the user: 1]"));
     let read = chunk(session(read));
     assert!(read.contains("output=\"(typed by the user: 1]\""), "{read}");
+    // What only begins like a mark stands as the tool wrote it: a section of a file, and the words with no number.
+    let mut read = policy(&[]);
+    let settings = "[typed_settings]\nkey = 1\n[typed by the user]";
+    (read["tool"], read["state"]["output"]) = (json!("read"), json!(settings));
+    let read = chunk(session(read));
+    assert!(
+        read.contains("output=\"[typed_settings] key = 1 [typed by the user]\""),
+        "{read}"
+    );
     // The marks count on through the results of one message, and each answer's part names its own result.
     let mut second = asked(&[("Three?", &[], &["c"])]);
     (second["id"], second["callID"]) = (json!("prt_2"), json!("call_2"));
@@ -297,6 +332,28 @@ fn a_record_that_is_not_the_calls_own_names_no_answer() {
         *part.pointer_mut(place).unwrap() = value;
         assert_eq!(chunk(session(part)), plain(), "{name}");
     }
+    // A part that bears a plugin's sign is no call that a person answered, in a message that holds the assistant's own
+    // text too: a flag that is not `false`, or a marker with a kind.
+    let marker = json!({ "marker": { "kind": "notice" } });
+    for (name, sign, value) in [
+        ("synthetic", "synthetic", json!(true)),
+        ("ignored", "ignored", json!(1)),
+        ("a marker", "metadata", marker),
+    ] {
+        let mut part = policy(&[RULE]);
+        part[sign] = value;
+        let parts = json!([{ "type": "text", "text": "I ask." }, part]);
+        let shown = chunk(session_of("assistant", parts));
+        let lines = plain().replace("«s2»TC", "«s2»I ask. / TC");
+        assert_eq!(shown, lines, "{name}");
+    }
+    let mut unflagged = policy(&[RULE]);
+    (unflagged["synthetic"], unflagged["metadata"]) = (json!(false), json!({ "marker": {} }));
+    assert_ne!(
+        chunk(session(unflagged)),
+        plain(),
+        "a flag that is `false` and a marker of no kind are no sign"
+    );
     let mut latest = policy(&[RULE]);
     latest["state"]["time"]["end"] = json!((1u64 << 53) - 1);
     assert_ne!(chunk(session(latest)), plain(), "2^53 - 1 is a time");
@@ -322,14 +379,17 @@ fn a_record_that_is_not_the_calls_own_names_no_answer() {
         is_typed("assistant", true),
     ];
     assert_eq!(asked, [true, false, false]);
-    // A record names at most 64 answers as typed: with one more it names none, and its text stays the tool's.
-    for (given, named) in [(64, 64), (65, 0)] {
-        let given: Vec<String> = (0..given).map(|n| format!("no {n}")).collect();
-        let given: Vec<&str> = given.iter().map(String::as_str).collect();
-        let decoded = session(policy(&given));
+    // A record names each typed answer, however many answers stand in it: 200 typed ones name 200 places, and one typed
+    // beside 64 chosen options names one.
+    let many: Vec<String> = (0..200).map(|n| format!("no {n}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let places = |labels: &[&str], given: &[&str]| {
+        let decoded = session(self::asked(&[("Which?", labels, given)]));
         let places = &decoded[1].ck.content()[1].typed_answers;
-        assert_eq!(places.as_ref().map_or(0, |places| places.len()), named);
-    }
+        places.as_ref().map_or(0, |places| places.len())
+    };
+    let beside = [&many[..64], &[RULE]].concat();
+    assert_eq!([places(&[], &many), places(&many[..64], &beside)], [200, 1]);
 }
 
 /// Pi has no such tool: an extension's tool of that name gives a result like any other, whatever it holds beside its text.
@@ -456,6 +516,26 @@ fn the_last_cut_keeps_what_was_typed_into_a_long_message() {
             kept
         );
     }
+    // Each answer fits or does not by itself: the answer to the first of two calls is longer than the budget, and the rule
+    // typed into the second stands behind the cut with its marker, beside a note in the long one's place. A cut that keeps
+    // all that was typed or none of it shows the rule nowhere.
+    let (long, mut second) = ("squash ".repeat(2_000), policy(&[RULE]));
+    (second["id"], second["callID"]) = (json!("prt_9"), json!("call_9"));
+    let parts = json!([policy(&[&long]), second, read(2), read(3)]);
+    let messages: Vec<_> = (session_of("assistant", parts).into_iter().map(Arc::new)).collect();
+    let blocks = crate::wire::project_messages(&messages).unwrap().blocks;
+    let mut fitted = build_history_summarizer_chunk(&messages, &blocks, 2, 400, 100);
+    let presented = presented_input(&mut fitted, 400);
+    let line = format!("\n[2] U: [an answer that this prompt has no room for] / «s3»{RULE}");
+    assert!(presented.ends_with(&line), "{presented}");
+    assert!(estimate_tokens(&presented) <= 400 && !presented.contains("squash squash"));
+    let aliases = fitted.chunk.aliases.aliases.iter();
+    assert_eq!(
+        aliases
+            .map(|alias| alias.alias.as_str())
+            .collect::<Vec<_>>(),
+        ["s3"]
+    );
     // The second answer's line alone takes more than half of the budget.
     assert!(estimate_tokens(&format!("\n[2] U: «s2»{}", mid.trim_end())) > 200);
     // Two typed lines that stand ahead of the text's end are each shown at most once under each budget, and a marker is
@@ -537,4 +617,72 @@ fn the_places_name_the_typed_answers_of_the_shared_cases() {
         typed_cases += usize::from(!offered.is_empty());
     }
     assert!(typed_cases >= 4, "{typed_cases}");
+}
+
+/// The identity by which a fold knows its selection again tells who typed: two options chosen and the same words typed
+/// as one answer are the same bytes of output, and two identities. One that holds the output's digest alone takes the
+/// one for the other.
+#[test]
+fn the_identity_of_a_result_tells_a_typed_answer_from_the_same_words_chosen() {
+    let identity = |given: &[&str]| {
+        let messages: Vec<_> = (session(policy(given)).into_iter().map(Arc::new)).collect();
+        let projection = crate::wire::project_messages(&messages).unwrap();
+        projection.identity_by_mid[&messages[1].mid][1].clone()
+    };
+    let (chosen, typed) = (identity(&["merge", "rebase"]), identity(&["merge, rebase"]));
+    assert_eq!(chosen.byte_fingerprint, typed.byte_fingerprint);
+    assert_eq!(
+        (chosen.typed.is_some(), typed.typed.is_some()),
+        (false, true)
+    );
+    assert_ne!(chosen, typed);
+    // The same answer is the same identity, and the places are in it: an answer typed beside a chosen one is another.
+    assert_eq!(typed, identity(&["merge, rebase"]));
+    assert_ne!(
+        identity(&["merge", "x"]).typed,
+        identity(&["x", "merge"]).typed
+    );
+    // A row that an older build stored holds no such member, and reads as one where nobody typed.
+    let stored = serde_json::to_string(&chosen).unwrap();
+    assert!(!stored.contains("typed"), "{stored}");
+    assert_eq!(
+        serde_json::from_str::<BlockIdentity>(&stored).unwrap(),
+        chosen
+    );
+}
+
+/// Behind a full table no marker parts one answer from the next, so each stands on a line of its own: two answers that
+/// hold the separator of a line are told apart. On one line the two lists would read the same.
+#[test]
+fn behind_a_full_table_each_answer_stands_on_a_line_of_its_own() {
+    let row = |id: &str, role: &str, parts: Value| json!({ "info": { "id": id, "sessionID": SESSION, "role": role }, "parts": parts });
+    let said = |text: &str| json!([{ "type": "text", "text": text }]);
+    let full = crate::history_summarizer_citations::MAX_ALIASES;
+    let lines = |first: &str, second: &str| {
+        let mut part = asked(&[("One?", &[], &[first]), ("Two?", &[], &[second])]);
+        part["messageID"] = json!("asked");
+        let mut rows = vec![row("msg_1", "user", said("Plan the release."))];
+        rows.extend((1..full).map(|n| row(&format!("said_{n}"), "assistant", said("x"))));
+        rows.push(row("asked", "assistant", json!([part])));
+        let messages: Vec<_> =
+            (decode_opencode(&rows).messages.into_iter().map(Arc::new)).collect();
+        let blocks = crate::wire::project_messages(&messages).unwrap().blocks;
+        let text = build_history_summarizer_chunk(&messages, &blocks, 1, 1_000_000, 5_000).text;
+        assert!(
+            text.contains(&format!("«s{full}»x / TC: question;")),
+            "the table is full: {}",
+            &text[text.len() - 300..]
+        );
+        let typed: Vec<String> = (text.lines().rev().take(2)).map(str::to_owned).collect();
+        typed
+    };
+    let under = |answer: &str| format!("[{}] U: {answer}", full + 1);
+    assert_eq!(
+        lines("red / blue", "green"),
+        [under("green"), under("red / blue")]
+    );
+    assert_eq!(
+        lines("red", "blue / green"),
+        [under("blue / green"), under("red")]
+    );
 }

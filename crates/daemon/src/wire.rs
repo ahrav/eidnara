@@ -200,6 +200,19 @@ impl FlatBlock {
         }
     }
 
+    /// What the block's identity holds of the answers that a person typed into it ([`WireBlock::typed_answers`]): a digest of their places, and of their words too where the block is withheld though no list names its tool, since its own digest is then the fixed word. Nothing where nobody typed, and for a tool that the user lists, of whose answer nothing is kept.
+    pub(crate) fn typed_digest(&self) -> Option<String> {
+        let places = (self.wire.typed_answers.as_deref()).filter(|_| !self.listed)?;
+        let BlockKind::ToolResult { output, .. } = self.wire.kind() else {
+            return None;
+        };
+        let output = crate::transform::tool_output_text(output).filter(|_| self.transient);
+        let words: Vec<_> = (places.iter())
+            .map(|place| output?.get(place.clone()))
+            .collect();
+        Some(fingerprint(&format!("{places:?}{words:?}")))
+    }
+
     /// What a row keeps of `text`, a text of the block: nothing where the block is transient, but for a shell line or a text beside a given file, whose tag row keeps [`Self::line_without_output`].
     pub(crate) fn kept<'t>(&self, text: &'t str) -> &'t str {
         if self.transient { "" } else { text }
@@ -501,6 +514,7 @@ fn project_messages_from_state<'a>(
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
                     byte_fingerprint: flat.kept_digest(),
+                    typed: flat.typed_digest(),
                     unread_list: false,
                 });
             }
@@ -521,6 +535,7 @@ fn project_messages_from_state<'a>(
                     kind_tag: "opaque".to_owned(),
                     byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
                     unread_list: false,
+                    typed: None,
                 });
             }
             let blocks = &builder.blocks[builder.blocks.len() - content.len()..];

@@ -178,12 +178,16 @@ const MAX_WHOLE_DIGEST_BYTES: usize = MAX_DIGEST_BYTES + WHOLE_OUTPUT_MAX_BYTES;
 
 /// The outcome digest starts with `; <status>; bytes=N`. `N` counts bytes in all `text` pieces plus one separator byte between adjacent pieces. [`push_whole`] formats text of at most [`WHOLE_OUTPUT_MAX_BYTES`] bytes. Larger text appends `; head="…"` and, when the last nonblank line differs from the first, `; tail="…"`: the first and last lines that are not blank by [`is_blank`], without the blanks at their end, each written by [`push_excerpt`]. A control character inside of a line stands in the digest as it is, and the chunk shows a space for it.
 pub(crate) fn outcome_digest(status: ToolStatus, text: &OutputText<'_>) -> String {
-    let bytes = joined_len(text);
+    sized_digest(status, joined_len(text), text)
+}
+
+/// [`outcome_digest`] of an output of `bytes` of which `shown` stands in the place of its text: whole or by its outer lines as the output's own size says, whatever `shown` holds more or less than it.
+fn sized_digest(status: ToolStatus, bytes: usize, shown: &OutputText<'_>) -> String {
     let mut digest = digest_prefix(status, bytes);
     if bytes <= WHOLE_OUTPUT_MAX_BYTES {
-        push_whole(&mut digest, text);
+        push_whole(&mut digest, shown);
     } else {
-        let (head, tail) = text.excerpt_lines();
+        let (head, tail) = shown.excerpt_lines();
         push_excerpts(&mut digest, head, tail);
     }
     digest
@@ -229,11 +233,10 @@ pub(crate) fn shown_outcome(is_transient: bool, output: &memory_store::ToolOutpu
     digest_prefix(status, joined_len(&text)) + OUTPUT_WITHHELD
 }
 
-/// The outcome half of the digest of a result of which `shown` stands in the place of the output's text: its status and its size are the output's own, and `shown` is shown whole or by its outer lines as a text of its size is.
+/// The outcome half of the digest of a result of which `shown` stands in the place of the output's text: its status and its size are the output's own, and by that size `shown` is shown whole or by its outer lines ([`sized_digest`]). A caller keeps a whole `shown` within [`WHOLE_OUTPUT_MAX_BYTES`].
 pub(crate) fn outcome_showing(output: &memory_store::ToolOutput, shown: &str) -> String {
     let (status, text) = from_output(output);
-    let of_shown = outcome_digest(status, &OutputText::Text(shown));
-    digest_prefix(status, joined_len(&text)) + &of_shown[digest_prefix(status, shown.len()).len()..]
+    sized_digest(status, joined_len(&text), &OutputText::Text(shown))
 }
 
 /// The outcome half of the digest of `output`, read through [`from_output`].

@@ -1632,9 +1632,19 @@ fn tool_parts(
     parts
 }
 
-/// A tool's own `text`, in which `[typed` opens with a round bracket: so it spells no mark of a typed answer, whatever white space the digest collapses behind those letters, and the daemon alone writes one.
+/// A tool's own `text`, in which what could spell the mark of a typed answer opens with a round bracket: `[typed`, then up to the next `]` the words `by the user:` and digits, with nothing else between them that is a letter or a digit. So it spells no mark, whatever white space the digest collapses between those words, the daemon alone writes one, and a `[typed_settings]` stands as the tool wrote it.
 fn own_text(text: &str) -> String {
-    text.replace("[typed", "(typed")
+    let mut pieces = text.split("[typed");
+    let mut own = pieces.next().unwrap_or_default().to_owned();
+    for piece in pieces {
+        let inner = piece.split_once(']').map_or("", |(inner, _)| inner);
+        let is_word = |letter: &char| letter.is_alphanumeric() || *letter == ':';
+        let words: String = inner.chars().filter(is_word).collect();
+        let number = words.strip_prefix("bytheuser:").unwrap_or_default();
+        let is_mark = !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit());
+        own = own + if is_mark { "(typed" } else { "[typed" } + piece;
+    }
+    own
 }
 
 /// The answers that a person typed into the result `block` ([`crate::wire::WireBlock::typed_answers`]) and that stand on a line of the user's own ([`answers_parts`]), and its output with a numbered mark in the place of each: `ahead` is how many answers the earlier results of its message have. An answer of which cleaning leaves nothing is none, and stays in the output. `None` where the route's list names the tool, since its result is withheld whole with what was typed into it, for a block that names no answer, and for one whose places do not fit its text, which a changed payload has.
@@ -1644,18 +1654,22 @@ fn typed_answers<'a>(block: &&'a FlatBlock, ahead: usize) -> Option<(Vec<&'a str
     };
     let (text, mut from) = (crate::transform::tool_output_text(output)?, 0);
     let (mut answers, mut shown) = (Vec::new(), String::new());
+    let mark = |number: usize| format!("[typed by the user: {}]", ahead + number);
     for place in (block.wire.typed_answers.as_deref()).filter(|_| !block.listed)? {
         let answer = text.get(place.clone())?;
         if normalize_text(&clean_user_text(answer)).is_empty() {
             continue;
         }
         answers.push(answer);
-        let tools = own_text(text.get(from..place.start)?);
-        let number = ahead + answers.len();
-        shown = format!("{shown}{tools}[typed by the user: {number}]");
+        shown = shown + &own_text(text.get(from..place.start)?) + &mark(answers.len());
         from = place.end;
     }
-    Some((answers, shown + &own_text(&text[from..])))
+    let shown = shown + &own_text(&text[from..]);
+    // An output that is shown whole keeps its bound: where the marks would take one past it, the answers' places stand empty.
+    let whole = crate::tool_outcome::WHOLE_OUTPUT_MAX_BYTES;
+    let marks = (1..=answers.len()).filter(|_| text.len() <= whole && shown.len() > whole);
+    let bare = |shown: String, number| shown.replace(&mark(number), "");
+    Some((answers, marks.fold(shown.clone(), bare)))
 }
 
 /// The parts that show what a person typed into the results of `message` as the user's own words, one for each answer, so that a marker stands between two: the answer cleaned as a typed text is, with the result's block as its only source and with the ranges that the evidence of a lift reads ([`user_text_ranges`]), where its words have the shape of typed text ([`crate::chunk_text::is_typed_shape`]).
@@ -1751,14 +1765,17 @@ fn format_block(block: &ChunkBlock, markers: &[Option<String>], count: usize) ->
         .take_while(|part| !part.is_typed);
     let (own, typed) = parts.split_at(own.count());
     let end = block.end_ordinal(count);
-    let typed = (!typed.is_empty()).then(|| format_block_line("U", end, end, &[], typed));
+    // Behind a full table an answer has no marker that parts it from the next, so each then stands on a line of its own.
+    let is_bare = markers[own.len()..parts.len()].contains(&None);
+    let lines = typed.chunks(if is_bare { 1 } else { typed.len().max(1) });
+    let line = |typed| "\n".to_owned() + &format_block_line("U", end, end, &[], typed);
     format_block_line(
         &block.role,
         block.start_ordinal,
         block.end_ordinal(count),
         &block.commit_hashes(count),
         own,
-    ) + &typed.map_or_else(String::new, |typed| format!("\n{typed}"))
+    ) + &lines.map(line).collect::<String>()
 }
 
 /// [`presented_input`] for a chunk of `messages` and `blocks`. Where the budget would cut its text, commands and addresses are left out first, so that they take no output and no words out at its end.
@@ -1802,6 +1819,9 @@ fn leave_commands_out(
     built.typed_lines = shorter.typed_lines;
 }
 
+/// What stands on a typed line in the place of an answer that the prompt's budget has no room for.
+const LEFT_OUT: &str = "[an answer that this prompt has no room for]";
+
 /// The text the prompt presents for `built` under `token_budget`. Truncation cuts the joined text after the fact, so every alias whose marker and presented bytes do not both survive in the text is withdrawn from the chunk: a citation can only name bytes the model saw whole. What a person typed into a tool ends its run, where a cut at the text's end would take it from a message that the fold still covers. So where the cut takes such a line, each line that it takes stands behind a shorter cut, which ends ahead of a typed line that it would part, where the text fits the budget so; lines that do not are cut as any text is.
 pub fn presented_input(built: &mut HistorySummarizerBuiltChunk, token_budget: usize) -> String {
     let marker = HISTORY_SUMMARIZER_TRUNCATION_MARKER;
@@ -1814,9 +1834,26 @@ pub fn presented_input(built: &mut HistorySummarizerBuiltChunk, token_budget: us
         };
         let typed: Vec<_> = built.typed_lines.iter().filter_map(place).collect();
         if typed.iter().any(|line| line.end > kept(&truncated)) {
+            // Each answer stands behind the cut where the budget has room for it, by itself, and a note stands in the place of one that it has no room for, so that a mark's number still counts the answers of its line.
+            let mut room = token_budget.saturating_sub(estimate_tokens(marker));
+            let mut fit = |(at, answer): (usize, &str)| {
+                let cost = estimate_tokens(answer) + 2;
+                let is_kept = at == 0 || cost <= room;
+                room = room.saturating_sub(if is_kept { cost } else { LEFT_OUT.len() / 2 });
+                let open = if at > 1 && is_kept { "\u{ab}" } else { "" };
+                open.to_owned() + if is_kept { answer } else { LEFT_OUT }
+            };
+            let fitting = typed.iter().map(|line| {
+                let line = &built.text[line.clone()];
+                let (lead, answers) = line.split_at(line.find(ALIAS_OPEN).unwrap_or(line.len()));
+                let answers = [lead].into_iter().chain(answers.split(" / \u{ab}"));
+                let fitted: Vec<_> = answers.enumerate().map(&mut fit).collect();
+                fitted[0].clone() + &fitted[1..].join(" / ")
+            });
+            let fitting: Vec<String> = fitting.collect();
             let lines = |from: usize| -> String {
-                let cut = typed.iter().filter(|line| line.end > from);
-                cut.map(|line| &built.text[line.clone()]).collect()
+                let cut = (typed.iter().zip(&fitting)).filter(|(line, _)| line.end > from);
+                cut.map(|(_, fitting)| fitting.as_str()).collect()
             };
             let room = token_budget.saturating_sub(estimate_tokens(&lines(0)));
             let shorter = truncate_history_summarizer_input_if_needed(&built.text, room);

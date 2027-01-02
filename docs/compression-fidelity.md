@@ -274,7 +274,9 @@ and `digest` render the rest:
   the room an excerpt outcome at its 352-byte capacity leaves, so a whole
   output's digest is at most 1 KiB plus the 2,000-byte limit
   (`MAX_WHOLE_DIGEST_BYTES`, 3,024 bytes). Output bytes of a larger output
-  reach the summarizer only through the two excerpts.
+  reach the summarizer only through the two excerpts. What a person typed into
+  OpenCode's `question` is no output of the tool: it stands whole on a line of
+  the user's own, as a typed message does (see the chunk's lines below).
   The output text travels in the summarizer request as the chunk's transcript
   text does, to the owner's selected provider through the harness adapter
   that already carried the full tool output; secret redaction applies where
@@ -321,18 +323,26 @@ An answer that a person typed into OpenCode's `question` tool is the user's own 
 The codec names where each such answer stands in the output (`WireBlock::typed_answers`), by the proof that capture asks
 of the call's record (`crates/daemon/src/harness_sources.rs#question_answers`): the assistant's completed call, with a
 call id and the time it ended, in its own message, whose output is the sentence that OpenCode writes for exactly the
-answers of the record. The fold does not ask which session the row names or how old the answer is, as it asks neither of
-a typed message, and it names no answer in a row that is the host's own summary or in a record of more than 64 answers
-(`crates/daemon/src/harness_sources.rs#typed_places`). The result's digest then shows `[typed by the user: N]` in each
-answer's place, under the status and the size of the output as the tool printed it; its size with the marks decides
-whether it is shown whole. The answers stand behind the tool's line on a line of the user's own under the message's
-ordinal, `[N] U: «sK»… / «sL»…`: each behind a marker of its own, cleaned as a typed message is, the N-th of them for
-the mark of that number. An answer of which cleaning leaves nothing has no mark and stays in the output, and a tool's own
-text that spells a mark is rewritten. No chunk ends between the two lines, and where the prompt's last cut takes the
-answers' line, that line stands behind the cut, unless the text does not fit the budget with it. An option that the
-person chose stays in the tool's output, and so does an answer whose record is not whole. Where the route's list names
-`question`, the result shows neither the output nor the answer; where the result is withheld for another reason, the
-tool's line says so and the answers stand on their line all the same.
+answers of the record, and which bears no sign of a plugin's: no `synthetic` or `ignored` that is not `false`, and no
+marker with a kind. The fold does not ask which session the row names or how old the answer is, as it asks neither of
+a typed message, and it names no answer in a row that is the host's own summary
+(`crates/daemon/src/harness_sources.rs#typed_places`). A record names each of its typed answers, however many it holds:
+the reader allocates nothing for an answer, so a decode stays inside the charge of the record's bytes. The result's
+digest then shows `[typed by the user: N]` in each answer's place, under the status and the size of the output as the
+tool printed it, and that size says whether it is shown whole, as for any output. Where the marks would take the text
+of a whole output past its 2,000 bytes, the answers' places stand empty. The answers stand behind the tool's line on a
+line of the user's own under the message's ordinal, `[N] U: «sK»… / «sL»…`: each behind a marker of its own, cleaned as
+a typed message is, the N-th of them for the mark of that number. Behind a full table of markers each answer stands on
+a line of its own. An answer of which cleaning leaves nothing has no mark and stays in the output, and a tool's own text
+that spells a mark is rewritten: `[typed`, and up to the next `]` the words `by the user:` and digits. No chunk ends
+between the two lines. Where the prompt's last cut takes an answers' line, each answer stands behind the cut by itself
+where the budget has room for it, with its marker, and `[an answer that this prompt has no room for]` stands in the
+place of one that it has no room for. An option that the person chose stays in the tool's output, and so does an
+answer whose record is not whole. Where the route's list names `question`, the result shows neither the output nor the
+answer; where the result is withheld for another reason, the tool's line says so and the answers stand on their line
+all the same. The identity by which a fold knows its selection again (`BlockIdentity::typed`) holds a digest of the
+answers' places, and of their words too where the result is withheld for another reason than the list, so a fold
+publishes nothing once either changes under it; of a listed tool's answer it holds nothing.
 The boundary shows and counts the output as the tool printed it.
 
 The boundary computes a result's outcome half once per block content. The

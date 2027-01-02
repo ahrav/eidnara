@@ -351,6 +351,10 @@ mod tests {
         assert_eq!(wire_block_retained_bytes(&block), bare + headers + names);
         block.given_file = Some(Box::new(0..1));
         let place = size_of::<std::ops::Range<usize>>();
+        assert_eq!(
+            wire_block_retained_bytes(&block),
+            bare + headers + names + place
+        );
         // The places of typed answers stand on no byte of the wire either: the list, and two words for each place that
         // it has room for, which is more than it holds.
         let mut held = Vec::with_capacity(8);

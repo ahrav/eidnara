@@ -2237,6 +2237,9 @@ pub struct BlockIdentity {
     /// again unless the list names its tool or something else withholds it. An answer keeps the mark until a pass takes its result up with it, or withholds it for another reason.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unread_list: bool,
+    /// A digest of where the answers stand that a person typed into the block, and of their words too where the block's own digest is the fixed word though no list names its tool. Absent where nobody typed, and for a tool that the user lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typed: Option<String>,
 }
 
 /// The `block_identities` rows one accepted pass writes for new or changed message ids, and

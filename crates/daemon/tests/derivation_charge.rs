@@ -101,6 +101,30 @@ fn opencode_windows() -> Vec<(&'static str, Vec<Value>)> {
     let long = "x".repeat(256 * 1024);
     let escaped = "\"\\\n\u{1F600}".repeat(16 * 1024);
     let extras = json!({ "anthropic": { "signature": "s".repeat(4096), "cache": [1, 2, 3] } });
+    // A `question` call under a long part id: `answers` one-byte answers typed into it beside `options` labels, its
+    // question of `asked` bytes, and its output whole or, where `is_cut`, without its last byte.
+    let question = |asked: usize, options: usize, answers: usize, is_cut: bool| {
+        let (text, given) = ("q".repeat(asked), vec!["a"; answers]);
+        let labels: Vec<Value> = (0..options)
+            .map(|n| json!({ "label": format!("no {n}") }))
+            .collect();
+        let output = format!(
+            "User has answered your questions: \"{text}\"=\"{}\". You can now continue with the user's answers in mind.",
+            given.join(", ")
+        );
+        let output = &output[..output.len() - usize::from(is_cut)];
+        opencode(
+            7,
+            "assistant",
+            vec![json!({
+                "type": "tool", "id": "p".repeat(128), "sessionID": "ses", "messageID": "msg_000007", "callID": "c", "tool": "question",
+                "state": {
+                    "status": "completed", "input": { "questions": [{ "question": text, "options": labels }] },
+                    "metadata": { "answers": [given] }, "time": { "start": 1, "end": 2 }, "output": output,
+                }
+            })],
+        )
+    };
     vec![
         ("text", (0..32).map(|i| opencode(i, "user", vec![json!({ "type": "text", "text": long })])).collect()),
         ("escaped", (0..32).map(|i| opencode(i, "user", vec![json!({ "type": "text", "text": escaped })])).collect()),
@@ -148,18 +172,10 @@ fn opencode_windows() -> Vec<(&'static str, Vec<Value>)> {
             "type": "tool", "callID": "c", "tool": "bash",
             "state": { "status": "pending", "input": { "items": vec![json!({ "x": 0 }); 50_000] } }
         }] })]),
-        // More answers typed into one `question` call than a record names as typed, under a long part id: it names none.
-        ("typed_answers", vec![opencode(7, "assistant", vec![json!({
-            "type": "tool", "id": "p".repeat(128), "sessionID": "ses", "messageID": "msg_000007", "callID": "c", "tool": "question",
-            "state": {
-                "status": "completed", "input": { "questions": [{ "question": "q", "options": [] }] },
-                "metadata": { "answers": [vec!["a"; 50_000]] }, "time": { "start": 1, "end": 2 },
-                "output": format!(
-                    "User has answered your questions: \"q\"=\"{}\". You can now continue with the user's answers in mind.",
-                    vec!["a"; 50_000].join(", ")
-                ),
-            }
-        })])]),
+        ("typed_answers", vec![question(1, 0, 50_000, false)]),
+        ("typed_answers_of_one_call", vec![question(1, 0, 64, false)]),
+        ("typed_answers_beside_options", vec![question(1, 20_000, 20_000, false)]),
+        ("a_long_question_with_a_cut_output", vec![question(256 * 1024, 0, 1, true)]),
     ]
 }
 

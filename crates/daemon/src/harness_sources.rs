@@ -342,14 +342,18 @@ fn part_key(id: &str) -> Cow<'_, str> {
 /// How the capture id of what the person typed into OpenCode's `question` tool begins.
 pub(crate) const QUESTION_ANSWER_ID: &str = "opencode-question-answer#";
 
-/// What the user typed in answer to OpenCode's `question` tool, each with its capture id and the place in the output where it begins; a chosen option holds the agent's words and is none. The part's metadata holds every answer as a string and does not say which of them the user typed: one that equals a label of its question's options counts as chosen, also where the user typed those words. `part` has to be the tool's completed call in the session and message named, with a call id and the time it ended as the plugin reads a time, one list of answers per question and the output OpenCode writes for exactly those. Any other part, such as one a plugin changed or one whose output the host cut, is `None` and refuses nothing.
+/// Names to `typed` each answer that the user typed into OpenCode's `question` tool: its question, its place among that question's answers, its words and where they begin in the output. A chosen option holds the agent's words and is none. The part's metadata holds every answer as a string and does not say which of them the user typed: one that equals a label of its question's options counts as chosen, also where the user typed those words. `part` has to be the tool's completed call in the session and message named, with a call id and the time it ended as the plugin reads a time, one list of answers per question and the output OpenCode writes for exactly those, and it bears no sign of a plugin's: no `synthetic` or `ignored` that is not `false`, and no marker with a kind. Any other part, such as one a plugin made or changed or one whose output the host cut, is `None` and refuses nothing; what `typed` was told of it by then does not count. Nothing is allocated for an answer, since a decode is charged by the record's bytes.
 fn question_answers<'v>(
     session_id: &str,
     message_id: &str,
     part: &'v Value,
     state: &'v Value,
-) -> Option<Vec<(String, &'v str, usize)>> {
+    typed: &mut dyn FnMut(usize, usize, &'v str, usize),
+) -> Option<()> {
     let text = |value: &'v Value, name: &str| value.get(name).and_then(Value::as_str);
+    let is_set = |flag| (part.get(flag)).is_some_and(|value| *value != Value::Bool(false));
+    let is_a_plugins =
+        is_set("synthetic") || is_set("ignored") || has_marker_kind(part.get("metadata"));
     let proven = text(part, "tool")? == crate::tool_vocabulary::QUESTION_TOOL
         && text(state, "status")? == "completed"
         && text(part, "sessionID")? == session_id
@@ -358,13 +362,12 @@ fn question_answers<'v>(
         && state.pointer("/time/end").and_then(plugin_time).is_some();
     let asked = state.get("input")?.get("questions")?.as_array()?;
     let answers = state.get("metadata")?.get("answers")?.as_array()?;
-    if !proven || asked.len() != answers.len() {
+    if !proven || is_a_plugins || asked.len() != answers.len() {
         return None;
     }
-    let key = part_key(text(part, "id")?);
-    let mut typed = Vec::new();
-    // The sentence OpenCode 1.19 and 2.5 hand the agent, made piece by piece: an answer's place is where it is put, and no text is searched.
-    let mut output = "User has answered your questions: ".to_owned();
+    // The sentence OpenCode 1.19 and 2.5 hand the agent, read piece by piece: an answer's place is where its piece stands, and no text is searched or built.
+    let output = text(part, "id").and(text(state, "output"))?;
+    let mut rest = output.strip_prefix("User has answered your questions: ")?;
     for (index, (asked, given)) in asked.iter().zip(answers).enumerate() {
         let question = text(asked, "question")?;
         let labels = asked
@@ -372,40 +375,36 @@ fn question_answers<'v>(
             .as_array()?
             .iter()
             .map(|option| text(option, "label"))
-            .collect::<Option<Vec<_>>>()?;
-        let given = given
-            .as_array()?
-            .iter()
-            .map(Value::as_str)
-            .collect::<Option<Vec<_>>>()?;
-        output = output + if index == 0 { "\"" } else { ", \"" } + question + "\"=\"";
+            .collect::<Option<HashSet<_>>>()?;
+        let given = given.as_array()?;
+        rest = rest.strip_prefix(if index == 0 { "\"" } else { ", \"" })?;
+        rest = rest.strip_prefix(question)?.strip_prefix("\"=\"")?;
         for (place, answer) in given.iter().enumerate() {
-            output.push_str(if place == 0 { "" } else { ", " });
+            let answer = answer.as_str()?;
+            rest = rest.strip_prefix(if place == 0 { "" } else { ", " })?;
             if !labels.contains(answer) && !is_blank(answer) {
-                let id = format!("{QUESTION_ANSWER_ID}{key}#{index}#{place}");
-                typed.push((id, *answer, output.len()));
+                typed(index, place, answer, output.len() - rest.len());
             }
-            output.push_str(answer);
+            rest = rest.strip_prefix(answer)?;
         }
-        let unanswered = if given.is_empty() { "Unanswered" } else { "" };
-        output = output + unanswered + "\"";
+        rest = rest.strip_prefix(if given.is_empty() {
+            "Unanswered\""
+        } else {
+            "\""
+        })?;
     }
-    output.push_str(". You can now continue with the user's answers in mind.");
-    (text(state, "output")? == output).then_some(typed)
+    (rest == ". You can now continue with the user's answers in mind.").then_some(())
 }
 
-/// Where in the output of an OpenCode tool part each answer stands that the user typed into it ([`question_answers`]), for a part of the assistant's message that `info` describes: `None` where there is no such answer, for a row that is the host's own summary, which is no message of a turn, and for a record of more than 64 answers. The part has to be the row's own, and a row without an `info` is read as the decoder reads it, by its own members. Which session the row names is not asked, as it is asked of no typed message that a fold reads.
+/// Where in the output of an OpenCode tool part each answer stands that the user typed into it ([`question_answers`]), for a part of the assistant's message that `info` describes: `None` where there is no such answer, and for a row that is the host's own summary, which is no message of a turn. The part has to be the row's own, and a row without an `info` is read as the decoder reads it, by its own members. Which session the row names is not asked, as it is asked of no typed message that a fold reads.
 pub(crate) fn typed_places(info: &Value, part: &Value) -> Option<Vec<std::ops::Range<usize>>> {
     let of_info = |name| info.get(name).and_then(Value::as_str);
     let is_summary = info.get("summary") == Some(&Value::Bool(true));
     let is_asked = of_info("role") == Some("assistant") && !is_summary;
     let state = part.get("state").filter(|_| is_asked)?;
-    // More than 64 answers name none: each costs a decode more than the bytes that it is charged by.
-    let given = state.pointer("/metadata/answers")?.as_array()?.iter();
-    (given.filter_map(Value::as_array).flatten().count() <= 64).then_some(())?;
-    let typed = question_answers(of_info("sessionID")?, of_info("id")?, part, state)?;
-    let place = |(_, answer, at): (String, &str, usize)| at..at + answer.len();
-    let places: Vec<_> = typed.into_iter().map(place).collect();
+    let mut places = Vec::new();
+    let place = &mut |_, _, answer: &str, at| places.push(at..at + answer.len());
+    question_answers(of_info("sessionID")?, of_info("id")?, part, state, place)?;
     (!places.is_empty()).then_some(places)
 }
 
@@ -642,8 +641,13 @@ pub fn opencode_units_within(
                 // A summary that the host wrote is no message of a turn, as for the plugin's reader.
                 let is_summary = info.get("summary") == Some(&Value::Bool(true));
                 if role == "assistant" && !is_summary && is_young(&tool.result_revision) {
-                    let answers = question_answers(&session.session_id, message_id, part, state);
-                    for (id, answer, _) in answers.into_iter().flatten() {
+                    // The record is proven first, and each answer's id is built as the answer is offered.
+                    let (session_id, mut answers) = (&session.session_id, Vec::new());
+                    let keep = &mut |index, place, answer, _| answers.push((index, place, answer));
+                    let proof = question_answers(session_id, message_id, part, state, keep);
+                    let key = part_key(part["id"].as_str().unwrap_or_default());
+                    for (index, place, answer) in proof.map_or_else(Vec::new, |()| answers) {
+                        let id = format!("{QUESTION_ANSWER_ID}{key}#{index}#{place}");
                         let revision = &tool.result_revision;
                         if !kept.keep(session.message_unit(&id, 0, revision, "user", false, answer))
                         {

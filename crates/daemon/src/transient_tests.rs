@@ -3832,6 +3832,7 @@ fn a_stored_answer_stays_one_beside_a_given_file() {
         kind_tag: kind.to_owned(),
         byte_fingerprint: print.to_owned(),
         unread_list: false,
+        typed: None,
     };
     let (typed, given) = (word("text", "a digest"), word("text", TRANSIENT_DIGEST));
     let with_thought = vec![word("reasoning", TRANSIENT_DIGEST), given.clone()];
@@ -5458,6 +5459,87 @@ async fn a_typed_answer_goes_by_the_list_while_its_tools_output_stays_withheld()
     assert_eq!(sources(&dir), [true, true]);
 }
 
+/// A fold knows its selection again by what was typed too. Where the record comes to name two chosen options in the place
+/// of one typed answer, at the same bytes of output, or the answer in a result that stays withheld changes at its
+/// length, while a fold of it runs, that fold publishes nothing; one whose answer stands as it was publishes. Of a
+/// listed tool's answer the identity holds nothing, so a fold that was shown none of it publishes whatever it comes to be.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fold_publishes_nothing_once_what_was_typed_into_its_result_changes() {
+    let part = |given: &[&str]| {
+        let output = format!(
+            "User has answered your questions: \"Which merge policy?\"=\"{}\". You can now continue with the user's answers in mind.",
+            given.join(", ")
+        );
+        json!([{ "id": "prt_1", "sessionID": SESSION, "messageID": "a1", "type": "tool", "callID": "c1",
+            "tool": "question", "state": { "status": "completed", "title": "", "output": output,
+                "input": { "questions": [{ "question": "Which merge policy?", "options": [{ "label": "merge" }, { "label": "rebase" }] }] },
+                "metadata": { "answers": [given] }, "time": { "start": AT_MS + 2, "end": AT_MS + 3 } } }])
+    };
+    let (squash, fixup) = (&["Always squash them"][..], &["Always fixup them."][..]);
+    assert_eq!(squash[0].len(), fixup[0].len());
+    for (name, first, tools, before, after, published) in [
+        (
+            "typed, then chosen",
+            &[][..],
+            &[][..],
+            &["merge, rebase"][..],
+            &["merge", "rebase"][..],
+            0,
+        ),
+        (
+            "withheld and changed",
+            &["question", VAULT],
+            &[VAULT],
+            squash,
+            fixup,
+            0,
+        ),
+        (
+            "withheld and the same",
+            &["question", VAULT],
+            &[VAULT],
+            squash,
+            squash,
+            1,
+        ),
+        (
+            "listed and changed",
+            &["question"],
+            &["question"],
+            squash,
+            fixup,
+            1,
+        ),
+    ] {
+        let mut turn = opencode_turn();
+        turn.rows[1]["parts"] = part(before);
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let unlisted = keeping(TransientTools::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&producer), unlisted).await;
+        bind_list(&handler, &turn, &project, first, false);
+        source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+        settled(&handler).await;
+        bind_list(&handler, &turn, &project, tools, false);
+        source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+        wait_for_count(&producer.starts, 1).await;
+        turn.rows[1]["parts"] = part(after);
+        source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_idle(&store).await;
+        settled(&handler).await;
+        let counters = store
+            .load(SESSION)
+            .unwrap()
+            .meta
+            .history_summarizer
+            .counters;
+        assert_eq!(counters.published, published, "{name}");
+    }
+}
+
 /// A rule that a person typed as an answer reaches the model that writes the session's summary as her own words: once,
 /// on a line of the user's, with a mark in its place in the tool's output. Where `question` is listed, the result is
 /// withheld and the rule with it, so no file of the daemon's holds the rule or its digest, and the publication that a fold
@@ -5481,6 +5563,10 @@ async fn a_rule_typed_as_an_answer_is_folded_as_the_users_words() {
     let needles = [
         ("the rule".to_owned(), rule.as_bytes().to_vec()),
         ("its digest".to_owned(), digest),
+        (
+            "the 32 bytes of its digest".to_owned(),
+            sha2::Sha256::digest(rule.as_bytes()).to_vec(),
+        ),
     ];
     for (first, tools, lines, times) in [
         (

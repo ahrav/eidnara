@@ -308,6 +308,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
                 kind_tag: kind_tag.to_string(),
                 byte_fingerprint: word.to_string(),
                 unread_list,
+                typed: None,
             };
             (mid.to_string(), block)
         };

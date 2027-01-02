@@ -56406,6 +56406,7 @@ mod tests {
         let block = memory_store::BlockIdentity {
             byte_fingerprint: "a kept digest".to_string(),
             unread_list: true,
+            typed: None,
             ..Default::default()
         };
         summarizer.selected_range_identities =

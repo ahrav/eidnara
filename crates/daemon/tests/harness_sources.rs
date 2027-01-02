@@ -3715,6 +3715,19 @@ fn only_answers_and_comments_are_bound_by_their_age() {
         .map(|unit| identity_of(unit)[3].1)
         .collect();
     assert_eq!((texts, units.len()), (vec![own_answer], 2));
+    // Nor does a part that bears a plugin's sign, in a message of the assistant's own: its text and the tool's unit stay.
+    for (sign, value) in [
+        ("synthetic", json!(true)),
+        ("metadata", json!({ "marker": { "kind": "notice" } })),
+    ] {
+        let mut marked = asked.clone();
+        marked["parts"][1][sign] = value;
+        let units = opencode_units(&opencode_session(), &marked).unwrap();
+        let texts: Vec<&str> = (units.iter().filter(is_text))
+            .map(|unit| identity_of(unit)[3].1)
+            .collect();
+        assert_eq!((texts, units.len()), (vec![own_answer], 2), "{sign}");
+    }
 }
 
 /// The shared fixture holds OpenCode records with the user words the plugin offers beside a message's own text: typed answers of the question tool and line comments. The adapter yields the same ids and texts as typed user texts at block 0, dated by the reply or the message. Every tool part keeps its own unit, also one that offers no answer.
