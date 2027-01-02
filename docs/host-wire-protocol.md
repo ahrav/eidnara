@@ -2997,7 +2997,8 @@ not the budget keeps it, so anything a line shows rebuilds m0 when it changes: a
 of the fact or of
 the report it quotes, and a kernel restore that changes the line. A statement's time and the order of the lines are
 outside the proof: a block gives the times only while it has room for them or lists a file (below), and an m0 that an
-earlier build composed can hold neither, so in a held m0 a statement's time may be missing, or stand as it did, until the
+earlier build composed can hold neither, so in a held m0 a statement's time may be missing, or stand as it did, until
+the
 next `HARD`. The proof leaves out each trailing time of a statement, so a restore that changes only a time at the end of
 the statement's own text leaves the line's digest unchanged unless a contest or replacement mark follows it in the text
 the digest takes. The digest takes a
@@ -3062,15 +3063,20 @@ project, is refused as `invalid_input` (an operation that reaches its target loo
 another project, as for an absent one), and so is a `kernel.artifact.ingest.begin` whose artifact's object id is one of
 those ids, or whose artifact names the domain or the source kind `block_order_judge`. The search projection publishes
 none of the records, and a `kernel.read` page returns them with `domain_id` `block-order`. A block's last line, before
-its closing tag, is fixed but for the times (below) and holds three sentences. The first says that the lines above it are a partial record of the
+its closing tag, is fixed but for the times (below) and holds three sentences. The first says that the lines above it
+are a partial record of the
 project's sessions, that they hold what was said or recorded there, and that conventions kept in the repository's files
 stay in those files. The second says that where a line above and a file of the project disagree, neither outranks the
 other, and asks the model to tell the user of the disagreement before it acts on either. The third says that within a
-heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock,
-the latest last, and that those with no known time come first. Where a line of the block gives when the user said it, one
+heading without a note the lines stand in the order of the messages in which the user said them, by each machine's
+clock,
+the latest last, and that those with no known time come first. Where a line of the block gives when the user said it,
+one
 more sentence ends the line: it says that the time in brackets is when the user made the statement, or when a host
-handed it in, by that machine's clock, that two machines' clocks can differ, and that of two such lines that cannot both hold
-the later one is the user's newer word. The line is charged to the budget with the block's tags. The summarizer's prompt carries a block of the facts its read selected (below) and no such
+handed it in, by that machine's clock, that two machines' clocks can differ, and that of two such lines that cannot both
+hold
+the later one is the user's newer word. The line is charged to the budget with the block's tags. The summarizer's prompt
+carries a block of the facts its read selected (below) and no such
 line. A session replays the m0 an earlier build composed, whose last line can hold fewer of these sentences, until its
 next recomposition, and a block that recomposition composes ends with the line.
 A line of a fact or of work in progress opens with its
@@ -3262,26 +3268,37 @@ tokens, so an edit or a commit of a listed file changes neither the rows a budge
 m0; the line a session holds is the one its last composition read. The lines of one category stand in the
 order in which the user said them, the latest last: by the time that the fact's rationale holds under `said_at_ms` or
 `arrived_at_ms`, in its `stated_again` where it has one, with the facts that hold no such time ahead of them, and by
-fact id where two have one time. The time itself stands on the line as the mark ` [<time>]` behind the handle of each fact that capture stored as the
+fact id where two have one time. The time itself stands on the line as the mark ` [<time>]` behind the handle of each
+fact that capture stored as the
 user's statement and whose rationale holds it under `said_at_ms`: the UTC minute (`2026-03-01T09:30Z`), and the second
-(`2026-03-01T09:30:07Z`) where another of these facts has the same minute; a time outside the years 0000 to 9999 gives no
-mark. No line gives way to such a mark: a block whose read lists no file holds the facts and the work in progress that it
+(`2026-03-01T09:30:07Z`) where another of these facts has the same minute; a time outside the years 0000 to 9999 gives
+no
+mark. No line gives way to such a mark: a block whose read lists no file holds the facts and the work in progress that
+it
 would hold without the marks, and it gives them where each of these lines still has room with them and with the sentence
-on them in the block's last line, and gives none of them otherwise. When the read lists a file, each fact that capture
+on them in the block's last line, and gives none of them otherwise. The session's own facts behind a summary (above)
+keep
+to their quarter of the budget with their times: where that has no room for these, the block gives no time, but for the
+other facts beside a listed file. When the read lists a file, each fact that capture
 stored as the user's statement takes a time, and the budget then pays for it ahead of further lines: the mark above, or,
 for a fact whose rationale holds no `said_at_ms`, ` [recorded <time>]`, the UTC minute of the commit that
-first recorded the statement, read from the commit log in one query for the pass; a fact of the session's own that stands
-in the block behind a summary (above) takes no `recorded` mark. Capture records a statement after the user made it, so the
-statement was made at that minute or before it, and the mark says nothing of its place among the other statements; such a
+first recorded the statement, read from the commit log in one query for the pass; a fact of the session's own that
+stands
+in the block behind a summary (above) takes no `recorded` mark. Capture records a statement after the user made it, so
+the
+statement was made at that minute or before it, and the mark says nothing of its place among the other statements; such
+a
 time outside the years 0000 to 9999 reads `[recorded at an unknown time]`. A line with a contest or replacement mark
 takes neither mark, even when the first date reads `stated unknown date`. An otherwise unmarked statement whose
-rationale holds no `said_at_ms` and whose first commit has none in the log or is later than the commit that wrote its row keeps
+rationale holds no `said_at_ms` and whose first commit has none in the log or is later than the commit that wrote its
+row keeps
 its line without a mark, including its two spans when its rationale holds a `lead`. The facts take these marks even when
 the budget admits no line of `NAMED_FILES`, and `eidnara_search` shows no such mark. A summarizer that fires on a pass
 whose read serves it holds the facts as that read rendered them, the order, the times and the contest marks included; a
 summarizer read that no pass read serves lists no file and so carries no `recorded` mark. A harness's clock dates a
 message, the daemon's clock a record and a committer's clock a commit, so two machines whose clocks disagree can order
-two statements, or a statement and a commit, made within that disagreement the other way. The element is charged first, to an eighth of `memory.injection_budget_tokens`: it holds the longest leading run of
+two statements, or a statement and a commit, made within that disagreement the other way. The element is charged first,
+to an eighth of `memory.injection_budget_tokens`: it holds the longest leading run of
 the lines that fits that share with its tags, the other facts are then selected against the rest of the budget, and the
 element is absent when no line fits. Its `note` says that a message of the user named the files, that the agent read
 them or named them in a command it ran, that the paths are relative to the project root, that each file existed when the
@@ -3289,7 +3306,8 @@ block was composed, that memory holds none of their content, that a line ends wi
 its last commit's time or, marked on disk, its modification time, which a checkout also sets, that the word `recorded`
 ahead of a time in brackets means that memory recorded the line's statement then, at or after the user made it, and that
 it orders no two statements, and what the times order: a statement made after a file's last change is newer than the
-file, and a file committed after a statement was made is newer than the statement in the lines changed since then. A pass that re-renders m0 composes the element anew; a pass
+file, and a file committed after a statement was made is newer than the statement in the lines changed since then. A
+pass that re-renders m0 composes the element anew; a pass
 that serves the m0 of an earlier pass serves that pass's list. The block the summarizer's prompt carries holds no
 `NAMED_FILES` element: a summarizer that fires on a pass whose read serves it holds the facts that read selected beside
 the element, and a summarizer read that no pass read serves, the wrapup's among them, selects the facts with no share of
