@@ -417,15 +417,22 @@ async fn at_the_cut_the_lowest_keys_of_equal_references_stand() {
     host.hand_in(&handed_in, "delta").await;
     let found = host.found("delta", 32).await;
     assert_eq!(found, (keys[..32].to_vec(), complete()));
-    // The terms leave the daemon's own mark no room, so the Find could not see a loss. Those of the second leave it room,
-    // and none beside it for the final sigma.
+    // Neither leaves the daemon's page room for the word of a withheld row beside its terms.
     for longest in [
         format!("delta {}", "x".repeat(4090)),
-        format!("delta σ2 {}", "x".repeat(4077)),
+        format!("delta σ2 {}", "x".repeat(4086)),
     ] {
+        assert_eq!(longest.len(), 4096);
         let found = host.found(&longest, 32).await;
-        assert_eq!(found, (keys[..32].to_vec(), partial("read_interrupted")));
+        assert_eq!(found, (keys[..32].to_vec(), complete()));
     }
+    // Six hundred words of a sigma and a number: no page can be asked for both spellings of each.
+    let numbers = ('0'..=char::MAX).filter(|it| it.is_numeric()).take(600);
+    let words: Vec<String> = numbers.map(|it| format!("σ{it}")).collect();
+    let words = words.join(" ");
+    assert!(words.len() < 4096);
+    let found = host.found(&words, 32).await;
+    assert_eq!(found, (vec![], unavailable()));
 }
 
 /// A gateway of the host that is bound for the reader `principal`, in a host session of that name.
@@ -808,6 +815,30 @@ enum Lands {
     WriteWithin(Value),
 }
 
+/// The deadline ends a Find's work between two rows of a page, here of a page whose fifty rows it asked for and none of which
+/// holds the word, so nothing else reads the clock for them. Rejects a page that is read to its end whatever the time.
+#[tokio::test]
+async fn a_find_reads_the_clock_for_each_row_of_a_page_of_references() {
+    let daemon = Daemon::start().await;
+    let readings = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&readings);
+    let clock = move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+        start()
+    };
+    let host = Host::of(daemon.unhurried().with_clock(clock), "s-1").await;
+    let keys: Vec<String> = (0..50).map(|at| format!("doc-{at:02}")).collect();
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+    let mut taken = Vec::new();
+    for _ in 0..2 {
+        let before = readings.load(Ordering::SeqCst);
+        assert_eq!(host.found("north", 8).await, (vec![], complete()));
+        taken.push(readings.load(Ordering::SeqCst) - before);
+        host.hand_in(&keys, "maple\northographic").await;
+    }
+    assert!(taken[1] >= taken[0] + keys.len(), "{taken:?}");
+}
+
 /// R5: a Find reads its references in pages, newest first, and the store can change between two of them and ahead of its
 /// answer. One that is retired by then is no result. One that is retired or handed in again behind the first page shows
 /// its text on no later page of that snapshot, so the Find does not say `complete`, whether or not its new fields hold the
@@ -833,6 +864,7 @@ async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
         ("gone ahead of it", PAGE_2, gone("doc-1"), "2345", torn),
         ("of one place", PAGE_2, gone("doc-1"), "", torn),
         ("of one, another word", PAGE_2, lantern("doc-1"), "", torn),
+        ("of one place at length", PAGE_2, gone("doc-1"), "", torn),
         ("a row twice", LAST, meets(Loss::Twice), "", torn),
         ("another word", PAGE_2, lantern("doc-1"), "2345", torn),
         ("gone at last", LAST, gone("doc-1"), "2345", torn),
@@ -870,7 +902,10 @@ async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
         let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(clock);
         let host = Host::of(gateway, "s-1").await;
         let limit = if what.starts_with("of one") { 1 } else { 8 };
-        let find = host.found("delta", limit);
+        // A query that leaves a page no room for its whole terms beside the word of a withheld row.
+        let long = format!("delta {}", "x".repeat(4_090));
+        let is_long = what.ends_with("at length");
+        let find = host.found(if is_long { &long } else { "delta" }, limit);
         let found = match lands {
             Lands::Meets(Loss::Root) | Lands::Nothing => meanwhile(find, &waits, async {}).await,
             Lands::Meets(_) => find.await,
@@ -907,6 +942,27 @@ async fn a_field_escape_does_not_spend_the_reference_scan_bound() {
     assert_eq!(host.found("north", 1).await, expected);
     host.hand_in(&["index"], "maple\northographic").await;
     assert_eq!(host.found("north", 1).await, expected);
+}
+
+/// A Find for `σ2` asks its page for `ς2` too. A newer reference whose field is `ς2` stands on that page, is no match, and
+/// spends no place of the bound. One whose field has a line that begins `Σ2` is there by that spelling alone, and spends the
+/// one place ahead of an older match, also where the query leaves the page no room for its whole terms. Rejects a bound that
+/// counts what the page was asked for, and a page that leaves the spelling out where the query is long.
+#[tokio::test]
+async fn the_further_spelling_spends_the_bound_by_the_fields_alone() {
+    let daemon = Daemon::start().await;
+    let gateway = daemon.unhurried().with_clock(start).with_scan_bound(1);
+    let host = Host::of(gateway, "s-1").await;
+    let found = |key: &str, report: Value| (vec![key.to_owned()], report);
+    host.hand_in(&["atlas"], "sector\nΣ2").await;
+    host.hand_in(&["index"], "ς2").await;
+    assert_eq!(host.found("σ2", 1).await, found("atlas", complete()));
+    assert_eq!(host.found("ς2", 1).await, found("index", complete()));
+    host.hand_in(&["newest"], "harbor\nΣ2").await;
+    for query in ["σ2".to_owned(), format!("σ2 sector {}", "x".repeat(4_085))] {
+        let newest = found("newest", partial("scan_bound"));
+        assert_eq!(host.found(&query, 1).await, newest);
+    }
 }
 
 /// A newer reference that holds a term in its revision alone takes the bound and is no result. Rejects a bound that counts
