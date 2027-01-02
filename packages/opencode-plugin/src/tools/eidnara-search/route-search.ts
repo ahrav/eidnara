@@ -158,11 +158,11 @@ export async function searchThroughRoute(args: {
             asOf: snapshot,
         });
         if (!read.ok) {
-            // A later read that fails takes nothing back of the results that stand. One that was refused, that met another store state or connection or a memory that is off now, or that the caller cancelled does, and nothing more is asked there. `internal` is also the word for an error that no class names, so it is no refusal.
+            // A later read that fails takes nothing back of the results that stand. One that the daemon refused, that met another store state or connection or a memory that is off now, or that the caller cancelled does, and nothing more is asked there. The client says which was refused: an answer that it cannot decode and an error on the way were not.
             const { state } = read;
             const isMoved =
+                read.isRefusal ||
                 state.kind === "disabled" ||
-                (state.kind === "invalid" && state.reason !== "internal") ||
                 (state.kind === "unavailable" && state.reason === "snapshot_diverged") ||
                 args.client.connectionIdentity() !== connection;
             if (results.length === 0 || isMoved || args.signal?.aborted) return refusedState(state);

@@ -2,6 +2,7 @@ import { describe, expect, it, setSystemTime } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
+import { HostCallError } from "../../shared/host-client";
 import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
@@ -791,8 +792,11 @@ describe("eidnara_search through the fused route", () => {
             if (failure === "replaced") connection += "+";
             if (failure === "cancelled") caller.abort();
             if (failure === "unknown") throw new Error("a transport's own");
+            if (failure === "garbled") return { ...(reply(call) as object), rows: {} };
             if (failure === "refused")
                 return { state: { kind: "invalid", reason: "project_mismatch" } };
+            if (failure === "session")
+                throw new HostCallError("terminal", "no", "session_mismatch");
             throw new LaneFullError();
         };
         const asked = async () => {
@@ -804,13 +808,14 @@ describe("eidnara_search through the fused route", () => {
             return [answer.status, shown.map(({ objectId }) => objectId), isShort, reads.length];
         };
         expect(await asked()).toEqual(["complete", [id(3)], true, 3]);
-        failure = "unknown";
-        expect(await asked()).toEqual(["complete", [id(3)], true, 3]);
+        for (failure of ["unknown", "garbled"])
+            expect(await asked()).toEqual(["complete", [id(3)], true, 3]);
         // Behind another store state or connection the search is refused, and the contesting memory is not asked for.
         failure = "moved";
         expect(await asked()).toEqual(["invalid", [], false, 2]);
-        failure = "refused";
-        expect(await asked()).toEqual(["invalid", [], false, 2]);
+        // The client has the word `internal` for the second of these as for the unknown error above.
+        for (failure of ["refused", "session"])
+            expect(await asked()).toEqual(["invalid", [], false, 2]);
         failure = "replaced";
         expect(await asked()).toEqual(["invalid", [], false, 4]);
         failure = "cancelled";
