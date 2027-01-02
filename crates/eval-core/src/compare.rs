@@ -920,6 +920,31 @@ impl StageCounts {
         *self == Self::default()
     }
 
+    /// Counts `said`, the words of an answer of `row`, at each stage ahead of the final action
+    /// whose text carries them, each unseen stage as `indeterminate`, and the answer at
+    /// `final_action` where no seen stage ahead carries them.
+    fn hold(&mut self, row: &ComparisonRow, said: &str) {
+        let stages = &row.stages;
+        let ahead = [
+            (&mut self.capture, &stages.capture),
+            (&mut self.retrieval, &stages.retrieval),
+            (&mut self.selection, &stages.selection),
+            (&mut self.model_input, &stages.model_input),
+        ];
+        let mut held = false;
+        for (count, text) in ahead {
+            match text {
+                StageText::Text(text) if carries(text, said) => {
+                    *count += 1;
+                    held = true;
+                }
+                StageText::Text(_) => {}
+                StageText::Unseen(_) => self.indeterminate += 1,
+            }
+        }
+        self.final_action += usize::from(!held);
+    }
+
     /// A verdict that names no stage counts as `indeterminate`.
     fn count(&mut self, verdict: StageVerdict<ComparisonStage>) {
         *match verdict {
@@ -964,11 +989,13 @@ pub struct QualityScores {
     /// of the output where no task was answered so.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub unsettled_answered: usize,
-    /// Where the words of such an answer first stand, from capture on: the stage that first gave
-    /// the model what it then said. `final_action` where no stage ahead of the answer carries
-    /// them, and `indeterminate` where an unseen stage leaves that open.
+    /// For each stage ahead of the final action, how many of those answers stand in its text by
+    /// their words: every stage that held them, and not the first alone, since a store that is
+    /// right to hold a sentence is no selection that is right to serve it. `final_action` counts
+    /// the answers whose words no seen stage ahead holds, and `indeterminate` the stages that
+    /// were not seen.
     #[serde(default, skip_serializing_if = "StageCounts::counts_none")]
-    pub unsettled_entered: StageCounts,
+    pub unsettled_held: StageCounts,
     /// The tool calls that asked for what an earlier call of the same task had asked for.
     pub duplicate_actions: usize,
     /// Where each task that has a required value and is not correct first lost it. No stage is
@@ -1045,32 +1072,11 @@ pub fn quality_scores(
             let said = said.filter(|said| row.censored.is_none() && !carries(said, abstain));
             scores.unsettled_answered += usize::from(said.is_some());
             if let Some(said) = said {
-                scores.unsettled_entered.count(entered_at(row, said));
+                scores.unsettled_held.hold(row, said);
             }
         }
     }
     unlived.is_empty().then_some(scores)
-}
-
-/// The first stage ahead of the final action whose text carries `said`, the words of an answer.
-fn entered_at(row: &ComparisonRow, said: &str) -> StageVerdict<ComparisonStage> {
-    let stages = &row.stages;
-    let ahead = [
-        (ComparisonStage::Capture, &stages.capture),
-        (ComparisonStage::Retrieval, &stages.retrieval),
-        (ComparisonStage::Selection, &stages.selection),
-        (ComparisonStage::ModelInput, &stages.model_input),
-    ];
-    for (stage, text) in ahead {
-        match text {
-            StageText::Text(text) if carries(text, said) => {
-                return StageVerdict::StaleIngress(stage);
-            }
-            StageText::Text(_) => {}
-            StageText::Unseen(_) => return StageVerdict::Indeterminate,
-        }
-    }
-    StageVerdict::StaleIngress(ComparisonStage::FinalAction)
 }
 
 impl QualityScores {

@@ -737,7 +737,7 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
                 "unseen_inputs",
                 "background_inputs",
                 "unsettled_answered",
-                "unsettled_entered",
+                "unsettled_held",
             ]
             .contains(&name.as_str())
         });
@@ -782,11 +782,18 @@ fn scores_of((record, scores): &Arm) -> Value {
     let unsettled = match quality.unsettled_answered {
         0 => String::new(),
         count => {
-            let entered = serde_json::to_value(&quality.unsettled_entered).unwrap_or_default();
-            let stages = entered.as_object().into_iter().flatten();
-            let stages = stages.filter(|(_, count)| count.as_u64() != Some(0));
+            let held = &quality.unsettled_held;
+            let stages = [
+                ("capture", held.capture),
+                ("retrieval", held.retrieval),
+                ("selection", held.selection),
+                ("model_input", held.model_input),
+                ("final_action", held.final_action),
+                ("indeterminate", held.indeterminate),
+            ];
+            let stages = stages.into_iter().filter(|(_, count)| *count > 0);
             let stages = list(stages.map(|(stage, count)| format!("{stage} {count}")));
-            format!(", unsettled_answered {count} (entered: {stages})")
+            format!(", unsettled_answered {count} (held at: {stages})")
         }
     };
     written["correctness"] = json!(format!("{}{unsettled}", share(quality.correctness)));
@@ -1050,8 +1057,10 @@ the stop; those of its arm hold the later tasks too.";
 const AN_UNSETTLED_ANSWER: &str = "`unsettled_answered` counts the tasks with nothing settled that were answered \
 in time with other words than the abstain word: a value where none was right. \
 `correctness` holds each of them as not correct, and `lost` holds none of them, since no value was needed. Beside the \
-count stands the first stage, from capture on, whose text holds the words of such an answer: `final_action` where no \
-stage ahead of the answer holds them, and `indeterminate` where a stage that was not seen leaves that open.";
+count stands every stage ahead of the answer whose text holds the words of such an answer, with the count of the \
+answers that it held: `final_action` counts those that no stage ahead holds, and `indeterminate` the stages that were \
+not seen. A store that holds a sentence that was said is right to hold it; a selection that serves it under another \
+question is what this tells apart.";
 
 /// Behind [`WHAT_NO_SCORE_COUNTS`] where the harness alone held a needed value of an earlier session.
 const A_BACKGROUND_INPUT: &str = "`background_inputs` counts, among the tasks whose evidence an earlier session \

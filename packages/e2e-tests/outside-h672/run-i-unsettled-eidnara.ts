@@ -80,7 +80,7 @@ console.log("age    means        answers                 correctness  missed_evi
 for (const arm of scores.scores) {
     const record = await Bun.file(`${kept}/records/${arm.harness}-${arm.age}-${arm.means}.jsonl`).text();
     const answers = record.trim().split("\n").slice(1).map((line) => JSON.parse(line).answer);
-    const unsettled = arm.unsettled_answered ? `${arm.unsettled_answered} (entered: ${named(arm.unsettled_entered)})` : "0";
+    const unsettled = arm.unsettled_answered ? `${arm.unsettled_answered} (held at: ${named(arm.unsettled_held)})` : "0";
     console.log(
         [
             arm.age.padEnd(6),

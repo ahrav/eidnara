@@ -1416,10 +1416,10 @@ fn a_fresh_and_an_aged_record_are_each_scored_at_their_age() {
 }
 
 /// The outside seat h672's prototype, on its own branch alone. Rejects a count that takes a late
-/// answer, no answer or the abstention word for a value, and a trace that names another stage than
-/// the first one, from capture on, whose text holds the words of the answer.
+/// answer, no answer or the abstention word for a value, and a trace that names the first stage
+/// alone, or a stage whose text does not hold the words of the answer.
 #[test]
-fn a_value_where_nothing_was_settled_is_counted_and_traced_to_its_first_stage() {
+fn a_value_where_nothing_was_settled_is_counted_at_every_stage_that_held_it() {
     let nothing = || label(None, &[]);
     // A value that the retrieval first held, and the stages behind it too.
     let mut retrieved = row("64081");
@@ -1445,13 +1445,17 @@ fn a_value_where_nothing_was_settled_is_counted_and_traced_to_its_first_stage() 
     ]);
     // Three of the six gave a value in time; one abstained, one was late, one said nothing.
     assert_eq!(scores.unsettled_answered, 3);
-    let entered = StageCounts {
+    // The first stood in three stages, the second in none ahead of the answer, and the third in
+    // the model input behind a capture that was not seen.
+    let held = StageCounts {
+        capture: 0,
         retrieval: 1,
+        selection: 1,
+        model_input: 2,
         final_action: 1,
         indeterminate: 1,
-        ..StageCounts::default()
     };
-    assert_eq!(scores.unsettled_entered, entered);
+    assert_eq!(scores.unsettled_held, held);
     assert_eq!(scores.correctness, of(1, 6));
     // No task needed a value, so none is a miss of one.
     assert_eq!(scores.lost, StageCounts::default());

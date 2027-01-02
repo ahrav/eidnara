@@ -8,7 +8,8 @@
 //! Worked by hand: the harness alone says the abstention word three times, which is right once.
 //! The keyed arm answers the found value, abstains on the one that its search missed, and gives
 //! the neighbour's value where nothing was settled, which is right once too. So both read 1 of 3,
-//! and the keyed arm's one value where none was right stood in its log, the capture, first.
+//! and the keyed arm's one value where none was right stood in its log, in what its search
+//! returned, in what the request showed of it and so in the model's input.
 
 use eval_core::{
     MemoryMeans, ProjectAge, QualityScores, StageCounts, Tally, parse_comparison_labels,
@@ -52,10 +53,13 @@ fn an_arm_that_gave_a_value_where_nothing_was_settled_is_told_from_one_that_abst
     assert_eq!(alone.correctness, one_of_three);
     assert_eq!(keyed.correctness, one_of_three);
     assert_eq!((alone.unsettled_answered, keyed.unsettled_answered), (0, 1));
-    let at_capture = StageCounts {
+    let at_every_stage = StageCounts {
         capture: 1,
+        retrieval: 1,
+        selection: 1,
+        model_input: 1,
         ..StageCounts::default()
     };
-    assert_eq!(keyed.unsettled_entered, at_capture);
-    assert_eq!(alone.unsettled_entered, StageCounts::default());
+    assert_eq!(keyed.unsettled_held, at_every_stage);
+    assert_eq!(alone.unsettled_held, StageCounts::default());
 }
