@@ -8775,9 +8775,9 @@ impl HandlerCore {
             return invalid_params_error("state_json must be a JSON todo array");
         };
         let answers =
-            (request.get("answers")).map_or(Ok(BTreeSet::new()), transient::read_answered);
+            (request.get("answered_calls")).map_or(Ok(BTreeSet::new()), transient::read_answered);
         let Ok(answers) = answers else {
-            return invalid_params_error("todo_state.set carries malformed answers");
+            return invalid_params_error("todo_state.set carries malformed answered_calls");
         };
         let state_hash = sha256_hex(normalized.as_bytes());
         let store = match store {
@@ -8794,7 +8794,7 @@ impl HandlerCore {
         // So is one that the call says to answer a result which a pass has withheld.
         let keys = transient::keeper_keys(&binding.reader());
         let withheld = store.withheld_among(&keys, None, &answers);
-        match withheld.and_then(|withheld| match withheld.is_empty() {
+        match withheld.and_then(|withheld| match withheld.values().all(|repeats| *repeats) {
             true => store.set_todo_state_by_route(
                 &session_id,
                 &normalized,
@@ -11536,9 +11536,11 @@ impl HandlerCore {
             code: "transform_failed".to_owned(),
             message,
         };
-        // A descent that this pass is to make shows another array, and sets the mark for the later ones alone.
+        // A descent that this pass is to make shows another array, and sets the mark for the later ones alone. None comes into a session that has folds of its own.
         let descends = |meta: &ModuleMeta| {
-            parsed.lineage_switched && meta.lineage_descent_edge_id != parsed.descent_edge_id
+            parsed.lineage_switched
+                && meta.lineage_descent_edge_id != parsed.descent_edge_id
+                && meta.coverage_ordinal.is_none()
         };
         let asks = (pass_load.as_ref()).is_ok_and(|meta| meta.end_unseen || descends(meta));
         let keys = transient::keeper_keys(&binding.reader());

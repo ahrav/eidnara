@@ -284,7 +284,7 @@ pub(crate) struct LastWindow<'a> {
     /// Whether the folds were reset since.
     pub(crate) is_reset: bool,
     /// The calls of the window whose results an earlier session withheld, where the pass asks for them ([`withheld_ahead`]).
-    pub(crate) withheld_ahead: Option<&'a BTreeSet<String>>,
+    pub(crate) withheld_ahead: Option<&'a BTreeMap<String, bool>>,
 }
 
 /// The transient answers of one window, and the harness's own summaries in it, of which as little is kept. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, whether or not the list names its own tool.
@@ -294,6 +294,8 @@ pub(crate) struct TransientAnswers {
     blocks: Arc<BTreeMap<String, BTreeSet<usize>>>,
     /// The calls whose results bring what a transient one held, or were withheld under an earlier list, by the id of the message that holds the result and the result's index there. One that repeats an answer's call is not among them.
     bringing: Arc<BTreeMap<String, BTreeMap<usize, String>>>,
+    /// The results that are withheld for nothing but that they repeat an answer's call, by the id of the message and the index there: what the model says behind one is no transient answer.
+    repeating: Arc<BTreeSet<(String, usize)>>,
     /// The ids of the summaries that the harness made itself, also of one that its codec leaves out of the messages. Each block of one is withheld, whichever indexes `blocks` has of it.
     summaries: Arc<BTreeSet<String>>,
     /// The ids of the assistant messages whose step the model did not end ([`is_not_ended`]).
@@ -369,6 +371,7 @@ impl TransientAnswers {
         let rows: BTreeMap<_, _> = rows.flatten().collect();
         let (tools, takes_each_copy) = (read.unwrap_or(tools), read.is_some());
         let mut bringing: BTreeMap<String, BTreeMap<usize, String>> = BTreeMap::new();
+        let mut repeating = BTreeSet::new();
         // The files to which the harness saved a transient result so far, and whether each call names one.
         let (mut copies, mut naming) = (BTreeSet::new(), BTreeMap::new());
         // The number of the step under way, whether the model has said something in it and ended it, and the number of the last step that answers a result which was let go of behind the repair. The first step has the number 1 where nothing stands ahead of the window, and else 0, by which nothing is let go of. A fold and a compaction take the front of a window. So once a step has ended, or where the window begins whole, the results that a later answer can be to all stand in it, and one that still withholds the answer sets `is_awaited` for it. In any other place the word of the answer stays, since nobody can tell whose result it was to.
@@ -455,6 +458,10 @@ impl TransientAnswers {
                                 && !(takes_each_copy && marked(index))
                         }
                     };
+                    // Whether another session withheld it, and whether only because it repeats an answer's call.
+                    let found = (last.withheld_ahead.filter(|_| !tools.marks(block)))
+                        .and_then(|ahead| ahead.get(&call_digest(block)?));
+                    let is_of_an_answer = is_of_an_answer || found == Some(&true);
                     let call = execution_id(block, id);
                     // Two calls can have one id, and a result ends the newest.
                     if let Some(newest) = open.iter().rposition(|(id, _)| *id == Some(call)) {
@@ -475,14 +482,11 @@ impl TransientAnswers {
                         Some(input) => copies.iter().any(|copy| holds(input, copy)),
                         None => naming.get(call).is_some_and(|(_, names_one)| *names_one),
                     };
-                    // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool. What another session withheld is a transient result whatever else it is, so an answer to it comes next.
+                    // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool. What another session withheld for a cause of its own is a transient result whatever else it is, so an answer to it comes next.
                     let is_known = !tools.marks(block) && !is_of_an_answer;
-                    let is_among = |ahead: &BTreeSet<String>| {
-                        call_digest(block).is_some_and(|call| ahead.contains(&call))
-                    };
                     let brings_one = names_one
                         || (is_known && was_withheld(content, stored, index))
-                        || (!tools.marks(block) && last.withheld_ahead.is_some_and(is_among))
+                        || found == Some(&false)
                         || (is_new && reporting_session(row, part).is_some_and(waits));
                     // A call that names the file of its own result has read no earlier one.
                     if takes_its_copy() {
@@ -495,6 +499,9 @@ impl TransientAnswers {
                     if brings_one && !is_of_an_answer {
                         let calls = bringing.entry(message.mid.clone()).or_default();
                         calls.insert(index, call.to_owned());
+                    }
+                    if is_of_an_answer && !brings_one && !tools.marks(block) {
+                        repeating.insert((message.mid.clone(), index));
                     }
                     if brings_one || tools.marks(block) {
                         is_awaited = true;
@@ -587,6 +594,7 @@ impl TransientAnswers {
         Self {
             blocks: Arc::new(blocks),
             bringing: Arc::new(bringing),
+            repeating: Arc::new(repeating),
             summaries: Arc::new(summaries),
             not_ended: Arc::new(not_ended),
             waits_behind: newest.filter(|_| is_awaited),
@@ -627,7 +635,7 @@ impl TransientAnswers {
         store: &MemoryStore,
         request: &TransformRequest,
         meta: &ModuleMeta,
-        (keys, mut ahead): (&[String], BTreeSet<String>),
+        (keys, mut ahead): (&[String], BTreeMap<String, bool>),
         native: &[Arc<Value>],
     ) -> Result<Self, MemoryStoreError> {
         let tools = &request.transient_tools;
@@ -772,11 +780,13 @@ impl TransientAnswers {
             unread.staying.heap_bytes() + mids + blocks.sum::<usize>()
         };
         let calls = self.bringing.values().flat_map(BTreeMap::values);
-        let ids = self.bringing.keys().chain(calls.clone());
+        let repeating = self.repeating.iter().map(|(mid, _)| mid);
+        let ids = (self.bringing.keys()).chain(calls.clone()).chain(repeating);
         let mids = self.not_ended.iter().chain(&*self.summaries);
-        4 * ARC_ALLOCATION_OVERHEAD_BYTES
+        5 * ARC_ALLOCATION_OVERHEAD_BYTES
             + self.unread.as_ref().map_or(0, of_unread)
             + btree_map_allocation_bytes::<String, BTreeMap<usize, String>>(self.bringing.len())
+            + btree_map_allocation_bytes::<(String, usize), ()>(self.repeating.len())
             + btree_map_allocation_bytes::<usize, String>(calls.count())
             + ids.map(String::capacity).sum::<usize>()
             + btree_map_allocation_bytes::<String, BTreeSet<usize>>(self.blocks.len())
@@ -1024,7 +1034,7 @@ pub(crate) fn read_answered<'de, D: Deserializer<'de>>(
     let calls = Vec::<Answered>::deserialize(member)?;
     let is_long = |call: &Answered| call.id.len().max(call.tool.len()) > MAX_ENTRY_BYTES;
     if calls.len() > MAX_ANSWERED || calls.iter().any(is_long) {
-        return Err(D::Error::custom("answers is beyond its bounds"));
+        return Err(D::Error::custom("answered_calls is beyond its bounds"));
     }
     let calls = calls.iter();
     Ok(calls
@@ -1032,11 +1042,12 @@ pub(crate) fn read_answered<'de, D: Deserializer<'de>>(
         .collect())
 }
 
-/// The calls whose results `projection` withholds for a cause that stays. A synthetic message has no stored identity, and under a list that cannot be read nobody can tell the cause of what is withheld in it.
+/// The calls whose results `projection` withholds for a cause that stays, and of each whether that is alone that it repeats an answer's call. A synthetic message has no stored identity, and under a list that cannot be read nobody can tell the cause of what is withheld in it.
 pub(crate) fn withheld_calls(
     projection: &FlatProjection,
-    tools: &TransientTools,
-) -> BTreeSet<String> {
+    request: &TransformRequest,
+) -> BTreeMap<String, bool> {
+    let (tools, answers) = (&request.transient_tools, &request.transient_answers);
     let transient = projection.blocks.iter().filter(|block| block.transient);
     let withheld = transient.filter(|block| {
         let message = projection.identity_by_mid.get(&block.mid);
@@ -1044,7 +1055,13 @@ pub(crate) fn withheld_calls(
         own.map_or(!tools.is_unread(), is_held)
     });
     withheld
-        .filter_map(|block| call_digest(&block.wire))
+        .filter_map(|block| {
+            let place = (block.mid.clone(), block.block_index);
+            Some((
+                call_digest(&block.wire)?,
+                answers.repeating.contains(&place),
+            ))
+        })
         .collect()
 }
 
@@ -1054,7 +1071,7 @@ pub(crate) fn withheld_ahead<'m>(
     keys: &[String],
     by: Option<&str>,
     messages: impl Iterator<Item = &'m Arc<IngressMessage>>,
-) -> Result<BTreeSet<String>, MemoryStoreError> {
+) -> Result<BTreeMap<String, bool>, MemoryStoreError> {
     let blocks = messages.flat_map(|message| message.ck.content());
     let calls: BTreeSet<String> = blocks.filter_map(call_digest).collect();
     store.withheld_among(keys, by, &calls)

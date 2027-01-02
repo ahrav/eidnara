@@ -185,7 +185,7 @@ struct OfferedMessage {
     #[serde(default, deserialize_with = "offered_time")]
     created_at_ms: Option<i64>,
     #[serde(default, deserialize_with = "crate::transient::read_answered")]
-    answers: BTreeSet<String>,
+    answered_calls: BTreeSet<String>,
 }
 
 /// What an [`OfferedMessage`] has beside its [`CaptureMessage`].
@@ -221,7 +221,7 @@ impl OfferedMessage {
             lead: self.lead,
             tail: self.tail,
             said_at_ms: self.created_at_ms,
-            answers: self.answers,
+            answers: self.answered_calls,
         };
         (message, beside)
     }
@@ -3011,7 +3011,8 @@ impl HandlerCore {
             let Ok(withheld) = store.withheld_among(&keys, None, &answers.collect()) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
-            offered.retain(|offered| offered.beside.answers.is_disjoint(&withheld));
+            let is_one = |call: &String| withheld.get(call) == Some(&false);
+            offered.retain(|offered| !offered.beside.answers.iter().any(is_one));
             let withholds = !tools.is_empty()
                 || is_anothers
                 || match store.load_meta(&queue.session) {

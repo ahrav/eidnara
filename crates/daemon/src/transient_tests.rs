@@ -3329,7 +3329,7 @@ fn a_window_on_a_route_without_a_list_withholds_nothing() {
             &store,
             &request,
             &meta,
-            (&[], BTreeSet::new()),
+            (&[], BTreeMap::new()),
             &transient::native_rows(&request, false),
         )
         .unwrap();
@@ -3409,7 +3409,7 @@ async fn a_handoff_is_charged_nothing_of_a_withheld_summary_of_pis() {
                 &store,
                 &request,
                 &Default::default(),
-                (&[], BTreeSet::new()),
+                (&[], BTreeMap::new()),
                 &transient::native_rows(&request, false),
             )
             .unwrap(),
@@ -6478,8 +6478,7 @@ async fn a_session_asks_what_was_withheld_ahead_of_it_until_it_has_seen_the_end(
                 let to = (listed(tools), is_native);
                 pass_of(&handler, &turn, (&project, session), to, (rows, *is_cut)).await;
                 let work = store.take_statement_work();
-                let asks = (work.iter())
-                    .filter(|work| work.sql.starts_with("SELECT value FROM json_each(?2)"));
+                let asks = (work.iter()).filter(|work| work.sql.contains("json_each(?2) AS asked"));
                 assert_eq!(
                     asks.count(),
                     *expected,

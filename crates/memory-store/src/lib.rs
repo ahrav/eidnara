@@ -3115,7 +3115,7 @@ pub struct TransformOverlayBatch<'a> {
     /// The project, by the digest of its root, and the digests of the calls whose results the pass withholds for a cause that
     /// stays. By them a session that the store does not know withholds the same results ([`MemoryStore::withheld_among`]). What
     /// a digest is of is the caller's to say, and it holds no colon. These alone are no reason to commit.
-    pub withheld_calls: Option<(&'a str, &'a BTreeSet<String>)>,
+    pub withheld_calls: Option<(&'a str, &'a BTreeMap<String, bool>)>,
     pub covered_systems: Option<&'a CoveredSystemMessageDelta>,
     pub created_at_ms: i64,
 }
@@ -5953,15 +5953,17 @@ fn keep_withheld_calls(
     tx: &GuardedConn<'_>,
     session_id: &str,
     project: &str,
-    calls: &BTreeSet<String>,
+    calls: &BTreeMap<String, bool>,
 ) -> rusqlite::Result<()> {
     if calls.is_empty() {
         return Ok(());
     }
     let calls = serde_json::to_string(calls).map_err(stored_row_serde_error)?;
     tx.prepare_cached(
-        "INSERT OR IGNORE INTO block_identities (session_id, mid, identities)
-         SELECT ?1, value || ':' || ?2, '[]' FROM json_each(?3)",
+        "INSERT INTO block_identities (session_id, mid, identities)
+         SELECT ?1, key || ':' || ?2, iif(value, '[\"repeats\"]', '[]') FROM json_each(?3) WHERE true
+         ON CONFLICT DO UPDATE SET identities='[]'
+         WHERE excluded.identities='[]' AND identities<>'[]'",
     )?
     .execute(params![
         format!("{WITHHELD_CALLS}{project}"),
@@ -10532,15 +10534,16 @@ impl MemoryStore {
     }
 
     /// Which of `calls` some session under one of `keys` has withheld the results of, or `by` has where it names one
-    /// ([`TransformOverlayBatch::withheld_calls`]). One seek for each under each key.
+    /// ([`TransformOverlayBatch::withheld_calls`]), and whether each did only because the result repeats an answer's call. Two
+    /// seeks for each under each key.
     pub fn withheld_among(
         &self,
         keys: &[String],
         by: Option<&str>,
         calls: &BTreeSet<String>,
-    ) -> Result<BTreeSet<String>, MemoryStoreError> {
+    ) -> Result<BTreeMap<String, bool>, MemoryStoreError> {
         if calls.is_empty() {
-            return Ok(BTreeSet::new());
+            return Ok(BTreeMap::new());
         }
         let keys: Vec<_> = (keys.iter())
             .map(|key| format!("{WITHHELD_CALLS}{key}"))
@@ -10549,13 +10552,15 @@ impl MemoryStore {
         let [keys, asked] =
             asked.map(|list| list.map_err(|error| MemoryStoreError::Serde(error.to_string())));
         let (keys, asked) = (keys?, asked?);
+        let rows =
+            "SELECT 1 FROM block_identities WHERE session_id IN (SELECT value FROM json_each(?1))
+             AND mid >= asked.value || ':' || ifnull(?3, '')
+             AND mid < iif(?3 IS NULL, asked.value || ';', asked.value || ':' || ?3 || char(0))";
         Ok(self.inner.with_conn(|conn| {
             conn.prepare_cached(
-                "SELECT value FROM json_each(?2) WHERE EXISTS(SELECT 1 FROM block_identities
-                  WHERE session_id IN (SELECT value FROM json_each(?1)) AND mid >= value || ':' || ifnull(?3, '')
-                    AND mid < iif(?3 IS NULL, value || ';', value || ':' || ?3 || char(0)))",
+                &format!("SELECT value, NOT EXISTS({rows} AND identities='[]') FROM json_each(?2) AS asked WHERE EXISTS({rows})"),
             )?
-            .query_map(params![keys, asked, by], |row| row.get(0))?
+            .query_map(params![keys, asked, by], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect()
         })?)
     }

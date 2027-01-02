@@ -4467,7 +4467,7 @@ fn apply_additive_only(
     // recorded; the clear rides the adopting commit as the adoption does.
     let clear_identities = authority.adopt == Some(false);
     let identities = new_answer_identities(store, req, &meta, &projection)?;
-    let withheld_calls = withheld_calls(&projection, &req.transient_tools);
+    let withheld_calls = withheld_calls(&projection, req);
     let keeper = keeper_key(ctx.memory_project, ctx.memory_reader.as_deref());
     let commit_required = core != loaded.core || meta != loaded.meta || !identities.is_empty();
     let store_commit_started_at = Instant::now();
@@ -7151,7 +7151,7 @@ fn apply_once(
     if state_changed {
         meta.last_committed_pass_at_ms = ctx.now_ms;
     }
-    let withheld_calls = withheld_calls(&projection, &req.transient_tools);
+    let withheld_calls = withheld_calls(&projection, req);
     let keeper = keeper_key(ctx.memory_project, ctx.memory_reader.as_deref());
     let commit_required =
         state_changed || !consumed_drop_ids.is_empty() || !pending_overlays.is_empty();
@@ -7756,7 +7756,7 @@ fn apply_ingress_scalars(
 ) {
     meta.end_unseen &= req.suffix_follows;
     // By it the first pass over what an earlier build withheld commits, also with nothing else to store.
-    meta.keeps_calls |= !withheld_calls(projection, &req.transient_tools).is_empty();
+    meta.keeps_calls |= !withheld_calls(projection, req).is_empty();
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
     meta.has_withheld |=

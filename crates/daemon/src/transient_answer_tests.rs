@@ -4621,8 +4621,8 @@ async fn a_hand_in_that_answers_a_withheld_result_is_kept_nowhere() {
             let mut list = json!({ "method": "todo_state.set", "session_id": SESSION, "owner_message_id": case,
                 "state_json": task.to_string() });
             if let Some(answers) = answers {
-                message["answers"] = answers.clone();
-                list["answers"] = answers;
+                message["answered_calls"] = answers.clone();
+                list["answered_calls"] = answers;
             }
             let is_taken = name != "withheld";
             assert_eq!(
@@ -4644,7 +4644,7 @@ async fn a_hand_in_that_answers_a_withheld_result_is_kept_nowhere() {
         json!([{ "id": "c".repeat(257), "tool": VAULT }]),
     ] {
         let mut message = assistant("malformed", "what it said");
-        message["answers"] = answers.clone();
+        message["answered_calls"] = answers.clone();
         let request =
             json!({ "method": "memory.capture", "session_id": SESSION, "messages": [message] });
         let refused = handler.handle_memory_capture(test_route(7), &request).await;
@@ -4681,7 +4681,7 @@ async fn what_one_person_withheld_holds_for_no_other() {
         bind(SESSION, later, &[]);
         let case = format!("{first:?}, {later:?}");
         let mut message = assistant("said", "what it said");
-        message["answers"] = json!([{ "id": rows[1]["parts"][1]["callID"], "tool": VAULT }]);
+        message["answered_calls"] = json!([{ "id": rows[1]["parts"][1]["callID"], "tool": VAULT }]);
         assert_eq!(
             offer(&handler, json!([message])).await,
             usize::from(!is_withheld),
@@ -4759,22 +4759,48 @@ async fn an_answer_that_is_made_anew_stays_withheld() {
 }
 
 /// A listed question that the model asks in its answer to a listed result is a transient result by itself, so a fork withholds
-/// the answer to it as the first session does. A daemon that takes its result for a part of the first answer alone keeps what
-/// the model said of it.
+/// the answer to it as the first session does. A to-do list there is withheld for nothing but that its result repeats the call:
+/// the fork withholds that too, and keeps the next answer, which the first session kept, also where the harness hands it in. It
+/// rejects a fork that takes each result it finds for a part of the first answer, and one that takes each for a listed one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_fork_withholds_the_answer_to_a_listed_question_of_an_answer() {
-    let shown = [
-        ("m0", "ask"),
-        ("m1", "step, call vault"),
-        ("m2", "step, call question"),
-        ("m3", "step, say"),
-        ("m4", "step, say"),
-    ];
-    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
-    withheld_first(&handler, &project, &["question"], &rows_as(&shown)).await;
-    pass(&handler, shown_as("opencode", &shown)).await;
-    for (mid, is_withheld) in [("m2", true), ("m3", true), ("m4", false)] {
-        assert_eq!(words_of(&store, mid).last(), Some(&is_withheld), "{mid}");
+async fn a_fork_knows_a_result_that_only_repeats_an_answers_call() {
+    for (tool, listed_too, is_withheld) in [
+        ("question", &["question"][..], true),
+        ("todowrite", &[], false),
+        ("todowrite", &["todowrite"], true),
+    ] {
+        let called = format!("step, call {tool}");
+        let shown = [
+            ("m0", "ask"),
+            ("m1", "step, call vault"),
+            ("m2", &*called),
+            ("m3", "step, say"),
+            ("m4", "step, say"),
+        ];
+        let case = format!("{tool}, {listed_too:?}");
+        let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
+        let rows = rows_as(&shown);
+        withheld_first(&handler, &project, listed_too, &rows).await;
+        let mut message = assistant("m3", "say");
+        message["answered_calls"] = json!([{ "id": rows[2]["parts"][1]["callID"], "tool": tool }]);
+        assert_eq!(
+            offer(&handler, json!([message])).await,
+            usize::from(!is_withheld),
+            "{case}"
+        );
+        // The cut window ends behind the result, so the answer comes in another one.
+        for shown in [&shown[..3], &shown] {
+            let mut window = shown_as("opencode", shown);
+            window["suffix_follows"] = json!(shown.len() == 3);
+            pass(&handler, window).await;
+        }
+        for (mid, is_withheld) in [("m2", true), ("m3", is_withheld), ("m4", false)] {
+            assert_eq!(
+                words_of(&store, mid).last(),
+                Some(&is_withheld),
+                "{case}, {mid}"
+            );
+        }
     }
 }
 

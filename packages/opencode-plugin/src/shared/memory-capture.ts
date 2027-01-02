@@ -45,7 +45,7 @@ export interface CaptureMessage {
      */
     created_at_ms?: number;
     /** The calls whose results the model answers in it. The daemon keeps no answer to one that a pass has withheld. */
-    answers?: readonly AnsweredCall[];
+    answered_calls?: readonly AnsweredCall[];
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
@@ -795,9 +795,9 @@ export interface CaptureSourceOptions {
 }
 
 /** What the daemon is told of the results that a message of the model's answers. */
-function answersIn(answered: ReadonlyMap<unknown, readonly AnsweredCall[]>, row: unknown) {
-    const answers = answered.get(row);
-    return answers ? { answers } : {};
+function callsIn(answered: ReadonlyMap<unknown, readonly AnsweredCall[]>, row: unknown) {
+    const calls = answered.get(row);
+    return calls ? { answered_calls: calls } : {};
 }
 
 export interface PiCaptureSourceOptions extends CaptureSourceOptions {
@@ -894,8 +894,8 @@ export function* piCaptureMessages(
                 : { text: stored };
         // The message's own time ahead of its entry's: the entry of an answer is written at its end.
         const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
-        const answers = answersIn(answered, entry.message);
-        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said, ...answers };
+        const calls = callsIn(answered, entry.message);
+        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said, ...calls };
     }
 }
 
@@ -936,7 +936,7 @@ export function* openCodeCaptureMessages(
         if (info.role !== "user" && info.role !== "assistant") continue;
         if (info.summary === true) continue;
         for (const own of openCodeOwnMessages(info.id, info.role, info, message.parts, options))
-            yield { ...own, ...answersIn(answered, value) };
+            yield { ...own, ...callsIn(answered, value) };
         if (info.role !== "assistant") continue;
         const sessionId = options.sessionId ?? info.sessionID;
         for (const part of message.parts)

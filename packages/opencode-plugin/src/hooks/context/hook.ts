@@ -2340,7 +2340,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             client: deps.client,
             todoStateSet: async ({ sessionId, stateJson, ownerMessageId }) => {
                 // The next request can go out during the waits below.
-                const answers = callsOf(sessionId);
+                const calls = callsOf(sessionId);
                 await meetSession(sessionId);
                 if (deletedSessions.has(sessionId) || subagentSessions.has(sessionId)) {
                     return undefined;
@@ -2363,7 +2363,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         session_id: sessionId,
                         state_json: stateJson,
                         owner_message_id: ownerMessageId,
-                        ...(answers.length > 0 ? { answers } : {}),
+                        ...(calls.length > 0 ? { answered_calls: calls } : {}),
                     },
                 });
             },
