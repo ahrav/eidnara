@@ -110,8 +110,11 @@ pub const BUSY_WINDOW: Duration = Duration::from_millis(60);
 const PAUSE: Duration = Duration::from_millis(5);
 
 /// How long an operator's command waits in silence for one of the places that the daemon keeps for such commands, and how
-/// long it waits on once it has said so: together twice the longest time that one call waits for its answer.
-const COMMAND_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(58)];
+/// long in all: twice the longest time that one call waits for its answer.
+pub(crate) const COMMAND_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(60)];
+
+/// The least and the longest pause between two connects of a command that waits for a place.
+const COMMAND_PAUSES: [Duration; 2] = [Duration::from_millis(50), Duration::from_secs(1)];
 
 /// The file name of the setup socket a daemon binds in its runtime directory.
 const SETUP_SOCKET: &str = "setup.sock";
@@ -686,21 +689,36 @@ pub(crate) async fn open_command(
 }
 
 /// The connection of an operator's command, which takes none of those that the daemon has for its clients. Where other
-/// commands hold each place that the daemon keeps for them, it waits for its turn for the time of [`COMMAND_WAITS`], and
-/// `config` is told once behind the first part of it.
+/// commands hold each place that the daemon keeps for them, it asks again until the time of [`COMMAND_WAITS`] has passed,
+/// and tells `config` once that it waits, and then that the wait is over. It asks the more seldom the longer it waits:
+/// each ask takes one of the slots in which every client signs in, for the moment of its own sign-in. Each ask reads the
+/// daemon's publication anew and has `accept` judge it.
 pub(crate) async fn connect_command(
     config: &GatewayConfig,
     accept: impl Fn(&ConnectionInfo) -> bool + Send + Sync,
 ) -> Result<Client, ClientError> {
-    let [silent, told] = COMMAND_WAITS;
-    let file = config.connection_file();
-    match Client::connect_command(file, &accept, silent).await {
-        Err(error) if error.is_daemon_full() => {
-            (config.told_of_a_wait)();
-            Client::connect_command(file, accept, told).await
+    let [silent, whole] = config.command_waits;
+    let [least, longest] = COMMAND_PAUSES;
+    let (begun, mut is_told) = (tokio::time::Instant::now(), false);
+    let connected = loop {
+        let connected = Client::connect_command(config.connection_file(), &accept).await;
+        if !matches!(&connected, Err(error) if error.is_daemon_full()) {
+            break connected;
         }
-        connected => connected,
+        let waited = begun.elapsed();
+        if waited >= silent && !is_told {
+            is_told = true;
+            (config.told_of_a_wait)(true);
+        }
+        tokio::time::sleep((waited / 8).clamp(least, longest)).await;
+        if begun.elapsed() >= whole {
+            break connected;
+        }
+    };
+    if is_told {
+        (config.told_of_a_wait)(false);
     }
+    connected
 }
 
 /// [`open`] with `open_route` in place of a daemon's open.

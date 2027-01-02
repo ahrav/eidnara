@@ -298,16 +298,17 @@ pub struct HostTiming {
 
 impl HostTiming {
     /// How long a frame, on its way in or out, waits for bytes of a budget that all connections
-    /// share before its own connection is retired (protocol §7.6). Each other connection, but those kept
-    /// for an operator's commands, which lengthen the wait for nobody, counts as one that can hold
-    /// those bytes for the stall bound, one behind the other, and is then retired; where the frame
-    /// deadline is the shorter of the two, it ends a holder first. What the stall bound does not
-    /// end, such as a handler that has not sent yet, has the frame deadline on top.
+    /// share before its own connection is retired (protocol §7.6). Each other connection of a client and of the
+    /// host itself counts as one that can hold those bytes for the stall bound, one behind the other, and is then
+    /// retired; where the frame deadline is the shorter of the two, it ends a holder first. What the stall bound
+    /// does not end, such as a handler that has not sent yet, has the frame deadline on top. The connections of an
+    /// operator's commands can hold those bytes too. They are left out so that the wait stays as long as it was, and
+    /// the time on top has to cover them.
     pub fn budget_wait(&self, limits: &HostLimits) -> Duration {
         let others = limits
             .max_connections
             .saturating_add(limits.own_connections)
-            - 1;
+            .saturating_sub(1);
         let others = u32::try_from(others).unwrap_or(u32::MAX);
         self.stall_bound
             .min(self.frame_deadline)
@@ -887,6 +888,12 @@ mod tests {
         );
         timing.frame_deadline = Duration::from_millis(100);
         assert_eq!(timing.budget_wait(&limits), Duration::from_millis(1_700));
+        let commands_alone = HostLimits {
+            max_connections: 0,
+            own_connections: 0,
+            ..limits
+        };
+        assert_eq!(timing.budget_wait(&commands_alone), timing.frame_deadline);
     }
 
     /// A host that waited for a place until its setup deadline would close the socket and say nothing.

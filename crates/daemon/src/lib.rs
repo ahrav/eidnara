@@ -16473,13 +16473,6 @@ impl CompositeComponent for Handler {
         if let Err(outcome) = admit_body_with(body, &meter, scan.as_ref()) {
             return settle_prepared(&ctx, outcome).await;
         }
-        if ctx.is_command() && !kernel_routes::is_call_of_a_command(body) {
-            let refused = PreparedOutcome::Error {
-                code: "method_not_open_to_a_command".to_owned(),
-                message: "an operator's command calls no such method".to_owned(),
-            };
-            return settle_prepared(&ctx, refused).await;
-        }
         let probe = cap_probe.or_else(|| lane_probe_with(body, scan.as_ref()));
         let entry = PassEntry {
             core: &self.core,
@@ -16714,11 +16707,6 @@ impl CompositeComponent for Handler {
 }
 
 impl PrimaryComponent for Handler {
-    /// A command-line client's route and no harness's, so that such a connection holds no session.
-    fn opens_for_command(&self, identity: &RouteIdentity) -> bool {
-        identity.harness == "cli"
-    }
-
     async fn projects(&self, deadline: Instant) -> Option<ProjectList> {
         self.stored_projects(deadline).await
     }
@@ -17527,6 +17515,7 @@ impl HandlerCore {
         if entry
             .probe
             .is_some_and(RequestEntryProbe::routes_to_unpaged_transform)
+            && !entry.runner.is_command()
         {
             let decode_started_at = Instant::now();
             match direct_typed_decode(body, meter) {
@@ -17564,6 +17553,12 @@ impl HandlerCore {
             .get("method")
             .and_then(Value::as_str)
             .or_else(|| request.get("kind").and_then(Value::as_str));
+        if entry.runner.is_command() && !method.is_some_and(is_method_of_a_command) {
+            return PreparedOutcome::Error {
+                code: "method_not_open_to_a_command".to_owned(),
+                message: "an operator's command calls no such method".to_owned(),
+            };
+        }
         if let Some(method) = method {
             return match method {
                 "health" | "status" | "diagnostics" => {
@@ -17722,6 +17717,23 @@ impl HandlerCore {
         }
         unrecognized_request_error(&request)
     }
+}
+
+/// Whether the daemon serves `method` on a connection whose hello says that an operator's command connects
+/// (`docs/host-wire-protocol.md`, Section 7.7): those that the `workspace` commands and the seeding line call, and those
+/// of `eidnara-host search`, which every route that holds the key may call (Section 7.8). None reads or writes a session.
+fn is_method_of_a_command(method: &str) -> bool {
+    matches!(
+        method,
+        "kernel.commit"
+            | "kernel.project.export"
+            | "kernel.project.show"
+            | search_lifecycle_wire::STATUS
+            | search_lifecycle_wire::REBUILD
+            | search_lifecycle_wire::DISABLE
+            | search_lifecycle_wire::RECOVER
+            | search_lifecycle_wire::ABANDON
+    )
 }
 
 fn has_transform_page_fields(request: &Value) -> bool {

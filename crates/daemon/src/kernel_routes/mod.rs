@@ -42,25 +42,6 @@ use crate::{HandlerCore, SessionBinding, StoreOpenPolicy, jittered_store_open_de
 pub(crate) use project::{ProjectBinding, root_digest};
 pub use state::{ConflictReason, InvalidReason, KernelOutcome, UnavailableReason};
 
-/// The methods that the operator's commands on one workspace and the seeding line call. The daemon serves no other one on a
-/// connection whose hello says that such a command connects (`docs/host-wire-protocol.md`, Section 7.7).
-const COMMAND_METHODS: [&str; 3] = [
-    "kernel.commit",
-    "kernel.project.export",
-    "kernel.project.show",
-];
-
-/// Whether `body` calls one of the [`COMMAND_METHODS`]. A body that names its `method` twice calls none.
-pub(crate) fn is_call_of_a_command(body: &[u8]) -> bool {
-    #[derive(serde::Deserialize)]
-    struct Called<'a> {
-        #[serde(borrow)]
-        method: std::borrow::Cow<'a, str>,
-    }
-    serde_json::from_slice::<Called>(body)
-        .is_ok_and(|called| COMMAND_METHODS.contains(&called.method.as_ref()))
-}
-
 /// Directory under the managed data directory holding `kernel.sqlite` and
 /// `artifacts/`.
 pub const KERNEL_DIRECTORY: &str = "kernel";

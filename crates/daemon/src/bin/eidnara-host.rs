@@ -1144,14 +1144,18 @@ fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
 }
 
 /// The gateway library's configuration of an operator's command on one workspace, for the daemon at `connection_file`.
-/// Where the command waits for its turn among others, it says so once to a person at a terminal. Into a file or a pipe it
-/// writes no such line, since a program that reads it there finds the outcome in the first one.
+/// Where the command waits for its turn among others, it says so to a person at a terminal, and blanks the words again as
+/// the wait ends: the one line on standard error that a command promises is that of its outcome.
 fn command_config(connection_file: PathBuf) -> portable_gateway::GatewayConfig {
-    portable_gateway::GatewayConfig::new(connection_file).with_told_of_a_wait(|| {
-        if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
-            errln!(
-                "eidnara-host: the daemon has no free place for this command now; waiting for one, for up to a minute"
-            );
+    const WAITS: &str = "eidnara-host: waiting for a free place at the daemon, for up to a minute";
+    portable_gateway::GatewayConfig::new(connection_file).with_told_of_a_wait(|waits| {
+        let mut screen = std::io::stderr();
+        if std::io::IsTerminal::is_terminal(&screen) {
+            let _ = if waits {
+                write!(screen, "{WAITS}")
+            } else {
+                write!(screen, "\r{:1$}\r", "", WAITS.len())
+            };
         }
     })
 }

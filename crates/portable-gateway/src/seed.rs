@@ -1152,9 +1152,11 @@ fn marked(config: &GatewayConfig, managed_dir: &Path) -> bool {
     let connection_file = managed_dir
         .join(host_runtime::RUNTIME_DIR_NAME)
         .join(host_runtime::CONNECTION_FILE_NAME);
-    config.connection_file() == connection_file
-        && std::fs::symlink_metadata(managed_dir.join(SEEDING_MARKER))
-            .is_ok_and(|metadata| metadata.is_file())
+    config.connection_file() == connection_file && is_marker(&managed_dir.join(SEEDING_MARKER))
+}
+
+fn is_marker(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file())
 }
 
 /// The one statement of the seeding mode: a workspace as a Bind names it, and one write, given as a JSON object
@@ -1393,8 +1395,9 @@ impl SeedLine {
     /// read names another setup socket than the one of that runtime directory, nothing is dialed and the statement
     /// is rejected with `seeding_publication_foreign`; otherwise the client dials what that same read names, and a
     /// dial that fails is refused with `daemon_unreachable`. The mode connects as an operator's command: it takes none of
-    /// the connections of the daemon's clients, and waits up to a minute for its turn among such commands. Then it is
-    /// refused with `daemon_unreachable`, with none of [`seed`]'s retry.
+    /// the connections of the daemon's clients, and waits up to a minute for its turn among such commands. It looks for
+    /// the marker and reads the publication anew ahead of each dial of that wait, and behind the wait it is refused with
+    /// `daemon_unreachable`. A marker that is taken away behind the last dial stops nothing.
     pub async fn seed(
         &self,
         config: &GatewayConfig,
@@ -1409,11 +1412,13 @@ impl SeedLine {
         }
         // An empty managed directory names no data root, though the paths joined to it name files of the working
         // directory.
-        if std::path::absolute(managed_dir).is_err() {
+        let Ok(marker) = std::path::absolute(managed_dir).map(|dir| dir.join(SEEDING_MARKER))
+        else {
             return Err(SeedError::Rejected(FOREIGN_PUBLICATION.to_owned()));
-        }
+        };
         config.behind_the_latch();
-        let accepted = AtomicBool::new(false);
+        // Both speak of the last connect.
+        let (is_unmarked, is_undialed) = (AtomicBool::new(false), AtomicBool::new(false));
         let writer = self.author.as_deref().unwrap_or(SEED_PRINCIPAL);
         let standing = match (&self.author, self.own) {
             (_, true) => SeedStanding::Own,
@@ -1448,21 +1453,31 @@ impl SeedLine {
             SeedWrite::Retire { memory } => SeedStatement::Retire { memory, writer },
         };
         let accept = |info: &ConnectionInfo| {
-            let own = own_publication(info);
-            accepted.store(own, Ordering::Relaxed);
+            // The statement can have waited for its turn since the first look.
+            let is_marked = is_marker(&marker);
+            is_unmarked.store(!is_marked, Ordering::Relaxed);
+            let own = is_marked && own_publication(info);
             config.behind_the_latch();
             own
         };
         let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
             let connected = route::connect_command(config, accept).await;
             // The mode reports no cause, also where the daemon is busy to the end of that wait.
-            let client = connected.map_err(|_| Unreachable::Down(Cause::ConnectFailed))?;
+            let client = connected.map_err(|error| {
+                is_undialed.store(error.is_undialed(), Ordering::Relaxed);
+                Unreachable::Down(Cause::ConnectFailed)
+            })?;
             Route::opened(client, root, session, principal).await
         };
         let written = seed_on(config, &bind, &statement, standing, open_route).await;
         match written {
             Err(SeedError::Refused(Refusal::DaemonUnreachable))
-                if !accepted.load(Ordering::Relaxed) =>
+                if is_unmarked.load(Ordering::Relaxed) =>
+            {
+                Err(SeedError::Rejected(NO_MARKER.to_owned()))
+            }
+            Err(SeedError::Refused(Refusal::DaemonUnreachable))
+                if is_undialed.load(Ordering::Relaxed) =>
             {
                 Err(SeedError::Rejected(FOREIGN_PUBLICATION.to_owned()))
             }

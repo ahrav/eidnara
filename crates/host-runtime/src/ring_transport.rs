@@ -5313,8 +5313,8 @@ mod tests {
         assert!(StdInstant::now() >= room_by, "and not ahead of it");
     }
 
-    /// Rejects one room for two kinds: a client would take that of the host's own process or of an operator's command, behind connections that have
-    /// ended and whose peers still hold their rings.
+    /// Rejects one room for two kinds: a client would take that of the host's own process or of an operator's command,
+    /// behind connections that have ended and whose peers still hold their rings.
     #[tokio::test]
     async fn no_other_client_takes_the_room_of_the_hosts_own_process() {
         let transport = RingTransport::for_host(1, 1, 1).expect("three fit");

@@ -15,7 +15,9 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::{AbortOnDropHandle, TaskTracker};
 
 use crate::composite::catch_child_panic;
-use crate::control::{CODE_INVALID_CONTROL_REQUEST, ControlAction, parse_control};
+use crate::control::{
+    CODE_INVALID_CONTROL_REQUEST, CONTEXT_COMPONENT, ControlAction, parse_control,
+};
 use crate::dispatch::{
     close_generation, dispatch_request, emit_error_terminal, handle_cancel, open_route,
 };
@@ -108,7 +110,7 @@ pub struct GenerationCore {
     pub terminal_credits: Arc<tokio::sync::Semaphore>,
     pub next_ping_corr: std::sync::atomic::AtomicU64,
     /// Whether the hello said that an operator's command connects, which bounds what the connection may ask for
-    /// ([`HostHandler::opens_for_command`], [`crate::RequestCtx::is_command`]).
+    /// ([`crate::RequestCtx::is_command`]).
     pub is_command: bool,
 }
 
@@ -158,6 +160,7 @@ pub async fn run_connection<H: HostHandler>(
     let (permits, permit_by) = match places {
         Places::Own => (&shared.own_permits, place_deadline),
         // It asks again by itself. A row of commands that waited here would hold every slot in which a client signs in.
+        // So it gets one look for the memory of its rings too, and is told at once where a command that is gone holds it.
         Places::Commands => (&shared.command_permits, Instant::now()),
         Places::Clients => (&shared.connection_permits, place_deadline),
     };
@@ -190,7 +193,7 @@ pub async fn run_connection<H: HostHandler>(
         budget_wait: shared.timing.budget_wait(&shared.limits),
     };
     let mut prepared = tokio::task::spawn_blocking(move || {
-        let room_by = place_deadline.into_std();
+        let room_by = permit_by.into_std();
         ring.prepare_held(
             ingress,
             queue_frames,
@@ -642,20 +645,18 @@ pub(crate) async fn handle_control<H: HostHandler>(
     corr: u64,
     action: ControlAction,
 ) {
-    let is_open_to_a_command = match &action {
-        ControlAction::HostStatus | ControlAction::Reject { .. } => true,
-        ControlAction::RouteOpen { target, identity } => {
-            shared.handler.opens_for_command(target, identity)
+    // An operator's command opens a command-line client's route and no harness's, so its place serves no session.
+    let action = match action {
+        ControlAction::RouteOpen { target, identity }
+            if generation.is_command
+                && !(target.module_id == CONTEXT_COMPONENT && identity.harness == "cli") =>
+        {
+            ControlAction::Reject {
+                code: crate::control::CODE_UNSUPPORTED_OPERATION,
+                message: "no route of an operator's command".to_owned(),
+            }
         }
-        _ => false,
-    };
-    let action = if generation.is_command && !is_open_to_a_command {
-        ControlAction::Reject {
-            code: crate::control::CODE_UNSUPPORTED_OPERATION,
-            message: "not open to an operator's command".to_owned(),
-        }
-    } else {
-        action
+        action => action,
     };
     // Every channel-0 request but `host.shutdown` — including semantic rejections — is one
     // consumer request against the global unsettled bound; at capacity the

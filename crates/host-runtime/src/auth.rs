@@ -16,6 +16,7 @@ use tokio::{
 };
 
 use crate::connection_file::{ConnectionInfo, DAEMON_ID_LEN, MIN_KEY_LEN};
+use crate::local_embeddings::protocol::MapOnly;
 
 pub use shm_transport::setup_auth::{
     CLIENT_AUTH_DOMAIN, DEFAULT_CLIENT_ROLE, NONCE_LEN, PROOF_LEN, SERVER_PROOF_DOMAIN,
@@ -28,7 +29,8 @@ pub struct ClientHello {
     pub client_nonce: [u8; NONCE_LEN],
     pub role: String,
     /// Whether an operator's command on one workspace connects. A claim as `role` is, which chooses among the places that
-    /// the host gives ([`crate::HostLimits::command_connections`]) and gives no right. A host of another build reads past it.
+    /// the host gives ([`crate::HostLimits::command_connections`]) and gives no right. A host of another build reads past
+    /// it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub command: bool,
 }
@@ -283,7 +285,9 @@ where
 {
     validate_key(key)?;
 
-    let hello: ClientHello = read_message(stream, AuthStage::ClientHello, deadline).await?;
+    // A sequence would name no member, and its third value would be read as the command's.
+    let MapOnly(hello): MapOnly<ClientHello> =
+        read_message(stream, AuthStage::ClientHello, deadline).await?;
     let server_nonce = random_nonce()?;
     let server_proof = compute_proof(
         key,

@@ -488,6 +488,7 @@ async fn v58_a_hello_takes_a_place_of_the_commands_by_its_one_member_alone() {
     for said in [
         r#"{"role":"client","command":"true"}"#,
         r#"{"role":"client","command":1}"#,
+        r#"["client",true]"#,
     ] {
         assert!(setup(said).await.is_err(), "{said} gets no server proof");
     }
@@ -979,47 +980,39 @@ fn stored(at: usize, path_bytes: usize) -> StoredProject {
     }
 }
 
-/// V59: a connection of an operator's command opens the routes that the first component names, and no other component's.
-/// Of the channel-0 operations it has `host.status` beside them. Each refusal is one terminal behind which the connection
-/// serves on, and no component is asked. A client's connection has every operation.
+/// V59: a connection of an operator's command opens a command-line client's route to `context` and no other one. Each
+/// refusal is one terminal with no bind, behind which the connection serves on, and a target that no component has keeps
+/// its own code. Each operation of channel 0 is served, the stop among them, since every connection that proved the key
+/// may stop the host. A client's connection opens a harness's route.
 #[tokio::test]
-async fn v59_a_command_opens_its_own_route_and_has_no_other_operation_but_the_status() {
+async fn v59_a_command_opens_a_command_lines_route_and_no_harnesses() {
     let (host, stubs) = projects_host(StubProjects::Unavailable, None).await;
     let said = serde_json::json!({"role": "client", "command": true});
-    let mut command = RawClient::connect_saying(&host.info, said)
-        .await
-        .expect("a command");
-    for op in ["catalog.list", "host.projects", "host.shutdown"] {
-        let corr = command.control(&serde_json::json!({"op": op})).await;
-        let frame = command.frame_within(BUDGET).await.expect("a terminal");
-        assert_eq!(
-            (frame.ty, frame.corr),
-            (TY_ERROR, corr.expect("send")),
-            "{op}"
-        );
-        assert_eq!(frame.error_code(), "unsupported_operation", "{op}");
-    }
-    for (kind, module, harness) in [
-        ("tool_provider", "context", "opencode"),
-        ("tool_provider", "context", "pi"),
-        ("management_surface", "model_execution", "cli"),
+    let command = RawClient::connect_saying(&host.info, said).await;
+    let mut command = command.expect("a command");
+    for (kind, module, harness, code) in [
+        (
+            "tool_provider",
+            "context",
+            "opencode",
+            "unsupported_operation",
+        ),
+        ("tool_provider", "context", "pi", "unsupported_operation"),
+        (
+            "management_surface",
+            "model_execution",
+            "cli",
+            "unsupported_operation",
+        ),
+        ("tool_provider", "nowhere", "cli", "unknown_module"),
     ] {
         let opened = command
             .route_open_target(kind, module, "/workspace", harness, "s-1")
             .await;
         let refused = opened.expect_err("no route of a command");
-        assert!(
-            refused.contains("unsupported_operation"),
-            "{module} {harness}: {refused}"
-        );
+        assert!(refused.contains(code), "{module} {harness}: {refused}");
     }
     assert_eq!(stubs.each_ref().map(StubComponent::bind_count), [0, 0, 0]);
-    assert_eq!(stubs[0].project_read_count(), 0);
-    let corr = command
-        .control(&serde_json::json!({"op": "host.status"}))
-        .await;
-    let frame = command.frame_within(BUDGET).await.expect("status");
-    assert_eq!((frame.ty, frame.corr), (TY_RESPONSE, corr.expect("send")));
     let opened = command
         .route_open("context", "/workspace", "cli", "s-1")
         .await;
@@ -1031,8 +1024,21 @@ async fn v59_a_command_opens_its_own_route_and_has_no_other_operation_but_the_st
         .route_open("context", "/workspace", "opencode", "s-1")
         .await;
     opened.expect("a session's route on a client's connection");
-    projects_answer(&mut client).await;
-    host.shutdown().await.expect("no command stopped the host");
+    for op in [
+        "catalog.list",
+        "host.projects",
+        "host.status",
+        "host.shutdown",
+    ] {
+        let corr = command.control(&serde_json::json!({"op": op})).await;
+        let frame = command.frame_within(BUDGET).await.expect("an answer");
+        assert_eq!(
+            (frame.ty, frame.corr),
+            (TY_RESPONSE, corr.expect("send")),
+            "{op}"
+        );
+    }
+    host.shutdown().await.expect("the command stopped the host");
 }
 
 /// V57: the first projects that fit 65,536 bytes, in the order of their digests, with the count of the others.

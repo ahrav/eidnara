@@ -1130,10 +1130,6 @@ impl CompositeComponent for StubComponent {
 }
 
 impl PrimaryComponent for StubComponent {
-    fn opens_for_command(&self, identity: &RouteIdentity) -> bool {
-        identity.harness == "cli"
-    }
-
     async fn projects(&self, deadline: std::time::Instant) -> Option<host_runtime::ProjectList> {
         self.project_reads.fetch_add(1, Ordering::SeqCst);
         *self.project_deadline.lock().expect("deadline lock") = Some(deadline);

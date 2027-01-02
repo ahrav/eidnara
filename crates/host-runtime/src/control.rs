@@ -562,7 +562,7 @@ pub fn route_open_response_json(
 }
 
 /// Component key whose metrics carry the render epochs and the kernel health block.
-const CONTEXT_COMPONENT: &str = "context";
+pub(crate) const CONTEXT_COMPONENT: &str = "context";
 const MODEL_EXECUTION_COMPONENT: &str = "model_execution";
 pub(crate) const KERNEL_KEY: &str = "kernel";
 pub(crate) const KERNEL_STATE_KEY: &str = "kernel_state";
