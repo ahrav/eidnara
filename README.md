@@ -34,8 +34,8 @@ sessions, and a long session keeps working inside its context window where the h
   beside one entry gives none, so a block without the notice can still leave entries out.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
-  line, a rule that comes after a line of yours ending in a colon, a sentence that touches a code
-  fence with no empty line between, a rule between a pair of tag
+  line, a rule that comes after a line of yours ending in a colon, a rule typed directly behind a file as in
+  `pi @notes.txt "..."`, a sentence that touches a code fence with no empty line between, a rule between a pair of tag
   lines such as `<rules>` and `</rules>`, or a rule put as a question,
   such as "Could you always run the tests before committing?". So does any rule in a message of more than 16 KiB, such
   as one with a pasted log. When you accept the agent's proposal in a word, memory may keep your reply, but not the
@@ -671,11 +671,13 @@ the native payload from the tarballs, so both have to stay:
 ```
 
 The `export` below holds for this terminal alone. Put it into your shell's profile with the directory's full path in
-place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`.
+place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`. The directory holds the commands of
+other packages as well, such as `tsc`. Keep it last on your `PATH`, as the line has it: then none of them stands in the
+place of a command of yours.
 
 ```bash
 npm install
-export PATH="$PWD/node_modules/.bin:$PATH"
+export PATH="$PATH:$PWD/node_modules/.bin"
 ```
 
 To update Eidnara, Pi or OpenCode, with either harness:
@@ -691,7 +693,10 @@ To update Eidnara, Pi or OpenCode, with either harness:
    apart. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara folds, setup has
    turned OpenCode's own compaction off, and without the package nothing folds a long session. Open no Pi session
    either until the install has finished: one that is opened without the package runs without Eidnara's tools until its
-   next opening.
+   next opening. Where your shell's profile has the install directory's `node_modules/.bin` ahead of `$PATH`, as this
+   page once said, put it behind `$PATH` there, as [Install](#install) has it now, and open a new terminal in the
+   install directory: until then the commands of other packages there come ahead of your own. Go on only once
+   `command -v eidnara` names this directory: an older one elsewhere on your `PATH` is found first.
 5. Behind a new build of Eidnara, run `eidnara daemon stop` once more. A harness that was still open can have started
    the old daemon again: close it first. Until the new build has started or stopped a daemon here, `eidnara daemon status`
    cannot tell whether the old one runs, and says so.
@@ -707,8 +712,9 @@ block and without memory. Where the file is not there, as behind a stop, a Pi wi
 earlier one still stands, as behind a daemon that was killed, no notice names the file. In both, the session's first
 request brings the notice that it went out without the project's memory. `/eidnara-status` and
 `/eidnara-memory-mark list` say it when asked.
-For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
-old release runs.
+For another install directory, first put its `node_modules/.bin` on your `PATH` in the place of the old one's and take
+the old registrations out, or the old release runs. The `export` of the [Install](#install) alone puts it behind the old
+one, which is found first then: go on only once `command -v eidnara` names the new directory.
 
 For an update of Eidnara alone one command can take the place of the two stops, unless `host.connection_file` names the
 daemon: with every harness closed and the new build installed, `eidnara daemon restart`, run with the `HOME`,
@@ -931,7 +937,7 @@ What a fresh install does:
   session, tries text already queued for the project in the same harness and under the same `principal`, if any, and due
   to be read. Text that never reached the queue is not read by the opening polls.
   Work in backoff can wait longer, and the first request does not wait for a read or its memory.
-  A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
+  A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
@@ -2593,7 +2599,7 @@ But it keeps out what the agent reads from the file to which your harness saved 
 What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
 An answer that Eidnara first sees when its result has left the conversation can be kept as well.
-Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`, and a memory can come from the lines of a file behind about the first 80 KiB of your message. A rule that you type behind a file of more than 16 KiB reaches `eidnara_search` at most, as in any message of that length.
+Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`, and a memory can come from the lines of a file behind about the first 80 KiB of your message. A rule that you type right behind a file reaches `eidnara_search` at most: state it in a message of its own.
 Of several files that you give to Pi at once Eidnara otherwise keeps the first name alone, and one size for all, and a picture in the same message counts as one of them. An empty file leaves nothing in the message, and its answer is kept. A message that you type in Pi in the form that Pi gives a file is read as a given file: `<file name="/…">` as its first line and a later line that is `</file>` alone, or text behind that opening on the first line and a line that ends with `</file>`. For memory alone that opening is enough in a message of more than about 80 KiB, where no such end is in sight. A message that you type in an editor is read so too where its first line is a path or a URI alone in brackets.
 In OpenCode it keeps a digest of a file that you paste into the prompt or send with `opencode run --attach` and that OpenCode passes on as it is and not as text, such as a picture, a PDF or a recording, and the model's answer to it. Whatever the list names, it keeps what a shell command between backquotes behind `!` in the text of a slash command prints, and what a resource of an MCP server holds that you name with `@` in OpenCode's prompt. It keeps as well what you attach from an editor to a message that opens with a slash.
 While you list a tool, or your list cannot be read, you are told of the shell's output, of the MCP resource and of a file beside Pi's piped input as a rule once in a session each, with what you can do: OpenCode shows a notice in its terminal and writes it to Eidnara's log, and Pi writes it to the error output of the run. A session that goes on in a new process is told again.
