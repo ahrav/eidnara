@@ -24,6 +24,7 @@ import { resolveLifecycleDataRoot } from "./host-lifecycle/paths";
 import { log, sessionLog } from "./logger";
 import {
     deleteDaemonSession,
+    deletedSessionsOf,
     isDeletionOpen,
     otherStoreNotice,
     resendDeletions,
@@ -522,6 +523,29 @@ describe("deletions the daemon has not confirmed", () => {
         rmSync(a);
         const told = [project, "/elsewhere"].map((root) => otherStoreNotice(other, root)?.message);
         expect(told).toEqual([expect.stringContaining(`not running: ${a}. `), undefined]);
+    });
+
+    // Rejects a list by the project, which can be another one than that where the session's messages wait, and one by the
+    // notes alone, which are gone while the request can still arrive.
+    it("names each session with an open deletion for the client's store once, whatever its project, also while the request is out", async () => {
+        const [a, b] = [standing("a.json"), standing("b.json")];
+        for (const [id, root, file] of [
+            ["twice", project, a],
+            ["twice", join(project, "folder"), a],
+            ["elsewhere", "/elsewhere", a],
+            ["of-another-store", project, b],
+        ] as const)
+            await expect(deleteDaemonSession(off(storeOf(file)), id, root)).rejects.toThrow("off");
+        const sent = Promise.withResolvers<void>();
+        const client = daemon(() => sent.promise, storeOf(a));
+        const open = () => deletedSessionsOf(client).sort();
+        expect(open()).toEqual(["elsewhere", "twice"]);
+        const out = deleteDaemonSession(client, "on-its-way", project);
+        for (const file of noteFiles()) rmSync(file);
+        expect(open()).toEqual(["on-its-way"]);
+        sent.resolve();
+        await out;
+        expect(open()).toEqual([]);
     });
 
     it("ends the round at a failure of the daemon also where the deletion was noted anew meanwhile", async () => {

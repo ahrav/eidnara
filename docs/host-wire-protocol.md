@@ -847,7 +847,7 @@ attempt. The effect counters `attestation_committed`, `attestation_replayed`, `s
 `waiting_messages`, with `count` and `oldest_at_ms`: how many pending
 sources without a frozen plan stand in the capture queue of the session's
 route (Section 7.9), and when the oldest was first queued. A part of a long
-message counts as one. A later session of that queue can send them, under the
+message counts as one. The next session of that queue sends them, under the
 credentials that it has. `in_other_sessions` is how many of them waited when the daemon was
 started and are of other sessions, so that this one does not get them: it shows
 a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
@@ -2375,6 +2375,11 @@ the interval of the unattended calls (above), each id of `rejected_repeats` that
 the rule was last stated, and each id of `replaced` and of `not_replaced` that no unattended answer has carried since a
 statement last replaced or named it. It takes none of them from what a call without the member is still answered with. What an answer
 to a call without it has carried comes in no unattended one. Any other value of the member is `invalid_params`.
+`memory.capture.next` also takes the optional array `without_sessions`: at most 4,096 session ids, each a string of 1 to
+256 bytes. The call hands out no source of these sessions, for an extraction or for a reading, and publishes no plan of
+theirs. They wait on, count in `pending`, and take no place in a batch, so what other sessions said is handed out from
+behind any number of them. Any other value of the member, a longer list among them, is `invalid_params`: that call hands
+out nothing at all, so it drops no name in silence.
 
 The client names the audience as it sends the call. A call that is on its way when the drain closes, when the last
 terminal leaves an OpenCode server or when the user of Pi goes on to another session counts as one with a user. Its answer takes along the ids of `rejected_repeats`, `replaced` and `not_replaced` that it carries, though nobody may see them any more, and no later call is answered with those.
@@ -2405,10 +2410,15 @@ a deletion note for the project remains that names the plugin's connection file,
 even by another name, names no connection file, as in an earlier build, or names
 a file the plugin cannot tell from its own because a look found neither file; if
 the plugin cannot tell what notes are there, or a note remains from which it
-cannot read a deletion, it skips opening drains for every project. OpenCode
-starts no drain at the end of a turn either, nor behind a further checkpoint,
-while such a deletion is noted; a note that it cannot read at that moment holds
-back none of these, and a session that is held already stays held all the same.
+cannot read a deletion, it skips opening drains for every project. OpenCode's
+drain at the end of a turn, and the one behind a further checkpoint, goes on while
+such a deletion is noted, also at the end of a turn of a session that is held for
+its own. Each of its calls of `memory.capture.next` names in `without_sessions`
+(above) each session that is held, each of which such a note stands, whatever
+project the note names, and each whose deletion is on its way, so none of them hands
+a word of these to a model. A note that it cannot read at that moment names no session. Where
+more than 4,096 are to be named, the daemon refuses the call, and OpenCode tells of
+the failed drain as of any other.
 An opening that a note holds back does not count, so the next time that
 a terminal names the session is its opening. Neither the opening nor a prompt
 waits for that drain, and its calls of `memory.capture.next` name no `model`. A

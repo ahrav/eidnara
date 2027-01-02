@@ -4,6 +4,7 @@
 use super::*;
 use crate::config::{CaptureModels, StatementReadingConfig};
 use crate::model_usage::{Call, ProjectKind};
+use host_runtime::model_execution::config::MAX_ROUTE_SESSION_BYTES;
 use host_runtime::model_execution::usage::TokenUsage;
 use memory_store::MemoryStoreError;
 use memory_store::memory_capture::RipeSource;
@@ -405,6 +406,27 @@ fn is_unattended(request: &Value) -> Option<bool> {
         .map_or(Some(false), Value::as_bool)
 }
 
+/// The most sessions that one claim can leave out.
+const MAX_LEFT_OUT_SESSIONS: usize = 4096;
+
+/// The sessions that `request` leaves out of a claim. `None` where that member is no array of at most
+/// [`MAX_LEFT_OUT_SESSIONS`] ids, each of a length that a route's session can have.
+fn left_out_sessions(request: &Value) -> Option<Vec<String>> {
+    let Some(named) = request.get("without_sessions") else {
+        return Some(Vec::new());
+    };
+    let named = named
+        .as_array()
+        .filter(|named| named.len() <= MAX_LEFT_OUT_SESSIONS)?;
+    let id = |id: &Value| {
+        let id = id.as_str()?;
+        (1..=MAX_ROUTE_SESSION_BYTES)
+            .contains(&id.len())
+            .then(|| id.to_owned())
+    };
+    named.iter().map(id).collect()
+}
+
 fn unattended_refusal() -> PreparedOutcome {
     invalid_params_error("native capture takes unattended as a boolean")
 }
@@ -653,6 +675,7 @@ impl HandlerCore {
             ..config.statement_reading
         };
         CaptureWork {
+            left_out: Vec::new(),
             runs_its_own,
             store,
             kernel: Arc::clone(&self.kernel),
@@ -729,13 +752,16 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.next",
-            &["model", "unattended"],
+            &["model", "unattended", "without_sessions"],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
         };
         let Some(is_unattended) = is_unattended(request) else {
             return unattended_refusal();
+        };
+        let Some(left_out) = left_out_sessions(request) else {
+            return invalid_params_error("without_sessions must be an array of session ids");
         };
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
@@ -825,6 +851,7 @@ impl HandlerCore {
             .for_session(&binding.config.session_keys);
         let last_restore = self.last_restore(&binding);
         let mut work = self.native_capture_work(store, binding);
+        work.left_out = left_out;
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
         let state = Arc::clone(&self.native_capture);
@@ -2157,7 +2184,14 @@ impl CaptureWork {
         };
         let (project, harness, now) = (self.project(), &self.binding.harness, now_ms());
         let ripe = (self.store)
-            .ripe_memory_capture_sources_behind(&project, harness, now, session, last.rowid)
+            .ripe_memory_capture_sources_behind(
+                &project,
+                harness,
+                now,
+                session,
+                last.rowid,
+                &self.left_out,
+            )
             .map_err(|_| "store_failed")?;
         let others: Vec<_> = {
             let state = self.native.lock().expect("native capture leases mutex");
@@ -2217,7 +2251,7 @@ impl CaptureWork {
         }
         let jobs = self
             .store
-            .pending_memory_captures_for(&project, harness, now, session)
+            .pending_memory_captures_for(&project, harness, now, session, &self.left_out)
             .map_err(|_| "store_failed")?;
         // Once the held readings are at a bound, the slots of this queue's
         // sources that left the queue with no completion are released.

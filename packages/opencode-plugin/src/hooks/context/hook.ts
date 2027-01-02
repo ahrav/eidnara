@@ -86,6 +86,7 @@ import {
     notifySession,
 } from "../../shared/rpc-notifications";
 import {
+    deletedSessionsOf,
     HELD_NOTICE,
     isDeletionOpen,
     openDeletionOf,
@@ -800,16 +801,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * whole transcript, with no message named, behind the answers of several. Each such answer makes a
      * new entry, so an accepted checkpoint takes out only the one it began with. */
     const readAgainFrom = new BoundedSessionMap<{ messageId?: string }>(MAX_LIVE_USAGE_SESSIONS);
-    /** Whether nothing of the session is offered now. `unnamed` stands for its folder where OpenCode has named none yet, for
-     * a caller that asks again later. */
-    const captureDisabled = (sessionId: string, unnamed?: string): boolean => {
+    /** Whether a file or the host's flag has capture off for the session's folder. `unnamed` stands for that where OpenCode
+     * has named none yet, for a caller that asks again later. */
+    const captureIsOff = (sessionId: string, unnamed?: string): boolean => {
         const named = namedDirectoryBySession.get(sessionId) ?? unnamed;
         const route = sessionDirectoryBySession.get(sessionId) ?? named;
         // The private capture project is configured through its own `opencode.json`; without
         // project config layers the capture agent does not exist, so nothing is queued for it.
-        if (projectConfigDisabled() || excludedFromCapture(sessionId)) return true;
+        if (projectConfigDisabled()) return true;
         return captureNoStands(deps.config, deps.directory, named, route);
     };
+    /** Whether nothing of the session is offered now. `unnamed` is as in {@link captureIsOff}. */
+    const captureDisabled = (sessionId: string, unnamed?: string): boolean =>
+        excludedFromCapture(sessionId) || captureIsOff(sessionId, unnamed);
     /** Set as `closeMemoryCapture` begins; nothing new is offered from then on. */
     let isCaptureClosing = false;
     /** Rejects, with `areQuestionsOver` set, where the wait of a quit has its last second left. The question of a folder
@@ -826,7 +830,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Capture excludes deleted and child sessions. Callers re-check after `sessionDirectoryFor`
      * because that read can add `sessionId` to the child-session sets. */
     const excludedFromCapture = (sessionId: string): boolean =>
-        deletedSessions.has(sessionId) ||
+        deletedSessions.has(sessionId) || isOfAgent(sessionId);
+    /** Whether the session is one that an agent or Eidnara itself began. */
+    const isOfAgent = (sessionId: string): boolean =>
         subagentSessions.has(sessionId) ||
         internalChildSessions.has(sessionId) ||
         typeof sessionOrigins.peek(sessionId) === "string";
@@ -1177,6 +1183,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return false;
         }
     };
+    /** What a session has said whose deletion is noted goes to no model, and what waits of the others does. The note of a
+     * held session can be one that cannot be read now. */
+    const leftOut = () => [
+        ...new Set([...deletedSessionsOf(moduleClient), ...heldSessions.keys()]),
+    ];
+    /** At the end of a held session's turn. It hands in nothing of its own, and what waits of the others is read all the
+     * same, in the project that the daemon knows the session in. */
+    const drainForOthers = (sessionId: string): void => {
+        const held = heldSessions.get(sessionId);
+        if (!held || isCaptureClosing || isOfAgent(sessionId) || captureIsOff(sessionId)) return;
+        const { projectRoot } = held.deletion;
+        const model = liveModelKey(sessionId);
+        memoryCaptureDrain.schedule({ sessionId, projectRoot, model, isUnattended, leftOut });
+    };
     /** Answers `"no_daemon"` where its offer failed so that the session waits, and nothing else. */
     const checkpointMemory = async (sessionId: string, isFurther = false) => {
         // A close makes attempts of its own, which are further checkpoints.
@@ -1204,9 +1224,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
-            // It could read what a session has said whose deletion is noted. The next turn's end asks again.
-            const isOver = () => isDeletionOpen(moduleClient, projectRoot, false);
-            scope = { sessionId, projectRoot, model, isUnattended, isOver };
+            scope = { sessionId, projectRoot, model, isUnattended, leftOut };
             // The watermark stays, so the first checkpoint behind the naming offers what was let go.
             const createdAt = await namedOwnSession(sessionId, until, guard.stop);
             if (guard.stop()) return;
@@ -1361,7 +1379,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             guard.release();
             // Draining is what frees a full queue, so a refused checkpoint must not skip it; a
             // session deleted meanwhile must not be drained under, nor one whose capture is off here by now.
-            if (scope && !guard.stop() && !captureDisabled(sessionId) && !scope.isOver?.())
+            if (scope && !guard.stop() && !captureDisabled(sessionId))
                 memoryCaptureDrain.schedule(scope);
         }
     };
@@ -1424,7 +1442,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         furtherRound = { done: Promise.resolve(), isAnswered: byAnswer };
         const round = furtherRound;
         round.done = (async () => {
-            // As at the end of a turn, since the drain behind a checkpoint could read a deleted session's messages.
+            // As at the end of a turn.
             await resendDeletions(moduleClient);
             for (const [id] of [...waitingSessions.entries()]) {
                 if (isCaptureClosing) break;
@@ -2264,6 +2282,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // That one can have had the session's own confirmed as well.
             await meetSession(sessionId);
             await checkpointMemory(sessionId);
+            drainForOthers(sessionId);
             const projectRoot = projectRootBySession.get(sessionId);
             if (typeof projectRoot === "string") noticeOtherStore(sessionId, projectRoot);
         },

@@ -7676,8 +7676,8 @@ describe("eidnara hook", () => {
                 expect(order).toEqual(["session.delete", "memory.capture"]);
             });
 
-            // Rejects a drain behind such a checkpoint, and a round that ends at the refused deletion.
-            it("starts no drain behind a further checkpoint while a deletion of its project is not confirmed", async () => {
+            // Rejects a drain that could read such a session, no drain at all, and a round that ends at the refused deletion.
+            it("leaves the sessions whose deletion is not confirmed out of the drain behind a further checkpoint", async () => {
                 const { hook, fake, idle, serve } = lateHook();
                 const refused = "source_retirement_failed";
                 const failing = new Map<string, Error>([
@@ -7701,11 +7701,17 @@ describe("eidnara hook", () => {
                 serve();
                 await hook.checkpointWaitingSessions();
                 await settle();
-                expect(fake.calls.map(({ method }) => method)).toEqual(["memory.capture"]);
+                const claims = () =>
+                    fake.calls
+                        .splice(0)
+                        .filter(({ method }) => method === "memory.capture.next")
+                        .map(({ body }) => (body as Record<string, unknown>).without_sessions);
+                expect(fake.calls[0]?.method).toBe("memory.capture");
+                expect(claims()).toEqual([["ses-older", "ses-newer"]]);
                 expect(order).toEqual(["ses-older", "ses-newer"]);
                 failing.clear();
                 await idle();
-                expect(fake.calls.map(({ method }) => method)).toContain("memory.capture.next");
+                expect(claims()).toEqual([undefined]);
             });
 
             it("keeps a session waiting whose next checkpoint failed while an earlier one was out", async () => {
@@ -15434,11 +15440,15 @@ describe("rust-mode guidance fetch", () => {
                 const project = join(home, "repo");
                 const failing = new Map<string, Error>();
                 const daemon = { answers: Promise.resolve(), claimed: Promise.resolve() };
-                /** What reached the daemon, each with its session. */
+                /** What reached the daemon, each with its session, and with those that a claim of work leaves out. */
                 const sent: string[] = [];
                 const fake = createFakeModuleClient((call) => {
                     const { method, sessionId } = call;
-                    sent.push(`${method} ${sessionId}`);
+                    const { without_sessions: leftOut } = call.body as {
+                        without_sessions?: string[];
+                    };
+                    const without = leftOut ? ` without ${leftOut.join(" ")}` : "";
+                    sent.push(`${method} ${sessionId}${without}`);
                     // No daemon answers within the call.
                     if (method === "session.status")
                         return Promise.resolve().then(() => client.status?.(call));
@@ -15576,8 +15586,9 @@ describe("rust-mode guidance fetch", () => {
                 };
             }
 
-            // Rejects a round that ends at the refused one, and a turn's end that drains behind any of the two.
-            it("starts no drain of its project at a turn's end, also where the daemon refuses an older one", async () => {
+            // Rejects a round that ends at the refused one, a turn's end that keeps waiting what other sessions said, and a
+            // claim of work that could hand out what one of the two has said.
+            it("is left out of the drain at a turn's end, also where the daemon refuses an older one", async () => {
                 const { failing, note, turnEnds, sent } = laterProcess();
                 await note("ses-older");
                 await note("ses-newer");
@@ -15585,11 +15596,15 @@ describe("rust-mode guidance fetch", () => {
                 failing.set("ses-newer", off());
                 await turnEnds("ses-next");
                 const both = ["session.delete ses-older", "session.delete ses-newer"];
-                expect(sent()).toEqual([...both, "memory.capture ses-next"]);
+                expect(sent()).toEqual([
+                    ...both,
+                    "memory.capture ses-next",
+                    "memory.capture.next ses-next without ses-older ses-newer",
+                ]);
                 failing.delete("ses-older");
                 orderNotes();
                 await turnEnds("ses-next");
-                expect(sent()).toEqual(both);
+                expect(sent()).toEqual([...both, "memory.capture.next ses-next without ses-newer"]);
                 failing.clear();
                 await turnEnds("ses-next");
                 expect(sent()).toEqual([
@@ -15611,24 +15626,26 @@ describe("rust-mode guidance fetch", () => {
                 expect(noted()).toBe(0);
             });
 
-            // Rejects a queued drain that asks for no deletion at its turn, and one that takes its session's opening with it.
-            it("starts no drain that waits behind another as it is noted, and asks again as the session opens", async () => {
-                const { hook, daemon, failing, note, opens, sent } = laterProcess();
+            // Rejects a queued drain that goes by the notes of the time that it was queued at.
+            it("is left out of a drain that waits behind another as it is noted", async () => {
+                const { hook, daemon, failing, note, turnEnds, sent } = laterProcess();
                 const claim = Promise.withResolvers<void>();
                 daemon.claimed = claim.promise;
                 const idle = (sessionID: string) =>
                     hook.event({ event: { type: "session.idle", properties: { sessionID } } });
                 await idle("ses-one");
-                hook.drainForOpening("ses-two");
                 await idle("ses-two");
                 failing.set("ses-gone", off());
                 await note("ses-gone");
                 claim.resolve();
                 await hook.memoryCaptureDrain.settle();
                 const claims = () => sent().filter((call) => call.includes("capture.next"));
-                expect(claims()).toEqual(["memory.capture.next ses-one"]);
+                expect(claims()).toEqual([
+                    "memory.capture.next ses-one",
+                    "memory.capture.next ses-two without ses-gone",
+                ]);
                 failing.clear();
-                await opens("ses-two");
+                await turnEnds("ses-two");
                 expect(claims()).toEqual(["memory.capture.next ses-two"]);
             });
 
@@ -15761,7 +15778,8 @@ describe("rust-mode guidance fetch", () => {
             it("has the requests of its session wait for one round's time in all where no answer comes", async () => {
                 const { daemon, note, prompts, requests, turnEnds, sent } = laterProcess();
                 await note(BACK);
-                daemon.answers = new Promise(() => {});
+                const answer = Promise.withResolvers<void>();
+                daemon.answers = answer.promise;
                 jest.useFakeTimers();
                 try {
                     const ended: string[] = [];
@@ -15782,13 +15800,20 @@ describe("rust-mode guidance fetch", () => {
                     void turnEnds(BACK).then(() => ended.push("turn"));
                     await settle();
                     expect(ended.at(-1)).toBe("turn");
-                    expect(sent()).toEqual([`session.delete ${BACK}`]);
+                    expect(sent()).toEqual([
+                        `session.delete ${BACK}`,
+                        `memory.capture.next ${BACK} without ${BACK}`,
+                    ]);
                 } finally {
                     jest.useRealTimers();
+                    // The process would leave its session out of each later claim as well.
+                    answer.resolve();
+                    await Bun.sleep(0);
                 }
             });
 
-            // Rejects capture that goes on, a note that is dropped with no answer, and a notice at every turn.
+            // Rejects capture that goes on, a note that is dropped with no answer, a notice at every turn, and a turn's end
+            // that keeps waiting what the others said or asks for what the held session has said.
             it.each([
                 ["is unreachable", off()],
                 ["refuses it", new HostCallError("terminal", "refused", REFUSED)],
@@ -15821,8 +15846,9 @@ describe("rust-mode guidance fetch", () => {
                         `/${command}: Unavailable\n\n${HELD}`,
                     );
                 // Each opening, prompt and command tries once, and a turn's end by itself and in its round.
-                const tries = Array(3 * (1 + 1 + 2) + 3).fill(`session.delete ${BACK}`);
-                expect([...before, ...sent()]).toEqual(tries);
+                const tries = (count: number) => Array(count).fill(`session.delete ${BACK}`);
+                const turn = [...tries(1 + 1 + 2), `memory.capture.next ${BACK} without ${BACK}`];
+                expect([...before, ...sent()]).toEqual([...turn, ...turn, ...turn, ...tries(3)]);
                 expect([noted(), saysSo()]).toEqual([1, 1]);
                 const beside = laterProcess({ home: session.home });
                 beside.failing.set(BACK, failure);

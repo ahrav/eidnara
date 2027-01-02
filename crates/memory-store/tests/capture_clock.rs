@@ -421,6 +421,7 @@ fn a_hosts_part_that_waits_expires_behind_seven_days_of_its_queue() {
             OBSERVATIONAL_CAPTURE_HARNESS,
             now_ms,
             Some("at-work"),
+            &[],
         );
         let asked: Vec<_> = (asked.unwrap().into_iter())
             .map(|job| job.message_id)

@@ -3323,6 +3323,8 @@ pub(crate) fn beside_given_up(
 }
 
 struct CaptureWork {
+    /// The sessions of which this claim hands out no source and publishes no plan (`without_sessions` of `memory.capture.next`).
+    left_out: Vec<String>,
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,

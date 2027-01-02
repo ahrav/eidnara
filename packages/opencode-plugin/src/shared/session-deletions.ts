@@ -195,15 +195,24 @@ function isForStoreOf(client: DeletingClient, { store }: Deletion): boolean | un
 }
 
 /** Whether a deletion of a session of the project is noted for the client's store, for none, or for one that cannot be
- * told apart from the client's, and not confirmed. A note that cannot be read now can be of any project and any store,
- * and answers `unread`. */
-export function isDeletionOpen(client: DeletingClient, projectRoot: string, unread = true) {
+ * told apart from the client's, and not confirmed. A note that cannot be read now can be of any project and any store. */
+export function isDeletionOpen(client: DeletingClient, projectRoot: string) {
     const own = physical(projectRoot);
     return noteFiles().some((file) => {
         const note = readNote(file);
-        if (!note) return unread && touchedAt(file) !== undefined;
+        if (!note) return touchedAt(file) !== undefined;
         return isForStoreOf(client, note) !== false && physical(note.projectRoot) === own;
     });
+}
+
+/** The deletions that are noted, and those whose request is under way, whose note can be gone ahead of its arrival. */
+const openDeletions = () => [...readNotes(), ...[...underWay].map((out) => out.deletion)];
+
+/** The sessions with an open deletion that may be for the client's store, whatever project it names. A note that cannot be
+ * read names none. */
+export function deletedSessionsOf(client: DeletingClient): string[] {
+    const open = openDeletions().filter((note) => isForStoreOf(client, note) !== false);
+    return [...new Set(open.map((note) => note.sessionId))];
 }
 
 /** Whether a deletion is of the session itself, whatever project it names, and may be for the client's store. */
@@ -218,7 +227,7 @@ export function openDeletionOf(client: DeletingClient, sessionId: string, last?:
     const files = last ? noteNames(last).map((name) => join(notesDirectory(), name)) : [];
     const again = files.flatMap((file) => readNote(file) ?? [])[0];
     const isUnread = !again && files.some((file) => touchedAt(file) !== undefined);
-    const known = [...readNotes(), ...[...underWay].map((out) => out.deletion)];
+    const known = openDeletions();
     if (again) known.push(again);
     return known.find(isOpenOf(client, sessionId)) ?? (isUnread ? last : undefined);
 }

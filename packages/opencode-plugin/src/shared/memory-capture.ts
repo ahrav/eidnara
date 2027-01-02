@@ -1813,7 +1813,11 @@ export async function flushMemoryCapture(
         ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
-        const answered = await call("memory.capture.next", { model: input.model });
+        const leftOut = input.leftOut?.() ?? [];
+        const answered = await call("memory.capture.next", {
+            model: input.model,
+            ...(leftOut.length > 0 ? { without_sessions: leftOut } : {}),
+        });
         const response = answered.answer;
         tellUnread(answered);
         const state = stateOf(response);
@@ -1904,8 +1908,11 @@ export interface MemoryCaptureScope {
     isUnattended?: () => boolean;
     /** The session has only been opened, and nothing of it was handed in ahead of this drain. */
     isOpening?: boolean;
-    /** Whether the drain has lost its ground while it waited behind another, as where the session was deleted. */
+    /** Whether the drain of an opening has lost its ground while it waited behind another, as where the session was
+     * deleted. */
     isOver?: () => boolean;
+    /** The sessions of which no work is asked for, read anew for each call. The daemon hands out nothing of them. */
+    leftOut?: () => string[];
 }
 
 /** The daemon's answer to one call of a drain. */
@@ -1975,8 +1982,6 @@ export function createMemoryCaptureDrain(
     }
     /** The next pass, which serves the opening of its own session as well. */
     function take(entry: Running): MemoryCaptureScope | undefined {
-        // An opening of its session then answers for itself.
-        if (entry.rerun?.isOver?.()) entry.rerun = undefined;
         const next = entry.rerun ?? entry.openings.values().next().value;
         entry.rerun = undefined;
         if (next) entry.openings.delete(next.sessionId);

@@ -2038,6 +2038,70 @@ async fn a_refusal_stands_beside_a_look_with_no_answer_and_one_that_nobody_could
     assert_eq!(status.get("capture_refused"), Some(&Value::Null));
 }
 
+/// A claim hands out nothing of the sessions that it names in `without_sessions`, for an extraction or for a statement
+/// reading, and publishes no plan of theirs. What another session said goes out from behind them, and theirs waits on for
+/// a claim that does not name them. With nothing else to read the claim says that work is left. A list that the daemon
+/// does not take refuses the whole claim: none hands out what stands behind a name that was passed over.
+#[tokio::test]
+async fn a_claim_hands_out_nothing_of_the_sessions_that_it_leaves_out() {
+    // Fails where the member is passed over, where the reading of statements asks for the sources by itself, where the left
+    // ones keep those behind them waiting, and where a list that is too long or damaged is cut to what can be read of it.
+    const GONE: &str = "Never deploy the canary on a Friday afternoon.";
+    for reads in [false, true] {
+        let rig = Rig::new().await;
+        for route in [NOBODY, NOBODY_LATER] {
+            rig.open_reading(route, reads);
+        }
+        for index in 0..40 {
+            let id = format!("g{index}");
+            assert_eq!(rig.offer(NOBODY, &id, GONE).await["state"], "accepted");
+        }
+        let claims = async |without: Value| {
+            let request = json!({"method": "memory.capture.next", "session_id": NOBODY_LATER.1,
+                "without_sessions": without});
+            let route = test_route(NOBODY_LATER.0);
+            rig.handler.dispatch_value_for_test(route, request).await
+        };
+        let named = json!([NOBODY.1, "another-one"]);
+        let left = body(claims(named.clone()).await);
+        assert_eq!(left["state"], "pending", "{reads}: {left}");
+        assert_eq!(left["pending"], 40, "{reads}: {left}");
+
+        assert_eq!(
+            rig.offer(NOBODY_LATER, "m1", PNPM).await["state"],
+            "accepted"
+        );
+        let work = body(claims(named.clone()).await);
+        assert_eq!(work["state"], "work", "{reads}: {work}");
+        let prompt = work["prompt"].as_str().unwrap();
+        assert!(prompt.contains("pnpm"), "{reads}: {prompt}");
+        assert!(!prompt.contains("canary"), "{reads}: {prompt}");
+        let cancelled = json!({"method": "memory.capture.submit", "session_id": NOBODY_LATER.1,
+            "lease": work["lease"], "error": "cancelled"});
+        let route = test_route(NOBODY_LATER.0);
+        body(rig.handler.dispatch_value_for_test(route, cancelled).await);
+
+        let too_many: Vec<String> = (0..4097).map(|index| format!("s{index}")).collect();
+        for damaged in [
+            json!(too_many),
+            json!([NOBODY.1, 7]),
+            json!([NOBODY.1, ""]),
+            json!([NOBODY.1, "s".repeat(257)]),
+            json!(NOBODY.1),
+            Value::Null,
+        ] {
+            let refused = claims(damaged).await;
+            assert!(
+                matches!(&refused, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
+                "{refused:?}"
+            );
+        }
+        let whole = body(claims(json!([])).await);
+        let prompt = whole["prompt"].as_str().unwrap();
+        assert!(prompt.contains("canary"), "{reads}: {prompt}");
+    }
+}
+
 /// The lease of a route that is gone waits for a claim of its own queue. A claim of another name's queue, or of the one
 /// that names nobody, gets none of it.
 #[tokio::test]
