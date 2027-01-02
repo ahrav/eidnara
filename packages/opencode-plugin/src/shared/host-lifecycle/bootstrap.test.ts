@@ -143,10 +143,13 @@ function linuxReaders(overrides: Partial<PlatformReaders> = {}): PlatformReaders
 
 describe("platform gate (U3 scenario 5)", () => {
     test("exact-floor Linux passes: kernel 4.18, glibc 2.28, real self-fd", () => {
-        const gate = checkPlatform(
-            linuxReaders({ kernelRelease: () => "4.18.0", glibcVersion: () => "2.28" }),
-        );
-        expect(gate).toEqual({ ok: true, target: "linux-x64-gnu" });
+        for (const [arch, target] of [
+            ["x64", "linux-x64-gnu"],
+            ["arm64", "linux-arm64-gnu"],
+        ] as const) {
+            const floor = { kernelRelease: () => "4.18.0", glibcVersion: () => "2.28" };
+            expect(checkPlatform(linuxReaders({ arch, ...floor }))).toEqual({ ok: true, target });
+        }
     });
 
     test("below-floor, musl-like, capability-missing, unverifiable, and non-Linux hosts fail", () => {
@@ -155,9 +158,10 @@ describe("platform gate (U3 scenario 5)", () => {
             ["glibc 2.27", linuxReaders({ glibcVersion: () => "2.27" })],
             ["musl (no glibc runtime)", linuxReaders({ glibcVersion: () => null })],
             ["no procfs self-fd", linuxReaders({ procSelfFdUsable: () => false })],
-            ["non-x64", linuxReaders({ arch: "arm64" })],
+            ["unlisted-processor", linuxReaders({ arch: "riscv64" })],
             ["unparseable kernel", linuxReaders({ kernelRelease: () => "next" })],
             ["darwin", linuxReaders({ platform: "darwin" })],
+            ["darwin on ARM64", linuxReaders({ platform: "darwin", arch: "arm64" })],
             ["win32", linuxReaders({ platform: "win32" })],
             ["freebsd", linuxReaders({ platform: "freebsd" })],
         ];
