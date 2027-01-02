@@ -726,7 +726,9 @@ To update Eidnara, Pi or OpenCode, with either harness:
    cannot tell whether the old one runs, and says so.
 6. Do the steps of your harness below, with two harnesses those of both, and only then open it, which starts the new
    daemon. The first message behind an update can go out without the project's memory while the new daemon starts: a
-   notice says so, and a second one says when a request carries it again. For an update of Eidnara alone, the restart
+   notice says so, and a second one says when a request carries it again. In a session that an earlier build folded,
+   a message behind the update, most often the first, can have its summaries, rules and project documents put together anew.
+   The provider can then read them at the full price, and not from its cache. For an update of Eidnara alone, the restart
    below, in the place of the stops of steps 3 and 5, has the daemon up before you open the harness.
 
 Where the user configuration sets `host.connection_file`, `eidnara daemon stop` does not go by that file, and opening
