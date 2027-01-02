@@ -630,13 +630,22 @@ async fn at_production_bounds_a_neighbours_rows_decide_what_one_finds_of_ones_ow
             .iter()
             .filter(|(original, _)| original.split(' ').any(|word| word == "deploy"))
             .count();
-        let asked_at = std::time::Instant::now();
-        let body = asked(&fixture, &limits, "deploy");
-        let took = asked_at.elapsed();
+        let mut times = Vec::new();
+        let mut body = Value::Null;
+        for _ in 0..5 {
+            let asked_at = std::time::Instant::now();
+            body = asked(&fixture, &limits, "deploy");
+            times.push(asked_at.elapsed());
+        }
+        times.sort();
+        let took = format!(
+            "{:.1?}/{:.1?}/{:.1?} (least/median/most of 5)",
+            times[0], times[2], times[4]
+        );
         let own = objects(&body);
         println!(
             "RESULT production: B's memories with the word {written}; table rows {}; rows with the word {held} (6 are \
-             A's); A is served {} of its 6 rows {:?}; lane {}; degraded {}; build {:.1?}, question {:.1?}",
+             A's); A is served {} of its 6 rows {:?}; lane {}; degraded {}; build {:.1?}, question {}",
             table.len(),
             own.len(),
             own,

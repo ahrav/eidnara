@@ -470,7 +470,11 @@ pub fn scan<'c>(
             retrieval.consumed.ranked_matches += count;
             ranked.push((ordinal, probe, count));
         }
-        scan_ranked(conn, &ranked, bounds.scan_rows.get(), budget, &mut kept)
+        // Prototype of the outside seat h712: every ranked match is kept, the rank budget being their bound already, so
+        // admission walks past the matches the Kernel refuses for this caller until `max_accepted` of the caller's own
+        // stand or the matches end. `scan_rows` then cuts the common probes alone.
+        let keep = bounds.rank_budget.get().max(bounds.scan_rows.get());
+        scan_ranked(conn, &ranked, keep, budget, &mut kept)
     };
     match scanned {
         Ok((truncated, steps)) => {
