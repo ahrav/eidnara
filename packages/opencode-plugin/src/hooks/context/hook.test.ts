@@ -10742,6 +10742,10 @@ describe("eidnara hook", () => {
                 const { use, told, foldAuthority, liveSessionState } = uncompacted(config);
                 foldAuthority.nativeAuto = auto;
                 liveSessionState.foldsNothing = folds;
+                // A subagent has no prompt at which the command could be typed.
+                liveSessionState.subagentSessions.add("ses-compacted-child");
+                await use("ses-compacted-child", "m-1", 90_000);
+                expect(told()).toEqual([]);
                 await use("ses-compacted", "m-1", 90_000);
                 expect(told()).toHaveLength(times);
             });
