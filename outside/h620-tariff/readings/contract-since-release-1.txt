@@ -2,7 +2,7 @@ E001 L the longest wait of one of the two cases goes from 30 to 62 seconds, in t
 E002 L five connections become sixteen in the section on release 1's build
 E003 L four gateways become fifteen in the section on release 1's build
 E004 E the measurement's setting is spelled out
-E005 L two free connections for a restart become one
+E005 S one free connection now serves a restart too; the hunk points to the section on release 1 for that build
 E006 G the sentence lives on in the same hunk with more said (the status check and the words of the log line); the pairing took another sentence
 E007 L a client now reads versions with no entry or more than 16 as absent
 E008 L a client rule is extended into the member's object
@@ -90,7 +90,7 @@ E089 G
 E090 E 
 E091 G 
 E092 G 
-E093 L the statement that the build's capabilities are the same for every binding is taken out
+E093 G the sentence stands in the next one of the hunk, for a Bind that the host sends and for one version
 E094 G 
 E095 G 
 E096 G 

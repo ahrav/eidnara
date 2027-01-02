@@ -61,3 +61,18 @@ One reader made the readings, from the words that differ and, for the cases name
 whole sentences. The facts of a unit are lexical: a sentence whose meaning changes with no backticked word, number or
 word of negation or quantity changed gets T. A new unit is free, also where it binds a client of a filed version. The
 replay covers one crate's tests; the tests of the gateway and of the daemon that read the page were not run.
+
+## What the second commit added
+
+- `rules.ts`: four rules for what is red, held against the readings (`out/rules-1.md`, `out/rules-2.md`).
+- `hunk.ts`: the whole hunk of units around chosen events, for a reader who has to see where a sentence's words went.
+- `crates/portable-conformance/tests/h620_filed_client.rs`: the tip's release cases through a client that was built at
+  an earlier tag. With `H620_CLIENT` unset it runs nothing. `filed-client/` holds what it printed for the example
+  `client_filter` built at `contract-release-1`, at `eidnara-2026.12.29` and at the tip, and the control at the tag.
+
+```sh
+git worktree add --detach <tree> contract-release-1
+(cd <tree> && CARGO_TARGET_DIR=<another target> cargo build --locked -p portable-conformance --example client_filter)
+H620_CLIENT=<another target>/debug/examples/client_filter H620_SCRATCH=<directory> \
+  cargo test --locked -p portable-conformance --test h620_filed_client -- --nocapture
+```

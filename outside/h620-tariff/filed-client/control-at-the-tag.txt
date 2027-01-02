@@ -1,0 +1,4 @@
+test the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on_the_scripted_provider ... ok
+test the_release_cases_give_the_same_results_through_a_program_behind_far_ends_that_vary_their_lines ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 33 filtered out; finished in 2.27s
+exit 0

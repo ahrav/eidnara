@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-26 00:05 | #1753 | 6d0acb7d48 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 4 | free | free | green | 0 | 0 | 0 | 0 | 0 |
 | 2026-12-26 01:39 | #1756 | 0382cd6eba | 0 | 0 | 2 | 2 | 0 | 0 | 0 | 4 | red | red | green | 3 | 0 | 0 | 1 | 0 |
-| 2026-12-26 07:26 | #1785 | 8e7ec3f966 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 6 | red | red | green | 1 | 0 | 0 | 0 | 0 |
+| 2026-12-26 07:26 | #1785 | 8e7ec3f966 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 6 | red | red | green | 0 | 1 | 0 | 0 | 0 |
 | 2026-12-26 18:02 | #1783 | 816eb497d3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 3 | free | free | green | 0 | 0 | 0 | 0 | 0 |
 | 2026-12-26 22:40 | #1782 | deaba95097 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 10 | red | red | green | 0 | 0 | 1 | 0 | 0 |
 | 2026-12-27 00:56 | #1825 | 02593dbeed | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | free | free | green | 0 | 0 | 0 | 0 | 0 |
@@ -45,7 +45,7 @@
 | 2026-12-30 19:21 | #2520 | 59ad26f513 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 9 | free | free | green | 0 | 0 | 0 | 0 | 0 |
 | 2026-12-31 01:26 | #2432 | 6279b97407 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 16 | free | free | green | 0 | 0 | 0 | 0 | 0 |
 | 2026-12-31 02:50 | #2544 | a075ecd200 | 0 | 1 | 0 | 2 | 0 | 0 | 38 | 92 | red | free | red | 0 | 0 | 2 | 0 | 0 |
-| 2026-12-31 05:32 | #2585 | 75df4d0ac6 | 0 | 0 | 0 | 2 | 1 | 0 | 4 | 21 | red | red | red | 1 | 0 | 2 | 0 | 0 |
+| 2026-12-31 05:32 | #2585 | 75df4d0ac6 | 0 | 0 | 0 | 2 | 1 | 0 | 4 | 21 | red | red | red | 0 | 0 | 3 | 0 | 0 |
 | 2026-12-31 18:22 | #2496 | 4f9459afa6 | 0 | 0 | 0 | 0 | 0 | 0 | 8 | 29 | free | free | green | 0 | 0 | 0 | 0 | 0 |
 | 2026-12-31 20:35 | #2646 | 0bf1f8daa4 | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 12 | free | free | green | 0 | 0 | 0 | 0 | 0 |
 | 2027-01-01 01:32 | #2466 | fc15120e6d | 0 | 0 | 0 | 0 | 0 | 0 | 10 | 29 | free | free | green | 0 | 0 | 0 | 0 | 0 |
@@ -70,29 +70,28 @@ Commits 61: red under rule a 17, under rule b 13; the crate's own tests of the p
 |---|---|---|---|---|---|---|---|
 | R | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
 | T | 9 | 1 | 0 | 2 | 6 | 0 | 0 |
-| C- | 9 | 3 | 0 | 6 | 0 | 0 | 0 |
+| C- | 9 | 2 | 1 | 6 | 0 | 0 | 0 |
 | C+ | 68 | 2 | 0 | 65 | 1 | 0 | 0 |
-| C2 | 10 | 3 | 1 | 6 | 0 | 0 | 0 |
+| C2 | 10 | 2 | 1 | 7 | 0 | 0 | 0 |
 | D | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Rule a (C-, C+, C2, D): 87 reds; changed for the filed case 9 (L 8, S 1), additions 77, editorial or draft 1; changed for the filed case and not red 1.
-Rule b (C-, C2, D): 19 reds; changed for the filed case 7 (L 6, S 1), additions 12, editorial or draft 0; changed for the filed case and not red 3.
+Rule a (C-, C+, C2, D): 87 reds; changed for the filed case 8 (L 6, S 2), additions 78, editorial or draft 1; changed for the filed case and not red 1.
+Rule b (C-, C2, D): 19 reds; changed for the filed case 6 (L 4, S 2), additions 13, editorial or draft 0; changed for the filed case and not red 3.
 
 ### The events read as changed for the filed case (L against or sideways, S in the reader's favour)
 
 - **E001 L** (symbol C+, #1756 0382cd6eba, 2026-12-26 01:39, section "What a build of release 1 serves"): the longest wait of one of the two cases goes from 30 to 62 seconds, in the section on release 1's build. `Two cases wait [-longer,-] {+longer:+} up to 30 [-seconds:-] {+seconds+} where the daemon is ... from that client, and {+up to 62 seconds, the longest that an answer waits for its bytes before the daemon closes the connection that waits,+} where the budget is ...`
 - **E002 L** (symbol C-, #1756 0382cd6eba, 2026-12-26 01:39, section "What a build of release 1 serves"): five connections become sixteen in the section on release 1's build. `[-five-] {+sixteen+} connections for all of the daemon's clients together.`
 - **E003 L** (symbol C-, #1756 0382cd6eba, 2026-12-26 01:39, section "What a build of release 1 serves"): four gateways become fifteen in the section on release 1's build. `... and binds at most [-four-] {+fifteen+} gateways at a time.`
-- **E005 L** (symbol C-, #1785 8e7ec3f966, 2026-12-26 07:26, section "Deployment"): two free connections for a restart become one. `... it no longer needs, {+and+} keeps one connection free where it stops {+or restarts+} the daemon by [-command, and two where it restarts it by-] command.`
+- **E005 S** (symbol C-, #1785 8e7ec3f966, 2026-12-26 07:26, section "Deployment"): one free connection now serves a restart too; the hunk points to the section on release 1 for that build. `... it no longer needs, {+and+} keeps one connection free where it stops {+or restarts+} the daemon by [-command, and two where it restarts it by-] command.`
 - **E007 L** (symbol C+, #1826 3219dd2fd9, 2026-12-27 02:46, section "Bind's answer"): a client now reads versions with no entry or more than 16 as absent. `... that is no list, {+a list with no entry+} or {+with more than 16, or+} a list with one ...`
 - **E008 L** (symbol T, #1826 3219dd2fd9, 2026-12-27 02:46, section "Evolution"): a client rule is extended into the member's object. `... text still hold for [-it.-] {+it and, where its value is the object that the contract defines for it, inside that object as they do under the outcome that carries it; a value of another type is passed over whatever it holds.+}`
 - **E012 L** (symbol C2, #1832 463e8f7a48, 2026-12-27 05:02, section "Deployment"): once becomes at most once for each try. `... the whole kernel database [-once,-] {+at most once for each try of its open,+} to check its structure, ...`
 - **E013 S** (symbol C2, #1832 463e8f7a48, 2026-12-27 05:02, section "Deployment"): until it is started again is taken out: the daemon tries the open again. `A daemon whose store [-did-] {+is+} not open [-when it started-] answers 'unavailable' to each ... Read that reads the [-store, until it is started again; while it waits on a lease of the store that another process holds, it answers the same and may still open the-] store.`
 - **E048 L** (symbol C2, #1915 f1adad0bb1, 2026-12-27 15:27, section "Keys and revisions"): a retirement no longer removes the record: it leaves its text in the store. `**A retirement** [-removes-] {+takes+} the [-record:-] {+record out of every answer and leaves its text in the store:+} Find leaves it out ...`
-- **E093 L** (symbol C2, #2585 75df4d0ac6, 2026-12-31 05:32, section "How a request is checked"): the statement that the build's capabilities are the same for every binding is taken out. `... the host owns allows [-it; the build's capabilities are the same for every binding, so this check needs no handle.-] {+it.+}`
 
 ### The other reds, by reading
 
-- G (77): E006 E010 E011 E015 E016 E017 E019 E020 E021 E022 E023 E024 E026 E027 E028 E029 E030 E031 E032 E033 E034 E035 E036 E037 E038 E039 E040 E041 E042 E043 E049 E050 E051 E052 E053 E054 E055 E056 E057 E058 E059 E060 E061 E062 E063 E064 E065 E066 E068 E069 E070 E071 E072 E073 E074 E075 E076 E077 E078 E080 E081 E082 E083 E084 E085 E086 E087 E089 E091 E092 E094 E095 E096 E097 E098 E099 E100
+- G (78): E006 E010 E011 E015 E016 E017 E019 E020 E021 E022 E023 E024 E026 E027 E028 E029 E030 E031 E032 E033 E034 E035 E036 E037 E038 E039 E040 E041 E042 E043 E049 E050 E051 E052 E053 E054 E055 E056 E057 E058 E059 E060 E061 E062 E063 E064 E065 E066 E068 E069 E070 E071 E072 E073 E074 E075 E076 E077 E078 E080 E081 E082 E083 E084 E085 E086 E087 E089 E091 E092 E093 E094 E095 E096 E097 E098 E099 E100
 - E (1): E004
 - X (0): 

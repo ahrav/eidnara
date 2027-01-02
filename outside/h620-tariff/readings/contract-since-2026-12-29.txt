@@ -19,11 +19,11 @@ E018 G
 E019 G
 E020 G
 E021 G
-E022 L the sentence that no alias and no other source passes this step for a write is taken out
+E022 E the sentence that no other source passes this step stands in the next one of the hunk
 E023 E
 E024 G
-E025 G
-E026 L the clause that a binding serves write only under version 2 and never for an alias is taken out
+E025 L every other source name was an alias that the host chooses; a new sentence ahead of it takes the names that begin host_ out
+E026 E the clause stands in the next sentence of the hunk
 E027 E
 E028 G
 E029 G
@@ -33,12 +33,12 @@ E032 G
 E033 G
 E034 G
 E035 G
-E036 L the clauses on the key and revision of changed and on a put that answers neither are taken out
+E036 E the sentence on a put stands in the hunk, and changed is still what a Read of the pair would give
 E037 G
 E038 G
 E039 G
 E040 E 
-E041 G
+E041 L a write that answers written had made one of three changes; now a written answer need not mean that this send changed anything
 E042 G
 E043 G
 E044 G
@@ -56,12 +56,12 @@ E055 L no build adds a further source by name becomes a build adds one under a n
 E056 G 
 E057 G
 E058 G
-E059 L the statement that the build's capabilities are the same for every binding is taken out
-E060 L the sentence that a build's capabilities are the same for every binding of one version is taken out
+E059 G the sentence stands in the next one of the hunk, for a Bind that the host sends and for one version
+E060 E its words stand in the two sentences beside it
 E061 G 
 E062 G 
 E063 L the second source is now served outside the tool mode only
-E064 L the sentence that every rule on Bind's values and on what a Find or a Read answers holds in both is taken out
+E064 E the rule stands in the next sentence of the hunk
 E065 G
 E066 G
 E067 E
@@ -70,7 +70,7 @@ E069 L the time of a write told nothing of what is written and can now depend on
 E070 S
 E071 G
 E072 S
-E073 L no request creates it becomes no request of version 1 creates it
+E073 G version 1 stands as written; a put of version 2 is now served
 E074 G
 E075 G
 E076 E
@@ -87,7 +87,7 @@ E086 S
 E087 G
 E088 S
 E089 L the list of what an erase does not take gains the memory of a daemon, a gateway or a harness that still runs
-E090 G
+E090 E
 E091 G
 E092 G
 E093 G
@@ -95,10 +95,10 @@ E094 S
 E095 S the limit on the crate is lifted
 E096 G
 E097 G
-E098 L the words that a reach changes none of these and that a new Bind does not lift an archive are taken out
+E098 G the words on a reach and on a new Bind stand in the next sentence; one case is added
 E099 G 
 E100 S the limit on the build is lifted
-E101 L an exception is added: unless a deletion of its session takes the record of it first
+E101 X the words that gain the exception were put in after the filing
 E102 G
 E103 G
 E104 G
