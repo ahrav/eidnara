@@ -658,8 +658,8 @@ impl Envelope<'_> {
     /// change events pass 16 MiB, that stand under a
     /// scope with the exact `project` term and still hold text or are live, then retires those that are live, and
     /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken, or
-    /// with `entity` those alone whose scope holds that exact `entity` term too. A caller repeats it, a commit each, until
-    /// it takes none.
+    /// with `entity` those alone whose scope holds that exact `entity` term too. Of one scope's rows it takes the oldest
+    /// first. A caller repeats it, a commit each, until it takes none.
     /// Each text goes ahead of its row's retirement, one row a statement, so that no statement's journal of old pages
     /// leaves memory.
     ///
@@ -889,7 +889,8 @@ impl Envelope<'_> {
              WHERE d.scope_id IN ({PROJECT_SCOPES_SQL})
                AND (?4 IS NULL OR EXISTS(SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id
                      AND t.dimension='entity' AND t.operator='exact' AND t.exact_value=?4))
-               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
+               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3
+             ORDER BY d.scope_id,d.rowid LIMIT {limit}"
         );
         let marker = operator_marker()?;
         self.check_project_scopes(project)?;

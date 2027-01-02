@@ -3,7 +3,10 @@
 //!
 //! `docs/host-wire-protocol.md` states the method and its answer in Section 7.19.
 
+use std::sync::Arc;
+
 use kernel::KernelError;
+use memory_store::MemoryStore;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -44,19 +47,16 @@ impl HandlerCore {
         }
         let messages = self.store().filter(|_| own);
         read_unit(entry.runner, move |budget| {
-            let person = scope
-                .project
-                .principal_term()
-                .zip(scope.project.principal());
-            let person = person.filter(|_| own);
-            let queue = scope.project.reader_key();
-            let waiting = messages.map(|store| store.memory_capture_status(&queue));
-            let waiting = waiting.and_then(|status| Some(status.ok()?.pending));
-            if own && waiting.is_none() {
+            let reader = &scope.project;
+            let person = (reader.principal_term().zip(reader.principal())).filter(|_| own);
+            let queued =
+                |store: Arc<MemoryStore>| store.memory_capture_status(&reader.reader_key());
+            let queue = messages.and_then(|store| queued(store).ok());
+            if own && queue.is_none() {
                 return state_only(KernelOutcome::from(KernelError::Io));
             }
             let counted = scope.store.preview_within_budget(budget, |preview| {
-                let project = scope.project.scope();
+                let project = reader.scope();
                 let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID, person)?;
                 let archive = super::archive::state_in(preview, scope.project.digest())?;
                 Ok((count, archive))
@@ -68,11 +68,11 @@ impl HandlerCore {
                         "kept_for_one_principal": count.kept_for_one_principal,
                         "archive": archive,
                     });
-                    if own {
+                    if let Some(queue) = queue {
                         answer["principal"] = json!({
                             "kept": count.kept_for_person,
                             "written_for_all": count.written_by_person,
-                            "waiting": waiting,
+                            "waiting": queue.pending,
                         });
                     }
                     kernel_response(&KernelOutcome::Available, answer)
