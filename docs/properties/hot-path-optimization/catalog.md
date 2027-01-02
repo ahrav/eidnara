@@ -89,14 +89,24 @@ charges travel with the pass. The kernel-route blocking helper remains outside
 this seam.
 
 History records cover HARD/refold rendering. Ordinary SOFT keeps existing m0
-but can replace m1 and other rendered units; pressure refold can rematerialize
-m0. Pure Defer/SoftPlus replays its retained prefix unchanged, except for a
-folding route whose memory or automatic injection is off while the m0 rebuild is
-owed
-(`crates/daemon/src/transform.rs#memory_disable_due`): with automatic injection alone
-off that answer serves the retained m0 without its memory block
-(`crates/daemon/src/transform.rs#m0_cut_of_memory`), and else an m0 composed for it,
-and the retained prefix stays stored. The
+in the store but can replace m1 and other rendered units; pressure refold can rematerialize
+m0. Pure Defer/SoftPlus replays the m0 of its retained prefix unchanged, except
+on a folding route in two cases: its memory or automatic injection is off while the m0 rebuild is owed
+(`crates/daemon/src/transform.rs#memory_disable_due`), or the stored m0
+may be another project's
+(`crates/daemon/src/transform.rs#m0_may_be_of_another_root`), as on a SOFT too. With automatic injection alone
+off the answer of the first case serves the retained m0 without its memory block, where
+`crates/daemon/src/transform.rs#m0_cut_of_memory` can cut it: it holds the system messages that the answer leaves
+to it, and neither it nor m1 opens a memory block or a profile then. Every other such answer
+serves an m0 composed for it, and the retained prefix stays stored,
+but for the memory block that a changed principal takes out of it
+(`crates/daemon/src/transform.rs#disown_foreign_memory`). Each such
+pass composes again, and with memory injected it also walks the decisions of the
+project under its own 250 ms budget where a summary stands; a SOFT that extends
+coverage has made that walk once already. This lasts until a fold makes an m0 that
+is proved. An m0 with no inventory that can be read asks for that fold at the next pass,
+and one whose root row was lost waits for a fold of another cause; with two roots
+recorded, a turned path or a root whose name is not UTF-8 no fold ends it. The
 [core transitions][soft-core] and [daemon SOFT inputs][soft-inputs] establish
 these distinct boundaries. The tokenizer catalog's blanket test-only label is stale:
 [daemon/Cargo.toml:21-32][tokenizer-dependency] declares a normal dependency.
@@ -706,9 +716,10 @@ nonpositive budgets disable that guard. Outer results match the reference's
 wrapped-slice 105% threshold and at-most-three rerenders, even if still over
 budget. Ordinary SOFT preserves m0 but may replace m1/rendered units; pressure
 refold may rematerialize m0. Pure Defer/SoftPlus preserves the retained prefix
-in the store, and serves it unless the m0 rebuild is owed for memory or its automatic
-injection that is off (`crates/daemon/src/transform.rs#memory_disable_due`), or for a
-move to another project. Once the rebuild is done, it serves the stored prefix again.
+in the store, and serves its m0 unless an m0 rebuild is owed for memory or its automatic
+injection that is off (`crates/daemon/src/transform.rs#memory_disable_due`) or the
+stored m0 may be another project's, which holds for a SOFT as well. Then it cuts the
+memory block out of the stored m0 or composes one, on each such pass.
 These checks do not impose a whole-prompt token limit.
 Fault/timing angle: A shared budget helper conflates body, wrapper, request
 validation, or replay semantics.
@@ -946,12 +957,12 @@ them without creating implementation tickets.
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
 [read-callback]: ../../../crates/storage/src/lib.rs#L355
 [write-callback]: ../../../crates/storage/src/lib.rs#L448
-[prepared-execute]: ../../../crates/memory-store/src/lib.rs#L2380
+[prepared-execute]: ../../../crates/memory-store/src/lib.rs#L3954
 [hard-compose]: ../../../crates/daemon/src/transform.rs#compose_m0_for_context
 [history-render]: ../../../crates/daemon/src/decay_render.rs#L296-L338
-[core-prep]: ../../../crates/memory-store/src/lib.rs#L3750-L3782
-[transaction-prep]: ../../../crates/memory-store/src/lib.rs#L3784-L3816
-[prepare-field]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
+[core-prep]: ../../../crates/memory-store/src/lib.rs#prepare_core_state_for_write
+[transaction-prep]: ../../../crates/memory-store/src/lib.rs#prepare_transaction_core_state_for_write
+[prepare-field]: ../../../crates/memory-store/src/lib.rs#prepare_field
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
 [read-visible]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/kernel_routes/read.rs#L159-L248
 [conversion-reference]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/canonical_memory.rs#L184-L212

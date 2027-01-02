@@ -741,9 +741,14 @@ reads the project's facts itself (`crates/daemon/src/lib.rs#project_facts_read`)
 commit of its own; with memory off neither reads.
 Equality between `ModuleMeta.project_memory` and
 `HistorySummarizerDiagnostics.project_memory` in one response is not claimed:
-`meta.project_memory` is the stored m0's record, rewritten only on a HARD (a
-folding answer of a route whose memory or automatic injection is off omits it
-while the m0 rebuild is owed, `crates/daemon/src/transform.rs#memory_disable_due`),
+`meta.project_memory` is the stored m0's record, rewritten only on a HARD, and taken out for
+a changed principal (`crates/daemon/src/transform.rs#disown_foreign_memory`) (a
+folding answer of a route whose memory or automatic injection is off omits it while
+the m0 rebuild is owed, `crates/daemon/src/transform.rs#memory_disable_due`, and a deferred
+one or that of a SOFT names the composition of its own read where the stored m0
+may be another project's,
+`crates/daemon/src/transform.rs#m0_may_be_of_another_root`; neither answer
+stores what it names),
 while the history_summarizer records the current pass's read, and the HARD trigger
 compares only the rendered-row digest (`canonical_memory.rs:50-66`,
 `m1_compose.rs:80-82`). A non-HARD pass whose read advanced `known_as_of` or

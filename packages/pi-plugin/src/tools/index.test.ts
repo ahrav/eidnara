@@ -365,11 +365,12 @@ describe("registerEidnaraTools", () => {
             kernel.memoryOff = !enabled;
             const resolve = (scope: { sessionId: string; projectRoot: string }) =>
                 new KernelClient({ transport, enabled, ...scope });
-            // The backends of the other tools are the plugin's own, over a client that notes the method of each call.
+            // The backends of the other tools are the plugin's own, over a client that notes the method and action of each call.
             const facade = new Set<string>();
+            type Facade = { method: string; body: { arguments?: { action?: string } } };
             const moduleClient = {
-                call: async ({ method }: { method: string }) => {
-                    facade.add(method);
+                call: async ({ method, body }: Facade) => {
+                    facade.add([method, body.arguments?.action ?? []].flat().join(" "));
                     return { content: [{ type: "text", text: "[]" }] };
                 },
             } as never;
@@ -410,7 +411,10 @@ describe("registerEidnaraTools", () => {
             );
             expect([...facade].sort()).toEqual([
                 "agent_drops.append",
-                "eidnara_note",
+                "eidnara_note dismiss",
+                "eidnara_note read",
+                "eidnara_note update",
+                "eidnara_note write",
                 "eidnara_search",
             ]);
 

@@ -369,6 +369,18 @@ impl Records {
         )
     }
 
+    /// The page for `request` that tells of the room of a block. The daemon has two seconds to fit one, and where they pass on a
+    /// loaded host the page tells nothing of it.
+    async fn ask_for_room(&self, route: u16, request: &Value) -> Value {
+        for _ in 0..20 {
+            let page = self.ask(route, request.clone()).await;
+            if page.get("block_left_out").is_some() {
+                return page;
+            }
+        }
+        panic!("no answer tells of the room: {request}")
+    }
+
     fn request(&self, method: &str, members: Value) -> Value {
         let mut request = kernel_route_fixtures::route_request(method, "ses", &self.project);
         for (name, value) in members.as_object().unwrap() {
@@ -1142,7 +1154,7 @@ async fn the_users_list_alone_is_read_where_memory_is_off() {
         std::fs::write(user, EVERY_FEATURE).unwrap();
         let plain = records.read(json!({"block_room": true}));
         let asked = by_the_user(plain.clone());
-        let fitted = records.ask(OTHER, asked.clone()).await;
+        let fitted = records.ask_for_room(OTHER, &asked).await;
         assert_eq!(fitted["block_left_out"], json!([]), "{case}: {fitted}");
         let listed = records.ask(MAIN, asked).await;
         assert_eq!(listed["rows"], fitted["rows"], "{case}: {listed}");
@@ -1992,7 +2004,7 @@ async fn the_users_marks_are_refused_under_an_archive() {
             stored.contains(&"quarantine".to_owned()),
             "{harness}: {stored:?}"
         );
-        let told = records.ask(OTHER, asked.clone()).await;
+        let told = records.ask_for_room(OTHER, &asked).await;
         assert_eq!(told["block_left_out"], json!([]), "{harness}: {told}");
 
         let archived = set_archive(&records.handler, &records.project, true).await;
@@ -2605,6 +2617,7 @@ async fn a_stored_block_is_served_behind_a_start_until_the_archive_is_known() {
         let loaded = store.load(session).unwrap();
         let mut meta = loaded.meta;
         meta.descent_completed = true;
+        meta.lineage_descent_materialized = true;
         store
             .commit(session, loaded.row_version, &loaded.core, &meta)
             .unwrap();

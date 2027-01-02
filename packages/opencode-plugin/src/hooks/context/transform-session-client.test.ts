@@ -164,6 +164,13 @@ describe("a session whose requests are refused", () => {
     }
     const shape = refusal("unrecognized_request_shape");
     const failure = refusal("transform_failed");
+    const unwritten = () => {
+        throw new HostCallError(
+            "terminal",
+            "store: store: storage backend: disk I/O error",
+            "transform_failed",
+        );
+    };
     const away = () => {
         throw new WaiterDetachedError("deadline");
     };
@@ -250,6 +257,11 @@ describe("a session whose requests are refused", () => {
             [failure, away, failure, away, failure],
             [undefined, "not up", undefined, "not up", "failed"],
         ],
+        [
+            "beside a store that could not be written",
+            [unwritten, away, unwritten, away, unwritten],
+            [undefined, "not up", undefined, "not up", "unwritten"],
+        ],
     ])("is counted without the requests of a daemon that is not up: %s", async (_, answers, expected) => {
         const host = plainHost(2);
         const { client: moduleClient } = fakeTransport({
@@ -268,6 +280,29 @@ describe("a session whose requests are refused", () => {
             outcomes.push(isNotUp ? "not up" : causeOf(outcome));
         }
         expect(outcomes).toStrictEqual(expected);
+    });
+
+    // Rejects a cause that is read of what the message has become, and a pass that ends with an error over it.
+    it.each([
+        ["half of a character", "a line \ud83d..."],
+        ["a value that JSON has no form for", 1n],
+    ])("names the store by its own words where a message has turned into %s meanwhile", async (_, text) => {
+        const host = plainHost(2);
+        const changed = () => {
+            (host.values.at(-1) as { text: unknown }).text = text;
+            return unwritten();
+        };
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [changed, changed, changed],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (const id of ["n1", "n2", "n3"]) {
+            host.values.splice(2, host.values.length, { id, text: "a line" });
+            outcomes.push(causeOf(await pass(client, new TransformCaptureAdmission(), host)));
+        }
+        expect(outcomes).toStrictEqual([undefined, undefined, "unwritten"]);
     });
 
     // Rejects a status that names half of a character on, when the message that held it is gone.
@@ -4919,6 +4954,36 @@ describe("an answer with a placeholder in the place of the history", () => {
                     expect(texts()[0]).toBe(text);
                 }
             }
+    });
+
+    // An earlier build composed the user's profile ahead of the history and its later lines into m1. Rejects a plugin that
+    // takes out the memory block alone.
+    it.each([
+        ["the opening", ["<user-profile>\n- Speaks Danish.\n</user-profile>\n\n", ""]],
+        ["what came since", ["", "<new-user-profile>\n- Speaks Danish.\n</new-user-profile>\n"]],
+    ])("puts nothing that it served last there where %s holds a profile and the daemon answered for a route without memory", async (_, [
+        profile,
+        later,
+    ]) => {
+        const m0 = `${profile}<session-history>\nsummary\n</session-history>\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>`;
+        const told = answer(
+            [m0, `<session-history-since>\n${later}</session-history-since>`],
+            FIRST,
+        );
+        const withTextAhead = (value: unknown, text: string) => ({ ...(value as object), text });
+        for (const [reply, answered] of [
+            [unread, { kind: "declined", servedLastApplied: true }],
+            [answer([PLACEHOLDER]), { kind: "applied", isWithoutHistory: true }],
+        ] as const) {
+            const { send, say, texts } = talk(6, [told, told, reply]);
+            for (const count of [6, 7]) {
+                say(count);
+                expect((await send({ withTextAhead })).kind).toBe("applied");
+            }
+            say(11);
+            expect(await send({ withTextAhead })).toMatchObject(answered);
+            expect(texts().join().includes("Danish")).toBe(reply === unread);
+        }
     });
 
     it("goes out without the history where the whole is too long, until it is shorter or the history is back", async () => {

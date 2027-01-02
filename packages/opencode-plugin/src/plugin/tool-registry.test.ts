@@ -125,6 +125,7 @@ describe("createToolRegistry — registered tool set", () => {
                 kernel.memoryOff = !enabled;
                 const config = { memory: { enabled } as never, memory_reviewer: { enabled: true } };
                 const sessionID = `ses-${enabled}`;
+                // The plugin's hook makes the calls of these three. `hook.test.ts` holds the one method that each sends.
                 const reached: string[] = [];
                 const tools = buildRegistry(config as never, {
                     reduce: async () => reached.push("reduce"),
