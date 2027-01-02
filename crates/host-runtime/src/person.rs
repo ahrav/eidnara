@@ -132,11 +132,9 @@ const PERSON_MAY: &[&str] = &[
 impl Person {
     /// Who the user `uid` is to this host; `None` is nobody.
     fn caller(&self, uid: u32) -> Option<Caller> {
+        let own = rustix::process::geteuid().as_raw();
         #[cfg(feature = "test-support")]
-        let operator = self.operator;
-        #[cfg(not(feature = "test-support"))]
-        let operator = None;
-        let own = operator.unwrap_or_else(|| rustix::process::geteuid().as_raw());
+        let own = self.operator.unwrap_or(own);
         if uid == own || uid == 0 {
             Some(Caller::Operator)
         } else if uid == self.uid {
