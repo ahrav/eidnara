@@ -4154,20 +4154,22 @@ async fn a_pasted_block_beside_a_correction_leaves_the_contest_to_the_correction
     }
 }
 
-/// A later message stated a plan against the rule, and a newer plan then replaced it. The plan's ended words are kept in a
-/// row that cites that message, and a revise cites it against the rule. That row contests nothing, so the rule stands
-/// with no contest and no block quotes the ended plan. A review that takes the row for the memory which the message
-/// stored has the rule's line quote it, with no word that it ended. One that keeps the words with no citation of the
-/// message lets go of what they rest on, and the revise does not reach the row at all.
+/// A later message stated a plan against the rule and a rule beside it, and a newer plan then replaced the plan. The
+/// plan's ended words are kept in a row that cites what the plan cited, so two rows cite that message, which a revise
+/// names against the rule. The other rule contests it, and the block quotes that one. A review that takes the kept row,
+/// which shares more words with the rule, for what the message stored records nothing or has the line quote a plan with no
+/// word that it ended.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_ended_words_of_a_replaced_plan_contest_no_statement_in_a_review() {
     const MOVE: &str = "Next, move the cut of release branches from main from Thursday to Tuesday.";
+    const BESIDE: &str = "Announce each release a day ahead.";
     const NEWER: &str =
         "Move the cut of release branches from main to the first of each month instead.";
     for apply in [ReviewApply::Contest, ReviewApply::Apply] {
         let rig = Rig::open(apply).await;
         rig.state_rules(&[THURSDAY, LINTER]).await;
-        rig.user_says_later("later-1", 1_700_000_000_000, MOVE)
+        let both = format!("{MOVE} {BESIDE}");
+        rig.user_says_later("later-1", 1_700_000_000_000, &both)
             .await;
         let cited = || {
             let plan =
@@ -4182,11 +4184,11 @@ async fn the_ended_words_of_a_replaced_plan_contest_no_statement_in_a_review() {
             rows.map(|row| row.evidence_id).collect::<Vec<_>>()
         };
         let mut of_plan = Vec::new();
-        for (id, plan) in [("later-1", MOVE), ("later-2", NEWER)] {
-            if id == "later-2" {
+        for (id, text, plan) in [("later-1", both.as_str(), MOVE), ("later-2", NEWER, NEWER)] {
+            if plan == NEWER {
                 of_plan = cited();
             }
-            let messages = [(id, "user", plan)];
+            let messages = [(id, "user", text)];
             memory_auto_delivery_tests::capture(
                 &rig.handler,
                 SECOND,
@@ -4194,7 +4196,10 @@ async fn the_ended_words_of_a_replaced_plan_contest_no_statement_in_a_review() {
                 &messages,
                 |_, existing| {
                     let older = existing.iter().find(|row| row["content"] == stated(MOVE));
-                    vec![memory_auto_delivery_tests::plan_replacing(plan, older)]
+                    let plan = memory_auto_delivery_tests::plan_replacing(plan, older);
+                    let beside = (text != NEWER)
+                        .then(|| memory_auto_delivery_tests::classed(BESIDE, "lasting"));
+                    std::iter::once(plan).chain(beside).collect()
                 },
             )
             .await;
@@ -4209,11 +4214,13 @@ async fn the_ended_words_of_a_replaced_plan_contest_no_statement_in_a_review() {
         rig.flagged(&[REVISE_CITING_LATER]);
         assert_eq!(rig.drain().await, 1, "{apply:?}");
         let block = rig.block().await;
-        assert!(block.contains(&stated(THURSDAY)), "{apply:?}: {block}");
+        let line = block.lines().find(|line| line.ends_with(&stated(THURSDAY)));
+        let line = line.unwrap_or_else(|| panic!("{apply:?}: {block}"));
         assert!(
-            !block.contains("contested") && !block.contains(MOVE),
+            line.contains("contested") && line.contains(BESIDE),
             "{apply:?}: {block}"
         );
+        assert!(!block.contains(MOVE), "{apply:?}: {block}");
     }
 }
 
