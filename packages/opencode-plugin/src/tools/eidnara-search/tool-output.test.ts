@@ -224,6 +224,9 @@ describe("what tools printed as a source of eidnara_search", () => {
                 `No results found for "parquet export" in what tools printed in this project's sessions.\n\n${line}`,
             );
         }
+        // Where the newest one alone is more than a search reads, it went back to none.
+        const all = await searched(only, { reply: available([], { left_out: 1 }) });
+        expect(all.text).toEndWith("\n\n(1 older tool output was not looked through.)");
     });
 
     it("is not asked for by ids, by another source or by none", async () => {
