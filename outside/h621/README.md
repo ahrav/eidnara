@@ -66,6 +66,7 @@ PORTABLE_ISOLATION_DAEMON=build cargo test --locked -p daemon --all-features --t
 | `seam_leave_day_proto.ts` | the same day with the prototype `workspace drop-waiting --principal` |
 | `seam_lease_end.ts` | a lease that was given ahead of a revocation: its late result through a new binding of the same names |
 | `seam_lease_end_proto.ts` | the same behind the prototype's drop |
+| `seam_drop_writes_nothing.ts` | the prototype's drop where nothing waits: the rows of every table of the two stores before and behind it |
 | `seam_house.ts` | the corridor and the desks are the whole house's: sixteen leases and 8,192 places over all workspaces |
 | `seam_house_count.ts` | the count that a person of another workspace reads from her own answers |
 | `seam_twin_names.ts` | identical names across organizations: one workspace id, principal and host session at two projects |
