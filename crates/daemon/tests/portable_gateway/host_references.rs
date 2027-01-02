@@ -406,6 +406,22 @@ async fn an_archived_workspace_names_no_reference_until_its_restore() {
     }
 }
 
+/// A Find of no reference answers alike ahead of the store's first commit and behind one of another workspace, also where its
+/// query leaves a page no room for its whole terms. Rejects a report that goes by whether the store holds anything.
+#[tokio::test]
+async fn a_long_query_tells_nothing_of_another_workspaces_first_commit() {
+    let daemon = Daemon::start().await;
+    let host = Host::bound(&daemon, "s-1").await;
+    let long = format!("delta {}", "x".repeat(4090));
+    let before = host.found(&long, 8).await;
+    assert_eq!((&before, commits(&daemon)), (&(vec![], complete()), 0));
+    let note = vec![insert_decision("note", "delta", json!({}))];
+    daemon
+        .commit(Path::new(super::BETA_ROOT), "note", note)
+        .await;
+    assert_eq!(host.found(&long, 8).await, before);
+}
+
 /// A page asked for its best rows holds the newest of equal ones. Of 34 references that hold one word, handed in in the
 /// order of their keys, a Find at 32 answers the 32 lowest keys. Rejects a page asked with `top`.
 #[tokio::test]

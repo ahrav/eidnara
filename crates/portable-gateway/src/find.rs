@@ -803,8 +803,8 @@ impl Referred {
 ///
 /// A page tests the JSON text of the fields, where the escape of a control character can end in a letter. Behind that letter
 /// a capital sigma with no letter after it lowers as a final one, and behind the control character itself it does not.
-/// Lowering reads the characters beside no other one. Of a term's sigmas the first alone can stand so, and only with no
-/// letter of the term ahead of it, since each later one has the first ahead of it in both texts.
+/// Lowering reads the characters beside no other one. Of a term's sigmas the first alone can stand so, and only behind no
+/// letter of the term but those that lowering passes over, since each later one has the first ahead of it in both texts.
 fn references_query(terms: &str) -> Option<String> {
     let mut words = query_terms(terms);
     let spelled = words.iter().filter_map(|term| {
