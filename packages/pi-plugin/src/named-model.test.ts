@@ -1,7 +1,12 @@
 import { afterEach, expect, it, mock, spyOn } from "bun:test";
 
 import { createCountingPi } from "./__tests__/test-utils";
-import { ANOTHER_MODEL_STATUS, holdToNamedModel, NAMED_MODEL_ENV } from "./named-model";
+import {
+    ANOTHER_MODEL_STATUS,
+    holdToNamedModel,
+    NAMED_MODEL_ENV,
+    withIdForTitle,
+} from "./named-model";
 
 afterEach(() => {
     delete process.env[NAMED_MODEL_ENV];
@@ -52,4 +57,27 @@ it.each([
 
 it("leaves a child that was started for no named model alone", () => {
     expect(sends(undefined, "anthropic", "claude-opus-5-5")).toBe(true);
+});
+
+/** Some of the models that Pi 1.10.0 lists, and three that a user's own list can hold. */
+const LISTED = [
+    ["anthropic", "claude-haiku-4-5", "Claude Haiku 4.5 (latest)"],
+    ["anthropic", "claude-haiku-4-5-20251001", "Claude Haiku 4.5"],
+    ["anthropic", "claude-opus-5", "Claude Opus 5"],
+    ["anthropic", "claude-opus-5-5", "Claude Opus 5.5"],
+    ["own", "twice-1", "Twice"],
+    ["own", "twice-2", "Twice"],
+    ["own", "other", "twice-1"],
+].map(([provider, id, name]) => ({ provider, id, name }));
+
+it.each([
+    ["a whole title that begins a later one", "anthropic/Claude Opus 5", "anthropic/claude-opus-5"],
+    ["another case", "Anthropic/claude HAIKU 4.5", "anthropic/claude-haiku-4-5-20251001"],
+    ["a part of a title", "anthropic/Claude Opus", "anthropic/Claude Opus"],
+    ["a title of two models", "own/Twice", "own/Twice"],
+    ["an id that is another model's title", "own/twice-1", "own/twice-1"],
+    ["a title of another provider", "own/Claude Opus 5", "own/Claude Opus 5"],
+    ["an id", "anthropic/claude-opus-5", "anthropic/claude-opus-5"],
+])("gives the id for a whole title alone: %s", (_what, named, expected) => {
+    expect(withIdForTitle(named, { getAll: () => LISTED as never })).toBe(expected);
 });

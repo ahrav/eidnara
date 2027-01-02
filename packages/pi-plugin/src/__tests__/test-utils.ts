@@ -131,6 +131,7 @@ export function fakeContext(
         hasUI: true,
         signal: new AbortController().signal,
         ui: { notify: () => undefined },
+        modelRegistry: { getAll: () => [] },
         sessionManager: {
             getSessionId: () => sessionId,
             getBranch: () =>

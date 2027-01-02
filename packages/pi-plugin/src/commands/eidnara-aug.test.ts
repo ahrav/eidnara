@@ -264,6 +264,34 @@ describe("registerCtxAugCommand", () => {
         }
     });
 
+    it("asks the model whose whole title a setting gives by its id, first and behind it", async () => {
+        const runner = installRunner(FOUND);
+        try {
+            const fake = createFakePi();
+            const config = { model: "a/Big 5", fallbackModels: ["a/Small 5", "a/Big"] };
+            registerCtxAugCommand(fake.pi as never, config, noText);
+            const command = fake.commands.get("eidnara-aug") as {
+                handler: (args: string, ctx: never) => Promise<void>;
+            };
+            const listed = [
+                { provider: "a", id: "big-5", name: "Big 5" },
+                { provider: "a", id: "big-5-5", name: "Big 5.5" },
+                { provider: "a", id: "small-5", name: "Small 5" },
+            ];
+            const ctx = { ...fakeContext("ses-aug"), modelRegistry: { getAll: () => listed } };
+            await command.handler("implement feature", ctx as never);
+
+            expect(runner.run).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    model: "a/big-5",
+                    fallbackModels: ["a/small-5", "a/Big"],
+                }),
+            );
+        } finally {
+            runner.constructor.mockRestore();
+        }
+    });
+
     it("names each model whose id Pi does not have, also where another one answered", async () => {
         const runner = installRunner(FOUND);
         runner.run.mockImplementation((async (options: SubagentRunOptions) => {

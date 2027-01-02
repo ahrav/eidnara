@@ -850,6 +850,7 @@ it("the_end_of_a_session_ends_its_eidnara_aug_with_no_word_and_sends_nothing", a
         ...pi.ctx,
         mode: "tui",
         ui: { ...pi.ctx.ui, onTerminalInput },
+        modelRegistry: { getAll: () => [] },
         sessionManager: { ...pi.ctx.sessionManager, getBranch },
     };
     let isReplaced = false;

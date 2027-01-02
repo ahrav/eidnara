@@ -447,6 +447,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         return {
             cwd: process.cwd(),
             model: args.model,
+            modelRegistry: { getAll: () => [] },
             sessionManager: {
                 getSessionId: () => "capture-status",
                 ...branchReader(

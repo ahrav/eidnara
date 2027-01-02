@@ -81,6 +81,7 @@ describe("the user's file names another person while Pi runs", () => {
             hasUI: true,
             mode: "rpc",
             model: { provider: "openai", id: "test" },
+            modelRegistry: { getAll: () => [] },
             ui: {
                 notify: (text: string) => {
                     if (fails.splice(0, 1).length > 0) throw new Error(`not shown: ${text}`);

@@ -17,6 +17,7 @@ import {
 import { resolveProjectIdentityForSession } from "@eidnara/opencode/features/context/project-identity";
 import { log, sessionLog } from "@eidnara/opencode/shared/logger";
 
+import { withIdForTitle } from "../named-model";
 import { PiSubagentRunner } from "../subagent-runner";
 
 /**
@@ -160,8 +161,10 @@ export function registerCtxAugCommand(
                     currentConfig.language,
                 ),
                 userMessage: prompt,
-                model: currentConfig.model,
-                fallbackModels: currentConfig.fallbackModels,
+                model: withIdForTitle(currentConfig.model, ctx.modelRegistry),
+                fallbackModels: currentConfig.fallbackModels?.map((model) =>
+                    withIdForTitle(model, ctx.modelRegistry),
+                ),
                 timeoutMs: currentConfig.timeoutMs ?? 30_000,
                 cwd: ctx.cwd,
                 signal,
