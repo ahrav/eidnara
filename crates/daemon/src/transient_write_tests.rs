@@ -505,7 +505,7 @@ async fn what_a_write_says_lets_it_in_nowhere_and_refuses_it_for_its_own_step_al
 }
 
 /// A write is refused for the report of a subagent that waits, and not by a session of another root, whose state tells the
-/// caller nothing. Rejects a daemon that asks the wait of each session that a write names.
+/// caller nothing, nor on a route without a list. Rejects a daemon that asks the wait of each session that a write names.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_wait_of_another_roots_session_says_nothing_of_a_write() {
     let (handler, _store, _dir) = with_a_child(false).await;
@@ -522,10 +522,13 @@ async fn the_wait_of_another_roots_session_says_nothing_of_a_write() {
         .get(&test_route(7))
         .cloned();
     let here = here.unwrap().project_root;
+    bind(&handler, 10, &here, "opencode", &[]);
     let reports = json!({ "tools": ["task"], "sessions": [CHILD] });
-    for (route, session, root, is_due) in
-        [(7, SESSION, &here, true), (9, "elsewhere", &root, false)]
-    {
+    for (route, session, root, is_due) in [
+        (7, SESSION, &here, true),
+        (9, "elsewhere", &root, false),
+        (10, SESSION, &here, false),
+    ] {
         let route = test_route(route);
         let is_refused = is_write_refused(&handler, route, session, root, Some(&reports)).await;
         assert_eq!(is_refused, is_due, "{session}");
