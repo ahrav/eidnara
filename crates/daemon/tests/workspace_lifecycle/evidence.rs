@@ -1187,6 +1187,24 @@ async fn an_erase_is_pending_while_the_file_of_a_message_that_says_its_words_sta
     assert_ended(&daemon, &message, &text);
 }
 
+/// A consumer that is behind keeps the file of a message that the erase ended, and the first maintenance pass behind its step
+/// takes the file, with no repeat of the erase. Rejects a pass that leaves it to the collector's grace.
+#[tokio::test]
+async fn a_pass_behind_the_consumers_step_takes_the_file_of_an_erased_message() {
+    let daemon = start_opencode().await;
+    let said = prose("said", 12);
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &said, "")});
+    write(&daemon, "note", vec![note]).await;
+    let text = format!("We say: {said}");
+    capture(&daemon.store(), daemon.project(), "msg", &text, now_ms());
+    write(&daemon, "erase", vec![erase("note")]).await;
+    maintain(&daemon);
+    assert!(published(&daemon, &text));
+    materialize(&daemon.store());
+    maintain(&daemon);
+    assert!(!published(&daemon, &text));
+}
+
 /// The search files are built anew between an erase, which a pass at work holds at `pending`, and its cut: they hold a message
 /// that says the words, which the cut then ends. The repeat asks for one more rebuild and is `done` behind it. Rejects a
 /// `done` by the erase's own commit, which those files were built behind.
