@@ -1234,28 +1234,42 @@ describe.skipIf(!rustPrereqs.ok)("a scripted comparison with Eidnara's tools alo
         reports = await compare(given);
     }, BUILDING_MS);
 
-    it("ends at the first message that its tool did not write down", async () => {
-        // A server of the same three tools, whose store is away.
-        const away = join(root, "away");
+    /** Lives the arm with a server of the same three tools, whose calls in one process come to `outcomes`, and to the last from there on. */
+    const livedWith = (name: string, ...outcomes: string[]) => {
+        const server = join(root, name);
         writeFileSync(
-            away,
+            server,
             `#!/usr/bin/env bun
 const TOOLS = ["memory_find", "memory_read", "memory_write"].map((name) => ({ name }));
-const text = JSON.stringify({ request_id: "invented", outcome: "unavailable" });
+const outcomes = ${JSON.stringify(outcomes)};
 for await (const line of console) {
     const { id, method } = JSON.parse(line);
+    const outcome = method === "tools/call" && outcomes.length > 1 ? outcomes.shift() : outcomes[0];
+    const text = JSON.stringify({ request_id: "invented", outcome });
     const result = method === "tools/list" ? { tools: TOOLS } : { content: [{ type: "text", text }] };
     console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
 }
 `,
         );
-        chmodSync(away, 0o755);
-        const change = {
-            means: ["eidnara" as const],
-            gatewayBin: away,
-            dir: join(root, "away-run"),
-        };
-        await expect(compare({ ...given, ...change })).rejects.toThrow(
+        chmodSync(server, 0o755);
+        const means = ["eidnara" as const];
+        return compare({ ...given, means, gatewayBin: server, dir: join(root, `${name}-run`) });
+    };
+
+    it("counts each request that a write took where the tool asked for it again", async () => {
+        await livedWith("late", "unavailable", "written");
+        const [head] = readJsonl<RecordHead>(
+            join(root, "late-run/records/outside-aged-eidnara.jsonl"),
+        );
+        const { history_calls: written = [], work_turns: work } = head?.run ?? {};
+        // Two for each of the three messages, each with the message that it was to write down.
+        expect(written.length).toBe(6);
+        expect(written.every(({ tokens_out }) => (tokens_out ?? 0) > 20)).toBe(true);
+        expect(work?.turns.map(({ requests }) => requests)).toEqual([3, 3, 4]);
+    }, 120_000);
+
+    it("ends at the first message that its tool did not write down", async () => {
+        await expect(livedWith("away", "unavailable")).rejects.toThrow(
             'history turn 0:0 was not written down: {"request_id":"invented","outcome":"unavailable"}',
         );
         expect(existsSync(join(root, "away-run/records/outside-fresh-eidnara.jsonl"))).toBe(false);

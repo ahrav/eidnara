@@ -407,8 +407,9 @@ async function live(
     const done = isCaptured ? (await captured(arm)).done : 0;
     calls.length = 0;
     arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs, budget });
+    // An arm reads its time from here on, and can return long behind the end of it: Pi does once it has settled.
+    const began = performance.now();
     const result = await arm.prompt(turn.user, deadlineMs);
-    const ended = performance.now();
     // The driver `command` has ended the process, so nothing reads the answer to a call that is still open.
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
@@ -421,7 +422,7 @@ async function live(
         const stood_ms = Math.round(Date.now() - made);
         indexes.set(index, { name, bytes: largest, stood_ms });
     }
-    return { ...result, began: ended - result.ms };
+    return { ...result, began };
 }
 
 const linesOf = (log: Buffer) => log.toString("utf8").split("\n").filter(Boolean);
