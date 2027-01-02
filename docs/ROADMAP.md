@@ -384,7 +384,7 @@ under a heading that says that no model has sorted them yet and that they can ho
 ## What is asked for, and what stands
 
 The request behind the portable memory interface asks for results in six groups. For each group this says what a user
-has on `main` at a3441e1eb, read on 2027-01-02, and what is still missing. A pull request or an issue that is named
+has on `main` at 41390cbc6, read on 2027-01-02, and what is still missing. A pull request or an issue that is named
 behind a gap was open then. The README has the limits in full.
 
 - **Product and contract.**
@@ -392,9 +392,11 @@ behind a gap was open then. The README has the limits in full.
     client, a conformance suite, and a pinned build for Linux on x86-64 that finds and reads memory with no coding agent
     and no model. A build of `main` also serves version 2, with which a program writes, corrects and retires memories,
     reaches several workspaces, and hands in what its session said.
-  - Missing: no release publishes version 2, so its text and its cases can still change. Of `select`, `summarize` and
-    `edit` the contract defines no request yet (#2126). There is no installation on Linux ARM64 (#2832): there
-    `eidnara daemon start` and the doctor answer `unsupported_platform`, as on every other platform but x86-64 Linux.
+  - Missing: no contract release publishes version 2. What the product's release `eidnara-2026.12.29` stated of it is to
+    hold (D147), and three case files of that release on `write` still fail on this build (#2842). Of `select`,
+    `summarize` and `edit` the contract defines no request yet (#2126). There is no installation on Linux ARM64 (#2832):
+    there `eidnara daemon start` and the doctor answer `unsupported_platform`, as on every other platform but x86-64
+    Linux.
 - **Capture and context.**
   - Today, in Pi and OpenCode: once a summarizer model is named, what you type is read into memory and a later session
     opens with your rules. A long session is summarized and goes on, where the harness states a window of at least
@@ -406,8 +408,7 @@ behind a gap was open then. The README has the limits in full.
     behind a line `</file>` in it is kept, and the whole of one beside piped input. In OpenCode a resource of an MCP
     server, what an editor attaches to a message that opens with a slash, and the digest of a pasted picture are kept.
   - Missing too: with summaries on, nothing turns off the cuts of old tool output that Eidnara makes by itself (#2801).
-    The model that writes a summary can take for your words what a shell line in an OpenCode command printed (#2814) or
-    what another extension of Pi sent (#2825).
+    The model that writes a summary can take for your words what another extension of Pi sent.
 - **Identity and isolation.**
   - Today: a host names the workspace, the person and the session. Two workspaces find and read nothing of each other's
     unless both map one project, and what was captured under a person's name is given to that name alone. A host adds a
@@ -448,8 +449,8 @@ behind a gap was open then. The README has the limits in full.
 A harness that can start a program and speak its lines, or that calls tools over the Model Context Protocol in the
 revision that the gateway serves (`2025-11-25`, on standard input and output), can reach Eidnara's memory through a
 versioned public contract, `docs/portable-contract.md`. This section was brought up to date on 2027-01-02 with
-`main` at a3441e1eb (D24, D135, D136, D138, D140, D141, D143, D145). The newest cycle of the campaign whose every ticket
-has landed was then 112.
+`main` at 41390cbc6 (D24, D135, D136, D138, D140, D141, D143, D145, D147). The newest cycle of the campaign whose every
+ticket has landed was then 112.
 
 What stands:
 
@@ -631,6 +632,9 @@ What `main` serves beyond that since a5dcd7c42, where the list above ends, each 
   - The example `resumed_task` sends again what met no ready daemon or store, and ends with the cause where its state
     file shows that the first start named another directory or data root (#2805). `reference_writer` says behind a
     `denied` that the write of an earlier start may stand (#2808).
+  - Version 2 keeps again what the release `eidnara-2026.12.29` stated of its sources: a Find of `host_records` with no
+    `candidates` reports `complete`, and an alias other than `host_references` can begin with `host_` (#2842).
+  - The example `live_question` asks the service anew ahead of each Find that it sends again (#2831).
   - A `correct` of a record that has had 65,000 corrections is refused with `record_protected` and writes nothing. Past
     65,536 it had been answered `written`, and no caller could then read the record (#2835).
   - A result of the gateway's tool mode holds the sentences on what to do next in each of its two forms, and the
@@ -647,6 +651,10 @@ What `main` serves beyond that since a5dcd7c42, where the list above ends, each 
     piped input, and what stands behind a line `</file>` within one, still read as typed.
   - Behind a dropped call each other output of the same message keeps its own tag, so a drop takes the output whose
     number the agent saw. A constraint that you lifted no longer comes back by a claim on another one's lift (#2813).
+  - The writer of a summary is shown the text of an OpenCode command that ran a shell line as not typed, and the line
+    that you typed beside it as yours (#2814). A correction in a summary as a rule replaces the value alone (#2831).
+  - Where Eidnara folds, a session that goes on at another project root is sent no rules or documents of the first
+    (#2839).
   - A `/eidnara-memory-mark drop-waiting` that fails leaves each message the time at which it was typed, and a damaged
     row of another person no longer stops one (#2816).
   - Where the daemon runs and gives no answer, each harness says so, and says when it serves again. The next outage is
@@ -667,12 +675,13 @@ What `main` serves beyond that since a5dcd7c42, where the list above ends, each 
   - Words that an erase or a delete took, or that a session let go with its next turn, leave the log of the store of the
     sessions at a later maintenance pass too, but for some writes that the pull request lists (#2804). A copy can still
     stand in a gap of the store's file, as `docs/portable-contract.md` says under "Deployment".
+  - The words that an edit of a note replaced leave the store's record of the note at a later maintenance pass (#2838).
   - `docs/promises.md` holds one promise of the README on a page of its own: which secrets are taken out of a text
     before it is stored, and what the scan can miss (#2827). One known gap is open: a session id of a secret's shape
     (#2826).
 - Tests and tools:
   - In `@eidnara/fs-observer`, a commit is told once its history has been fetched, and a poll of tags ends with an error
-    where Git's list is not whole (#2802).
+    where Git's list is not whole (#2802). No error repeats Git's words, which can quote a file (#2840).
   - Inside the daemon a model run belongs to the person whose route began it. No plugin and no gateway opens such a
     route today (#2819). Tests alone: #2815 and #2833.
 

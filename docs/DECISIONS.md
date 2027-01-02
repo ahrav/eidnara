@@ -3107,7 +3107,8 @@ serve versions 1 and 2 already.
 
 ### D137. The product's releases that bind version 2 of the portable contract name none of its cases, since they are no contract releases
 
-- State: in force from the day it lands.
+- State: in force for what a contract release is and names. Since 2027-01-02 D147 supersedes it where it calls version 2 a
+  draft whose text can change between two product releases.
 - Choice: a contract release is a tag that publishes a version of the portable contract with its manifest, of which
   `contract-release-1` is the only one. A product release, a tag `eidnara-<date>`, is none. It may bind version 2, which
   is a draft by name until a contract release publishes it, and its manifest names the pinned build of release 1 and that
@@ -3515,13 +3516,21 @@ serve versions 1 and 2 already.
   To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
 - Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.
 
+### D147. Version 2 of the portable contract is what the product's release `eidnara-2026.12.29` stated of it
+
+- State: in force (#2842). It supersedes D137 where that calls version 2 a draft.
+- Choice: a change that an integration built on that release's version 2 would notice takes a new version, also ahead of the
+  contract release that publishes version 2. An addition that the release's words leave room for stays in version 2.
+- Reason: the release's page called itself normative, and a host built on it binds version 2 and is told of no change.
+- Evidence: the release's own case files of version 2, which its tag holds, run on a later build.
+
 ### D145. What the portable memory interface campaign decided behind D143, on 2 January 2027
 
-- State: in force. Written on 2027-01-02 with `main` at a3441e1eb, from the pull requests that landed since a5dcd7c42,
+- State: in force. Written on 2027-01-02 with `main` at 41390cbc6, from the pull requests that landed since a5dcd7c42,
   where D143 was read. The campaign runs on. #2810 brought D84 and D115 up to date itself, on a daemon that gives no
-  answer, #2803 added to D100, on the form of a tool's result, and #2824 wrote D141. None is repeated here. A sentence
-  each of D140 (by #2815) and of two choices of D143 (by #2804 and #2812) is turned in its place. The number is 145
-  since an open pull request writes a D144, and a branch a D142.
+  answer, #2803 added to D100, on the form of a tool's result, #2824 wrote D141, and #2842 wrote D147. None is repeated
+  here. A sentence each of D140 (by #2815) and of two choices of D143 (by #2804 and #2812) is turned in its place. The
+  number is 145 since an open pull request writes a D144, and a branch a D142.
 - Choice, each with its reason and its evidence:
   - **A rule typed right behind a file in Pi stays out of the project-memory block (#2821).** The README of the release
     `eidnara-2026.12.29` says that such a rule reaches `eidnara_search` at most, and whoever put one there to keep it
