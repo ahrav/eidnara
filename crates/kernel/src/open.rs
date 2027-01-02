@@ -237,9 +237,10 @@ pub struct KernelStore {
     /// Advances when a restore installs a different database under this handle, so a
     /// `CommitReadRequest` captured against the displaced history is refused.
     pub(super) restore_generation: AtomicU64,
-    /// The file that SQLite was seen to empty as the log, and the log as the last truncation left it, synced and empty: none
-    /// from the open on, since the build before this one can have ended with a truncation unpaid, and none behind one that
-    /// was not shown.
+    /// The file taken for SQLite's log, and the log as the last truncation left it, synced and empty. The first is the one
+    /// that held bytes under the log's name ahead of a truncation and none behind it: two looks at the name, and no proof
+    /// of the file that SQLite holds. The second is none from the open on, since the build before this one can have ended
+    /// with a truncation unpaid, and none behind one that was not shown.
     log_left: Mutex<(Option<FileIdentity>, Option<FileStamp>)>,
     /// The writer's `data_version` at the look that found the decision rows in the order of their commits
     /// ([`Self::look_at_row_order`]), or -1, which is none.

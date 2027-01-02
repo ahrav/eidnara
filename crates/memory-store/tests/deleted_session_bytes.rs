@@ -293,9 +293,9 @@ fn a_reader_at_the_logs_end_holds_the_truncation_off() {
     assert_text_gone(dir.path(), "behind the truncation that nothing holds off");
 }
 
-/// A truncation counts where the store's own log stands under its name and is empty behind it, and else the call is an error
-/// and the next pass runs it again, though the log is empty: with another empty file there, with one that holds bytes, with
-/// none, and with a FIFO, on which the call does not wait. It fails a truncation that counts as soon as SQLite has run it,
+/// A truncation counts where the file that a look found under the log's name behind the open stands there and is empty
+/// behind it. Else the call is an error and the next pass runs it again, though the log is empty: with another empty file
+/// there, with one that holds bytes, with none, and with a FIFO, on which the call does not wait. It fails a truncation that counts as soon as SQLite has run it,
 /// one that takes another file for the log, and a pass that takes another empty one for a log with nothing to do.
 /// It does not tell a log that was synced from one that was not.
 #[test]

@@ -8651,7 +8651,9 @@ pub struct MemoryStore {
     inner: SqliteStore,
     /// The path of the store's write-ahead log.
     log: std::path::PathBuf,
-    /// The file that stood there behind the open, which the connection holds from then on.
+    /// The file that a look at that path found behind the open, or none where the look failed. It is a sample of the name
+    /// and no proof of the file that SQLite holds: one that took the name between SQLite's open and the look is taken for
+    /// the log.
     log_file: Option<storage::FileIdentity>,
     /// The log as the last truncation left it, synced and empty; none ahead of the first and behind one that failed.
     log_left: Mutex<Option<storage::FileStamp>>,
@@ -10336,8 +10338,8 @@ impl MemoryStore {
     /// store's busy timeout, during which every other call of this store waits, when another
     /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
     /// keeps its frames until a later call that nothing holds off. It fails too where the log's file
-    /// could not be opened or synced behind the truncation, is not empty then, or is not the one that the store opened:
-    /// the next pass tries again.
+    /// could not be opened or synced behind the truncation, is not empty then, or is not the one that the look behind the
+    /// open found: the next pass tries again.
     pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
         self.truncate_log(None)
     }
@@ -10352,7 +10354,7 @@ impl MemoryStore {
                 return Err(failed(held_off.to_owned()));
             }
             // SQLite does not sync the truncation, and a power cut could bring the frames back. A file that took the
-            // log's name since the open is not the one that was truncated.
+            // log's name since the look behind the open is not taken for the one that was truncated.
             let left = storage::open_no_follow(&self.log).and_then(|log| {
                 log.sync_all()?;
                 storage::stamp_of(&log)
@@ -37306,6 +37308,48 @@ mod shadow_tests {
 
     fn store(dir: &std::path::Path) -> MemoryStore {
         MemoryStore::open_for_test(dir, "eidnara-test")
+    }
+
+    /// A pass truncates the log that an earlier store left, whatever became of the look at the log's name behind the
+    /// open: no look at the open says whether a truncation is owed. Where that look failed no file is known for the log,
+    /// so the truncation is not told as done and stays owed. It fails a store that takes a log it could not look at for
+    /// one with nothing to do.
+    #[test]
+    fn an_inherited_log_is_truncated_where_the_look_at_it_behind_the_open_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let words = "the walnut stays off the list";
+        let family = || {
+            ["memory.sqlite", "memory.sqlite-wal"].map(|name| {
+                let bytes = std::fs::read(dir.path().join(name)).unwrap();
+                (bytes.windows(words.len())).any(|held| held == words.as_bytes())
+            })
+        };
+        let earlier = store(dir.path());
+        let core = CoreState {
+            boundary_id: words.to_owned(),
+            ..CoreState::empty()
+        };
+        let version = earlier
+            .commit("session", None, &core, &ModuleMeta::default())
+            .unwrap();
+        // A reader keeps the end of the earlier store from moving its log into the file.
+        let reader = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+        let read = "BEGIN; SELECT COUNT(*) FROM cache_state;";
+        reader.execute_batch(read).unwrap();
+        earlier
+            .reset_session_for_recomp("session", Some(version))
+            .unwrap();
+        drop(earlier);
+
+        let mut later = store(dir.path());
+        later.log_file = None;
+        reader.execute_batch("ROLLBACK").unwrap();
+        assert!(family()[1], "the log holds the words past the restart");
+        for _ in 0..2 {
+            let pass = later.truncate_written_log(Duration::from_secs(60));
+            pass.expect_err("no file is known for the log");
+            assert_eq!(family(), [false, false]);
+        }
     }
 
     fn comp(sequence: i64, end: i64, end_id: &str) -> StoredHistorySegment {
