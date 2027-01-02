@@ -975,6 +975,29 @@ impl KernelStore {
 
     /// [`Self::checkpoint_truncate`], which waits for a reader or a lock no longer than `wait` where one is given, and
     /// puts the writer's own wait back behind the checkpoint, whatever it answered.
+    /// [`storage::rewrite_pages`] of the store's file, and a truncation of the log behind it. Answers `false` too where another
+    /// connection held that truncation back.
+    ///
+    /// # Errors
+    ///
+    /// Returns in words, for a log, why nothing was written: the writer was not free by `deadline`, the volume has no room, or
+    /// the engine's own error.
+    pub fn rewrite_pages(&self, most: u64, deadline: Instant) -> Result<bool, String> {
+        let said = |error: KernelError| error.to_string();
+        let writer = self.lock_writer_within(&AcquireLimit::until(deadline));
+        let writer = writer.map_err(said)?;
+        let directory = self.db_path.parent().ok_or(KernelError::Io).map_err(said)?;
+        self.owe_log_truncation();
+        let written = storage::rewrite_pages(&writer, directory, most);
+        drop(writer);
+        let written = written.map_err(|error| {
+            let said = error.to_string();
+            super::map_sqlite(error);
+            said
+        })?;
+        Ok(written && self.checkpoint_truncate(deadline).map_err(said)?)
+    }
+
     fn truncate_log(&self, deadline: Instant, wait: Option<Duration>) -> Result<bool, KernelError> {
         #[cfg(feature = "test-support")]
         self.storage_step(crate::ArtifactStorageStep::LogTruncate)

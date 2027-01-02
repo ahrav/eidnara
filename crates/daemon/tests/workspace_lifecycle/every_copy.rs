@@ -1,6 +1,6 @@
 //! No file under the data root holds a word of an erased memory once the erase answers `done`, whichever road brought it
 //! there: what is stored of each session of the project, open or ended, and the message that waits to become a memory. A
-//! note, a page that an earlier build freed and a stored source message that the memory did not cite are not among them.
+//! note is not among them.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -123,12 +123,28 @@ fn fold(daemon: &KernelDaemon, session: &str, summary: &str) {
     memory.append_history_segments(session, &[segment]).unwrap();
 }
 
-/// The places of the data root that hold [`NEEDLE`], but for a gap that a moved row left in the Memory Store's file.
+/// The places of the data root that hold [`NEEDLE`].
 fn places(root: &Path) -> Vec<String> {
-    let gap = format!("{MEMORY_STORE}: bytes");
-    let mut held = scan(root, NEEDLE, &[CAPTURED]);
-    held.retain(|place| !place.starts_with(&gap));
-    held
+    scan(root, NEEDLE, &[CAPTURED])
+}
+
+/// Leaves a page in each store that holds [`NEEDLE`] and that is in no use, as a build without `secure_delete` freed it.
+fn free_a_page(root: &Path) {
+    for file in [KERNEL_STORE, MEMORY_STORE] {
+        let freed = format!(
+            "PRAGMA secure_delete=OFF; CREATE TABLE earlier(said);
+             INSERT INTO earlier SELECT '{NEEDLE} ' || hex(zeroblob(2000)) FROM json_each('[1,2,3,4,5,6,7,8,9]');
+             DROP TABLE earlier; PRAGMA wal_checkpoint(TRUNCATE)"
+        );
+        let store = Connection::open(root.join(file)).unwrap();
+        store.execute_batch(&freed).unwrap();
+        let bytes = std::fs::read(root.join(file)).unwrap();
+        assert!(
+            bytes
+                .windows(NEEDLE.len())
+                .any(|held| held == NEEDLE.as_bytes())
+        );
+    }
 }
 
 /// The places of the Memory Store's cells that hold [`NEEDLE`].
@@ -168,9 +184,9 @@ fn stored(root: &Path, sessions: &[&str]) -> Vec<String> {
 }
 
 /// A session typed the memory, was served it and has a summary that quotes it; another was served it and ended; and a
-/// message that says it again waits. Behind the erase's `done` no file holds the word, also with no pass of the daemon's
+/// message that says it again waits; and an earlier build freed a page of each store that says it. Behind the erase's `done` no file holds the word, also with no pass of the daemon's
 /// maintenance. The summary keeps its other words, the message beside the one that waited still waits, and the next turn
-/// sends the model the marker. Rejects an erase that leaves one of the four places, each of which the scan found ahead of
+/// sends the model the marker. Rejects an erase that leaves one of the places, each of which the scan found ahead of
 /// it, one that drops the summary, and one that takes every message that waits.
 #[tokio::test]
 async fn behind_done_no_file_holds_a_word_of_an_erased_memory() {
@@ -193,7 +209,9 @@ async fn behind_done_no_file_holds_a_word_of_an_erased_memory() {
     capture(&daemon, "again", &format!("Once more: {CAPTURED}")).await;
     capture(&daemon, "other", WAITING).await;
     // The next daemon knows the ended session by its rows alone.
-    let daemon = start_on(daemon.shutdown_keeping_data().await).await;
+    let data = daemon.shutdown_keeping_data().await;
+    free_a_page(data.path());
+    let daemon = start_on(data).await;
     let root = daemon.data_home();
     let open = bind_as(&daemon, 8, daemon.project(), "pi", "open", None).await;
     let ahead = [
@@ -452,7 +470,8 @@ async fn an_erase_beside_a_turn_at_work_is_pending_and_its_repeat_finds_the_word
 }
 
 /// An erase that ended `pending`, or whose daemon ended behind its commit, is finished by the daemon's own maintenance,
-/// with no repeat of the command, and then no file holds the words. Rejects a daemon that leaves the cut to a repeat.
+/// with no repeat of the command, and then no file holds the words, nor any page that an earlier build freed. Rejects a
+/// daemon that leaves the cut or the stores' pages to a repeat.
 #[tokio::test]
 async fn the_daemon_finishes_the_cut_by_itself() {
     let daemon = start().await;
@@ -464,7 +483,9 @@ async fn the_daemon_finishes_the_cut_by_itself() {
     let held = write_within(&daemon, "erase", erase(&rule), 3_000).await;
     assert_eq!(held["erase"], pending("session_history"));
     drop((at_work, memory));
-    let daemon = start_on(daemon.shutdown_keeping_data().await).await;
+    let data = daemon.shutdown_keeping_data().await;
+    free_a_page(data.path());
+    let daemon = start_on(data).await;
     let (root, memory) = (daemon.data_home(), daemon.memory_store().unwrap());
     let since = Instant::now();
     let owed = || {

@@ -2192,7 +2192,8 @@ node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace eras
 
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
-says that the stored sessions were searched and the text was cut out of them, unless the line holds
+says that the stored sessions were searched and the text was cut out of them and the files of both stores were written anew
+behind that, unless the line holds
 `"session_history":"not_searched"` (below), that the logs of both stores, the one that holds your memories and the one
 that holds your sessions, were written back behind this run and were empty then, that no search file stands that may have been built before the erase, and
 that no copy made for search stands, unless something else in the store holds the same words. With `"state":"pending"`
@@ -2230,6 +2231,10 @@ it exits 1:
   can hold such a copy, also a review of another project whose memory had the same words. The erase then stays `pending`
   until that review lets go, at the latest seven days behind its proposal; run the same command again then.
 
+- The memory's text is replaced in the store, and with the cause `store_pages` a part of a store's file that is in no use
+  any more may still hold it. Run the same command again. The daemon also does this by itself, and where a store is
+  larger than 256 MB it alone does, once no request has come for a minute. It needs free room on the volume of about
+  twice the store's size, and where that is missing, the daemon's log says so.
 - The memory's text is replaced in the store, and with the cause `session_history` what Eidnara stored of the project's
   sessions may still hold it, as while a turn is at work. Run the same command again after a few seconds. The daemon also
   goes on with it by itself, about every 30 seconds and behind its next start.
@@ -2258,8 +2263,7 @@ earlier release kept no project is not searched.
 And a session that is still open sends what its harness holds again. A summary that is made of it behind the erase gets
 `[redacted:operator]` in the place of each message and tool result whose stored text held the words. It can still hold
 them from what Eidnara had stored no text of: the arguments of a tool call, a message that comes for the first time behind
-the erase, and any message of a session that does not have the tool `eidnara_reduce`. An erase does not reach a note that the agent wrote, a page that
-an earlier build freed in the store's file, or a gap that a moved row left there. Until the erase prints `done`, the log of the store that
+the erase, and any message of a session that does not have the tool `eidnara_reduce`. An erase does not reach a note that the agent wrote. Until the erase prints `done`, the log of the store that
 holds your sessions can keep the words, unless the daemon has ended by a stop or Eidnara has deleted a session.
 Where source capture or memory review was turned on, Eidnara stored messages and results of tool calls as sources. An
 erase ends each of the project's in which it finds the memory's words, in the way that it finds them in a session, also
@@ -2331,8 +2335,7 @@ principal in a session that names that principal: in one that names none it is k
 A delete cuts the texts of the deleted memories out of the stored sessions, as an erase does with one. It does not reach
 what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the references that a host handed in;
-and the text of each message that waited. Of a message that waited it can leave a copy of the text in the
-Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, and of their
+and the text of each message that waited. It leaves the project's sessions, and of their
 histories and summaries all other words, the project's notes, the source messages of its sessions in which it finds no
 deleted memory's words, and the kept copies of its listed
 files, which are stored where source

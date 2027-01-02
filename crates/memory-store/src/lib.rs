@@ -503,7 +503,8 @@ impl ConnectionProfile {
     /// leave a deleted row's text in freed leaf pages. The write-ahead log keeps that text until
     /// [`MemoryStore::truncate_write_ahead_log`]. Two kinds of copy can outlast both: one in the
     /// gap a row left when balancing moved it to another page, which a later write of that page
-    /// carries into the log again, and one in a page that a build without this setting freed.
+    /// carries into the log again, and one in a page that a build without this setting freed. Both go with
+    /// [`MemoryStore::rewrite_pages`].
     fn apply(conn: &storage::MaintenanceConn<'_>) -> rusqlite::Result<Self> {
         let page_size: i64 = conn.query_row("PRAGMA page_size", [], |row| row.get(0))?;
         if !(512..=65_536).contains(&page_size) || page_size.count_ones() != 1 {

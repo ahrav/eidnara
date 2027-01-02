@@ -689,6 +689,7 @@ pub(crate) async fn run(
                 let stopped = || probe.is_cancelled();
                 let until = Instant::now() + CUTS_END_WITHIN;
                 erases.pay_cuts(kernel, None, (until, &stopped));
+                erases.rewrite_when_quiet(kernel, (until, &stopped));
             }
             let pass = pass_then_sweep(
                 &store,

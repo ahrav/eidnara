@@ -30,8 +30,8 @@ use super::support::gateway_process::{
     private_dir, put, read,
 };
 
-const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, a stored source message that it cites and that says it in other words or that another memory cites too, or a page that an earlier build freed\n";
-const PENDING: &str = "the memory's text is replaced in the store, and what the cause names may still hold it; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, a stored source message that it cites and that says it in other words or that another memory cites too, or a page that an earlier build freed\n";
+const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, or a stored source message that it cites and that says it in other words or that another memory cites too\n";
+const PENDING: &str = "the memory's text is replaced in the store, and what the cause names may still hold it; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, or a stored source message that it cites and that says it in other words or that another memory cites too\n";
 const NO_MEMORY: &str = "eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.\n";
 const NO_MEMORY_IN_DIRECTORY: &str = "eidnara-host workspace: no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>\n";
 

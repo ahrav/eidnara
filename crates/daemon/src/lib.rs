@@ -16476,6 +16476,7 @@ impl CompositeComponent for Handler {
 
     async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
         let received_at = Instant::now();
+        let _under_way = self.core.erases.request();
         let body = ctx.body.as_slice();
         let scan = scan_entry(body);
         let cap_probe = match enforce_request_byte_cap_with(body, scan.as_ref()) {

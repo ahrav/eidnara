@@ -3954,6 +3954,7 @@ dependencies = [
  "libc",
  "power-cut",
  "rusqlite",
+ "rustix",
  "serde_json",
  "sha2 0.10.9",
  "storage-types",

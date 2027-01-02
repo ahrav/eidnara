@@ -36,7 +36,7 @@ fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o7777
 }
 
-/// The child has neither variable SQLite takes a directory from, so without a named one it writes to `/var/tmp`. In
+/// So does one whose pages are written anew, and where that place is gone it writes none. The child has neither variable SQLite takes a directory from, so without a named one it writes to `/var/tmp`. In
 /// the last case it has both, and without a named directory it writes to the one they name.
 #[test]
 fn a_store_that_spills_writes_its_temporary_file_under_the_data_root_alone() {
@@ -110,12 +110,12 @@ fn a_serving_process_rewrites_a_long_row() {
     let directory = temporary_directory(&root);
     let standing = names(&directory);
     let store = MemoryStore::open(&descriptor).unwrap();
-    let note = store
-        .insert_project_note(NoteWriteInput {
+    let insert = |content: &str| {
+        store.insert_project_note(NoteWriteInput {
             project_path: "project",
             route_project_root: None,
             session_id: Some("session"),
-            content: &"a".repeat(100_000),
+            content,
             surface_condition: None,
             anchor_block_id: None,
             anchor_ordinal: None,
@@ -125,7 +125,8 @@ fn a_serving_process_rewrites_a_long_row() {
             compile_status: None,
             now_ms: 1,
         })
-        .unwrap();
+    };
+    let note = insert(&"a".repeat(100_000)).unwrap();
     store
         .with_facade_command(
             "route",
@@ -158,6 +159,35 @@ fn a_serving_process_rewrites_a_long_row() {
         )
         .unwrap();
     assert_eq!(names(&directory), standing, "behind the commit");
+    // A copy that the page cache holds is written to no file.
+    for _ in 0..=memory_store::PAGE_CACHE_BUDGET_BYTES / 100_000 {
+        insert(&"c".repeat(100_000)).unwrap();
+    }
+    let soon = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let copies = std::thread::scope(|scope| {
+        let written = scope.spawn(|| store.rewrite_pages(u64::MAX, soon).unwrap());
+        let mut copies = Vec::new();
+        while !written.is_finished() {
+            copies.extend(open_temporary_files());
+        }
+        assert!(written.join().unwrap());
+        copies
+    });
+    assert!(!copies.is_empty(), "the copy of the store was not seen");
+    for copy in &copies {
+        assert_eq!(copy.parent(), Some(directory.as_path()));
+    }
+    let has_no_name = |copy: &PathBuf| copy.to_string_lossy().ends_with(" (deleted)");
+    assert!(
+        copies.iter().any(has_no_name),
+        "a kill would leave {copies:?}"
+    );
+    assert_eq!(names(&directory), standing, "behind the rewrite");
+    // SQLite would take another place for the copy.
+    let aside = directory.with_extension("aside");
+    std::fs::rename(&directory, &aside).unwrap();
+    assert!(store.rewrite_pages(u64::MAX, soon).is_err());
+    std::fs::rename(&aside, &directory).unwrap();
     drop(store);
     storage::delete_sqlite_family(&descriptor).unwrap();
     storage::verify_sqlite_family_removed(&descriptor).unwrap();

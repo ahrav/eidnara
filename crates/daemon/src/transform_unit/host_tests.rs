@@ -368,9 +368,12 @@ async fn interrupt_held_transform(interruption: Interruption) {
     assert!(baseline.shared_memory["accounting"]["active"].is_object());
     let (_, ingress_available) = host.probe.body.ingress_charge_for_test();
     let ingress_baseline = ingress_available();
+    // The pages of a long store are written anew while no request is under way.
+    assert_eq!(host.core.erases.rewritten_now(), u64::MAX);
     let mut response = host.transform().await;
     let (cancel, ingress_held) = watchdog(&mut host.request_seen).await.unwrap();
     gate.wait_entered().await;
+    assert!(host.core.erases.rewritten_now() < u64::MAX);
     let committed = host.store.load("ses").unwrap();
     assert!(committed.row_version.is_some());
     assert!(committed.meta.initialized);

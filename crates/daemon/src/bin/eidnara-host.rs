@@ -1194,8 +1194,8 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
     status
 }
 
-const ERASE_DONE: &str = "the erase is applied; it does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, a stored source message that it cites and that says it in other words or that another memory cites too, or a page that an earlier build freed";
-const ERASE_PENDING: &str = "the memory's text is replaced in the store, and what the cause names may still hold it; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, a stored source message that it cites and that says it in other words or that another memory cites too, or a page that an earlier build freed";
+const ERASE_DONE: &str = "the erase is applied; it does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, or a stored source message that it cites and that says it in other words or that another memory cites too";
+const ERASE_PENDING: &str = "the memory's text is replaced in the store, and what the cause names may still hold it; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, or a stored source message that it cites and that says it in other words or that another memory cites too";
 
 /// What follows either where the answer says that no session was searched.
 const ERASED_EARLIER: &str = ". This memory was erased by an earlier release. The sessions of this project were not searched, and a copy of its text can remain there until you delete them.";
@@ -1219,7 +1219,7 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
         return None;
     }
     Some(match answer["cause"].as_str() {
-        Some("claim_artifacts" | "session_history" | "write_ahead_log") => {
+        Some("claim_artifacts" | "session_history" | "write_ahead_log" | "store_pages") => {
             "run the same command again in a few seconds"
         }
         Some("records") => "run the same command again to take what is left",
@@ -1276,8 +1276,8 @@ const ONE_ERASED_EARLIER: &str = ". A memory of this project was erased by an ea
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
-const DELETE_DONE: &str = "the delete is applied; it does not reach a paraphrase or a short part of a memory in a session's stored history, what an open session sends again, the project's notes, a stored source message of a session that stands and that says a memory in other words, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
-const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause what the cause names may still hold a text; a delete does not reach a paraphrase or a short part of a memory in a session's stored history, what an open session sends again, the project's notes, a stored source message of a session that stands and that says a memory in other words, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+const DELETE_DONE: &str = "the delete is applied; it does not reach a paraphrase or a short part of a memory in a session's stored history, what an open session sends again, the project's notes, a stored source message of a session that stands and that says a memory in other words, or the kept copy of a listed project file";
+const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause what the cause names may still hold a text; a delete does not reach a paraphrase or a short part of a memory in a session's stored history, what an open session sends again, the project's notes, a stored source message of a session that stands and that says a memory in other words, or the kept copy of a listed project file";
 
 /// Prints what a workspace holds as one JSON line, with one line on standard error; the status is 0 where it is
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard

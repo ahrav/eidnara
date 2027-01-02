@@ -190,6 +190,51 @@ impl MemoryStore {
         })
     }
 
+    /// How many ends of a text there were, where the pages of the stores were not written anew behind the last of them
+    /// ([`Self::rewrite_pages`]), and `None` where they were: the decisions whose cut is made, and the messages that deletes cleared.
+    pub fn pages_owed(&self, deadline: Instant) -> Result<Option<i64>, MemoryStoreError> {
+        let counts = "SELECT coalesce(sum(CASE WHEN command_id <> '' THEN 1 WHEN action = 'freed' THEN created_at_ms END), 0),
+                             coalesce(max(iif(command_id = '' AND action = 'pages', created_at_ms, NULL)), 0)
+                        FROM facade_mutation_ledger WHERE tool = ?1 AND response_json = '[]'";
+        let (ends, rewritten): (i64, i64) = self.inner.with_conn_within(deadline, |conn| {
+            conn.query_row(counts, [OWED_TOOL], |row| Ok((row.get(0)?, row.get(1)?)))
+        })?;
+        Ok((ends != rewritten).then_some(ends))
+    }
+
+    /// Has the pages written anew for an erase of an earlier release, unless this was asked ever: behind that the files hold
+    /// nothing of an earlier build's.
+    pub fn owe_pages(&self, deadline: Instant) -> Result<(), MemoryStoreError> {
+        let once = format!("{COUNT_FREED_SQL} WHERE FALSE");
+        self.inner.with_conn_fenced_within(deadline, |tx| {
+            tx.execute_cached(&once, [OWED_TOOL]).map(|_| ())
+        })?;
+        Ok(())
+    }
+
+    /// Notes that the pages of both stores were written anew behind the first `ends` of [`Self::pages_owed`].
+    pub fn note_rewritten(&self, ends: i64, deadline: Instant) -> Result<(), MemoryStoreError> {
+        let note =
+            "INSERT OR REPLACE INTO facade_mutation_ledger VALUES ('', ?1, 'pages', '', '[]', ?2)";
+        self.inner.with_conn_fenced_within(deadline, |tx| {
+            one_row(tx.execute_cached(note, params![OWED_TOOL, ends])?)
+        })?;
+        Ok(())
+    }
+
+    /// [`storage::rewrite_pages`] of the store's file, and a truncation of the log behind it. Every other call waits meanwhile.
+    pub fn rewrite_pages(&self, most: u64, deadline: Instant) -> Result<bool, MemoryStoreError> {
+        let directory = self.log.parent().unwrap_or(&self.log);
+        let is_rewritten = self.inner.with_conn_unfenced_within(deadline, |conn| {
+            self.mark_text_cleared();
+            conn.rewrite_pages(directory, most)
+        })?;
+        if is_rewritten {
+            self.truncate_log(Some(deadline))?;
+        }
+        Ok(is_rewritten)
+    }
+
     /// Whether the erase of one of the decisions `records` owed nothing: an earlier release made it, and searched no session.
     pub fn was_never_cut(
         &self,
@@ -309,6 +354,16 @@ const HANDED_ON: &str =
 
 fn unreadable(what: &str) -> MemoryStoreError {
     MemoryStoreError::Serde(format!("{what} could not be read"))
+}
+
+/// A row under no root that names no decision and holds its count in the place of its time.
+const COUNT_FREED_SQL: &str =
+    "INSERT INTO facade_mutation_ledger VALUES ('', ?1, 'freed', '', '[]', 1)
+                                ON CONFLICT DO UPDATE SET created_at_ms = created_at_ms + 1";
+
+/// Counts, in the write that clears them, texts of a deleted project that no decision's cut stands for.
+pub(crate) fn count_freed(tx: &GuardedConn<'_>) -> rusqlite::Result<()> {
+    one_row(tx.execute_cached(COUNT_FREED_SQL, [OWED_TOOL])?)
 }
 
 fn one_row(changed: usize) -> rusqlite::Result<()> {
@@ -953,6 +1008,51 @@ mod tests {
             cut.claims,
             [unanchored, claim("harbor.light", "green", "light is green")]
         );
+    }
+
+    /// Behind each erase that cut, the pages of the stores are owed a rewrite, and behind a note of it none. A store that is too
+    /// long for the caller is left as it is. A page that was freed with the words in it tells them until then. Rejects an
+    /// erase that another one's rewrite stands for, and a rewrite that leaves a freed page.
+    #[test]
+    fn a_rewrite_leaves_no_freed_page_and_is_owed_by_the_next_erase() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
+        let file = || {
+            let files = std::fs::read_dir(dir.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().path());
+            let files = files
+                .filter(|path| path.is_file())
+                .map(|path| std::fs::read(path).unwrap());
+            files.flatten().collect::<Vec<u8>>()
+        };
+        let holds = || file().windows(6).any(|part| part == b"4321zq");
+        let freed = "PRAGMA secure_delete=OFF; CREATE TABLE earlier(text); INSERT INTO earlier SELECT 'port 4321zq' || hex(zeroblob(2000))
+                       FROM json_each('[1,2,3,4,5,6,7,8,9]'); DROP TABLE earlier; PRAGMA secure_delete=ON;";
+        let freed = store
+            .inner
+            .with_conn_unfenced(|conn| conn.execute_batch(freed));
+        freed.unwrap();
+        store.truncate_write_ahead_log().unwrap();
+        assert!(holds());
+        assert_eq!(store.pages_owed(later()).unwrap(), None);
+        for (record, cut) in [("one", 1), ("other", 2)] {
+            let one = OwedCut {
+                record: record.to_owned(),
+                ..owed("/project")
+            };
+            store.owe_cuts(std::slice::from_ref(&one), later()).unwrap();
+            assert_eq!(store.pages_owed(later()).unwrap(), None);
+            store.settle_cuts(&[one], true, later()).unwrap();
+            assert_eq!(store.pages_owed(later()).unwrap(), Some(cut));
+            assert!(!store.rewrite_pages(4096, later()).unwrap());
+            assert_eq!(holds(), cut == 1);
+            assert!(store.rewrite_pages(u64::MAX, later()).unwrap());
+            assert!(!holds());
+            store.note_rewritten(cut, later()).unwrap();
+            assert_eq!(store.pages_owed(later()).unwrap(), None);
+        }
+        assert_eq!(store.owed_cuts(later()).unwrap(), []);
     }
 
     /// What is owed stands until it is settled, in no session's answers, and behind another opening of the store. The delete

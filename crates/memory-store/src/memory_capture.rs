@@ -2404,11 +2404,16 @@ impl MemoryStore {
                     self.mark_text_cleared();
                 }
             }
-            tx.prepare_cached(PENDING_OF_PROJECT_SQL)?
+            let jobs = tx
+                .prepare_cached(PENDING_OF_PROJECT_SQL)?
                 .query_map(params![project, first_queued_from, texts], |row| {
                     row.try_into()
                 })?
-                .collect()
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            if matches!(act, OperatorAct::Delete) && !jobs.is_empty() {
+                crate::erase_cut::count_freed(tx)?;
+            }
+            Ok(jobs)
         })?;
         Ok(abandoned > 0)
     }
@@ -5813,6 +5818,29 @@ mod tests {
             }
             store.restart_memory_capture_for_test();
             assert_eq!(*store.said_times(), HashMap::new());
+        }
+    }
+
+    /// A moved row can leave a copy of a message in a gap of the store's file, so a delete that clears one owes the file a
+    /// rewrite, each time anew. Rejects a delete that owes one where it found no message, for which a long store would be
+    /// `pending` at each repeat, and one that owes none.
+    #[test]
+    fn a_delete_that_clears_a_message_owes_the_file_a_rewrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let later = || Instant::now() + Duration::from_secs(60);
+        let delete = || {
+            let act = OperatorAct::Delete;
+            let found = store.abandon_captures_of_project("/project", act, 60, later(), &|| false);
+            (found.unwrap(), store.pages_owed(later()).unwrap())
+        };
+        assert_eq!(delete(), (false, None));
+        for (index, ends) in [(0, 1), (1, 2)] {
+            let (typed, beside) = (numbered_source(index, "Use yarn."), Default::default());
+            accepted((store.enqueue_memory_capture_fragment(typed, beside, Some(5), 10)).unwrap());
+            assert_eq!(delete(), (true, Some(ends)));
+            store.note_rewritten(ends, later()).unwrap();
+            assert_eq!(delete(), (false, None));
         }
     }
 

@@ -96,9 +96,7 @@ async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
     let (status, erase, stderr) = erase_in(&root, &args, &rule);
     assert_eq!((status, erase), (0, done()), "{stderr}");
     assert_eq!(times(&root, logs), [0, 0]);
-    let gap = format!("{MEMORY_STORE}: bytes");
-    let held = scan(&root, NEEDLE, &[]).into_iter();
-    assert_eq!(held.filter(|place| !place.starts_with(&gap)).count(), 0);
+    assert_eq!(scan(&root, NEEDLE, &[]), [""; 0]);
     let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
     // The message that waits is none of the erase's.
     let waits = "SELECT text FROM memory_capture_jobs WHERE message_id='m-2' AND commit_seq IS NULL AND abandoned_at_ms IS NULL";

@@ -44,6 +44,11 @@ pub(crate) const CLAIMS: &str = "claims";
 pub(super) const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the first try at the Memory Store's log waits: no longer than lets a thread that was held up try at all.
 const LOG_TRY: Duration = Duration::from_millis(100);
+/// The length of a store's file up to which the call of an erase writes its pages anew. Each other request of the store waits
+/// for the whole of that.
+const REWRITTEN_IN_A_CALL: u64 = 256 << 20;
+/// How long no request has to have been under way ahead of the rewrite of a longer file.
+const QUIET: Duration = Duration::from_secs(60);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
 /// The objects that one commit of a project's retirement retires at most, since a consumer takes a commit whole, and
@@ -206,8 +211,44 @@ pub(crate) struct EraseGates {
     /// From ahead of the read of what an erase will owe until its commit has ended. So nobody takes what another one stored
     /// for a commit that is still to come, and nobody stores again what was paid.
     begun: Mutex<()>,
-    /// While what is owed is paid.
-    paid: Mutex<()>,
+    /// While what is owed is paid. It holds why the pages of a store were not written anew the last time, which is told once.
+    paid: Mutex<String>,
+    /// The requests under way, and when the last one ended.
+    requests: Mutex<(usize, Option<Instant>)>,
+}
+
+impl EraseGates {
+    /// Called as a request comes in, which holds the answer until its own.
+    pub(crate) fn request(&self) -> UnderWay<'_> {
+        self.requests().0 += 1;
+        UnderWay(self)
+    }
+
+    fn requests(&self) -> MutexGuard<'_, (usize, Option<Instant>)> {
+        self.requests.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The length of a store's file up to which its pages are written anew now: of any length where no request has been under
+    /// way for [`QUIET`], since each one would wait for the whole of it.
+    pub(crate) fn rewritten_now(&self) -> u64 {
+        let (under_way, ended) = *self.requests();
+        let is_quiet = under_way == 0 && ended.is_none_or(|ended| ended.elapsed() >= QUIET);
+        if is_quiet {
+            u64::MAX
+        } else {
+            REWRITTEN_IN_A_CALL
+        }
+    }
+}
+
+/// A request of the daemon, until it is dropped.
+pub(crate) struct UnderWay<'a>(&'a EraseGates);
+
+impl Drop for UnderWay<'_> {
+    fn drop(&mut self) {
+        let mut requests = self.0.requests();
+        *requests = (requests.0 - 1, Some(Instant::now()));
+    }
 }
 
 /// An erase from ahead of its commit until that has ended, with what it will owe. No message of the queues is published
@@ -490,6 +531,11 @@ pub(super) fn settle(
     let emptied = |within| waiting.empties_log(until.0.min(Instant::now() + within));
     let of = (&*decisions, project, false);
     let cause = left_outside(store, of, behind, data_home, emptied, until);
+    let cause = cause.or_else(|| {
+        cut.0
+            .then(|| waiting.pages_left(store, cut, until))
+            .flatten()
+    });
     Ok(erase_member(cause, cut, &record.joined))
 }
 
@@ -503,7 +549,7 @@ fn erase_member(
     joined: &BTreeSet<String>,
 ) -> Value {
     let cause = match cause {
-        None | Some("write_ahead_log") if !is_cut || is_unsearched.is_none() => {
+        None | Some("write_ahead_log" | "store_pages") if !is_cut || is_unsearched.is_none() => {
             Some("session_history")
         }
         cause => cause,
@@ -738,6 +784,54 @@ impl WaitingMessages {
         )
     }
 
+    /// The cause of an erase that nothing else holds back, where a page of a store's file can still hold what was overwritten.
+    fn pages_left(&self, kernel: &KernelStore, cut: Cut, until: Until) -> Option<&'static str> {
+        let memory = self.store.as_ref().filter(|_| cut.1 == Some(true));
+        let is_noted = memory.is_none_or(|memory| memory.owe_pages(until.0).is_ok());
+        let is_rewritten = is_noted && self.rewrite_pages(kernel, REWRITTEN_IN_A_CALL, until);
+        (!is_rewritten).then_some("store_pages")
+    }
+
+    /// [`Self::rewrite_pages`] at a maintenance pass.
+    pub(crate) fn rewrite_when_quiet(&self, kernel: &KernelStore, until: Until) {
+        self.rewrite_pages(kernel, self.erases.rewritten_now(), until);
+    }
+
+    /// Writes the pages of both stores anew behind the erases that have cut since the last time, where neither file is longer
+    /// than `most` bytes. Answers whether nothing is owed.
+    fn rewrite_pages(&self, kernel: &KernelStore, most: u64, until: Until) -> bool {
+        let is_over = || until.1() || Instant::now() >= until.0;
+        let (Some(memory), Some(mut told)) = (&self.store, hold(&self.erases.paid, &is_over))
+        else {
+            return false;
+        };
+        let rewrite = || -> Result<bool, String> {
+            let said = |error: MemoryStoreError| error.to_string();
+            let Some(cut) = memory.pages_owed(until.0).map_err(said)? else {
+                return Ok(true);
+            };
+            let is_rewritten = kernel.rewrite_pages(most, until.0)?
+                && memory.rewrite_pages(most, until.0).map_err(said)?;
+            if is_rewritten {
+                memory.note_rewritten(cut, until.0).map_err(said)?;
+                memory.truncate_log(Some(until.0)).map_err(said)?;
+            }
+            Ok(is_rewritten)
+        };
+        let failed = match rewrite() {
+            Ok(is_rewritten) => {
+                told.clear();
+                return is_rewritten;
+            }
+            Err(error) => error,
+        };
+        if *told != failed {
+            reportln!("daemon: a store's pages were not written anew behind an erase: {failed}");
+            *told = failed;
+        }
+        false
+    }
+
     fn empties_log(&self, deadline: Instant) -> bool {
         let memory = self.store.as_ref();
         memory.is_none_or(|memory| memory.truncate_log(Some(deadline)).is_ok())
@@ -942,6 +1036,11 @@ pub(super) fn erase_project(
         |within| log_is_truncated && waiting.empties_log(until.0.min(Instant::now() + within));
     let of = (&*decisions, project, true);
     let cause = left_outside(store, of, behind, data_home, emptied, until);
+    let cause = cause.or_else(|| {
+        cut.0
+            .then(|| waiting.pages_left(store, cut, until))
+            .flatten()
+    });
     answer(cause, cut)
 }
 
@@ -1979,6 +2078,175 @@ mod tests {
             })
             .unwrap();
         assert!(texts.unwrap().contains(&"noted".to_owned()));
+    }
+
+    /// A page that an earlier build freed in either store holds the words until the erase, and none behind its `done`, this
+    /// build's erase or an earlier release's. A reader with a snapshot of a store, or a file over the bound, leaves the erase
+    /// `pending`, and the maintenance finishes it. Rejects an erase that writes the pages of one store alone, one that says
+    /// `done` ahead of them, and one that leaves an earlier release's to nobody.
+    #[test]
+    fn behind_done_no_freed_page_of_a_store_holds_the_words() {
+        for is_earlier in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let said = "The lanternquay port is 4321.";
+            let (kernel, memory, project, waiting) = noted_and_served(dir.path(), said);
+            let files = [
+                kernel.db_path_for_test().to_owned(),
+                dir.path().join(crate::STORE_FILE_NAME),
+            ];
+            let freed = "PRAGMA secure_delete=OFF; CREATE TABLE earlier(said);
+                         INSERT INTO earlier SELECT 'mapleoar' || hex(zeroblob(2000)) FROM json_each('[1,2,3,4,5,6,7,8,9]');
+                         DROP TABLE earlier; PRAGMA wal_checkpoint(TRUNCATE)";
+            for file in &files {
+                Connection::open(file)
+                    .unwrap()
+                    .execute_batch(freed)
+                    .unwrap();
+            }
+            let holds = || {
+                files.clone().map(|file| {
+                    let bytes = std::fs::read(file).unwrap();
+                    bytes.windows(8).any(|part| part == b"mapleoar")
+                })
+            };
+            assert_eq!(holds(), [true, true]);
+            let budget = budget();
+            let begun = Begun::new(&kernel, &waiting, &project, "note", budget.shared()).unwrap();
+            let erased = erase_note(&kernel, &project, "erase", &begun.ids()).unwrap();
+            begun.end(&kernel, &waiting, true);
+            if is_earlier {
+                let stored = "DELETE FROM facade_mutation_ledger";
+                memory.execute_tag_sql_for_test(stored).unwrap();
+            }
+            let home = Some(dir.path());
+            let asked = || {
+                let budget = self::budget();
+                settle(
+                    &kernel,
+                    &project,
+                    ("note", erased),
+                    &waiting,
+                    home,
+                    budget.shared(),
+                )
+                .unwrap()
+            };
+            let until = || (Instant::now() + READ_WAIT, &(|| false) as &dyn Fn() -> bool);
+            waiting.cut_out(&kernel, &BTreeSet::from(["note"]), until());
+            // The file of this build's erase is over the bound; an earlier release's is owed nothing until it is asked for.
+            assert_eq!(waiting.rewrite_pages(&kernel, 4096, until()), is_earlier);
+            // The log is empty as the reader begins, so nothing but the rewrite waits for its end.
+            assert_eq!(kernel.checkpoint_truncate(until().0), Ok(true));
+            let reader = Connection::open(&files[0]).unwrap();
+            let snapshot = "BEGIN; SELECT count(*) FROM decisions";
+            reader.execute_batch(snapshot).unwrap();
+            let held = asked();
+            assert_eq!(
+                (&held["state"], &held["cause"]),
+                (&json!("pending"), &json!("store_pages")),
+                "{held}"
+            );
+            assert!(
+                holds()[0],
+                "the reader holds the log that replaces the page"
+            );
+            reader.execute_batch("COMMIT").unwrap();
+            if is_earlier {
+                waiting.rewrite_when_quiet(&kernel, until());
+                assert_eq!(holds(), [false, false]);
+            }
+            assert_eq!(asked()["state"], "done");
+            assert_eq!(holds(), [false, false]);
+            assert_eq!(memory.pages_owed(until().0).unwrap(), None);
+        }
+    }
+
+    /// The pages of a longer file wait until no request has been under way for a minute. Rejects a rewrite beside a request,
+    /// and one right behind it.
+    #[test]
+    fn a_longer_store_waits_for_a_quiet_minute() {
+        let gates = EraseGates::default();
+        assert_eq!(gates.rewritten_now(), u64::MAX);
+        let (one, other) = (gates.request(), gates.request());
+        assert_eq!(gates.rewritten_now(), REWRITTEN_IN_A_CALL);
+        drop(one);
+        gates.requests().1 = Instant::now().checked_sub(QUIET);
+        assert_eq!(gates.rewritten_now(), REWRITTEN_IN_A_CALL);
+        drop(other);
+        assert_eq!(gates.rewritten_now(), REWRITTEN_IN_A_CALL);
+        gates.requests().1 = Instant::now().checked_sub(QUIET);
+        assert_eq!(gates.rewritten_now(), u64::MAX);
+    }
+
+    /// The reads of memories, the leases of requests for capture and the sweep of candidates keep row ids in memory, and
+    /// SQLite's documentation lets `VACUUM` change those of a table without an integer key. The version that the workspace
+    /// builds changes none of a table that has an index. Each table of both stores that has one gets rows with gaps between
+    /// them, and each row keeps its number. Rejects a version of the engine that gives new ones.
+    #[test]
+    fn no_row_of_either_store_gets_another_number() {
+        let dir = tempfile::tempdir().unwrap();
+        let (kernel, memory, ..) = noted_and_served(dir.path(), "noted");
+        let files = [
+            kernel.db_path_for_test().to_owned(),
+            dir.path().join(crate::STORE_FILE_NAME),
+        ];
+        drop((kernel, memory));
+        let mut filled = BTreeSet::new();
+        for file in files {
+            let db = Connection::open(&file).unwrap();
+            db.execute_batch("PRAGMA foreign_keys=OFF; PRAGMA ignore_check_constraints=ON")
+                .unwrap();
+            let names = |sql: &str| -> Vec<String> {
+                let mut names = db.prepare(sql).unwrap();
+                let names = names.query_map([], |row| row.get(0)).unwrap();
+                names.map(Result::unwrap).collect()
+            };
+            for trigger in names("SELECT name FROM sqlite_schema WHERE type='trigger'") {
+                db.execute_batch(&format!("DROP TRIGGER {trigger}"))
+                    .unwrap();
+            }
+            let indexed =
+                "SELECT DISTINCT it.name FROM pragma_table_list it JOIN pragma_index_list(it.name)
+                            WHERE it.type='table' AND it.wr=0 AND it.name NOT LIKE 'sqlite_%'";
+            let indexed = names(indexed);
+            let numbers = |table: &String| {
+                let numbers = format!(
+                    "SELECT group_concat(rowid) FROM (SELECT rowid FROM {table} ORDER BY rowid)"
+                );
+                db.query_row(&numbers, [], |row| row.get::<_, Option<String>>(0))
+                    .unwrap()
+            };
+            for table in &indexed {
+                let of = "SELECT CASE type WHEN 'INTEGER' THEN '?1' WHEN 'REAL' THEN '?1' WHEN 'BLOB' THEN 'CAST(?1 AS BLOB)'
+                                 ELSE 'CAST(?1 AS TEXT)' END FROM pragma_table_info('{table}')";
+                let values = names(&of.replace("{table}", table)).join(", ");
+                let columns = names(&format!("SELECT name FROM pragma_table_info('{table}')"));
+                let insert = format!(
+                    "INSERT INTO {table}({}) VALUES ({values})",
+                    columns.join(", ")
+                );
+                for number in [1_005, 1_006, 1_900] {
+                    db.execute(&insert, [number]).unwrap();
+                    let moved =
+                        format!("UPDATE {table} SET rowid=?1 WHERE rowid=last_insert_rowid()");
+                    db.execute(&moved, [number]).unwrap();
+                }
+            }
+            let before: Vec<_> = indexed.iter().map(numbers).collect();
+            let directory = file.parent().unwrap();
+            assert_eq!(storage::rewrite_pages(&db, directory, u64::MAX), Ok(true));
+            assert_eq!(indexed.iter().map(numbers).collect::<Vec<_>>(), before);
+            filled.extend(indexed);
+        }
+        for kept in [
+            "object_registry",
+            "decisions",
+            "observations",
+            "memory_capture_jobs",
+            "contradiction_candidates",
+        ] {
+            assert!(filled.contains(kept), "{kept}");
+        }
     }
 
     /// Of an erase that an earlier release made nothing was owed and no session was searched. The repeat is `done` as it was

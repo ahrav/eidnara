@@ -148,7 +148,7 @@ mod sqlite_backend {
     };
 
     use lease::{FileIdentity, FileLeaseStore, HeldFileLease, protect_file};
-    use rusqlite::{Connection, OpenFlags};
+    use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
     use sha2::{Digest, Sha256};
 
     /// How long a statement waits on another connection's lock before SQLite reports `SQLITE_BUSY`.
@@ -1144,6 +1144,55 @@ mod sqlite_backend {
         rc == rusqlite::ffi::SQLITE_OK
     }
 
+    /// Writes each row of `conn`'s store anew by `VACUUM`, so that no page that a build without `secure_delete` freed and no gap
+    /// that a moved row left tells what stood there once the log is emptied into the file. Answers `false` with nothing done
+    /// where the file is longer than `most` bytes. The connection holds off every other write meanwhile.
+    ///
+    /// SQLite makes the new file as a temporary one, in the directory that this process named to it for those, and takes its name
+    /// away as it opens it, so nothing is left of it behind a kill. The row ids of each table that has an index stay as they are
+    /// in the version of SQLite that the workspace builds; its documentation does not say so, and a test does.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error with nothing done where the volume of `directory`, the store's own, has no room for the copy and for the
+    /// log that takes it back, and where the directory that was named cannot be used any more, for which SQLite would take one
+    /// outside the data root; and the engine's own, behind which the store is as it was.
+    pub fn rewrite_pages(
+        conn: &Connection,
+        directory: &std::path::Path,
+        most: u64,
+    ) -> rusqlite::Result<bool> {
+        let failed = |said: String| rusqlite::Error::UserFunctionError(said.into());
+        let bytes = "SELECT page_count*page_size FROM pragma_page_count, pragma_page_size";
+        let bytes = conn.query_row(bytes, [], |row| row.get::<_, i64>(0))?;
+        let bytes = bytes.unsigned_abs();
+        if bytes > most {
+            return Ok(false);
+        }
+        let volume = rustix::fs::statvfs(directory).map_err(|error| failed(error.to_string()))?;
+        // The log has a header of 24 bytes for each page.
+        let (room, needed) = (
+            volume.f_bavail * volume.f_frsize,
+            bytes / 64 * 129 + REWRITE_MARGIN,
+        );
+        if room < needed {
+            return Err(failed(format!(
+                "the volume has less room than {needed} bytes"
+            )));
+        }
+        let named = "PRAGMA temp_store_directory";
+        let named = conn.query_row(named, [], |row| row.get::<_, String>(0));
+        let usable = rustix::fs::Access::WRITE_OK | rustix::fs::Access::EXEC_OK;
+        if (named.optional()?).is_some_and(|named| rustix::fs::access(named, usable).is_err()) {
+            let said = "SQLite's directory for temporary files cannot be used";
+            return Err(failed(said.to_owned()));
+        }
+        conn.execute_batch("VACUUM").map(|()| true)
+    }
+
+    /// What [`rewrite_pages`] leaves free of a volume.
+    const REWRITE_MARGIN: u64 = 16 << 20;
+
     /// Reaches pragmas and statement batches but not the authorizer, so a maintenance
     /// callback cannot replace the gate installed by [`SqliteStore`].
     pub struct MaintenanceConn<'a> {
@@ -1175,6 +1224,17 @@ mod sqlite_backend {
             params: P,
         ) -> rusqlite::Result<usize> {
             self.conn.execute(sql, params)
+        }
+
+        /// # Errors
+        ///
+        /// As [`rewrite_pages`].
+        pub fn rewrite_pages(
+            &self,
+            directory: &std::path::Path,
+            most: u64,
+        ) -> rusqlite::Result<bool> {
+            rewrite_pages(self.conn, directory, most)
         }
 
         /// # Errors
@@ -3803,7 +3863,7 @@ pub use sqlite_backend::{
     MaintenanceConn, SCHEMA_SNAPSHOT_RETAINED_BYTES_BOUND, STORE_BASELINE, SchemaObject,
     SqliteStore, USER_VERSION, baseline_digest, delete_sqlite_family, immutable_uri,
     inspection_scratch_tag, is_interrupted, open_no_follow, open_sqlite, open_sqlite_by_header,
-    schema_inventory, verify_baseline, verify_sqlite_family_removed,
+    rewrite_pages, schema_inventory, verify_baseline, verify_sqlite_family_removed,
 };
 pub mod log_sync_fault; // Test-only: its inner `cfg` requires `sqlite`, `test-support` and unix.
 #[cfg(all(test, feature = "sqlite"))]
