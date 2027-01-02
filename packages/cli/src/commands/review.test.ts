@@ -1334,7 +1334,12 @@ describe("the session review in the status", () => {
             "out of review",
         );
 
-        for (const listed of [below, `${project}-too`, join(scratch, "..no-names-here")])
+        for (const listed of [
+            below,
+            `${project}-too`,
+            join(scratch, "no-names"),
+            join(scratch, "..no-names-here"),
+        ])
             expect(await run(leaving([listed]))).toBe(without);
         expect(await run(leaving([project]), join(project, "gone"))).toBe(without);
         writeFileSync(
