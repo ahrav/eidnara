@@ -30,6 +30,16 @@ pub(crate) const QUESTION_TOOL: &str = "question";
 pub(crate) const TASK_TOOL: &str = "task";
 
 const EDIT_TOOLS: &[&str] = &["edit", "write"];
+/// The tools of OpenCode and Pi that write a file, and those that run a command or a script, which can.
+const WRITING_TOOLS: &[&str] = &[
+    "apply_patch",
+    "bash",
+    "codemode",
+    "edit",
+    "multiedit",
+    "patch",
+    "write",
+];
 const ZERO_VALUE_META_TOOLS: &[&str] = &["bash_status", "bash_kill"];
 /// Tier 1, kept longest: navigation and structure the agent re-uses.
 const T1_TOOLS: &[&str] = &[TODO_TOOL, "read", "task", "aft_outline", "aft_zoom"];
@@ -76,6 +86,11 @@ impl NameRule {
             Self::Exact => name == tabled,
         }
     }
+}
+
+/// Whether the harness's own tool `name` can write a file.
+pub(crate) fn can_write(name: &str) -> bool {
+    WRITING_TOOLS.contains(&name)
 }
 
 /// Lowercases `name` and strips one leading `mcp_`, the shipped-default rule for MCP-surfaced

@@ -467,12 +467,14 @@ async fn a_scope_set_to_the_sessions_reaches_back_over_the_window() {
 /// prompt and no captured source: not behind this session's next fold, not in another session of the project, and not behind a
 /// restart, where the store alone knows of the wait. What the document held ahead of the result is in the prompt that was
 /// composed then. Under the scope of the answer, and where no session met a listed result, the new text is kept, as without
-/// a list. Rejects a rule that goes by the session that wrote, one that the process alone knows, one that leaves out every
-/// document under the scope, and one that looks at the writing call, since a command writes here that names no document.
+/// a list. Nor does a route read it whose own path named another project at its bind and leads to this one by now. Rejects a
+/// rule that goes by the session that wrote, one that the process alone knows, one that leaves out every document under the
+/// scope, one that looks at the writing call, since a command writes here that names no document, and one that goes by the
+/// project that the route was bound in.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_project_document_that_changed_behind_a_listed_result_is_kept_nowhere() {
     const BEFORE: &str = "boats start from the west quay at noon";
-    const WRITTEN: &str = "boats start from the eastern pier once it is light";
+    const WRITTEN: &str = "barges start from the north lock behind the noon bell";
     let met = |tool: &str| {
         json!([
             { "types": "read the vault" },
@@ -501,11 +503,17 @@ async fn a_project_document_that_changed_behind_a_listed_result_is_kept_nowhere(
             stage.pass(&rows, 40).await;
             wait_for_count(&stage.producer.starts, 1).await;
             stage.pass(&rows, 41).await;
-            let other = async |stage: &Stage, session: &str| {
-                let root = stage.project.to_str().unwrap();
-                let mut bound = binding_with_harness(root, harness, session);
+            let links = tempfile::tempdir().unwrap();
+            let (elsewhere, link) = (links.path().join("elsewhere"), links.path().join("link"));
+            std::fs::create_dir(&elsewhere).unwrap();
+            let other = async |stage: &Stage, session: &str, root: &Path| {
+                let mut bound = binding_with_harness(root.to_str().unwrap(), harness, session);
                 bound.config = keeping(tools.clone());
                 stage.handler.bind_route(test_route(9), bound);
+                if root == link {
+                    std::fs::remove_file(&link).unwrap();
+                    std::os::unix::fs::symlink(&stage.project, &link).unwrap();
+                }
                 let (rows, _) = rows_of(harness, &json!([{ "types": "what leaves when?" }]));
                 let mut asked = request(harness, &rows, 0, 1_000);
                 asked["session_id"] = json!(session);
@@ -519,10 +527,17 @@ async fn a_project_document_that_changed_behind_a_listed_result_is_kept_nowhere(
                 settled(&stage.handler).await;
                 served.to_string()
             };
-            let served = other(&stage, "another").await;
+            let served = other(&stage, "another", &stage.project).await;
             assert_eq!(served.contains(WRITTEN), is_kept, "{case}: {served}");
+            std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+            let served = other(&stage, "by-a-link", &link).await;
+            assert_eq!(
+                served.contains(WRITTEN),
+                is_kept,
+                "{case}, linked: {served}"
+            );
             let stage = stage.restarted().await;
-            let served = other(&stage, "a-third").await;
+            let served = other(&stage, "a-third", &stage.project).await;
             assert_eq!(
                 served.contains(WRITTEN),
                 is_kept,
@@ -532,6 +547,67 @@ async fn a_project_document_that_changed_behind_a_listed_result_is_kept_nowhere(
             assert!(kept.contains_key(BEFORE), "{case}: {kept:#?}");
             assert_eq!(kept.contains_key(WRITTEN), is_kept, "{case}: {kept:#?}");
             std::fs::remove_file(&path).unwrap();
+        }
+    }
+}
+
+/// Nothing keeps a listed result out of a file that the agent writes, so each answer says where it can have written one: from
+/// its first use of a tool that can, behind the first listed result, on, for as long as the window shows the use, also where a
+/// new process finds the wait in the store alone. A write ahead of that result is none, a command that the person ran is
+/// not the agent's, and under the scope of the answer, where no wait lasts, and without a list nothing is said. Under a list
+/// that cannot be read every result counts. Rejects a look that goes by the writing tool alone, one that finds the
+/// listed result in its window alone, one that takes the person's command for the agent's, and one that holds for each scope.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_says_that_the_agent_can_have_written_behind_a_listed_result() {
+    let wrote = json!({ "path": "notes.txt" });
+    let turn = json!([
+        { "types": "read the vault" },
+        { "call": ["write", wrote, "ok"] },
+        { "call": ["edit", wrote, "ok"] },
+        { "call": [VAULT, { "command": "make coins" }, "made"] },
+        { "says": FIRST },
+        { "runs": ["make docs", "done"] },
+        { "says": SECOND },
+        { "call": ["codemode", { "code": "save()" }, "ok"] },
+        { "says": MOVED },
+    ]);
+    let broken = json!({ "retention": { "transient_tools": 5, "transient_scope": "session" } });
+    let (vault, unread) = (
+        [VAULT],
+        transient::TransientTools::read(Some(&broken), false).0,
+    );
+    for harness in ["pi", "opencode"] {
+        for (tools, first) in [
+            (to_the_end(&vault), Some(8)),
+            (unread.clone(), Some(3)),
+            (listed(&vault), None),
+            (to_the_end(&["lathe"]), None),
+        ] {
+            let case = format!("{harness}, {tools:?}");
+            let mut stage = Stage::under(harness, tools).await;
+            for shown in 1..=turn.as_array().unwrap().len() {
+                let (rows, _) = rows_of(harness, &json!(turn.as_array().unwrap()[..shown]));
+                stage.pass(&rows, 0).await;
+                let served: Value = serde_json::from_str(stage.served.last().unwrap()).unwrap();
+                let says = served
+                    .get("can_have_written")
+                    .is_some_and(|says| says == true);
+                assert_eq!(
+                    says,
+                    first.is_some_and(|first| first <= shown),
+                    "{case}, {shown}"
+                );
+            }
+            let mut stage = Stage::under(harness, stage.tools.clone()).await;
+            let (rows, _) = rows_of(harness, &turn);
+            let at = |text: &str| rows.iter().position(|row| row.to_string().contains(text));
+            let (behind, writes) = (at(SECOND).unwrap(), at("codemode").unwrap());
+            stage.pass(&rows[..writes], 0).await;
+            let mut stage = stage.restarted().await;
+            stage.pass(&rows[behind..], 0).await;
+            let says = stage.served.last().unwrap();
+            let says = says.contains(r#""can_have_written":true"#);
+            assert_eq!(says, first.is_some(), "{case}, restarted");
         }
     }
 }

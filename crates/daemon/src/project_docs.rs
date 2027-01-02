@@ -198,7 +198,7 @@ pub(crate) enum DocumentRead {
 #[cfg(test)]
 pub(crate) fn read_document(root: &Path, path: &DocumentPath) -> DocumentRead {
     open_root(root).map_or(DocumentRead::Unreadable, |root| {
-        read_beneath(root.as_fd(), path, &[], &open_beneath)
+        read_beneath(root.as_fd(), path, NO_WAITS, &open_beneath)
     })
 }
 
@@ -215,6 +215,13 @@ fn open_root(root: &Path) -> Option<OwnedFd> {
 }
 
 /// An `openat2` call relative to a directory descriptor, replaceable in tests by one that fails.
+/// What answers the times in which a change of a document keeps it out ([`crate::wait_spans`]), behind each read of one.
+pub(crate) type DocumentWaits<'a> = &'a (dyn Fn() -> crate::wait_spans::Spans + Sync);
+
+/// No session waits.
+#[cfg(test)]
+pub(crate) const NO_WAITS: DocumentWaits<'static> = &crate::wait_spans::Spans::default;
+
 type OpenBeneath<'a> = &'a dyn Fn(BorrowedFd<'_>, &str, OFlags) -> rustix::io::Result<OwnedFd>;
 
 /// Reads `path` beneath `root`.
@@ -228,7 +235,7 @@ type OpenBeneath<'a> = &'a dyn Fn(BorrowedFd<'_>, &str, OFlags) -> rustix::io::R
 fn read_beneath(
     root: BorrowedFd<'_>,
     path: &DocumentPath,
-    waits: &[[i64; 2]],
+    waits: DocumentWaits<'_>,
     open: OpenBeneath<'_>,
 ) -> DocumentRead {
     let (parent, name) = match path.as_str().rsplit_once('/') {
@@ -283,7 +290,7 @@ fn read_beneath(
         .take(MAX_PROJECT_DOC_BYTES + 1)
         .read_to_end(&mut raw);
     // Asked behind the read, so a change during it counts.
-    let is_open = (file.metadata()).is_ok_and(|now| !crate::wait_spans::hold(waits, &now));
+    let is_open = (file.metadata()).is_ok_and(|now| !crate::wait_spans::hold(&waits(), &now));
     match read {
         Err(_) => DocumentRead::Unreadable,
         Ok(_) if !is_open => DocumentRead::Unreadable,
@@ -338,7 +345,7 @@ pub(crate) fn restore_reads(sink: Option<&DocumentReads>, reads: Option<Composed
 pub fn read_project_docs(
     project_directory: &str,
     files: &[DocumentPath],
-    waits: &[[i64; 2]],
+    waits: DocumentWaits<'_>,
 ) -> ProjectDocs {
     let root = open_root(Path::new(project_directory));
     let reads: Vec<(DocumentPath, DocumentRead)> = files
@@ -399,7 +406,7 @@ pub(crate) fn read_project_docs_canonical(
     project_directory: &str,
     files: &[DocumentPath],
 ) -> ProjectDocs {
-    read_project_docs(project_directory, files, &[])
+    read_project_docs(project_directory, files, NO_WAITS)
 }
 
 const PROJECT_DOCS_OPEN: &str = "<project-docs>\n";
@@ -797,8 +804,9 @@ mod tests {
             rustix::io::Errno::INVAL,
             rustix::io::Errno::OPNOTSUPP,
         ] {
-            let read =
-                |path: &str| read_beneath(root.as_fd(), &doc(path), &[], &|_, _, _| Err(errno));
+            let read = |path: &str| {
+                read_beneath(root.as_fd(), &doc(path), NO_WAITS, &|_, _, _| Err(errno))
+            };
             assert_eq!(
                 read("ARCHITECTURE.md"),
                 DocumentRead::Text("text".to_owned()),
@@ -809,12 +817,35 @@ mod tests {
             assert_eq!(read("docs/A.md"), DocumentRead::Unreadable, "{errno:?}");
         }
         assert_eq!(
-            read_beneath(root.as_fd(), &doc("ARCHITECTURE.md"), &[], &|_, _, _| Err(
-                rustix::io::Errno::XDEV
-            )),
+            read_beneath(
+                root.as_fd(),
+                &doc("ARCHITECTURE.md"),
+                NO_WAITS,
+                &|_, _, _| Err(rustix::io::Errno::XDEV)
+            ),
             DocumentRead::Unreadable,
             "a refusal of the entry itself takes no fallback"
         );
+    }
+
+    /// A document goes by the times that stand behind its read, since a session can have begun to wait meanwhile. Rejects one
+    /// that goes by the times of the pass's start.
+    #[test]
+    fn the_times_of_a_document_are_asked_for_behind_its_read() {
+        let dir = tempfile::tempdir().unwrap();
+        write_doc(dir.path(), "ARCHITECTURE.md", "text");
+        let root = open_root(dir.path()).unwrap();
+        let is_opened = std::sync::atomic::AtomicBool::new(false);
+        let waits = || match is_opened.load(Ordering::Relaxed) {
+            true => crate::wait_spans::always(),
+            false => Default::default(),
+        };
+        let open = |dir: BorrowedFd<'_>, name: &str, flags| {
+            is_opened.store(true, Ordering::Relaxed);
+            open_beneath(dir, name, flags)
+        };
+        let read = read_beneath(root.as_fd(), &doc("ARCHITECTURE.md"), &waits, &open);
+        assert_eq!(read, DocumentRead::Unreadable);
     }
 
     /// Escaping keeps a forged `</project-docs>` tag inside its `<file>` element as literal text.

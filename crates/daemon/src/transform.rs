@@ -630,7 +630,7 @@ pub struct ProducerContext<'a> {
     /// The configured documents the prompt block reads, in order.
     pub project_doc_files: &'a [crate::project_docs::DocumentPath],
     /// The times in which a change of one of them keeps it out ([`crate::wait_spans`]).
-    pub(crate) document_waits: &'a [[i64; 2]],
+    pub(crate) document_waits: crate::project_docs::DocumentWaits<'a>,
     /// The bound route's transient tools. No request states them.
     pub(crate) transient_tools: &'a TransientTools,
     /// Where the pass leaves the configured documents it reads, when source capture takes them.
@@ -1969,6 +1969,10 @@ pub struct TransformResponse {
     pub cache_ttl: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub history_summarizer: Option<HistorySummarizerDiagnostics>,
+    /// The agent has used a tool that can write a file while its session waits behind a transient result to its end, as the
+    /// window shows it. Nothing keeps the result out of that file, so the person is to be told.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub can_have_written: bool,
     /// The final approved CK output. Internal to the daemon: the wire carries an edit recipe built
     /// from this array, so policy, codec, and cache code keep the complete view while the response
     /// does not. Every `ok` response sets it to `Some`, including legitimately empty output.
@@ -2034,6 +2038,7 @@ impl TransformResponse {
             lineage_descent_disposition: None,
             cache_ttl: None,
             history_summarizer: None,
+            can_have_written: false,
             messages: None,
             native_messages: None,
             user_hint: None,
@@ -4565,6 +4570,7 @@ fn apply_additive_only(
                 .map(|_| LineageDescentDisposition::Replay.as_str().to_string()),
             cache_ttl: None,
             history_summarizer: None,
+            can_have_written: false,
             messages: Some(messages),
             native_messages: None,
             user_hint: None,
@@ -7294,6 +7300,7 @@ fn apply_once(
             lineage_descent_disposition: lineage_state.disposition.map(str::to_string),
             cache_ttl: None,
             history_summarizer: None,
+            can_have_written: false,
             messages: Some(wire_messages),
             native_messages: None,
             user_hint: user_hint_pass,
@@ -17033,7 +17040,7 @@ pub(crate) mod tests {
             memory_auto_inject: true,
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths_for_test(),
-            document_waits: &[],
+            document_waits: crate::project_docs::NO_WAITS,
             transient_tools: TransientTools::none(),
             document_reads: None,
             temporal_awareness: true,

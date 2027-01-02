@@ -2535,12 +2535,15 @@ keeps sizes and the names of the tools. What you type is kept as before. Left ou
 - a message that a Pi extension adds behind that result;
 - the whole session of a subagent that OpenCode starts for such an agent, with the task that the agent wrote for it and
   what stands in your place there, and so on for the subagents of that one. While you list any tool, the same holds of a
-  subagent for whose session OpenCode has not named to Eidnara the one that started it;
-- a project document that changes between that result and one hour behind the session's last request. It goes into no
-  prompt that Eidnara stores and into no captured source, in any session of the project, and no memory review reads such a
-  file. The agents are given your other documents meanwhile. Save the document again behind that hour, and it is given
-  again where the block is next built. Emptying the list brings it back too, and so does deleting the session, once the
-  daemon has started again.
+  subagent for whose session OpenCode has not named to Eidnara the one that started it, and where that one has sent
+  Eidnara no request yet. A request of a session that OpenCode has not named at all goes out without Eidnara;
+- a project document that changes between that result and one hour behind the session's last request, whoever changes it.
+  It goes into no prompt that Eidnara stores and into no captured source, in any session of the project, and no memory
+  review reads such a file. The agents are given your other documents meanwhile. Save the document again behind that hour,
+  and it is given again where the block is next built. Emptying the list brings it back there too, though not into a memory
+  review, and so does deleting the session, once the daemon has started again. Where a tool of the agent runs for longer
+  than an hour and then writes, the document is left out from the session's next request on, and what Eidnara took of it
+  before stays.
 
 Eidnara cannot keep a result out of the file itself. What the agent writes into your project stays there, by the
 harness's own tools, by a shell or by a script. OpenCode in its terminal and Pi, where it has an interface, tell you once

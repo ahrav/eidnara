@@ -47,7 +47,7 @@ use crate::injection::{id_digest, is_prompt};
 use crate::memory_capture::execution_id;
 use crate::repeated_lines::{self, Cuts, Lines, Look, Looked, strings, texts_of};
 use crate::retained_size::{ARC_ALLOCATION_OVERHEAD_BYTES, btree_map_allocation_bytes};
-use crate::tool_vocabulary::{QUESTION_TOOL, is_injected_todo_tool, repeats_its_call};
+use crate::tool_vocabulary::{QUESTION_TOOL, can_write, is_injected_todo_tool, repeats_its_call};
 use crate::transform::{TransformRequest, carries_synthetic_todo};
 use crate::wire::{BlockKind, IngressMessage, WireBlock, split_block_id};
 
@@ -355,6 +355,8 @@ pub(crate) struct TransientAnswers {
     pub(crate) waits_behind: Option<String>,
     /// Whether that wait is one that does not end, under the scope of the session.
     is_latched: bool,
+    /// Whether the agent has used a tool that can write a file ([`can_write`]) behind such a wait's beginning.
+    has_written: bool,
     /// Set where the user's list cannot be read, or where a stored block has the mark of such a list.
     unread: Option<Arc<Unread>>,
 }
@@ -428,6 +430,7 @@ impl TransientAnswers {
         let mut is_awaited = resumes_at == Some(0);
         let goes_on_at = resumes_at.filter(|_| goes_on);
         let mut is_latched = last.is_handed_on;
+        let mut has_written = false;
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         // The calls so far whose results repeat them, by the id of their execution, and whether each is withheld.
         let mut repeated: BTreeMap<&str, bool> = BTreeMap::new();
@@ -595,7 +598,11 @@ impl TransientAnswers {
                         || (is_unkept
                             && !tools.is_empty()
                             && saved_results(&texts).any(is_of_another))
-                        || (is_known && is_latched && !commands.contains(&message.mid));
+                        || (is_known
+                            && is_latched
+                            && (last.is_handed_on || !commands.contains(&message.mid)));
+                    has_written |=
+                        is_latched && !commands.contains(&message.mid) && can_write(tool_name);
                     // A call that names the file of its own result has read no earlier one.
                     if takes_its_copy() {
                         copies.extend(saved_copies(row, part));
@@ -741,6 +748,7 @@ impl TransientAnswers {
             },
             waits_behind: newest.filter(|_| is_awaited || is_latched),
             is_latched,
+            has_written,
             unread,
         }
     }
@@ -814,12 +822,16 @@ impl TransientAnswers {
         let mut last = LastWindow::of(taken_over.as_ref().unwrap_or(meta));
         // A new key begins behind a compaction, whatever its summary looks like.
         last.is_reset &= taken_over.is_none();
-        // A parent's state that cannot be read counts as one that waits, and so does a parent that the harness has not named.
-        last.is_handed_on = tools.to_the_end
-            && match request.parent_session_id.as_deref() {
-                Some(parent) => store.load_transient_wait(parent).unwrap_or(true),
-                None => request.is_subagent,
-            };
+        // By the scope that the parent's wait has: one of the scope of the answer ends and hands nothing on. A parent of
+        // which the store holds no pass or no readable state counts as one that waits, and so does one that is not named.
+        let parent = request.parent_session_id.as_deref();
+        let parent = parent.and_then(|parent| store.load_meta(parent).ok());
+        last.is_handed_on = match parent.filter(|parent| parent.last_committed_pass_at_ms > 0) {
+            Some(parent) => parent.transient_behind.is_some() && parent.transient_span_ms.is_some(),
+            None => {
+                tools.to_the_end && (request.is_subagent || request.parent_session_id.is_some())
+            }
+        };
         let native = request.native_messages.as_deref().unwrap_or_default();
         // A state that cannot be read counts as one that waits.
         let waits = |session: &str| store.load_transient_wait(session).unwrap_or(true);
@@ -1016,6 +1028,11 @@ impl TransientAnswers {
     /// Whether the session waits behind a transient result to its own end.
     pub(crate) fn wait_to_the_end(&self) -> bool {
         self.is_latched
+    }
+
+    /// Whether the agent has used a tool that can write a file, as far as the window shows it, in a session that waits so.
+    pub(crate) fn has_written(&self) -> bool {
+        self.has_written
     }
 
     /// Whether the message `mid` can still come to hold an answer.

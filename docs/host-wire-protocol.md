@@ -3460,10 +3460,12 @@ list names its tool. So is a Pi row of the role `custom`, which an extension add
 `question`.
 
 A `transform` of a subagent's session can name the session whose agent started it as `parent_session_id`, which OpenCode's
-plugin sends where OpenCode has named it. Where that session waits so, where its state cannot be read, and where the
-request of a subagent (`is_subagent`) names none, the subagent's session waits from its first message on: each message of
-it is withheld, those under the role `user` among them, since the parent's agent wrote its task. It then hands the wait on
-to a subagent of its own.
+plugin sends where OpenCode has named it. Where that session waits so, the subagent's session waits from its first message
+on, whatever the scope of its own route: each message of it is withheld, those under the role `user` and a command with its
+output among them, since the parent's agent wrote its task. On a route of the scope `"session"` it does so too where the
+daemon holds no committed pass of the named session or cannot read its state, and where the request of a subagent
+(`is_subagent`) names none. It then hands the wait on to a subagent of its own. OpenCode's plugin sends no `transform` of a
+session that OpenCode has not named, on a route of that scope.
 
 Where a window holds no transient result, the wait that the last committed
 pass stored goes on behind the message that ended that pass's window. Where the window does not hold that message, it
@@ -3480,11 +3482,18 @@ awaits what its window shows.
 
 A file of the project that changes while a session waits to its end can hold what the result told its agent. The time of
 the wait goes from the first pass that showed the result to one hour behind the session's newest pass, and the daemon
-keeps both moments with the session's state. On a route that lists a tool, a configured project document whose inode
-changed in such a time of any session of the project goes into no prompt and no captured source: the pass takes it for one
-that cannot be read, so a source captured from it earlier stays. Where the daemon cannot read those times it takes none of
-the documents. A review that reads the project's files refuses such a file as `protected`. The file itself stays as the
-agent's tool wrote it.
+keeps both moments with the session's state. On a route that lists a tool, a configured project document whose inode or
+whose text changed in such a time of any session of the project, by the file's own two times, goes into no prompt and no
+captured source: the pass takes it for one that cannot be read, so a source captured from it earlier stays. The time begins
+two seconds early, since the clock of a file system can be as coarse as that. Where the daemon cannot read those times it
+takes none of the documents. A review that reads the project's files refuses such a file as `protected`, whatever a route
+lists. The times are those that the daemon holds behind the read of the file, and a pass notes its own ahead of its answer.
+The file itself stays as the agent's tool wrote it.
+
+So an `ok` answer holds `can_have_written`, `true`, where the window shows that the agent used a tool that can write a file
+while its session waited so: `apply_patch`, `bash`, `codemode`, `edit`, `multiedit`, `patch` or `write`. A command that the
+user ran is none of the agent's. Both plugins tell their user once in a session that the result can stand in a file, and
+OpenCode's tells the user's own session at the head of a subagent's line. The member is absent otherwise.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
@@ -4548,7 +4557,7 @@ An `ok` response carries:
 | `boundary` | the next allowed coverage boundary, `{"mid", "sequence"}` as `transform.boundary` lists it, or `null` when the session holds no coverage. During a deferred revert it is the surviving earlier row or `null` where none is proved. The consumer declares it on its next pass. A consumer that sent `null` and did not get this answer does not know what is in use, so it sends `null` again, and the daemon looks at each message from the first one on. An error answer can stand behind a commit, so a request that the daemon answered with an error goes out once more without a boundary. Only where a window from the first message does not fit a request, or the daemon answers it with an error twice, does the consumer walk the anchors (Section 7.10.2) |
 | `boundary_id`, `reconcile_pending`, `version`, `row_version`, `surface_state`, `committed` | the session's state after the pass |
 | `project_memory` | what the session's `<project-memory>` block was composed from: `{"kind": "canonical", "known_as_of", "truncated", "revision"}`, or `{"kind": "withheld", "state"}` when the Kernel read was not served and no block was composed. `state` is the outcome key of that Kernel read, such as `abstained` or `unavailable:store_starting`, and while no block is composed it is that of the latest pass. `unavailable:store_unsupported` says that this build cannot use the Kernel store, and `unavailable:store_unavailable` that the store could not be opened or read; a consumer tells its user once for each of the two. A store that did not open keeps its value until the daemon starts again. `unavailable:store_unavailable` can also be the answer of a single read that failed while the store is open, which can pass by the next request; `state` does not tell that read from an open that failed. Absent before the first composition, and with memory or automatic injection off. It is absent too on a pass that must defer the `HARD` of a changed principal (Section 7.9) and, once such a pass has answered `committed` as `true`, on each later pass of any route until a pass rebuilds m0. A session marked `is_subagent` that Eidnara folds composes no later block where its first pass had none (Section 7.9): while it holds none, the value is the `withheld` form for a pass whose read was withheld, and is absent for one whose read was served |
-| `served_from`, `materialize_reason`, `first_divergence`, `timings`, `project_memory_epoch`, `cache_ttl`, `history_summarizer`, `host_directives`, `channel2_directive`, `note_deliveries`, `lineage_switch_consumed_id`, `lineage_descent_disposition` | optional diagnostics and host directives |
+| `served_from`, `materialize_reason`, `first_divergence`, `timings`, `project_memory_epoch`, `cache_ttl`, `history_summarizer`, `can_have_written` (Section 7.9), `host_directives`, `channel2_directive`, `note_deliveries`, `lineage_switch_consumed_id`, `lineage_descent_disposition` | optional diagnostics and host directives |
 
 No response member carries a message ordinal.
 

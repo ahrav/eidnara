@@ -102,7 +102,7 @@ import {
 } from "../../shared/summarizer-failure";
 import { noWindowNotice } from "../../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
-import { createWrittenFileWatch, WRITTEN_FILE_NOTICE } from "../../shared/written-file-watch";
+import { WRITTEN_FILE_NOTICE } from "../../shared/written-file-notice";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraCommandHandler, moduleResponseValue } from "./command-handler";
 import { invalidateToolPermissionDenied, reduceAbsent } from "./eidnara-reduce-availability";
@@ -240,7 +240,7 @@ export interface EidnaraDeps {
         execute_threshold_percentage?: number | { default: number; [modelKey: string]: number };
         execute_threshold_tokens?: { default?: number; [modelKey: string]: number | undefined };
         cache_ttl: string | Record<string, string>;
-        retention?: { transient_tools?: string[]; transient_scope?: "answer" | "session" };
+        retention?: { transient_scope?: "answer" | "session" };
         prompt_surface?: PromptSurfaceConfig;
         history_budget_percentage?: number;
         memory?: {
@@ -1946,7 +1946,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const origin = sessionOrigins.peek(sessionId);
         return typeof origin === "string" ? origin : undefined;
     };
-    const canHaveWritten = createWrittenFileWatch(deps.config.retention);
+    /** A subagent shows no notice, so the session of the user's own is told that stands at the beginning of its line. */
+    const noticeWrittenFile = (sessionId: string): void => {
+        const line = [sessionId];
+        for (
+            let up = parentSessionOf(sessionId);
+            up && !line.includes(up);
+            up = parentSessionOf(up)
+        )
+            line.push(up);
+        const told = line.at(-1) ?? sessionId;
+        const holds = () => !isDeleted(told);
+        noticeOnce(writtenFileNoticed, told, WRITTEN_FILE_NOTICE, false, holds, true);
+    };
     const rustTransform = createRustModeTransform(
         {
             contextUsageMap,
@@ -2001,6 +2013,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             ...sessionDirectoryDeps,
             isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
             parentSessionOf,
+            isLeftOutToTheEnd: deps.config.retention?.transient_scope === "session",
             systemPromptHashFor: (sessionId) =>
                 systemPromptHash.promptStateFor(sessionId)?.systemPromptHash ?? "",
             // The transform owns the directory read, so admission precedes it; these gates run once the read classifies the session.
@@ -2037,17 +2050,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // Nobody waits for it here, where a stop of the turn or another array could come in between.
         void meetSession(sessionId);
         if (deletedSessions.has(sessionId)) return;
-        const parent = parentSessionOf(sessionId);
-        // A subagent shows no notice, so the session that started it is told.
-        if (canHaveWritten(sessionId, messages, parent))
-            noticeOnce(
-                writtenFileNoticed,
-                parent ?? sessionId,
-                WRITTEN_FILE_NOTICE,
-                false,
-                () => !isDeleted(parent ?? sessionId),
-                true,
-            );
         const outcome = await rustTransform.run(sessionId, output);
         void noticeFolder(sessionId);
         // The session can be deleted while the pass delivers its note receipts.
@@ -2073,6 +2075,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (outcome.kernelStoreRefused)
                 noticeKernelRefusal(sessionId, outcome.kernelStoreRefused);
             if (outcome.hasMemoryBlock) noticeOwn(sessionId, UP_AGAIN_NOTICE, NOT_UP_NOTICE);
+            if (outcome.canHaveWritten) noticeWrittenFile(sessionId);
             if (outcome.keepsFailing === false) keepsFailing.delete(sessionId);
             else if (outcome.keepsFailing && !subagentSessions.has(sessionId)) {
                 keepsFailing.set(sessionId, true);

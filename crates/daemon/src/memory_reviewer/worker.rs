@@ -1516,8 +1516,11 @@ impl Worker {
                 .ok()
             })
             .map(|text| {
-                let waits = crate::wait_spans::stored(&self.store, &root.project_root);
-                text.beside(waits.unwrap_or_else(crate::wait_spans::always))
+                let (store, root) = (Arc::clone(&self.store), root.project_root.clone());
+                text.beside(move || {
+                    let waits = crate::wait_spans::stored(&store, &root);
+                    waits.unwrap_or_else(crate::wait_spans::always)
+                })
             });
         Ok(Some(PreparedJob {
             binding,

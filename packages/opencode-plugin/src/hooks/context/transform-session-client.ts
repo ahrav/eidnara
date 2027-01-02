@@ -1295,6 +1295,8 @@ export type TransformPassOutcome =
           readonly refusedModels?: RefusedModels;
           /** Whether eight runs of the summarizer in a row gave this session no summary. Absent where the daemon did not look. */
           readonly keepsFailing?: boolean;
+          /** The agent can have written a result into a file that Eidnara leaves out to the session's end. */
+          readonly canHaveWritten?: true;
           /** The output went out by its count alone or as a small growth, so that its length can still be too much. */
           readonly grew?: true;
           /** The output has a placeholder in the place of the history, since the conversation is too long to go out whole. */
@@ -3283,6 +3285,9 @@ export function createTransformSessionClient(
                     ...(keepsFailing === undefined
                         ? {}
                         : { keepsFailing: keepsFailing && !refusedModels?.summarizerStopped }),
+                    ...(response.can_have_written === true
+                        ? { canHaveWritten: true as const }
+                        : {}),
                     ...(grows ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),
                 };

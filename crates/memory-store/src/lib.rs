@@ -10603,7 +10603,8 @@ impl MemoryStore {
         &self,
         project_root: &str,
     ) -> Result<Vec<[i64; 2]>, MemoryStoreError> {
-        let spans: Vec<String> = self.inner.with_conn(|conn| {
+        // The name can stand in another member's text.
+        let spans: Vec<Option<String>> = self.inner.with_conn(|conn| {
             conn.prepare_cached(
                 "SELECT meta->'$.transient_span_ms' FROM transform_session_roots JOIN cache_state USING(session_id)
                   WHERE project_root = ?1 AND instr(meta, '\"transient_span_ms\"') > 0",
@@ -10611,7 +10612,10 @@ impl MemoryStore {
             .query_map(params![project_root], |row| row.get(0))?
             .collect()
         })?;
-        let spans = spans.iter().map(|span| serde_json::from_str(span));
+        let spans = spans
+            .iter()
+            .flatten()
+            .map(|span| serde_json::from_str(span));
         spans
             .collect::<Result<_, _>>()
             .map_err(|error: serde_json::Error| MemoryStoreError::Serde(error.to_string()))
@@ -21858,6 +21862,33 @@ mod tests {
             never_seen.meta.publication_floor_ordinal
         );
         assert!(!store.load_transient_wait("never-seen").unwrap());
+    }
+
+    /// The times of a project are those of the sessions that hold one. A session whose state names the member in another
+    /// member's text holds none, and does not fail the read for the rest.
+    #[test]
+    fn a_state_that_only_names_the_span_in_a_text_holds_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let held = serde_json::json!({ "transient_span_ms": [3, 5] }).to_string();
+        let named = serde_json::json!({ "last_upgrade_state": "transient_span_ms" }).to_string();
+        store.inner.with_conn_unfenced(|conn| {
+            for (session, meta) in [("holds", held), ("names", named)] {
+                conn.execute(
+                    "INSERT INTO cache_state (session_id, row_version, core_state, meta, last_activity_at)
+                     VALUES (?1, 1, '{}', ?2, 0)",
+                    params![session, meta],
+                )?;
+                conn.execute(
+                    "INSERT INTO transform_session_roots (session_id, project_root, observed_at)
+                     VALUES (?1, '/p', 0)",
+                    params![session],
+                )?;
+            }
+            Ok(())
+        }).unwrap();
+        assert_eq!(store.transient_spans_on("/p").unwrap(), [[3, 5]]);
+        assert!(store.transient_spans_on("/q").unwrap().is_empty());
     }
 
     /// A cache that fits its working set re-creates no full-select handle; a cache of one,

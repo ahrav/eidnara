@@ -76,7 +76,7 @@ import {
 } from "../../shared/rpc-notifications";
 import { deleteDaemonSession, noteDeletion } from "../../shared/session-deletions";
 import { TimeoutError } from "../../shared/with-timeout";
-import { WRITTEN_FILE_NOTICE } from "../../shared/written-file-watch";
+import { WRITTEN_FILE_NOTICE } from "../../shared/written-file-notice";
 import {
     CAPTURE_OFF_FILES,
     CAPTURE_IS_OFF as OFF,
@@ -9080,44 +9080,77 @@ describe("eidnara hook", () => {
         expect(liveSessionState.standingNotices.get("ses-bare")).toBe(BARE_NOTICE);
     });
 
-    // A watch that the hook asks once a request, or that a subagent's own session answers to, tells nobody or tells again.
-    it("says once that an agent can have written a listed result into a file, to the session of a subagent's parent too", async () => {
+    // A build that tells a subagent's own session, or the one that started it where that is a subagent's too, tells nobody.
+    it("says once that an agent can have written a listed result into a file, to the user's own session at the head of its line", async () => {
         useTempDataHome("hook-written-file-");
         const client = createClientMock();
         const liveSessionState = createLiveSessionState();
-        const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
-        const deps = createDeps({ client, liveSessionState, rustModeModuleClient: fake.client });
-        deps.config.retention = { transient_tools: ["vault"], transient_scope: "session" };
-        const hook = requireHook(createEidnaraHook(deps));
-        const ran = (sessionID: string, tool: string): MessageLike => ({
-            info: { id: `${sessionID}-${tool}`, role: "assistant", sessionID },
-            parts: [{ type: "tool", tool, state: { status: "completed" } }],
-        });
-        for (const child of ["ses-first-child", "ses-second-child"]) {
-            liveSessionState.subagentSessions.add(child);
-            liveSessionState.sessionOrigins.set(child, `${child}-parent`);
+        let can_have_written = false;
+        const fake = createFakeModuleClient(({ body }) =>
+            recipeResponse(body, [], { can_have_written }),
+        );
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+            ),
+        );
+        for (const [session, parent] of [
+            ["ses-child", "ses-own"],
+            ["ses-grandchild", "ses-child"],
+        ] as const) {
+            liveSessionState.subagentSessions.add(session);
+            liveSessionState.sessionOrigins.set(session, parent);
         }
-        const told: string[] = [];
+        let told = 0;
         client.tui.showToast.mockImplementation(async ({ body }) => {
-            if (body.message === WRITTEN_FILE_NOTICE) told.push(body.message);
+            told += Number(body.message === WRITTEN_FILE_NOTICE);
             return { data: true };
         });
-        for (const [sessionId, tools, times] of [
-            ["ses-plain", ["write"], 0],
-            ["ses-first-child-parent", ["vault", "read"], 0],
-            ["ses-first-child", ["read"], 0],
-            ["ses-first-child", ["read", "edit"], 1],
-            ["ses-first-child-parent", ["vault", "read", "write"], 1],
-            ["ses-second-child", ["write"], 1],
-            ["ses-second-child-parent", ["vault", "bash"], 2],
-            ["ses-second-child-parent", ["vault", "bash", "write"], 2],
+        for (const [session, says, times] of [
+            ["ses-own", false, 0],
+            ["ses-grandchild", false, 0],
+            ["ses-grandchild", true, 1],
+            ["ses-child", true, 1],
+            ["ses-own", true, 1],
+            ["ses-another", true, 2],
+            ["ses-another", true, 2],
         ] as const) {
-            const messages = installOneRawMessage(sessionId);
-            messages.push(...tools.map((tool) => ran(sessionId, tool)));
+            can_have_written = says;
+            const messages = installOneRawMessage(session);
             await hook["experimental.chat.messages.transform"]({}, { messages });
             await Bun.sleep(0);
-            expect([sessionId, tools, told.length]).toEqual([sessionId, tools, times]);
+            expect([session, says, told]).toEqual([session, says, times]);
         }
+    });
+
+    // What the daemon keeps of a subagent's session stays, and it cannot tell one that OpenCode has not named. Rejects a
+    // build that sends it as the user's own, and one that goes on so once OpenCode has named it, or under the other scope.
+    it.each([
+        "session",
+        "answer",
+    ] as const)("sends nothing of a session that OpenCode has not named, where results are left out to the end of the %s", async (transient_scope) => {
+        useTempDataHome("hook-unnamed-");
+        const client = createClientMock();
+        client.session.get = mock(async () => {
+            throw new Error("starting");
+        }) as never;
+        const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
+        const deps = createDeps({ client, rustModeModuleClient: fake.client });
+        deps.config.retention = { transient_scope };
+        const hook = requireHook(createEidnaraHook(deps));
+        // The daemon's answers hold no message, and a request that did not go to it has its own.
+        const sent = async (): Promise<[number, number]> => {
+            const messages = installOneRawMessage("ses-unnamed");
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            const calls = fake.calls.filter((call) => call.method === "transform");
+            return [calls.length, messages.length];
+        };
+        expect(await sent()).toEqual(transient_scope === "session" ? [0, 1] : [1, 0]);
+        const info = hostSession("ses-unnamed");
+        await hook.event({
+            event: { type: "session.updated", properties: { sessionID: info.id, info } },
+        });
+        expect(await sent()).toEqual(transient_scope === "session" ? [1, 0] : [2, 0]);
     });
 
     it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
@@ -12884,6 +12917,7 @@ describe("eidnara hook", () => {
 
     it.each([
         "the read of the session",
+        "a read that names no session",
         "an event behind two failed reads",
     ])("treats a restored child session as a subagent from the parentID in %s", async (by) => {
         useTempDataHome("hook-subagent-rehydrate-");
@@ -12896,10 +12930,11 @@ describe("eidnara hook", () => {
         const client = createClientMock(undefined, "/other/repo") as unknown as {
             session: { get: ReturnType<typeof mock> };
         };
-        const byRead = by === "the read of the session";
+        const byRead = by !== "an event behind two failed reads";
+        const isNamed = by !== "a read that names no session";
         client.session.get = mock(async () => {
             if (!byRead) throw new Error("starting");
-            const id = "ses-restored-child";
+            const id = isNamed ? "ses-restored-child" : undefined;
             return { data: { id, directory: "/other/repo", parentID: "ses-parent" } };
         });
         const hook = requireHook(
@@ -12926,11 +12961,11 @@ describe("eidnara hook", () => {
 
         expect(liveSessionState.subagentSessions.has("ses-restored-child")).toBe(true);
         // The daemon goes by the parent's session where that one waits behind a transient result to its end.
-        const transformBody = fake.calls.find((call) => call.method === "transform")?.body;
-        expect(transformBody).toMatchObject({
-            is_subagent: true,
-            parent_session_id: "ses-parent",
-        });
+        const transformBody = fake.calls.find((call) => call.method === "transform")?.body as
+            | { is_subagent?: boolean; parent_session_id?: string }
+            | undefined;
+        expect(transformBody?.is_subagent).toBe(true);
+        expect(transformBody?.parent_session_id).toBe(isNamed ? "ses-parent" : undefined);
     });
 
     // What the hook does with such an answer. That the daemon gives it is held by the daemon's own tests, and by

@@ -69,7 +69,7 @@ pub struct M0ComposeInputs<'a> {
     /// The configured documents the project-docs block reads, in order.
     pub project_doc_files: &'a [crate::project_docs::DocumentPath],
     /// The times in which a change of one of them keeps it out ([`crate::wait_spans`]).
-    pub(crate) document_waits: &'a [[i64; 2]],
+    pub(crate) document_waits: crate::project_docs::DocumentWaits<'a>,
     /// Where the pass leaves the configured documents it reads, when source capture takes them.
     pub(crate) document_reads: Option<&'a crate::project_docs::DocumentReads>,
     /// `temporal_awareness` gates temporal heading dates at render time, including rows persisted by a prior pass.
@@ -1357,7 +1357,7 @@ mod bounded_read_tests {
             inject_memory: false,
             inject_docs: false,
             project_doc_files: &[],
-            document_waits: &[],
+            document_waits: crate::project_docs::NO_WAITS,
             document_reads: None,
             temporal_awareness: true,
             legacy_history_segment_seqs: legacy,
@@ -2198,7 +2198,7 @@ mod correction_compose_tests {
                 inject_memory: false,
                 inject_docs: false,
                 project_doc_files: &[],
-                document_waits: &[],
+                document_waits: crate::project_docs::NO_WAITS,
                 document_reads: None,
                 temporal_awareness: true,
                 legacy_history_segment_seqs: None,

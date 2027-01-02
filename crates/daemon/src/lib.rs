@@ -12170,13 +12170,23 @@ impl HandlerCore {
                 )
             };
         // A route that lists no tool takes a document whenever it changed.
-        let document_waits = match binding.config.transient_tools.is_empty() {
-            true => wait_spans::Spans::default(),
-            false => {
-                let root = binding.kernel_project.root();
-                self.wait_spans.on(store, root, parsed.transient_span_ms)
+        let document_waits = || {
+            if binding.config.transient_tools.is_empty() {
+                return wait_spans::Spans::default();
+            }
+            let on = |root: &Path| self.wait_spans.on(store, root, parsed.transient_span_ms);
+            // The documents are read through the route's own spelling, which can lead elsewhere by now.
+            let (bound, now) = (
+                binding.kernel_project.root(),
+                memory_store::canonical_root(&binding.project_root),
+            );
+            match now == bound {
+                true => on(bound),
+                false => [on(bound), on(&now)].concat().into(),
             }
         };
+        // Noted ahead of the answer, by which the agent can write, also where this pass reads no document.
+        document_waits();
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             own_statements: Some(&own_statements),
@@ -12828,6 +12838,7 @@ impl HandlerCore {
         }
         diagnostics.refused_models = self.refused_models_report(&env.binding);
         response.history_summarizer = Some(diagnostics);
+        response.can_have_written = parsed.transient_answers.has_written();
         let Some(output_revision) = self.output_revisions.allocate() else {
             return revision_exhausted_error();
         };
@@ -62471,7 +62482,7 @@ mod tests {
                 memory_auto_inject: true,
                 inject_docs: true,
                 project_doc_files: crate::project_docs::default_document_paths_for_test(),
-                document_waits: &[],
+                document_waits: crate::project_docs::NO_WAITS,
                 transient_tools: transient::TransientTools::none(),
                 document_reads: None,
                 temporal_awareness: true,

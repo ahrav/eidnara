@@ -4,7 +4,9 @@
 //! one is not: a file that changed in such a time goes into no prompt that is stored, no captured source and no reading of a
 //! review, until it is saved again behind that time. The time begins with the pass that first showed the result and goes to
 //! [`STEP_MS`] behind the session's newest pass, since the step that a pass started goes on behind it. A file is judged by
-//! when its inode last changed, which an agent's tool cannot set back.
+//! when its inode last changed, which an agent's tool cannot set back, and by when its text did, since a later change of its
+//! permissions moves the first alone. The times are asked for behind the read: a pass notes its own ahead of its answer, so
+//! what an agent wrote by it is not read without them.
 
 use std::collections::HashMap;
 use std::fs::Metadata;
@@ -15,6 +17,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use memory_store::MemoryStore;
 
 const STEP_MS: i64 = 60 * 60 * 1000;
+/// How far the clock of a file system can lag behind the daemon's.
+const LAG_MS: i64 = 2_000;
 /// The projects kept at most. Behind that all are read from the store again.
 const MAX_ROOTS: usize = 64;
 
@@ -69,10 +73,24 @@ fn merged(spans: impl Iterator<Item = [i64; 2]>) -> Spans {
     apart.into()
 }
 
+/// When the inode of the file changed and when its text did, in Unix milliseconds.
+fn changes(metadata: &Metadata) -> [i64; 2] {
+    let at = |seconds: i64, nanos: i64| seconds * 1000 + nanos / 1_000_000;
+    [
+        at(metadata.ctime(), metadata.ctime_nsec()),
+        at(metadata.mtime(), metadata.mtime_nsec()),
+    ]
+}
+
 /// Whether the file of `metadata`, taken behind the read of its text, changed in one of `spans`.
 pub(crate) fn hold(spans: &[[i64; 2]], metadata: &Metadata) -> bool {
-    let changed = metadata.ctime() * 1000 + metadata.ctime_nsec() / 1_000_000;
-    (spans.iter()).any(|[since, until]| (*since..=until.saturating_add(STEP_MS)).contains(&changed))
+    let held = |at: i64| {
+        let in_one = |[since, until]: &[i64; 2]| {
+            (since.saturating_sub(LAG_MS)..=until.saturating_add(STEP_MS)).contains(&at)
+        };
+        spans.iter().any(in_one)
+    };
+    changes(metadata).into_iter().any(held)
 }
 
 #[cfg(test)]
@@ -95,8 +113,9 @@ mod tests {
         assert_eq!(*merged(spans.into_iter()), apart);
     }
 
-    /// A file counts from the first moment of a time to one hour behind its last, by when its inode changed: a tool that sets
-    /// its modification time back an age changes nothing. Rejects a rule by the modification time, one that ends with the
+    /// A file counts from the first moment of a time, less the lag of a file system's clock, to one hour behind its last, by
+    /// when its inode changed: a tool that sets its modification time back an age changes nothing. So does a later change of
+    /// its permissions, since the text's own time counts too. Rejects a rule by either time alone, one that ends with the
     /// session's last pass, and one that begins ahead of the first listed result.
     #[test]
     fn a_file_counts_by_when_it_changed_until_an_hour_behind_the_time() {
@@ -104,14 +123,17 @@ mod tests {
         file.as_file().set_modified(std::time::UNIX_EPOCH).unwrap();
         let metadata = file.as_file().metadata().unwrap();
         let now = metadata.ctime() * 1000 + metadata.ctime_nsec() / 1_000_000;
+        let other = [now - 9 * HOUR, now - 8 * HOUR];
         for (span, is_held) in [
             ([now, now], true),
-            ([now + 1, now + HOUR], false),
+            ([now + 2_000, now + HOUR], true),
+            ([now + 2_001, now + HOUR], false),
             ([now - 3 * HOUR, now - HOUR], true),
             ([now - 3 * HOUR, now - HOUR - 1], false),
+            ([-HOUR, 0], true),
             ([i64::MIN, i64::MAX], true),
         ] {
-            assert_eq!(hold(&[[0, 1], span], &metadata), is_held, "{span:?}, {now}");
+            assert_eq!(hold(&[other, span], &metadata), is_held, "{span:?}, {now}");
         }
         assert!(!hold(&[], &metadata));
     }

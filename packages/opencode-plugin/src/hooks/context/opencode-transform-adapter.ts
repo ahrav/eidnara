@@ -146,6 +146,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     isSubagentSession: (sessionId: string) => boolean;
     /** The session whose agent started this one, as far as OpenCode has named it. */
     parentSessionOf?: (sessionId: string) => string | undefined;
+    /** Whether a transient result is left out to its session's end, so that a subagent is no session of the user's own. */
+    isLeftOutToTheEnd?: boolean;
     systemPromptHashFor: (sessionId: string) => string;
     /** A session deleted while its directory resolved declines without dispatch. */
     isSessionDeleted?: (sessionId: string) => boolean;
@@ -899,6 +901,10 @@ export function createRustModeTransform(
                     throw new PassDeclined(sessionId, "subagent_summary");
                 beganAsSubagent ??= deps.isSubagentSession(sessionId);
                 assertRole();
+                // It can be a subagent's that OpenCode has not named, and what the daemon keeps of it stays.
+                const isNamed = beganAsSubagent || deps.sessionOrigins?.has(sessionId) !== false;
+                if (deps.isLeftOutToTheEnd && !isNamed)
+                    throw new PassDeclined(sessionId, "origin_unknown");
                 return answeredSessionRoot(deps, sessionId, directory);
             },
             assertCurrent: assertRole,

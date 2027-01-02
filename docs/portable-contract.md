@@ -2351,7 +2351,7 @@ says so.
   step from the first such result to the session's end; where the provider runs the tool within that step, the answer
   starts behind the result. Under that scope the result of every later call of the session is such a result too,
   whichever tool gave it, and so are a message that an extension of Pi adds and each message of the session of a subagent
-  whose parent is such a session or is not named by the harness.
+  whose parent is such a session, is not named by the harness, or has sent the daemon no request yet.
   A step that breaks off while the result waits is withheld too, but does not answer it. What it stored before
   the tool was named stays, and the harness's own transcript is outside the store. The daemon writes neither the content
   of a transient answer, including reasoning and call arguments, nor a digest of that content under the data root, into

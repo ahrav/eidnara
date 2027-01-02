@@ -105,15 +105,20 @@ pub struct SearchOutcome {
 }
 
 /// One run's confined view of a project directory.
-#[derive(Debug)]
 pub struct ProjectText {
     root: OwnedFd,
     protected: BTreeSet<(u64, u64)>,
-    /// The times in which a change of a file keeps it out ([`crate::wait_spans`]).
-    waits: crate::wait_spans::Spans,
+    /// What answers the times in which a change of a file keeps it out ([`crate::wait_spans`]), behind each read of one.
+    waits: Box<dyn Fn() -> crate::wait_spans::Spans + Send + Sync>,
     binding: InspectionBinding,
     /// Captures this run already owns, by relative path and artifact digest, so one file is ingested and observed once per run. Two paths with the same bytes are two captures over one stored object: each carries its own path in its provenance.
     captured: BTreeMap<(String, String), Captured>,
+}
+
+impl std::fmt::Debug for ProjectText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProjectText").finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -174,14 +179,18 @@ impl ProjectText {
         Ok(Self {
             root,
             protected: protected.identities.clone(),
-            waits: Default::default(),
+            waits: Box::new(Default::default),
             binding,
             captured: BTreeMap::new(),
         })
     }
 
     /// Refuses each file that changed in one of `waits`.
-    pub(crate) fn beside(self, waits: crate::wait_spans::Spans) -> Self {
+    pub(crate) fn beside(
+        self,
+        waits: impl Fn() -> crate::wait_spans::Spans + Send + Sync + 'static,
+    ) -> Self {
+        let waits = Box::new(waits);
         Self { waits, ..self }
     }
 
@@ -415,7 +424,7 @@ impl ProjectText {
         }
         // Asked behind the read, so a change during it counts.
         let changed = (file.metadata()).map_err(|_| refusal(RefusalCode::Unavailable))?;
-        if crate::wait_spans::hold(&self.waits, &changed) {
+        if crate::wait_spans::hold(&(self.waits)(), &changed) {
             return Err(refusal(RefusalCode::Protected));
         }
         std::str::from_utf8(&bytes).map_err(|_| refusal(RefusalCode::Undecodable))?;
@@ -733,26 +742,27 @@ mod tests {
     }
 
     /// A review reads no file that changed while a session of the project waited behind a transient result, and is charged
-    /// what it read. One that changed at another time is read.
+    /// what it read. One that changed at another time is read. Rejects a review that goes by the waits of its own start.
     #[test]
     fn a_file_that_changed_in_a_wait_is_refused() {
         let root = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join("notes.txt"), b"told").unwrap();
-        for (waits, is_read) in [
-            (crate::wait_spans::always(), false),
-            (crate::wait_spans::Spans::from([[0, 1]]), true),
-        ] {
-            let text = ProjectText::open(
-                root.path(),
-                &ProtectedLocations::default(),
-                InspectionBinding {
-                    hold: hold_binding(),
-                    domain_id: "domain".to_string(),
-                    scope_id: None,
-                    retain_until: 1,
-                },
-            );
-            let text = text.unwrap().beside(waits);
+        let binding = InspectionBinding {
+            hold: hold_binding(),
+            domain_id: "domain".to_string(),
+            scope_id: None,
+            retain_until: 1,
+        };
+        let text = ProjectText::open(root.path(), &ProtectedLocations::default(), binding);
+        let long_ago = crate::wait_spans::Spans::from([[i64::MIN; 2]]);
+        let waits = std::sync::Arc::new(std::sync::Mutex::new(long_ago));
+        let asked = std::sync::Arc::clone(&waits);
+        let text = text.unwrap();
+        let text = text.beside(move || asked.lock().unwrap().clone());
+        for is_read in [true, false] {
+            if !is_read {
+                *waits.lock().unwrap() = crate::wait_spans::always();
+            }
             let probed = text.probe("notes.txt").unwrap();
             let mut scanned = 0;
             let read = text.read_file("notes.txt", &probed, &mut scanned);
