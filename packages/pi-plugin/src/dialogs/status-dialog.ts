@@ -712,7 +712,7 @@ export function buildPiStatusDetail(
     const person = deps.person?.(root);
     const changed = newNameLine(person, "tui");
     const isUnnamed = !person && !changed;
-    const asked = unlessEdited(daemonStatus, deps.mark);
+    const asked = unlessEdited(daemonStatus, off.isOther ? undefined : deps.mark);
     const captureText = captureStatusText(asked, deps.offersCapture === true, isUnnamed);
     const now = Date.now();
     const blockMemories = blockMemoryCount(memory.rows);

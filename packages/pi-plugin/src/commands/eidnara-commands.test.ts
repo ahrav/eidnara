@@ -1110,6 +1110,50 @@ describe("Pi /eidnara-status", () => {
         }
     });
 
+    // Rejects a dialog that takes an edit of this harness's file for one of the file that the daemon looked at.
+    it("keeps the word of the daemon's look where the daemon reads another user's file than the one that was edited", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-status-other-"));
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = root;
+        try {
+            const unanswered = "cannot tell now whether capture is on";
+            const { pi, run } = harness();
+            const summary =
+                "fold authority eidnara; user config /srv/eidnara/eidnara.jsonc; session ses";
+            const { client } = fakeModuleClient(({ body }) => ({
+                result: {
+                    ...DAEMON_STATUS,
+                    summary,
+                    ...(body.looks ? { capture: "unanswered" } : {}),
+                },
+            }));
+            registerCtxStatusCommand(pi, {
+                ...statusDeps(client),
+                resolveProjectSettings: () => ({
+                    projectIdentity: "proj",
+                    beginsWithMemories: true,
+                    offersCapture: true,
+                }),
+            });
+            let drawn = "";
+            const { ui } = dialogUi(async (dialog) => {
+                mkdirSync(join(root, "eidnara"));
+                writeFileSync(
+                    join(root, "eidnara", "eidnara.jsonc"),
+                    '{ "toast_duration_ms": 4000 }',
+                );
+                await dialog.refresh();
+                drawn = dialog.render(400).join(" ");
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            expect(drawn).toContain(unanswered);
+        } finally {
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     // Rejects a dialog that keeps the daemon's "on" of its opening behind an edit of the user's file, also behind one that
     // names no switch, and one that falls between the daemon's look and the opening.
     it.each([

@@ -359,15 +359,13 @@ async function loadRustSessionStatus(
     sessionId: string,
     directory: string,
     owner: number,
-    looks: boolean,
+    /** What tells the answer of a look at the user's file from another one; none for a poll, for which the daemon takes no look. */
+    look?: string,
 ): Promise<RustSessionStatus | undefined> {
     if (!client) return undefined;
     const key = pollCacheKey(sessionId, directory, owner);
-    // The daemon's look goes by the user's file, so an answer of before an edit is none for a user who asks behind it. A
-    // load that is discarded logs the key, so the file's path stays out of it.
-    const mark = looks ? markAhead(client, sessionId)?.split(" ").slice(-4) : undefined;
-    return rustStatusCache.getOrLoad(looks ? `${key}\u001flooks ${mark}` : key, () =>
-        fetchRustSessionStatus(client, sessionId, directory, looks),
+    return rustStatusCache.getOrLoad(look ? `${key}\u001f${look}` : key, () =>
+        fetchRustSessionStatus(client, sessionId, directory, look !== undefined),
     );
 }
 
@@ -971,8 +969,12 @@ export function registerRpcHandlers(
                         ),
                 );
             };
+            // The daemon's look goes by the user's file, so an answer of before an edit is none for a user who asks behind it.
+            // Both reads of one question go by one mark. A load that is discarded logs it, so no path stands in it.
+            const client = looks ? rustModeModuleClient : undefined;
+            const look = client && `looks ${markAhead(client, sessionId)?.split(" ").slice(-4)}`;
             const readStatus = () =>
-                loadRustSessionStatus(rustModeModuleClient, sessionId, root, registration, looks);
+                loadRustSessionStatus(rustModeModuleClient, sessionId, root, registration, look);
             const load = () => Promise.all([readStatus(), readMemory()]);
             const latest = performance.now() + QUEUE_DEADLINE_MS;
             const first = await load();

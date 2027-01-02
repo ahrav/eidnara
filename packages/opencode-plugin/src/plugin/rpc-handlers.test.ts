@@ -923,17 +923,22 @@ describe("registerRpcHandlers", () => {
             const file = join(root, "eidnara", "eidnara.jsonc");
             mkdirSync(join(root, "eidnara"));
             writeFileSync(file, "{}");
-            const { handlers, looks } = register({}, { ...DAEMON_STATUS, capture: "on" });
+            const { handlers, looks, client } = register({}, { ...DAEMON_STATUS, capture: "on" });
             const ask = () => handlers.get("status-detail")?.({ sessionId: "ses-looked-again" });
+            // The first question opens the session's route, and its two reads are one look all the same.
+            client.hasSessionRoute = () => looks.length > 0;
+            client.captureQueue = async () => undefined;
             // The answer is kept for two seconds of the clock, which stands still here.
             const at = Date.now();
             clock = spyOn(Date, "now").mockImplementation(() => at);
             await ask();
-            await ask();
             expect(looks).toEqual([true]);
-            writeFileSync(file, '{ "memory": { "auto_capture": false } }');
+            await ask();
             await ask();
             expect(looks).toEqual([true, true]);
+            writeFileSync(file, '{ "memory": { "auto_capture": false } }');
+            await ask();
+            expect(looks).toEqual([true, true, true]);
         } finally {
             clock?.mockRestore();
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;

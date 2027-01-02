@@ -5,6 +5,7 @@ import {
     mkdtempSync,
     renameSync,
     rmSync,
+    symlinkSync,
     utimesSync,
     writeFileSync,
 } from "node:fs";
@@ -162,6 +163,17 @@ describe("the models that the daemon can be asked for", () => {
             }
         },
     );
+
+    // Rejects a mark that gives a home which is no path, and a link to nothing, for a home with no file, and one that names
+    // the path of such a link, which a log can hold.
+    it("tell a home that is no path and a link that leads nowhere from no file", () => {
+        const none = userFileMark();
+        symlinkSync(join(home, "gone"), file);
+        const nowhere = userFileMark();
+        process.env.XDG_CONFIG_HOME = `${home}/gone/..`;
+        expect(new Set([none, nowhere, userFileMark()]).size).toBe(3);
+        expect(nowhere).not.toContain(home);
+    });
 
     // Rejects a list that is kept for as long as the file stands where a token names the switch.
     it("show the switch that a token names now", () => {

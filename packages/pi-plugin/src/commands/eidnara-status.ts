@@ -247,7 +247,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     memoryOffBeside(daemonStatus, dialogDeps.storedMemoryOff, projectOff),
                     dialogDeps.standingNotice,
                     captureStatusText(
-                        unlessEdited(daemonStatus, mark),
+                        unlessEdited(daemonStatus, off.isOther ? undefined : mark),
                         dialogDeps.offersCapture === true,
                         !person && !changed,
                     ),

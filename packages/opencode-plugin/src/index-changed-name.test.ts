@@ -549,7 +549,7 @@ describe("the user's file names another person while OpenCode runs", () => {
         mkdirSync(join(root, "project/.eidnara"));
         writeFileSync(join(root, "project/.eidnara/eidnara.jsonc"), JSON.stringify(OFF));
         const file = join(root, "config/eidnara/eidnara.jsonc");
-        const summary = `fold authority eidnara; user config ${file}; session ses`;
+        const summary = `fold authority eidnara; user config encoded:${encodeURIComponent(file)}; session ses`;
         Object.assign(daemon.status, { capture: "off", summary });
         const opened = await open();
         expect((await opened.status("ses_open")).text).toContain(later);

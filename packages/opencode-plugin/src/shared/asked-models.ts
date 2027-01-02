@@ -60,10 +60,11 @@ export const userPath = () => (homeFault() ? undefined : resolveEidnaraUserConfi
 export function userFileMark(): string {
     try {
         const path = userPath();
-        const found = path === undefined ? undefined : statSync(path, { throwIfNoEntry: false });
+        if (path === undefined) return "no home";
+        const found = statSync(path, { throwIfNoEntry: false });
         if (found) return `${path} ${found.ino} ${found.mtimeMs} ${found.ctimeMs} ${found.size}`;
         // No file is there, or a link to none, which is no missing file.
-        if (path && leadsNowhere(path)) return `${path} leads nowhere`;
+        if (leadsNowhere(path)) return "leads nowhere";
     } catch {
         return "out of reach";
     }

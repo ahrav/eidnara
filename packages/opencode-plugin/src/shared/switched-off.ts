@@ -36,11 +36,15 @@ export function switchedOff(loaded: LoadedOffSources = {}, summary?: unknown) {
             );
         return texts.join(" ").trimEnd();
     };
+    // A path that was cut or that cannot be read names a file as well, and not which.
+    const isUntold = !daemons && /; user config (?!none;)/.test(String(summary));
     const isOfStart = loaded.startMark === undefined || loaded.startMark === mark;
-    const tellsLater = !isOther && isOfStart && !isFleeting && admission?.status === "admitted";
+    const tellsLater =
+        !isOther && !isUntold && isOfStart && !isFleeting && admission?.status === "admitted";
     return {
         text: say((it) => it),
         stored: say(basename),
+        isOther: Boolean(isOther),
         tellsLater,
         tellsSummaries: tellsLater && switchesOff.every(({ name }) => name.startsWith("memory")),
     };

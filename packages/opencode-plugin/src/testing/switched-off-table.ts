@@ -210,6 +210,13 @@ export const SWITCHED_OFF_ROWS: readonly SwitchedOffRow[] = [
         [LATER],
     ),
     row(
+        "a daemon whose user's file has a path that cannot be read",
+        { project: OFF_IN_PROJECT },
+        (paths) => [inProject(paths, "`memory.auto_capture: false`"), "Automatic capture is off"],
+        [SUMMARIZED, LATER, "another file as your own"],
+        () => answer("off", "/srv/a\ttab/eidnara.jsonc"),
+    ),
+    row(
         "a daemon that says that it has no user's file",
         { project: OFF_IN_PROJECT },
         (paths) => [inProject(paths, "`memory.auto_capture: false`"), LATER, SUMMARIZED],
