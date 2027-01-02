@@ -2316,46 +2316,58 @@ repository.
 - Evidence: `a_refusal_that_stays_serves_the_last_form_without_the_memory_block` in
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`.
 
-### D144. OpenCode's last form leaves the project's rules out where the Kernel's list names one of them
+### D144. OpenCode's last form leaves out each rule that the Kernel's list names, and all of them where it cannot tell
 
 - State: in force since #1324. It narrows the known limit of D83 on what a subagent was last served, and ends the
   sentence of D129 on a folding subagent's first message.
 - Choice: the Kernel keeps a list of the objects that a commit took back or changed, a file beside its store that is
-  only appended to, and a transform answer names the session's project as that list names it. OpenCode's plugin notes
-  the list ahead of each pass. At a failed pass the form that it sends again goes out without the
-  `<project-memory>` block where the list names a row of that block or the project since, and where the list tells
-  nothing: it cannot be read, is another list, or holds an entry while the answer named no project. Every other
-  failure that passes keeps the block, as D129 has it. Pi sends its own messages in each case, as before.
+  only appended to, and a transform answer names the list and the session's project as that list names it. OpenCode's
+  plugin notes the list ahead of each pass. At a failed pass the form that it sends again goes out without each row of
+  its `<project-memory>` block that holds a memory which the list names since, and the rules that stand stay. It goes
+  out without the block where the list names the project, where no row is left, and where the list tells nothing: it
+  cannot be read, is another list than the answer named, or the answer named no project. Every other failure that
+  passes keeps the block, as D129 has it. Pi sends its own messages in each case, as before.
 - Reason: a memory that was corrected, deleted, erased, marked or archived went out again in the form that kept its
   block, in 38 of 240 cells of an outside run, all of them OpenCode's; Pi, which sends its own messages there, had 0
-  of 115.
-- Rejected: the block left out at every failed pass, which was built first. The product's pages say that a failure
-  that passes keeps the rules, and nobody gave that up. Also one mark for the whole store: a memory of another project,
-  or an archive of one, would take the rules of this one. The Kernel's record of acknowledged commits is no such mark
-  either: it rose behind 24 of 24 typed turns of a walk with the default `memory.auto_capture`.
+  of 115. A rule that still stands may not be lost because another was taken back, so the cut goes by rows.
+- Rejected: the block left out at every failed pass, which was built first, and the whole block left out for one
+  memory of it, which was built second. The product's pages say that a failure that passes keeps the rules, and nobody
+  gave that up. Also one mark for the whole store: a memory of another project, or an archive of one, would take the
+  rules of this one. The Kernel's record of acknowledged commits is no such mark either: it rose behind 24 of 24 typed
+  turns of a walk with the default `memory.auto_capture`.
 - The list names, for a commit, the object that a change replaced, the subject of an admission decision, and the
-  object of every other change that inserts nothing, and no object that the commit itself made. It is written behind
-  the commit and ahead of the answer that acknowledges it, and again where a later answer replays the commit. An
-  archive changes no row and takes the whole block, so its route names the project's scope.
+  object of every other change that inserts nothing, and no object that the commit itself made. It is written ahead
+  of the commit, as soon as the commit's changes stand in its transaction: a commit that stood without its entries
+  would leave a host with a rule that is gone. A replay appends nothing. An archive changes no row and takes the whole
+  block, and a delete takes the lines of named files too, which no commit names, so their routes name the project's
+  scope: the archive behind its write, the delete ahead of its first batch.
+- The list's name is 16 random bytes, new with each new list and at a restore of the store. The answer carries it,
+  and the plugin goes by no list under another name: a connection file can stand in another data root than the store
+  of the daemon that it names.
+- A row holds the id that it opens with, ahead of a mark of the daemon's, and each id that it quotes, as the
+  contesting memory of a mark and the new rule in the line of a changed one. The plugin reads them from the block's
+  text; the daemon's own statement of each row's ids in the answer is the next change of #1324.
 - A subagent's first message, in a session that Eidnara folds, holds the memory alone and goes as a whole, so its last
   form goes out too. A form without its block is judged as it goes out, which for that form ends the rule of #2295
   that it is judged at the size that it had.
-- Known limits: a commit that stands while its entry was not written, as where the daemon ended between the two, is
-  named only behind the repeat of its act; the act had no answer. A block whose rows open with numbers
-  (`memory_numbered_block`, off in this build) names no id, and a test of the daemon fails where a build turns that
-  on. An id that holds `: ` is read short. Where a mask of a secret has taken a tag of the memory or the end of the
-  history along, the harness's own messages go out, which can pass the model's limit.
-- Evidence: `a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made` and
-  `an_open_makes_a_list_anew_that_is_over_its_bound_or_cut_and_keeps_any_other` in
+- Known limits: an entry stands also where its commit then failed, so a rule that still stands can be left out of a
+  last form until the daemon answers again. A block whose rows open with numbers (`memory_numbered_block`, off in this
+  build) names no id, and a test of the daemon fails where a build turns that on. An id that holds `: ` is read short,
+  and a rule whose own text names the id of a memory that was taken back goes with it. Where a mask of a secret has
+  taken a tag of the memory or the end of the history along, the harness's own messages go out, which can pass the
+  model's limit.
+- Evidence: `a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made`,
+  `an_open_makes_a_list_anew_that_is_over_its_bound_or_cut_and_keeps_any_other` and
+  `a_restore_names_the_list_anew_and_the_store_names_it_as_the_file_has_it` in
   `crates/kernel/tests/kernel_taken_back.rs`; `archive_and_restore_sent_again_change_nothing` in
-  `crates/daemon/tests/workspace_lifecycle/archive.rs`; "keeps the block of the last form while the daemon ..., but
-  for a memory of it that was taken back, its project, and a list that tells nothing" in
+  `crates/daemon/tests/workspace_lifecycle/archive.rs` and `a_delete_that_worked_answers_done_at_its_first_call` in
+  `delete.rs` beside it; "keeps each row that stands byte for byte, and takes each line that holds a taken-back id"
+  in `packages/opencode-plugin/src/hooks/context/history-blocks.test.ts`; "keeps the block of the last form while the
+  daemon ..., but for a memory of it that was taken back, its project, and a list that tells nothing" in
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`; "tells once that a last form went out
   without its memory since the list told nothing, and at the second request in a row where the list named its project"
-  in `packages/opencode-plugin/src/hooks/context/hook.test.ts`. An outside driver at the change's head,
-  one run a cell: 0 of 170 requests behind an erase, a delete, a correction, an archive and a reject held the rule
-  that was taken back, and 34 of 34 requests kept their block where nothing was taken back, 8 of them while the
-  daemon was ended or stopped.
+  in `packages/opencode-plugin/src/hooks/context/hook.test.ts`. The counts of an outside run at the change's head
+  stand in the change's description.
 
 ### D98. The store keeps no second copy of what was said
 

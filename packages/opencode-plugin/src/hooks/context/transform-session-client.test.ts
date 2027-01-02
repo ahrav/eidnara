@@ -267,7 +267,7 @@ describe("a session whose requests are refused", () => {
             [undefined, "not up", undefined, "not up", "failed"],
         ],
         [
-            "beside a store that could not be written, where no memory went out",
+            "beside a store that could not be written",
             [unwritten, away, unwritten, away, unwritten],
             [undefined, "not up", undefined, "not up", "unwritten"],
         ],
@@ -359,30 +359,6 @@ describe("a session whose requests are refused", () => {
             outcomes.push(causeOf(outcome));
         }
         expect(outcomes).toStrictEqual([undefined, "form", "form", "form"]);
-    });
-
-    it("stands behind a summary call of the harness that goes out with the memory", async () => {
-        const host = plainHost(2);
-        const busy = () => ({ status: "session_busy", action: "SESSION_BUSY" });
-        const { client: moduleClient } = fakeTransport({
-            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
-            transform: [foldReply(null), unwritten, unwritten, unwritten, busy, unwritten],
-        });
-        const client = createTransformSessionClient({ moduleClient });
-        const outcomes: unknown[] = [];
-        for (const summarizes of [false, false, false, false, true, false]) {
-            host.values.push({ id: `n${outcomes.length}`, text: "a line" });
-            const admitted = new TransformCaptureAdmission().admit("ses");
-            if (!("lease" in admitted)) throw new Error("admission declined");
-            const outcome = await client.run("ses", admitted.lease, {
-                ...source(host),
-                summarizes,
-            });
-            if (summarizes) expect(outcome).toMatchObject({ servedLastApplied: true });
-            outcomes.push(causeOf(outcome));
-        }
-        const told = Array(3).fill("unwritten");
-        expect(outcomes).toStrictEqual(["applied", undefined, undefined, ...told]);
     });
 
     // Rejects silence where no request can ever fit, and a word where another session holds the room.

@@ -284,10 +284,11 @@ sessions, and a long session keeps working inside its context window where the h
   bring that wait too, since an edit takes away the summaries of what stood behind it.
   Where Eidnara's daemon does not answer, a request goes out as the harness has it, with nothing new from Eidnara. A
   folded Pi session still has the summary that stands in its own file, and OpenCode can send the form that Eidnara sent
-  last: with its summaries and the project's rules. It leaves the rules out where the daemon's start is refused, or the
-  memory store of a daemon that the harness starts does not open, for a reason that stays, or where a memory of that
-  block was taken back, or where OpenCode cannot read whether one was. A request that goes out without the project's
-  rules for that last reason says so once. A request whose text is well over what
+  last: with its summaries and the project's rules, less each rule that was taken back or changed since. It leaves
+  the rules out where the daemon's start is refused, or the memory store of a daemon that the harness starts does not
+  open, for a reason that stays, or where the project's memory was archived or deleted since, or where OpenCode cannot
+  read whether a rule was taken back. A request that goes out without the project's rules for that last reason says
+  so once. A request whose text is well over what
   the model takes waits for the daemon first, in the same way; both waits together take 90 seconds at most. Where the
   daemon does not come back in that time, no request waits again until it has answered one.
   Where eight tries that begin at the same message bring no usable summary, the messages stay in the request until the
@@ -419,10 +420,12 @@ sessions, and a long session keeps working inside its context window where the h
   the memory goes behind that form in the same outage, OpenCode says that too, but not where the daemon's start is
   refused for a reason that stays: of that a notice of its own tells. Another notice says when the daemon is back:
   behind a daemon that gave no answer at the first request that it serves, and behind one that was not up at the first
-  request that carries the memory again. Where the daemon answers and cannot prepare the request, and a memory of the
-  form's block was taken back, OpenCode says at the second such request in a row that the last two went out in the
-  form that Eidnara prepared last, without the project's memory, and its status shows that until a request is prepared
-  again.
+  request that carries the memory again. A form that went out without a rule that was taken back says so in the
+  notice of the outage: "with the project's memory as it was then, less what was taken back or changed since". Where the daemon
+  answers and cannot prepare the request, and the form's whole block went because the project's memory was archived
+  or deleted, or each rule of the block was taken back, OpenCode says at the second such request in a row that the
+  last two went out in the form that Eidnara prepared last, without the project's memory, and its status shows that
+  until a request is prepared again.
   A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
   also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
@@ -2249,12 +2252,10 @@ capture or memory review was turned on, stays for as long as its session holds i
 or, at the earliest, with the message's 30 days, or another memory cites it; where
 neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read; the contract's section
 [Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session whose
-requests the daemon refuses, or does not answer because it is away, stopped or still starting, sends no block of an
-answer from before the erase that held the erased memory: it goes on with its summaries and without the project's
-rules until the daemon serves it
-again. That holds as well for a rule that you
-corrected or marked, and for the memory of a project that you deleted. A request goes out without the project's rules as
-well where the daemon's answer says that its store could not be written or is damaged.
+requests the daemon refuses, or does not answer because it is away, stopped or still starting, sends the block of an
+answer from before the erase without the erased memory: it goes on with its summaries and the other rules of that
+block until the daemon serves it again. That holds as well for a rule that you corrected or marked. Behind the
+delete of a project's memory it sends no block of an answer from before the delete.
 A session that typed the text or was shown it keeps it in
 its stored history; on OpenCode deleting that session with Eidnara's plugin loaded
 and your configuration file in order removes that history, once OpenCode runs with Eidnara on again over the same data
