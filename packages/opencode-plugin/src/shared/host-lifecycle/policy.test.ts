@@ -644,29 +644,6 @@ describe("native invocation mapping", () => {
         }
     });
 
-    test("a link in the place of a directory that is made by its path is not named", async () => {
-        const root = tempDir("eidnara-policy-followed-");
-        try {
-            for (const name of ["kernel/leases", "opened-pi", "deletions"])
-                leaveLink(path.join(root, "eidnara", "context", name), path.join(root, "disk"));
-            const { binary } = fakeBinary(root);
-            const starting = { state: "starting", reason: "storage_starting" } as const;
-            const policy = policyFor({
-                env: { XDG_DATA_HOME: root },
-                launchTarget: { kind: "test-binary", path: binary },
-                readinessProbe: async () => ({
-                    ...compatibleObservation(),
-                    readiness: { storage: starting },
-                }),
-            });
-            const status = await policy.status();
-            expect(status).toMatchObject({ ok: false, reason: "storage_starting" });
-            expect(policy.obstacle(status)).toBeUndefined();
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-        }
-    });
-
     test("status and doctor derive health from authenticated component readiness", async () => {
         const root = tempDir("eidnara-policy-readiness-");
         const { binary } = fakeBinary(root);

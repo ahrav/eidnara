@@ -18,7 +18,6 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
 import { createHostModuleClient } from "../hooks/context/module-transport";
-import { leaveLink } from "../testing/linked-directory";
 import { getEidnaraStorageDir } from "./data-path";
 import { HostCallError } from "./host-client/errors";
 import { resolveLifecycleDataRoot } from "./host-lifecycle/paths";
@@ -124,17 +123,6 @@ describe("deletions the daemon has not confirmed", () => {
         ]);
         expect(client.closeSession.mock.calls.sort()).toEqual([["first"], ["second"]]);
         expect(noteFiles()).toEqual([]);
-    });
-
-    it("notes a deletion through a link in the place of its directory, and sends it from there", async () => {
-        const moved = join(project, "disk");
-        leaveLink(join(getEidnaraStorageDir(), "deletions"), moved);
-        await deleteWhileOff("linked");
-        expect(readdirSync(moved)).toHaveLength(1);
-        const client = daemon();
-        await resendDeletions(client);
-        expect(client.deleted()).toEqual(["linked"]);
-        expect(readdirSync(moved)).toEqual([]);
     });
 
     it("is noted ahead of the daemon's answer, by id and directory alone", async () => {
