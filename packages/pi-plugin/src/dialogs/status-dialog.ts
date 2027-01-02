@@ -20,6 +20,7 @@ import {
 } from "@eidnara/opencode/hooks/context/tokenizer-calibration";
 import { parseRefusedModels } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import { unlessEdited } from "@eidnara/opencode/shared/asked-models";
 import type { CaptureQueue } from "@eidnara/opencode/shared/capture-queue";
 import { newNameLine } from "@eidnara/opencode/shared/changed-name";
 import { summarizerRunning } from "@eidnara/opencode/shared/compaction-timing";
@@ -107,8 +108,10 @@ export interface StatusDialogDeps {
     projectCaptureOff?: string;
     /** `projectCaptureOff` for the text answer, as `storedMemoryOff`. */
     storedProjectCaptureOff?: string;
-    /** What the project's file turns off. */
-    projectSwitchesOff?: LoadedOffSources["projectSwitchesOff"];
+    /** What `switchedOff` takes of the load, without the project's file outside of a project. */
+    loadedOff?: LoadedOffSources;
+    /** When the daemon was asked with its look at the user's file. An edit since then leaves its "on" in doubt. */
+    askedAt?: number;
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
@@ -688,18 +691,20 @@ export function buildPiStatusDetail(
         contextLimit > 0
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
+    const off = switchedOff(deps.loadedOff, daemonStatus?.summary);
+    const projectOff = off.isKnown ? deps.projectCaptureOff : undefined;
     const memoryText =
         [
             deps.standingNotice,
             memoryStatusText(
                 daemonStatus,
                 deps.memoryNotice,
-                deps.projectCaptureOff,
+                projectOff,
                 undefined,
-                deps.foldsNothing?.(),
+                !off.isKnown || deps.foldsNothing?.(),
                 deps.offersCapture === false ? undefined : deps.queue?.(),
             ),
-            switchedOff(deps.projectSwitchesOff, daemonStatus?.summary).text || undefined,
+            off.text || undefined,
         ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
@@ -707,7 +712,8 @@ export function buildPiStatusDetail(
     const person = deps.person?.(root);
     const changed = newNameLine(person, "tui");
     const isUnnamed = !person && !changed;
-    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true, isUnnamed);
+    const asked = unlessEdited(daemonStatus, deps.askedAt);
+    const captureText = captureStatusText(asked, deps.offersCapture === true, isUnnamed);
     const now = Date.now();
     const blockMemories = blockMemoryCount(memory.rows);
 
@@ -758,7 +764,7 @@ export function buildPiStatusDetail(
         // The dialog opens only while compaction is on.
         inactiveToolsLine: inactiveToolsLine(pi, false, ctx.sessionManager.getSessionFile?.()),
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
-        memoryOff: memoryOffBeside(daemonStatus, deps.memoryOff, deps.projectCaptureOff),
+        memoryOff: memoryOffBeside(daemonStatus, deps.memoryOff, projectOff),
         modelUsage: modelUsageLines(daemonStatus, true),
         newWorkTokens: 0,
         totalInputTokens: 0,

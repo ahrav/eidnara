@@ -49,7 +49,7 @@ type KeyDifference = CredentialDifference | "absent_on_both";
 /** The same, with the case that the credential is the daemon's and the address is not. */
 type Difference = KeyDifference | "address";
 
-const hostName = (): string => (getHarness() === "pi" ? "Pi" : "OpenCode");
+export const hostName = (): string => (getHarness() === "pi" ? "Pi" : "OpenCode");
 
 function cause(provider: ModelExecutionProvider, difference: KeyDifference): string {
     const name = credentialName(provider);

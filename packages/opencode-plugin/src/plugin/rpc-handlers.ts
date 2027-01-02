@@ -1153,10 +1153,9 @@ export function registerRpcHandlers(
         const isOn = answered === "on" || answered === "refused";
         const { unread, written } = owner || !isOn ? files.memoryOff : {};
         const summary = typeof inputs === "string" ? undefined : inputs.moduleStatus?.summary;
-        const loaded = ("config" in files ? files.config : undefined) as
-            | LoadedOffSources
-            | undefined;
-        const off = switchedOff(loaded?.projectSwitchesOff, summary);
+        const loaded: LoadedOffSources =
+            "config" in files ? files.config : { startMark: config.startMark };
+        const off = switchedOff(loaded, summary);
         if (typeof inputs === "string") {
             const stillHolds = [off.text, unread ?? written, standing, unreadLines, compactionOff]
                 .filter(Boolean)
@@ -1192,9 +1191,10 @@ export function registerRpcHandlers(
         // that its own instance has seen deleted, while that instance still remembers the deletion.
         const offersNothing =
             detail.isSubagent || owner?.liveSessionState.deletedSessions.has(sessionId);
-        const projectOff = offersNothing ? undefined : files.projectCaptureOff;
+        const projectOff = offersNothing || !off.isKnown ? undefined : files.projectCaptureOff;
         const { foldsNothing } = (owner ?? own).liveSessionState;
-        const noFold = detail.isSubagent || Boolean(compactionOff) || foldsNothing?.();
+        const isUntold = detail.isSubagent || !off.isKnown;
+        const noFold = isUntold || Boolean(compactionOff) || foldsNothing?.();
         const offers = offersNothing ? undefined : owner?.offersCapture(dir);
         const memory = [
             off.text || undefined,

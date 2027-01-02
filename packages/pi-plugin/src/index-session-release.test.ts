@@ -914,9 +914,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             await status?.("", { ...ctx, hasUI: false });
             await status?.("", { ...ctx, hasUI: true });
             const name = "eidnara.jsonc";
-            const stored = row.said({ user: name, project: name }, true);
+            const harness = "Pi";
+            const stored = row.said({ user: name, project: name, harness }, true);
             // Without a dialog, as where Pi's own compaction is left in place, the text stands in its stead.
-            const said = shown.length > 0 ? row.said({ user, project }) : stored;
+            const said = shown.length > 0 ? row.said({ user, project, harness }) : stored;
             for (const word of stored) expect(texts[0]).toContain(word);
             for (const word of said) expect(shown[0] ?? texts[1]).toContain(word);
             for (const word of row.unsaid)

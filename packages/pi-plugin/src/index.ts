@@ -1206,7 +1206,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // Nothing said outside of a project is taken, whatever a file says.
                 projectCaptureOff: identity ? projectCaptureOffText(cfg) : undefined,
                 storedProjectCaptureOff: identity ? projectCaptureOffText(cfg, true) : undefined,
-                projectSwitchesOff: identity ? cfg.projectSwitchesOff : undefined,
+                loadedOff: {
+                    ...(identity && { projectSwitchesOff: cfg.projectSwitchesOff }),
+                    startMark: userFile,
+                },
                 standingNotice: refusedNotices.get(readableSessionId(ctx) ?? ""),
                 memoryNotice: memoryExtractionNotice(cfg, admission),
                 unreadFileNotice: [

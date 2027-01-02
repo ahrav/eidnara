@@ -26,7 +26,6 @@ import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { waitsForUser } from "./summarizer-failure";
-import { switchedOff } from "./switched-off";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
@@ -501,13 +500,12 @@ const STILL_SUMMARIZED =
  * Whether nothing in this `session.status` keeps the daemon from a next summary. Eidnara folds the session, and no change
  * to the harness's own compaction waits, which comes of a user's no or of no model; no stall is noted, Pi has a model of
  * the chain, and nothing at the last try waits for the user. A stall is noted once a summary is due, so a no of the user's
- * shows there later than it holds, and the user's file is asked as well.
+ * shows here later than it holds.
  */
 function isStillSummarized(status: unknown): boolean {
     const { summary, refused_models: refused } = record(status) ?? {};
     const { applied, pending, stalled } = parseDaemonFoldAuthority(summary);
-    const isOff = switchedOff([], summary).stopsSummaries;
-    const isStopped = isOff || stalled || record(refused)?.summarizer_stopped === true;
+    const isStopped = stalled || record(refused)?.summarizer_stopped === true;
     const isFailing = waitsForUser(status);
     return applied === "eidnara" && pending?.target !== "native" && !isStopped && !isFailing;
 }
@@ -519,10 +517,8 @@ function waitingStatusText(
     isSummarized?: boolean,
 ): string | undefined {
     const isOff = saysCaptureOff(status);
-    // What the project's file alone keeps from memory can be read later, and not under a no of the user's own.
-    const isOwnNo = projectOff && switchedOff([], record(status)?.summary).stopsMemory;
     const own =
-        (isOwnNo ? undefined : projectOff) ??
+        projectOff ??
         "Automatic capture is off: it takes nothing from what you say in this session now.";
     const off = isSummarized ? `${own} ${STILL_SUMMARIZED}` : own;
     const waits = waitingIn(status);

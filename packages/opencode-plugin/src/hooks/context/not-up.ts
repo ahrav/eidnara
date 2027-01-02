@@ -54,7 +54,7 @@ export function isBehindUpdate(error: unknown): boolean {
  */
 const UNSERVED_STATUS_MS = 2_000;
 
-/** What `/eidnara-status` says while the daemon is not up yet. Behind it stands at most what the files switch off. */
+/** What `/eidnara-status` says, and nothing beside it, while the daemon is not up yet. */
 export const NOT_UP_STATUS =
     "## Eidnara Status: Unavailable\n\n" +
     "Eidnara's daemon is not up yet: it is still starting. Memory is off in this session until then.";

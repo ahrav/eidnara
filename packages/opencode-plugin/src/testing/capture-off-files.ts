@@ -135,6 +135,34 @@ export function saidWhileOff(
     return `Memory is off (memory.enabled = false${named.join(" and")}), and nothing you say in this session is stored as a memory while it is off. ${said}`;
 }
 
+/** The sentences on each switch that `files` hold off, as a dialog of OpenCode's has them ahead of {@link saidWhileOff}. */
+export function switchesSaid(
+    { user, beside, project }: CaptureOffFiles,
+    paths: { user: string; project: string },
+): string {
+    const offIn = (enabled: unknown, memory: Record<string, unknown> = {}): string =>
+        [
+            ["enabled", enabled] as const,
+            ...["enabled", "auto_promote", "auto_capture"].map(
+                (key) => [`memory.${key}`, memory[key]] as const,
+            ),
+        ]
+            .filter(([, value]) => value !== undefined && value !== true)
+            .map(([name, value]) =>
+                value === false ? `\`${name}: false\`` : `\`${name}\` (in a wrong form)`,
+            )
+            .join(", ");
+    const own = offIn(beside?.enabled, user);
+    const theirs = offIn(undefined, project);
+    return [
+        own && `Switched off in your own file ${paths.user}: ${own}.`,
+        theirs &&
+            `Switched off in the project's file ${paths.project}, as the file stood when OpenCode started: ${theirs}.`,
+    ]
+        .filter(Boolean)
+        .join(" ");
+}
+
 /** Writes the files, the user's below `configHome`, and returns the path of the project's. */
 export function writeCaptureOffFiles(
     { user, beside, project }: CaptureOffFiles,

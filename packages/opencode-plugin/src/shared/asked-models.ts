@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { loadUserTierConfigDetailed, type UserTierLoad } from "../config";
-import { homeFault, resolveEidnaraUserConfigPath } from "../config/config-paths";
+import { homeFault, leadsNowhere, resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     emptyChainCause,
     literalChainModel,
@@ -62,6 +62,8 @@ export function userFileMark(): string {
         const path = userPath();
         const found = path === undefined ? undefined : statSync(path, { throwIfNoEntry: false });
         if (found) return `${path} ${found.ino} ${found.mtimeMs} ${found.ctimeMs} ${found.size}`;
+        // No file is there, or a link to none, which is no missing file.
+        if (path && leadsNowhere(path)) return `${path} leads nowhere`;
     } catch {}
     return "none";
 }
@@ -83,6 +85,16 @@ export function namesInUserFile(): string {
     const isRead = !isFleeting || principal !== undefined;
     counted = { mark: isRead ? mark : "", names, principal, isFleeting, ...more };
     return names;
+}
+
+/**
+ * `status`, whose daemon was asked at `askedAt` with its look at the user's file, or nothing where it says that capture is
+ * on and that file was changed since. A daemon that says another word says it by itself.
+ */
+export function unlessEdited<T extends { capture?: unknown }>(status: T | null, askedAt?: number) {
+    // The time of the last change stands ahead of the size. Where no file is, there is none, and no number.
+    const changedAt = Number(userFileMark().split(" ").at(-2));
+    return status?.capture === "on" && changedAt >= (askedAt ?? Infinity) ? undefined : status;
 }
 
 /** What the last read of the user's file found, which is made again where the mark of the file changed. */

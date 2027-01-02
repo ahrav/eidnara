@@ -21,6 +21,7 @@ import { configurePrincipal, HostModuleTransport } from "../hooks/context/module
 import { closeReadOnlySessionDb } from "../hooks/context/read-session-db";
 import { askRootAgain } from "../hooks/context/session-directory";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
+import { userFileMark } from "../shared/asked-models";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
 import { type PluginFoldAuthority, pluginFoldAuthority } from "../shared/fold-authority-status";
@@ -47,6 +48,7 @@ import {
     CAPTURE_IS_OFF as CAPTURE_OFF,
     CAPTURE_OFF_FILES,
     saidWhileOff,
+    switchesSaid,
     writeCaptureOffFiles,
 } from "../testing/capture-off-files";
 import { CAPTURE_QUEUE, ONE_RESTS } from "../testing/capture-queue-block";
@@ -61,7 +63,7 @@ import {
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import { ALICE, ALICE_LINE, evenBlanks, memoryReadsAs } from "../testing/named-person";
-import { besideSwitches, SWITCHED_OFF_ROWS } from "../testing/switched-off-table";
+import { SWITCHED_OFF_ROWS } from "../testing/switched-off-table";
 import { UPDATED_SENTENCE } from "../testing/updated-package";
 import {
     BoundedTtlCache,
@@ -529,8 +531,7 @@ describe("registerRpcHandlers", () => {
         process.env.XDG_CONFIG_HOME = join(root, "config");
         try {
             const file = writeCaptureOffFiles(files, process.env.XDG_CONFIG_HOME, root);
-            const { memory, memoryOffSources, captureOffSources, isOffByUser } =
-                inspectPluginConfig(root).config;
+            const { memory, ...sources } = inspectPluginConfig(root).config;
             const liveSessionState = createLiveSessionState();
             liveSessionState.subagentSessions.add("ses-handler-child");
             liveSessionState.subagentSessions.add("ses-handler-child-below");
@@ -546,22 +547,17 @@ describe("registerRpcHandlers", () => {
                 root,
                 (id) => (id.endsWith("below") ? below : root),
                 undefined,
-                { memoryOffSources, captureOffSources, isOffByUser },
+                sources,
             );
             const noticeOf = async (sessionId: string) =>
-                besideSwitches(
-                    (
-                        (await handlers.get("status-detail")?.({
-                            sessionId,
-                        })) as unknown as StatusDetail
-                    ).memoryNotice,
-                );
+                ((await handlers.get("status-detail")?.({ sessionId })) as unknown as StatusDetail)
+                    .memoryNotice;
             const user = join(root, "config", "eidnara", "eidnara.jsonc");
             const both = { user, project: file };
             for (const sessionId of ["ses-handler-capture-off", "ses-handler-below"])
                 expect([sessionId, await noticeOf(sessionId)]).toEqual([
                     sessionId,
-                    saidWhileOff(files, files.said(file), both),
+                    `${switchesSaid(files, both)} ${saidWhileOff(files, files.said(file), both)}`,
                 ]);
             // A subagent's words are never taken, so nothing says that they can be read later, and its file is named.
             const own =
@@ -569,7 +565,7 @@ describe("registerRpcHandlers", () => {
             for (const sessionId of ["ses-handler-child", "ses-handler-child-below"])
                 expect([sessionId, await noticeOf(sessionId)]).toEqual([
                     sessionId,
-                    saidWhileOff(files, own, both),
+                    `${switchesSaid(files, both)} ${saidWhileOff(files, own, both)}`,
                 ]);
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
@@ -871,6 +867,7 @@ describe("registerRpcHandlers", () => {
             const user = join(root, "config", "eidnara", "eidnara.jsonc");
             const project = join(directory, ".eidnara", "eidnara.jsonc");
             const edit = row.write({ user, project });
+            const startMark = userFileMark();
             const loaded = inspectPluginConfig(directory);
             const { memory, compaction, history_summarizer } = loaded.config;
             const ask = async (status: RustSessionStatus | Error) => {
@@ -883,7 +880,7 @@ describe("registerRpcHandlers", () => {
                     directory,
                     (id) => (id === "ses-elsewhere" ? root : directory),
                     undefined,
-                    loaded.config,
+                    { ...loaded.config, startMark },
                 );
                 await handlers.get("status-detail")?.({ sessionId: "ses-before-the-edit" });
                 edit?.();
@@ -899,7 +896,7 @@ describe("registerRpcHandlers", () => {
                 ...row.status(user),
             })) as unknown as StatusDetail;
             const said = `${detail.captureStatus} ${detail.memoryNotice}`;
-            const words = row.said({ user, project });
+            const words = row.said({ user, project, harness: "OpenCode" });
             for (const word of words) expect(said).toContain(word);
             for (const word of row.unsaid) expect(said).not.toContain(word);
             // A daemon that gives no answer takes none of the files' words with it.
@@ -977,7 +974,7 @@ describe("registerRpcHandlers", () => {
                 const detail = answer as unknown as StatusDetail;
                 // A status that failed says nothing of capture either.
                 expect(detail.inputTokens).toBe(42_000);
-                const texts = [detail.captureStatus, besideSwitches(detail.memoryNotice)];
+                const texts = [detail.captureStatus, detail.memoryNotice];
                 return texts.flatMap((text) => text?.replace(file, "FILE") ?? []);
             };
             expect(await said()).toEqual(under);
@@ -996,7 +993,8 @@ describe("registerRpcHandlers", () => {
                 join(root, "config", "eidnara", "eidnara.jsonc"),
                 JSON.stringify({ ...chain, enabled: false }),
             );
-            expect(await said()).toEqual(under);
+            const own = `Switched off in your own file ${join(root, "config", "eidnara", "eidnara.jsonc")}: \`enabled: false\`.`;
+            expect(await said()).toEqual([[own, ...under].join(" ")]);
         } finally {
             if (hostFlag === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
             else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = hostFlag;

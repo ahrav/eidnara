@@ -240,6 +240,7 @@ const server: Plugin = async (ctx) => {
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
         return {};
     }
+    loadedPluginConfig.config.startMark = userFile;
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
     /** For a notice that is kept beside the queue, whose `show` takes what still holds of it. */

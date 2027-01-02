@@ -673,8 +673,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     projectCaptureOff?: (sessionId: string) => string | undefined;
     /** That memory is off by the files of the session. An `unread` one is told in the toast of a daemon that is not up too. */
     memoryOff?: (sessionId: string) => ReturnType<typeof sessionMemoryOff>;
-    /** The switches that the project's file turns off, for a session of this project. */
-    projectSwitchesOff?: (sessionId: string) => LoadedOffSources["projectSwitchesOff"];
+    /** What `switchedOff` takes of the load, without the project's file where the session is of another project. */
+    loadedOff?: (sessionId: string) => LoadedOffSources;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
     /** What a notice said of the session's requests, as long as it holds. */
@@ -908,9 +908,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     // With no dialog named it is a toast, unless toasts are off, and leaves the keys to a user who types on.
                     if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
                         const staysOff = deps.memoryOff?.(sessionId).unread ? STAYS_OFF_STATUS : "";
-                        const { stored } = switchedOff(deps.projectSwitchesOff?.(sessionId));
-                        const text = `${NOT_UP_STATUS}${staysOff} ${stored}`.trimEnd();
-                        reply(deps, { ...target, isPassing: true }, text);
+                        reply(deps, { ...target, isPassing: true }, NOT_UP_STATUS + staysOff);
                     }
                     statusError = error instanceof Error ? error.message : String(error);
                 }
@@ -1000,13 +998,14 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
-                const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
+                const off = switchedOff(deps.loadedOff?.(sessionId), rustStatus?.summary);
+                if (off.stored) lines.push("", off.stored);
+                const isUntold = isSubagent || !off.isKnown;
+                const projectOff = isUntold ? undefined : deps.projectCaptureOff?.(sessionId);
                 const isRootKnown = named === projectRoot;
                 const counted = statusOfRoot(rustStatus, isRootKnown);
-                const off = switchedOff(deps.projectSwitchesOff?.(sessionId), rustStatus?.summary);
-                if (off.stored) lines.push("", off.stored);
                 const noFold =
-                    isSubagent || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);
+                    isUntold || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);
                 const { unread, written } = deps.memoryOff?.(sessionId) ?? {};
                 const memory = [
                     unread ?? memoryOffBeside(rustStatus, written, projectOff),

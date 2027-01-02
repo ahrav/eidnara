@@ -761,6 +761,8 @@ export interface LoadedOffSources {
     isOffByUser?: true;
     /** The switches that the project's file turns off, as the load read it. The daemon has them from the route's opening. */
     projectSwitchesOff?: readonly SwitchOff[];
+    /** The `userFileMark` of ahead of the harness's first load, which the harness sets. */
+    startMark?: string;
 }
 
 /**

@@ -6,7 +6,7 @@ import {
     statusTimeoutMs,
 } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
-import { userFileMark } from "@eidnara/opencode/shared/asked-models";
+import { unlessEdited } from "@eidnara/opencode/shared/asked-models";
 import { newNameLine } from "@eidnara/opencode/shared/changed-name";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { editsAloneText } from "@eidnara/opencode/shared/fold-authority-status";
@@ -126,7 +126,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     looks ? statusTimeoutMs(deps.moduleClient, sessionId) : undefined,
                 )) as RustSessionStatus;
 
-            const mark = userFileMark();
+            // No look at the home ahead of the call. The clock is cut to a millisecond, and a file's time is not.
+            const askedAt = Date.now() + 1;
             let daemonStatus: RustSessionStatus | null = null;
             let statusError: string | undefined;
             try {
@@ -136,8 +137,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 sessionLog(sessionId, `rust session.status failed: ${statusError}`);
                 logFact("error", errorFields(error), sessionId);
                 if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
-                    const { stored } = switchedOff(dialogDeps.projectSwitchesOff);
-                    answer(ctx, `${NOT_UP_STATUS} ${stored}`.trimEnd(), "info");
+                    answer(ctx, NOT_UP_STATUS, "info");
                     return;
                 }
             }
@@ -152,10 +152,10 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     // The daemon looks at the user's file as the dialog opens, and not each second that it is open. What that
                     // look found stands until a later answer says another word, or until another connection takes the place of
                     // that one, whose daemon has not looked. No other word is kept: an answer without a look says it as long
-                    // as it holds. Nor does it stand once the user's file was edited.
+                    // as it holds.
                     const { capture } = daemonStatus;
                     let found = capture === "on" || capture === "unanswered" ? { capture } : {};
-                    const opened = { ...dialogDeps, queue: () => queue };
+                    const opened = { ...dialogDeps, askedAt, queue: () => queue };
                     const isShown = await showStatusDialog(pi, ctx, opened, {
                         initial: daemonStatus,
                         read: async () => {
@@ -163,8 +163,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                             queue = undefined;
                             const answer = await readDaemonStatus(false);
                             const isAnother = deps.moduleClient.generation?.() !== connection;
-                            const isEdited = userFileMark() !== mark;
-                            if (isAnother || isEdited || answer.capture !== undefined) found = {};
+                            if (isAnother || answer.capture !== undefined) found = {};
                             queue = await deps.moduleClient.captureQueue?.();
                             return { ...found, ...answer };
                         },
@@ -240,14 +239,14 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     }
                     lines.push(...notes);
                 }
-                const projectOff = dialogDeps.storedProjectCaptureOff;
-                const off = switchedOff(dialogDeps.projectSwitchesOff, daemonStatus?.summary);
+                const off = switchedOff(dialogDeps.loadedOff, daemonStatus?.summary);
+                const projectOff = off.isKnown ? dialogDeps.storedProjectCaptureOff : undefined;
                 if (off.text) lines.push("", off.text);
                 const memory = [
                     memoryOffBeside(daemonStatus, dialogDeps.storedMemoryOff, projectOff),
                     dialogDeps.standingNotice,
                     captureStatusText(
-                        daemonStatus,
+                        unlessEdited(daemonStatus, askedAt),
                         dialogDeps.offersCapture === true,
                         !person && !changed,
                     ),
@@ -256,7 +255,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         dialogDeps.memoryNotice,
                         projectOff,
                         undefined,
-                        Boolean(deps.compactionOff) || deps.foldsNothing?.(),
+                        !off.isKnown || Boolean(deps.compactionOff) || deps.foldsNothing?.(),
                         dialogDeps.offersCapture === false ? undefined : queue,
                     ),
                 ].filter((text) => text !== undefined);

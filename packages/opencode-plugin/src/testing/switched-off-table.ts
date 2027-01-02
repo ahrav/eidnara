@@ -3,11 +3,12 @@
  * harnesses says then. The files are real. The daemon's answer is made up of what its code gives for the file that it
  * reads: `capture` is off for a switch of memory and for `enabled`, and a stall has its cause once a summary was due.
  */
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMPACTION_ENABLED_PATH } from "../config/agent-disable";
 
-type Switch = [Record<string, unknown>, string?];
+type Settings = Record<string, unknown>;
+type Switch = [Settings, string?];
 const CHAIN = { model: "provider/m" };
 /** The settings of each switch, and the cause that the daemon gives for a summary that it does not make by it. */
 const SWITCHES = {
@@ -30,14 +31,21 @@ const PLACES = [
     "the harness's other file alone",
 ] as const;
 
+interface Paths {
+    user: string;
+    project: string;
+    /** The name of the harness in a text. */
+    harness: string;
+}
+
 export interface SwitchedOffRow {
     name: string;
     /** Writes the files as they stand at the start, and gives the edit that follows under the open session, if any. */
-    write: (paths: { user: string; project: string }) => (() => void) | undefined;
+    write: (paths: Omit<Paths, "harness">) => (() => void) | undefined;
     /** What the daemon answers, which reads `user` or a file of its own. */
     status: (user: string) => { capture: string; summary: string };
     /** The words that the status has, and those that it has not. A text that is stored names no directory. */
-    said: (paths: { user: string; project: string }, isStored?: boolean) => string[];
+    said: (paths: Paths, isStored?: boolean) => string[];
     unsaid: string[];
 }
 
@@ -45,237 +53,214 @@ const DAEMON_FILE = "/srv/daemon/eidnara/eidnara.jsonc";
 const SUMMARIZED = "is still summarized";
 const LATER = "can still be read into memory later";
 
-function save(file: string, settings: object): void {
+const inOwn = ({ user }: Paths, says: string): string =>
+    `Switched off in your own file ${user}: ${says}.`;
+const inProject = ({ project, harness }: Paths, says: string): string =>
+    `Switched off in the project's file ${project}, as the file stood when ${harness} started: ${says}.`;
+
+function save(file: string, settings: Settings | string): void {
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(settings));
+    writeFileSync(file, typeof settings === "string" ? settings : JSON.stringify(settings));
 }
 
+const answer = (capture: string, file: string, stall = "") => ({
+    capture,
+    summary: `fold authority eidnara${stall}; user config encoded:${encodeURIComponent(file)}; session ses (last active 0s ago)`,
+});
+
+/**
+ * A row whose files stand as `user` and `project` at the start, and whose user's file becomes `edit` under the open session.
+ * Where no file is given the user's names a summarizer alone. The daemon reads that file and takes it for a no.
+ */
 function row(
+    name: string,
+    { user = {}, project, edit }: { user?: Settings; project?: Settings; edit?: Settings | string },
+    said: SwitchedOffRow["said"],
+    unsaid: string[] = [SUMMARIZED, LATER],
+    status: SwitchedOffRow["status"] = (file) => answer("off", file),
+): SwitchedOffRow {
+    return {
+        name,
+        write: (paths) => {
+            save(paths.user, { history_summarizer: CHAIN, ...user });
+            if (project) save(paths.project, project);
+            return edit === undefined ? undefined : () => save(paths.user, edit);
+        },
+        status,
+        said,
+        unsaid,
+    };
+}
+
+/** The row of one switch in one place; none where the place is none for it. */
+function rowOf(
     key: string,
     [settings, stall]: Switch,
     place: (typeof PLACES)[number],
     isDue: boolean,
 ): SwitchedOffRow[] {
-    const isOfMemory = key.startsWith("memory.");
+    const isOfCapture = key.startsWith("memory.") || key === "enabled: false";
     const isOfProject = place === "the project's file";
+    const isOfStart = place === "the user's file as the harness starts";
     // No status stands in a harness that starts with `enabled` off, and a project's file has no say on summaries.
-    if (key === "enabled: false" && place === "the user's file as the harness starts") return [];
-    if (isOfProject && !isOfMemory && key !== "enabled: false") return [];
+    if (key === "enabled: false" && isOfStart) return [];
+    if (isOfProject && !isOfCapture) return [];
     if (isDue && (stall === undefined || isOfProject)) return [];
-    const isOther = place.includes("other file");
-    const daemonSays = place !== "the harness's other file alone";
-    const isOff = { history_summarizer: CHAIN, ...settings };
-    return [
-        {
-            name: `${key} in ${place}${isDue ? ", a summary due" : ""}`,
-            write: ({ user, project }) => {
-                // A harness that starts with `enabled` off has no status.
-                const isLater =
-                    place === "the user's file under an open session" ||
-                    (!daemonSays && key === "enabled: false");
-                const isOwn =
-                    place === "the user's file as the harness starts" || !(daemonSays || isLater);
-                save(user, isOwn ? isOff : { history_summarizer: CHAIN });
-                if (isOfProject) save(project, settings);
-                return isLater ? () => save(user, isOff) : undefined;
-            },
-            status: (user) => {
-                const cause =
-                    isDue && daemonSays ? `, summarizer stalled (${stall} at the last pass)` : "";
-                const isCaptureOff = daemonSays && (isOfMemory || key === "enabled: false");
-                return {
-                    capture: isCaptureOff ? "off" : "on",
-                    summary: `fold authority eidnara${cause}; user config ${isOther ? DAEMON_FILE : user}; session ses (last active 0s ago)`,
-                };
-            },
-            said: ({ user, project }, isStored = false) => {
-                const own = `Switched off in your own file ${user}: \`${key}\`.`;
-                const theirs = `Switched off in the project's file ${project}: \`${key}\`.`;
-                const named = isOfProject ? [theirs] : place.startsWith("the daemon") ? [] : [own];
-                // A switch of memory stops no summary.
-                if (isOfMemory && daemonSays) named.push(SUMMARIZED);
-                if (!isOther) return named;
-                const both = isStored ? ["reads another file as your own"] : [user, DAEMON_FILE];
-                // The daemon names no switch for a summary that it does not make for want of a model.
-                const isToldBy = isDue && daemonSays && !key.startsWith("history");
-                const told = isToldBy ? [`${key.split(":")[0]} is off in the user's file`] : [];
-                return [...named, ...both, ...told];
-            },
-            unsaid: [
-                // The daemon's stall takes the sentence out by itself.
-                ...(isOther && isDue && daemonSays ? [SUMMARIZED] : []),
-                ...(isOfProject ? ["Switched off in your own file"] : []),
-                ...(place.startsWith("the daemon") ? ["Switched off in"] : []),
-                ...(isOther || isOfMemory || isOfProject ? [] : [SUMMARIZED]),
-            ],
-        },
-    ];
-}
-
-/** The user's file is turned into `text` under an open session, and the daemon reads that file and takes it for a no. */
-function edited(
-    name: string,
-    text: string,
-    wrong: string[],
-    summaries: string[] = [],
-): SwitchedOffRow {
-    return {
-        name: `${name}, in the user's file`,
-        write: ({ user }) => {
-            save(user, { history_summarizer: CHAIN });
-            return () => writeFileSync(user, text);
-        },
-        status: (user) => ({
-            capture: "off",
-            summary: `fold authority eidnara; user config ${user}; session ses`,
-        }),
-        said: ({ user }) => [
-            ...wrong.map(
-                (at) => `Switched off in your own file ${user}: \`${at}\` (in a wrong form).`,
-            ),
-            ...summaries,
-        ],
-        unsaid: [
-            ...(wrong.length > 0 ? [] : ["Switched off in"]),
-            ...(summaries.length > 0 ? [] : [SUMMARIZED]),
-        ],
+    const isInDaemons = place === "the daemon's other file alone";
+    const isInHarnesses = place === "the harness's other file alone";
+    // A switch of summaries alone leaves capture on, and no status speaks of summaries then. So the project turns capture off.
+    const project = isOfCapture ? undefined : { memory: { auto_capture: false } };
+    const edit = { history_summarizer: CHAIN, ...settings };
+    const cause = isDue && !isInHarnesses ? `, summarizer stalled (${stall} at the last pass)` : "";
+    const isOn = isInHarnesses && isOfCapture;
+    const files = {
+        ...(isOfStart && { user: settings }),
+        ...(isOfProject ? { project: settings } : project && { project }),
+        ...((isInHarnesses || place === "the user's file under an open session") && { edit }),
     };
+    // A project's no to memory or to capture, and no no of the user's own to them.
+    const isLater =
+        (isOfStart && !isOfCapture) || (isOfProject && /^memory\.(enabled|auto_capture)/.test(key));
+    const isSummarized = isOfProject || (isOfStart && isOfCapture);
+    const said: SwitchedOffRow["said"] = (paths, isStored = false) => [
+        ...(isOfProject || isInDaemons ? [] : [inOwn(paths, `\`${key}\``)]),
+        ...(isOfProject ? [inProject(paths, `\`${key}\``)] : []),
+        ...(project ? [inProject(paths, "`memory.auto_capture: false`")] : []),
+        ...(isSummarized ? [SUMMARIZED] : []),
+        ...(isLater ? [LATER] : []),
+        ...(isInDaemons || isInHarnesses ? ["reads another file as your own"] : []),
+        ...((isInDaemons || isInHarnesses) && !isStored ? [paths.user, DAEMON_FILE] : []),
+        // The daemon names no switch for a summary that it does not make for want of a model.
+        ...(isInDaemons && isDue && !key.startsWith("history")
+            ? [`At the daemon's last look, ${key.split(":")[0]} is off in the user's file`]
+            : []),
+    ];
+    const unsaid = [
+        ...(isSummarized ? [] : [SUMMARIZED]),
+        ...(isLater ? [] : [LATER]),
+        ...(isOfProject || isInDaemons ? ["Switched off in your own file"] : []),
+    ];
+    const name = `${key} in ${place}${isDue ? ", a summary due" : ""}`;
+    const daemons = isInDaemons || isInHarnesses ? () => DAEMON_FILE : (user: string) => user;
+    const status = (user: string) => answer(isOn ? "on" : "off", daemons(user), cause);
+    return [row(name, files, said, unsaid, status)];
 }
 
-/** `text` without the sentences on the switches that are off, for a test of the words behind them. */
-export function besideSwitches(text: string | undefined): string | undefined {
-    return text?.replace(/Switched off in .*?[`)]\.(?: |$)/g, "") || undefined;
-}
+const wrong = (...names: string[]) =>
+    names.map((name) => `\`${name}\` (in a wrong form)`).join(", ");
+const OFF_IN_PROJECT = { memory: { auto_capture: false } };
+/** An edit that leaves open what the daemon takes of the file: the project's switch is named and nothing beside it. */
+const inDoubt = (name: string, edit: Settings | string): SwitchedOffRow =>
+    row(name, { project: OFF_IN_PROJECT, edit }, (paths) => [
+        inProject(paths, "`memory.auto_capture: false`"),
+    ]);
 
-export const SWITCHED_OFF_ROWS: readonly SwitchedOffRow[] = Object.entries<Switch>(SWITCHES)
-    .flatMap(([key, by]) =>
-        PLACES.flatMap((place) => [false, true].flatMap((isDue) => row(key, by, place, isDue))),
-    )
-    .concat({
-        name: "every switch in the user's file, and two in the project's",
-        write: ({ user, project }) => {
-            save(user, { history_summarizer: CHAIN });
-            save(project, { memory: { enabled: false, auto_capture: false } });
-            return () =>
-                save(user, {
-                    enabled: false,
-                    memory: { enabled: false, auto_promote: false, auto_capture: "no" },
-                    compaction: { enabled: false },
-                    history_summarizer: { ...CHAIN, disable: true },
-                });
+export const SWITCHED_OFF_ROWS: readonly SwitchedOffRow[] = [
+    ...Object.entries<Switch>(SWITCHES).flatMap(([key, by]) =>
+        PLACES.flatMap((place) => [false, true].flatMap((isDue) => rowOf(key, by, place, isDue))),
+    ),
+    row(
+        "every switch in the user's file, and two in the project's",
+        {
+            project: { memory: { enabled: false, auto_capture: false } },
+            edit: {
+                enabled: false,
+                memory: { enabled: false, auto_promote: false, auto_capture: "no" },
+                compaction: { enabled: false },
+                history_summarizer: { ...CHAIN, disable: true },
+            },
         },
-        status: (user) => ({
-            capture: "off",
-            summary: `fold authority eidnara; user config ${user}; session ses`,
-        }),
-        said: ({ user, project }) => [
-            `Switched off in your own file ${user}: \`enabled: false\`, \`memory.enabled: false\`, \`memory.auto_promote: false\`, \`memory.auto_capture\` (in a wrong form), \`${COMPACTION_ENABLED_PATH}: false\`, \`history_summarizer.disable: true\`.`,
-            `Switched off in the project's file ${project}: \`memory.enabled: false\`, \`memory.auto_capture: false\`.`,
+        (paths) => [
+            inOwn(
+                paths,
+                `\`enabled: false\`, \`memory.enabled: false\`, \`memory.auto_promote: false\`, ${wrong("memory.auto_capture")}, \`${COMPACTION_ENABLED_PATH}: false\`, \`history_summarizer.disable: true\``,
+            ),
+            inProject(paths, "`memory.enabled: false`, `memory.auto_capture: false`"),
         ],
-        unsaid: [SUMMARIZED, LATER],
-    })
-    .concat(
-        edited("a word for the false of enabled", '{ "enabled": "false" }', ["enabled"]),
-        edited("no object at memory", '{ "memory": false }', ["memory"], [SUMMARIZED]),
-        edited("no object at compaction", '{ "compaction": "off" }', ["compaction"]),
-        edited("a word for the true of disable", '{ "history_summarizer": { "disable": "yes" } }', [
-            "history_summarizer.disable",
-        ]),
-        edited("a file that is no JSON", "{", []),
-        edited("an unknown key", '{ "nope": 1 }', []),
-    )
-    .concat({
-        name: "a word for the false of enabled in the project's file, and a switch that no project has",
-        write: ({ user, project }) => {
-            save(user, { history_summarizer: CHAIN });
-            save(project, {
+    ),
+    row("a word for the false of enabled", { edit: { enabled: "false" } }, (paths) => [
+        inOwn(paths, wrong("enabled")),
+    ]),
+    row("no object at two blocks", { edit: { memory: false, compaction: "off" } }, (paths) => [
+        inOwn(paths, wrong("memory", "compaction")),
+    ]),
+    row(
+        "a word for the true of disable",
+        { edit: { history_summarizer: { disable: "yes" } } },
+        (paths) => [inOwn(paths, wrong("history_summarizer.disable"))],
+    ),
+    row(
+        "a user's file that is refused in part from the start",
+        { user: { compaction: { edits: "bad" } }, project: OFF_IN_PROJECT },
+        (paths) => [inProject(paths, "`memory.auto_capture: false`")],
+    ),
+    inDoubt("a user's file that is no JSON any more", "{"),
+    inDoubt("a user's file with an unknown key by now", { nope: 1 }),
+    inDoubt("a user's file with another summarizer by now", {
+        history_summarizer: { model: "p/n" },
+    }),
+    row(
+        "a word for the false of enabled in the project's file, and two switches that no project has",
+        {
+            project: {
                 enabled: "no",
                 compaction: { enabled: false },
                 history_summarizer: { disable: true },
-            });
+            },
+        },
+        (paths) => [inProject(paths, wrong("enabled")), SUMMARIZED],
+        [LATER, "history_summarizer.disable: true"],
+    ),
+    {
+        ...row(
+            "a token for the name of a switch, which the daemon does not know for one",
+            { user: { memory: { "{env:EIDNARA_TEST_SWITCH}": false } } },
+            (paths) => [inOwn(paths, "`memory.auto_capture: false`")],
+        ),
+        write: ({ user }) => {
+            process.env.EIDNARA_TEST_SWITCH = "auto_capture";
+            save(
+                user,
+                `{ "history_summarizer": { "model": "provider/m" }, "memory": { "{env:EIDNARA_TEST_SWITCH}": false } }`,
+            );
             return undefined;
         },
-        status: (user) => ({
-            capture: "off",
-            summary: `fold authority eidnara; user config ${user}; session ses`,
-        }),
-        said: ({ project }) => [
-            `Switched off in the project's file ${project}: \`enabled\` (in a wrong form).`,
-        ],
-        unsaid: ["history_summarizer.disable: true"],
-    })
-    .concat({
-        name: "memory.auto_capture: false in the project's file, beside a user's file that is refused",
+    },
+    {
+        ...row(
+            "a link that leads nowhere in the place of no file",
+            { project: OFF_IN_PROJECT },
+            (paths) => [inProject(paths, "`memory.auto_capture: false`")],
+        ),
         write: ({ user, project }) => {
-            save(user, { history_summarizer: CHAIN });
-            save(project, { memory: { auto_capture: false } });
-            return () => save(user, { compaction: { nope: 1 } });
+            save(project, OFF_IN_PROJECT);
+            mkdirSync(dirname(user), { recursive: true });
+            rmSync(user, { force: true });
+            return () => {
+                rmSync(user, { force: true });
+                symlinkSync(join(dirname(user), "gone"), user);
+            };
         },
-        status: (user) => ({
-            capture: "off",
-            summary: `fold authority eidnara; user config ${user}; session ses`,
-        }),
-        said: ({ project }) => [
-            `Switched off in the project's file ${project}: \`memory.auto_capture: false\`.`,
-            LATER,
-        ],
-        unsaid: [SUMMARIZED],
-    })
-    .concat({
-        name: "enabled: false in the file that the daemon reads by another path",
+    },
+    {
+        ...row(
+            "a switch in the user's file, which the daemon reads by another path",
+            { user: { memory: { auto_capture: false } } },
+            (paths) => [inOwn(paths, "`memory.auto_capture: false`"), SUMMARIZED],
+            [LATER, "Eidnara's daemon reads"],
+            (user) => answer("off", join(dirname(dirname(user)), "linked", "eidnara.jsonc")),
+        ),
         write: ({ user }) => {
-            save(user, { history_summarizer: CHAIN });
+            save(user, { history_summarizer: CHAIN, memory: { auto_capture: false } });
             symlinkSync(dirname(user), join(dirname(dirname(user)), "linked"));
-            return () => save(user, { enabled: false, history_summarizer: CHAIN });
+            return undefined;
         },
-        status: (user) => ({
-            capture: "off",
-            summary: `fold authority eidnara; user config ${join(dirname(dirname(user)), "linked", "eidnara.jsonc")}; session ses`,
-        }),
-        said: ({ user }) => [`Switched off in your own file ${user}: \`enabled: false\`.`],
-        unsaid: [SUMMARIZED, "Eidnara's daemon reads"],
-    })
-    .concat({
-        name: "enabled: false in the harness's other file, and memory off in the daemon's",
-        write: ({ user }) => {
-            save(user, { history_summarizer: CHAIN });
-            return () => save(user, { enabled: false, history_summarizer: CHAIN });
-        },
-        status: () => ({
-            capture: "off",
-            summary: `fold authority eidnara; user config ${DAEMON_FILE}; session ses`,
-        }),
-        said: ({ user }, isStored = false) => [
-            `Switched off in your own file ${user}: \`enabled: false\`.`,
-            ...(isStored ? [] : [DAEMON_FILE]),
-            SUMMARIZED,
-        ],
-        unsaid: [],
-    })
-    .concat({
-        name: "enabled: false in the user's file, which the daemon does not say that it reads",
-        write: ({ user }) => {
-            save(user, { history_summarizer: CHAIN });
-            return () => save(user, { enabled: false, history_summarizer: CHAIN });
-        },
-        status: () => ({
-            capture: "off",
-            summary: "fold authority eidnara; user config none; session ses",
-        }),
-        said: ({ user }) => [
-            `Switched off in your own file ${user}: \`enabled: false\`.`,
-            SUMMARIZED,
-        ],
-        unsaid: ["Eidnara's daemon reads"],
-    })
-    .concat({
-        name: "nothing",
-        write: ({ user }) =>
-            void save(user, { history_summarizer: CHAIN, memory: { enabled: true } }),
-        status: (user) => ({
-            capture: "on",
-            summary: `fold authority eidnara; user config ${user}; session ses`,
-        }),
-        said: () => ["Capture is on"],
-        unsaid: ["Switched off in", "Eidnara's daemon reads"],
-    });
+    },
+    row(
+        "nothing",
+        { user: { memory: { enabled: true } } },
+        () => ["Capture is on"],
+        ["Switched off in", "Eidnara's daemon reads"],
+        (user) => answer("on", user),
+    ),
+];

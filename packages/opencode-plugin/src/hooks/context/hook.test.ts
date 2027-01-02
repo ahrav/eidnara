@@ -32,6 +32,7 @@ import {
 import { buildEidnaraHookConfig } from "../../plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import { registerRpcHandlers } from "../../plugin/rpc-handlers";
+import { userFileMark } from "../../shared/asked-models";
 import { getEidnaraStorageDir } from "../../shared/data-path";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import { HostClient, RouteHandle } from "../../shared/host-client";
@@ -14845,7 +14846,10 @@ describe("eidnara hook", () => {
             const user = join(root, "config", "eidnara", "eidnara.jsonc");
             const project = join(directory, ".eidnara", "eidnara.jsonc");
             const edit = row.write({ user, project });
-            const config = buildEidnaraHookConfig(inspectPluginConfig(directory).config);
+            const startMark = userFileMark();
+            const loaded = inspectPluginConfig(directory);
+            const config = { ...buildEidnaraHookConfig(loaded.config), startMark };
+            const foldAuthority = pluginFoldAuthority(directory, loaded, () => {});
             const ask = async (isUp: boolean) => {
                 const fake = createFakeModuleClient(() => {
                     if (!isUp) throw new WaiterDetachedError("deadline");
@@ -14854,6 +14858,7 @@ describe("eidnara hook", () => {
                 const launch = {
                     client: createClientMock(undefined, directory),
                     directory,
+                    foldAuthority,
                     rustModeModuleClient: { ...fake.client, hasSessionRoute: () => isUp },
                 };
                 const hook = requireHook(createEidnaraHook(createDeps({ config, ...launch })));
@@ -14870,15 +14875,12 @@ describe("eidnara hook", () => {
             };
             // The session keeps the answer, so no file has a directory in it.
             const name = "eidnara.jsonc";
-            const words = row.said({ user: name, project: name }, true);
+            const words = row.said({ user: name, project: name, harness: "OpenCode" }, true);
             const answer = await ask(true);
             for (const word of words) expect(answer).toContain(word);
             for (const word of row.unsaid) expect(answer).not.toContain(word);
-            // A daemon that is still starting takes none of the files' words with it.
-            const starting = await ask(false);
-            expect(starting).toContain("it is still starting");
-            for (const word of words.filter((it) => it.startsWith("Switched off in")))
-                expect(starting).toContain(word);
+            // While the daemon is starting the answer is a toast, which has no room for a list.
+            expect(await ask(false)).not.toContain("Switched off");
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;

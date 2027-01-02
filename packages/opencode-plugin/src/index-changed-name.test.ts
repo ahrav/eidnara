@@ -540,4 +540,21 @@ describe("the user's file names another person while OpenCode runs", () => {
         await later.end();
         await opened.end();
     });
+
+    // Rejects a start that does not hand on how the user's file stood, by which a status would go on telling what the daemon
+    // decides by a file that it has read anew.
+    test("a status is silent on what can be read later once the user's file is another one than at the start", async () => {
+        const later = "can still be read into memory later";
+        save({});
+        mkdirSync(join(root, "project/.eidnara"));
+        writeFileSync(join(root, "project/.eidnara/eidnara.jsonc"), JSON.stringify(OFF));
+        daemon.status.capture = "off";
+        const opened = await open();
+        expect((await opened.status("ses_open")).text).toContain(later);
+        save({ toast_duration_ms: 4_000 });
+        const { text } = await opened.status("ses_open");
+        expect(text).not.toContain(later);
+        expect(text).toContain("Automatic capture is off");
+        await opened.end();
+    });
 });
