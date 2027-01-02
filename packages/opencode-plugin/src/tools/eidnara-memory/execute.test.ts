@@ -987,6 +987,16 @@ describe("executeEidnaraMemory", () => {
             }
         });
 
+        // Rejects a check by the one blank that a label is written with: the list and a quotation show a run of blanks as one.
+        test("a label with other blanks in it is refused", async () => {
+            for (const [label, content] of [
+                ["User stated:", `User\t stated:\n${FACT}`],
+                ["A user stated:", `A user\u00a0stated:  ${FACT}`],
+                ["(for this user alone)", `(for this user alone)\nUser stated: ${FACT}`],
+            ] as const)
+                expect(await refused("create", { content })).toBe(refusal(label));
+        });
+
         // Rejects a check of the text as it would be stored, without the blank behind the colon.
         test("a label with nothing behind it is refused", async () => {
             for (const label of ["User stated:", "From a user message:"]) {

@@ -1385,6 +1385,22 @@ mod tests {
         );
     }
 
+    /// The article that a project's statement is shown with takes the place of its last two bytes where the text fills the
+    /// bound of a line. Rejects a line that is cut ahead of its label alone.
+    #[test]
+    fn a_line_with_the_shown_label_stays_within_the_bound_of_a_line() {
+        const CAP: usize = 64 * 1024;
+        let label = "User stated: ";
+        let line = render_memory_line(&CanonicalMemory {
+            object_id: "mem".to_string(),
+            category: "PROJECT_RULES".to_string(),
+            mark: String::new(),
+            content: format!("{label}{}", "x".repeat(CAP - label.len())),
+        });
+        assert!(line.starts_with("mem: A user stated: x"));
+        assert_eq!(line.len(), "mem: ".len() + CAP);
+    }
+
     /// A numbered block sizes its buffer by the handles it writes, not by
     /// the ids it leaves out: rows of long ids and short text ask for
     /// about the text, while the block of ids asks for the ids.

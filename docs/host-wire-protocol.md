@@ -3691,8 +3691,8 @@ row's own commit gives `unknown date`, and a record of another shape gives no
 replacement mark. The stored summary holds
 the user's words alone, and explicit search shows the rationale with the
 record as it shows every rationale field. The text of a capture statement
-whose rationale holds a `lead` reads `User stated: <lead> […] <quotation>` in
-the block, with `[…]` between the two spans of one message whether or not text
+whose rationale holds a `lead` reads `A user stated: <lead> […] <quotation>` in
+the block where it is the project's, and `User stated: …` behind `(for this user alone)` where it is the reader's, with `[…]` between the two spans of one message whether or not text
 stood between them; the stored summary is `User stated: <quotation>`, and any
 mark on the line precedes both spans. A contest shown in the
 `<project-memory>` block gives the statement's line the mark

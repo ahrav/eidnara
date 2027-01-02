@@ -2892,7 +2892,7 @@ async fn a_later_pass_under_no_name_writes_no_failed_command_of_a_named_one() {
 }
 
 /// What is typed with no name set is the project's, and no session is told that its own user stated it: the line says that a
-/// user did, to a session with no name, to each named one and to the summarizer alike. What a person typed under a name
+/// user did, to a session with no name and to each named one alike. What a person typed under a name
 /// reads to that person as before. Rejects a line of the project that claims the reader's own user as its speaker.
 #[tokio::test]
 async fn words_typed_with_no_name_are_told_as_those_of_a_user_who_is_not_named() {
