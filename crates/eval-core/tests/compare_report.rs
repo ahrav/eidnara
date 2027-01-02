@@ -263,6 +263,7 @@ fn the_report_says_what_the_run_was_and_what_ran() {
         (manifest.kind, manifest.started_at, manifest.binaries) = (None, None, None);
         (manifest.host_revision, manifest.contract_version) = (None, None);
         (manifest.checkout, manifest.fixed.time.value) = (None, None);
+        manifest.starts = None;
     });
     let (whole, bare) = (
         under(&text, "## What the run was"),
@@ -285,6 +286,7 @@ fn the_report_says_what_the_run_was_and_what_ran() {
             "- contract version: not stated",
             "- binaries: not stated",
             &time,
+            "- starts of this workflow: not stated",
         ]
     );
     let host = whole
