@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
 import fs, {
     chmodSync,
     existsSync,
@@ -339,6 +340,19 @@ describe("deletions the daemon has not confirmed", () => {
         for (const root of [first, second, first]) noteSessionRoot("noted", root);
         noteSessionRoot("other", first);
         expect(notedRoots("noted").sort()).toEqual([first, second]);
+        // On the disk a note is the root alone, and its name gives neither the session's id nor the root.
+        const directory = join(getEidnaraStorageDir(), "session-roots");
+        const sha256 = (words: string) => createHash("sha256").update(words).digest("hex");
+        const noteOf = (id: string, root: string) => `${sha256(id)}-${sha256(root)}`;
+        const onDisk = readdirSync(directory).map((name) => [
+            name,
+            readFileSync(join(directory, name), "utf8"),
+        ]);
+        expect(Object.fromEntries(onDisk)).toEqual({
+            [noteOf("noted", first)]: JSON.stringify(first),
+            [noteOf("noted", second)]: JSON.stringify(second),
+            [noteOf("other", first)]: JSON.stringify(first),
+        });
 
         await expect(deleteDaemonSession(off(), "noted", first)).rejects.toThrow("off");
         expect(notedRoots("noted").sort()).toEqual([first, second]);
@@ -346,12 +360,71 @@ describe("deletions the daemon has not confirmed", () => {
         expect(notedRoots("noted")).toEqual([second]);
         expect(notedRoots("other")).toEqual([first]);
 
-        const directory = join(getEidnaraStorageDir(), "session-roots");
-        for (const damaged of ['"/else"', "1", '"/hal'])
-            for (const name of readdirSync(directory)) {
-                writeFileSync(join(directory, name), damaged);
-                expect(notedRoots("noted")).toEqual([]);
-            }
+        const warned = spyOn(sessionLog, "warn");
+        for (const damaged of ['"/else"', "1", '"/hal']) {
+            writeFileSync(join(directory, noteOf("noted", second)), damaged);
+            expect([notedRoots("noted"), notedRoots("other")]).toEqual([[], [first]]);
+        }
+        expect(warned.mock.calls.map(([id]) => id)).toEqual(["noted", "noted", "noted"]);
+        warned.mockRestore();
+    });
+
+    it("says in the log that a root is not noted, or that those that are noted cannot be read", () => {
+        const warned = spyOn(sessionLog, "warn");
+        try {
+            expect(notedRoots("noted")).toEqual([]);
+            expect(warned).not.toHaveBeenCalled();
+            mkdirSync(getEidnaraStorageDir(), { recursive: true });
+            writeFileSync(join(getEidnaraStorageDir(), "session-roots"), "a file in its place");
+            noteSessionRoot("noted", project);
+            expect(notedRoots("noted")).toEqual([]);
+            const lines = warned.mock.calls.map(([id, words]) => `${id}: ${words}`);
+            expect(lines).toEqual([
+                "noted: its root is not noted for its deletion:",
+                "noted: a root of it is not read, and its deletion can miss it:",
+            ]);
+        } finally {
+            warned.mockRestore();
+        }
+    });
+
+    it("takes away the note of a root in the data home that it was deleted in alone", async () => {
+        const [home, another] = [process.env.XDG_DATA_HOME, join(project, "another-home")];
+        const { promise, resolve } = Promise.withResolvers<void>();
+        noteSessionRoot("moved", project);
+        const deleted = deleteDaemonSession(
+            daemon(() => promise),
+            "moved",
+            project,
+        );
+        try {
+            process.env.XDG_DATA_HOME = another;
+            noteSessionRoot("moved", project);
+            resolve();
+            await deleted;
+            expect(notedRoots("moved")).toEqual([project]);
+        } finally {
+            process.env.XDG_DATA_HOME = home;
+        }
+        expect(notedRoots("moved")).toEqual([]);
+    });
+
+    it("keeps the root of a session that came back while its deletion waited for the daemon's answer", async () => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        noteSessionRoot("back", project);
+        const deleted = deleteDaemonSession(
+            daemon(() => promise),
+            "back",
+            project,
+        );
+        await Bun.sleep(0);
+        noteSessionRoot("back", project);
+        const [name = ""] = readdirSync(join(getEidnaraStorageDir(), "session-roots"));
+        const later = new Date(Date.now() + 5_000);
+        utimesSync(join(getEidnaraStorageDir(), "session-roots", name), later, later);
+        resolve();
+        await deleted;
+        expect(notedRoots("back")).toEqual([project]);
     });
 
     it("is sent once more where it was refused, by the next client on the data root", async () => {

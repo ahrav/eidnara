@@ -3,6 +3,7 @@
  * plugin with Eidnara on does whose daemon does not answer, and asks no daemon. Each test loads the plugin anew.
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ import { getDataDir } from "./shared/data-path";
 import { defaultConnectionFilePath } from "./shared/host-lifecycle/paths";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
+import { noteSessionRoot } from "./shared/session-deletions";
 import * as plugin from "./testing/plugin-server";
 
 const client = {
@@ -23,6 +25,7 @@ const DCP = { plugin: ["@tarquinen/opencode-dcp"] };
 const DELETED = [{ id: "ses_gone" }, { id: "ses_child", parentID: "ses_gone" }];
 const isRoot = process.getuid?.() === 0;
 const STORE = "data/eidnara/context";
+const digestOf = (words: string) => createHash("sha256").update(words).digest("hex");
 
 describe("a session deleted in OpenCode while the plugin is off", () => {
     let home = "";
@@ -186,11 +189,25 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         expect(lines.filter((line) => line.includes("sent"))).toEqual([]);
     });
 
+    // Rejects a plugin that is off and goes by what the folders show alone: nobody hears of the deletion again.
+    test("is noted at the root that it went by in an earlier process as well", async () => {
+        lay(STORE);
+        noteSessionRoot("ses_gone", at("earlier"));
+        configure({ enabled: false });
+        await hear();
+        const noted = said(takeNotes());
+        expect(noted).toEqual(
+            [...own("managed-default"), `ses_gone ${at("earlier")} managed-default`].sort(),
+        );
+    });
+
     // Rejects a plugin that reads the notes while it asks no daemon: the reader removes what it takes for a damaged
-    // note, and a file that is none of Eidnara's can stand there.
+    // note, and a file that is none of Eidnara's can stand there. Rejects as well one that removes such a file among the
+    // notes of the session's roots, which it does read.
     test.each([
         ["among the notes", "deletions/hers.json"],
         ["in the place of their directory", "deletions"],
+        ["among the notes of a session's roots", `session-roots/${digestOf("ses_gone")}-hers`],
     ])("leaves a file of hers %s as it is", async (_, path) => {
         lay(join(STORE, path, ".."));
         fs.writeFileSync(at(STORE, path), "hers");

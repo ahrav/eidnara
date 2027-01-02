@@ -608,10 +608,10 @@ const server: Plugin = async (ctx) => {
     liveInstances += 1;
     /** A plugin that is off, by the user's file or by a conflict, notes a session's deletion as one whose daemon did not
      * answer, for the store and at the roots that it names with Eidnara on: the next start with Eidnara on sends the note
-     * ahead of any drain, over the same data home, where the notes lie. It starts, asks and shows nothing, and reads no
-     * note. So does a plugin with Eidnara on that has no hook, since its directory is a home that is no project. A home's
-     * session is noted as any other, whatever the user's file says of the home now, and at the home's own root where that
-     * is a checkout: it can have been stored while the file allowed it. */
+     * ahead of any drain, over the same data home, where the notes lie. It starts, asks and shows nothing, reads no
+     * note of a deletion and removes none. So does a plugin with Eidnara on that has no hook, since its directory is a home
+     * that is no project. A home's session is noted as any other, whatever the user's file says of the home now, and at the
+     * home's own root where that is a checkout: it can have been stored while the file allowed it. */
     const noteDeleted = ({ type, properties }: { type: string; properties?: unknown }): void => {
         const session = type === "session.deleted" ? getEventSession(properties) : null;
         // The hook hears no deletion that names no session.

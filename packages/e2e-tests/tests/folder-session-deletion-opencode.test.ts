@@ -7,13 +7,15 @@
  */
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startOpenCode } from "../src/corpus-sessions/harnesses";
 import { waitFor } from "../src/harness-primitives";
 import { RustTestHarness } from "../src/rust-harness";
 
 const prereqs = RustTestHarness.detectPrereqs();
+const digestOf = (root: string) => createHash("sha256").update(root).digest("hex");
 type Harness = Awaited<ReturnType<typeof startOpenCode>>;
 
 /** The mark that a deletion leaves in the capture queue of each project, as the store tells it; it holds no text. */
@@ -73,9 +75,11 @@ async function deletedWhole(
         const before = await kept(h, sessionId);
         expect(before.rows).toBeGreaterThan(0);
         expect(before.projects).toHaveLength(1);
+        // The root that no folder shows at the deletion.
+        if (isRepository) expect(before.projects).toEqual([digestOf(realpathSync(worktree))]);
 
         if (isWorktree) rmSync(worktree, { recursive: true });
-        else if (isRepository) rmSync(join(worktree, ".git"), { recursive: true });
+        else if (isRepository) rmdirSync(join(worktree, ".git"));
         else mkdirSync(join(h.env.workdir, ".git"));
         await h.restart();
         if (how === "resumed") {

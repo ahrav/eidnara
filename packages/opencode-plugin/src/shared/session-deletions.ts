@@ -184,22 +184,35 @@ export function noteSessionRoot(sessionId: string, root: string): void {
     }
 }
 
-/** The roots that are noted of the session, but for one that cannot be read. */
+/** The roots that are noted of the session, but for one that cannot be read, of which the log says so. It removes no file,
+ * since a plugin that is off asks it too. */
 export function notedRoots(sessionId: string): string[] {
+    const unread = (error: unknown): string[] => {
+        // No directory stands where nothing was noted, and a confirmed deletion can take a note away meanwhile.
+        if (!isRecord(error) || error.code !== "ENOENT")
+            sessionLog.warn(
+                sessionId,
+                "a root of it is not read, and its deletion can miss it:",
+                error,
+            );
+        return [];
+    };
     const read = (name: string): string[] => {
         const file = join(rootsDirectory(), name);
         try {
             const root: unknown = JSON.parse(readRegularFileSync(file, MAX_NOTE_BYTES));
-            return typeof root === "string" && file === rootNote(sessionId, root) ? [root] : [];
-        } catch {
-            return [];
+            if (typeof root === "string" && file === rootNote(sessionId, root)) return [root];
+            throw new Error("the note is damaged");
+        } catch (error) {
+            return unread(error);
         }
     };
+    const own = digest(sessionId);
     try {
         const names = readdirSync(rootsDirectory());
-        return names.filter((name) => name.startsWith(digest(sessionId))).flatMap(read);
-    } catch {
-        return [];
+        return names.filter((name) => name.startsWith(own)).flatMap(read);
+    } catch (error) {
+        return unread(error);
     }
 }
 
@@ -292,6 +305,7 @@ async function send(
     earlier?: Promise<void>,
 ) {
     const { sessionId, projectRoot } = deletion;
+    const noted = rootNote(sessionId, projectRoot);
     const { promise: ended, resolve } = Promise.withResolvers<void>();
     const out = { file, client, deletion, ended };
     underWay.add(out);
@@ -304,7 +318,8 @@ async function send(
         if (earlier) await earlier.catch(() => undefined);
         await client.deleteSession?.(sessionId, projectRoot, mayGo);
         dropNote(file, deletion);
-        removeNote(rootNote(sessionId, projectRoot));
+        // One that was written behind this deletion is of a session that came back.
+        if (Math.floor(touchedAt(noted) ?? 0) <= deletion.notedAt) removeNote(noted);
     } catch (error) {
         if (!isWithdrawn) throw error;
     } finally {

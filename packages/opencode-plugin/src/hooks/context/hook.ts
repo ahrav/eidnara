@@ -978,7 +978,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 // the question did not give: the session is the folder's, and the folder is asked once, and no other root.
                 const outcome = await captureCheckpoint(handed).catch((error) => {
                     if (!isGuess || !refusesForeignSession(error)) throw error;
-                    return captureCheckpoint({ ...handed, projectRoot: physical(directory) });
+                    const folder = physical(directory);
+                    noteSessionRoot(sessionId, folder);
+                    return captureCheckpoint({ ...handed, projectRoot: folder });
                 });
                 return outcome !== "stopped" ? outcome : guard.stop() ? guard.stoppedBy() : "held";
             } finally {

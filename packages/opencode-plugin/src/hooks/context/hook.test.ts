@@ -74,7 +74,12 @@ import {
     answerSession,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
-import { deleteDaemonSession, noteDeletion } from "../../shared/session-deletions";
+import {
+    deleteDaemonSession,
+    noteDeletion,
+    notedRoots,
+    noteSessionRoot,
+} from "../../shared/session-deletions";
 import { TimeoutError } from "../../shared/with-timeout";
 import {
     CAPTURE_OFF_FILES,
@@ -11970,6 +11975,11 @@ describe("eidnara hook", () => {
                 }, quit.upMs ?? 0);
                 await closing;
                 expect(called).toEqual([...handed, "ended"]);
+                // The deletion of the session asks at each root under which something was handed in.
+                const { calls } = fake;
+                const sent = calls.filter(({ method }) => method === "memory.capture");
+                const roots = new Set(sent.map(({ projectRoot }) => projectRoot));
+                expect(notedRoots(sessionID)).toEqual(expect.arrayContaining([...roots]));
             } finally {
                 tree.remove();
             }
@@ -12120,8 +12130,10 @@ describe("eidnara hook", () => {
                 fake.folders.holds = () => held;
                 expect(await goOn()).toEqual([0, false]);
                 expect([fake.calls, fake.folders.discovered]).toEqual([[], []]);
+                expect(notedRoots(sessionID)).toEqual([]);
                 now += 3_100;
                 expect(await goOn()).toEqual([1, true]);
+                expect(notedRoots(sessionID)).toEqual([root]);
                 const roots = fake.calls.map(({ projectRoot }) => projectRoot);
                 expect(new Set([...roots, ...fake.folders.discovered])).toEqual(new Set([root]));
                 expect(fake.calls.map(({ method }) => method)).toContain("transform");
@@ -12552,14 +12564,19 @@ describe("eidnara hook", () => {
             for (const [directory, earlier, acts, change] of moves) {
                 expect(await inProcess(directory, acts)).toEqual([new Set([earlier]), []]);
                 change();
+                // A third root of the session, and one of another session.
+                const third = join(tree.base, "third");
+                noteSessionRoot(`ses-${basename(directory)}`, third);
+                noteSessionRoot("ses-other", join(tree.base, "others"));
                 const deletes: typeof acts = async (hook, sessionID) => {
                     const info = hostSession(sessionID, directory);
                     await hook.event({ event: { type: "session.deleted", properties: { info } } });
                     await Bun.sleep(0);
                 };
                 const [, asked] = await inProcess(directory, deletes);
-                expect(asked).toEqual([directory, earlier]);
-                // The daemon has confirmed both.
+                expect(asked).toHaveLength(3);
+                expect(new Set(asked)).toEqual(new Set([directory, earlier, third]));
+                // The daemon has confirmed each.
                 const [, again] = await inProcess(directory, deletes);
                 expect(again).toEqual([directory]);
             }
