@@ -309,6 +309,8 @@ interface World {
     drained(label: string | undefined, pending: number, completed: number): Promise<Json>;
     /** Holds the answer to an extraction of a message that holds `sentence`. */
     hold(sentence: string): { asked(): Promise<void>; release(): void };
+    /** Keeps the model's answer to the turn in which `text` is typed back for `ms`. */
+    slowTurn(text: string, ms: number): void;
     end(label: string): Promise<void>;
     tools(directory?: string, versions?: number[]): Promise<{ find: Json; reads: Json[] }>;
     taskBegin(): Promise<TaskRun>;
@@ -546,6 +548,17 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
                         ? status
                         : undefined;
                 }),
+            slowTurn(text, ms) {
+                live.holds = ({ caller, request }) => {
+                    // OpenCode asks for a title with the same words; that call is not the turn.
+                    const isTitle = (request?.system ?? "").includes("You are a title generator");
+                    if (caller !== "conversation" || isTitle) return undefined;
+                    if (!(request?.lastUser ?? "").includes(text)) return undefined;
+                    live.holds = undefined;
+                    note(`the answer to the turn of "${text}" is kept back for ${ms} ms`);
+                    return Bun.sleep(ms);
+                };
+            },
             hold(sentence) {
                 const released = Promise.withResolvers<void>();
                 let asked = false;
@@ -1199,6 +1212,105 @@ const readbackOf =
         };
     };
 
+/**
+ * The first session still runs, and the correction that the second one types is stored beside the decision (the
+ * extractor names no rule): what the first session's next requests hold of it.
+ */
+const openBeside: Run = async (world, giver) => {
+    world.policy = "none";
+    await world.open("giver", giver);
+    const stated = [await state(world, "giver", D0)];
+    const giverBefore = await world.say("giver", QUESTION);
+    await quiet(world, "giver");
+    await world.open("receiver", other(giver));
+    const first = await world.say("receiver", QUESTION);
+    stated.push(await state(world, "receiver", C1));
+    const rows = await world.rows();
+    const giverNext = await world.say("giver", QUESTION);
+    await quiet(world, "giver");
+    const giverLater = await world.say("giver", QUESTION);
+    const receiverNext = await world.say("receiver", QUESTION);
+    await world.end("receiver");
+    await world.end("giver");
+    await world.open("giver2", giver);
+    const giverAnew = await world.say("giver2", QUESTION);
+    await world.end("giver2");
+    return {
+        in: [D0, C1],
+        stated,
+        giverBefore,
+        first,
+        rows,
+        giverNext,
+        giverLater,
+        receiverNext,
+        giverAnew,
+    };
+};
+
+/**
+ * How long a sentence stays unread behind its typing: the model's answer to the turn is kept back for ten seconds, and
+ * the record says when the extraction of the sentence was asked.
+ */
+const windowOf: Run = async (world, giver) => {
+    await world.open("giver", giver);
+    world.slowTurn(D0, 10_000);
+    const typedAt = new Date().toISOString();
+    await world.say("giver", D0);
+    const answeredAt = new Date().toISOString();
+    const row = await world.stored(D0);
+    const storedAt = new Date().toISOString();
+    await quiet(world, "giver");
+    await world.end("giver");
+    const asked = world.extractions.find(({ user }) => user.some((text) => text.includes(D0)));
+    return { in: [D0], typedAt, answeredAt, extractionAskedAt: asked?.at, storedAt, row };
+};
+
+/**
+ * The correction is typed in the second harness, whose session stays open, and the host's task goes on while the agent
+ * still works on that turn (the model's answer to it is kept back for twelve seconds).
+ */
+const midTurn: Run = async (world, giver) => {
+    await world.open("giver", giver);
+    const stated = await state(world, "giver", D0);
+    await world.end("giver");
+    const begun = await world.taskBegin();
+    await world.restart();
+    await world.open("receiver", other(giver));
+    const first = await world.say("receiver", QUESTION);
+    await quiet(world, "receiver");
+    world.slowTurn(C1, 12_000);
+    const typedAt = new Date().toISOString();
+    const turn = world.say("receiver", C1);
+    await Bun.sleep(4_000);
+    const queueDuring = await world.queue("receiver");
+    const resumedAt = new Date().toISOString();
+    const resumedDuring = await world.taskResume();
+    const toolsDuring = await world.tools();
+    await turn;
+    const answeredAt = new Date().toISOString();
+    const row = await world.stored(C1);
+    const storedAt = new Date().toISOString();
+    await quiet(world, "receiver");
+    const resumedBehind = await world.taskResume();
+    await world.end("receiver");
+    return {
+        in: [D0, C1],
+        stated,
+        begun,
+        first,
+        typedAt,
+        queueDuring,
+        resumedAt,
+        resumedDuring,
+        toolsDuring,
+        answeredAt,
+        storedAt,
+        row,
+        resumedBehind,
+    };
+};
+
 const CELLS: Record<string, { run: Run; place: Place }> = {
     plain: { run: plain, place: "root" },
     "plain-bare": { run: plain, place: "bare" },
@@ -1206,6 +1318,7 @@ const CELLS: Record<string, { run: Run; place: Place }> = {
     "twice-bare": { run: twice, place: "bare" },
     open: { run: open, place: "root" },
     "open-bare": { run: open, place: "bare" },
+    "open-beside": { run: openBeside, place: "root" },
     unread: { run: unread, place: "root" },
     "unread-bare": { run: unread, place: "bare" },
     "unread-correction": { run: unreadCorrection, place: "root" },
@@ -1218,6 +1331,8 @@ const CELLS: Record<string, { run: Run; place: Place }> = {
     "folder-asked-root": { run: folderAsked, place: "root" },
     "late-older": { run: lateOlder, place: "root" },
     busy: { run: busy, place: "root" },
+    window: { run: windowOf, place: "root" },
+    "mid-turn": { run: midTurn, place: "root" },
     asked: { run: asked, place: "root" },
     readback: { run: readbackOf(E0), place: "root" },
     "readback-near": { run: readbackOf(E1), place: "root" },
