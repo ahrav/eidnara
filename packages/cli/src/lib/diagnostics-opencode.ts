@@ -20,6 +20,7 @@ import {
     type ConflictDisposition,
     type ConflictResult,
     detectConflicts,
+    isPluginEntry,
     pluginEntriesOutside,
     projectConfigDisabled,
     projectOpenCodeConfigPaths,
@@ -322,7 +323,10 @@ function readEidnaraConfigTier(basePath: string, tier: "user" | "project"): Eidn
 function configHasPluginEntry(config: Record<string, unknown> | null, baseDir: string): boolean {
     const plugins = Array.isArray(config?.plugin) ? config.plugin : [];
     // Setup registers a local entry for this package; a package-name entry loads nothing.
-    return plugins.some((entry) => isDevPathPluginEntry(entry, baseDir));
+    return (
+        plugins.every(isPluginEntry) &&
+        plugins.some((entry) => isDevPathPluginEntry(entry, baseDir))
+    );
 }
 
 /**

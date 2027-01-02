@@ -2676,11 +2676,25 @@ describe("Pi doctor", () => {
         // A filter on the extensions can leave the entry's extension off, and nobody says then that Pi loads it.
         expect((await run(older, () => own, { extensions: [] })).warnings).toEqual([]);
         expect((await run(older, () => own, { skills: [] })).warnings).toEqual([told(older)]);
-        const entries = [older, { source: own, extensions: [] }];
-        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: entries }));
-        const prompts = new MockPrompts();
-        await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
-        expect(prompts.messages).toContain(told(older));
+        for (const [second, isOff] of [
+            [{ source: toOwn, extensions: [] }, true],
+            [own, false],
+            [{ source: toOlder, extensions: [] }, false],
+        ] as const) {
+            const settings = JSON.stringify({ packages: [older, second] });
+            writeFileSync(join(agentDir, "settings.json"), settings);
+            const prompts = new MockPrompts();
+            await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
+            const line = told(older);
+            expect(prompts.messages).toContain(
+                isOff
+                    ? line.replace(
+                          "Take it out",
+                          "This CLI's entry has a filter on its extensions and may load nothing: take the filter out first. Take it out",
+                      )
+                    : line,
+            );
+        }
         const named = join(root, "old\nest");
         symlinkSync(older, named);
         const shown = told(named.replace("\n", String.raw`\u000a`), own, "of packages[]");

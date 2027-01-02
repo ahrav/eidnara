@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     chmodSync,
@@ -33,6 +33,7 @@ import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/ch
 import { plain } from "@eidnara/opencode/testing/plain";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import * as opencodeAdapter from "../adapters/opencode";
 import { DISABLED_LINE } from "../lib/__tests__/disabled-line";
 import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import * as installedPackage from "../lib/installed-package";
@@ -76,7 +77,27 @@ function snapshotEnv(): void {
     for (const key of ENV_KEYS) originalEnv.set(key, process.env[key]);
 }
 
+// The tests run ahead of a build, so the checkout's own plugin counts as built here.
+const { unbuiltPluginRoot } = opencodeAdapter;
+const CHECKOUT_PLUGIN = realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin"));
+let checkoutIsBuilt: ReturnType<typeof spyOn>;
+beforeEach(() => {
+    checkoutIsBuilt = spyOn(opencodeAdapter, "unbuiltPluginRoot").mockImplementation((...args) => {
+        const root = unbuiltPluginRoot(...args);
+        return root !== undefined && realpathSync(root) === CHECKOUT_PLUGIN ? undefined : root;
+    });
+});
+
+function layPlugin(directory: string): void {
+    mkdirSync(join(directory, "dist"), { recursive: true });
+    const exports = { "./tui": { import: "./dist/tui.js" } };
+    const manifest = { name: "@eidnara/opencode", main: "dist/index.js", exports };
+    writeJsonc(join(directory, "package.json"), manifest);
+    for (const file of ["index.js", "tui.js"]) writeFileSync(join(directory, "dist", file), "");
+}
+
 afterEach(() => {
+    checkoutIsBuilt.mockRestore();
     for (const [key, value] of originalEnv) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
@@ -2467,7 +2488,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         const cwd = makeTempDir("eidnara-doctor-project-");
         const older = realpathSync(makeTempDir("eidnara-doctor-older-install-"));
-        writeJsonc(join(older, "package.json"), { name: "@eidnara/opencode", version: "0.1.0" });
+        layPlugin(older);
         const olderEntry = pathToFileURL(older).href;
         const own = realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin"));
         writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin: [olderEntry] });
@@ -2501,7 +2522,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         const linked = pathToFileURL(link).href;
         const gone = pathToFileURL(join(elsewhere, "gone")).href;
         const older = realpathSync(makeTempDir("eidnara-doctor-older-install-"));
-        writeJsonc(join(older, "package.json"), { name: "@eidnara/opencode" });
+        layPlugin(older);
         const olderEntry = pathToFileURL(older).href;
         const run = async (plugins: unknown[], sidebar: string) => {
             writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin: plugins });
@@ -2575,8 +2596,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         expect(both.warned[0]).toBe(server(older));
         // Two other installs are two entries to take out. A name prints no control that it holds.
         const oldest = join(realpathSync(elsewhere), "old\nest");
-        mkdirSync(oldest);
-        writeJsonc(join(oldest, "package.json"), { name: "@eidnara/opencode" });
+        layPlugin(oldest);
         const two = await run([olderEntry, pathToFileURL(oldest).href], linked);
         expect(two).toMatchObject({ code: 0, isFound: true, last: warned("2 warnings stand") });
         expect(two.warned).toEqual([
@@ -2587,14 +2607,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         symlinkSync(older, join(configDir, "older"));
         expect((await run([linked, "./older"], linked)).warned).toEqual([both.warned[0]]);
 
-        // An entry can have options. OpenCode refuses a file with an entry of another shape, so nobody says that it loads one.
-        for (const [list, lines] of [
-            [[[olderEntry, { on: true }]], [server(older)]],
-            [[[olderEntry]], []],
-            [[olderEntry, 7], []],
-            [[olderEntry, [7, {}]], []],
-        ] as const)
-            expect((await run([...list], linked)).warned).toEqual([...lines]);
+        expect((await run([[olderEntry, { on: true }]], linked)).warned).toEqual([server(older)]);
 
         const missing = spyOn(installedPackage, "installedPackageDir").mockImplementation(() => {
             throw new installedPackage.MissingPackageError("no package beside this CLI");
@@ -2621,6 +2634,177 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         } finally {
             chmodSync(closed, 0o700);
         }
+    });
+
+    // Rejects a PASS for an entry of a list that OpenCode refuses, a repair that turns OpenCode's compaction off beside it,
+    // also where a project's file holds the list, and a look at our entry alone. An entry with options is none of these.
+    it("the_doctor_fails_a_list_that_OpenCode_refuses_and_repairs_nothing_beside_it", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const sidebars = join(configDir, "tui.jsonc");
+        const native = { compaction: { auto: true, prune: true } };
+        const refuses = (what: string, file: string, loads: string) =>
+            `${what} list in ${file} has an entry of a form that OpenCode refuses, so OpenCode loads nothing of the ${loads}. An entry is a text, or an array of a text and an object of options.`;
+        const run = async (plugin: unknown[], sidebar: unknown[]) => {
+            writeJsonc(opencodeConfigPath, { ...native, plugin });
+            writeJsonc(sidebars, { plugin: sidebar });
+            const { code, errors, told } = await toldBy(cwd, true);
+            const text = readFileSync(opencodeConfigPath, "utf-8");
+            return {
+                code,
+                refused: errors.filter((line) => line.includes(" refuses, ")),
+                registered: told.filter((line) => line.includes(" registered in ")).length,
+                compaction: (parseJsonc(text) as typeof native).compaction,
+            };
+        };
+        const repaired = { auto: false, prune: false };
+
+        for (const list of [
+            [[PLUGIN_ENTRY]],
+            [PLUGIN_ENTRY, 7],
+            [PLUGIN_ENTRY, [7, {}]],
+            [[PLUGIN_ENTRY, {}, 1]],
+        ])
+            expect(await run(list, [PLUGIN_ENTRY])).toEqual({
+                code: 1,
+                refused: [refuses("Plugin", "opencode.jsonc", "file")],
+                registered: 1,
+                ...native,
+            });
+        expect(await run([PLUGIN_ENTRY], [[PLUGIN_ENTRY]])).toEqual({
+            code: 1,
+            refused: [refuses("TUI sidebar plugin", "tui.jsonc", "list")],
+            registered: 1,
+            compaction: repaired,
+        });
+        expect(await run([[PLUGIN_ENTRY, {}]], [PLUGIN_ENTRY])).toEqual({
+            code: 0,
+            refused: [],
+            registered: 2,
+            compaction: repaired,
+        });
+
+        writeJsonc(opencodeConfigPath, native);
+        for (const [plugin, auto] of [
+            [[PLUGIN_ENTRY, 7], true],
+            [[PLUGIN_ENTRY], false],
+        ] as const) {
+            writeJsonc(join(cwd, "opencode.json"), { plugin });
+            expect((await toldBy(cwd, true)).code).toBe(auto ? 1 : 0);
+            const text = readFileSync(opencodeConfigPath, "utf-8");
+            expect((parseJsonc(text) as typeof native).compaction.auto).toBe(auto);
+        }
+
+        writeJsonc(opencodeConfigPath, { ...native, plugin: [PLUGIN_ENTRY] });
+        const layers = [join(cwd, "opencode.json"), "OPENCODE_CONFIG_CONTENT"];
+        process.env.OPENCODE_CONFIG = layers[0];
+        for (const layer of layers) {
+            const list = { plugin: [PLUGIN_ENTRY, 7] };
+            if (layer !== layers[0]) process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify(list);
+            else writeJsonc(layer, list);
+            const { code, errors } = await toldBy(cwd, true);
+            expect(code).toBe(1);
+            const told = errors.filter((line) => line.includes(" refuses, "));
+            expect(told).toEqual([refuses("Plugin", layer, "file")]);
+            const text = readFileSync(opencodeConfigPath, "utf-8");
+            expect((parseJsonc(text) as typeof native).compaction).toEqual(native.compaction);
+            rmSync(join(cwd, "opencode.json"), { force: true });
+        }
+        delete process.env.OPENCODE_CONFIG;
+        delete process.env.OPENCODE_CONFIG_CONTENT;
+        const named = makeTempDir("eidnara-doctor-named-");
+        process.env.OPENCODE_CONFIG_DIR = named;
+        writeJsonc(join(named, "opencode.json"), { ...native, plugin: [PLUGIN_ENTRY] });
+        writeJsonc(opencodeConfigPath, { plugin: [7] });
+        expect((await toldBy(cwd, true)).code).toBe(1);
+        const text = readFileSync(join(named, "opencode.json"), "utf-8");
+        expect((parseJsonc(text) as typeof native).compaction).toEqual(native.compaction);
+    });
+
+    // Rejects a word that OpenCode loads what is not built, one that the entry is missing, and an end of the look there.
+    it("the_doctor_warns_where_no_built_plugin_stands_at_an_entry", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const root = realpathSync(makeTempDir("eidnara-doctor-built-"));
+        const [bare, older] = [join(root, "bare"), join(root, "older")];
+        layPlugin(older);
+        layPlugin(bare);
+        const run = async (entries: string[]) => {
+            const plugin = entries.map((entry) => pathToFileURL(entry).href);
+            writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin });
+            writeJsonc(join(configDir, "tui.jsonc"), { plugin });
+            const warnings: string[] = [];
+            const spy = spyOn(log, "warn").mockImplementation((line) => {
+                warnings.push(unjudged(line));
+            });
+            try {
+                const { code, told } = await toldBy(cwd);
+                const registered = told.filter((line) => line.includes(" registered in "));
+                return { code, registered: registered.length, warnings };
+            } finally {
+                spy.mockRestore();
+            }
+        };
+        const unbuilt = `${bare} names \`@eidnara/opencode\`, and no built plugin stands there: OpenCode loads nothing of it. Build it, or take the entry out.`;
+        const another = (what: string) => expect.stringContaining(`${what} names ${older}, and`);
+        const server = another("Plugin registered in opencode.jsonc");
+        const sidebar = another("TUI sidebar plugin registered in tui.jsonc");
+
+        rmSync(join(bare, "dist", "index.js"));
+        for (const file of ["source.ts", join("dist", "module.ts")])
+            writeFileSync(join(bare, file), "");
+        expect((await run([join(bare, "source.ts")])).warnings[0]).toBe(unbuilt);
+        expect((await run([join(bare, "dist", "module.ts")])).warnings).toEqual([
+            expect.stringContaining(`Plugin registered in opencode.jsonc names ${bare}, and`),
+            expect.stringContaining(
+                `TUI sidebar plugin registered in tui.jsonc names ${bare}, and`,
+            ),
+        ]);
+        expect((await run([bare])).warnings).toEqual([
+            unbuilt,
+            expect.stringContaining(
+                `TUI sidebar plugin registered in tui.jsonc names ${bare}, and`,
+            ),
+        ]);
+        rmSync(join(bare, "dist", "tui.js"));
+        expect(await run([bare])).toEqual({
+            code: 0,
+            registered: 2,
+            warnings: [unbuilt, unbuilt],
+        });
+        for (const order of [
+            [bare, older],
+            [older, bare],
+        ])
+            expect(await run(order)).toEqual({
+                code: 0,
+                registered: 2,
+                warnings: [unbuilt, server, unbuilt, sidebar],
+            });
+        expect((await run([CHECKOUT_PLUGIN, bare])).warnings).toEqual([unbuilt, unbuilt]);
+        const native = { auto: true, prune: true };
+        for (const [entries, code, auto] of [
+            [[bare], 1, true],
+            [[bare, older], 0, false],
+        ] as const) {
+            const plugin = entries.map((entry) => pathToFileURL(entry).href);
+            writeJsonc(opencodeConfigPath, { compaction: native, plugin });
+            const ran = await toldBy(cwd, true);
+            expect(ran.code).toBe(code);
+            const withheld = ran.errors.filter((line) =>
+                line.startsWith("Leaving conflicts in place"),
+            );
+            expect(withheld.join()).toStartWith(
+                auto
+                    ? "Leaving conflicts in place: no built plugin stands at an entry of opencode.jsonc,"
+                    : "",
+            );
+            const text = readFileSync(opencodeConfigPath, "utf-8");
+            expect((parseJsonc(text) as { compaction: typeof native }).compaction.auto).toBe(auto);
+        }
+        writeJsonc(join(bare, "package.json"), { name: "@eidnara/opencode" });
+        writeFileSync(join(bare, "index.js"), "");
+        expect((await run([CHECKOUT_PLUGIN, bare])).warnings[0]).toContain(` names ${bare}, and`);
     });
 
     // Rejects a look in the working directory, a path that is no entry for its first sign, and a package named for the

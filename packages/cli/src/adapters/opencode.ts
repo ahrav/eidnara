@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, type PathLike, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, parse as parsePath, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, parse as parsePath, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
+import { isPluginEntry } from "@eidnara/opencode/shared/conflict-detector";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
 import { resolveLinkTarget, writeFileAtomic } from "../lib/atomic-write";
@@ -220,14 +220,27 @@ export function isDevPathPluginEntry(entry: unknown, baseDir: string): boolean {
 }
 
 /**
+ * The package directory of an entry of which OpenCode loads nothing, since the file that the manifest names for the sidebar
+ * or for the server plugin is not there. An entry that names a module itself needs no such file.
+ */
+export function unbuiltPluginRoot(entry: unknown, baseDir: string, isSidebar: boolean) {
+    const root = devPathPluginRoot(entry, baseDir);
+    if (root === undefined) return undefined;
+    const name = String(Array.isArray(entry) ? entry[0] : entry);
+    const isBeside = existsSync(join(root, basename(name)));
+    if (/\.[cm]?[jt]sx?$/.test(name) && !isBeside) return undefined;
+    const { main, exports } = JSON.parse(readRegularFileSync(join(root, "package.json")));
+    const sidebar = exports?.["./tui"]?.import ?? exports?.["./tui"];
+    const file = isSidebar ? sidebar : main || "index.js";
+    return typeof file === "string" && existsSync(join(root, file)) ? undefined : root;
+}
+
+/**
  * `otherInstall` of each entry for this package in `plugins`, the list of a file in `baseDir`. OpenCode refuses a file
  * whose list holds an entry of another shape and loads nothing of it, so there is none then.
  */
 export function otherPluginInstalls(plugins: unknown, baseDir: string) {
-    const isText = (it: unknown) => typeof it === "string";
-    const isEntry = (it: unknown) =>
-        Array.isArray(it) ? it.length === 2 && isRecord(it[1]) && isText(it[0]) : isText(it);
-    if (!Array.isArray(plugins) || !plugins.every(isEntry)) return [];
+    if (!Array.isArray(plugins) || !plugins.every(isPluginEntry)) return [];
     // A manifest that may not be looked up throws here, so no package above it is named in its place.
     const isThere = (path: PathLike) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
     return plugins.flatMap((entry) => {

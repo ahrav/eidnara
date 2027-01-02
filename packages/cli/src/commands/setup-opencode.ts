@@ -20,8 +20,10 @@ import {
     DCP_CONFLICT_REASON,
     detectConflicts,
     hasOmoPlugin,
+    isPluginEntry,
     openCodeConfigLayerPaths,
     pluginEntriesOutside,
+    refusedPluginLists,
 } from "@eidnara/opencode/shared/conflict-detector";
 import { collectOmoConfigPaths, fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
 import {
@@ -538,6 +540,12 @@ export function assertPluginListShape(configPaths: readonly string[]): void {
     }
 }
 
+function refusedList(file: string): Error {
+    return new Error(
+        `Refusing to edit ${escapeControls(file)}: its "plugin" list has an entry of a form that OpenCode refuses. An entry is a text, or an array of a text and an object of options.`,
+    );
+}
+
 /** The writers repeat this check on the value they re-read at commit time, since a file can change while prompts are open. */
 function assertPluginListValue(configPath: string, plugin: unknown): void {
     if (plugin !== undefined && !Array.isArray(plugin)) {
@@ -545,6 +553,7 @@ function assertPluginListValue(configPath: string, plugin: unknown): void {
             `Refusing to overwrite ${configPath}: "plugin" must be an array of plugin entries, found ${JSON.stringify(plugin)}`,
         );
     }
+    if (plugin?.every(isPluginEntry) === false) throw refusedList(configPath);
 }
 
 export interface SetupDependencies {
@@ -682,6 +691,7 @@ export async function runSetup(
                 omoRepairReachable: modes.enabled && omoReachableWhenEnabled,
             }),
         );
+        for (const file of refusedPluginLists(process.cwd())) throw refusedList(file);
         assertPluginListShape([paths.opencodeConfig, paths.tuiConfig]);
         // The writers read the two so and refuse what they could not write back.
         for (const path of [paths.opencodeConfig, paths.tuiConfig]) readJsoncConfigForUpdate(path);

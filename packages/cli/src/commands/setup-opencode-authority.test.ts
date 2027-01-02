@@ -1805,9 +1805,43 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
             stood,
             expect.stringContaining(`OpenCode keeps the plugin entry that names ${older}, `),
         ]);
-        // OpenCode refuses a file whose entry has an array and no options, so setup does not say that it keeps one.
-        writeFileSync(opencodeConfig, JSON.stringify({ plugin: [[url(older)]] }));
-        expect(await told()).toEqual([stood]);
+    });
+
+    // Rejects an edit of a file that OpenCode refuses, and one of the other files ahead of it.
+    it("setup_stops_ahead_of_any_write_at_a_list_that_OpenCode_refuses", async () => {
+        const tuiConfig = join(dirname(opencodeConfig), "tui.jsonc");
+        const entry = opencodeAdapter.installedPluginEntry();
+        for (const refused of [opencodeConfig, tuiConfig])
+            for (const plugin of [[[entry]], [entry, null], [[entry, []]]]) {
+                const texts = [opencodeConfig, tuiConfig].map((file) =>
+                    JSON.stringify({ plugin: file === refused ? plugin : [[entry, {}]] }),
+                );
+                writeFileSync(opencodeConfig, texts[0] ?? "");
+                writeFileSync(tuiConfig, texts[1] ?? "");
+                const prompts = new EnterPrompts();
+                expect(await runSetup(false, { io: prompts })).toBe(1);
+                expect(prompts.messages).toContain(
+                    `error:Refusing to edit ${refused}: its "plugin" list has an entry of a form that OpenCode refuses. An entry is a text, or an array of a text and an object of options.`,
+                );
+                expect(
+                    [opencodeConfig, tuiConfig].map((file) => readFileSync(file, "utf-8")),
+                ).toEqual(texts);
+                expect(existsSync(eidnaraConfig)).toBe(false);
+            }
+
+        const project = join(realpathSync(process.cwd()), "opencode.json");
+        const text = JSON.stringify({ plugin: [entry, 7] });
+        writeFileSync(opencodeConfig, "{}");
+        rmSync(tuiConfig);
+        for (const layer of [project, "OPENCODE_CONFIG_CONTENT"]) {
+            if (layer === project) writeFileSync(project, text);
+            else process.env.OPENCODE_CONFIG_CONTENT = text;
+            const prompts = new EnterPrompts();
+            expect(await runSetup(false, { io: prompts })).toBe(1);
+            expect(prompts.transcript()).toContain(`error:Refusing to edit ${layer}: its "plugin"`);
+            expect(readFileSync(opencodeConfig, "utf-8")).toBe("{}");
+            rmSync(project, { force: true });
+        }
     });
 
     // Rejects a second entry beside one that loads, and a package in the working directory that counts for a file elsewhere.

@@ -429,6 +429,23 @@ export function extractPluginName(entry: unknown): string | null {
     return null;
 }
 
+/** Whether OpenCode takes `it` for an entry. It refuses a configuration whose `plugin` list holds another, and loads nothing of it. */
+export function isPluginEntry(it: unknown): boolean {
+    if (!Array.isArray(it)) return typeof it === "string";
+    return it.length === 2 && typeof it[0] === "string" && isRecord(it[1]);
+}
+
+/** The files of `openCodeConfigLayerPaths` whose plugin list the host refuses, and the variable where it holds such a list. */
+export function refusedPluginLists(directory: string): string[] {
+    const isRefused = (config: unknown) =>
+        isRecord(config) && Array.isArray(config.plugin) && !config.plugin.every(isPluginEntry);
+    const files = openCodeConfigLayerPaths(directory).map((path) => resolve(path));
+    return [
+        ...[...new Set(files)].filter((path) => isRefused(readJsoncFile<unknown>(path))),
+        ...(isRefused(readInlineConfig()) ? ["OPENCODE_CONFIG_CONTENT"] : []),
+    ];
+}
+
 /** Keeps only string items so a malformed config value can be iterated without throwing. */
 export function asStringArray(value: unknown): string[] {
     return Array.isArray(value)
@@ -463,6 +480,7 @@ export function projectPluginEntries(directory: string): unknown[] {
  * `openCodeConfigLayerPaths` and inline `OPENCODE_CONFIG_CONTENT`. A writer passes the
  * file it is about to write as `excludePath` to see what is already registered elsewhere. `as` makes
  * of an entry what the caller needs, with the directory in which the host resolves a relative one.
+ * A list that the host refuses gives none.
  */
 export function pluginEntriesOutside<T = unknown>(
     directory: string,
@@ -472,7 +490,8 @@ export function pluginEntriesOutside<T = unknown>(
     const excluded = excludePath === undefined ? null : resolve(excludePath);
     const entries: T[] = [];
     const add = (plugins: unknown, baseDir: string) => {
-        if (Array.isArray(plugins)) entries.push(...plugins.map((entry) => as(entry, baseDir)));
+        if (Array.isArray(plugins) && plugins.every(isPluginEntry))
+            entries.push(...plugins.map((entry) => as(entry, baseDir)));
     };
     for (const configPath of openCodeConfigLayerPaths(directory)) {
         if (excluded !== null && resolve(configPath) === excluded) continue;

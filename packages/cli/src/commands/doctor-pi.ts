@@ -409,7 +409,12 @@ async function runHealthChecks(options: {
         } else {
             packages = packagesFrom(parsed.value);
             add(results, "pass", `Pi settings found at ${settingsPath}`);
-            const entries = packages.flatMap((entry) => asEidnaraEntry(entry) ?? []);
+            const entries = packages.flatMap((entry) => {
+                const ours = asEidnaraEntry(entry);
+                return ours
+                    ? [{ ...ours, filtered: Object.hasOwn(Object(entry), "extensions") }]
+                    : [];
+            });
             const loaded = entries.find((entry) => entry.state === "loads");
             const dead = entries.flatMap((entry) => deadPackageEntryReason(entry) ?? []);
             const closed = entries.flatMap((entry) =>
@@ -417,9 +422,18 @@ async function runHealthChecks(options: {
             );
             if (loaded) {
                 add(results, "pass", `${PI_PACKAGE_NAME} is registered at ${loaded.where}`);
-                const entry = packages.find((entry) => asEidnaraEntry(entry)?.state === "loads");
-                const other = otherInstall(loaded.where, options.deps.installedPiPackage);
-                if (other && !Object.hasOwn(Object(entry), "extensions")) {
+                const own = options.deps.installedPiPackage;
+                const other = otherInstall(loaded.where, own);
+                if (other && !loaded.filtered) {
+                    const isOff = entries.some(
+                        (entry) =>
+                            entry.state === "loads" &&
+                            entry.filtered &&
+                            otherInstall(entry.where, own) === undefined,
+                    );
+                    const first = isOff
+                        ? "This CLI's entry has a filter on its extensions and may load nothing: take the filter out first. "
+                        : "";
                     const shown = escapeControls(loaded.where);
                     const plain = /^[\w@./-]+$/.test(shown);
                     const remove = `with \`pi remove ${plain ? shown : shellQuote(shown)}\``;
@@ -428,7 +442,7 @@ async function runHealthChecks(options: {
                     add(
                         results,
                         "warn",
-                        `${PI_PACKAGE_NAME} at ${shown} is another install than this CLI's, which has it at ${other.own}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out ${out} and run \`eidnara setup --harness pi\``,
+                        `${PI_PACKAGE_NAME} at ${shown} is another install than this CLI's, which has it at ${other.own}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. ${first}Take it out ${out} and run \`eidnara setup --harness pi\``,
                     );
                 }
             } else if (dead.length === 0 && closed.length === 0) {
