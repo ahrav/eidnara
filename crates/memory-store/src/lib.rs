@@ -131,7 +131,7 @@ pub struct BoundRoot {
     /// bytes keep a `..` that stands behind what is gone.
     pub named: Option<PathBuf>,
     /// Where the root's directory lies, or would lie once it is made, without a link or a `..`: `root` where it resolves,
-    /// else [`place_of_gone`].
+    /// else the place where its path leads.
     pub place: Option<PathBuf>,
 }
 
@@ -9332,6 +9332,23 @@ impl MemoryStore {
             }
         }
         Ok((proven.map(|is_root| is_root && is_bound), marks))
+    }
+
+    /// The roots on which the session has transform lineage, those that are text. A mark is no root. A row of another kind
+    /// is passed over, so that it keeps no session from its deletion.
+    pub fn session_roots(&self, session_id: &str) -> Result<Vec<PathBuf>, MemoryStoreError> {
+        let roots = self.inner.with_conn(|conn| {
+            let mut statement = conn.prepare_cached(
+                "SELECT project_root FROM transform_session_roots
+                  WHERE session_id = ?1 AND instr(project_root, ?2) = 0",
+            )?;
+            let rows = statement.query_map(params![session_id, MARK.to_string()], |row| {
+                let text = row.get_ref(0)?.as_str().ok();
+                Ok(text.map(PathBuf::from))
+            })?;
+            rows.filter_map(Result::transpose).collect()
+        })?;
+        Ok(roots)
     }
 
     /// Whether a row of the session, or a mark's root value, resolves to `project_root`: one of the single reads that
@@ -26433,6 +26450,10 @@ mod tests {
         // Longer than a name can be, so the look at it fails for another reason than its absence.
         let unreadable = "n".repeat(300);
         let back = format!("real/{}own", "gone/../".repeat(50));
+        for number in 1..=41 {
+            let (link, next) = (format!("real/chain-{number}"), number - 1);
+            symlink(at(&format!("real/chain-{next}")), at(&link)).unwrap();
+        }
         let root = format!("real/gone/{}", "../".repeat(real.components().count() + 8));
         for (spelled, place) in [
             ("real/own", Some("real/own")),
@@ -26447,6 +26468,8 @@ mod tests {
             ("real/gone/../near/own", Some("far/deep/own")),
             ("real/dangling/own", Some("missing/dir/own")),
             (&back, Some("real/own")),
+            ("real/chain-40/own", Some("real/chain-0/own")),
+            ("real/chain-41/own", None),
             ("above/gone/../link", None),
             ("real/link/", None),
             ("real/round/own", None),

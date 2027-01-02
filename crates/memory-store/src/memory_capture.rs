@@ -8547,6 +8547,14 @@ mod tests {
             let (_dir, store) = session_of(roots, &[(ACME, true), (GLOBEX, true)]);
             let root = "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session',X'2FFF',1);";
             store.execute_tag_sql_for_test(root).unwrap();
+            let told = store.session_roots("session").unwrap();
+            assert_eq!(
+                told,
+                roots
+                    .iter()
+                    .map(std::path::PathBuf::from)
+                    .collect::<Vec<_>>()
+            );
             let offer = CaptureSource {
                 project: ACME,
                 ..source("Run the linter before each commit.")

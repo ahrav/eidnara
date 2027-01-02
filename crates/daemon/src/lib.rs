@@ -9057,7 +9057,7 @@ impl HandlerCore {
 
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
-    /// 1. Ahead of whatever the Kernel commits here, the memory store ends, in one write, each message of capture's queue that step 2 takes and that waits to become a memory, one with a prepared answer too, and clears its text and that answer. One exception: where the route names a person and the lineage check saw no mark of theirs on its root, another person's first pass can still have the deletion refused, unless a mark of theirs stands on another root, which this write does not ask. So it ends the messages of the route's own project and person alone, with those of that project that name nobody. Once that write has committed, a delete that ends partway, as where the daemon is killed, leaves none of those it ended to be handed out again, and their rows publish nothing. What it spared goes in step 2; until that commits it can be handed out and published. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same. What a hand-over left, and what never had one, the maintenance pass asks for again, from the first pass that holds the Kernel on, and it goes once the collector's checks allow it. An object that no pass gets stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
+    /// 1. Ahead of whatever the Kernel commits here, the memory store ends, in one write, each message of capture's queue that step 2 takes and that waits to become a memory, one with a prepared answer too, and clears its text and that answer. One exception: where the route names a person and the lineage check saw no mark of theirs on its root, another person's first pass can still have the deletion refused, unless a mark of theirs stands on another root, which this write does not ask. So it ends the messages of the route's own project and person alone, with those of that project that name nobody. Once that write has committed, a delete that ends partway, as where the daemon is killed, leaves none of those it ended to be handed out again, and their rows publish nothing. What it spared goes in step 2; until that commits it can be handed out and published. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same. What a hand-over left, and what never had one, the maintenance pass asks for again, from the first pass that holds the Kernel on, and it goes once the collector's checks allow it. An object that no pass gets stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name, and so it does under each root of the session's own lineage that is the path of one of these in other bytes. What a session stored under a link's spelling stays where the directory's own path deletes it.
     /// 2. The memory store deletes the session's rows. Of the note tool's commands of the session in the notes project it keeps the ids and takes the stored answers: a command of those that is sent again is not run again, and is told that the session was deleted. Two answers stand ahead of that one: an update of a note that is gone is told so, and while a route over which the session sent a transform is open, each note command of the session answers `session_unresolved` until the session sends another transform. The capture memo and generation ticket drop the session's pending work. What the process holds of it goes in two ways. The readings, the sources with no answer, the dropped links, the memories it was to be told of, what its routes hold back, the capture memo and the model usage go for the projects that the deletion was for. The rest goes by the id: the memo of failed commands and the named files, which a delete that raised its fence and then failed has dropped too, the summarizer's work and the session's caches. Of capture's queue the store takes every row of the session where the lineage check proves the session on the route's root and the store held cache state of it then, no other deletion of the id has ended since, and the store still holds lineage of it, and else those of the route's own project and person, with those of the project that name nobody ([`memory_store::MemoryStore::delete_session_of`]). In their place it keeps a mark of the deletion for each project that this was for, under the route's person and under nobody, and a message of the session there that was said at or ahead of the mark's time is not taken again, also behind a restart, until a prune ends the mark 30 days later. The gate keeps the session's id with those projects, or as deleted for every project behind more than four, and there a message with no time is not taken until the daemon restarts or the deletions of 4,096 other sessions have pushed the id out. So where nothing was stored behind the proof and a pass of the route's own project commits while the deletion waits, the rows of other queues stay.
     ///
     /// Outcomes. Each can be sent again with the same session, and a repeat is a deletion of its own: where its delete in the memory store commits, the marks move to that time, so a message with a time that was said until then is passed over from there on, also one that no harness had handed in yet. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both, and a transform with it, until one closes.
@@ -9160,6 +9160,12 @@ impl HandlerCore {
                 if refuses.map_err(|_| store_unavailable_error())? {
                     return Err(cross_root_lineage_error());
                 }
+                // The lineage rule compares roots as paths, and a project's digest is of the bytes. So a proven session can have captured under another spelling of its route's roots, as one without the slash that a root which is gone keeps behind it: its own rows say which. They are read ahead of the first change, for the Kernel's step alone.
+                let rows = match asked.is_proven && core.kernel.expected() {
+                    true => store.session_roots(&session_id),
+                    false => Ok(Vec::new()),
+                };
+                let rows = rows.map_err(|_| store_unavailable_error())?;
                 // A failure recorder task reads its memo entry under the same gate. The fence holds the gate, retires the session's entry before the delete changes either store, and on every way out of this block behind it retires it again and then releases the gate, so a task handed off before the delete or while it holds the gate has nothing to write, also when the delete ends partway. A delete refused above has retired none.
                 let mut fence = memory_capture::DeleteFence::raise(
                     capture_gate,
@@ -9170,7 +9176,7 @@ impl HandlerCore {
                 core.named_files.delete_session(&session_id);
                 // Another person's first pass can still have the deletion refused where the route names a person whose mark it does not hold. The write below then spares what only the store's delete may take. It does so too where her mark stands on another root alone, though nobody can have her refused then: the store's delete takes the rest.
                 let takes_all = asked.is_proven && (asked.is_marked || binding.principal.is_none());
-                // One write for both runs of the Kernel's step, made at the first call: the waiting messages that the deletion takes, or those of them that it may take yet, end ahead of whatever that step commits first. It names the projects of those, which the store's delete then finds waiting no longer and lays its marks for.
+                // One write for every run of the Kernel's step, made at the first call: the waiting messages that the deletion takes, or those of them that it may take yet, end ahead of whatever that step commits first. It names the projects of those, which the store's delete then finds waiting no longer and lays its marks for.
                 let mut ended_for = None;
                 let mut ahead = || {
                     if ended_for.is_none() {
@@ -9189,8 +9195,18 @@ impl HandlerCore {
                 // Captured sources retire and the session's use-outcome records are marked deleted before the memory rows go, so no deleted session keeps a live descriptor or reads as live.
                 core.delete_kernel_step(&binding, &session_id, &mut ended.1, &mut ahead)?;
                 // For a root that was gone at its bind the session's lineage row holds the directory's own name, and what the session captured while the directory stood is under that.
-                if let Some(named) = binding.kernel_project.named.take() {
-                    binding.kernel_project = *named;
+                let named = binding.kernel_project.named.take().map(|named| *named);
+                let known = [&binding.kernel_project].into_iter().chain(&named);
+                let known = Vec::from_iter(known.map(|project| project.root().to_owned()));
+                let is_other = |row: &PathBuf| {
+                    let mut known = known.iter().map(|root| root.as_os_str());
+                    known.all(|root| root != row.as_os_str())
+                };
+                let others = (rows.into_iter())
+                    .filter(|row| known.contains(row) && is_other(row))
+                    .map(kernel_routes::ProjectBinding::at);
+                for project in named.into_iter().chain(others) {
+                    binding.kernel_project = project;
                     core.delete_kernel_step(&binding, &session_id, &mut ended.1, &mut ahead)?;
                 }
                 #[cfg(test)]
@@ -31707,7 +31723,8 @@ mod tests {
     /// A root that was gone at its bind and is a spelling through a link stands for the directory's own project. A
     /// deletion of a session with no lineage takes what a person queued under that name, and one that the directory's own
     /// route sent keeps out what such a root's route hands in later, and what its passes hold. Fails for a route that asks
-    /// by its spelling alone, and for one that asks by the directory's name and leaves its person out.
+    /// by its spelling alone, for one that asks by the directory's name and leaves its person out, and for one that takes the
+    /// directory's queue by a spelling of its own path, where no lineage shows it.
     #[cfg(unix)]
     #[tokio::test]
     async fn a_spelling_of_a_directory_that_is_gone_deletes_and_is_kept_out_by_its_own_name() {
@@ -31757,6 +31774,13 @@ mod tests {
         bind(9, &spelled, "taken");
         bind(10, &spelled, "kept-out");
         assert_ne!(bound(&spelled, "taken").reader().reader_key(), key);
+
+        // With a slash behind it the same path is another project, and the session has no lineage on the directory's own.
+        let own = std::fs::canonicalize(&real).unwrap().join("app/");
+        bind(11, &own, "taken");
+        let none = json!({"ok": true, "deleted_rows": 0});
+        assert_eq!(delete(11, "taken").await, none);
+        assert_eq!(store.memory_capture_status(&key).unwrap().pending, 1);
 
         assert_eq!(
             delete(9, "taken").await,
