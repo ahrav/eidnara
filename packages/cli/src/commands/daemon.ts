@@ -292,7 +292,7 @@ export async function daemonStorageCheck(
                   : check.status,
         reason: check.reason,
         message: isLinked
-            ? [`Daemon ${state} (${reason}). ${obstacle}`, ...beside].join(" ")
+            ? [`Daemon ${shownState(result)} (${reason}). ${obstacle}`, ...beside].join(" ")
             : [`${lead}Daemon check ${renderDaemonCheck(check)}`, beside.join(" ")]
                   .filter(Boolean)
                   .join(". "),
@@ -347,6 +347,10 @@ export async function harnessStorageCheck(
     };
 }
 
+/** The state of a daemon at which nobody could look is a guess from the directories that exist. */
+const shownState = ({ state, reason }: DaemonResultV1): string =>
+    reason === "native_probe_unavailable" ? "unknown" : state;
+
 export function renderDaemonHuman(
     result: DaemonResultV1,
     obstacle?: string,
@@ -357,9 +361,8 @@ export function renderDaemonHuman(
         result.reason === "healthy" && result.checks.some(isMissingReport)
             ? "no report"
             : result.reason;
-    // The state of a daemon at which nobody could look is a guess from the directories that exist.
-    const isGuess = result.reason === "native_probe_unavailable" && obstacle !== undefined;
-    const lines = [`Daemon ${result.command}: ${isGuess ? "unknown" : result.state} (${reason})`];
+    const state = obstacle === undefined ? result.state : shownState(result);
+    const lines = [`Daemon ${result.command}: ${state} (${reason})`];
     if (dataRoot !== undefined) lines.push(`Data root: ${dataRoot}`);
     // A restart with a damaged package gives the same state and reason, and leaves the running daemon in service.
     const unconfirmed =
@@ -406,7 +409,9 @@ export function renderDaemonHuman(
         );
     }
     for (const check of result.checks) {
-        const told = namesLink(obstacle) ? { ...check, remediation: null } : check;
+        // The link is why the two stores are not ready. Another check can have a cause of its own.
+        const isOfLink = namesLink(obstacle) && /\.(storage|kernel)$/.test(check.id);
+        const told = isOfLink ? { ...check, remediation: null } : check;
         lines.push(`Check ${renderDaemonCheck(told)}`);
     }
     const versions = Object.entries(result.versions)

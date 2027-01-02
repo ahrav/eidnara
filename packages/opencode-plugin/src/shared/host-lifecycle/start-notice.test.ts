@@ -648,7 +648,14 @@ describe("managed start notice", () => {
                 `(kernel_unavailable: store_unavailable). ${link} Then open the harness again.`,
             KERNEL_UNSUPPORTED_NOTICE,
         ]);
-        for (const notice of seen.slice(0, 2))
+        // Where the link refuses the stop too, the sentence is the longest.
+        const moved = { XDG_DATA_HOME: join(root(), "data") };
+        leaveLink(join(moved.XDG_DATA_HOME, "eidnara"), join(root(), "disk"));
+        const longest = createStartRefusalAnnouncer(() => moved, "pi");
+        longest.listen((notice) => void seen.push(notice));
+        longest.storageUnavailable();
+        expect(seen.at(-1)).toContain("pkill");
+        for (const notice of [...seen.slice(0, 2), seen.at(-1) ?? ""])
             expect(wordsIn(notice)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
         // The directories of a daemon that `host.connection_file` names are not these.
         const named = createStartRefusalAnnouncer(() => env, "pi");
@@ -673,7 +680,7 @@ describe("managed start notice", () => {
                 ["wedged", "wedged", aws],
                 ["stopped", "native_payload_invalid", aws],
                 ["running", "incompatible_daemon", aws],
-                ["stopped", "harness_unavailable", {}],
+                ["stopped", "harness_unavailable", aws],
                 ["unavailable", "harness_unavailable", aws],
                 ["stopped", "unsupported_install_layout", aws],
             ] as const) {
