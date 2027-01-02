@@ -4731,12 +4731,13 @@ the harness's own calls and the product's together, in every means. A call that 
 provider refused for now and that is sent once more is one call. A row ends at
 the call that would pass one, and behind a call that only its own usage shows to have
 passed one or whose answer was cut at what was left. From there on no call of the
-harness's is sent for the task. An answer that asks for a tool past the limit breaks
+harness's is sent for the task but a compaction of its history. An answer that asks for a tool past the limit breaks
 off there, and `tool_calls` lists those that had gone out ahead of it. Calls that are
 open at once are each held to what is left, so together they can write more than
-that, and the row then ends behind them. A call of the product's that ends a row is sent all
-the same and listed in it, and so are those behind it: the product would ask again in
-a later task, whose budget they are not. The pause and the budgets entered
+that, and the row then ends behind them. A call of the product's or a compaction of the
+harness's that ends a row is sent all the same, with the limit it came with, and listed in the
+row, and so are those behind it: refused, each would be made again in a later task, whose
+budget it is not. The pause and the budgets entered
 with the form of 2 January 2027: in the two runs that were published before it
 the arms with memory alone paused, behind each turn, and no budget but the
 deadline ended a task, so their figures and those of a later run are not laid in one table

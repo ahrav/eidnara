@@ -376,18 +376,23 @@ describe("a harness from outside the tree", () => {
     const searching: Upstream = () => answered(toolUseEvents("t", SEARCH, { query: "port" }), 1);
     const cut: Upstream = () => answered(textEvents(PORT), 7, "max_tokens");
 
-    it("states the budget that ended a task, and when, where the harness stands until its deadline behind it", async () => {
-        const inputs = inventedInputs(1_500);
+    it.each([
+        ["stands until its deadline behind it", "stay", 1_500],
+        ["has ended and its output stays open", "linger", 30_000],
+    ])("states the budget that ended a task, and when, where the harness %s", async (_, INVENTED_MODE, deadlineMs) => {
+        const inputs = inventedInputs(deadlineMs);
         inputs.budget.max_model_calls = 1;
-        const env = { ...stated().command.env, INVENTED_MODE: "stay" };
+        const env = { ...stated().command.env, INVENTED_MODE };
         const harnesses = [parseHarness(JSON.stringify(stated({ env })))];
-        await lived("stays", { harnesses, means: ["keyed"], inputs });
-        const [row] = record("stays", "keyed").rows;
+        await lived(INVENTED_MODE, { harnesses, means: ["keyed"], inputs });
+        const [row] = record(INVENTED_MODE, "keyed").rows;
         expect(row).toMatchObject({
             answer: null,
             censored: "max_model_calls",
             ended_by: "harness",
         });
+        // Two requests and a search of the log have gone by then, and not the second behind the harness's end.
+        expect(row?.elapsed_ms).toBeGreaterThan(0);
         expect(row?.elapsed_ms).toBeLessThan(1_500);
         expect(JSON.stringify(row?.stages.final_action)).toContain(
             "stopped at max_model_calls by a call of the harness",
