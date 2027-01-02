@@ -88,6 +88,7 @@ import {
 import {
     HELD_NOTICE,
     isDeletionOpen,
+    noteSessionRoot,
     openDeletionOf,
     otherStoreNotice,
     physical,
@@ -919,7 +920,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (!isCaptureClosing || hasRoot(sessionId))
             return answeredSessionRoot(sessionDirectoryDeps, sessionId, directory);
         if (folderFileSaysNo(directory)) return undefined;
-        return knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
+        // The session has no root of its own yet, and a later process can find another one.
+        const guess = knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
+        noteSessionRoot(sessionId, physical(guess));
+        return guess;
     };
     /** Offers `messages` detached, behind the session's earlier offers, and answers the outcome. They
      * wait in hand for the session's name. `"unnamed"` says that they were let go without one: a

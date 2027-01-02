@@ -2,7 +2,8 @@
  * The deletion of an OpenCode session that began in a folder of a checkout under an earlier release, which kept it under
  * the folder's own key (#2384). A folder is such a root of its own until its checkout gets a `.git`, so each session here
  * begins ahead of `git init` and is deleted behind it. The daemon deletes a session only at a root that keeps it, so a
- * plugin that sends the deletion to the checkout's root alone fails each test.
+ * plugin that sends the deletion to the checkout's root alone fails each test. In the last one the checkout loses its
+ * `.git`, and a plugin fails that goes by what the folders show at the deletion.
  */
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
@@ -55,7 +56,9 @@ async function kept(h: Harness, sessionId: string) {
     return { rows: storedRows(h, sessionId), captures: captures.length, projects };
 }
 
-async function deletedWhole(how: "not resumed" | "resumed" | "worktree removed"): Promise<void> {
+async function deletedWhole(
+    how: "not resumed" | "resumed" | "worktree removed" | "repository removed",
+): Promise<void> {
     const h = await startOpenCode(true);
     try {
         const folder = join(h.env.workdir, "docs", "plans");
@@ -63,6 +66,8 @@ async function deletedWhole(how: "not resumed" | "resumed" | "worktree removed")
         const worktree = join(h.env.workdir, "docs");
         const isWorktree = how === "worktree removed";
         if (isWorktree) writeFileSync(join(worktree, ".git"), "gitdir: elsewhere");
+        const isRepository = how === "repository removed";
+        if (isRepository) mkdirSync(join(worktree, ".git"));
         const sessionId = await h.createSession(folder);
         await h.sendPrompt(sessionId, "Name every temporary file with the prefix zq17.");
         const before = await kept(h, sessionId);
@@ -70,6 +75,7 @@ async function deletedWhole(how: "not resumed" | "resumed" | "worktree removed")
         expect(before.projects).toHaveLength(1);
 
         if (isWorktree) rmSync(worktree, { recursive: true });
+        else if (isRepository) rmSync(join(worktree, ".git"), { recursive: true });
         else mkdirSync(join(h.env.workdir, ".git"));
         await h.restart();
         if (how === "resumed") {
@@ -112,6 +118,10 @@ describe.skipIf(!prereqs.ok)(
 
         it("leaves none of a session below a worktree that was removed since", async () => {
             await deletedWhole("worktree removed");
+        }, 600_000);
+
+        it("leaves none of a session in a folder whose repository was taken away since", async () => {
+            await deletedWhole("repository removed");
         }, 600_000);
     },
 );

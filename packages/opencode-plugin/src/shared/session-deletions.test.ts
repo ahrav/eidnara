@@ -25,6 +25,8 @@ import { log, sessionLog } from "./logger";
 import {
     deleteDaemonSession,
     isDeletionOpen,
+    notedRoots,
+    noteSessionRoot,
     otherStoreNotice,
     resendDeletions,
     settleDeletions,
@@ -329,6 +331,27 @@ describe("deletions the daemon has not confirmed", () => {
         await Promise.all([first, second]);
         expect(client.deleteSession.mock.calls.map(([, root]) => root)).toEqual(roots);
         expect(noteFiles()).toEqual([]);
+    });
+
+    it("finds each root that is noted of a session until the daemon has deleted it there", async () => {
+        const [first, second] = [join(project, "first"), join(project, "second")];
+        expect(notedRoots("noted")).toEqual([]);
+        for (const root of [first, second, first]) noteSessionRoot("noted", root);
+        noteSessionRoot("other", first);
+        expect(notedRoots("noted").sort()).toEqual([first, second]);
+
+        await expect(deleteDaemonSession(off(), "noted", first)).rejects.toThrow("off");
+        expect(notedRoots("noted").sort()).toEqual([first, second]);
+        await resendDeletions(daemon());
+        expect(notedRoots("noted")).toEqual([second]);
+        expect(notedRoots("other")).toEqual([first]);
+
+        const directory = join(getEidnaraStorageDir(), "session-roots");
+        for (const damaged of ['"/else"', "1", '"/hal'])
+            for (const name of readdirSync(directory)) {
+                writeFileSync(join(directory, name), damaged);
+                expect(notedRoots("noted")).toEqual([]);
+            }
     });
 
     it("is sent once more where it was refused, by the next client on the data root", async () => {

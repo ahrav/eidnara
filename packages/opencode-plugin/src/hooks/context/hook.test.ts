@@ -12518,6 +12518,56 @@ describe("eidnara hook", () => {
         }
     });
 
+    it("deletes a session also at the root that it went by in an earlier process, where its folder has another one since", async () => {
+        useTempDataHome("hook-earlier-root-");
+        __closeWaitForTest.forMs = 1_000;
+        const tree = checkoutTree();
+        /** An OpenCode process of its own over the folder, and the roots at which `acts` has it call the daemon. */
+        const inProcess = async (
+            directory: string,
+            acts: (hook: ReturnType<typeof requireHook>, sessionID: string) => Promise<void>,
+        ) => {
+            const fake = createFakeModuleClient(() => ({ state: "accepted" }));
+            const client = createClientMock(undefined, directory);
+            const deps = createDeps({ client, directory, rustModeModuleClient: fake.client });
+            await acts(requireHook(createEidnaraHook(deps)), `ses-${basename(directory)}`);
+            const roots = fake.calls.map(({ projectRoot }) => projectRoot);
+            return [new Set(roots), fake.deleteSession.mock.calls.map(([, root]) => root)];
+        };
+        const typesLast: Parameters<typeof inProcess>[1] = async (hook, sessionID) => {
+            const message = { id: "m-last", role: "user" };
+            const parts = [{ type: "text", text: "Always run clippy." }];
+            void hook["chat.message"]({ sessionID }, { message, parts });
+            await Promise.resolve();
+            await hook.closeMemoryCapture();
+        };
+        const asksTheModel: Parameters<typeof inProcess>[1] = async (hook, sessionID) => {
+            await runTurn(hook, sessionID);
+        };
+        const moves = [
+            [tree.below, tree.first, typesLast, () => mkdirSync(join(tree.below, ".git"))],
+            [tree.belowLinked, tree.linked, asksTheModel, () => rmSync(join(tree.linked, ".git"))],
+        ] as const;
+        try {
+            for (const [directory, earlier, acts, change] of moves) {
+                expect(await inProcess(directory, acts)).toEqual([new Set([earlier]), []]);
+                change();
+                const deletes: typeof acts = async (hook, sessionID) => {
+                    const info = hostSession(sessionID, directory);
+                    await hook.event({ event: { type: "session.deleted", properties: { info } } });
+                    await Bun.sleep(0);
+                };
+                const [, asked] = await inProcess(directory, deletes);
+                expect(asked).toEqual([directory, earlier]);
+                // The daemon has confirmed both.
+                const [, again] = await inProcess(directory, deletes);
+                expect(again).toEqual([directory]);
+            }
+        } finally {
+            tree.remove();
+        }
+    });
+
     it("deletes a session also at the folder that OpenCode names behind a failed first read", async () => {
         useTempDataHome("hook-delete-named-");
         const tree = checkoutTree();

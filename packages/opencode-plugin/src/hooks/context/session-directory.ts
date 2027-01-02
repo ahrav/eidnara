@@ -3,7 +3,7 @@ import { inspectPluginConfig, sessionOwnFile } from "../../config";
 import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { HostClientError, isHostCallError } from "../../shared/host-client/errors";
-import { physical } from "../../shared/session-deletions";
+import { notedRoots, noteSessionRoot, physical } from "../../shared/session-deletions";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import {
     type LiveSessionState,
@@ -152,12 +152,14 @@ export function rootOf({ withHome }: SessionDirectoryDeps, directory: string): s
 
 /** The roots at which a deleted session is asked for, each once: the daemon can keep it under the directory that OpenCode
  * names for it or that it is pinned to, since an earlier release kept it there, under the root that its requests went by,
- * `served` where this process sent one, and under the root of the checkout around it. */
+ * `served` where this process sent one, under the root of the checkout around it, and under each root that another
+ * process has noted of it. */
 export function deletionRoots(deps: SessionDirectoryDeps, sessionId: string, served?: string) {
     const named = deps.namedDirectoryBySession?.get(sessionId);
     const at = knownSessionDirectory(deps, sessionId);
     const root = served ?? knownSessionRoot(deps, sessionId);
-    return new Set([named ?? at, at, root, rootOf(deps, named ?? at)].map(physical));
+    const own = [named ?? at, at, root, rootOf(deps, named ?? at)].map(physical);
+    return new Set([...own, ...notedRoots(sessionId)]);
 }
 
 /**
@@ -406,6 +408,9 @@ function pin(deps: SessionDirectoryDeps, sessionId: string, directory: string, r
     const held = roots?.get(sessionId);
     const isOpen = typeof held === "object" && (held.asksFor || typeof root === "string");
     if (installed === undefined) cache.set(sessionId, directory);
-    if (installed === undefined || isOpen) roots?.set(sessionId, root);
+    if (installed === undefined || isOpen) {
+        roots?.set(sessionId, root);
+        if (typeof root === "string") noteSessionRoot(sessionId, physical(root));
+    }
     return installed ?? directory;
 }

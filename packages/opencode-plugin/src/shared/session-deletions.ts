@@ -88,10 +88,12 @@ function notesDirectory(): string {
     return join(getEidnaraStorageDir(), "deletions");
 }
 
+const digest = (words: string): string => createHash("sha256").update(words).digest("hex");
+
 /** The name for each root of a session in its store, so that a later deletion of it there writes over the file, and the
  * name that an earlier build gave its one note: of the store and the session's id, or of the id alone where it names none. */
 function noteNames({ sessionId, store, projectRoot }: Omit<Deletion, "notedAt">): [string, string] {
-    const named = (words: string) => `${createHash("sha256").update(words).digest("hex")}.json`;
+    const named = (words: string) => `${digest(words)}.json`;
     const earlier = store === undefined ? sessionId : JSON.stringify([store, sessionId]);
     return [named(JSON.stringify([store, sessionId, projectRoot])), named(earlier)];
 }
@@ -164,6 +166,42 @@ function readNote(file: string): Deletion | undefined {
 }
 
 const readNotes = () => noteFiles().flatMap((file) => readNote(file) ?? []);
+
+/** The notes of the roots that a session went by, for its deletion: a later process finds another root where a repository
+ * was made in the session's folder since, or taken away around it, and the daemon keeps what it stored under the earlier one. */
+const rootsDirectory = () => join(getEidnaraStorageDir(), "session-roots");
+const rootNote = (sessionId: string, root: string) =>
+    join(rootsDirectory(), [sessionId, root].map(digest).join("-"));
+
+/** Notes that the session goes by `root`. The note holds the root alone, and its name a digest of the session's id. It
+ * stands until the daemon has deleted the session there, as the session's history does. */
+export function noteSessionRoot(sessionId: string, root: string): void {
+    try {
+        mkdirSync(rootsDirectory(), { recursive: true, mode: 0o700 });
+        writeFileAtomicSync(rootNote(sessionId, root), JSON.stringify(root));
+    } catch (error) {
+        sessionLog.warn(sessionId, "its root is not noted for its deletion:", error);
+    }
+}
+
+/** The roots that are noted of the session, but for one that cannot be read. */
+export function notedRoots(sessionId: string): string[] {
+    const read = (name: string): string[] => {
+        const file = join(rootsDirectory(), name);
+        try {
+            const root: unknown = JSON.parse(readRegularFileSync(file, MAX_NOTE_BYTES));
+            return typeof root === "string" && file === rootNote(sessionId, root) ? [root] : [];
+        } catch {
+            return [];
+        }
+    };
+    try {
+        const names = readdirSync(rootsDirectory());
+        return names.filter((name) => name.startsWith(digest(sessionId))).flatMap(read);
+    } catch {
+        return [];
+    }
+}
 
 /** The connection file that a store is named by. */
 function namedFile(store: string | undefined): string | null | undefined {
@@ -266,6 +304,7 @@ async function send(
         if (earlier) await earlier.catch(() => undefined);
         await client.deleteSession?.(sessionId, projectRoot, mayGo);
         dropNote(file, deletion);
+        removeNote(rootNote(sessionId, projectRoot));
     } catch (error) {
         if (!isWithdrawn) throw error;
     } finally {
