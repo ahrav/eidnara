@@ -7885,6 +7885,8 @@ describe("Pi daemon transport across runtime teardown", () => {
                     ctx,
                 );
                 branch.push(userEntry(`sent-${n}`, text));
+                // Read before the next event comes, the oldest is the only one that waits, and no other extension sent it.
+                if (n === 0) await handlerOf(registrations, "agent_end")({}, ctx);
             }
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
