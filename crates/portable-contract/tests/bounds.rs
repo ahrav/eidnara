@@ -112,15 +112,14 @@ fn the_document_states_each_bound_with_the_constants_value() {
         // The two rules of an entry's alias, which the decoder's tests in `requests.rs` hold.
         (
             "source",
-            "a source name; neither `memory` nor `host_records`, and no two entries name one"
-                .to_owned(),
+            "an alias, or `host_references`, which is none and is `denied`; neither `memory` nor `host_records`, and no two entries name one".to_owned(),
             1,
         ),
         // The rule of an `end`'s source, held there too.
         (
             "source",
             "a source name; neither `memory` nor `host_records`".to_owned(),
-            2,
+            1,
         ),
         ("operations", format!("1 to {list} distinct words"), 1),
         (
@@ -289,9 +288,8 @@ fn each_requests_table_lists_its_own_members() {
 /// Read's outcomes that do. The first ten stand each with the property of the parent specification (#1622) that it
 /// states, written out here from the ruled words on the issues #1815 and #1870, not read from the document. The last
 /// fourteen are the ruled sentences of the retention classes that state a requirement or an invariant of their parent
-/// specification (#2021), each with the one it states, written out from the ruled words on the issue #2055, but for
-/// the last of R1, which stands in the ruled words of #2473; the sentences that only define a word are not among them. The
-/// row of "Nor does a digest of one." begins at the standing
+/// specification (#2021), each with the one it states, written out from the ruled words on the issue #2055; the
+/// sentences that only define a word are not among them. The row of "Nor does a digest of one." begins at the standing
 /// sentence that the ruling places it behind, which holds its subject.
 const PROPERTY_SENTENCES: [(&str, &str); 24] = [
     (
@@ -399,8 +397,8 @@ const PROPERTY_SENTENCES: [(&str, &str); 24] = [
     ),
     (
         "R1",
-        "On a version 2 binding, Bind's answer adds `\"retention\":\"durable\"` to the capability for `memory` and, where \
-         the answer lists `host_records`, `\"retention\":\"transient\"` to its capability.",
+        "On a version 2 binding, Bind's answer adds `\"retention\":\"durable\"` to the capability for `memory` and \
+         `\"retention\":\"transient\"` to the capability for `host_records`.",
     ),
     (
         "I1",
