@@ -4931,7 +4931,7 @@ fn apply_once(
             }
             return Ok(pending_passthrough_result(PendingPassthroughArgs {
                 projection,
-                tag_numbers,
+                tag_numbers: native_age_numbers(tag_numbers, req, ctx),
                 mutation_exempt_mid: mutation_exempt_mid.map(str::to_string),
                 row_version: loaded.row_version.unwrap_or(0),
                 project_memory: loaded.meta.project_memory.clone(),
@@ -5036,7 +5036,7 @@ fn apply_once(
         );
         return Ok(pending_passthrough_result(PendingPassthroughArgs {
             projection,
-            tag_numbers,
+            tag_numbers: native_age_numbers(tag_numbers, req, ctx),
             mutation_exempt_mid: mutation_exempt_mid.map(str::to_string),
             row_version,
             project_memory: meta.project_memory.clone(),
@@ -7251,7 +7251,7 @@ fn apply_once(
     record_token_cache_delta(&mut timings, token_cache_stats_at_start, &projection);
     timings.total = elapsed_ms(total_started_at);
     Ok(TransformWithProjection {
-        tag_numbers,
+        tag_numbers: native_age_numbers(tag_numbers, req, ctx),
         projection,
         scheduler_pass: scheduler_outcome.pass,
         pass_observation,
@@ -13050,6 +13050,22 @@ fn tag_number_by_message(tags: &[Arc<TagRow>]) -> BTreeMap<String, u64> {
             .or_insert(tag.tag_number as u64);
     }
     output
+}
+
+/// The numbers by which the native path ages a message: it takes a message's ordinal where the message shows no tag.
+/// With the user's `compaction.own_cuts` at `false` such a message is aged by nothing, so that a stored cutoff clears
+/// no reasoning of it.
+fn native_age_numbers(
+    mut tag_numbers: BTreeMap<String, u64>,
+    req: &TransformIngress<'_>,
+    ctx: &ProducerContext<'_>,
+) -> BTreeMap<String, u64> {
+    if ctx.cuts_at_the_limit_alone {
+        for message in req.projection.live_messages() {
+            tag_numbers.entry(message.mid.clone()).or_insert(u64::MAX);
+        }
+    }
+    tag_numbers
 }
 
 fn tag_age_cutoff(req: &TransformRequest, tag_numbers: &BTreeMap<String, u64>) -> Option<u64> {
