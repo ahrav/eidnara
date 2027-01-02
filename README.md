@@ -694,9 +694,7 @@ On x64, where `uname -m` prints `x86_64`:
 }
 ```
 
-On ARM64, where it prints `aarch64`. Eidnara's packages name the payload for x64 too, which this machine does not need and
-npm's public registry does not have. The last entry lays the small addon package in its place, so that npm asks the registry
-for no such name:
+On ARM64, where it prints `aarch64`:
 
 ```json
 {
@@ -715,13 +713,8 @@ for no such name:
 }
 ```
 
-Look behind the install, since npm can end without an error where it did not find the daemon's package:
-`ls node_modules/@eidnara` has to show five names, `cli`, `host-linux-x64-gnu`, `opencode`, `pi` and `shm-native`. On
-ARM64 `host-linux-arm64-gnu` has to stand there as well, as a sixth.
-
-`--no-audit` is there since npm's audit asks the public registry for names of Eidnara's, where none of them is published.
-It leaves out npm's list of known faults in the packages that come along. To see that list, run `npm audit` in the install
-directory: it changes nothing. Do not run `npm audit fix` there, which can put other packages in the place of these.
+Its last line gives npm the small addon package for the payload of x64, which Eidnara's packages name too: this machine
+does not need that payload, and without the line npm would ask its public registry for it, where nobody has published it.
 
 The `export` below holds for this terminal alone. Put it into your shell's profile with the directory's full path in
 place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`. The directory holds the commands of
@@ -732,6 +725,14 @@ place of a command of yours.
 npm install --no-audit
 export PATH="$PATH:$PWD/node_modules/.bin"
 ```
+
+Then look at what came, since npm can end without an error where it did not find the daemon's package:
+`ls node_modules/@eidnara` has to show five names, `cli`, `host-linux-x64-gnu`, `opencode`, `pi` and `shm-native`. On
+ARM64 `host-linux-arm64-gnu` has to stand there as well, as a sixth.
+
+`--no-audit` is there since npm's audit asks the public registry for names of Eidnara's, where none of them is published.
+It leaves out npm's list of known faults in the packages that come along. To see that list, run `npm audit` in the install
+directory: it changes nothing. Do not run `npm audit fix` there, which can put other packages in the place of these.
 
 To update Eidnara, Pi or OpenCode, with either harness:
 

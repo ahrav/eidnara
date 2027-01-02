@@ -261,10 +261,15 @@ async function installPackages(): Promise<void> {
     await type(readme.install, "npm install", home.install);
     const { output } = await type(LOOK, "ls", home.install);
     // Beside the five there can be a small package in the place of another machine's, by README's file for this one.
-    const missing = ["cli", OWN_PACKAGE.slice("@eidnara/".length), "opencode", "pi", "shm-native"].filter(
-        (name) => !output.split("\n").includes(name),
-    );
-    if (missing.length > 0) throw new Red(`npm ended without an error and installed no ${missing.join(", ")}`);
+    const missing = [
+        "cli",
+        OWN_PACKAGE.slice("@eidnara/".length),
+        "opencode",
+        "pi",
+        "shm-native",
+    ].filter((name) => !output.split("\n").includes(name));
+    if (missing.length > 0)
+        throw new Red(`npm ended without an error and installed no ${missing.join(", ")}`);
     home.addToProfile("Eidnara", readme.onPath.replaceAll("$PWD", home.install));
     report.note(`put into the shell's profile: ${readme.onPath.replaceAll("$PWD", home.install)}`);
     const found = await type("command -v eidnara && eidnara --version", "eidnara");
