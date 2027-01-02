@@ -71,7 +71,7 @@ pub struct DecayRenderHistorySegment {
 }
 
 /// A superseded claim of a rendered row: the `p1` span that states it, the places of its value inside that span
-/// ([`stated_places`]), its key, and the value and ordinal of the key's live claim. An empty `live_value` is a retraction.
+/// (`stated_places`), its key, and the value and ordinal of the key's live claim. An empty `live_value` is a retraction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Correction {
     pub anchor: Option<String>,
@@ -2064,7 +2064,7 @@ mod tests {
             (
                 "x x x x x x x x",
                 vec![("ci.day", "x")],
-                vec![&*day; 8].join(" "),
+                [&*day; 8].join(" "),
             ),
             ("x x x x x x x x x", vec![("ci.day", "x")], day.clone()),
             (
