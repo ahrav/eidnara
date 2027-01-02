@@ -3,6 +3,7 @@
 //! and read of such a workspace. The fixture daemon answers the pages, but for the run of changes between two pages,
 //! which a handler in the test's process answers, and for the conflicts in a row, which a host of the test's own gives.
 
+use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
@@ -200,22 +201,30 @@ async fn a_page_ends_with_its_8192nd_row_and_judges_a_record_whole() {
     assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
     std::fs::write(&second, &parts[0]).unwrap();
     assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
-    // A FIFO in its place has no writer: the import does not wait for one.
+    // A FIFO in its place has no writer: the import does not wait for one. An import that waited would be handed the
+    // second file's own bytes by the writer below, whose open finds a reader only then, and would store them.
     std::fs::remove_file(&second).unwrap();
-    let made = std::process::Command::new("mkfifo").arg(&second).status();
-    assert!(made.unwrap().success());
-    let (sent, ended) = std::sync::mpsc::channel();
+    let mode = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+    rustix::fs::mknodat(
+        rustix::fs::CWD,
+        &second,
+        rustix::fs::FileType::Fifo,
+        mode,
+        0,
+    )
+    .unwrap();
     let (to, from) = (roots.to.clone(), roots.file.clone());
-    std::thread::spawn(move || sent.send(import_in(&to, &from, &[])));
-    let ended = ended.recv_timeout(std::time::Duration::from_secs(60));
-    // Where the import waits, a writer lets it go before the test fails.
-    drop(
-        std::fs::OpenOptions::new()
+    let importing = std::thread::spawn(move || import_in(&to, &from, &[]));
+    while !importing.is_finished() {
+        let mut writer = std::fs::OpenOptions::new();
+        let writer = writer
             .write(true)
             .custom_flags(libc::O_NONBLOCK)
-            .open(&second),
-    );
-    assert_eq!(ended.ok(), Some(lacks.clone()));
+            .open(&second);
+        let _ = writer.map(|mut writer| writer.write_all(parts[1].as_bytes()));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(importing.join().unwrap(), lacks);
     std::fs::remove_file(&second).unwrap();
     // A list that names the first file twice, by its digest, is no list of an export. Neither is one that names an
     // empty file twice, which holds no line that a second time would show.
