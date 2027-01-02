@@ -1,0 +1,14 @@
+build: 5bfe6c6873 (debug), strace strace -- version 6.12
+start -> started
+31 puts; the first -> written mem_8a7e8c359c@1
+stop -> stopped
+the kernel store's files: kernel.sqlite: 1478656 bytes 
+start under strace, the 6. pread64 of kernel.sqlite in each thread refused with EIO -> {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"arti
+strace ended (the fault is lifted); calls it refused: 2 of 13 pread64 calls on the file
+a gateway bound behind the lifted fault, asked for 76 s: 95x [Find find[0] memory:unavailable; Read unavailable]
+the daemon's log since that start:
+2027-01-02T08:05:18Z daemon: kernel store open failed after 0.03s: kernel store identity could not be established safely: "/data/tsw/tmp/h676.oB9Iv0/rr-stop6/data/eidnara/context/kernel/kernel.sqlite"; to run without it, close every harness, stop the daemon, move the kernel directory aside, then open a harness again, or start the daemon where no harness does; the store then starts empty
+status: exit 1 {"ok":false,"state":"running","reason":"kernel_unavailable","remediation":"inspect_storage","failing":[{"id":"readiness.kernel","status":"fail","reason":"kernel_unavailable","remediation":"inspect_storage"}]}
+search status: exit 0 {"state":{"kind":"unavailable","reason":"store_unsupported"}} 
+restart with no fault -> running/started; Find find[1] memory:complete/current; Read content «the lantern rests under the third stair»; kernel.sqlite sha256 9f1c4ae49c7c8bd2… ahead of the restart
+stop -> stopped
