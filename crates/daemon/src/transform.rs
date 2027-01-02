@@ -5432,6 +5432,7 @@ fn apply_once(
     } else {
         PassClass::Defer
     };
+    let evicts = may_evict(selection_class, ctx);
     // The rows that are stored without the tool show no tag, so they tell no size: the choice of the cuts here and the
     // count of what the tail can give back go by the blocks of the window alone.
     let counted: &[Arc<TagRow>] = if opencode_mints { &[] } else { &tag_rows };
@@ -5567,10 +5568,7 @@ fn apply_once(
             &frozen,
             &SelectionContext {
                 pass_class: match selection_class {
-                    // The eviction stays with the user's `false`: a summary can come too late for a window that is
-                    // nearly full, and a request over the limit fails. A host's `emergency_recovery_armed` brings
-                    // the same pass at any usage, behind a provider's refusal.
-                    PassClass::EmergencyForce if ctx.agent_drops_alone => PassClass::Execute,
+                    PassClass::EmergencyForce if !evicts => PassClass::Execute,
                     class => class,
                 },
                 current_total_input_tokens: usage_input_tokens,
@@ -5721,10 +5719,8 @@ fn apply_once(
         meta.last_upgrade_state = req.upgrade_state.clone();
         meta.last_render_config = effective_render_config.clone();
     }
-    if matches!(
-        scheduler_outcome.pass,
-        scheduler::PassDecision::Force85 | scheduler::PassDecision::Emergency95
-    ) {
+    // A pass that chose an eviction and could not apply it leaves the sample open for the next pass.
+    if evicts && !(reductions_pending_now && matches!(plan, PassPlan::Defer)) {
         record_emergency_sample(&mut meta, usage_input_tokens, ceiling_tokens);
     }
     let mut commit_expected = loaded.row_version;
@@ -5909,9 +5905,19 @@ fn apply_once(
     let is_cutting_pass = is_bust_pass && makes_own_cuts;
     let reasoning_clear_cutoff =
         reasoning_clear_cutoff_with_tags(req, serializer_profile, is_cutting_pass, &tag_numbers);
-    if let Some(cutoff) = reasoning_clear_cutoff {
+    // The newest assistant message is exempt from the age rule, so the stored cutoff stays below its tag: once a pass
+    // makes no cuts of its own, the cutoff clears nothing for the first time.
+    let exempt_tag = latest_assistant_reasoning_mutation_exempt_mid(&req.projection)
+        .and_then(|mid| tag_numbers.get(mid))
+        .filter(|tag| **tag > 0);
+    let below_exempt = |cutoff: u64| exempt_tag.map_or(cutoff, |tag| cutoff.min(tag - 1));
+    if let Some(cutoff) = reasoning_clear_cutoff.map(below_exempt) {
         meta.reasoning_cleared_through_tag = meta.reasoning_cleared_through_tag.max(cutoff);
         meta.reasoning_cleared_through_ordinal = meta.reasoning_cleared_through_ordinal.max(cutoff);
+    } else if ctx.cuts_at_the_limit_alone {
+        meta.reasoning_cleared_through_tag = below_exempt(meta.reasoning_cleared_through_tag);
+        meta.reasoning_cleared_through_ordinal =
+            below_exempt(meta.reasoning_cleared_through_ordinal);
     }
     let unit_mint_started_at = Instant::now();
     let mut new_strip_units = new_frozen_strip_units(
@@ -6980,6 +6986,7 @@ fn apply_once(
             .max(meta.reasoning_cleared_through_ordinal),
         transition_committed,
         true,
+        !ctx.cuts_at_the_limit_alone,
     )?;
     let new_merged_reasoning_units = new_merged_reasoning_strip_units(
         &core,
@@ -7003,6 +7010,7 @@ fn apply_once(
                 .max(meta.reasoning_cleared_through_ordinal),
             transition_committed,
             true,
+            !ctx.cuts_at_the_limit_alone,
         )?;
     }
     let (trailing_blank_decisions_updated, newest_keep_updated) = refresh_trailing_blank_decisions(
@@ -7027,6 +7035,7 @@ fn apply_once(
                 .max(meta.reasoning_cleared_through_ordinal),
             transition_committed,
             true,
+            !ctx.cuts_at_the_limit_alone,
         )?;
     }
     if let Some(message) = carried_ahead_of_the_window(req, output_meta, &tag_rows) {
@@ -8179,6 +8188,15 @@ fn record_emergency_sample(meta: &mut ModuleMeta, input_tokens: f64, ceiling_tok
     meta.last_emergency_input_sample = input_tokens;
     meta.last_emergency_ceiling_tokens = Some(lowest);
     meta.has_prior_emergency_drop = true;
+}
+
+/// Whether a pass of this class may choose an eviction from a nearly full window. The selection and the record of the
+/// sample go by this one answer. A session with the agent's drops alone gets none. The user's
+/// `compaction.own_cuts` at `false` leaves it: a summary can come too late for a window that is nearly full, and a
+/// request over the limit fails. A host's `emergency_recovery_armed` brings the class at any usage, behind a provider's
+/// refusal.
+fn may_evict(class: PassClass, ctx: &ProducerContext<'_>) -> bool {
+    class == PassClass::EmergencyForce && !ctx.agent_drops_alone
 }
 
 fn selection_pass_class(pass: scheduler::PassDecision) -> PassClass {
@@ -13199,6 +13217,8 @@ fn new_frozen_strip_units(
 struct ReasoningMutationPolicy {
     watermark: u64,
     exempt: bool,
+    /// Off with the user's `compaction.own_cuts` at `false`: a step's marks then stay as they came.
+    strips_noise: bool,
 }
 
 fn remove_frozen_historical_reasoning(
@@ -13287,7 +13307,9 @@ fn apply_surface_strips(
                             unit.kind == "image"
                                 && unit.key.strip_prefix(RED_KEY_PREFIX) == Some(block.id())
                         })))
-                || (request_accepts_empty_content(req) && is_structural_noise(&block.wire));
+                || (reasoning_policy.strips_noise
+                    && request_accepts_empty_content(req)
+                    && is_structural_noise(&block.wire));
         if should_strip {
             replace_with_sentinel(&mut rebuilt.content_mut()[index], &sentinel);
             touched = true;
@@ -14343,6 +14365,7 @@ fn build_output(
             .max(meta.reasoning_cleared_through_ordinal),
         transition_renderer_active(core),
         true,
+        true,
     )
     .map(|built| {
         built
@@ -14391,6 +14414,7 @@ fn build_output_with_tags(
     reasoning_watermark: u64,
     renderer_transition_active: bool,
     use_frozen_unit_index: bool,
+    strips_noise: bool,
 ) -> Result<BuiltOutput, TransformError> {
     let build_output_started_at = Instant::now();
     let mut build_timings = BuildOutputTimings::default();
@@ -14615,6 +14639,7 @@ fn build_output_with_tags(
                         ReasoningMutationPolicy {
                             watermark: reasoning_watermark,
                             exempt: reasoning_mutation_exempt,
+                            strips_noise,
                         },
                     );
                     let drop_indexes: HashSet<usize> = blocks
@@ -24531,6 +24556,7 @@ pub(crate) mod tests {
             &tag_numbers,
             u64::MAX,
             false,
+            true,
             true,
         )
         .unwrap();
@@ -37348,6 +37374,7 @@ pub(crate) mod tests {
             0,
             false,
             true,
+            true,
         )
         .unwrap();
         let first_bytes = serde_json::to_vec(&first.messages).unwrap();
@@ -37373,6 +37400,7 @@ pub(crate) mod tests {
             &BTreeMap::new(),
             0,
             false,
+            true,
             true,
         )
         .unwrap();
@@ -38273,6 +38301,7 @@ pub(crate) mod tests {
             0,
             transition_consumed(core),
             true,
+            true,
         )
         .unwrap()
     }
@@ -38768,6 +38797,7 @@ pub(crate) mod tests {
             0,
             transition_consumed(&core),
             false,
+            true,
         )
         .unwrap();
         assert_eq!(

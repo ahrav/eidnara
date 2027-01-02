@@ -450,4 +450,85 @@ fn with_the_users_false_a_pass_evicts_from_a_nearly_full_window_and_makes_no_oth
             "{nearly_full}"
         );
     }
+
+    // A pass that chose the eviction and deferred it, one minute behind the first pass and ahead of the first summary,
+    // leaves the sample open: the next rewrite at the same count applies it.
+    threshold.set(65);
+    let dir = tempfile::tempdir().unwrap();
+    let passes = [(0, 66_000), (1, 86_000), (8, 86_000)];
+    let deferred = cut(&store(dir.path()), &passes, true);
+    assert_eq!(deferred[1..], [repaired.clone(), evicted.clone()]);
+
+    // A pass with the agent's drops alone evicts nothing and leaves the sample of the full window open: the first
+    // pass with the user's `false` behind it, at the same count, evicts.
+    let dir = tempfile::tempdir().unwrap();
+    let switched = store(dir.path());
+    let alone = |ctx: &mut ProducerContext<'_>| ctx.agent_drops_alone = true;
+    let before = served_at(&switched, &window(), &[(0, 66_000), (7, 86_000)], alone);
+    assert_eq!(changed(&before[1], &window()), named(&[]));
+    assert_eq!(cut(&switched, &[(14, 86_000)], true), vec![evicted.clone()]);
+}
+
+/// The newest assistant message is exempt from the age rule, also where the cutoff has passed its tag. Rejects a build
+/// whose stored cutoff clears that message's reasoning for the first time once a newer answer has come and the user's
+/// `compaction.own_cuts` is `false`.
+#[test]
+fn a_stored_cutoff_clears_no_reasoning_for_the_first_time_behind_the_users_false() {
+    let answer = |mid: &str, ordinal| {
+        let blocks = vec![thought(mid), text(mid)];
+        message(mid, ordinal, "assistant", blocks)
+    };
+    let mut messages = vec![item("asked", 1, "Look."), answer("first", 2)];
+    messages.extend([item("more", 3, "Go on."), item("still more", 4, "And on.")]);
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    // Two tags stand behind the answer, so with an age of one the cutoff of a cutting pass has passed it.
+    let cutting = served_at(&store, &messages, &[(0, 10_000), (7, 10_000)], |_| {});
+    assert_eq!(changed(&cutting[1], &messages), named(&[]));
+    messages.extend([answer("second", 5), item("last", 6, "Thanks.")]);
+    let set = |ctx: &mut ProducerContext<'_>| ctx.cuts_at_the_limit_alone = true;
+    for pass in served_at(&store, &messages, &[(14, 10_000), (21, 10_000)], set) {
+        assert_eq!(changed(&pass, &messages), named(&[]));
+    }
+}
+
+/// OpenCode's marks of a step are structure that a pass with its own cuts empties for Anthropic. Rejects a build that
+/// empties them with the user's `compaction.own_cuts` at `false`, where each message is to go out as it came.
+#[test]
+fn with_the_users_false_the_marks_of_a_step_stay_as_they_came() {
+    let mark = |kind: &str| {
+        wire::BlockKind::Opaque(wire::OpaqueBlock {
+            source: json!("opencode"),
+            kind: kind.to_string(),
+            raw: json!({ "type": kind }),
+            arc: None,
+        })
+    };
+    let step = |mid: &str, ordinal| {
+        let said = vec![mark("step-start"), thought(mid), text(mid)];
+        let blocks = [said, read(mid, false), vec![mark("step-finish")]].concat();
+        message(mid, ordinal, "assistant", blocks)
+    };
+    let messages = vec![
+        item("asked", 1, "Look."),
+        step("first", 2),
+        step("second", 3),
+        item("more", 4, "Go on."),
+        step("newest", 5),
+        item("last", 6, "Thanks."),
+    ];
+    for (limit_alone, emptied) in [(false, true), (true, false)] {
+        let dir = tempfile::tempdir().unwrap();
+        let set = |ctx: &mut ProducerContext<'_>| ctx.cuts_at_the_limit_alone = limit_alone;
+        let passes = served_at(
+            &store(dir.path()),
+            &messages,
+            &[(0, 10_000), (7, 10_000)],
+            set,
+        );
+        for pass in &passes {
+            let cut = changed(pass, &messages);
+            assert_eq!(!cut.is_empty(), emptied, "{limit_alone}: {cut:?}");
+        }
+    }
 }
