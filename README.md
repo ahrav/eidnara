@@ -2553,10 +2553,12 @@ earlier release has run in your data directory, nothing changes for you: each of
 or the project's sets its key. The first start of the newer release settles that once, in a record in the data
 directory, and a notice tells you once. Eidnara writes nothing into your file for it, and `eidnara doctor` has a line
 for each that says so and how to turn it off. Where you delete what Eidnara stored, the installation counts as a new one
-from then on. To have one in a new installation, write its line into your own file and start the harness anew. Where the
-file holds an object of that name already, such as `memory`, put the inner key into that object, here and in the lines
-behind the example: of two objects with one name the last alone counts, and what stood in the first, such as
-`memory.auto_capture` at `false`, is lost.
+from then on. A daemon that you start yourself, which `host.connection_file` names, can have another data directory than
+your harness: each of the two then goes by its own, so the three can be off behind the update with no notice, and the
+lines below turn them on again. To have one in a new installation, write its line into your own file and start the
+harness anew. Where the file holds an object of that name already, such as `memory`, put the inner key into that object,
+here and in the lines behind the example: of two objects with one name the last alone counts, and what stood in the
+first, such as `memory.auto_capture` at `false`, is lost.
 
 ```jsonc
 {

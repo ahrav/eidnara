@@ -334,7 +334,7 @@ describe("automatic startup notices", () => {
         await disposeInstance(later, directory);
     });
 
-    test("an earlier installation is told once what it keeps, by the first start that a TUI sees, and a new one nothing", async () => {
+    test("an earlier installation is told once what it keeps, behind the first turn that a TUI sees, and a new one nothing", async () => {
         const sent: RpcNotification[] = [];
         const told = () =>
             toasts(sent).filter(({ title }) => title === "Eidnara: what you had stays on");
@@ -343,7 +343,12 @@ describe("automatic startup notices", () => {
                 directory,
                 client: titledSessionClient().client,
             });
+            const before = told().length;
             await chatMessage(hooks, SESSION_ID);
+            expect(told()).toHaveLength(before);
+            const event = hooks.event as (input: { event: unknown }) => Promise<void>;
+            // With no session named, no capture is waited for.
+            await event({ event: { type: "session.idle", properties: {} } });
             await disposeInstance(hooks, directory);
         };
         const see = () =>

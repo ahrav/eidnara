@@ -651,6 +651,8 @@ const server: Plugin = async (ctx) => {
         event: createEventHandler({
             eidnara: {
                 event: async (input) => {
+                    // Behind the turn, since OpenCode draws a session's first prompt over the lines of a toast that is there already.
+                    if (input.event.type === "session.idle") notifyKeptDefaults();
                     if (!pluginConfig.enabled || !eidnara) noteDeleted(input.event);
                     await eidnara?.event?.(input);
                 },
@@ -699,7 +701,6 @@ const server: Plugin = async (ctx) => {
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
             notifySummarizerOff();
-            notifyKeptDefaults();
             const isRead = (part: (typeof output.parts)[number]) =>
                 part.type === "text" && part.synthetic && part.text.startsWith(READS_RESOURCE);
             tellKept(input.sessionID, RESOURCE_KEPT, () => output.parts.some(isRead));
