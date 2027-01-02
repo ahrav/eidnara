@@ -31,6 +31,29 @@
           "fails": "^test {rule} \\.\\.\\. FAILED$",
           "faults": "crates/context-core/tests/promise_redaction_faults/*.json",
           "seconds": 600
+        },
+        {
+          "name": "note-in-the-store",
+          "judge": ["crates/memory-store/tests/promise_redaction.rs"],
+          "stale": [
+            "crates/memory-store/*",
+            "crates/cache-stability/*",
+            "crates/context-core/*",
+            "crates/lease/*",
+            "crates/secret-scanner/*",
+            "crates/storage/*",
+            "crates/storage-types/*",
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+            ".cargo/*"
+          ],
+          "rules": ["a_note_is_redacted_before_it_is_in_the_stores_files"],
+          "run": ["cargo", "test", "--locked", "-p", "memory-store", "--test", "promise_redaction", "--", "--exact", "{rule}"],
+          "holds": "^test {rule} \\.\\.\\. ok$",
+          "fails": "^test {rule} \\.\\.\\. FAILED$",
+          "faults": "crates/memory-store/tests/promise_redaction_faults/*.json",
+          "seconds": 1200
         }
       ]
     }

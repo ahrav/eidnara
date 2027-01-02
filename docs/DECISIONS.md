@@ -3594,14 +3594,14 @@ serve versions 1 and 2 already.
     "git_tag_matching refuses a poll over a directory of tags that cannot be listed" and "git_commit_after fires when
     fetching history first connects the same tip to its base" in `packages/fs-observer/src/provider.test.ts`.
 
-### D148. One promise of the README has a page and a check of its own, as advice
+### D148. One promise of the README has a page and two checks of its own, as advice
 
 - State: in force from the day it lands, as advice (`"required": false` in `promises.json`). No job of `ci.yml` runs it:
   `promise-check` is a program outside this repository, and it judges a change by the `promises.json` of its base.
 - Choice:
   - `docs/promises.md` quotes two passages of the README: the sentence on what is redacted before it is stored, and the
     limits of the scan. `promises.json` holds both as the words of the promise, so a change of the limits is a change of
-    the promise. Each test that it names has planted faults, wrong edits that the test has to refuse, so the check shows
+    the promise. Each test that it names has planted faults, wrong edits that the test has to refuse, so a check shows
     that it can fail.
   - The check `stored-text` asks the redaction alone. Its tests have a file of their own. A changed or removed line of a
     file that decides needs a ruling, and `crates/context-core/tests/readme_secret_kinds.rs` lists every rule of the
@@ -3613,17 +3613,21 @@ serve versions 1 and 2 already.
     stands. Of the crate's other tests only some in `crates/context-core/tests/redaction_policy.rs` fail.
   - One test holds both passages of the page to the README, since a promise names one source and this one names the
     page. The price is that each change of the README asks this check again, for about 30 seconds.
-- What it does not show:
-  - That each place that stores a text calls the redaction first. A check of every place needs a test and a fault for
-    each of the 24 families of `DURABLE_WRITE_REGISTRY` in `crates/memory-store/src/lib.rs`. The registry names a test
-    for each, but those tests stand in large files that change for other reasons, some of them production code, so they
-    need files of their own first. What the daemon writes outside of these families needs a list first.
+  - The check `note-in-the-store` writes a note through the Memory Store and reads the store's files back. It is apart
+    from the first, so that a change of the store asks its one test and its one fault alone.
+- What they do not show:
+  - That each place that stores a text calls the redaction first. The second check follows a note alone. A check of
+    every place needs a test and a fault for each of the 24 families of `DURABLE_WRITE_REGISTRY` in
+    `crates/memory-store/src/lib.rs`. The registry names a test for each, but those tests stand in large files that
+    change for other reasons, some of them production code, so they need files of their own first. What the daemon
+    writes outside of these families needs a list first.
   - That an identifier is redacted. A session id of a secret's shape that the store already holds is copied into the
     table `pass_trace` as it stands (#2826).
 - Evidence: `crates/context-core/tests/promise_redaction.rs#a_secret_of_a_known_shape_is_stored_as_a_mark`,
   `crates/context-core/tests/promise_redaction.rs#a_key_of_an_unknown_shape_is_stored_as_it_stands`,
-  `crates/context-core/tests/promise_redaction.rs#a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored` and
-  `crates/context-core/tests/promise_redaction.rs#the_readme_gives_the_promise_of_the_page`.
-  Laid over 58 changes of `main` and over the base of each, the check kept all 58: the newest twenty to the scan and its
-  build, the newest twenty to the Memory Store and what it is built on, and the newest twenty to the README. Of the
+  `crates/context-core/tests/promise_redaction.rs#a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored`,
+  `crates/context-core/tests/promise_redaction.rs#the_readme_gives_the_promise_of_the_page` and
+  `crates/memory-store/tests/promise_redaction.rs#a_note_is_redacted_before_it_is_in_the_stores_files`.
+  Laid over 58 changes of `main` and over the base of each, both checks kept all 58: the newest twenty to the scan and
+  its build, the newest twenty to the Memory Store and what it is built on, and the newest twenty to the README. Of the
   first twenty, 18 were asked without the test on the README, which did not hold both passages yet.
