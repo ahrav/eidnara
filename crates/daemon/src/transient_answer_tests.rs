@@ -4768,7 +4768,9 @@ async fn a_fork_knows_a_result_that_only_repeats_an_answers_call() {
         ("question", &["question"][..], true),
         ("todowrite", &[], false),
         ("todowrite", &["todowrite"], true),
+        ("todowrite, listed later", &["todowrite"], true),
     ] {
+        let (tool, is_later) = (tool.split(',').next().unwrap(), tool.contains(','));
         let called = format!("step, call {tool}");
         let shown = [
             ("m0", "ask"),
@@ -4780,6 +4782,9 @@ async fn a_fork_knows_a_result_that_only_repeats_an_answers_call() {
         let case = format!("{tool}, {listed_too:?}");
         let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
         let rows = rows_as(&shown);
+        if is_later {
+            withheld_first(&handler, &project, &[], &rows).await;
+        }
         withheld_first(&handler, &project, listed_too, &rows).await;
         let mut message = assistant("m3", "say");
         message["answered_calls"] = json!([{ "id": rows[2]["parts"][1]["callID"], "tool": tool }]);

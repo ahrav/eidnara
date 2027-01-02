@@ -6686,7 +6686,7 @@ async fn a_fork_keeps_out_what_an_earlier_build_withheld() {
             let forget = [
                 "DELETE FROM block_identities WHERE instr(session_id, char(0))",
                 "UPDATE cache_state SET row_version=row_version+1,
-                    meta=json_remove(meta, '$.keeps_calls', '$.end_unseen', '$.has_withheld')",
+                    meta=json_remove(meta, '$.keeps_calls')",
             ];
             for forget in forget {
                 let forgotten = store.with_fenced_conn_for_test(|conn| conn.execute(forget, []));
