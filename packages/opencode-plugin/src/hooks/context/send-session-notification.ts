@@ -125,11 +125,12 @@ export function showKernelRefusal(
     client: PluginContext["client"],
     refusal: KernelStoreRefusal,
     holds: () => boolean,
+    isNamedDaemon = false,
 ): Promise<boolean> {
     log.error(`[eidnara] ${KERNEL_NOTICES[refusal]}`);
     const toast: TuiToast = {
         title: "Eidnara memory",
-        message: kernelNotice(refusal, process.env),
+        message: kernelNotice(refusal, isNamedDaemon ? undefined : process.env),
         variant: "warning",
         duration: 20_000,
     };

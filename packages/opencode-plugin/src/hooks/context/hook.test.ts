@@ -91,6 +91,7 @@ import {
 } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { everyLogCall } from "../../testing/every-log-call";
+import { leaveLink } from "../../testing/linked-directory";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
 import { createEidnaraMemoryTools } from "../../tools/eidnara-memory/tools";
@@ -13493,7 +13494,7 @@ describe("eidnara hook", () => {
     });
 
     it("shows one toast for each reason when a pass is answered without memory for a Kernel store that is not served", async () => {
-        useTempDataHome("hook-kernel-refused-");
+        const dataHome = useTempDataHome("hook-kernel-refused-");
         const sessionId = "ses-kernel-refused";
         let state = "unavailable:store_starting";
         let recipe: Record<string, unknown> = {};
@@ -13512,8 +13513,11 @@ describe("eidnara hook", () => {
             () => ({ data: true }),
         ];
         client.tui.showToast = mock(async () => answers.shift()?.()) as never;
+        const liveSessionState = { ...createLiveSessionState(), isNamedDaemon: true };
         const hook = requireHook(
-            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            createEidnaraHook(
+                createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+            ),
         );
         const pass = async (): Promise<number> => {
             const messages = installOneRawMessage(sessionId);
@@ -13537,7 +13541,9 @@ describe("eidnara hook", () => {
                 duration: 20_000,
             },
         });
-        // A store that could not be opened or read is told in words of its own.
+        // A store that could not be opened or read is told in words of its own. A link in the place of a directory here is
+        // none of the daemon's that `host.connection_file` names.
+        leaveLink(join(dataHome, "eidnara", "context", "kernel"), join(dataHome, "disk"));
         state = "unavailable:store_unavailable";
         expect([await pass(), await pass(), await pass()]).toEqual([4, 5, 5]);
         expect(client.tui.showToast).toHaveBeenLastCalledWith({

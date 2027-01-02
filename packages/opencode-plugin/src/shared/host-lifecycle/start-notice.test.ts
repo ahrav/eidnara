@@ -15,6 +15,7 @@ import { isPersistentStartRefusal, remediationForReason } from "./contract";
 import * as hostLifecycle from "./index";
 import { startObstacle } from "./policy";
 import {
+    adviceBeside,
     CONNECTIONS_FULL_NOTICE,
     createStartRefusalAnnouncer,
     credentialProcessProfile,
@@ -649,6 +650,11 @@ describe("managed start notice", () => {
         ]);
         for (const notice of seen.slice(0, 2))
             expect(wordsIn(notice)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+        // The directories of a daemon that `host.connection_file` names are not these.
+        const named = createStartRefusalAnnouncer(() => env, "pi");
+        named.listen((notice) => void seen.push(notice));
+        named.kernelRefused("store_unavailable", true);
+        expect(seen.at(-1)).toBe(KERNEL_UNAVAILABLE_NOTICE);
         expect(logged).toEqual([
             STORAGE_UNAVAILABLE_NOTICE,
             KERNEL_UNAVAILABLE_NOTICE,
@@ -658,18 +664,18 @@ describe("managed start notice", () => {
 
     it("names a link to a session whose start was refused, with no advice beside it and ahead of an update", () => {
         const link = linkedSentence("/srv/data/eidnara");
-        const env = awsEnv("[profile corp]\ncredential_process = /bin/true\n", "corp");
-        expect(managedStartNotice("harness_unavailable", null, env, "pi")).toContain(
-            "credential_process",
-        );
+        const aws = awsEnv("[profile corp]\ncredential_process = /bin/true\n", "corp");
+        const ofAws = managedStartNotice("harness_unavailable", null, aws, "pi");
+        expect(ofAws).toContain("credential_process");
         setSessionOutdated(true);
         try {
-            for (const [state, reason] of [
-                ["wedged", "wedged"],
-                ["stopped", "native_payload_invalid"],
-                ["running", "incompatible_daemon"],
-                ["stopped", "harness_unavailable"],
-                ["stopped", "unsupported_install_layout"],
+            for (const [state, reason, env] of [
+                ["wedged", "wedged", aws],
+                ["stopped", "native_payload_invalid", aws],
+                ["running", "incompatible_daemon", aws],
+                ["stopped", "harness_unavailable", {}],
+                ["unavailable", "harness_unavailable", aws],
+                ["stopped", "unsupported_install_layout", aws],
             ] as const) {
                 const announcer = createStartRefusalAnnouncer(() => env, "pi");
                 const seen: string[] = [];
@@ -681,8 +687,10 @@ describe("managed start notice", () => {
                 announcer.refused(reason, remediationForReason(reason), undefined, state, link);
                 const lead = `Eidnara is off in this process: its daemon did not start (${reason}).`;
                 const remedy = "Run `eidnara doctor --harness pi` for details.";
-                expect(seen).toEqual([`${lead} ${link} ${remedy}`]);
-                expect(wordsIn(`${lead} ${link} ${remedy}`)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+                // What is wrong with the AWS settings is a cause of its own, and the two are too long for one notice.
+                const said = state === "unavailable" ? ofAws : `${lead} ${link} ${remedy}`;
+                expect(seen).toEqual([said]);
+                expect(wordsIn(said)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
                 expect(logged).toHaveLength(1);
                 expect(logged[0]).toStartWith(lead);
                 expect(logged[0]).not.toContain("/srv/data");
@@ -690,6 +698,16 @@ describe("managed start notice", () => {
         } finally {
             setSessionOutdated(false);
         }
+    });
+
+    it("keeps the advice beside a path that holds the words of a link's sentence", () => {
+        const root =
+            "/srv/it is a symbolic link, and Eidnara needs the directory itself here./data";
+        const advice = "set_data_directory";
+        for (const reason of ["data_dir_too_long", "unsupported_filesystem"])
+            expect(adviceBeside(reason, advice, startObstacle(reason, root))).toBe(advice);
+        const link = linkedSentence(`${root}/eidnara`);
+        expect(adviceBeside("wedged", "inspect_daemon_process", link)).toBeNull();
     });
 
     it("announces a named daemon of another build once", () => {

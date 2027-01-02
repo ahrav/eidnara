@@ -2014,7 +2014,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (kernelNoticesShown.has(refusal)) return;
         kernelNoticesShown.add(refusal);
         const holds = () => [...withoutMemory.entries()].some(([, reason]) => reason === refusal);
-        void showKernelRefusal(deps.client, refusal, holds).then((shown) => {
+        const isNamed = deps.liveSessionState?.isNamedDaemon;
+        void showKernelRefusal(deps.client, refusal, holds, isNamed).then((shown) => {
             if (!shown) kernelNoticesShown.delete(refusal);
         });
     };

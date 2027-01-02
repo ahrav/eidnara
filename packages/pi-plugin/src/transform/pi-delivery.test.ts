@@ -24,6 +24,7 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { KEEPS_FAILING_NOTICE } from "@eidnara/opencode/shared/summarizer-failure";
+import { leaveLink } from "@eidnara/opencode/testing/linked-directory";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
@@ -676,7 +677,10 @@ describe("Pi context handler in compaction-off mode", () => {
     });
 
     it("queues one notice for each reason once a pass is served without memory for a Kernel store that is not served", async () => {
-        writeUserConfig(CHAIN);
+        writeUserConfig({ ...CHAIN, host: { connection_file: join(root, "connection.json") } });
+        // It is none of the directories of the daemon that the config names, so no notice speaks of it.
+        const own = join(process.env.XDG_DATA_HOME ?? "", "eidnara", "context", "kernel");
+        leaveLink(own, join(root, "disk"));
         let state = "unavailable:store_starting";
         let recipe: Json = {};
         const { call } = daemon((body) => ({

@@ -1,9 +1,9 @@
 import { mkdirSync, symlinkSync } from "node:fs";
 import { dirname } from "node:path";
 
-/** The four places at which a link is refused to `eidnara daemon stop` too, as a run of the host showed. */
+/** The five places at which a link is refused to `eidnara daemon stop` too, as a run of the host showed. */
 const REFUSED_TO_A_STOP =
-    /\/(\.eidnara-coordination|eidnara|eidnara\/host-bootstrap|eidnara\/run)$/;
+    /\/(\.eidnara-coordination|eidnara|eidnara\/host-bootstrap(\/[\d.]+)?|eidnara\/run)$/;
 
 /**
  * What is said of a link at `at`. Where `isShown` is false, `at` holds a character that is not shown as it is spelled, so no
@@ -16,7 +16,9 @@ export function linkedSentence(at: string, isShown = true): string {
         (isShown
             ? `\`XDG_DATA_HOME='${root}' eidnara daemon stop\``
             : "`eidnara daemon stop` with its HOME and XDG_DATA_HOME") +
-        (REFUSED_TO_A_STOP.test(at) ? " (where a link stops that too, go on)" : "") +
+        (REFUSED_TO_A_STOP.test(at)
+            ? " (where a link stops that too, wait a minute and go on)"
+            : "") +
         ", then remove the link and move the directory back. " +
         (isShown
             ? `\`namei -l '${at}'\` shows the link.`

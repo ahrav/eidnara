@@ -257,13 +257,16 @@ function storeNotice(notice: string, env: Readonly<Record<string, string | undef
     return `${isOff} ${shownPlainText(link, Number.POSITIVE_INFINITY)} Then open the harness again.`;
 }
 
-/** What is shown of {@link KERNEL_NOTICES}, by {@link storeNotice} for the refusal that a link can cause. */
+/**
+ * What is shown of {@link KERNEL_NOTICES}, by {@link storeNotice} for the refusal that a link can cause. With no `env`, as
+ * of a daemon that `host.connection_file` names, no directory here is looked at.
+ */
 export function kernelNotice(
     refusal: KernelStoreRefusal,
-    env: Readonly<Record<string, string | undefined>>,
+    env?: Readonly<Record<string, string | undefined>>,
 ): string {
     const notice = KERNEL_NOTICES[refusal];
-    return refusal === "store_unavailable" ? storeNotice(notice, env) : notice;
+    return env && refusal === "store_unavailable" ? storeNotice(notice, env) : notice;
 }
 
 export function managedStartNotice(
@@ -290,8 +293,11 @@ export function managedStartNotice(
               ? "The daemon payload has to lie in the node_modules directory that Eidnara is installed in; install the tarballs of the release into one directory, as the README describes."
               : suggested;
     // An obstacle holds paths, which can be long. A toast shows the beginning alone, so the step stands ahead of it.
-    const step = namesLink(obstacle) ? "" : hint;
-    return [lead, step, obstacle, startNoticeRemedy(harness)].filter(Boolean).join(" ");
+    // Settings of AWS that are at fault are a cause of their own. With a link beside them the notice is too long, and the
+    // next start names that.
+    const isOfAws = reason === "harness_unavailable" && hint !== "";
+    const told = namesLink(obstacle) ? [isOfAws ? hint : obstacle] : [hint, obstacle];
+    return [lead, ...told, startNoticeRemedy(harness)].filter(Boolean).join(" ");
 }
 
 /**
@@ -379,8 +385,10 @@ export function createStartRefusalAnnouncer(
         network: (notice: string) => once("network", notice),
         newStore: (directory: string) =>
             once("new store", newStoreNotice(directory), false, NEW_STORE_LOGGED),
-        kernelRefused: (refusal: KernelStoreRefusal) =>
-            once(`kernel ${refusal}`, kernelNotice(refusal, env()), false, KERNEL_NOTICES[refusal]),
+        kernelRefused(refusal: KernelStoreRefusal, isNamedDaemon = false): void {
+            const shown = kernelNotice(refusal, isNamedDaemon ? undefined : env());
+            once(`kernel ${refusal}`, shown, false, KERNEL_NOTICES[refusal]);
+        },
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;
             for (const message of pending.splice(0)) hand(listener, ...message);

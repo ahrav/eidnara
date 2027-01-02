@@ -722,6 +722,8 @@ describe("daemon command contract", () => {
         // The profile without a region is an AWS source that a start refuses too.
         const env = { HOME: root, XDG_DATA_HOME: dataRoot, AWS_PROFILE: "corp" };
         const said = linkedSentence(at);
+        const AWS_CAUSE =
+            "The AWS source selection is not admissible (AWS_REGION: missing). Set AWS_REGION, or unset AWS_PROFILE.";
         for (const [command, state, reason, remediation] of [
             ["start", "wedged", "wedged", "inspect_daemon_process"],
             ["start", "stopped", "native_payload_invalid", "reinstall_eidnara"],
@@ -731,12 +733,16 @@ describe("daemon command contract", () => {
             ["doctor", "running", "incompatible_daemon", "align_versions"],
         ] as const) {
             const id = "readiness.storage";
-            const checks = [
-                { id, status: "warn", reason: "storage_starting", remediation: "wait_and_retry" },
-            ] as const;
+            const isOfAws = reason === "harness_unavailable";
+            const starting = { status: "warn", reason: "storage_starting" } as const;
+            const checks = isOfAws
+                ? []
+                : [{ id, ...starting, remediation: "wait_and_retry" } as const];
             const open_files = { limit: 1, needed: 2 };
             const refusal = { ok: false, state, reason, remediation, checks: [...checks] };
-            const refused = result(command, { ...refusal, open_files });
+            const left_out = { NODE_EXTRA_CA_CERTS: "file_missing" } as const;
+            const network = { taken: [], left_out };
+            const refused = result(command, { ...refusal, open_files, network });
             const h = harness(() => refused);
             const { createPolicy } = h.dependencies;
             const policy = new HostLifecyclePolicy({ env });
@@ -747,10 +753,11 @@ describe("daemon command contract", () => {
             expect(await runDaemonCommand([command], h.dependencies)).toBe(1);
             const lines = (h.stdout.pop() ?? "").split("\n");
             expect(lines[0]).toBe(`Daemon ${command}: ${state} (${reason})`);
-            expect(lines[command === "status" ? 2 : 1]).toBe(said);
+            const cause = isOfAws ? [AWS_CAUSE] : [];
+            expect(lines[command === "status" ? 2 : 1]).toBe([...cause, said].join(" "));
             expect(lines.filter((line) => line.startsWith("Remediation"))).toEqual([]);
-            expect(lines).toContain(
-                `Check ${id}: warn (storage_starting) remediation=wait_and_retry`,
+            expect(lines.filter((line) => line.startsWith("Check"))).toEqual(
+                checks.map(() => `Check ${id}: warn (storage_starting)`),
             );
 
             expect(await runDaemonCommand([command, "--json"], h.dependencies)).toBe(1);
@@ -760,7 +767,7 @@ describe("daemon command contract", () => {
             expect(await daemonStorageCheck(doctor, env)).toEqual({
                 status: "fail",
                 reason,
-                message: `Daemon ${state} (${reason}). ${said}`,
+                message: expect.stringMatching(/shows the link\. .*NODE_EXTRA_CA_CERTS/),
                 openFiles: open_files,
             });
         }

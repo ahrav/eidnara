@@ -265,23 +265,14 @@ export async function daemonStorageCheck(
     } catch {
         return undefined;
     }
-    const alsoReported = {
-        ...(result.summarizer_failures === undefined
-            ? {}
-            : { summarizerFailures: result.summarizer_failures }),
-        ...(result.open_files === undefined ? {} : { openFiles: result.open_files }),
-        ...(result.memory_capture === undefined ? {} : { captureQueue: result.memory_capture }),
-    };
-    if (namesLink(result.obstacle)) {
-        const { state, reason, obstacle } = result;
-        const message = `Daemon ${state} (${reason}). ${obstacle}`;
-        return { status: "fail", reason, message, ...alsoReported };
-    }
-    const check =
-        result.checks.find((entry) => entry.id === "readiness.storage") ??
-        result.checks.find(isMissingReport);
+    const { state, reason, obstacle } = result;
+    const isLinked = namesLink(obstacle);
+    const check = isLinked
+        ? ({ id: "readiness.storage", status: "fail", reason, remediation: null } as const)
+        : (result.checks.find((entry) => entry.id === "readiness.storage") ??
+          result.checks.find(isMissingReport));
     // What another build's daemon says of its store is no answer for a harness of this install, which that daemon keeps out.
-    const isAnother = !result.ok && unconfirmedDaemon(result.state, result.reason) !== undefined;
+    const isAnother = !result.ok && unconfirmedBeside(state, reason, obstacle) !== undefined;
     if (isAnother) return unreportedDaemon(result);
     if (check === undefined) return result.ok ? undefined : unreportedDaemon(result);
     const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";
@@ -300,10 +291,16 @@ export async function daemonStorageCheck(
                   ? "warn"
                   : check.status,
         reason: check.reason,
-        message: [`${lead}Daemon check ${renderDaemonCheck(check)}`, beside.join(" ")]
-            .filter(Boolean)
-            .join(". "),
-        ...alsoReported,
+        message: isLinked
+            ? [`Daemon ${state} (${reason}). ${obstacle}`, ...beside].join(" ")
+            : [`${lead}Daemon check ${renderDaemonCheck(check)}`, beside.join(" ")]
+                  .filter(Boolean)
+                  .join(". "),
+        ...(result.summarizer_failures === undefined
+            ? {}
+            : { summarizerFailures: result.summarizer_failures }),
+        ...(result.open_files === undefined ? {} : { openFiles: result.open_files }),
+        ...(result.memory_capture === undefined ? {} : { captureQueue: result.memory_capture }),
     };
 }
 
@@ -409,7 +406,8 @@ export function renderDaemonHuman(
         );
     }
     for (const check of result.checks) {
-        lines.push(`Check ${renderDaemonCheck(check)}`);
+        const told = namesLink(obstacle) ? { ...check, remediation: null } : check;
+        lines.push(`Check ${renderDaemonCheck(told)}`);
     }
     const versions = Object.entries(result.versions)
         .filter((entry): entry is [string, string] => entry[1] !== null)
@@ -446,10 +444,9 @@ export async function runDaemonCommand(
             // say which, and a restart that is not made was refused by none of them.
             const policyRefusedAwsSource =
                 result.reason === "harness_unavailable" && result.state === "unavailable";
-            const known = obstacleOf(policy, result);
-            const isAwsCause = policyRefusedAwsSource && !namesLink(known);
-            const cause = isAwsCause ? harnessHint(dependencies.env) : "";
-            obstacle = shownPlainText(cause, Number.POSITIVE_INFINITY) || known;
+            const cause = policyRefusedAwsSource ? harnessHint(dependencies.env) : "";
+            const known = shownPlainText(cause, Number.POSITIVE_INFINITY);
+            obstacle = [known, obstacleOf(policy, result)].filter(Boolean).join(" ") || undefined;
             const begun = policy.newStore?.(result);
             if (begun) obstacle = newStoreNotice(begun, Number.POSITIVE_INFINITY);
         }

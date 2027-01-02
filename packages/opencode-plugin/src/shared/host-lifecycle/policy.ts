@@ -516,11 +516,12 @@ const LINKED = "it is a symbolic link, and Eidnara needs the directory itself he
 
 const OWN = hostRelease.layout.managed_subtree;
 const STORES = `${OWN}/${hostRelease.layout.storage_subdirectory}`;
-/** The first four of {@link OPENED_AS_OWN}, by their names below the data root: a link there is refused to a stop too. */
+/** The first five of {@link OPENED_AS_OWN}, by their names below the data root: a link there is refused to a stop too. */
 const REFUSED_TO_A_STOP = [
     hostRelease.coordination.directory,
     OWN,
     `${OWN}/host-bootstrap`,
+    `${OWN}/host-bootstrap/${hostRelease.release.version}`,
     `${OWN}/${hostRelease.layout.runtime_directory}`,
 ];
 /** The directories below the data root that the launcher, the host or a store opens as its own and refuses as a link, each behind those above it. */
@@ -556,21 +557,25 @@ export const stopOf = (root: string): string =>
 /**
  * Names the first of Eidnara's own directories below `dataRoot` that is a link, for a result that is not ok: what refuses
  * the link says that it is no directory, or nothing of it. No link is followed and nothing is written. A directory that a
- * part of Eidnara makes by its path, as the Kernel's leases, works through a link and is not looked at.
+ * part of Eidnara makes by its path, as the Kernel's leases, is followed today and not looked at.
  */
 export function linkObstacle(dataRoot: string): string | undefined {
     const name = OPENED_AS_OWN.find((own) => isLink(join(dataRoot, own)));
     if (name === undefined) return undefined;
     const link = join(dataRoot, name);
-    const aside = REFUSED_TO_A_STOP.includes(name) ? " (where a link stops that too, go on)" : "";
+    const aside = REFUSED_TO_A_STOP.includes(name)
+        ? " (where a link stops that too, wait a minute and go on)"
+        : "";
     const look = DISPLAY_UNSAFE.test(link)
         ? NO_COMMAND
         : `\`namei -l ${shellQuote(link)}\` shows the link.`;
     return `Eidnara cannot use ${shellQuote(link)}: ${LINKED} Close every harness, run ${stopOf(dataRoot)}${aside}, then remove the link and move the directory back. ${look}`;
 }
 
-/** Whether `obstacle` is what {@link linkObstacle} says, as it stands or escaped for a screen. */
-export const namesLink = (obstacle?: string): boolean => obstacle?.includes(LINKED) === true;
+/** What {@link linkObstacle} says, as it stands or escaped for a screen. A path stands between quotes, so its words match nothing here. */
+const OF_A_LINK = new RegExp(`^Eidnara cannot use '(?:[^']|'\\\\+'')*': ${LINKED}`);
+
+export const namesLink = (obstacle = ""): boolean => OF_A_LINK.test(obstacle);
 
 /**
  * What stands in the way of a start, as the step that refused it knew it: how the directories are right, and a

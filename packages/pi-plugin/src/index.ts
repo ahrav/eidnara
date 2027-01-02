@@ -1648,7 +1648,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (!result.messages) return undefined;
             // These messages have no project memory; the notice shows at the turn's end.
             if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
-                startRefusals.kernelRefused(result.outcome.kernelStoreRefused);
+                startRefusals.kernelRefused(
+                    result.outcome.kernelStoreRefused,
+                    deps.config.host?.connection_file !== undefined,
+                );
             if (sent.tool_present === true && piTransform.nativeAuthority(sessionId) !== true)
                 taggedSessions.add(sessionId);
             return { messages: result.messages as unknown as typeof event.messages };

@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import hostRelease from "../../../../../release/host-release.json";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
 import { leaveLink, linkedSentence } from "../../testing/linked-directory";
 import { UPDATED_SENTENCE } from "../../testing/updated-package";
@@ -1076,13 +1077,18 @@ describe("managed lifecycle owner", () => {
         }
     });
 
-    // Each answer is the one that the host gave behind such a link. The first two are refused ahead of the host.
+    // Each answer is the one that the host gave behind such a link. The first three are refused ahead of the host.
     test.each([
         ["eidnara", "start", ["wedged", "wedged", "inspect_daemon_process"]],
         [
             "eidnara/host-bootstrap",
             "status",
             ["unavailable", "data_dir_insecure", "secure_data_directory"],
+        ],
+        [
+            `eidnara/host-bootstrap/${hostRelease.release.version}`,
+            "stop",
+            ["stopped", "native_payload_invalid", "reinstall_eidnara"],
         ],
         [".eidnara-coordination", "start", ["wedged", "wedged", "inspect_daemon_process"]],
         ["eidnara/run", "start", ["wedged", "wedged", "inspect_daemon_process"]],
@@ -1118,7 +1124,7 @@ describe("managed lifecycle owner", () => {
         try {
             const policy = managedPolicy(f, f.dataRoot);
             const result = await policy[command]();
-            const isRefusedAhead = ["eidnara", "eidnara/host-bootstrap"].includes(place);
+            const isRefusedAhead = /^eidnara(\/host-bootstrap.*)?$/.test(place);
             expect(launched).toHaveBeenCalledTimes(isRefusedAhead ? 0 : 1);
             expect([result.state, result.reason, result.remediation]).toEqual([...answer]);
             expect(policy.obstacle(result)).toBe(linkedSentence(at));
