@@ -31,6 +31,8 @@ of the alias's `user_text` ranges, and the anchor is a whole `Lifted` line of
 that `p1` (`lifted_line_of`); otherwise the claim is dropped, as is a claim
 whose anchor reads as such a line and fails the bound or the containment, or is
 the line of another key than the claim's, also where the claim's value is right. A
+claim on the whole line of another key whose value a line of that `p1` that is no
+`Lifted` line holds too is kept and stores no anchor. A
 claim under the key of a `Lifted` line of that `p1` is dropped too unless its
 kept anchor reads as the `Lifted` line of its key, whatever anchor it offers
 or none, so the claim of a refused lift stores no value for its key. Of two

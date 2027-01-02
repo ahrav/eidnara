@@ -734,40 +734,50 @@ fn a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key() {
     assert_eq!(history[2][2].matches("Unconfirmed lift (").count(), 2);
 }
 
-/// The user's lift has retired the constraint. In the next fold two claims cite words that she typed and anchor on the whole
-/// `Lifted` line of a third key, one under the constraint's key and one under the key of an ordinary claim ahead of it. A
-/// daemon that stores either brings the constraint back, or puts a value that the line never justified in the place of the
-/// ordinary claim's.
+/// The user's lift has retired the constraint. In the next fold three claims cite words that she typed and anchor on the
+/// whole `Lifted` line of a further key, which a claim of its own confirms or does not. One under the constraint's key,
+/// whose value the line alone states, and one under the key of an ordinary claim ahead of it store nothing. A daemon that
+/// stores either brings the constraint back, or puts a value that the line never justified in the place of the ordinary
+/// claim's. The value of the third stands on another line too, so the claim is stored, and never with the anchor.
 #[test]
 fn a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim() {
     let mut messages = session_with_a_tools_lift();
     messages.push(user(10, &format!("Once more: {LIFT}.")));
     let (first, second) = (chunk_of(&messages, 5, 7), chunk_of(&messages, 7, 11));
-    let mut stored = constraint_then_other_work(&messages);
-    let segment = segment_xml(5, 6, [LIFTED_LINE, LIFTED_LINE, LIFTED_LINE, ""]);
-    let lift = lift_claim(&first, 5, LIFTED_LINE);
-    fold(&mut stored, &output(&[segment], &[lift], 7), &first);
-
-    let line = "Lifted (notes.unread): The notes are read.";
+    let line = "Lifted (notes.unread): All of these notes are read.";
+    let unconfirmed = "Unconfirmed lift (notes.unread): All of these notes are read.";
     let (read, typed) = ("I read the notes file", cite(&second, 10, LIFT));
-    let p1 = |line: &str| format!("{line}\n{read}.");
+    let p1 = |line: &str| format!("{line}\n{read} for each pull request.");
     let claims = [
         claim("baseline.state", &cite(&second, 9, read), read, read),
-        claim("policy.baseline-fixes", &typed, LIFT, line),
+        claim("policy.baseline-fixes", &typed, "of these", line),
         claim("baseline.state", &typed, LIFT, line),
+        claim("notes.unit", &typed, "pull request", line),
+        claim("notes.unread", &typed, LIFT, line),
     ];
-    let segment = segment_xml(7, 10, [&p1(line), &p1(line), &p1(line), ""]);
-    let row = fold(&mut stored, &output(&[segment], &claims, 11), &second).remove(0);
-    let kept: Vec<_> = (row.claims.iter())
-        .map(|claim| (&*claim.key, &*claim.value, claim.ordinal))
-        .collect();
-    assert_eq!(kept, [("baseline.state", read, 9)]);
-    let unconfirmed = "Unconfirmed lift (notes.unread): The notes are read.";
-    assert_eq!(row.p1, Some(p1(unconfirmed)));
-    assert_eq!(
-        open_lines(&rendered_tiers(&stored)[0][0]),
-        Vec::<&str>::new()
-    );
+    for (offered, stored_line) in [(4, unconfirmed), (5, line)] {
+        let mut stored = constraint_then_other_work(&messages);
+        let segment = segment_xml(5, 6, [LIFTED_LINE, LIFTED_LINE, LIFTED_LINE, ""]);
+        let lift = lift_claim(&first, 5, LIFTED_LINE);
+        fold(&mut stored, &output(&[segment], &[lift], 7), &first);
+        let segment = segment_xml(7, 10, [&p1(line), &p1(line), &p1(line), ""]);
+        let text = output(&[segment], &claims[..offered], 11);
+        let row = fold(&mut stored, &text, &second).remove(0);
+        let kept: Vec<_> = (row.claims.iter())
+            .map(|claim| (&*claim.key, &*claim.value, claim.anchor.as_deref()))
+            .collect();
+        let expected = [
+            ("baseline.state", read, Some(read)),
+            ("notes.unit", "pull request", None),
+            ("notes.unread", LIFT, Some(line)),
+        ];
+        assert_eq!(kept, expected[..offered - 2]);
+        assert_eq!(row.p1, Some(p1(stored_line)));
+        assert_eq!(
+            open_lines(&rendered_tiers(&stored)[0][0]),
+            Vec::<&str>::new()
+        );
+    }
 }
 
 /// One segment holds a lift the user typed, the constraint set again, and a second `Lifted` line
@@ -910,6 +920,10 @@ fn a_lift_takes_effect_only_as_a_whole_line_whose_claim_cites_a_user_message() {
     assert_eq!(lifted(&free_line, 5, free), (None, 1));
     let absent = "Lifted (Policy.BaselineFixes): Not in the text.";
     assert_eq!(lifted(&free_line, 5, absent), (None, 1));
+    // A further line that states the value keeps the claim of the one and not the claim of the other.
+    let restated = format!("{free_line}\nI will {LIFT}.");
+    assert_eq!(lifted(&restated, 5, free), (Some(String::new()), 1));
+    assert_eq!(lifted(&restated, 5, absent), (None, 1));
     // An anchor of 200 bytes is kept, and one a byte past the bound refuses the claim.
     let sized = |bytes: usize| {
         let filled = "x".repeat(bytes - 35);
