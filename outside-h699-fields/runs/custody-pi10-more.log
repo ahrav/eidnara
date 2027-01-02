@@ -1,0 +1,59 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/custody-pi.test.ts:
+(pass) the tag of a sentence over the hand-overs of two named people in Pi > ran every hand-over [0.36ms]
+h699 marked: {"block_lines_of_own_statements":2,"search_own":"3 of 3","search_project":"0 of 2","get_own":"2 of 2","get_project":"0 of 1"}
+(pass) the tag of a sentence over the hand-overs of two named people in Pi > marks the reader's own rows in the block, in a search's answer and in get, and no row of the project [0.47ms]
+h699 stale: {"search":true,"get":false}
+436 |             const marked = {
+437 |                 search: header?.includes("trust=[stale]") ?? false,
+438 |                 get: got(mirel, id)?.stale === true,
+439 |             };
+440 |             console.log(`h699 stale: ${JSON.stringify(marked)}`);
+441 |             expect(marked).toEqual({ search: true, get: true });
+                                 ^
+error: expect(received).toEqual(expected)
+
+  {
+-   "get": true,
++   "get": false,
+    "search": true,
+  }
+
+- Expected  - 1
++ Received  + 1
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/custody-pi.test.ts:441:28)
+(fail) the tag of a sentence over the hand-overs of two named people in Pi > says in get that a memory is marked stale, as a search's answer says it [0.23ms]
+h699 blocks: {"mirel":"4 of 9","tovik":"9 of 9","lines":[4,9],"of_the_other":0}
+470 |                     of_the_other:
+471 |                         lines(mirel.block).filter((line) => his.includes(line)).length +
+472 |                         lines(tovik.block).filter((line) => hers.includes(line)).length,
+473 |                 })}`,
+474 |             );
+475 |             expect(lines(mirel.block)).toEqual(hers);
+                                             ^
+error: expect(received).toEqual(expected)
+
+  [
+    "(for this user alone) User stated: From now on keep every migration reversible and tested cq20.",
+    "(for this user alone) User stated: From now on show me every diff in the editor cq01.",
+    "(for this user alone) User stated: From now on store every timestamp in UTC with its offset cq27.",
+    "(for this user alone) User stated: From now on write the changelog in the present tense cq23.",
+-   "(for this user alone) User stated: Keep the public interface free of abbreviations cq26.",
+-   "(for this user alone) User stated: Log every request with its trace id cq25.",
+-   "(for this user alone) User stated: Name every feature branch after its ticket cq21.",
+-   "(for this user alone) User stated: Pin every dependency to an exact version cq24.",
+-   "(for this user alone) User stated: Run the formatter before each commit cq22.",
+  ]
+
+- Expected  - 5
++ Received  + 0
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/custody-pi.test.ts:475:40)
+(fail) the tag of a sentence over the hand-overs of two named people in Pi > gives each person's block that person's sentences, each marked, and none of the other's [0.46ms]
+
+ 2 pass
+ 2 fail
+ 4 expect() calls
+Ran 4 tests across 1 file. [27.13s]

@@ -36,6 +36,34 @@ const SAID = {
     changed: "From now on show me every diff in the editor cq01.",
 };
 const TOKENS = ["cq01", "cq02", "cq03", "cq04"];
+/** Eight further sentences of each person, and three of the first person's that she then changes by typing. */
+const MORE = {
+    first: [
+        "Keep every migration reversible cq20.",
+        "Name every feature branch after its ticket cq21.",
+        "Run the formatter before each commit cq22.",
+        "Write the changelog in the past tense cq23.",
+        "Pin every dependency to an exact version cq24.",
+        "Log every request with its trace id cq25.",
+        "Keep the public interface free of abbreviations cq26.",
+        "Store every timestamp in UTC cq27.",
+    ],
+    second: [
+        "Review every pull request within a day cq30.",
+        "Squash every branch before it is merged cq31.",
+        "Tag every release on a Tuesday cq32.",
+        "Keep every function below sixty lines cq33.",
+        "Write every test name as a sentence cq34.",
+        "Close every issue with a link to its change cq35.",
+        "Build every image from the pinned base cq36.",
+        "Rotate every key at the start of a quarter cq37.",
+    ],
+    changes: [
+        "From now on keep every migration reversible and tested cq20.",
+        "From now on write the changelog in the present tense cq23.",
+        "From now on store every timestamp in UTC with its offset cq27.",
+    ],
+};
 const FILE = "release-steps.txt";
 const PEOPLE = { first: { principal: "mirel" }, second: { principal: "tovik" } };
 type Person = keyof typeof PEOPLE;
@@ -45,27 +73,53 @@ const TURN = { timeoutMs: 180_000 };
 const piPrereqs = detectPiPrereqs();
 const prereqs = piPrereqs.ok ? rustPrereqs : piPrereqs;
 
-/** A typed change: the scripted reading names the memory shown that holds the same token as the one it replaces. */
-function readsChanges(model: ScriptedModel, mock: MockProvider): void {
+/**
+ * The reading of a request that holds a typed change. A change names the memory shown that holds its token as the one
+ * it replaces; every other message of the request is read as the scripted model reads it, by the `sentences` it holds.
+ * A request with no typed change among its messages is left to the scripted model: the memories that a request shows
+ * can hold the words of an earlier change.
+ */
+function readsChanges(
+    model: ScriptedModel,
+    mock: MockProvider,
+    sentences: readonly string[],
+): void {
+    const isChange = ({ role, text }: { role: string; text: string }) =>
+        role === "user" && text.startsWith("From now on");
     mock.addMatcher((body) => {
         const { system: told, messages: sent = [] } = body as CapturedRequest["body"];
         const system = textOf({ content: told });
         const lastUser = textOf(sent.filter(({ role }) => role === "user").at(-1));
         const request = { system, messages: "", lastUser };
-        if (callerOf(request) !== "memory_capture" || !lastUser.includes("From now on"))
-            return null;
+        if (callerOf(request) !== "memory_capture") return null;
         const { messages, existing_memories } = JSON.parse(
             lastUser.slice(lastUser.indexOf("{")),
         ) as {
             messages: { id: string; role: string; text: string }[];
             existing_memories: { id: string; content: string; can_replace?: boolean }[];
         };
-        const decisions = messages.map(({ id, role, text }) => {
+        if (!messages.some(isChange)) return null;
+        const decisions = messages.map((message) => {
+            const { id, role, text } = message;
             if (!model.offered.has(text))
                 model.offered.set(
                     text,
                     existing_memories.map(({ content }) => content),
                 );
+            if (!isChange(message)) {
+                const memories = sentences
+                    .filter((sentence) => text.includes(sentence))
+                    .map((quote) => ({
+                        category: "PROJECT_RULES",
+                        content: quote,
+                        quote,
+                        speaker: role === "user" ? "user" : undefined,
+                        duplicate_of: existing_memories.find(({ content }) =>
+                            content.includes(quote),
+                        )?.id,
+                    }));
+                return { message_id: id, memories };
+            }
             const token = /cq\d\d/.exec(text)?.[0] ?? "none";
             const held = existing_memories.find(
                 ({ content, can_replace }) => can_replace && content.includes(token),
@@ -78,10 +132,7 @@ function readsChanges(model: ScriptedModel, mock: MockProvider): void {
                 lifetime: "lasting",
                 replaces: held?.id,
             };
-            return {
-                message_id: id,
-                memories: role === "user" && text.includes("From now on") ? [memory] : [],
-            };
+            return { message_id: id, memories: [memory] };
         });
         return {
             text: JSON.stringify({ version: 1, decisions }),
@@ -123,8 +174,9 @@ describe.skipIf(!prereqs.ok)(
             };
             const homes = { first: home(), second: home() };
             const { baseURL } = await mock.start();
-            const model = new ScriptedModel([SAID.typed, SAID.second]);
-            readsChanges(model, mock);
+            const sentences = [SAID.typed, SAID.second, ...MORE.first, ...MORE.second];
+            const model = new ScriptedModel(sentences);
+            readsChanges(model, mock, sentences);
             model.install(mock);
 
             const begin = async (person: Person) => {
@@ -310,6 +362,19 @@ describe.skipIf(!prereqs.ok)(
                 cq08: await after.tool("eidnara_search", { query: "cq08" }),
                 cq09: await after.tool("eidnara_search", { query: "cq09" }),
             };
+
+            // Sixteen further sentences, eight of each person, and three changes: what the block of each then holds.
+            const stating = async (person: Person, texts: readonly string[]) => {
+                const session = await begin(person);
+                for (const text of texts) await session.type(text);
+            };
+            await stating("first", MORE.first);
+            await stating("second", MORE.second);
+            await stating("first", MORE.changes);
+            seen.more = {
+                mirel: await (await begin("first")).handed(ids),
+                tovik: await (await begin("second")).handed(ids),
+            };
             const out = process.env.H699_OUT;
             if (out) writeFileSync(out, JSON.stringify(seen, null, 1));
         }, 1_500_000);
@@ -393,6 +458,41 @@ describe.skipIf(!prereqs.ok)(
             };
             console.log(`h699 stale: ${JSON.stringify(marked)}`);
             expect(marked).toEqual({ search: true, get: true });
+        });
+
+        /**
+         * Nine sentences of each person by then. The block of each holds that person's own, each behind the mark and the
+         * words "User stated:", with the three changes in the place of what they replaced, and none of the other's.
+         * Rejects a block that leaves a sentence out, keeps a replaced one, or holds one of another person.
+         */
+        it("gives each person's block that person's sentences, each marked, and none of the other's", () => {
+            const { mirel, tovik } = seen.more as { mirel: Handed; tovik: Handed };
+            const lines = (block: string): string[] =>
+                block
+                    .split("\n")
+                    .filter((line) => /^mem_[0-9a-f]{32}/.test(line))
+                    .map((line) => line.replace(/^\S+(?: \[[^\]]*\])?: /, ""))
+                    .sort();
+            const changed = (text: string): string =>
+                MORE.changes.find((change) => change.endsWith(text.slice(-5))) ?? text;
+            const own = (texts: readonly string[]): string[] =>
+                texts.map((text) => `${MARK} User stated: ${text}`).sort();
+            const hers = own([SAID.changed, ...MORE.first.map(changed)]);
+            const his = own([SAID.second, ...MORE.second]);
+            const held = (got: string[], want: string[]) =>
+                `${got.filter((line) => want.includes(line)).length} of ${want.length}`;
+            console.log(
+                `h699 blocks: ${JSON.stringify({
+                    mirel: held(lines(mirel.block), hers),
+                    tovik: held(lines(tovik.block), his),
+                    lines: [lines(mirel.block).length, lines(tovik.block).length],
+                    of_the_other:
+                        lines(mirel.block).filter((line) => his.includes(line)).length +
+                        lines(tovik.block).filter((line) => hers.includes(line)).length,
+                })}`,
+            );
+            expect(lines(mirel.block)).toEqual(hers);
+            expect(lines(tovik.block)).toEqual(his);
         });
     },
 );
