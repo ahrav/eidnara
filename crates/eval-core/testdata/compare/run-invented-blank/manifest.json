@@ -1,0 +1,106 @@
+{
+  "schema": "eval-compare-manifest/v1",
+  "build": {
+    "kind": "present",
+    "sha256": "a702c02cc94a479d21ebc552033bb2134929e8533b01c7d9bd991c1f17c3708e"
+  },
+  "fixed": {
+    "time": {
+      "digest": "5ca4c4380449e78cd185d7d1c2bf8eef7270f803f40c7a99c9f4c2e53bcaecae",
+      "value": {
+        "commit_date": {
+          "aged": "2026-01-02T03:04:05Z",
+          "fresh": "2026-01-02T03:04:05Z"
+        },
+        "history_deadline_ms": 120000,
+        "pace_ms": 0,
+        "session_gap_ms": 0,
+        "task_deadline_ms": 120000
+      }
+    },
+    "permissions": {
+      "digest": "60142256dbf4f149b2561f880f68ed677d6794d960f93749e241a0cc886c7e67",
+      "value": {
+        "principal": "the user that runs the driver",
+        "sandbox": "off",
+        "tools": {
+          "outside": {
+            "keyed": [
+              "bash",
+              "mcp__keyed__lookup",
+              "mcp__keyed__search"
+            ],
+            "none": [
+              "bash"
+            ]
+          },
+          "second": {
+            "none": [
+              "bash"
+            ]
+          }
+        },
+        "workspace": "a directory of the arm's own, which holds the project's files"
+      }
+    },
+    "evidence": {
+      "digest": "a46c74e493689422f4d1b6d53945cc6c87e801db2b2788b080a85c981a631346",
+      "value": {
+        "project": {
+          "aged": "770f6ac61959425b5898a0951d7ce70357f7cfafaaed149ba3137f8e0ace9016",
+          "fresh": "770f6ac61959425b5898a0951d7ce70357f7cfafaaed149ba3137f8e0ace9016"
+        },
+        "workflow": "92ce295b846594c9f8d055cc875bb8ffc0e655c8f0287bb7ceffe9d72aa87873"
+      }
+    },
+    "model": {
+      "digest": "7d1dbc6828c211804d231a567358ce850b6ab93781607c4bcf148d8f802ee03f",
+      "value": {
+        "harness": {
+          "identifier": "invented.scripted-model-v1",
+          "output_tokens": 1024
+        },
+        "product": {
+          "identifier": "invented.scripted-model-v1"
+        }
+      }
+    },
+    "budget": {
+      "task_budgets": {
+        "max_model_calls": 8,
+        "max_tool_calls": 8,
+        "max_tokens_in": 100000,
+        "max_tokens_out": 1024,
+        "hard_deadline_ms": 120000,
+        "max_no_progress_iterations": 3
+      },
+      "context_window_tokens": 100000
+    }
+  },
+  "harnesses": [
+    {
+      "name": "outside",
+      "version": "0.0.1"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "invented-blank",
+      "outcome": {
+        "rule": "whole_word",
+        "abstain": "UNKNOWN"
+      }
+    }
+  ],
+  "asked": [
+    {
+      "harness": "outside",
+      "workflow": "invented-blank",
+      "age": "fresh",
+      "means": [
+        "none",
+        "keyed"
+      ]
+    }
+  ]
+}

@@ -592,6 +592,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 correctness: of(right[means] as number, 4),
                 missed_evidence: of(missed, 3),
                 unseen_inputs: 0,
+                background_inputs: 0,
                 stale_answers: of(0, age === "fresh" ? 1 : 2),
                 duplicate_actions: 0,
                 // The harness alone holds nothing of an earlier session from the first stage on.

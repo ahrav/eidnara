@@ -4981,7 +4981,13 @@ functions of a record's rows and the labels:
   censored task is not correct, whatever its row holds.
 - **Missed evidence:** the tasks whose `model_input` text does not carry the required
   value, over the tasks that have one. An `unseen` input carries nothing, and
-  `unseen_inputs` counts the misses that are of such an input.
+  `unseen_inputs` counts the misses that are of such an input. `background_inputs` counts
+  the tasks that are no miss by this rule and show no evidence either: those with `entry`
+  `capture` whose value the `model_input` of the cell's `none` record carries too. That
+  arm has no memory, so the word stood there for another reason, such as a prompt that
+  lists it among others. Where the `none` record's input is `unseen`, or the cell holds
+  no such record, nothing rules that out, and each task with that `entry` and a carried
+  value counts.
 - **Stale answers:** the tasks whose answer gives a value replaced in the record's
   project, whatever else it names, over the tasks with such a value. A censored task
   counts by the answer that its row holds.
@@ -5019,7 +5025,7 @@ Each is folded twice through the [stage ledger](#stage-ledger), from the label's
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
 entry a record of that workflow: its `harness`, `age`, and `means`, the ten scores
-by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `lost`, and `replaced_entered`.
+by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `background_inputs`, `lost`, and `replaced_entered`.
 `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
 `upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
@@ -5060,7 +5066,8 @@ past an `at_most` value, `met` where it already reaches an `at_least` value, and
 `not_measured` otherwise. That
 holds also for a censored median to which the completed tasks give an upper bound. The
 same holds for two figures that are known within a range. A share of missed evidence
-lies between the share without its `unseen_inputs` and the share as counted. A share
+lies between the share without its `unseen_inputs` and the share with its
+`background_inputs` added. A share
 of stale answers lies between the share as counted and the one with every
 `cannot_tell` in it, and one of correct answers between the share as counted and the one
 with every `cannot_tell_in_time`, so a bound on it is `met` only where it holds whichever way those

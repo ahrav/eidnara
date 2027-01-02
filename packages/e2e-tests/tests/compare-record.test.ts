@@ -189,6 +189,8 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
         "scores two tasks by what their answers give, and a call asked for again in the second",
         async () => {
             const [OLD, NOW, WITHDRAWN] = ["30111", "48213", "27654"];
+            // It lists the value that is right, so the word stands in every arm's request.
+            const FIRST = `${OLD} or ${NOW}: ${ASKED}`;
             const SECOND =
                 "And what holds for the invented batch size? Answer with just the value.";
             const history = [
@@ -207,19 +209,23 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 workflow: {
                     ...WORKFLOW,
                     projects: { fresh: project, aged: project },
-                    tasks: [...WORKFLOW.tasks, { id: "task-2", prompt: SECOND }],
+                    tasks: [
+                        { id: "task-1", prompt: FIRST },
+                        { id: "task-2", prompt: SECOND },
+                    ],
                 },
                 labels: {
                     ...{ invented: true, schema: "eval-compare-labels/v1", workflow: WORKFLOW.id },
                     tasks: { "task-1": label(NOW, OLD), "task-2": label(null, WITHDRAWN) },
                 },
-                // At most no stale answer, at least all right, and at most no call asked for again.
+                // At most no stale answer, at least all right, at most no call asked for again and no evidence missed.
                 thresholds: {
                     invented: true,
                     quality: {
                         none_stale: { score: "stale_answers", direction: "at_most" },
                         all_right: { score: "correctness", direction: "at_least" },
                         none_again: { score: "repeated_actions", direction: "at_most" },
+                        none_missed: { score: "missed_evidence", direction: "at_most" },
                     },
                     cost: { upkeep: { score: "upkeep_tokens", direction: "at_most" } },
                 },
@@ -240,7 +246,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             const scripted: Upstream = async (command, sent) => {
                 const body = { ...command.input } as ConverseBody;
                 const messages = body.messages ?? [];
-                const [first, second] = [promptAt(messages, ASKED), promptAt(messages, SECOND)];
+                const [first, second] = [promptAt(messages, FIRST), promptAt(messages, SECOND)];
                 // The first call of a run asks whether the model answers at all.
                 if (classify(body) !== "main") return model(command, sent);
                 const offers = body.toolConfig?.tools?.map(({ toolSpec }) => toolSpec?.name) ?? [];
@@ -274,19 +280,26 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 ...{ final_action: 0, indeterminate: 0 },
             };
             // The build of before read these records as 1 of 2 correct and 1 of 2 stale with no stage for either, and the
-            // harness alone as 2 of 2 correct. Of the second task's call it said nothing.
+            // harness alone as 2 of 2 correct. Of the second task's call it said nothing, and it took the word in the first
+            // prompt for evidence that reached the model, so that no evidence was missed.
+            const listed = { missed_evidence: share(0, 1), background_inputs: 1 };
             expect(keyed).toMatchObject({
                 ...{ correctness: share(0), stale_answers: share(2), cannot_tell: 0 },
                 ...{ duplicate_actions: 0, repeated_actions: 1 },
                 lost: { ...nowhere, final_action: 1 },
                 replaced_entered: { ...nowhere, capture: 2 },
+                ...listed,
             });
             expect(alone).toMatchObject({
                 ...{ correctness: share(1), stale_answers: share(0), cannot_tell: 1 },
                 repeated_actions: 0,
+                ...listed,
             });
             expect(verdicts).toEqual({
-                quality: { all_right: "not_met", none_again: "not_met", none_stale: "not_met" },
+                quality: {
+                    ...{ all_right: "not_met", none_again: "not_met", none_stale: "not_met" },
+                    none_missed: "not_measured",
+                },
                 cost: { upkeep: "met" },
             });
             const report = read("report/report.md");

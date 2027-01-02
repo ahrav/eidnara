@@ -990,6 +990,10 @@ pub struct QualityScores {
     /// Counts the `missed_evidence` tasks whose `unseen` model input could have carried the required
     /// value.
     pub unseen_inputs: usize,
+    /// The tasks whose value an earlier session stated and whose model input carries it, where no
+    /// input of the harness alone was seen to lack it. That arm has no memory, so the word can have
+    /// stood there for another reason, and each of these tasks may have missed its evidence.
+    pub background_inputs: usize,
     /// The tasks whose answer gives a replaced value, whatever else it names, over those that have a
     /// replaced value at the record's age. A censored task counts by the answer in its row.
     pub stale_answers: Tally,
@@ -1013,10 +1017,13 @@ pub struct QualityScores {
 /// `abstain` is the word of the rows' workflow. `None` where the rows, each of a task of its own, and
 /// the labels do not hold the same tasks.
 ///
+/// `alone` are the rows of the harness alone in the same cell, none where it has no such record.
+///
 /// Pass labels from [`parse_comparison_labels`] and a word that [`score_comparison`] accepts with
 /// those labels.
 pub fn quality_scores(
     rows: &[ComparisonRow],
+    alone: &[ComparisonRow],
     age: ProjectAge,
     labels: &ComparisonLabels,
     abstain: &str,
@@ -1052,6 +1059,14 @@ pub fn quality_scores(
             let carried = matches!(input, StageText::Text(text) if carries(text, required));
             scores.missed_evidence.count(!carried);
             scores.unseen_inputs += usize::from(matches!(input, StageText::Unseen(_)));
+            let lacks = |at: &ComparisonRow| {
+                let input = &at.stages.model_input;
+                at.task == row.task
+                    && matches!(input, StageText::Text(text) if !carries(text, required))
+            };
+            let is_memory = label.entry == ComparisonStage::Capture;
+            let is_background = carried && is_memory && !alone.iter().any(lacks);
+            scores.background_inputs += usize::from(is_background);
         }
         if !current && !(in_time && untold) {
             scores.trace_miss(row, label, replaced, given);
@@ -1209,6 +1224,7 @@ impl MeansScores {
             }
             ComparisonScore::MissedEvidence => {
                 unseen = quality.unseen_inputs as i128;
+                untold = quality.background_inputs as i128;
                 share(quality.missed_evidence)
             }
             ComparisonScore::DuplicateActions => (quality.duplicate_actions as i128, 1),
@@ -1293,11 +1309,14 @@ pub fn score_comparison(
         let held = records.extract_if(.., |record| in_cell(&record.head, cell));
         let held: Vec<ComparisonRecord> = held.collect();
         cell_agreement(&held).map_err(ScoreRefused::Cell)?;
+        let alone = held.iter().find(|at| at.head.means == MemoryMeans::None);
+        let alone = alone.map_or(&[][..], |at| &at.rows);
         for ComparisonRecord { head, rows } in held.iter().filter(|at| at.head.workflow == *id) {
             let index_upkeep = upkeep_cost(rows).ok_or_else(other_tasks)?;
             scores.push(MeansScores {
                 scored: of(head),
-                quality: quality_scores(rows, head.age, labels, abstain).ok_or_else(other_tasks)?,
+                quality: quality_scores(rows, alone, head.age, labels, abstain)
+                    .ok_or_else(other_tasks)?,
                 latency: latency_cost(rows),
                 calls: calls_cost(rows),
                 tokens: tokens_cost(rows),

@@ -108,7 +108,7 @@ An installation by the README alone answers every search from the stored rows, s
 
 **How to read the scores.** `latency` is the time of a task in milliseconds, without the product's work behind the turn; with fewer than 20 tasks its p95 is the slowest one. `calls` and `tokens` are the harness's own, for the tasks alone, and `tokens_in` counts cached tokens in full. The product's own stand under `product_calls` and `upkeep_tokens`, also for the tasks alone. Under `index_upkeep`, `store` is bytes on disk at the last task, and `processor_ms` is a running total of the daemon and not of the tasks. More is better for `correctness`, and less for every other score. `replaced_entered` counts missed tasks alone, so a zero does not say that no replaced value reached the model. `eidnara_off` is Eidnara installed with its memory turned off: `eidnara_off` less `none` is what the installation adds, and `eidnara` less `eidnara_off` is what memory adds. Neither difference holds for `processor_ms`: it is the daemon's own process since its start, `none` has no such figure, and the plugin's processor time inside the harness is in no figure.
 
-`correctness`: the tasks whose answer gives the current value, or the abstain word where nothing was settled or holds any more, over all tasks; a task that was stopped is not correct, whatever its row holds. `stale_answers`: the tasks whose answer gives a replaced value, whatever else it names, over the tasks with a replaced value in that project. An answer gives no value that each of its mentions rejects, by a word such as `not`, `instead of`, `formerly` or `(was` right ahead of it. Where it names both, its first or last line gives the one that it holds alone; where that settles nothing, it gives the one that is not rejected, if the other is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that hangs on them reads `cannot_tell`. `missed_evidence`: the tasks whose model input was not seen to hold the needed value, over the tasks that need one, whatever the answer was; `unseen_inputs` counts those among them whose input was not seen at all. `duplicate_actions`: the tool calls asked for again within one task, past the first of each key, summed over the tasks. `repeated_actions`: the keys that a task asked for and an earlier task of the arm had asked for too, summed over the tasks. `lost`: each task that needed a value and missed it, at the first stage that lacks the value, counting from the stage where the task's evidence enters, and at the final action where the answer names it and gives a replaced one; `indeterminate` where no seen stage settles it. `calls_missing_a_figure`: the model calls of which the record lacks a token figure. `docs/evaluator.md` defines each under 'The scoring of a run'.
+`correctness`: the tasks whose answer gives the current value, or the abstain word where nothing was settled or holds any more, over all tasks; a task that was stopped is not correct, whatever its row holds. `stale_answers`: the tasks whose answer gives a replaced value, whatever else it names, over the tasks with a replaced value in that project. An answer gives no value that each of its mentions rejects, by a word such as `not`, `instead of`, `formerly` or `(was` right ahead of it. Where it names both, its first or last line gives the one that it holds alone; where that settles nothing, it gives the one that is not rejected, if the other is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that hangs on them reads `cannot_tell`. `missed_evidence`: the tasks whose model input was not seen to hold the needed value, over the tasks that need one, whatever the answer was; `unseen_inputs` counts those among them whose input was not seen at all. `background_inputs` counts the tasks whose input holds a value that an earlier session stated, where the input of the harness alone holds it too: that arm has no memory, so the word stood there for another reason, such as a prompt that lists it. Such a task does not show that its evidence reached the model. So the share lies between the one printed and the one with these tasks added, and a bound is judged on that range. Where the input of the harness alone was not seen, or the cell has no such arm, each of these tasks counts. `duplicate_actions`: the tool calls asked for again within one task, past the first of each key, summed over the tasks. `repeated_actions`: the keys that a task asked for and an earlier task of the arm had asked for too, summed over the tasks. `lost`: each task that needed a value and missed it, at the first stage that lacks the value, counting from the stage where the task's evidence enters, and at the final action where the answer names it and gives a replaced one; `indeterminate` where no seen stage settles it. `calls_missing_a_figure`: the model calls of which the record lacks a token figure. `docs/evaluator.md` defines each under 'The scoring of a run'.
 
 No figure says how often a request held both a replaced value and the current one. `duplicate_effects` is another count: it comes from the isolation cases. Under `index_upkeep`, `wal` is the size of the write-ahead logs at the last task. A checkpoint can change it, so a difference in `wal` between two arms is no measure of work done.
 
@@ -125,7 +125,7 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 | index_upkeep | none | index (processor_ms 13, product_calls 2, store (file 4096, shm 0, wal 1536)) |
 | latency | p50 60 ms, p95 80 ms (4 tasks, 0 stopped) | p50 95 ms, p95 105 ms (4 tasks, 0 stopped) |
 | lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
-| missed_evidence | 2/3, unseen_inputs 0 | 0/3, unseen_inputs 0 |
+| missed_evidence | 2/3, unseen_inputs 0, background_inputs 0 | 0/3, unseen_inputs 0, background_inputs 0 |
 | repeated_actions | 0 | 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | stale_answers | 0/1, cannot_tell 0 | 0/1, cannot_tell 0 |
@@ -143,7 +143,7 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 | index_upkeep | log (bytes 800) | index (processor_ms 13, product_calls 1, store (file 8192, shm 0, wal 1536)) |
 | latency | p50 145 ms, p95 155 ms (4 tasks, 0 stopped) | p50 125 ms, p95 at least 300 ms (4 tasks, 1 stopped) |
 | lost | capture 1, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
-| missed_evidence | 1/3, unseen_inputs 0 | 2/3, unseen_inputs 0 |
+| missed_evidence | 1/3, unseen_inputs 0, background_inputs 1 | 2/3, unseen_inputs 0, background_inputs 0 |
 | repeated_actions | 0 | 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 1, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | stale_answers | 0/2, cannot_tell 0 | 1/2, cannot_tell 0 |
@@ -161,7 +161,7 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 | index_upkeep | index (processor_ms 13, product_calls 0, store (file 1024, shm 0, wal 1536)) |
 | latency | p50 55 ms, p95 65 ms (4 tasks, 0 stopped) |
 | lost | capture 2, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0 |
-| missed_evidence | 2/3, unseen_inputs 0 |
+| missed_evidence | 2/3, unseen_inputs 0, background_inputs 0 |
 | repeated_actions | 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | stale_answers | 0/1, cannot_tell 0 |
@@ -179,7 +179,7 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 | index_upkeep | none |
 | latency | p50 55 ms, p95 65 ms (4 tasks, 0 stopped) |
 | lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
-| missed_evidence | 2/3, unseen_inputs 0 |
+| missed_evidence | 2/3, unseen_inputs 0, background_inputs 0 |
 | repeated_actions | 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | stale_answers | 0/2, cannot_tell 0 |
@@ -197,7 +197,7 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 | index_upkeep | none |
 | latency | p50 55 ms, p95 65 ms (4 tasks, 0 stopped) |
 | lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
-| missed_evidence | 2/3, unseen_inputs 0 |
+| missed_evidence | 2/3, unseen_inputs 0, background_inputs 0 |
 | repeated_actions | 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | stale_answers | 0/2, cannot_tell 0 |

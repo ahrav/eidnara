@@ -673,7 +673,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     assert_eq!(row("correctness"), correct);
     let stale = "| stale_answers | 0/2, cannot_tell 0 | 1/2, cannot_tell 0 |";
     assert_eq!(row("stale_answers"), stale);
-    let missed = "| missed_evidence | 1/3, unseen_inputs 0 | 2/3, unseen_inputs 0 |";
+    let missed = "| missed_evidence | 1/3, unseen_inputs 0, background_inputs 1 | 2/3, unseen_inputs 0, background_inputs 0 |";
     assert_eq!(row("missed_evidence"), missed);
     assert_eq!(row("duplicate_actions"), "| duplicate_actions | 1 | 0 |");
     let tokens = "| tokens | lower_bound false, tokens_in 1100, tokens_out 28 \
