@@ -3490,3 +3490,12 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+  - **In Pi a user message of a session without an interface has an entry ahead of it that says nobody typed it, and the
+    entry names the message by its time (#1324).** Pi stores the message ahead of every event at which the plugin could
+    name it by its id, so a `pi -p` that was killed in between left a prompt that was later offered to memory as the
+    user's words. Tried and dropped: a word at the `input` event for the next message. Where that message never comes, it
+    takes the words of whoever types next, and behind a step back in the tree it takes her edited prompt. The price is
+    one entry of about 155 bytes for each such message. Evidence: "marks the message that a word ahead of it names by its
+    time, and no other, in the row and for the checkpoint" in `packages/pi-plugin/src/transform/pi-transform.test.ts`, and
+    "offers no `user` source for a file of a run that was killed as soon as its prompt was stored, once its session goes
+    on" in `packages/e2e-tests/tests/untyped-prompt-pi.test.ts`.
