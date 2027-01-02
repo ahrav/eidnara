@@ -61,3 +61,11 @@ by a copy. It deletes nothing and puts the day's own data home back. `second-nam
 ```sh
 ./link-dest.sh <data home> <home> <config home> <install directory> <a new directory on the same file system>
 ```
+
+## A copy of its own
+
+`copy-up.sh <data home>` is the prototype of an idea from file systems: under a stopped data home each file that has a
+second name gets a private copy under the same name (copied beside itself with owner, mode and times, renamed over
+the name), but for the payload's copy, the harness closures' files and the bootstrap, which are written once. It
+prints the files, the bytes and the milliseconds. The measured comparison stands in the seat's request
+`OUTSIDE-explore-a-copy-of-its-own.md`.
