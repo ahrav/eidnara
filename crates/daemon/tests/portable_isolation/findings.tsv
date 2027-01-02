@@ -1,12 +1,11 @@
 # The probes of the isolation target (crates/daemon/tests/portable_isolation.rs) whose answer today is not the one
-# isolation requires, less those that are `same` by a sentence of the contract. Each case's test holds its probes
+# isolation requires, less those that the run's tables mark `ruled`. Each case's test holds its probes
 # against its rows here: a registered probe with no row, and a row with no registered probe, fail it. So does a row
-# whose class is not the one that its probe names, and a probe that did not run, but for eleven on a real build's
-# daemon: 1.8, 1.9, 1.10, 1.11, 1.13, 1.19 to 1.22, 1.24 and 1.25, which have no row. A
+# whose class is not the one that its probe names, and a probe that did not run, but for a sibling of a ruled probe
+# that its host cannot run, which the case's record holds as not run. A
 # pull request that fixes an answer changes the probe's assertion, reports the probe `same` and removes its row; one
 # that lands a ruling that a sentence of the contract settles the answer keeps the assertion, reports the probe `same`
-# and removes its row. Either way, where a real build's daemon does not run the probe, its flag in the
-# harness's `NOT_RUN_ON_A_BUILD` and the test of that list turn with the row.
+# and removes its row.
 #
 # Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict, one of the two words that the
 # target's reader takes (`DIFFERS`; `no way to say`, no member of Bind and no layout of data roots states the
@@ -18,8 +17,10 @@
 # Run: cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation \
 #        --success-output final
 # The target's head says what the temporary directory has to be.
-# The run prints one line that counts the rows by class, whatever their verdict, and on either daemon the same, also with
-# the row of a probe that did not run:
-# isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>
+# The run prints one line that counts the rows by class, whatever their verdict, with the number of the probes that a
+# sentence of the contract rules, which have no row here, and one line that names those of them whose answer reaches a
+# party outside the case or whose text stays. Both read the same on either daemon:
+# isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n> ruled=<n>
+# isolation-ruled served=<names> told=<names> stays=<names>
 # PORTABLE_ISOLATION_DAEMON=build in the environment runs the target on a real build's daemon (Linux x64 gnu).
 6.39	6	DIFFERS	none	#2150	`available` with the handle to the later ingest, and no word of the memory, which then is in no explicit search, page or Find of the project (a real build's page keeps the source descriptor that names it, without its text), is `missing` to its Read, and whose bytes are refused as `secret` (part 3 of the issue)

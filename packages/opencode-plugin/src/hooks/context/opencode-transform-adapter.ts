@@ -10,6 +10,7 @@ import { shownPlainText } from "../../config/schema/eidnara";
 import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { piModelRefToCanonical } from "../../shared/harness-provider-map";
+import { sha256Hex } from "../../shared/kernel-client";
 import { sessionLog } from "../../shared/logger";
 import type { ModelLimits } from "../../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
@@ -18,6 +19,7 @@ import {
     promptSurfaceWireFields,
 } from "../../shared/prompt-surface-runtime";
 import { deleteDaemonSession } from "../../shared/session-deletions";
+import { stableStringify } from "../../shared/stable-json";
 import type { WindowGeometryResult } from "../../shared/window-geometry";
 import {
     type AddedParts,
@@ -55,7 +57,11 @@ import { isRawCompactionSummaryInfo, readStoredPartFromDb } from "./read-session
 import { isLengthRefusal } from "./refusals";
 import type { SummaryWait } from "./request-ahead";
 import {
-    knownSessionDirectory,
+    answeredSessionRoot,
+    askRootAgain,
+    askRootOnceMore,
+    deletionRoots,
+    knownSessionRoot,
     resolveSessionDirectory,
     type SessionDirectoryDeps,
 } from "./session-directory";
@@ -63,6 +69,7 @@ import type { MessageLike } from "./tag-content-primitives";
 import {
     CaptureBudgetExceeded,
     type CaptureLease,
+    copyWindow,
     defaultTransformCaptureAdmission,
     fnv1a32,
     hidesNone,
@@ -104,6 +111,9 @@ import { openCodeSlotSizes } from "./window-cap";
 
 export type { RustModeModuleClient, TransformBoundary };
 
+/** The start of the id of each message that the daemon writes, `RESERVED_ID_PREFIX` of its `transform.rs`. */
+const RESERVED_ID_PREFIX = "eidnara_";
+
 export interface RustModeTransformDeps extends SessionDirectoryDeps {
     contextUsageMap: BoundedSessionMap<ContextUsageEntry>;
     protectedTags?: number;
@@ -120,6 +130,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     compactionOff?: boolean;
     /** Whether this instance registers no `eidnara_reduce`. */
     reduceOff: boolean;
+    /** Whether OpenCode's configuration takes the tool from every agent of this instance. */
+    isReduceTakenAway?: () => boolean;
     /** Called when a request of the session begins to wait for a running summary, and when that wait ended without it. */
     onSummaryWait?: (sessionId: string, wait: SummaryWait) => void;
     /**
@@ -612,6 +624,39 @@ function newestPromptId(messages: readonly unknown[]): string | undefined {
     return undefined;
 }
 
+/**
+ * Takes each message of the daemon's own that another plugin has put back out of OpenCode's array, since the daemon writes
+ * those anew. What reads the array behind this, the daemon included, takes each message in it for the host's. The look is at
+ * the id alone. An array with a slot that cannot be read or written as plain data stays as it is; OpenCode hands out none.
+ */
+function takeOutOwn(target: unknown[]): void {
+    if (publicationRejection(target, Number.POSITIVE_INFINITY)) return;
+    const isOwn = (value: unknown) => messageId(value)?.startsWith(RESERVED_ID_PREFIX) === true;
+    let at = 0;
+    while (at < target.length && !isOwn(readOwnDataProperty(target, at))) at += 1;
+    const given = at < target.length ? copyWindow(target, 0, target.length) : undefined;
+    if (given)
+        publishInPlace(
+            target,
+            given.filter((value) => !isOwn(value)),
+            given,
+            0,
+        );
+}
+
+/**
+ * A message of the daemon's that goes out with other parts than the daemon wrote, under an id of what it shows now: a digest
+ * of the role and the parts, as the daemon makes its own. One of OpenCode's, or one without an id, stays as it is.
+ */
+function identifiedAnew(value: unknown): unknown {
+    const message = value as MessageLike;
+    if (!messageId(value)?.startsWith(RESERVED_ID_PREFIX)) return value;
+    // By way of JSON, since an object that two parts share is written once alone otherwise.
+    const shown = stableStringify(JSON.parse(JSON.stringify([message.info?.role, message.parts])));
+    const id = RESERVED_ID_PREFIX + sha256Hex(shown).slice(0, 24);
+    return { ...message, info: { ...message.info, id } };
+}
+
 /** How many refusals of a session are remembered as answered with room, the oldest going first. */
 const REFUSALS_KEPT = 16;
 
@@ -713,6 +758,8 @@ export function createRustModeTransform(
         const asRead = () => (added && slots(0, target.length)) ?? target;
         let model: PassModel | undefined;
         let preflightError: unknown;
+        /** Whether an earlier try of this pass had its say: a request that waits for the daemon asks again at each try. */
+        let isAgain = false;
         let resolvedContextLimit: number | undefined;
         let resolvedWindowGeometry: WindowGeometryResult | undefined;
         /** Whose session it is, as far as OpenCode has said by now. `preflight` can be what learns of its parent. */
@@ -829,7 +876,12 @@ export function createRustModeTransform(
                         rootRejection.reason === "prototype_accessor" ? "warn" : "debug",
                     );
                 // The directory names the discovery route, reads no source, and records a host-reported `parentID` the subagent classification reads.
+                const began = Date.now();
+                if (isAgain) askRootAgain(deps, sessionId);
+                isAgain = true;
                 const directory = await resolveSessionDirectory(deps, sessionId);
+                // The step's own five seconds, as the guidance call has them: see `askRootOnceMore`.
+                await askRootOnceMore(deps, sessionId, began);
                 if (deps.isSessionDeleted?.(sessionId)) {
                     deps.onSessionDeletedDuringPreflight?.(sessionId);
                     throw new PassDeclined(sessionId, "deleted");
@@ -842,7 +894,7 @@ export function createRustModeTransform(
                     throw new PassDeclined(sessionId, "subagent_summary");
                 beganAsSubagent ??= deps.isSubagentSession(sessionId);
                 assertRole();
-                return directory;
+                return answeredSessionRoot(deps, sessionId, directory);
             },
             assertCurrent: assertRole,
             // What went out while the session was taken for the user's own is not for a subagent.
@@ -858,16 +910,21 @@ export function createRustModeTransform(
             // daemon's codec leaves out.
             measure: () => (deps.compactionOff === true ? undefined : openCodeSlotSizes(asRead())),
             idOf: messageId,
-            // OpenCode gives each of its messages an id, and the daemon gives none to those that it puts ahead of them.
+            // OpenCode gives each of its messages an id. Those that the daemon puts ahead of them have one with a prefix
+            // that is the daemon's alone, and a daemon of an earlier build gives them none.
             textAhead(value) {
                 const parts = readOwnDataProperty(value, "parts");
-                if (messageId(value) !== undefined || !Array.isArray(parts)) return undefined;
+                const isOwn = messageId(value)?.startsWith(RESERVED_ID_PREFIX) ?? true;
+                if (!isOwn || !Array.isArray(parts)) return undefined;
                 return parts.map((part) => readOwnDataProperty(part, "text") ?? "").join("");
             },
+            // The copy shares nothing with the message, which is kept: a later plugin can write into what goes out.
             withTextAhead(value, text) {
                 const message = value as MessageLike;
-                const [part, ...others] = message.parts as object[];
-                return others.length > 0 ? undefined : { ...message, parts: [{ ...part, text }] };
+                const [part, ...others] = message.parts as { text?: unknown }[];
+                if (others.length > 0) return undefined;
+                const copy = structuredClone({ ...message, parts: [{ ...part, text }] });
+                return part?.text === text ? copy : identifiedAnew(copy);
             },
             isRefused: () => refusal !== undefined,
             liveWindow: (start, end, hostLength) =>
@@ -937,6 +994,7 @@ export function createRustModeTransform(
                 let reduceAvailability = resolveEidnaraReduceAvailability(
                     sessionId,
                     !deps.reduceOff,
+                    deps.isReduceTakenAway?.(),
                 );
                 const todoAvailability = resolveTodowriteAvailability(sessionId);
                 const activeAgent = activeAgentFromMessages(messages);
@@ -1072,7 +1130,10 @@ export function createRustModeTransform(
                     return firstPrompt(own.filter((message) => ids.has(messageId(message))));
                 };
                 if (!added) return publishInPlace(target, sent, own, boundaryIndex);
+                const written = [...sent];
                 handOn(sent, added);
+                for (const [at, message] of sent.entries())
+                    if (message !== written[at]) sent[at] = identifiedAnew(message);
                 const given = own.map((message) => (message === added.own ? added.whole : message));
                 return publishInPlace(target, sent, given, boundaryIndex);
             },
@@ -1094,12 +1155,13 @@ export function createRustModeTransform(
         output: { messages: unknown[] },
     ): Promise<TransformPassOutcome | undefined> => {
         const summarizes = summarizing.delete(sessionId);
+        const target = readOwnDataProperty(output, "messages") as unknown[];
+        takeOutOwn(target);
         // OpenCode leaves its newest messages out of the array that it summarizes. A pass over that array would
         // show the daemon a session in which they are gone, and it would take summaries away for it. So the
         // array goes out as OpenCode cut it. The settings can say who folds ahead of the daemon, so only an
         // answer of the daemon's that leaves the folding to OpenCode makes the call a pass.
         if (summarizes && client.state(sessionId).nativeAuthority !== true) return undefined;
-        const target = readOwnDataProperty(output, "messages") as unknown[];
         const turn = new AbortController();
         const onDispose = (): void => turn.abort();
         if (deps.lifetime?.aborted) turn.abort();
@@ -1191,11 +1253,10 @@ export function createRustModeTransform(
             shown.set(sessionId, [messageId, ...others].slice(0, PROMPTS_KEPT));
         },
         clearSession(sessionId: string): void {
-            // Without a `routeRoot`, the fallback is the root `run` would have used, so the daemon's durable state is still addressed.
+            // The root that `run` used. Where none did, or another process went by the other one, the roots below take in both.
             const projectRoot =
-                client.clear(sessionId) ??
-                options.projectRoot ??
-                knownSessionDirectory(deps, sessionId);
+                client.clear(sessionId) ?? options.projectRoot ?? knownSessionRoot(deps, sessionId);
+            const roots = deletionRoots(deps, sessionId, projectRoot);
             turns.delete(sessionId);
             shown.delete(sessionId);
             summarizing.delete(sessionId);
@@ -1206,9 +1267,13 @@ export function createRustModeTransform(
             // Route close asks the host to settle active work within its close budget before deletion acquires the lane; cleanup closes the replacement route.
             const { moduleClient } = options;
             moduleClient.closeSession?.(sessionId);
-            void deleteDaemonSession(moduleClient, sessionId, projectRoot).catch((error) => {
-                sessionLog.warn(sessionId, "rust module session deletion failed:", error);
-            });
+            let earlier: Promise<void> | undefined;
+            for (const root of roots) {
+                earlier = deleteDaemonSession(moduleClient, sessionId, root, earlier);
+                earlier.catch((error) => {
+                    sessionLog.warn(sessionId, "rust module session deletion failed:", error);
+                });
+            }
         },
         getState(sessionId: string): Readonly<RustSessionState> {
             return { ...client.state(sessionId), ...turnState(sessionId) };

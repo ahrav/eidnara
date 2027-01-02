@@ -500,7 +500,8 @@ const TREE_LANE_CONTAINER_SLACK_DENOMINATOR: usize = 3;
 #[test]
 fn parse_charge_covers_payload_heavy_direct_decode_peak_and_pins_the_tree_lane_gap() {
     let _serial = measure();
-    for block_count in [64usize, 4096] {
+    // One block past a power of two leaves the list of blocks with the most spare room.
+    for block_count in [64usize, 65, 4096, 4097] {
         let body = payload_heavy_body(block_count);
         let meter = ResidentMeter::new(&UNMETERED);
         meter
@@ -514,6 +515,9 @@ fn parse_charge_covers_payload_heavy_direct_decode_peak_and_pins_the_tree_lane_g
             "{block_count} payload blocks peaked at {peak} bytes but the direct lane charged only {}",
             meter.needed()
         );
+        if !block_count.is_power_of_two() {
+            continue;
+        }
         let tree_meter = ResidentMeter::new(&UNMETERED);
         tree_meter
             .reserve_unescape_scratch(&body)

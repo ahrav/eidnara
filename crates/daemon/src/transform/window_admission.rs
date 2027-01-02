@@ -1479,28 +1479,31 @@ async fn a_revert_on_a_render_config_change_folds_from_the_surviving_anchor() {
 #[tokio::test(flavor = "current_thread")]
 async fn an_undo_behind_a_memory_switch_sends_no_memory_once_more() {
     const PROFILE: &str = "Prefers short commit subjects.";
+    const RULE: &str = "Keep the public contract.";
     for (id, off) in [
         ("undo-memory-off", "memory.enabled"),
         ("undo-inject-off", "memory.auto_inject.enabled"),
     ] {
         let (handler, store, dir) = handler_for(id);
         store
-            .with_fenced_conn_for_test(|tx| {
-                tx.execute(
-                    "INSERT INTO user_memories (id, content, status, promoted_at)
-                     VALUES (1, ?1, 'active', 1)",
-                    [PROFILE],
-                )?;
-                Ok(())
-            })
-            .unwrap();
-        store
             .replace_history_segments(session(), &[segment(1, 1, 2), segment(2, 3, 4)])
             .unwrap();
+        handler.kernel.set_expected(true);
+        let (root, policy) = (dir.path().join("kernel"), StoreOpenPolicy::default());
+        let cancel = handler.cancel.clone();
+        handler.kernel.open(root, policy, cancel).await;
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let project =
+            binding(dir.path().join("project").to_str().unwrap(), session()).kernel_project;
+        let rule = [("object-rule", None, RULE)];
+        crate::kernel_routes::project::tests::lay(&kernel, &project, &rule);
         let window = ["m1", "m2", "m3", "m4", "m5", "m6"];
         let first = call(&handler, native_body(&window, Value::Null)).await;
-        assert!(first.to_string().contains(PROFILE), "{off}: {first}");
         assert!(first.to_string().contains("summary 2"), "{off}: {first}");
+        assert!(first.to_string().contains(RULE), "{off}: {first}");
+        crate::transform::tests::lay_profile_in_stored_m0(&store, session(), PROFILE);
+        let steady = call(&handler, native_body(&window[3..], anchor("m4", 2))).await;
+        assert!(steady.to_string().contains(PROFILE), "{off}: {steady}");
 
         let mut bound = binding(dir.path().join("project").to_str().unwrap(), session());
         bound.config.temporal_awareness = false;
@@ -1519,6 +1522,7 @@ async fn an_undo_behind_a_memory_switch_sends_no_memory_once_more() {
         assert!(served.contains("summary 1"), "{off}: {served}");
         assert!(!served.contains("summary 2"), "{off}: {served}");
         assert!(!served.contains(PROFILE), "{off}: {served}");
+        assert!(!served.contains(RULE), "{off}: {served}");
         assert_eq!(durable(&store).2.len(), 1, "{off}");
 
         let next = native_body(&["m2", "m3", "m9", "m10"], anchor("m2", 1));
@@ -2410,22 +2414,156 @@ async fn a_corrupt_stored_range_drops_no_segment() {
     }
 }
 
+/// Binds the route once more under a list that cannot be read, so that every tool is transient on it.
+fn list_every_tool(handler: &Handler, dir: &tempfile::TempDir) {
+    bind_with(handler, dir, crate::transient::TransientTools::every());
+}
+
+fn bind_with(
+    handler: &Handler,
+    dir: &tempfile::TempDir,
+    transient_tools: crate::transient::TransientTools,
+) {
+    let mut bound = binding(dir.path().join("project").to_str().unwrap(), session());
+    bound.config = DaemonConfig {
+        transient_tools,
+        ..default_test_config()
+    };
+    handler.bind_route(test_route(7), bound);
+}
+
+/// The digests that the store holds of the blocks of the message `mid`.
+fn digests_of(store: &MemoryStore, mid: &str) -> Option<Vec<String>> {
+    let mut stored = store.all_block_identities_for_test(session());
+    let blocks = stored.remove(mid)?.into_iter();
+    Some(blocks.map(|block| block.byte_fingerprint).collect())
+}
+
+/// A listed tool changes nothing here but the word: a summary that is withheld is told by its own row, so what a later pass
+/// needs to know of an answer is not kept of it ahead of its time.
 #[tokio::test(flavor = "current_thread")]
 async fn a_mid_turn_pass_keeps_the_identity_of_a_finished_summary() {
-    for (id, finished) in [("mid-turn-summary", true), ("mid-turn-unfinished", false)] {
-        let (handler, store, _dir) = handler_for(id);
+    for (id, finished, is_listed) in [
+        ("mid-turn-summary", true, false),
+        ("mid-turn-unfinished", false, false),
+        ("mid-turn-summary-listed", true, true),
+        ("mid-turn-unfinished-listed", false, true),
+    ] {
+        let (handler, store, dir) = handler_for(id);
+        if is_listed {
+            list_every_tool(&handler, &dir);
+        }
         let mut summary = native_summary("s1");
         if !finished {
             summary["info"].as_object_mut().unwrap().remove("finish");
         }
-        let rows = [native_compaction("c1"), summary, native_user("t1")];
+        let mut rows = vec![native_compaction("c1"), summary, native_user("t1")];
         let mut request = native_rows(&rows, Value::Null);
         request["mid_turn"] = json!(true);
         let served = call(&handler, request).await;
         assert_eq!(served["status"], "ok", "{served}");
+        assert_eq!(native_served(&served), ["c1", "s1", "t1"], "{id}");
         let held = identity_mids(&store);
         assert_eq!(held.contains(&"s1".to_string()), finished, "{id}: {held:?}");
         assert!(held.contains(&"t1".to_string()), "{id}: {held:?}");
+        rows.push(native_user("t2"));
+        call(&handler, native_rows(&rows, Value::Null)).await;
+        let held = digests_of(&store, "s1").unwrap();
+        assert_eq!(
+            held == [kernel::TRANSIENT_DIGEST],
+            is_listed,
+            "{id}: {held:?}"
+        );
+    }
+}
+
+/// A withheld summary that comes in under a stored fold is as new as any message: a switched pass, which may not remove the
+/// fold, leaves it unknown, so the first pass that may still sees that no run has read it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_withheld_summary_under_a_fold_is_unknown_until_a_pass_can_remove_the_fold() {
+    let (handler, store, dir) = handler_for("switched-summary");
+    list_every_tool(&handler, &dir);
+    store
+        .replace_history_segments(session(), &[segment(1, 1, 2), segment(2, 3, 4)])
+        .unwrap();
+    let whole: Vec<Value> = mids(1..=6).iter().map(|mid| native_user(mid)).collect();
+    let first = call(&handler, native_rows(&whole, Value::Null)).await;
+    assert_eq!(first["action"], "HARD", "{first}");
+    let mut loaded = store.load(session()).unwrap();
+    loaded.meta.history_identity_runs = vec![(1, 2)];
+    store
+        .commit(session(), loaded.row_version, &loaded.core, &loaded.meta)
+        .unwrap();
+    // The summary came in for m3, so the end of the fold in use has its own number.
+    let rows = [
+        native_user("m2"),
+        native_summary("s1"),
+        native_user("m4"),
+        native_user("m5"),
+    ];
+    let mut behind = native_rows(&rows, anchor("m2", 1));
+    let mut switched = behind.clone();
+    switched["lineage_switched"] = json!(true);
+    switched["descent_edge_id"] = json!(1);
+    switched["prior_conversation_key"] = json!("prior");
+    switched["prior_epoch"] = json!(1);
+    switched["new_epoch"] = json!(2);
+    switched["constituents"] = json!([["prior", session(), 2]]);
+    let waits = call(&handler, switched).await;
+    assert_eq!(native_served(&waits), ["s1", "m4", "m5"], "{waits}");
+    assert_eq!(digests_of(&store, "s1"), None);
+    assert_eq!(store.load_history_segments(session()).unwrap().len(), 2);
+
+    behind["boundary"] = waits["boundary"].clone();
+    let folded = call(&handler, behind).await;
+    assert_eq!(native_served(&folded), ["s1", "m4", "m5"], "{folded}");
+    assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
+}
+
+/// Over a withheld summary that a published fold covers and no response has rendered, a change of its text is not seen. One
+/// of a text that was stored ahead of the list is, and so is a text part more: each lets the fold go.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_over_a_withheld_summary_stands_over_an_edit_of_what_was_withheld() {
+    for (id, is_listed_ahead, edit, stands) in [
+        ("withheld-edited", true, "other words", true),
+        ("stored-edited", false, "other words", false),
+        ("withheld-longer", true, "one part more", false),
+        // The list alone is no edit, whether it takes its first tool up or lets go of its last.
+        ("stored-as-it-was", false, "", true),
+        ("let-go", true, "let go", true),
+    ] {
+        let (handler, store, dir) = handler_for(id);
+        if is_listed_ahead {
+            list_every_tool(&handler, &dir);
+        }
+        let mut host = vec![native_compaction("c1"), native_summary("s1")];
+        host.extend((1..=4).map(|n| native_user(&format!("m{n}"))));
+        call(&handler, native_rows(&host, Value::Null)).await;
+        let published = StoredHistorySegment {
+            start_message_id: String::new(),
+            end_message_id: "m2#0".to_string(),
+            ..segment(1, 1, 4)
+        };
+        store
+            .append_history_segments(session(), &[published])
+            .unwrap();
+        let epoch = store.load(session()).unwrap().meta.revert_epoch;
+        match edit {
+            "let go" => bind_with(&handler, &dir, crate::transient::TransientTools::default()),
+            _ => list_every_tool(&handler, &dir),
+        }
+        let parts = host[1]["parts"].as_array_mut().unwrap();
+        match edit {
+            "" | "let go" => {}
+            "one part more" => parts.push(json!({ "type": "text", "text": edit })),
+            _ => parts[0]["text"] = json!(edit),
+        }
+        let served = call(&handler, native_rows(&host, Value::Null)).await;
+        assert_eq!(served["status"], "ok", "{id}: {served}");
+        let left = store.load_history_segments(session()).unwrap().len();
+        assert_eq!(left, usize::from(stands), "{id}: {served}");
+        let moved = store.load(session()).unwrap().meta.revert_epoch - epoch;
+        assert_eq!(moved, u64::from(!stands), "{id}");
     }
 }
 

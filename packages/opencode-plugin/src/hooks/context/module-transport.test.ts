@@ -165,7 +165,7 @@ const sourceOf = (values: readonly unknown[]): TransformPassSource => ({
 });
 
 describe("HostModuleTransport forgetRoute", () => {
-    test("closes the cached route on the host as it evicts the handle, without waiting on the close", () => {
+    test("closes the cached route on the host as it evicts the handle, and waits no longer than a moment for the close", async () => {
         const transport = new HostModuleTransport("/tmp/unused-eidnara-host.json");
         const state = internals(transport);
         const closed: RouteHandle[] = [];
@@ -176,10 +176,35 @@ describe("HostModuleTransport forgetRoute", () => {
         const route = new RouteHandle(7, 1);
         state.routes.set("session-a\0/repo/missing-project", { route, generation: 0 });
 
-        transport.forgetRoute("session-a", "/repo/missing-project");
+        const settled = transport.forgetRoute("session-a", "/repo/missing-project");
 
         expect(closed).toEqual([route]);
         expect(state.routes.size).toBe(0);
+        await settled;
+    });
+
+    test("settles behind the close, and is open to the client that both harnesses are given", async () => {
+        const forget = spyOn(HostModuleTransport.prototype, "forgetRoute");
+        const { promise, resolve } = Promise.withResolvers<void>();
+        try {
+            const given = createHostModuleClient("/tmp/unused-eidnara-host.json");
+            await given.forgetRoute("session-a", "/repo/missing-project");
+            const state = internals(forget.mock.contexts[0] as HostModuleTransport);
+            state.client = closeRouteOnlyClient(() => promise);
+            const route = new RouteHandle(7, 1);
+            state.routes.set("session-a\0/repo/missing-project", { route, generation: 0 });
+            let isSettled = false;
+            const settled = given.forgetRoute("session-a", "/repo/missing-project");
+            void settled.then(() => {
+                isSettled = true;
+            });
+            await Bun.sleep(0);
+            expect(isSettled).toBe(false);
+            resolve();
+            await settled;
+        } finally {
+            forget.mockRestore();
+        }
     });
 
     test("a route absent from the cache sends no close", () => {
@@ -771,6 +796,121 @@ describe("the connection of one process", () => {
                 }
             } finally {
                 configurePrincipal(undefined);
+            }
+        });
+    });
+
+    // The capture lane of a session opens the route anew, under the name that the user's file says by then, while a pass of
+    // the session is under way and ends well over the old route. What that pass gave is alice's: bob's next pass, which the
+    // daemon refuses, leaves the harness's own array as it is. Rejects a client that asks whose the output is behind the
+    // answer. In the second case the route is opened anew ahead of the send, and nothing goes out under a name that the pass
+    // did not begin with, and a pass of one page takes what the transport says of the route for no answer of the daemon.
+    test.each([
+        "while the pass is under way",
+        "ahead of its send",
+    ])("what a pass gave under one name goes to no other where the route is opened anew %s", async (when) => {
+        const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+        const previous = process.env[key];
+        await overOneFile(async ({ transport, bring }) => {
+            const names = new Map<unknown, string | undefined>();
+            /** The name of the route that each pass came over. */
+            const passes: (string | undefined)[] = [];
+            const openAnew = async () => {
+                configurePrincipal({ ...ALICE, name: "bob" });
+                process.env[key] = `${previous ?? ""}changed`;
+                const body = { method: "memory.capture.next", session_id: "ses" };
+                await opened.call({
+                    sessionId: "ses",
+                    projectRoot: "/tmp",
+                    method: "memory.capture.next",
+                    body,
+                });
+                expect([...names.values()]).toEqual(["alice", "bob"]);
+            };
+            const { client } = servingClient({
+                routeOpen: async (_target: unknown, { principal }: { principal?: string }) => {
+                    const route = new RouteHandle(7 + names.size, 1);
+                    names.set(route, principal);
+                    return route;
+                },
+                request: async (route: RouteHandle, body: Record<string, unknown>) => {
+                    if (body.method === "transform.boundary") return { anchors: [] };
+                    if (body.method !== "transform") return { ok: true };
+                    passes.push(names.get(route));
+                    if (names.get(route) === "bob")
+                        throw new HostCallError("terminal", "not open", "session_unresolved");
+                    if (when === "while the pass is under way") await openAnew();
+                    return {
+                        status: "ok",
+                        action: "HARD",
+                        boundary: null,
+                        base_revision: body.base_revision,
+                        output_revision: "out-1",
+                        history_summarizer: { fired: false, no_fire: "compaction_off" },
+                        operations: [
+                            { op: "insert", values: [{ id: "m0", text: "her summary" }] },
+                            { op: "keep", source: "input", start: 0, count: 1 },
+                        ],
+                    };
+                },
+            });
+            bring(asClient(client));
+            const opened = transport(startCheck().demandStart);
+            const session = createTransformSessionClient({
+                moduleClient: opened as unknown as HostModuleTransport,
+            });
+            const published: unknown[] = [];
+            const run = async (source: Partial<TransformPassSource> = {}) => {
+                const admitted = new TransformCaptureAdmission().admit("ses");
+                if (!("lease" in admitted)) throw new Error("admission declined");
+                const publish = (values: readonly unknown[]) => {
+                    published.push(...values);
+                    return undefined;
+                };
+                const values = [{ id: "m1", text: "a made-up line" }];
+                return session.run("ses", admitted.lease, {
+                    ...sourceOf(values),
+                    publish,
+                    ...source,
+                });
+            };
+            try {
+                configurePrincipal(ALICE);
+                if (when === "ahead of its send") {
+                    // Her first pass is answered, and its answer says that the user's file keeps the daemon from a summary.
+                    expect((await run()).kind).toBe("applied");
+                    published.splice(0);
+                    expect(session.state("ses").isUnfoldedByFile).toBe(true);
+                    const prepare = async () => {
+                        await openAnew();
+                        return { fields: {} };
+                    };
+                    const placed = spyOn(opened, "call");
+                    expect((await run({ prepare })).kind).toBe("declined");
+                    expect([passes, published]).toEqual([["alice"], []]);
+                    // The route was opened anew, and the pass came as far as its send: it placed its request at the transport,
+                    // and once more as it began again. The transport let neither out on a route of another name.
+                    expect([...names.values()]).toEqual(["alice", "bob"]);
+                    const sends = placed.mock.calls.filter(([call]) => call.method === "transform");
+                    const held = sends.map(([call]) => call.expectedPerson);
+                    expect(held).toEqual([{ name: "alice" }, { name: "alice" }]);
+                    // No answer came: what the transport says of the route is none, and what the last answer said stands.
+                    expect(session.state("ses").isUnfoldedByFile).toBe(true);
+                    return;
+                }
+                expect((await run()).kind).toBe("applied");
+                expect(JSON.stringify(published.splice(0))).toContain("her summary");
+                const refused = await run();
+                expect([passes, published]).toEqual([["alice", "bob"], []]);
+                expect(refused).toEqual({
+                    kind: "declined",
+                    servedLastApplied: false,
+                    sessionUnresolved: "not open",
+                });
+            } finally {
+                configurePrincipal(undefined);
+                if (previous === undefined) delete process.env[key];
+                else process.env[key] = previous;
             }
         });
     });

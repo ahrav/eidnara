@@ -1,23 +1,14 @@
 /**
- *
- * packages/plugin/src/hooks/context/command-handler.ts#executeAugmentation):
- * The command sends the preparing notification without including it in the LLM prompt.
- *      `<context_researcher-augmentation>` block.
- * The augmented user message starts the next turn.
- *
- * `pi.sendUserMessage(content)` queues the augmented prompt for the next turn.
- * `pi.sendUserMessage(content)` queues the augmented prompt as the next turn.
- * If the context_researcher subprocess fails, Pi sends the original prompt unaugmented.
- *
- * The augmentation is sent as a new user message rather than mutating a cached prefix.
- * Each `<context_researcher-augmentation>` invocation creates a one-shot user turn.
- * The augmentation does not persist as a prefix change.
+ * `/eidnara-aug` in Pi: a researcher searches the project's memory, and one user message then carries the typed prompt with
+ * the block of `augmentationBlock` behind it, which both plugins share. Where the researcher fails or finds nothing, the
+ * prompt goes out alone.
  */
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { isKeyRelease, isKeyRepeat, matchesKey } from "@earendil-works/pi-tui";
 import { withContentLanguageDirective } from "@eidnara/opencode/agents/language-directive";
 import {
+    augmentationBlock,
     CONTEXT_RESEARCHER_SYSTEM_PROMPT,
     isEmptyContextResearcherResult,
     stripThinkingBlocks,
@@ -214,8 +205,7 @@ export function registerCtxAugCommand(
                 return;
             }
 
-            const augmentedPrompt = `${prompt}\n\n<context_researcher-augmentation>\n${context_researcherText}\n</context_researcher-augmentation>`;
-            send(augmentedPrompt);
+            send(`${prompt}\n\n${augmentationBlock(context_researcherText)}`);
         },
     });
 }

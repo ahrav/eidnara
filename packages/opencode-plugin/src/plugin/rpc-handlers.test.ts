@@ -1,13 +1,17 @@
 /// <reference types="bun-types" />
 
 import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { inspectPluginConfig } from "../config";
 import type { ConfigAdmission } from "../config/fold-authority";
 import type { LoadedOffSources } from "../config/project-security";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
+import {
+    __setProjectIdentityTestHooks,
+    resolveProjectRootDirectory,
+} from "../features/context/project-identity";
 import { createEidnaraCommandHandler } from "../hooks/context/command-handler";
 import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
@@ -15,6 +19,7 @@ import { resetKernelClientsForTest } from "../hooks/context/kernel-transport";
 import { createLiveSessionState } from "../hooks/context/live-session-state";
 import { configurePrincipal, HostModuleTransport } from "../hooks/context/module-transport";
 import { closeReadOnlySessionDb } from "../hooks/context/read-session-db";
+import { askRootAgain } from "../hooks/context/session-directory";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
@@ -45,7 +50,14 @@ import {
     writeCaptureOffFiles,
 } from "../testing/capture-off-files";
 import { CAPTURE_QUEUE, ONE_RESTS } from "../testing/capture-queue-block";
-import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
+import {
+    asksOfFolder,
+    checkoutTree,
+    folderCounts,
+    ownFolderSentence,
+    sharedFolderSentence,
+    youngCheckoutSentence,
+} from "../testing/checkout-tree";
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import { ALICE, ALICE_LINE, evenBlanks, memoryReadsAs } from "../testing/named-person";
@@ -89,6 +101,9 @@ const DAEMON_STATUS: RustSessionStatus = {
 
 const ADMITTED = { status: "admitted" } as const;
 
+/** Whether the daemon holds anything under the key of a folder below a checkout's root, and what its calls fail with. */
+const folder: { isUsed: boolean; fails?: Error; limits: number[] } = { isUsed: false, limits: [] };
+
 /** Registers against a handler map: the fake server captures registrations without starting a transport. */
 function register(
     configOverrides: Record<string, unknown> = {},
@@ -121,6 +136,10 @@ function register(
     const rustModeModuleClient: RustModeModuleClient = {
         personOf,
         async call(args) {
+            if (asksOfFolder(args.method, args.body)) folder.limits.push(args.timeoutMs ?? 0);
+            if (folder.fails) throw folder.fails;
+            if (asksOfFolder(args.method, args.body))
+                return folderCounts(args.method, folder.isUsed ? { memories: 1 } : {});
             calls.push(args.method);
             roots.push(args.projectRoot);
             looks.push((args.body as { looks?: unknown }).looks);
@@ -307,7 +326,7 @@ describe("registerRpcHandlers", () => {
                     sessionId,
                 })) as unknown as StatusDetail;
                 expect(evenBlanks(detail.personLine ?? "")).toBe(line);
-                expect(asked).toEqual([[sessionId, process.cwd()]]);
+                expect(asked).toEqual([[sessionId, resolveProjectRootDirectory(process.cwd())]]);
             }
         } finally {
             configurePrincipal(undefined);
@@ -327,15 +346,19 @@ describe("registerRpcHandlers", () => {
             (id, root) => ({ ...ALICE, name: (id === sessionId && names.get(root)) || "mallory" }),
         );
         try {
+            // The folder is in use, so the session is held to it and its memory commands go over the folder's route.
+            folder.isUsed = true;
             // The instance that owns the session has not looked for its directory in the last one, and another one polls.
             for (const [pinned, line, isNamed = pinned !== undefined] of [
                 [tree.below, `${ALICE_LINE}\n${memoryReadsAs("bob")}`],
                 [tree.first, ALICE_LINE],
-                [tree.below, ALICE_LINE, false],
+                // A poll has the owner look for the directory, so only one that OpenCode names otherwise stays a fallback.
+                [tree.first, ALICE_LINE, false],
                 [undefined, `${ALICE_LINE}\n${memoryReadsAs("bob")}`],
             ] as const) {
                 const live = createLiveSessionState();
                 if (pinned !== undefined) live.sessionDirectoryBySession.set(sessionId, pinned);
+                if (pinned !== undefined) live.projectRootBySession.set(sessionId, pinned);
                 if (isNamed) live.namedDirectoryBySession.set(sessionId, tree.below);
                 const lifetime = new AbortController();
                 const of = (state: typeof live, directory: string) =>
@@ -359,6 +382,7 @@ describe("registerRpcHandlers", () => {
                 expect(evenBlanks(personLine ?? "")).toBe(line);
             }
         } finally {
+            folder.isUsed = false;
             personOf.mockRestore();
             tree.remove();
         }
@@ -683,6 +707,8 @@ describe("registerRpcHandlers", () => {
                 const came: string[] = [];
                 Object.assign(client, {
                     call: async (...args: Parameters<typeof call>) => {
+                        // The questions of the folder, which lies below this checkout's root, are no status.
+                        if (asksOfFolder(args[0].method, args[0].body)) return call(...args);
                         await Bun.sleep(1);
                         now += statusMs;
                         came.push("status");
@@ -737,7 +763,8 @@ describe("registerRpcHandlers", () => {
                 Object.assign(client, {
                     call: async (...args: Parameters<typeof call>) => {
                         const answer = await call(...args);
-                        if (calls.length === 1) return answer;
+                        if (calls.length === 1 || asksOfFolder(args[0].method, args[0].body))
+                            return answer;
                         await second();
                         return { result: { ...DAEMON_STATUS, history_segment_count: 9 } };
                     },
@@ -826,7 +853,8 @@ describe("registerRpcHandlers", () => {
         }
     });
 
-    const CAPTURE_ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
+    const CAPTURE_ON =
+        "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
     const UNANSWERED =
         "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
     const REFUSED =
@@ -1360,6 +1388,20 @@ describe("registerRpcHandlers", () => {
                 expect([detail.captureStatus, detail.memoryNotice]).toEqual([said, undefined]);
                 end();
             }
+            // One that its own instance remembers as deleted is offered no more, whatever the daemon would take.
+            const { terminal, other, end } = two(() => otherAt, { capture: "on" });
+            other.live.deletedSessions.add("ses-on-deleted");
+            const params = { sessionId: "ses-on-deleted", directory: terminalAt };
+            const answer = await terminal.handlers.get("status-detail")?.(params);
+            expect((answer as never as StatusDetail).captureStatus).toBeUndefined();
+            end();
+            // Nor is it told of the file of its project that turned capture off, whose sentence says that what is said can be read.
+            const off = two(() => otherAt, { capture: "off" });
+            off.other.live.deletedSessions.add("ses-off-deleted");
+            expect((await off.poll("ses-off-deleted")).notice).toStartWith(
+                "Automatic capture is off: it takes nothing",
+            );
+            off.end();
         });
 
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {
@@ -1410,14 +1452,16 @@ describe("registerRpcHandlers", () => {
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: "" });
         await handlers.get("status-detail")?.({ sessionId, directory: 7 });
 
-        expect(roots).toEqual([process.cwd(), process.cwd()]);
+        const root = resolveProjectRootDirectory(process.cwd());
+        expect(roots).toEqual([root, root]);
     });
 
     test("a session keeps its first route root when a later poll supplies another directory", async () => {
         const { handlers, calls, roots } = registerUnnamed();
         const sessionId = "ses-handler-two-roots";
-        const rootA = process.cwd();
-        const rootB = join(process.cwd(), "src");
+        const rootA = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-root-a-")));
+        const rootB = process.cwd();
+        mkdirSync(join(rootA, ".git"));
 
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: rootA });
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: rootB });
@@ -1426,12 +1470,14 @@ describe("registerRpcHandlers", () => {
         // Every call routes to the pinned root, so the cached status answers the later poll. The detail asks for itself.
         expect(calls).toEqual(["session.status", "session.status"]);
         expect(roots).toEqual([rootA, rootA]);
+        rmSync(rootA, { recursive: true });
     });
 
     test("the host-reported session directory routes the poll, not the caller's directory", async () => {
         const sessionId = "ses-handler-host-root";
         const rootA = process.cwd();
-        const rootB = join(process.cwd(), "src");
+        const rootB = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-root-b-")));
+        mkdirSync(join(rootB, ".git"));
         // Root B keeps root A's history_segment count so a wrong route would be visible only through the token totals.
         const statusByRoot = new Map<string, RustSessionStatus>([
             [rootA, DAEMON_STATUS],
@@ -1482,6 +1528,7 @@ describe("registerRpcHandlers", () => {
         expect(snapshot.usagePercentage).toBe(0);
         // The pin is shared with the hooks, so their daemon calls take the same route.
         expect(liveSessionState.sessionDirectoryBySession.get(sessionId)).toBe(rootB);
+        rmSync(rootB, { recursive: true });
     });
 
     test("a daemon that cannot answer fails the poll instead of returning a zero snapshot", async () => {
@@ -1627,7 +1674,8 @@ describe("registerRpcHandlers", () => {
             client: null,
             liveSessionState: createLiveSessionState(),
             rustModeModuleClient: {
-                async call() {
+                async call({ method, body }) {
+                    if (asksOfFolder(method, body)) return folderCounts(method);
                     calls += 1;
                     await gate;
                     return { ok: true, result: DAEMON_STATUS };
@@ -1712,7 +1760,8 @@ describe("registerRpcHandlers", () => {
             client: null,
             liveSessionState: createLiveSessionState(),
             rustModeModuleClient: {
-                async call() {
+                async call({ method, body }) {
+                    if (asksOfFolder(method, body)) return folderCounts(method);
                     calls += 1;
                     if (calls === 3) {
                         onThirdCall?.();
@@ -2424,7 +2473,7 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         expect(root).toEndWith(shown?.slice(1) ?? "");
     };
 
-    test("names the root of the count, and the block's below the root of a checkout, whose memories are not counted", async () => {
+    test("names the checkout's root and counts its memories, also below it, where the status alone says that the folder shares them", async () => {
         const tree = checkoutTree();
         const kernels = kernelsOf(tree);
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -2434,25 +2483,29 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             const config = { ...CONFIG, memory };
             const live = createLiveSessionState();
             const at = [undefined, undefined, directory] as const;
-            const { handlers } = register(config, DAEMON_STATUS, live, ...at);
+            const { handlers, roots } = register(config, DAEMON_STATUS, live, ...at);
             const sessionId = `ses-memory-root-${method}-${directory}`;
             const answer = await handlers.get(method)?.({ sessionId });
-            const { memoryCount, memoryRoot, blockRoot } = answer as unknown as SidebarSnapshot;
+            const { memoryCount, memoryRoot, checkoutNotice } = answer as unknown as StatusDetail;
             clearSessionPollCaches(sessionId);
-            return { memoryCount, memoryRoot, blockRoot };
+            expect(new Set(roots)).toEqual(new Set([tree.first]));
+            return { memoryCount, memoryRoot, checkoutNotice };
         };
         try {
-            for (const method of ["sidebar-snapshot", "status-detail"]) {
-                const below = await read(method, tree.below);
-                expect(below.memoryCount).toBe(2);
-                isEndOf(below.memoryRoot, tree.first);
-                isEndOf(below.blockRoot, tree.below);
+            for (const [method, young, shared] of [
+                ["sidebar-snapshot", undefined, undefined],
+                ["status-detail", youngCheckoutSentence("today"), sharedFolderSentence(tree.first)],
+            ] as const) {
                 const atRoot = await read(method, tree.first);
-                expect(atRoot).toEqual({ ...below, blockRoot: undefined });
+                expect(atRoot.memoryCount).toBe(2);
+                isEndOf(atRoot.memoryRoot, tree.first);
+                expect(atRoot.checkoutNotice).toBe(young);
+                const checkoutNotice = young && `${shared}\n${young}`;
+                expect(await read(method, tree.below)).toEqual({ ...atRoot, checkoutNotice });
                 expect(await read(method, tree.below, { enabled: false })).toEqual({
                     memoryCount: 0,
                     memoryRoot: undefined,
-                    blockRoot: undefined,
+                    checkoutNotice: shared,
                 });
             }
         } finally {
@@ -2461,7 +2514,77 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         }
     });
 
-    test("the status says when a young checkout with a memory for the block was made, for a session of one root, and the sidebar never does", async () => {
+    test("names two roots where a folder below the checkout's root keeps a memory of its own, and says so in the status", async () => {
+        const tree = checkoutTree();
+        const kernels = kernelsOf(tree);
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernels.get(request.projectRoot)?.reply(request),
+        );
+        const at = [undefined, undefined, tree.below] as const;
+        const live = createLiveSessionState();
+        const { handlers, roots } = register(CONFIG, DAEMON_STATUS, live, ...at);
+        folder.isUsed = true;
+        try {
+            for (const method of ["sidebar-snapshot", "status-detail"]) {
+                const answer = await handlers.get(method)?.({ sessionId: "ses-used-folder" });
+                const shown = answer as unknown as StatusDetail;
+                expect(shown.memoryCount).toBe(2);
+                isEndOf(shown.memoryRoot, tree.first);
+                isEndOf(shown.blockRoot, tree.below);
+                const isStatus = method === "status-detail";
+                expect(shown.checkoutNotice).toBe(
+                    isStatus ? ownFolderSentence(tree.first) : undefined,
+                );
+                folder.isUsed = false;
+            }
+            expect(new Set(roots)).toEqual(new Set([tree.below]));
+            // While the daemon is not up a poll fails and names no root, and the next one asks again.
+            const absent = Object.assign(new Error("absent"), { code: "ECONNREFUSED" });
+            folder.fails = absent;
+            const poll = (sessionId = "ses-not-up") =>
+                handlers.get("sidebar-snapshot")?.({ sessionId });
+            const asked = roots.length;
+            for (const polls of [1, 2, 3]) {
+                folder.limits.length = 0;
+                // A message has asked for its five seconds ahead of the third poll, which so asks in both of its resolutions.
+                if (polls === 3) askRootAgain(live, "ses-not-up");
+                expect(await poll()).toHaveProperty("error");
+                // The three questions of one try, and each poll of a daemon that stays away waits briefly, the first too.
+                expect([polls, folder.limits.length]).toEqual([polls, polls === 3 ? 6 : 3]);
+                for (const waits of folder.limits) expect(waits).toBeWithin(1, 1_001);
+            }
+            await poll("ses-away");
+            expect(roots).toHaveLength(asked);
+            folder.fails = undefined;
+            folder.isUsed = true;
+            const answered = (await poll()) as unknown as SidebarSnapshot;
+            isEndOf(answered.blockRoot, tree.below);
+            // Another instance asks for a session whose own instance has not run it yet.
+            const elsewhere = [undefined, undefined, tree.first, () => tree.below] as const;
+            const asks = register(CONFIG, DAEMON_STATUS, undefined, ...elsewhere);
+            folder.isUsed = true;
+            const detail = asks.handlers.get("status-detail");
+            // The question that failed in the session's own instance a moment ago is asked again by a poll through this one.
+            for (const sessionId of ["ses-away", "ses-elsewhere"])
+                expect(await detail?.({ sessionId })).toMatchObject({
+                    checkoutNotice: ownFolderSentence(tree.first),
+                });
+            // The session's own instance cannot read its record yet: it takes the folder that the other one was given.
+            let reads = 0;
+            const fails = () => (reads++ === 0 ? null : tree.below);
+            const own = [undefined, undefined, tree.below, fails] as const;
+            const { roots: ownRoots } = register(CONFIG, DAEMON_STATUS, undefined, ...own);
+            await detail?.({ sessionId: "ses-unread-elsewhere" });
+            expect(reads).toBe(1);
+            expect(new Set(ownRoots)).toEqual(new Set([tree.below]));
+        } finally {
+            folder.isUsed = false;
+            call.mockRestore();
+            tree.remove();
+        }
+    });
+
+    test("the status says when a young checkout with a memory for the block was made, and the sidebar never does", async () => {
         const tree = checkoutTree();
         const kernel = kernelsOf(tree).get(tree.first);
         if (!kernel) throw new Error("no kernel of the first checkout");
@@ -2483,10 +2606,7 @@ describe("buildSidebarSnapshot — kernel memory", () => {
                 object: { ...row.object, domain_id: "named-files" },
             }));
             expect(noticeOf(tree.first, { ...counted, rows: files })).toBeUndefined();
-            for (const directory of [tree.below, tree.linked]) {
-                expect(noticeOf(directory, counted)).toBeUndefined();
-            }
-            // OpenCode has not named the directory of this session, so its block can have a root of its own.
+            // OpenCode has not named the directory of this session, so its list can go by another root.
             expect(noticeOf(tree.first, { ...counted, blockRootUnknown: true })).toBeUndefined();
             // A snapshot that does not say which root its rows were read under dates no checkout.
             expect(detailOf(tree.first, counted).checkoutNotice).toBeUndefined();
@@ -2520,7 +2640,7 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         }
     });
 
-    test("names the root that the counted rows were read under when the session's directory becomes a checkout", async () => {
+    test("a session keeps the root that its first route named when its directory becomes a checkout, and a new one goes by that", async () => {
         const tree = checkoutTree();
         const kernels = kernelsOf(tree);
         let atRead = () => {};
@@ -2545,22 +2665,40 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             const before = await poll("ses-root-moves");
             atRead = () => mkdirSync(join(tree.below, ".git"), { recursive: true });
             const during = await poll("ses-root-moves-at-read");
-            for (const shown of [before, during]) {
+            clearSessionPollCaches("ses-root-moves");
+            for (const shown of [before, during, await poll("ses-root-moves")]) {
                 expect(shown.memoryCount).toBe(2);
                 isEndOf(shown.memoryRoot, tree.first);
-                isEndOf(shown.blockRoot, tree.below);
             }
-            const after = await poll("ses-root-moves");
-            expect(after.memoryCount).toBe(1);
-            isEndOf(after.memoryRoot, tree.below);
-            expect(after.blockRoot).toBeUndefined();
+            const begun = await poll("ses-root-moved");
+            expect(begun.memoryCount).toBe(1);
+            isEndOf(begun.memoryRoot, tree.below);
+            // A home directory that is a checkout is a project only where the settings allow it. Otherwise a folder there
+            // goes by itself.
+            rmSync(join(tree.below, ".git"), { recursive: true });
+            atRead = () => {};
+            __setProjectIdentityTestHooks({ homeDirectory: () => tree.first });
+            for (const [allow_home_project, block] of [
+                [false, tree.below],
+                [true, undefined],
+            ] as const) {
+                const config = { ...CONFIG, allow_home_project };
+                const at = [undefined, undefined, tree.below] as const;
+                const home = register(config, DAEMON_STATUS, createLiveSessionState(), ...at);
+                const sessionId = `ses-home-${allow_home_project}`;
+                const shown = await home.handlers.get("sidebar-snapshot")?.({ sessionId });
+                const { blockRoot } = shown as unknown as SidebarSnapshot;
+                if (block) isEndOf(blockRoot, block);
+                else expect(blockRoot).toBeUndefined();
+            }
         } finally {
+            __setProjectIdentityTestHooks({});
             call.mockRestore();
             tree.remove();
         }
     });
 
-    test("names no root of the block for a session whose directory OpenCode has not named", async () => {
+    test("does not say that the folder of a session shares memory where OpenCode has not named it", async () => {
         const tree = checkoutTree();
         const kernels = kernelsOf(tree);
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -2582,11 +2720,12 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             const shown = [];
             for (const method of ["sidebar-snapshot", "status-detail"]) {
                 const answer = await handlers.get(method)?.(at);
-                shown.push(answer as unknown as SidebarSnapshot);
+                shown.push(answer as unknown as StatusDetail);
             }
             return shown;
         };
         try {
+            await roots(named, "ses-named-late");
             elsewhere.namedDirectoryBySession.set("ses-named-late", tree.linked);
             for (const [handlers, sessionId] of [
                 [unnamed, "ses-unnamed-below"],
@@ -2595,13 +2734,12 @@ describe("buildSidebarSnapshot — kernel memory", () => {
                 for (const shown of await roots(handlers, sessionId)) {
                     expect(shown.memoryCount).toBe(2);
                     isEndOf(shown.memoryRoot, tree.first);
-                    expect(shown.blockRoot).toBeUndefined();
+                    expect(shown.checkoutNotice).toBeUndefined();
                 }
             }
-            for (const shown of await roots(named, "ses-named-below")) {
-                expect(shown.memoryCount).toBe(2);
-                isEndOf(shown.blockRoot, tree.below);
-            }
+            const [, detail] = await roots(named, "ses-named-below");
+            expect(detail?.memoryCount).toBe(2);
+            expect(detail?.checkoutNotice).toStartWith(sharedFolderSentence(tree.first));
         } finally {
             call.mockRestore();
             tree.remove();

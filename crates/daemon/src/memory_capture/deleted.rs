@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 use host_runtime::model_execution::config::MAX_ROUTE_SESSION_BYTES;
 use memory_store::memory_capture::queue_project;
+use memory_store::{MemoryStore, MemoryStoreError};
 
 /// Ids the gate keeps. The session whose last deletion is the oldest leaves first.
 const MAX_DELETED_SESSIONS: usize = 4096;
@@ -19,11 +20,12 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
     * (MAX_ROUTE_SESSION_BYTES + size_of::<Deletion>() + MAX_DELETED_PROJECTS * PROJECT_BYTES))
     as u64;
 
-/// The capture commit gate. `session.delete` holds it while it deletes the session's rows, a delete of a project's
+/// The capture commit gate. `session.delete` holds it while it deletes the session's rows, a user's drop while it takes
+/// what waits out of the queue, a delete of a project's
 /// memory while it abandons the project's waiting messages, the restore of an archived one until the routes hold its time, and
 /// every writer of a session's text or facts holds it while it writes, so that no deletion runs
-/// between two writes of one hold. A `memory.capture` request and the checkpoint of a transform ask what
-/// the gate guards whether their session is gone from their project; the other writers ask fences of their own.
+/// between two writes of one hold. A `memory.capture` request, what it left in a route's hold and the checkpoint of a
+/// transform ask what the gate guards which of their messages a deletion keeps out; the other writers ask fences of their own.
 /// A publication or a deletion can hold it for long, and `memory.capture.next` hands out what waits meanwhile. What
 /// keeps a source in the queue for that step is [`memory_store::MemoryStore::hold_unread_captures`].
 ///
@@ -34,8 +36,8 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
 pub(crate) type CommitGate = Mutex<DeletedSessions>;
 
 /// A session's id is added once the store has deleted its rows, in the same hold of the gate, and
-/// is never taken out but to keep the bound: no host goes on with a deleted session in its project, and
-/// a request there that still names one is late or repeated. A daemon that starts again keeps none.
+/// is never taken out but to keep the bound. A daemon that starts again keeps none. The ids judge the messages that carry
+/// no time; the others go by the mark that the store keeps of each deletion ([`Self::keeps_out`]).
 /// Beside each id stands the number of its last deletion, which rises from one to the next in the gate's list, and the
 /// projects that its deletions were for: another project's session of the same id is another conversation, which goes on.
 /// The model usage's list keeps no numbers, so [`Self::deleted_since`] is for the gate's alone.
@@ -71,6 +73,7 @@ impl DeletedSessions {
     }
 
     /// Whether the gate still names this session as deleted, for whichever project.
+    #[cfg(test)]
     pub(crate) fn contains(&self, session: &str) -> bool {
         self.0.iter().any(|deleted| deleted.session == session)
     }
@@ -82,6 +85,21 @@ impl DeletedSessions {
         let names =
             |projects: &[Box<str>]| asked.any(|asked| projects.iter().any(|p| **p == *asked));
         deleted.is_some_and(|deleted| deleted.projects.as_deref().is_none_or(names))
+    }
+
+    /// Whether a deletion keeps a message of `session` out of `queues`, by the time that it was said at: one at or ahead
+    /// of the last mark there, and one with no time for as long as the gate names the session. No deletion comes ahead of
+    /// what is done with the answer, which borrows the gate.
+    pub(super) fn keeps_out<'gate>(
+        &'gate self,
+        store: &MemoryStore,
+        session: &str,
+        queues: &[String],
+    ) -> Result<impl Fn(Option<i64>) -> bool + use<'gate>, MemoryStoreError> {
+        let is_deleted = self.contains_in(session, queues);
+        let marked_ms = store.session_deleted_at(session, queues)?;
+        let is_kept_out = move |said| marked_ms >= Some(said);
+        Ok(move |said_at_ms: Option<i64>| said_at_ms.map_or(is_deleted, is_kept_out))
     }
 
     /// Whether `session` was deleted behind the deletion with the number `last`, for whichever project. A full set that

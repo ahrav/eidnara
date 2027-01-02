@@ -20,7 +20,9 @@
 //!
 //! A result holds `source`, `key`, `revision` and `text` as the second reading gave them, a memory's text being its
 //! summary, the `label` of a memory that has one, and `told`: `content`, or `changed` where that reading gave another
-//! key or revision than the ranking. What is gone is left out, and nothing takes its place.
+//! key or revision than the ranking. What is gone is left out, and nothing takes a memory's place. A record that is gone
+//! from a list of 32 can have held the place of a match behind the cut: the Find is sent again without it, at most
+//! twice, and where one is gone from a full list behind the last Find, the host's word for the records is `partial`.
 //!
 //! Each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
@@ -68,6 +70,8 @@ const EXIT_WAIT: Duration = Duration::from_secs(10);
 /// The phrase that says why the run ends with 1.
 type Fault = &'static str;
 const OVER_BOUND: &str = "the service's answer is over 1024 records or 8 MiB";
+/// How often the Find is sent again without a record that was gone from a full list.
+const ASKS_AGAIN: u32 = 2;
 
 /// What the service gave, or the outcome word for the source where it gave nothing: `denied` or `unavailable`.
 type Given<T> = Result<T, Coverage>;
@@ -85,7 +89,7 @@ struct Records {
     all: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Record {
     key: String,
     revision: u64,
@@ -158,7 +162,7 @@ impl<'a> Question<'a> {
             *all &= records.len() == count;
         }
         let (mut client, handle) = self.bound(given.is_ok())?;
-        let line = self.answered(&mut client, &handle, given, fetched_at_ms);
+        let line = self.answered(&mut client, &handle, given, fetched_at_ms, ASKS_AGAIN);
         let unwritten = |_| "the result was not written";
         let printed = line.and_then(|line| writeln!(stdout(), "{line}").map_err(unwritten));
         let _ = client.close(EXIT_WAIT);
@@ -232,6 +236,7 @@ impl<'a> Question<'a> {
         handle: &str,
         given: Given<Records>,
         fetched_at_ms: Option<u64>,
+        again: u32,
     ) -> Result<String, Fault> {
         let candidate = |record: Record| Candidate {
             source: HOST_RECORDS_SOURCE.to_owned(),
@@ -240,7 +245,8 @@ impl<'a> Question<'a> {
             fields: vec![record.text],
         };
         let closed = given.as_ref().err().copied();
-        let all = given.as_ref().is_ok_and(|given| given.all);
+        let mut all = given.as_ref().is_ok_and(|given| given.all);
+        let mut kept = given.as_ref().map_or(vec![], |given| given.records.clone());
         let records = given.ok().map(|given| given.records.into_iter());
         let mut sources = vec!["memory".to_owned()];
         if closed != Some(Coverage::Denied) {
@@ -263,6 +269,7 @@ impl<'a> Question<'a> {
             }) if closed.is_none() || results.iter().all(of_memory) => (results, sources),
             _ => return Err("the Find was not served; see the gateway's log"),
         };
+        let full = results.len() == LIMIT.1 as usize;
         let mut shown = Vec::new();
         for ranked in results {
             if of_memory(&ranked) {
@@ -278,13 +285,22 @@ impl<'a> Question<'a> {
                     }));
                     continue;
                 }
-                Ok(None) => continue,
+                // In a full list the record held the place of a match behind the cut.
+                Ok(None) if full && again > 0 => {
+                    kept.retain(|record| record.key != ranked.key);
+                    let given = Ok(Records { records: kept, all });
+                    return self.answered(client, handle, given, fetched_at_ms, again - 1);
+                }
+                Ok(None) => {
+                    all &= !full;
+                    continue;
+                }
                 Ok(Some(_)) => Coverage::Unavailable,
                 Err(ended) => ended,
             };
             // The list was cut with her records in it, so the memories that they displaced would tell of them. The next
             // Find carries none, and an answer that names one all the same ends the run above, so the service rests.
-            return self.answered(client, handle, Err(ended), fetched_at_ms);
+            return self.answered(client, handle, Err(ended), fetched_at_ms, 0);
         }
         // A gap word that the client does not know cannot be written. It reads as `partial`, which then stands alone.
         let report = |report: &SourceReport| {

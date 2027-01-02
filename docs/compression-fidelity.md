@@ -177,16 +177,22 @@ The summarizer sees each tool result as one digest:
 ```
 
 The first form shows an output of at most 2,000 bytes whole; the second
-shows a larger one through two excerpts. A result of a transient tool
-(`retention.transient_tools`) is shown as
+shows a larger one through two excerpts. A transient result, as each of a tool in
+`retention.transient_tools` is, is shown as
 `<call>; <status>; bytes=N; output withheld`, whatever its size. Where `bash` is transient, the summarizer is shown a command that
 the user ran with `!` in Pi in Pi's own text, with `[output withheld; bytes=N]` in the
 place of an output that is not empty; a line that gave none keeps Pi's `(no output)`, and is transient all the same.
+Where `read` is transient, a file that the user gave with a message is shown in that message, with `[output withheld; bytes=N]`
+in the place of its text where it has any, and an image of it is not shown. In OpenCode that is a file part with a `data:`
+address directly behind the line on the read or behind what was read, or of `text/plain` at any place; any other, such as a
+pasted picture, is shown as `[media:<kind> <type> <name>]`.
 Of the model's
 answer to such a result the summarizer is shown
 `[answer withheld; bytes=N]` in the place of the text. A call that stands in it is
 shown as `TC: <tool>` alone, also beside the text, and so is it on the line of its
 result. The result of a to-do call or of a `question` call in it is shown as a transient tool's is.
+While a tool is listed, or the list cannot be read, a summary that the harness
+made itself is shown as `[harness summary withheld; bytes=N]`.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is
@@ -307,11 +313,15 @@ hold for every part, a message's text as well as a digest. The two bytes of a
 marker bracket become one, and for a control character and a tag's `<` one byte
 takes the place of one.
 
+A text under the user's role that a record of the harness shows as added, such as the kept output of a Pi `!` line,
+stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
+shows and counts that text without the mark. An output that is withheld has no mark at either site.
+
 The boundary computes a result's outcome half once per block content. The
 boundary token cache stores it beside the block's token count, keyed by the
 block id and validated by the block's byte length and content hash, so a warm
-trigger check reads no tool output and serializes no JSON. The result of a
-transient tool is the exception: its short outcome is made at each check. A cold
+trigger check reads no tool output and serializes no JSON. A transient
+result is the exception: its short outcome is made at each check. A cold
 block's digest reads a whole output of at most 2,000 bytes, or the first and last
 nonblank lines of a larger one, and serializes a JSON output once, alongside
 the token count the same pass computes. A cached whole outcome is at most

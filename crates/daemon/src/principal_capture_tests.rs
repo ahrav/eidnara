@@ -1474,14 +1474,19 @@ async fn a_persons_source_that_the_kernel_took_in_before_is_extracted_once_more_
     assert_eq!(rig.status(ALICE)["completed"], 1);
 }
 
-/// Alice has three messages in this project and one in another. A drop of every project on bob's route, and on one that
-/// names nobody, neither counts nor takes them, and hers takes all four.
+/// Alice has three messages in this project, one of them with a frozen plan, and one in another. A drop of every project on
+/// bob's route, and on one that names nobody, neither counts nor takes them, and hers takes all four.
 #[tokio::test]
 async fn a_drop_of_every_project_counts_and_takes_the_callers_name_alone() {
     let rig = Rig::new().await;
     for id in ["a1", "a2", "a3"] {
         rig.offer(ALICE, id, RULE).await;
     }
+    let hers = rig.reader(ALICE).reader_key();
+    let waits = rig.store.pending_memory_captures(&hers, "pi", now_ms());
+    let plan = statement_plan(RULE);
+    let kept = (rig.store).prepare_memory_capture(waits.unwrap()[0].row(), &plan);
+    assert!(kept.unwrap().is_some());
     rig.offer(BOB, "b1", PNPM).await;
     rig.offer(NOBODY, "n1", PNPM).await;
     let other = kernel_routes::ProjectBinding::new(&rig.project.join("other"));
@@ -1511,6 +1516,8 @@ async fn a_drop_of_every_project_counts_and_takes_the_callers_name_alone() {
             "{route:?}"
         );
         assert_eq!(rig.status(ALICE)["pending"], left, "{route:?}");
+        let planned = rig.stored::<Option<String>>(ALICE, "a1", "prepared_json");
+        assert_eq!(planned.is_some(), route != ALICE, "{route:?}");
     }
 }
 
@@ -2211,6 +2218,93 @@ async fn leave_a_frozen_plan(comes_back: bool) {
     assert_eq!(rig.rows_of(RULE), []);
 }
 
+/// Behind the delete of alice's route a message of the session that was said ahead of it is passed over where she offers it,
+/// or a route that names nobody, and gets its job where bob does, whose own it is: also where the delete took a row of his,
+/// as it does where the session is proven on the project. Fails for a mark that goes by the id or by the project alone.
+#[tokio::test]
+async fn a_delete_of_hers_keeps_no_earlier_message_of_his_out() {
+    for takes_his in [false, true] {
+        let rig = Rig::new().await;
+        let (nobody, bob) = ((43, ALICE.1, None), (44, ALICE.1, BOB.2));
+        rig.open(nobody);
+        rig.open(bob);
+        rig.queued_at(&rig.reader(bob).reader_key(), ALICE.1, "his", 1);
+        if takes_his {
+            let core = CoreState::empty();
+            let passed = rig
+                .store
+                .commit(ALICE.1, None, &core, &ModuleMeta::default());
+            passed.unwrap();
+            let root = format!(
+                "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{}','{}',1);",
+                ALICE.1,
+                canonical_root(&rig.project).display()
+            );
+            rig.store.execute_tag_sql_for_test(&root).unwrap();
+        }
+        let request = json!({"method": "session.delete", "session_id": ALICE.1});
+        let deleted = rig
+            .handler
+            .core
+            .handle_session_delete_value(test_route(ALICE.0), &request);
+        assert_eq!(body(deleted.await)["ok"], true);
+        let waits = || {
+            let his = rig
+                .store
+                .memory_capture_status(&rig.reader(bob).reader_key());
+            his.unwrap().pending
+        };
+        assert_eq!(waits(), i64::from(!takes_his));
+        let hers = [rig.reader(ALICE).reader_key()];
+        let marked = rig
+            .store
+            .session_deleted_at(ALICE.1, &hers)
+            .unwrap()
+            .unwrap();
+        for (route, jobs) in [(ALICE, 0), (nobody, 0), (bob, 1)] {
+            let request = json!({"method": "memory.capture", "session_id": ALICE.1, "messages": [
+                {"id": "m1", "role": "user", "text": RULE, "created_at_ms": marked}]});
+            let answer = rig
+                .handler
+                .handle_memory_capture(test_route(route.0), &request);
+            let answer = body(answer.await);
+            assert_eq!(answer["state"], "accepted", "{route:?}: {answer}");
+            let named = answer["jobs"].as_array().map(Vec::len);
+            assert_eq!(named, Some(jobs), "{route:?}, takes his: {takes_his}");
+        }
+        assert_eq!(waits(), 1 + i64::from(!takes_his));
+    }
+}
+
+/// Behind the delete of a route that names nobody a message that was said ahead of it is passed over where such a route
+/// offers it, and gets its job where alice does, whose own it is. Fails for a mark that each person of the project meets.
+#[tokio::test]
+async fn a_delete_that_names_nobody_keeps_no_earlier_message_of_hers_out() {
+    let rig = Rig::new().await;
+    let nobody = (43, ALICE.1, None);
+    rig.open(nobody);
+    let request = json!({"method": "session.delete", "session_id": ALICE.1});
+    let deleted = rig
+        .handler
+        .core
+        .handle_session_delete_value(test_route(nobody.0), &request);
+    assert_eq!(body(deleted.await)["ok"], true);
+    for (route, jobs) in [(nobody, 0), (ALICE, 1)] {
+        let request = json!({"method": "memory.capture", "session_id": ALICE.1, "messages": [
+            {"id": "m1", "role": "user", "text": RULE, "created_at_ms": 1}]});
+        let answer = rig
+            .handler
+            .handle_memory_capture(test_route(route.0), &request);
+        let answer = body(answer.await);
+        assert_eq!(answer["state"], "accepted", "{route:?}: {answer}");
+        assert_eq!(
+            answer["jobs"].as_array().map(Vec::len),
+            Some(jobs),
+            "{route:?}"
+        );
+    }
+}
+
 /// The status of a session counts what waits in the queue of its route, and dates it.
 #[tokio::test]
 async fn a_status_counts_and_dates_what_waits_in_the_routes_own_queue() {
@@ -2361,13 +2455,14 @@ async fn a_named_status_counts_the_parts_that_wait_beside_older_sources_that_do_
         job
     };
     let begun_ms = now_ms() - HOUR_MS;
+    // The drop stands ahead of the plans, since it takes a frozen source too.
+    rig.offered_at(NOBODY, "abandoned", begun_ms + 2);
+    let dropped = rig.drops(NOBODY, (false, false), None).await;
+    assert_eq!(dropped["count"], 1, "{dropped}");
     freeze("frozen", begun_ms);
     let completed = freeze("completed", begun_ms + 1);
     let done = rig.store.complete_memory_capture(completed.row(), 1);
     assert!(done.unwrap());
-    rig.offered_at(NOBODY, "abandoned", begun_ms + 2);
-    let dropped = rig.drops(NOBODY, (false, false), None).await;
-    assert_eq!(dropped["count"], 1, "{dropped}");
     let counted = rig.store.memory_capture_status(&project).unwrap();
     let held = (counted.prepared, counted.completed);
     assert_eq!(held, (1, 1));

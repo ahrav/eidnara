@@ -1,8 +1,9 @@
 /** A turn's end beside a daemon that does not serve the session yet, and beside one that does. */
 import { afterEach, expect, it, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
@@ -11,6 +12,7 @@ import { createCountingPi, eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import * as memoryCapture from "./memory-capture-native";
+import { noteFile } from "./opened-sessions";
 import * as subagentRunner from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 import * as piTransform from "./transform/pi-transform";
@@ -63,7 +65,7 @@ let instances = 0;
  * start of its daemon, which each call waits for, is held until `refuseStart`.
  */
 async function openPi(settings: object = {}) {
-    const root = mkdtempSync(join(tmpdir(), "eidnara-pi-turn-end-"));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-turn-end-")));
     undo.push(() => rmSync(root, { recursive: true, force: true }));
     process.env.XDG_CONFIG_HOME = join(root, "config");
     process.env.XDG_DATA_HOME = join(root, "data");
@@ -220,10 +222,14 @@ it("agent_end_returns_with_the_answer_where_the_daemon_is_not_connected", async 
     undo.push(() => warned.mockRestore());
     undo.push(() => facts.mockRestore());
     const pi = await openPi();
-    const ended = pi.emit("agent_end").then(() => "returned");
-    const waits = Bun.sleep(3_000).then(() => "waits for the daemon");
-    expect(await Promise.race([ended, waits])).toBe("returned");
-    await eventually(() => pi.ctx.compact.mock.calls.length === 1);
+    const order: string[] = [];
+    pi.ctx.compact.mockImplementation(() => void order.push("eviction"));
+    // The start is held until `refuseStart`, so an end that waits for the daemon gets to neither. A wait that
+    // `endWait` bounds ends far behind the look for the eviction.
+    pi.endWait.forMs = 30_000;
+    void pi.emit("agent_end").then(() => order.push("returned"));
+    await eventually(() => order.includes("eviction"));
+    expect(order).toEqual(["returned", "eviction"]);
     // The checkpoint asked for the daemon and still waits for it.
     expect(pi.demandStart).toHaveBeenCalledTimes(1);
     expect(pi.footer()).toBeUndefined();
@@ -242,7 +248,9 @@ it("agent_end_returns_with_the_answer_where_the_daemon_is_not_connected", async 
         expect.objectContaining({ event: "pending" }),
         SESSION,
     ]);
-});
+    // Behind its limit a test goes on beside its teardown, where the end of the session asks for the daemon once more. The
+    // limit leaves room for the first load of the extension on a busy host.
+}, 60_000);
 
 it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_else", async () => {
     const pi = await openPi();
@@ -263,12 +271,28 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
         }
         return { state: sent.method === "memory.capture" ? "accepted" : "ready" };
     });
+    const goBy = (name: string) => ({ name, file: "", readAtMs: 0 });
+    // The session goes by another name than the one that is configured, as where its route stands from before a change.
+    let asking = "otto";
+    // Its own route stands under `mira` from the second turn on. Rejects a runtime that keeps the first name it asked
+    // for a session.
+    let noting = "otto";
+    // Pi runs the session's turns in a folder below the root of a checkout. Rejects a turn's end that asks for the session's
+    // name at that folder, where no route stands: the client would say the configured name.
+    const below = join(pi.root, "below");
+    for (const made of [join(pi.root, ".git"), below]) mkdirSync(made);
+    const root = resolveProjectRootDirectory(pi.root);
+    const person = spyOn(transport, "personOf").mockImplementation((id, where) =>
+        goBy(id === SESSION && where === root ? noting : asking),
+    );
     undo.push(() => {
         call.mockRestore();
         route.mockRestore();
+        person.mockRestore();
     });
     const { sessionManager, ui } = pi.ctx;
     const ofPi = { ...sessionManager, getSessionFile: () => file };
+    const turn = { ...pi.ctx, cwd: below, sessionManager: ofPi };
     const forget = async (typed: string) => {
         const input = mock(async (_title: string) => typed);
         const another = { ...sessionManager, getSessionId: () => "another" };
@@ -276,18 +300,30 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
         await pi.commandHandlers.get("eidnara-forget")?.("", ctx);
         return input.mock.calls.length;
     };
-    await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
-    // Pi writes the file with the first message, and until then there is nothing to note.
+    await pi.emit("agent_end", {}, turn);
+    // Pi writes the file with the first message, and until then there is nothing to note. Asked under the name that the
+    // turn went by, which a note would be under.
     expect(await forget("yes")).toBe(0);
     writeFileSync(file, "{}\n");
-    await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
+    noting = "mira";
+    await pi.emit("agent_end", {}, turn);
+    // The note holds the place and the name, and nothing else of what the client says of the person.
+    const place = { sessionId: SESSION, projectRoot: root, sessionFile: file, name: "mira" };
+    const noted = { ...place, resolvedFile: realpathSync(file) };
+    expect(JSON.parse(readFileSync(noteFile(noted), "utf8"))).toStrictEqual(noted);
+    // Under the name that noted it, which the file alone holds back.
+    asking = "mira";
     expect(await forget("yes")).toBe(0);
+    asking = "otto";
     rmSync(file);
     await pi.emit("agent_end");
+    // The turn noted the name that its session goes by.
+    expect(await forget("yes")).toBe(0);
+    asking = "mira";
     expect(await forget("no")).toBe(1);
     expect(deleted).toEqual([]);
     expect(await forget("yes")).toBe(1);
-    expect(deleted).toEqual([[SESSION, pi.root, false, true]]);
+    expect(deleted).toEqual([[SESSION, root, false, true]]);
     // Nothing is sent again by itself, and the session is shown until the daemon says that it is gone.
     isOff = false;
     for (let turn = 0; turn < 2; turn += 1) await pi.emit("agent_end");
@@ -428,10 +464,13 @@ it("a_later_turn_returns_too_while_the_first_checkpoint_waits_for_the_start", as
     await pi.emit("agent_end");
     await eventually(() => pi.demandStart.mock.calls.length === 1);
     await type(pi, "second", false);
-    const ended = pi.emit("agent_end").then(() => "returned");
-    const waits = Bun.sleep(3_000).then(() => "waits for the daemon");
-    expect(await Promise.race([ended, waits])).toBe("returned");
-});
+    // A wait that `endWait` bounds ends far behind the look for the return.
+    pi.endWait.forMs = 30_000;
+    const returned = mock(() => undefined);
+    void pi.emit("agent_end").then(returned);
+    await eventually(() => returned.mock.calls.length === 1);
+    // The limit leaves room for the first load of the extension, which this test pays where it runs alone.
+}, 60_000);
 
 it.each([
     ["a daemon serves the session", true],
