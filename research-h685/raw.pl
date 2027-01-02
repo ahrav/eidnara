@@ -37,7 +37,7 @@ while (my $line = <$f>) {
         my ($k, $t) = @$g;
         if ($k eq 'o') { my $a = eval { $J->decode($t) }; $handle = $a->{handle} if $a && $a->{handle} && $handle eq 'none'; $work = $a->{work_id} if $a && $a->{work_id}; }
         $t =~ s/\Q$handle\E/\@H\@/g if $handle ne 'none';
-        print "  ", ($k eq 'o' ? '<<' : 'LG'), " ", (length($t) > 900 ? substr($t, 0, 900) . '…' : $t), "\n";
+        print "  ", ($k eq 'o' ? '<<' : 'LG'), " ", (length($t) > ($ENV{RAW_MAX} // 900) ? substr($t, 0, ($ENV{RAW_MAX} // 900)) . '…' : $t), "\n";
     }
 }
 close $in;

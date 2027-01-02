@@ -1,0 +1,4 @@
+{"bind":{"request_id":"k1","versions":[2],"workspace":"dx-a","principal":"ada","host_session":"dx","sources":["memory","host_records","host_team"],"operations":["find","read","reach"]}}
+{"find":{"request_id":"k2","handle":"@H@","query":"harbor","sources":["memory","host_records"],"limit":3,"deadline_ms":3000}}
+{"reach":{"request_id":"k3","handle":"@H@","sources":[{"source":"host_team","workspace":"dx-b"}]}}
+{"find":{"request_id":"k4","handle":"@H@","query":"harbor","sources":["host_team"],"limit":3,"deadline_ms":3000}}
