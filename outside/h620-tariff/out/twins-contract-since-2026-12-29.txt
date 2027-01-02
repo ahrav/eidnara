@@ -1,0 +1,282 @@
+### E001 C2 #2375 5bab9f454d | Read's answer
+  was: | `applies_to` | string | 1 to 256 bytes, under version 2 alone: the one principal the record applies to; left out where it applies to the whole workspace | no
+  now: | `applies_to` | string | 1 to 256 bytes, under version 2 alone: the one principal the record applies to; left out where the store names none | no
+  0.29 docs/host-wire-protocol.md | 7.9 Native automatic memory capture: On a route that names a principal, the daemon keeps the decision for that principal alone (Section 7.2), with the principal's name as its `author` and its `applies_to`.
+  0.28 docs/host-wire-protocol.md | 13.7 Source binding: Each harness applies its own precedence.
+
+### E002 C2 #2375 5bab9f454d | Evolution
+  was: Under version 2 a line is undecodable too, and the client discards it, where a result's `provenance` is no object or holds no `scope`, and where the `author` or the `applies_to` of a result's or of a `content` answer's provenance is present and is no string of 1 to 256 bytes: read as absent, a broken `applies_to` would say that 
+  now: Under version 2 a line is undecodable too, and the client discards it, where a result's `provenance` is no object or holds no `scope`, and where the `author` or the `applies_to` of a result's or of a `content` answer's provenance is present and is no string of 1 to 256 bytes: read as absent, a broken `applies_to` would say that 
+  0.43 README.md | The gateway's tool mode: Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`.
+  0.28 docs/host-wire-protocol.md | 7.13 `kernel.read` matching pages: The payload members `author` and `applies_to` are the exception: a decision served on its page carries each stored `author` or `applies_to` in its `payload`, whatever the body holds, and their bytes count toward the page's byte budget.
+
+### E005 C2 #2399 6fef0fdd4b | Deployment
+  was: It does not take observations, captured source messages, or the records of which memories a session was served; and for a workspace mapped to a project it does not take what the harness's sessions stored outside the Kernel: their histories and summaries and the project's notes.
+  now: For a workspace mapped to a project, the delete does not take what the harness's sessions stored outside the Kernel: their histories and summaries and the project's notes.
+  0.41 README.md | Deleting one project's memory: It leaves the project's sessions, their histories and summaries, the project's notes, the source messages of its sessions and the kept copies of its listed files, which are stored where source capture or memory review was turned on, and the record of which memories each session was shown.
+  0.24 docs/host-wire-protocol.md | 7.20 Archiving a project's memory: The archive does not withhold a session's notes.
+
+### E006 C2 #2399 6fef0fdd4b | Deployment
+  was: The delete retires the source descriptors published from the deleted records' text but leaves other observations, the sources retained by source capture, and the record of which memories a session was served.
+  now: The delete retires the source descriptors published from the deleted records' text and follows the rule above for source messages that those records cited; it leaves other observations, every other source retained by source capture, and the records of which memories a session was served.
+  0.33 docs/host-wire-protocol.md | 7.17 Erasing a project's records: The operation retires no observation but the source descriptors that the daemon published from the text of the project's decisions; of stored source messages, it retires only the evidence that a decision of the project cited and that no live row still cites, as Section 7.16 says of one record.
+  0.27 docs/host-wire-protocol.md | 7.17 Erasing a project's records: Evidence published from the records' text that a live observation of the same project cites stays too, since the operation retires no observation but the source descriptors that the daemon published from the text of the project's decisions, and the answer is then `pending` with `claim_artifacts`, unless `search_projection` takes
+
+### E007 C- #2386 ec3d93829f | Portable contract
+  was: Of a `capture` it does not hold the forms `work` and `result`, nor the outcomes that only those forms can answer.
+  now: Of the `result` of a `capture` request, that crate does not hold the member `outcome`.
+  0.33 docs/host-wire-protocol.md | 7.9 Native automatic memory capture: The MemoryReviewer forms no proposal that targets a fact on one.
+  0.29 docs/host-wire-protocol.md | 7.9 Native automatic memory capture: Both forms carry `lease` and the common envelope.
+
+### E008 C2 #2386 ec3d93829f | Capture's request
+  was: A provider stores a captured statement as the user's own only from a part of `user`, and a part of `assistant` or of `tool` gains no such standing whatever its text or the work's output says.
+  now: A provider stores a captured statement as the user's own only from a part of `user`, and only where the work's output names the user as the speaker of the statement's words; a part of `assistant` or of `tool` gains no such standing whatever its text or the work's output says.
+  0.33 docs/host-wire-protocol.md | 7.9 Native automatic memory capture: Role is `user` or `assistant`.
+  0.26 docs/host-wire-protocol.md | 7.9 Native automatic memory capture: A line comment is a text part of a `user` message whose `ignored` is absent or `false` and which holds a string under `metadata.opencodeComment.comment`, whatever its `synthetic` says.
+
+### E009 C- #2386 ec3d93829f | What the default branch's build serves
+  was: This build refuses one that holds `work` or `result` with `malformed_request`.
+  now: This build does not define the member `outcome` of a `result`, and refuses with `malformed_request` a `capture` that holds it.
+  0.29 docs/host-wire-protocol.md | 7.9 Native automatic memory capture: A `work` response contains:
+  0.23 docs/host-wire-protocol.md | 7.5 LocalEmbeddings application protocol: Successful responses are JSON objects whose operation payload lives under a `result` object.
+
+### E011 C2 #2376 5afb150cae | Deployment
+  was: A seeding run stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned off, where only a binding made while memory is on finds or reads what it wrote.
+  now: A seeding run stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned off, where only a binding made while memory is on finds or reads what it wrote, but not in
+  0.37 docs/host-wire-protocol.md | 8.2 Route allocation and bind: The seeding mode, which binds with `cli`, checks the seeding marker of its data root in its own process before it connects; the host reads no marker.
+  0.31 README.md | The contract release's pinned build: A seeding statement is one JSON object:
+
+### E013 C2 #2453 b2a206dc1c | End
+  was: A host that cannot wait ends the gateway's process, which ends the binding at once; closing the gateway's input does not, since the gateway still answers a line it had taken.
+  now: A host that cannot wait ends the gateway's process, which ends the binding at once; closing the gateway's input does not, since the gateway still answers every line written ahead of the close, those it has not yet taken up among them, unless it ends early.
+  0.51 README.md | Turning Eidnara off: A gateway bound before it keeps the project's memory until its host ends the binding with an `end` or the gateway ends, so end it as well.
+  0.41 README.md | Install: One bound before that serves it until its host ends the binding with an `end` or the gateway ends: when it has answered the lines its host wrote ahead of closing its input or, once the daemon is stopped, when it finds the loss.
+
+### E014 C2 #2342 e5bbd38335 | Deployment
+  was: The daemon writes neither the text of such a result nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte count of the result, and it keeps the call with its arguments as it keeps any call.
+  now: The daemon writes neither the text of such a result nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte count of the result, and it keeps the call with its arguments as it keeps any call, unless the call is part of a transient answer.
+  0.35 README.md | Configuration: But for the cases below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file.
+  0.30 docs/host-wire-protocol.md | 7.5.2 `models.list`: Result:
+
+### E015 C2 #2438 ba62b2eeef | Deployment
+  was: `done` means that this call's checkpoint was not held back, the Kernel's write-ahead log is empty, and every search projection family file under the data root belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact that the daemon published from the record still stands, u
+  now: `done` means that this call's checkpoint was not held back, the Kernel's write-ahead log is empty, the daemon can tell that every search projection file under the data root was built from Kernel state at or after the erase commit, no registered claim consumer of the daemon has yet to pass that commit, and no artifact that the da
+  0.61 docs/host-wire-protocol.md | 7.16 Erasing a record's text: `done` says six things and no more: that a truncating checkpoint of the Kernel store's write-ahead log, run on this call, was not held back; that the write-ahead log file is empty; that no file of a search projection stands under the data root, unless the daemon can tell that it was built from a state of the Kernel at or behind 
+  0.29 docs/host-wire-protocol.md | 7.16 Erasing a record's text: On each call, behind the commit and outside it, also on a replay and where no row changed, the daemon first retires, in a commit of its own where any is live, the source descriptors and the evidence that it published from the record's text, but for evidence that another live row cites, and removes from the Kernel's artifact stor
+
+### E016 C2 #2438 ba62b2eeef | Deployment
+  was: An applied erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails, `claim_artifacts` if the artifact check fails or a retirement behind the erase's own commit failed, and `write_ahead_log` otherwise.
+  now: If any of those checks fails or a retirement behind the erase's own commit failed, the erase result is `pending`, with the first cause that applies: `search_projection` for the projection check, `claim_artifacts` for the claim consumer or artifact check or that retirement, and `write_ahead_log` otherwise.
+  0.35 docs/host-wire-protocol.md | 7.16 Erasing a record's text: Its `cause` is `search_projection` where such a file stands or the daemon cannot tell, and the caller has the projection rebuilt; else it is `claim_artifacts` where the claim consumer has yet to pass the commit, or such an artifact stands or the daemon cannot tell, or a retirement behind the commit failed, or the overwrite of th
+  0.33 docs/host-wire-protocol.md | 7.16 Erasing a record's text: `pending` says that a check for one of the six did not pass, as where a retirement behind the commit failed.
+
+### E017 C2 #2520 59ad26f513 | Deployment
+  was: It stops no writer: a write that lands behind it is stored as any first write, a message that is captured behind it becomes a record as any other, and a `kernel.commit` repeated under an operation key that was used before the delete stores no record: where the delete or another erase overwrote the text of a revision that the com
+  now: It stops no writer: a write that lands behind it is stored as any first write, a message that is captured behind it can become a record as any other, and a `kernel.commit` repeated under an operation key that was used before the delete stores no record: where the delete or another erase overwrote the text of a revision that the 
+  0.41 docs/host-wire-protocol.md | 7.17 Erasing a project's records: Where a batch of an `erase_project` overwrote the text of a revision that a `kernel.commit` wrote, or folded another record into, a later `kernel.commit` and a preview of dispositions under that commit's `intent.producer` and operation key are answered as Section 7.16 says of them behind an erase.
+  0.39 docs/host-wire-protocol.md | 7.16 Erasing a record's text: A write repeated under its operation key behind an erase of the record it wrote appends no commit and changes no row of the record.
+
+### E022 C- #2544 a075ecd200 | How a request is checked
+  was: A `write` passes this step only on a binding of version 2 whose Bind listed `write` among its `operations`, where the build's capability for `memory` lists `write`, and where the request names `memory` and Bind's `sources` lists it; no alias, mapped or not, and no other source passes this step for a `write`.
+  now: A `write` passes this step only on a binding of version 2 whose Bind listed `write` among its `operations` and the named source among its `sources`, where the build's capability for that source lists `write`.
+  0.41 README.md | The gateway's tool mode: The third is listed only where the launch offers version 2 and lists `write` and `memory`; under any other launch it is an unknown tool:
+  0.33 README.md | The contract release's pinned build: `write`, an object with exactly one of `put` (a `name` and a `memory`), `correct` (a `predecessor` and a `memory`) and `retire` (a `memory`).
+
+### E026 C- #2544 a075ecd200 | Bind's answer
+  was: A build that serves `write` lists it among the operations of `memory` for every binding, even one of version 1, but a binding serves `write` only under version 2, where Bind's `operations` lists `write` and its `sources` lists `memory`, and never for an alias.
+  now: A build that serves `write` of `memory` lists it among the operations of `memory` for every binding, even one of version 1.
+  0.41 README.md | The gateway's tool mode: The third is listed only where the launch offers version 2 and lists `write` and `memory`; under any other launch it is an unknown tool:
+  0.33 README.md | The contract release's pinned build: The suite's own test runs version 2's cases on its scripted provider that lists every operation they need, in the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, and 
+
+### E031 C- #2544 a075ecd200 | Write's request
+  was: | `put` | object | `content` | exactly one of the three
+  now: | `put` | object | `content` | exactly one of the four
+  0.28 README.md | The contract release's pinned build: `write`, an object with exactly one of `put` (a `name` and a `memory`), `correct` (a `predecessor` and a `memory`) and `retire` (a `memory`).
+  0.26 README.md | The contract release's pinned build: A `put` prints the memory's key, which the memory keeps.
+
+### E032 C- #2544 a075ecd200 | Write's request
+  was: | `correct` | object | `key`, `revision` and `content` | exactly one of the three
+  now: | `correct` | object | `key`, `revision` and `content` | exactly one of the four
+  0.39 README.md | The gateway's tool mode: A call records one memory, corrects one or retires one in the workspace that the launch bound; `correct` and `retire` take the `key` and the `revision` that Find and Read gave.
+  0.33 README.md | The contract release's pinned build: The `predecessor` of a `correct` and the `memory` of a `retire` hold the `object_id` and the `revision` that the `put` or `correct` that last changed that memory printed.
+
+### E033 C- #2544 a075ecd200 | Write's request
+  was: | `retire` | object | `key` and `revision` | exactly one of the three
+  now: | `retire` | object | `key` and `revision` | exactly one of the four
+  0.45 README.md | The gateway's tool mode: A call records one memory, corrects one or retires one in the workspace that the launch bound; `correct` and `retire` take the `key` and the `revision` that Find and Read gave.
+  0.29 README.md | The gateway's tool mode: "revision": {"type": "integer", "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."}
+
+### E036 C- #2544 a075ecd200 | Write's answer
+  was: For a `correct` and a `retire`, `changed`, with the `key` and the `revision` that Read's names, and `missing` are the answers that a Read of the pair would give, or would give had Bind's `operations` listed `read`, and the write wrote nothing; a `put` names no pair and answers neither.
+  now: For a `correct` or a `retire` of `memory`, `changed` and `missing` are the answers that a Read of the pair would give, or would give had Bind's `operations` listed `read`, and the write wrote nothing.
+  0.37 README.md | The contract release's pinned build: A `correct` prints the id of the new version, which is no key: a Read of that pair answers `changed` and names the key, and a Read of the key with the printed revision answers the content.
+  0.32 README.md | The gateway's tool mode: "description": "Write to the memory of the workspace bound when this server started. This tool is not read-only: a call records one memory, corrects one or retires one. Pass `source`, a `write_id` that you choose and exactly one of `put` (a new record), `correct` (new text for a record) and `retire` (the end of a record). `corre
+
+### E041 C- #2544 a075ecd200 | Keys and revisions
+  was: **A `write`** of version 2 that answers `written` has made one of three changes and no other: a `put` starts a new key, a `correct` is a correction and a `retire` is a retirement, each as this section gives.
+  now: **A `write`** of version 2 that takes effect on `memory` makes one change and no other: a `put` starts a new key, a `correct` is a correction and a `retire` is a retirement, each as this section gives.
+  0.44 README.md | The gateway's tool mode: The second text block of a `written` answer names the readers: what a `put` records, and what a `correct` or a `retire` of a workspace's record changes, is for every user of it.
+  0.31 README.md | The contract release's pinned build: The `predecessor` of a `correct` and the `memory` of a `retire` hold the `object_id` and the `revision` that the `put` or `correct` that last changed that memory printed.
+
+### E047 C- #2544 a075ecd200 | Client rules
+  was: A `write` needs more than the capability: a client sends it only where Bind's answer holds version 2, its capabilities list `write` for `memory`, and its own Bind listed `write` among `operations` and `memory` among `sources`.
+  now: A `write` needs more than the capability: a client sends it only where Bind's answer holds version 2, its capabilities list `write` for the source that it names, and its own Bind listed `write` among `operations` and that source among `sources`.
+  0.36 README.md | The contract release's pinned build: `write`, an object with exactly one of `put` (a `name` and a `memory`), `correct` (a `predecessor` and a `memory`) and `retire` (a `memory`).
+  0.36 README.md | The gateway's tool mode: The third is listed only where the launch offers version 2 and lists `write` and `memory`; under any other launch it is an unknown tool:
+
+### E055 C- #2544 a075ecd200 | Evolution
+  was: Within version 2 no build adds a further source by name, since every source name but `memory` and `host_records` is the host's.
+  now: Within version 2 a build adds a further source by name only under a name that begins `host_` and with a capability that lists it, since every other source name but `memory` is the host's.
+  0.29 README.md | The gateway's tool mode: In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still rea
+  0.23 README.md | What it does: Under a name that you set, they are kept for that name within the project ([Configuration](#configuration)).
+
+### E059 C2 #2585 75df4d0ac6 | How a request is checked
+  was: A Find's `candidates` passes only where the section on records the host owns allows it; the build's capabilities are the same for every binding, so this check needs no handle.
+  now: A Find's `candidates` passes only where the section on records the host owns allows it.
+  0.18 docs/host-wire-protocol.md | 13.7 Source binding: Where the claims of that provider are not the host's, the call is refused as `credential_unavailable` with `credential_snapshot_mismatch`; where the host has no credential for it, with the reason for that, such as `credential_missing`; where the claims are the host's and Section 7.2 allows no call by the route's entry of `identi
+  0.16 README.md | What it does: Where an agent of yours allows or asks for the tool again in its own entry, the tags stay in every session of your own.
+
+### E060 C- #2585 75df4d0ac6 | How a request is checked
+  was: Version 2 changes that reason and not the check: where a build serves both versions, its capabilities are the same for every binding of one version and can differ between the versions, as `retention` does; which sources take candidates is the same for every binding of the build, whatever its version, so this check needs no handl
+  now: Which sources take candidates is the same for every Bind that a host sends to a build, whatever version it binds, so the ranges check needs no handle.
+  0.29 README.md | The contract release's pinned build: The manifest's `build.contract_versions` lists the versions of the contract that this build binds, which is version 1 alone, and `build.program_sha256` is the SHA-256 of its `eidnara-host`.
+  0.27 docs/host-wire-protocol.md | 5.2 Messages and proofs: Binding `daemon_ver` into both proofs means a peer without the key cannot tamper with the reported daemon version: a substituted version fails the server-proof check on the client and the client-auth check on the host.
+
+### E064 C2 #2585 75df4d0ac6 | What the default branch's build serves
+  was: What this document says of the Bind that a host sends, of a caller's handle and of the lines on standard input and output is said of a gateway started otherwise; every rule on Bind's values and on what a Find or a Read answers holds in both.
+  now: What this document says of the Bind that a host sends, of a caller's handle and of the lines on standard input and output is said of a gateway started otherwise.
+  0.61 README.md | The gateway's tool mode: What the contract says of a host's Bind, of a caller's handle and of the lines on standard input and output is said of a gateway without `--tools`.
+  0.27 README.md | The contract release's pinned build: The program starts that command as its gateway within 10 seconds of its first line, reads request lines on its standard input and writes one answer line for each on its standard output, as a gateway does, with no member that the contract does not define, and no other line.
+
+### E067 C- #2496 4f9459afa6 | When memory is off, and the deadline
+  was: The answer does not say which of the two causes it was, and it tells nothing of what the project or the store holds.
+  now: The `denied` names no cause and tells nothing of what the project or the store holds.
+  0.28 docs/host-wire-protocol.md | 9.2 Cancellation: So `cancelled` does not say that a `kernel.commit` wrote nothing: a client tells it as a write whose outcome is not known, and does not send it again by itself.
+  0.26 README.md | Deleting what is stored of one Pi session: An empty list does not say that nothing is stored of such a session.
+
+### E068 C2 #2496 4f9459afa6 | The caller's action for each word
+  was: For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed.
+  now: For a `write`: the binding does not allow this write of this source, was made while memory was off, or its workspace is archived; no `reach` makes the write allowed, and a new binding does not lift an archive.
+  0.23 docs/host-wire-protocol.md | 7.10.3 The `transform` request: A history segment that was made while the note stood in the request keeps what it says of it, and one that was made while the note was out has the mark alone.
+  0.23 README.md | The gateway's tool mode: "source": {"type": "string", "description": "The source to write to. This build takes one: pass \"memory\"."},
+
+### E070 C- #2496 4f9459afa6 | What the default branch's build serves
+  was: Outside the tool mode the build serves a second source, `host_records`, in place of the first two items above: under version 1 the capabilities are `[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]`, and a Find of `host_records` may carry `candidates`.
+  now: Outside the tool mode the build serves a second source, `host_records`, in place of the first two items above: under version 1 the capabilities are `[{"source":"memory","operations":["find","read","write"]},{"source":"host_records","operations":["find"],"candidates":true}]`, and a Find of `host_records` may carry `candidates`.
+  0.35 README.md | The gateway's tool mode: The mode serves no source that takes candidates: where the launch lists `host_records`, its line in the log lists no capability for it, and a Find that names it reports it `denied`.
+  0.19 README.md | Supported harnesses and platform: | Claude Code (`@anthropic-ai/claude-code`); run headless on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | yes: through the tool mode's `memory_write`, wh
+
+### E072 C- #2496 4f9459afa6 | What the default branch's build serves
+  was: No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers `denied`.
+  now: A `write` of `memory`: the capability of `memory` lists `find`, `read` and `write`, and the build serves `write` of `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`, respectively.
+  0.34 README.md | The gateway's tool mode: So under a harness of the last kind a server whose launch lists `write` writes unasked.
+  0.33 README.md | The contract release's pinned build: `write`, an object with exactly one of `put` (a `name` and a `memory`), `correct` (a `predecessor` and a `memory`) and `retire` (a `memory`).
+
+### E075 C2 #2646 0bf1f8daa4 | Deployment
+  was: A transfer is the host's change of who reaches the id, or a whole data root moved to another place while its daemon is stopped.
+  now: A transfer is the host's change of who reaches the id, a whole data root moved to another place while its daemon is stopped, or one workspace's memory handed to another data root.
+  0.20 README.md | The gateway's tool mode: No line of a host reaches a running server, and no tool ends its binding: the person who registered the server is its host.
+  0.20 README.md | Supported harnesses and platform: To take the memory and what is OpenCode's along, close every harness, run `eidnara daemon stop` with the old `XDG_DATA_HOME`, and wait until it says that the daemon stopped.
+
+### E077 C2 #2466 fc15120e6d | How a request is checked
+  was: The section on Capture gives one further `denied`, for capture that is turned off.
+  now: The section on Capture gives a further `denied` for capture that is turned off, and an archived workspace gives another, as the section on what a build serves describes.
+  0.37 README.md | Configuration: Capture turned off in a project's file alone does not do it.
+  0.35 README.md | Configuration: A `true` there turns nothing on below that another file turned off.
+
+### E078 C2 #2466 fc15120e6d | The caller's action for each word
+  was: For a `capture`: the binding has no capture, or capture is turned off; a `reach` changes neither.
+  now: For a `capture`: the binding has no capture, capture is turned off, or its workspace is archived; a `reach` changes none of these, and a new Bind does not lift an archive.
+  0.38 README.md | Configuration: Capture turned off in a project's file alone does not do it.
+  0.23 docs/host-wire-protocol.md | 7.6 `host.status` and `host.shutdown`: `capture` stands beside it, also where nothing waits.
+
+### E080 C- #2466 fc15120e6d | Read-only
+  was: But for a part of `tool` of which the provider keeps nothing, the parts that an `offer` handed in are kept beyond the binding's life, in the store, at least until their work is done or given up; what the work's output yields is kept as a `write`'s content is; and what tells a part handed in again is kept for the time that the se
+  now: The parts that the provider queued from an `offer` are kept beyond the binding's life, in the store, at least until their work is done or given up; what the work's output yields is kept as a `write`'s content is; and what tells a queued part handed in again is kept for the time that the section on what a build serves states.
+  0.22 README.md | Configuration: A host on the portable contract gives no time for what was typed, so there the time at which the host handed it in counts.
+  0.20 docs/host-wire-protocol.md | 7.9 Native automatic memory capture: At two, it is extracted alone and its prompt's `existing_memories` carries only replaceable reference memories: in the order they were selected for the request, each is kept when fewer than 8 are kept and its content fits what the kept ones leave of 4 KiB.
+
+### E081 C- #2466 fc15120e6d | What the default branch's build serves
+  was: Outside the tool mode the build serves a second source, `host_records`, in place of the first two items above: under version 1 the capabilities are `[{"source":"memory","operations":["find","read","write"]},{"source":"host_records","operations":["find"],"candidates":true}]`, and a Find of `host_records` may carry `candidates`.
+  now: Outside the tool mode the build serves a second source, `host_records`, in place of the first two items above: under version 1 the capabilities are `[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}]`, and a Find of `host_records` may carry `cand
+  0.35 README.md | The gateway's tool mode: The mode serves no source that takes candidates: where the launch lists `host_records`, its line in the log lists no capability for it, and a Find that names it reports it `denied`.
+  0.19 README.md | Supported harnesses and platform: | Claude Code (`@anthropic-ai/claude-code`); run headless on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | yes: through the tool mode's `memory_write`, wh
+
+### E084 C- #2466 fc15120e6d | What the default branch's build serves
+  was: No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound answer holds `unsupported`.
+  now: A `capture` of `memory`: the capability of `memory` lists `capture`, and none of `select`, `summarize` and `edit`, which this build does not serve.
+  0.23 README.md | The contract release's pinned build: The suite's own test runs version 2's cases on its scripted provider that lists every operation they need, in the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, and 
+  0.23 docs/host-wire-protocol.md | 7.8 Context application protocol: Consumer capability strings carried on `route.open` are never read for this decision, the capability answer is not otherwise wire-visible, and no probe or capability field is added to any response.
+
+### E085 C2 #2466 fc15120e6d | What the default branch's build serves
+  was: A `capture` that passes shape and ranges answers `denied`.
+  now: Whether Bind came before or during the archive, a `capture` that finds its workspace is archived answers `denied` without ending a lease; restore lifts only that refusal.
+  0.28 docs/host-wire-protocol.md | 7.6 `host.status` and `host.shutdown`: `capture` stands beside it, also where nothing waits.
+  0.26 README.md | The contract release's pinned build: So is what a host's `capture` stored, by the `principal` of its Bind.
+
+### E087 C- #2680 939f2d2a11 | What the default branch's build serves
+  was: Each call of its two tools is one Find, without `candidates`, or one Read under that binding and returns that request's answer whole.
+  now: Each call of its tools is one Find, without `candidates`, one Read or, where the launch's binding serves `write`, one `write`, without `refer`, under that binding, and returns that request's answer whole.
+  0.25 README.md | The contract release's pinned build: Status 3 holds for a start that fails whole.
+  0.23 README.md | The gateway's tool mode: `eidnara-host gateway --tools '<bind>'` binds once, from its launch, and serves Find and Read as two tools, and `write` as a third where its binding serves it, on standard input and output, in revision `2025-11-25` of the Model Context Protocol.
+
+### E091 C- #2673 1483604872 | How a request is checked
+  was: The section on Write gives two further `denied`: one for a binding made while memory is turned off, and one for an archived workspace.
+  now: The section on Write gives three further `denied`: one for a binding made while memory is turned off, one for an archived workspace, and one for a `refer` whose key, fields or principal's name the provider would not keep, or could not name again, as they were sent.
+  0.31 README.md | The gateway's tool mode: **The memory switch** is read when the binding is made and holds for the server's life: a server bound while memory is off finds nothing, reads `missing` and answers a `write` `denied`, and only a new server follows a switch turned meanwhile.
+  0.30 README.md | The contract release's pinned build: An older build does not read the archive's state, so under the same data root it serves an archived workspace.
+
+### E095 D #2706 8397cba6aa | Portable contract
+  was: Of the `result` of a `capture` request, that crate does not hold the member `outcome`.
+  now: (nothing)
+  0.36 README.md | The contract release's pinned build: The conformance crate at the tag is for the pinned build: it refuses a Bind answer that holds a word it does not know, such as `capture`.
+  0.34 docs/host-wire-protocol.md | 7.22 Keeping a host's reference: | `outcome` | Beside it | Where
+
+### E098 C- #2706 8397cba6aa | The caller's action for each word
+  was: For a `capture`: the binding has no capture, capture is turned off, or its workspace is archived; a `reach` changes none of these, and a new Bind does not lift an archive.
+  now: For a `capture`: the binding does not serve capture, capture is turned off, its workspace is archived, or a part names an alias or a `source` that Bind's `sources` does not list or the build does not serve.
+  0.35 README.md | Configuration: Capture turned off in a project's file alone does not do it.
+  0.26 README.md | The contract release's pinned build: Where its client has no answer for a Bind, a `reach` or an `end`, it writes none and ends, and the step fails.
+
+### E099 C- #2706 8397cba6aa | Evolution
+  was: Eight places take any word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`, which names one of its Find's `sources`, a Read's `source`, a `write`'s `source`, and the `source` of an entry of `reach` and of an `end`, each of which is neither `memory` nor `host_r
+  now: Nine places take any word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`, which names one of its Find's `sources`, a Read's `source`, a `write`'s `source`, the `source` of a part of a `capture`, and the `source` of an entry of `reach` and of an `end`, each of
+  0.24 README.md | The gateway's tool mode: "source": {"type": "string", "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."},
+  0.21 README.md | The gateway's tool mode: "description": "Search only the memory of the workspace bound when this server started. Pass search terms in `query`, source names in `sources` (use `[\"memory\"]` here), and the maximum result count in `limit`. A standing rule is found only where a search term stands in its text; search once for what you are about to change and
+
+### E100 D #2706 8397cba6aa | What the default branch's build serves
+  was: This build does not define the member `outcome` of a `result`, and refuses with `malformed_request` a `capture` that holds it.
+  now: (nothing)
+  0.31 README.md | The gateway's tool mode: A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon.
+  0.29 docs/host-wire-protocol.md | 7.22 Keeping a host's reference: | `outcome` | Beside it | Where
+
+### E101 C2 #2706 8397cba6aa | What the default branch's build serves
+  was: The build knows a part that is handed in again for at least 30 days from the first `offer` that queued it.
+  now: The build knows a part that is handed in again for at least 30 days from the first `offer` that queued it, unless a deletion of its session in the daemon takes the record of it first.
+  0.33 README.md | Deleting what is stored of one Pi session: It knows the delete for at least 30 days: what the agent said in a file that you put back later than that can be read again.
+  0.25 README.md | What it does: The session's id stays with these statements, and, for at least 30 days, in a note of the delete that holds no text.
+
+### E105 C2 #2721 29e5e4f9f3 | Client rules
+  was: A `changed` answer fits only in these cases: for `memory`, a `correct` or a `retire` where it names another key or another revision than the request; for `host_references`, a `retire` where it names the request's key at another revision, or a `refer` where it names the request's key.
+  now: A `changed` answer fits only in these cases: for `memory`, a `correct` or a `retire` where it names another key or another revision than the request; for `host_references`, a `retire` or a `refer` where it names the request's key, at any revision.
+  0.47 README.md | The contract release's pinned build: The line of a `refer` or a `retire` of `host_references` also holds `form`, which reads `refer` or `retire`, and no key, no field and no `write_id`.
+  0.33 README.md | The contract release's pinned build: A `correct` prints the id of the new version, which is no key: a Read of that pair answers `changed` and names the key, and a Read of the key with the printed revision answers the content.
+
+### E106 C2 #2497 5da5575cfe | Bind's request
+  was: Memory that an integration captured under another root, as one integration's capture does for a session in a subdirectory of a checkout, is not reached by it.
+  now: Memory that an integration captured under another root is not reached by it.
+  0.19 README.md | Configuration: A session that was captured under one name, or under none, is not captured under another while the record of its messages is kept, a dropped message's too; `/eidnara-status` says so.
+  0.17 README.md | The gateway's tool mode: It does not reach what OpenCode keeps for a folder below the checkout's root that has a memory of its own.
+
+### E107 C2 #2734 0d8f771836 | What Find promises
+  was: Read answers a stored key as it is, expired or not.
+  now: Read answers a stored key as it is, expired or not, and no member of its answer says which.
+  0.33 docs/host-wire-protocol.md | 4.1 Canonical path and shape: "key": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+  0.31 docs/host-wire-protocol.md | 7.8 Context application protocol: Answers:
+
+### E108 C- #2734 0d8f771836 | Keys and revisions
+  was: A store restored from a backup is outside version 1.
+  now: A store restored from a backup is outside both versions: a pair saved ahead of the restore can then answer `content` with another text, and no answer tells a host of the restore.
+  0.37 README.md | What it does: The harness's own transcripts and any backup of yours are outside the store.
+  0.24 README.md | Deleting what is stored of one Pi session: It stays for longer where another record has or cites the same text, and for as long as a memory review or a backup under way holds it.
+

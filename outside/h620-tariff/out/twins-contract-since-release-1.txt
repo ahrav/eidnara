@@ -1,0 +1,114 @@
+### E002 C- #1756 0382cd6eba | What a build of release 1 serves
+  was: five connections for all of the daemon's clients together.
+  now: sixteen connections for all of the daemon's clients together.
+  0.37 docs/host-wire-protocol.md | 7.7 Mandatory payload-pool setup: Beside these connections a host keeps one for clients in its own process (`own_connections`).
+  0.26 docs/host-wire-protocol.md | 7.10 Transform: The family has one shape, and a consumer and daemon of one build speak it together.
+
+### E003 C- #1756 0382cd6eba | What a build of release 1 serves
+  was: The host's own `status`, `stop` and `restart` and a `start` at a running daemon, whoever runs it, each connect to the daemon as well, so a host that stops its daemon by command keeps one connection free for that and binds at most four gateways at a time.
+  now: The host's own `status`, `stop` and `restart` and a `start` at a running daemon, whoever runs it, each connect to the daemon as well, so a host that stops its daemon by command keeps one connection free for that and binds at most fifteen gateways at a time.
+  0.25 README.md | The contract release's pinned build: The daemon is left as it is, though a `restart` with `--payload-dir` can have made that payload the current one, and a `stop` that reached the daemon can take effect once it runs again.
+  0.23 docs/host-wire-protocol.md | 7.7 Mandatory payload-pool setup: The lifecycle commands `start`, `stop` and `restart` answer it as `connections_full` with the remediation `close_a_terminal`, and change nothing.
+
+### E005 C- #1785 8e7ec3f966 | Deployment
+  was: A gateway holds one connection while it is bound, so a host that runs gateways beside the integrations ends each gateway it no longer needs, keeps one connection free where it stops the daemon by command, and two where it restarts it by command.
+  now: A gateway holds one connection while it is bound, so a host that runs gateways beside the integrations ends each gateway it no longer needs, and keeps one connection free where it stops or restarts the daemon by command.
+  0.30 README.md | Turning Eidnara off: A gateway bound before it keeps the project's memory until its host ends the binding with an `end` or the gateway ends, so end it as well.
+  0.22 README.md | Install: A gateway bound while one of them turns memory off reaches none of the project's memory.
+
+### E006 C2 #1782 deaba95097 | Deployment
+  was: An operator sees a store that did not open today as a line of the daemon's log that says the store's open failed.
+  now: Such a start needs free room in the own directory of each store or database so inspected for one more copy of its database file and of the files that stand beside it under its name, its write-ahead log among them; where the copy is refused for lack of that room, the store or database does not open, and does not open at a further
+  0.37 docs/host-wire-protocol.md | 7.10.5 The response and recipe coordinates: A store that did not open keeps its value until the daemon starts again.
+  0.36 README.md | The contract release's pinned build: Where a store did not open, the daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, holds a line with `store open failed`, unless the daemon lost it.
+
+### E012 C2 #1832 463e8f7a48 | Deployment
+  was: A start of the daemon reads the whole kernel database once, to check its structure, before the store is ready.
+  now: A start of the daemon reads the whole kernel database at most once for each try of its open, to check its structure, before the store is ready.
+  0.29 docs/host-wire-protocol.md | 7.9 Native automatic memory capture: Its words, as stored or else as the word-for-word comparison reads them, pass the structure check of the statement rule (above) in the message.
+  0.25 docs/host-wire-protocol.md | 7.6 `host.status` and `host.shutdown`: A search begins no load and uses the lane where that is ready.
+
+### E013 C2 #1832 463e8f7a48 | Deployment
+  was: A daemon whose store did not open when it started answers `unavailable` to each Find and Read that reads the store, until it is started again; while it waits on a lease of the store that another process holds, it answers the same and may still open the store.
+  now: A daemon whose store is not open answers `unavailable` to each Find and Read that reads the store.
+  0.37 docs/host-wire-protocol.md | 7.10.5 The response and recipe coordinates: A store that did not open keeps its value until the daemon starts again.
+  0.32 README.md | Install: When the memory store does not open, the daemon still runs and Eidnara is off.
+
+### E023 C2 #1845 3c1ce6641e | Read's answer
+  was: | `missing` | none | the key was never written, lies outside the memory the binding reaches, was retired, is not served, or leads to a head that answers `missing` above; also when the read of its record returns no row and the look-up once more finds the same record
+  now: | `missing` | none | the key was never written, lies outside the memory the binding reaches, belongs to another source of the binding than the one the Read names, was retired, is not served, or leads to a head that answers `missing` above; also when the read of its record returns no row and the look-up once more finds the same r
+  0.36 README.md | The contract release's pinned build: Find then omits the record and Read of its key answers `missing`; its text stays in the store.
+  0.31 docs/host-wire-protocol.md | 7.22 Keeping a host's reference: | `missing` | nothing | The `retire_reference` is of a key with no row.
+
+### E037 C- #1845 3c1ce6641e | Evolution
+  was: Five places take any word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`, which names one of its Find's `sources`, and a Read's `source`.
+  now: Six places take any word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`, which names one of its Find's `sources`, a Read's `source`, and the `source` of an entry of `reach`, which is neither `memory` nor `host_records`.
+  0.20 README.md | The gateway's tool mode: "description": "Search only the memory of the workspace bound when this server started. Pass search terms in `query`, source names in `sources` (use `[\"memory\"]` here), and the maximum result count in `limit`. A standing rule is found only where a search term stands in its text; search once for what you are about to change and
+  0.19 README.md | The contract release's pinned build: `outcome` is `bound` or the refusal word for a Bind, the refusal word or the least coverage word among the sources that a Find asks for and the binding serves (`unavailable`, `partial` or `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for a Read.
+
+### E039 C- #1845 3c1ce6641e | Evolution
+  was: A word is a JSON string: an `outcome` that is not a string reads as `unavailable`, an entry of a capability's `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string, `null` among them, is no word: where the answer's outcome carries that word, for a held `refusal`, and for a `l
+  now: A word is a JSON string: an `outcome` that is not a string reads as an unknown outcome does, an entry of a capability's `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string, `null` among them, is no word: where the answer's outcome carries that word, for a held `refusal`, an
+  0.38 README.md | The contract release's pinned build: `outcome` is `bound` or the refusal word for a Bind, the refusal word or the least coverage word among the sources that a Find asks for and the binding serves (`unavailable`, `partial` or `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for a Read.
+  0.32 docs/host-wire-protocol.md | 7.9 Native automatic memory capture: The fact shows the first of the remaining words when it is a plain word, the word after it when that is a plain word that begins with no `-`, and ` [arguments left out]` when more words follow; a command line whose first such word is no plain word is shown as `[left out]`.
+
+### E048 C2 #1915 f1adad0bb1 | Keys and revisions
+  was: **A retirement** removes the record: Find leaves it out and Read of its key answers `missing`, before and after any restart.
+  now: **A retirement** takes the record out of every answer and leaves its text in the store: Find leaves it out and Read of its key answers `missing`, before and after any restart.
+  0.45 README.md | The contract release's pinned build: Find then omits the record and Read of its key answers `missing`; its text stays in the store.
+  0.27 docs/host-wire-protocol.md | 7.22 Keeping a host's reference: | `missing` | nothing | The `retire_reference` is of a key with no row.
+
+### E063 C- #2011 2fe2744861 | Evolution
+  was: Six places take any word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`, which names one of its Find's `sources`, a Read's `source`, and the `source` of an entry of `reach`, which is neither `memory` nor `host_records`.
+  now: Seven places take any word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`, which names one of its Find's `sources`, a Read's `source`, and the `source` of an entry of `reach` and of an `end`, each of which is neither `memory` nor `host_records`.
+  0.20 README.md | The gateway's tool mode: "source": {"type": "string", "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."},
+  0.20 README.md | The gateway's tool mode: "description": "Search only the memory of the workspace bound when this server started. Pass search terms in `query`, source names in `sources` (use `[\"memory\"]` here), and the maximum result count in `limit`. A standing rule is found only where a search term stands in its text; search once for what you are about to change and
+
+### E070 C2 #2096 4cb89076b7 | How a request is checked
+  was: It pairs answers and nothing else: it is no idempotency key, and the contract defines no write for one to guard.
+  now: It pairs answers and nothing else: it is no idempotency key.
+  0.19 docs/host-wire-protocol.md | 4.1 Canonical path and shape: "key": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+  0.18 docs/host-wire-protocol.md | 7.8 Context application protocol: Answers:
+
+### E078 C- #2096 4cb89076b7 | Evolution
+  was: Seven places take any word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`, which names one of its Find's `sources`, a Read's `source`, and the `source` of an entry of `reach` and of an `end`, each of which is neither `memory` nor `host_records`.
+  now: Eight places take any word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`, which names one of its Find's `sources`, a Read's `source`, a `write`'s `source`, and the `source` of an entry of `reach` and of an `end`, each of which is neither `memory` nor `host_r
+  0.20 README.md | The gateway's tool mode: "description": "Search only the memory of the workspace bound when this server started. Pass search terms in `query`, source names in `sources` (use `[\"memory\"]` here), and the maximum result count in `limit`. A standing rule is found only where a search term stands in its text; search once for what you are about to change and
+  0.20 README.md | The gateway's tool mode: "source": {"type": "string", "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."},
+
+### E089 C2 #2376 5afb150cae | Deployment
+  was: A seeding run stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned off, where only a binding made while memory is on finds or reads what it wrote.
+  now: A seeding run stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned off, where only a binding made while memory is on finds or reads what it wrote, but not in
+  0.37 docs/host-wire-protocol.md | 8.2 Route allocation and bind: The seeding mode, which binds with `cli`, checks the seeding marker of its data root in its own process before it connects; the host reads no marker.
+  0.31 README.md | The contract release's pinned build: A seeding statement is one JSON object:
+
+### E093 C2 #2585 75df4d0ac6 | How a request is checked
+  was: A Find's `candidates` passes only where the section on records the host owns allows it; the build's capabilities are the same for every binding, so this check needs no handle.
+  now: A Find's `candidates` passes only where the section on records the host owns allows it.
+  0.18 docs/host-wire-protocol.md | 13.7 Source binding: Where the claims of that provider are not the host's, the call is refused as `credential_unavailable` with `credential_snapshot_mismatch`; where the host has no credential for it, with the reason for that, such as `credential_missing`; where the claims are the host's and Section 7.2 allows no call by the route's entry of `identi
+  0.16 README.md | What it does: Where an agent of yours allows or asks for the tool again in its own entry, the tags stay in every session of your own.
+
+### E096 C- #2706 8397cba6aa | Evolution
+  was: Eight places take any word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`, which names one of its Find's `sources`, a Read's `source`, a `write`'s `source`, and the `source` of an entry of `reach` and of an `end`, each of which is neither `memory` nor `host_r
+  now: Nine places take any word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`, which names one of its Find's `sources`, a Read's `source`, a `write`'s `source`, the `source` of a part of a `capture`, and the `source` of an entry of `reach` and of an `end`, each of
+  0.24 README.md | The gateway's tool mode: "source": {"type": "string", "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."},
+  0.21 README.md | The gateway's tool mode: "description": "Search only the memory of the workspace bound when this server started. Pass search terms in `query`, source names in `sources` (use `[\"memory\"]` here), and the maximum result count in `limit`. A standing rule is found only where a search term stands in its text; search once for what you are about to change and
+
+### E097 C2 #2497 5da5575cfe | Bind's request
+  was: Memory that an integration captured under another root, as one integration's capture does for a session in a subdirectory of a checkout, is not reached by it.
+  now: Memory that an integration captured under another root is not reached by it.
+  0.19 README.md | Configuration: A session that was captured under one name, or under none, is not captured under another while the record of its messages is kept, a dropped message's too; `/eidnara-status` says so.
+  0.17 README.md | The gateway's tool mode: It does not reach what OpenCode keeps for a folder below the checkout's root that has a memory of its own.
+
+### E098 C2 #2734 0d8f771836 | What Find promises
+  was: Read answers a stored key as it is, expired or not.
+  now: Read answers a stored key as it is, expired or not, and no member of its answer says which.
+  0.33 docs/host-wire-protocol.md | 4.1 Canonical path and shape: "key": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+  0.31 docs/host-wire-protocol.md | 7.8 Context application protocol: Answers:
+
+### E099 C- #2734 0d8f771836 | Keys and revisions
+  was: A store restored from a backup is outside version 1.
+  now: A store restored from a backup is outside both versions: a pair saved ahead of the restore can then answer `content` with another text, and no answer tells a host of the restore.
+  0.37 README.md | What it does: The harness's own transcripts and any backup of yours are outside the store.
+  0.24 README.md | Deleting what is stored of one Pi session: It stays for longer where another record has or cites the same text, and for as long as a memory review or a backup under way holds it.
+

@@ -1,0 +1,20 @@
+# One reader's reading of out/twins-contract-since-release-1.txt (19 events: C-, C2, D) and of
+# out/twins-contract-since-2026-12-29.txt (47 events), each event with the two nearest units of the README and the
+# wire page at the tip. Listed: the events where one of the two speaks of the same thing as the old sentence.
+# since release 1
+E006 E013 twin, not shown old   (wire 7.10.5: "A store that did not open keeps its value until the daemon starts again"; the contract now says that the daemon tries the open again for about 60 seconds, and the run store-open.out shows the store open with no restart; whether `state` reads another word while it tries, the gateway's answer does not tell)
+E006 twin agrees                (README, the pinned build: the log's line `store open failed`)
+E023 E048 twin agrees           (README, the pinned build: "its text stays in the store")
+E089 twin agrees                (wire 8.2: the seeding marker)
+# since 29 December
+E002 twin agrees                (README, the tool mode: `author` and `applies_to` of a result)
+E005 E006 twin agrees           (README, Deleting one project's memory, and wire 7.17: the source messages that the deleted memories cited)
+E013 twin agrees                (README: a gateway bound before keeps the memory until an `end` or its end)
+E014 twin agrees                (README, Configuration: no text and no digest of a transient tool's result)
+E015 E016 twin agrees           (wire 7.16: what `done` and `pending` say)
+E017 twin agrees                (wire 7.16 and 7.17: a write repeated under its operation key)
+E022 E026 E047 twin agrees      (README, the tool mode: the third tool where the launch lists `write` and `memory`)
+E064 twin agrees                (README, the tool mode: what is said of a gateway without `--tools`)
+E070 E081 twin agrees           (README, the tool mode: no source that takes candidates)
+E101 twin agrees                (README: known for at least 30 days)
+# Together: 66 events, a twin among the nearest two for 20 of them, none shown to say the old.
