@@ -206,19 +206,19 @@ function packMemoryViews(
 function packEchoedIds(
     ids: readonly string[],
     remainingBytes: number,
-): { ids: string[]; elidedCount: number; usedBytes: number } {
+): { ids: string[]; elidedCount: number } {
     const echoed: string[] = [];
     let usedBytes = 0;
     for (const [index, id] of ids.entries()) {
         const bounded = boundedText(id, MAX_RENDER_FIELD_BYTES);
         const cost = Buffer.byteLength(JSON.stringify(bounded), "utf8") + 1;
         if (usedBytes + cost > remainingBytes) {
-            return { ids: echoed, elidedCount: ids.length - index, usedBytes };
+            return { ids: echoed, elidedCount: ids.length - index };
         }
         echoed.push(bounded);
         usedBytes += cost;
     }
-    return { ids: echoed, elidedCount: 0, usedBytes };
+    return { ids: echoed, elidedCount: 0 };
 }
 
 /** Tool text for a state other than `available`; a conflict names the object to re-read, and asks for a retry only where the object still stands; a refusal by the admission policy names the user's own ways. */
@@ -1167,13 +1167,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         );
         if (unread.length > 0 && signal?.aborted)
             return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
-        const isCut = client.connectionIdentity() !== connection;
         read.truncated ||= newest.truncated;
-        for (const row of newest.rows) returnedIds.add(row.object.object_id);
         const rows = [...read.rows, ...newest.rows].filter((row) =>
             isServedMemoryDecisionRow(row, Date.now()),
         );
         const marks = await readMarks(client, rows, signal);
+        const isCut = client.connectionIdentity() !== connection;
         // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
         const nowMs = Date.now();
         const found = rows
@@ -1208,19 +1207,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
         const notServed = wanted.filter((id) => !answered.has(id));
-        // A truncated read cannot prove an absent id is missing — it can live beyond the daemon's row cap — so such ids report as unresolved. An id the daemon did return and the served-row filter hid is known missing even on a truncated read.
-        // Over a connection that changed nobody looked for an absent one, so it is not told as missing, and a hidden one reads the same.
+        // A truncated read cannot prove an absent id is missing — it can live beyond the daemon's row cap — and over a connection that changed nobody looked for its newest version, so such ids report as unresolved. An id the daemon did return and the served-row filter hid reports the same, so that no answer tells that it exists.
         read.truncated ||= isCut && notServed.length > 0;
-        const hidden = notServed.filter((id) => !isCut && returnedIds.has(id));
-        const absent = notServed.filter((id) => isCut || !returnedIds.has(id));
-        let remainingBytes =
+        const remainingBytes =
             budgetBytes - packed.views.reduce((total, view) => total + serializedBytes(view), 0);
-        const missing = packEchoedIds(read.truncated ? hidden : notServed, remainingBytes);
-        remainingBytes -= missing.usedBytes;
-        const unresolved = read.truncated
-            ? packEchoedIds(absent, remainingBytes)
-            : { ids: [], elidedCount: 0, usedBytes: 0 };
-        const elidedRequestedIdCount = missing.elidedCount + unresolved.elidedCount;
+        const echoed = packEchoedIds(notServed, remainingBytes);
+        const elidedRequestedIdCount = echoed.elidedCount;
         return JSON.stringify({
             action,
             knownAsOf: read.knownAsOf,
@@ -1234,8 +1226,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                           : `response byte budget reached; re-request ${elidedObjectIds.length} elided id${elidedObjectIds.length === 1 ? "" : "s"} in smaller batches`,
                   }
                 : {}),
-            missingObjectIds: missing.ids,
-            ...(read.truncated ? { truncated: true, unresolvedObjectIds: unresolved.ids } : {}),
+            missingObjectIds: read.truncated ? [] : echoed.ids,
+            ...(read.truncated ? { truncated: true, unresolvedObjectIds: echoed.ids } : {}),
             ...(elidedRequestedIdCount > 0
                 ? {
                       elidedRequestedIdCount,

@@ -2317,7 +2317,7 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         expect(reply.unresolvedObjectIds).toEqual([id("1")]);
     });
 
-    test("an expired newest version that the second read returns is missing behind a cut first read", async () => {
+    test("an expired newest version that the second read returns is unresolved behind a cut first read", async () => {
         const { kernel, client } = harness();
         kernel.seedDecision(seed("1"));
         kernel.seedCorrection(id("1"), {
@@ -2329,8 +2329,8 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         kernel.filteredReadRowCap = 1;
         const reply = await get(client, "1", "2", "3");
         expect(idsOf(reply)).toEqual([id("3")]);
-        expect(reply.missingObjectIds).toEqual([id("2")]);
-        expect(reply.unresolvedObjectIds).toEqual([id("1")]);
+        expect(reply.missingObjectIds).toEqual([]);
+        expect(reply.unresolvedObjectIds).toEqual([id("1"), id("2")]);
     });
 
     test("a correction that lands behind the first read is left to the next get", async () => {
@@ -3589,40 +3589,77 @@ describe("executeEidnaraMemory get expiry", () => {
     });
 });
 
-describe("executeEidnaraMemory get on a truncated read", () => {
-    test("an expired anti-memory the daemon returned reads as missing, not unresolved", async () => {
-        const { kernel, client } = harness();
-        try {
-            setSystemTime(new Date("2026-03-01T12:00:00Z"));
+describe("executeEidnaraMemory get whose answer is cut", () => {
+    // Rejects an answer that tells by any byte that the store holds a row under the id: an expired one, or one of another project.
+    test.each([
+        ["the daemon cut its reply", false],
+        ["the connection changed at the second request and the second look fails", true],
+    ])("where %s, a hidden id and one that does not exist read the same", async (_why, changes) => {
+        const answers: string[] = [];
+        for (const asked of [["mem_expired"], ["mem_other"], ["mem_absent"]]) {
+            const { kernel, transport, client } = harness();
+            const expired = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 });
             kernel.seedDecision({
                 object_id: "mem_expired",
                 decision_kind: "REJECTED_APPROACH",
-                summary: renderAntiMemoryContent({
-                    ...ANTI_MEMORY,
-                    expiresAt: Date.parse("2026-02-01T00:00:00Z"),
-                }),
+                summary: expired,
             });
-            kernel.seedDecision({ object_id: "mem_live", decision_kind: "NAMING", summary: "A." });
-            kernel.readTruncated = true;
-            const text = await run(
-                client,
-                "get",
-                { objectIds: ["mem_expired", "mem_live", "mem_absent"] },
-                "call-get-truncated-expired",
-            );
-            const reply = JSON.parse(text) as {
-                truncated?: boolean;
-                memories: Array<{ objectId: string }>;
-                missingObjectIds: string[];
-                unresolvedObjectIds: string[];
-            };
-            expect(reply.truncated).toBe(true);
-            expect(reply.memories.map((view) => view.objectId)).toEqual(["mem_live"]);
-            expect(reply.missingObjectIds).toEqual(["mem_expired"]);
-            expect(reply.unresolvedObjectIds).toEqual(["mem_absent"]);
-        } finally {
-            setSystemTime();
+            kernel.seedDecision({
+                object_id: "mem_other",
+                decision_kind: "NAMING",
+                summary: "B.",
+                projectRoot: "/repo/other",
+            });
+            kernel.seedDecision({
+                object_id: "mem_live",
+                decision_kind: "NAMING",
+                summary: "A.",
+                labeled: true,
+            });
+            kernel.readTruncated = !changes;
+            if (changes) {
+                const connectionIdentity = () => String(transport.calls.length > 1);
+                Object.assign(transport, { connectionIdentity });
+                const send = transport.call.bind(transport);
+                transport.call = async (call) => {
+                    const answer = await send(call);
+                    if (transport.calls.length < 3) return answer;
+                    return { state: { kind: "unavailable", reason: "store_starting" } };
+                };
+            }
+            const objectIds = ["mem_live", ...asked];
+            const text = await run(client, "get", { objectIds }, "call-get-cut");
+            answers.push(text.replaceAll(asked[0] as string, "mem_asked"));
         }
+        expect(JSON.parse(answers[0] as string)).toMatchObject({
+            memories: [{ objectId: "mem_live" }],
+            missingObjectIds: [],
+            truncated: true,
+            unresolvedObjectIds: ["mem_asked"],
+        });
+        expect(new Set(answers).size).toBe(1);
+    });
+
+    // Rejects an id of one kind that takes another place than the others in one answer, and a word that stays where the answer is whole.
+    test.each([
+        true,
+        false,
+    ])("the three in one answer stand in one list, in the order asked, where the reply is cut: %p", async (cut) => {
+        const { kernel, client } = harness();
+        const summary = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 });
+        kernel.seedDecision({
+            object_id: "mem_expired",
+            decision_kind: "REJECTED_APPROACH",
+            summary,
+        });
+        const other = { object_id: "mem_other", decision_kind: "NAMING", summary: "B." };
+        kernel.seedDecision({ ...other, projectRoot: "/repo/other" });
+        kernel.readTruncated = cut;
+        const objectIds = ["mem_other", "mem_expired", "mem_absent"];
+        const reply = JSON.parse(await run(client, "get", { objectIds }, "call-get-three"));
+        expect(reply.memories).toEqual([]);
+        expect(reply.missingObjectIds).toEqual(cut ? [] : objectIds);
+        expect(reply.unresolvedObjectIds).toEqual(cut ? objectIds : undefined);
     });
 });
 
