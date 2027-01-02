@@ -2400,7 +2400,10 @@ says so.
   principal, but with `--directory` it counts the resolved project and prints its `root`. On builds that support it,
   each `eidnara-host workspace` command refuses, with nothing written, a workspace id spelled `project:` and 64
   lower-case hexadecimal digits where no `--directory` stands beside it: under that spelling `eidnara projects` lists
-  a project whose path the store does not keep, and `show` prints it as `project` beside the `root`. Beside a
+  a project whose path the store does not keep, and `show` prints it as `project` beside the `root`. In a build made
+  from a revision that holds this sentence, each of those commands also refuses, with nothing written, a workspace id
+  that is the absolute path of a directory that stands, where no `--directory` stands beside it: `eidnara projects`
+  lists a project whose path the store keeps by that path. Beside a
   `--directory` each of those commands but `show` refuses an id of that spelling that is not the resolved project's
   own name. A Bind takes such an id as any other, and those commands then reach no unmapped workspace that has one.
 

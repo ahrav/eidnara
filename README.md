@@ -999,7 +999,9 @@ What a fresh install does:
   root's path, and the command prints the path where the store keeps one. The store keeps a path with a session of Pi or
   OpenCode: a project whose sessions you deleted in OpenCode, and one that only a host with tool access wrote to, is
   named by its digest alone. That printed name, `project:` and the digest, is no id, and a `workspace` command that is
-  given it alone as `--workspace` refuses it. For a project, add its folder with `--directory`: `show` then prints the
+  given it alone as `--workspace` refuses it. A path that the list printed is no id either: given alone as
+  `--workspace` it is refused where a folder stands at it, and where none stands it is read as a host's id, which
+  holds nothing of the project. For a project, add its folder with `--directory`: `show` then prints the
   folder's own name as `project`, and every other command goes on only where the name given is that one. A row can
   also be a workspace that a host keeps under an id of its own: it has no folder, the list does not tell the two apart,
   and the id that its host binds alone reaches it. Where a host spelled its id as the list prints a project, every
