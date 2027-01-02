@@ -58,7 +58,7 @@ export async function takeSessionBack(input: ReturnedInput): Promise<ReturnedAns
     if (state === "not_deleted")
         return {
             kind: "not_deleted",
-            text: "## Eidnara Memory: Nothing Was Held Back\n\nEidnara's daemon keeps no message of this session out of memory for a delete, so nothing was changed. A delete counts for the folder and the name in which the session was deleted.",
+            text: "## Eidnara Memory: Nothing Was Held Back\n\nNo delete of this session holds its messages back in this folder under this name, so nothing was changed. If you deleted it in another folder or under another name, type the line there.",
         };
     if (state !== "returned")
         return {

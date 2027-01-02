@@ -2464,12 +2464,12 @@ ends this way changes no queue row. No model tool sends this call; both plugins 
 `memory.capture.return` takes a session that was deleted back into capture, at the word of its user. It holds nothing
 beside the common envelope. Behind it the daemon takes on a route with this one's project and principal, or with none
 where this one names none, what a deletion kept out there: each message that is offered, whenever it was said, also one
-said ahead of the deletion. It ends the marks that match there, and no longer goes by its memory of the session's id
-there. It opens the session on no other route, and a later deletion that is for the project keeps the session out of it
-again. Of these words the daemon keeps the last 64 until it stops; where it still remembers the id behind a word that it no
+said ahead of the deletion. It ends the marks that match there, with the records of the messages that their deletions took
+under that name, also for other projects, and no longer goes by its memory of the session's id there. What else a deletion
+keeps out elsewhere stays out, and a later deletion that is for the project keeps the session out of it again. Of these words the daemon keeps the last 64 until it stops; where it still remembers the id behind a word that it no
 longer keeps, a message with no `created_at_ms` is passed over there again. The answer is
 `{"state":"returned","session_id":"session-1"}`, with `"not_deleted"` in the place of `"returned"` where no deletion
-kept a message of the session out there and nothing was changed. Where the store refuses, it is `store_failed`, and the
+for this project and principal kept a message of the session out and nothing was changed. Where the store refuses, it is `store_failed`, and the
 session stays out. The capture switches are not asked, and the call queues nothing: the client offers the session's messages
 again behind a `"returned"`, also those that were answered with nothing stored. No model tool sends this call; both
 plugins send it for `/eidnara-memory-mark returned`, typed in the session itself, and then offer what it holds of the

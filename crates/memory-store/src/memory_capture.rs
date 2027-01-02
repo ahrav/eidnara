@@ -496,8 +496,8 @@ pub enum CaptureEnqueue {
     /// that holds the session a record of the message stays, without its text, and a later offer of it there by the same
     /// harness is a replay.
     ProjectMismatch,
-    /// A deletion of the session took this message, from this queue or from another one ([`keep_taken`]). Nothing is
-    /// stored of it.
+    /// A deletion of the session took this message, from this queue or from another one, and its user has not taken the
+    /// session back. Nothing is stored of it.
     Taken,
 }
 

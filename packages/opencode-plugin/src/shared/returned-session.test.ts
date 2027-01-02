@@ -66,7 +66,7 @@ describe("returned", () => {
         expect(order).toEqual(["word"]);
         expect(answer?.kind).toBe("not_deleted");
         expect(answer?.text).toStartWith(
-            "## Eidnara Memory: Nothing Was Held Back\n\nEidnara's daemon keeps no message of this session out of memory for a delete, so nothing was changed.",
+            "## Eidnara Memory: Nothing Was Held Back\n\nNo delete of this session holds its messages back in this folder under this name, so nothing was changed.",
         );
     });
 
