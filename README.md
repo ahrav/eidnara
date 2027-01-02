@@ -2340,7 +2340,9 @@ kept for one person, or that was written under a person's name, carries a digest
 guesses the name can confirm it. The command leaves out, and counts in its line, each memory that a read hides, that is
 marked as stale or disputed, by you, by an agent or by Eidnara, or that an earlier version's rules admitted, whose text
 was erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records
-a command that failed. A sentence of yours that the review recorded is your memory and stands in the file. The file is
+a command that failed. A sentence of yours that the review recorded is your memory and stands in the file. Where the
+store contradicts itself on whom a memory is kept for, which only damage does, the export ends with `store_unsupported`
+and makes no file. The file is
 JSON lines: one line for each revision, between a first line that names the form, its version and the workspace that the
 file was written from, and a last line with the number of revisions and a digest. The first line names the workspace by a
 digest of its id, or of the project's path, by which someone who guesses either can confirm it. The last line's

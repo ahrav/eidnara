@@ -228,7 +228,7 @@ fn carried(
             ..
         } = revisions[at].clone();
         let content = envelope.decision_content(&object.object_id)?;
-        let (category, [summary, rationale], author) =
+        let (category, [summary, rationale], [author, applies_to]) =
             shown_texts(&content).ok_or(KernelError::CorruptCanonicalRow)?;
         let row = Revision {
             object_id: object.object_id,
@@ -249,9 +249,12 @@ fn carried(
             own: own_term(envelope, &scope_id)?,
             author: author.map(|name| principal_term(&name)),
         };
-        // A scope whose id is not the one of its terms, as where its `entity` term is gone, is none that the daemon wrote.
+        // A scope whose id is not the one of its terms, as where its `entity` term is gone, is none that the daemon wrote,
+        // and neither is a row that stores another reader's name than its scope has, or none.
         let of = project.scope_id();
-        if (row.own.as_ref()).map_or(of.clone(), |own| format!("{of}:{own}")) != scope_id {
+        if (row.own.as_ref()).map_or(of.clone(), |own| format!("{of}:{own}")) != scope_id
+            || applies_to.as_deref().map(principal_term) != row.own
+        {
             return Err(KernelError::CorruptCanonicalRow);
         }
         // Today's method fails on a row that cannot be measured. On a page such a row stands first on one whose encoding

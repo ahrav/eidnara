@@ -395,11 +395,11 @@ fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) ->
     Some(Scan::Masked(shown))
 }
 
-/// The kind of a stored decision and its two texts as a page serves them, and the author that it stores; `None` for a
-/// payload that does not decode.
+/// The kind of a stored decision, its two texts as a page serves them, and the two names that it stores, its author and
+/// the one person whom it applies to; `None` for a payload that does not decode.
 pub(super) fn shown_texts(
     content: &DecisionContent,
-) -> Option<(String, [String; 2], Option<String>)> {
+) -> Option<(String, [String; 2], [Option<String>; 2])> {
     let stored = StoredDecision::decode(&content.stored_payload).ok()?;
     let texts = || Some([stored.summary.clone(), stored.rationale.clone()]);
     let texts = match scan(&content.stored_payload, texts)? {
@@ -409,7 +409,7 @@ pub(super) fn shown_texts(
     Some((
         served(&content.decision_kind).into_owned(),
         texts,
-        stored.author,
+        [stored.author, stored.applies_to],
     ))
 }
 
