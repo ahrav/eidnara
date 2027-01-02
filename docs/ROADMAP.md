@@ -671,8 +671,8 @@ What `main` serves beyond that since a5dcd7c42, where the list above ends, each 
   - Where the store cannot be written, Pi and OpenCode say so at the third failed request in a row, and that the disk
     may be full or read-only (#2783). In Pi each failed request goes out without the project's memory, but for what a
     fold of an earlier version holds. In OpenCode it goes out in the form sent last, so with the memory that the session
-    had, also what you marked or erased since, as the notice says. Where that form holds none or cannot be sent again,
-    OpenCode's request has no memory either.
+    had: a rule that you marked or erased since still goes out, as the notice says. Where that form holds no memory or
+    cannot be sent again, OpenCode's request has none either.
   - A store grows more slowly: the Kernel's change log keeps no second copy of an ordinary change (#2824).
 - Retention:
   - Words that an erase or a delete took, or that a session let go with its next turn, leave the log of the store of the
