@@ -362,7 +362,6 @@ impl Seam for Workspaces {
         &self,
         route: &Opened,
         step: CaptureStep<'_>,
-        _earlier: Option<&str>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let mut store = self.store();

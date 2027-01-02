@@ -1574,8 +1574,8 @@ async fn a_mapped_bind_is_refused_where_the_directory_does_not_resolve() {
     gateway.close().await;
 }
 
-/// ID3: the internal session of an unmapped workspace is a function of the workspace, the principal and the host session,
-/// so two Binds that differ in any of the three get two sessions; the lengths keep `("ab", "c")` apart from `("a", "bc")`.
+/// ID3: the internal session is a function of the workspace, the principal and the host session, so two Binds
+/// that differ in any of the three get two sessions; the lengths keep `("ab", "c")` apart from `("a", "bc")`.
 /// The vectors are Python's `hashlib` over the documented bytes.
 #[test]
 fn sessions_differ_by_workspace_principal_and_host_session() {

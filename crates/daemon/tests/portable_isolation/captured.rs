@@ -16,7 +16,7 @@ const REPORTED: &str = "the lighthouse lamp turns once in nine seconds";
 pub struct Capturing {
     pub process: GatewayProcess,
     pub handle: String,
-    offered: Vec<Part>,
+    pub offered: Vec<Part>,
 }
 
 impl Capturing {
@@ -45,7 +45,7 @@ impl Capturing {
     }
 
     /// Hands in the parts, each its author, which is its id as well, and its text.
-    pub fn offers(&mut self, parts: &[(Author, &str)]) -> String {
+    fn offers(&mut self, parts: &[(Author, &str)]) -> String {
         let part = |(by, text): &(Author, &str)| Part {
             id: format!("{by:?}"),
             by: *by,
@@ -57,8 +57,8 @@ impl Capturing {
     }
 
     /// Takes the work and hands back what a model that quotes `quotes` as the user's words would answer, each from the last
-    /// `offer`'s part of that author, which need not hold it. It answers the work.
-    pub fn works(&mut self, quotes: &[(Author, &str)]) -> LeasedWork {
+    /// `offer`'s part of that author, which need not hold it.
+    fn works(&mut self, quotes: &[(Author, &str)]) {
         let (outcome, work) = self.sends("work", json!({}));
         assert_eq!(outcome, "work", "{work}");
         let work: LeasedWork = serde_json::from_value(work).expect("leased work");
@@ -71,7 +71,6 @@ impl Capturing {
         let output = extraction(&work, &self.offered, &quotes).expect("an extraction");
         let result = json!({"work_id": work.work_id, "output": output});
         assert_eq!(self.sends("result", result).0, "taken");
-        work
     }
 }
 

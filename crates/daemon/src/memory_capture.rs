@@ -2519,12 +2519,6 @@ fn job_settlement(settlements: &JobSettlements, job: &CaptureJob) -> SettlementO
         .unwrap_or(SettlementOutcome::Settled)
 }
 
-/// The session under which an earlier build of the route's client handed in what the route's own session goes on with, if
-/// `request` names one. It opens no other queue than the route's.
-fn earlier_session(request: &Value) -> Option<String> {
-    Some(request.get("earlier_session_id")?.as_str()?.to_owned())
-}
-
 /// Capture storage and leases key on the kernel binding's project digest and
 /// on the principal that the route names:
 /// one canonical root is one queue however it is spelled, and two roots that
@@ -2870,7 +2864,7 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture",
-            &["messages", "model", "told_ms", "earlier_session_id"],
+            &["messages", "model", "told_ms"],
         ) {
             Ok(value) => value,
             Err(error) => return error,
@@ -2937,7 +2931,6 @@ impl HandlerCore {
             queues: capture_queues(&binding),
             harness: binding.harness.clone(),
             session,
-            earlier: earlier_session(request),
             consent: (self.capture_consent).for_session(&binding.config.session_keys),
         });
         let gate = Arc::clone(&self.capture_commit_gate);
@@ -2945,6 +2938,8 @@ impl HandlerCore {
         let hold = self.route_hold(channel).unwrap_or_default();
         let is_served = self.process_serves(&queue.session, &binding.reader(), false);
         let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
+        // A contract host sends no pass, which alone would let go of what is held for one.
+        let sends_passes = !binding.is_observational();
         let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())
             && !self.process_proves_session(&queue.session, reader.root(), true);
         let tools = binding.config.transient_tools.clone();
@@ -2967,7 +2962,7 @@ impl HandlerCore {
                 lineage.is_ok_and(|(proven, mut marks)| {
                     marks.extend(held_marks);
                     let person = reader.principal_term();
-                    proven.unwrap_or(!is_elsewhere)
+                    (proven.unwrap_or(!is_elsewhere) || !sends_passes)
                         && !person.is_some_and(|term| crate::refuses_person(&marks, term))
                 })
             };
@@ -3211,7 +3206,8 @@ impl HandlerCore {
             return Some("off");
         }
         let project = capture_project(binding);
-        if store.refuses_capture_of(&binding.session, &project).ok()? {
+        let harness = &binding.harness;
+        if (store.refuses_capture_of(&binding.session, &project, harness)).ok()? {
             return Some("refused");
         }
         match looked? {
@@ -3262,14 +3258,7 @@ impl HandlerCore {
         operation: &str,
         extra_fields: &[&str],
     ) -> Result<(String, SessionBinding), PreparedOutcome> {
-        let bound =
-            self.closed_binding(channel, request, operation, extra_fields, "memory capture")?;
-        let earlier = request.get("earlier_session_id");
-        if earlier.is_some_and(|name| !name.is_string() || !bound.1.is_observational()) {
-            let cause = "earlier_session_id is a string, on an observational route alone";
-            return Err(invalid_params_error(cause));
-        }
-        Ok(bound)
+        self.closed_binding(channel, request, operation, extra_fields, "memory capture")
     }
 
     /// The session and binding of a routed management request whose body is closed: the routed envelope, `extra_fields`, and a `project_root` the route accepts. `subject` names the method family in a refusal.
@@ -3326,8 +3315,6 @@ struct CaptureWork {
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,
-    /// [`earlier_session`] of the request that looks for work.
-    earlier: Option<String>,
     /// [`SessionBinding::reader`]: what the work reads, writes and has judged.
     reader: ProjectBinding,
     /// The summarizer chain of the bound configuration. It is empty for an observational route, whose work names no model

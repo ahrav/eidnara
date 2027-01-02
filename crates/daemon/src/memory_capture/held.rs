@@ -45,8 +45,7 @@ impl Offered {
         &self,
         store: &MemoryStore,
     ) -> Result<CaptureEnqueue, memory_store::MemoryStoreError> {
-        store.enqueue_memory_capture_known_as(
-            self.queue.earlier.as_deref(),
+        store.enqueue_memory_capture_fragment(
             CaptureSource {
                 project: &self.queue.project,
                 harness: &self.queue.harness,
@@ -107,8 +106,6 @@ pub(super) struct Queue {
     pub(super) queues: Vec<String>,
     pub(super) harness: String,
     pub(super) session: String,
-    /// [`earlier_session`] of the request.
-    pub(super) earlier: Option<String>,
     pub(super) consent: UserConsent<CaptureWord>,
 }
 
@@ -288,8 +285,7 @@ impl Hold {
 
 impl Queue {
     fn bytes(&self) -> usize {
-        let named = self.queues.iter().chain(&self.earlier);
-        let keys = self.project.len() + named.map(String::len).sum::<usize>();
+        let keys = self.project.len() + self.queues.iter().map(String::len).sum::<usize>();
         keys + self.harness.len() + self.session.len() + std::mem::size_of::<Self>()
     }
 }

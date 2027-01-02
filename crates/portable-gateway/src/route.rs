@@ -437,14 +437,12 @@ pub trait Daemon: Sync {
         async { panic!("{} commits nothing", std::any::type_name::<Self>()) }
     }
 
-    /// Takes `step` on `route`, as a caller whose user sees no notice. A hand-in and a look for work also go by what the
-    /// route's queue holds under `earlier`, the session that an earlier build gave the route's names. The default, for an
-    /// implementation whose callers send no `capture`, panics.
+    /// Takes `step` on `route`, as a caller whose user sees no notice. The default, for an implementation whose callers
+    /// send no `capture`, panics.
     fn capture(
         &self,
         _route: &Self::Route,
         _step: CaptureStep<'_>,
-        _earlier: Option<&str>,
         _limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
         async { panic!("{} captures nothing", std::any::type_name::<Self>()) }
@@ -594,10 +592,9 @@ impl Daemon for Wire {
         &self,
         route: &Route,
         step: CaptureStep<'_>,
-        earlier: Option<&str>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        let mut body = match step {
+        let body = match step {
             CaptureStep::HandIn(messages) => {
                 let mut body = route.body("memory.capture");
                 body["messages"] = json!(messages);
@@ -619,10 +616,6 @@ impl Daemon for Wire {
                 body
             }
         };
-        // A lease is the route's own session's, whichever name its parts came under.
-        if let (Some(earlier), CaptureStep::HandIn(_) | CaptureStep::Next) = (earlier, step) {
-            body["earlier_session_id"] = json!(earlier);
-        }
         route.call(&body, limit).await
     }
 }
@@ -744,7 +737,7 @@ async fn open_at<R>(
     identity: &Identity<'_>,
     open_route: impl AsyncFnOnce(&Path, &str, Option<&str>) -> Result<R, Unreachable> + Clone,
 ) -> Result<R, NotOpened> {
-    let (session, principal) = (identity.session(project_root), identity.route_principal());
+    let (session, principal) = (identity.session(), identity.route_principal());
     let started = tokio::time::Instant::now();
     loop {
         match open_route.clone()(project_root, &session, principal).await {

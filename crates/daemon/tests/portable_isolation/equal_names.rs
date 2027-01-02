@@ -1,44 +1,92 @@
 //! Rows 6.58 to 6.60: one workspace id, principal and host session at two roots of one data root, on the contract's
-//! `capture`. A build whose session with the daemon is made of the three names alone answers the `offer` at the second root
-//! `unavailable` in each of them: its capture queue holds a session to the first root that handed a part in under it.
+//! `capture`. A build whose capture queue holds a session to the first root that handed a part in under it answers each
+//! `offer` at the second root `unavailable`.
 
-use portable_contract::{Author, LeasedWork};
-use portable_gateway::Written;
+use std::path::{Path, PathBuf};
+
+use portable_conformance::{Quotation, Speaker, extraction};
+use portable_contract::{Author, LeasedWork, Part};
 use serde_json::{Value, json};
 
 use super::captured::Capturing;
-use super::harness::{Site, Table, Who, assert_missing, ended, found};
+use super::harness::{Site, Table, Who, ended, found};
 
-const FIRSTS: &str = "every release is cut from the quarry branch";
-const SECONDS: &str = "every release note is kept to the harbor page";
+/// Five parts that a user typed: the id, the text and the word that no other one holds.
+const TYPED: [(&str, &str, &str); 5] = [
+    ("p-1", "the first release is cut from the quarry", "quarry"),
+    ("p-2", "the second release waits for the harbor", "harbor"),
+    ("p-3", "the third release is signed by lantern", "lantern"),
+    ("p-4", "the fourth release goes past the meadow", "meadow"),
+    ("p-5", "the fifth release ends at the orchard", "orchard"),
+];
 
-/// A host of the three names `ward`, `alice` and `session`, as `at` binds them.
-async fn host(site: &Site, held: u64, session: &str, at: impl Fn(Who) -> Who) -> Capturing {
+/// A host of the three names `ward-` and `session`, `alice` and `session`, with the statement of a project at `root`, or
+/// with none.
+async fn host(site: &Site, held: u64, session: &str, root: Option<&Path>) -> Capturing {
     let names = Who {
         host_session: session.to_owned(),
-        ..Who::new("ward", "alice")
+        ..Who::new(&format!("ward-{session}"), "alice")
     };
-    Capturing::bind(site, held, &at(names), &["capture", "infer"]).await
+    let who = root.map_or_else(|| names.clone(), |root| names.mapped(root));
+    let mut host = Capturing::bind(site, held, &who, &["capture", "infer"]).await;
+    // What the host's model is shown to quote from, whichever binding handed it in.
+    let part = |(id, text, _): (&str, &str, &str)| Part {
+        id: id.to_owned(),
+        by: Author::User,
+        text: text.to_owned(),
+        source: None,
+    };
+    host.offered = TYPED.map(part).to_vec();
+    host
 }
 
-/// The texts of the parts that `work` is made from.
-fn sources(work: &LeasedWork) -> Vec<String> {
+/// Hands in the parts of [`TYPED`] at `places`, in one `offer`, which is `accepted`; `probe` names the row.
+fn offers(probe: &str, host: &mut Capturing, places: &[usize]) {
+    let parts: Vec<&Part> = places.iter().map(|at| &host.offered[*at]).collect();
+    let (outcome, _) = host.sends("offer", json!({ "parts": parts }));
+    assert_eq!(outcome, "accepted", "probe {probe}: {places:?}");
+}
+
+/// The next piece, which is made of the parts at `places` alone.
+fn leased(probe: &str, host: &mut Capturing, places: &[usize]) -> LeasedWork {
+    let (outcome, work) = host.sends("work", json!({}));
+    assert_eq!(outcome, "work", "probe {probe}: {work}");
+    let work: LeasedWork = serde_json::from_value(work).expect("leased work");
     let prompt: Value = serde_json::from_str(&work.prompt).expect("a JSON prompt");
     let sources = prompt["messages"].as_array().expect("the sources").iter();
-    let text = |source: &Value| source["text"].as_str().expect("a text").to_owned();
-    sources.map(text).collect()
+    let sources: Vec<&Value> = sources.map(|source| &source["text"]).collect();
+    let texts: Vec<&str> = places.iter().map(|at| TYPED[*at].1).collect();
+    assert_eq!(sources, texts, "probe {probe}");
+    work
 }
 
-/// Hands `text` in and works the piece, which is made of it alone; `probe` names the row.
-fn states(probe: &str, host: &mut Capturing, text: &str) {
-    let typed = [(Author::User, text)];
-    assert_eq!(host.offers(&typed), "accepted", "probe {probe}: {text}");
-    assert_eq!(sources(&host.works(&typed)), [text], "probe {probe}");
+/// The outcome of the `result` of a model that quotes each part at `places` whole as the user's words.
+fn hands_back(host: &mut Capturing, work: &LeasedWork, places: &[usize]) -> String {
+    let quotes = places.iter().map(|at| Quotation {
+        id: TYPED[*at].0.to_owned(),
+        quote: TYPED[*at].1.to_owned(),
+        speaker: Speaker::User,
+    });
+    let quotes: Vec<Quotation> = quotes.collect();
+    let output = extraction(work, &host.offered, &quotes).expect("an extraction");
+    let result = json!({"work_id": work.work_id, "output": output});
+    host.sends("result", result).0
 }
 
-fn idles(probe: &str, host: &mut Capturing) {
+fn works(probe: &str, host: &mut Capturing, places: &[usize]) {
+    let work = leased(probe, host, places);
+    assert_eq!(hands_back(host, &work, places), "taken", "probe {probe}");
+}
+
+/// Nothing more waits for the host, and of the five statements it finds those at `places`, each once.
+fn holds_alone(probe: &str, host: &mut Capturing, places: &[usize]) {
     let (outcome, work) = host.sends("work", json!({}));
     assert_eq!(outcome, "idle", "probe {probe}: {work}");
+    for (at, (.., word)) in TYPED.iter().enumerate() {
+        let statements = found(&mut host.process, &host.handle, word).len();
+        let expected = usize::from(places.contains(&at));
+        assert_eq!(statements, expected, "probe {probe}: {word}");
+    }
 }
 
 /// The rows have a data root of their own: a daemon gives out sixteen leases at a time, and other rows of the case leave some
@@ -46,106 +94,97 @@ fn idles(probe: &str, host: &mut Capturing) {
 pub async fn at_two_roots(table: &mut Table) {
     let site = Site::start().await;
     two_projects(&site, table).await;
-    a_statement_added_or_taken_out(&site, table).await;
-    a_renamed_project(&site, table).await;
+    let [added, taken_out] = ["ward-added", "ward-taken-out"].map(|name| site.project(name));
+    goes_on("6.59", &site, "s-2", [None, Some(&added)], || {}).await;
+    goes_on("6.59", &site, "s-3", [Some(&taken_out), None], || {}).await;
+    table.same(
+        "6.59",
+        "one data root: a host hands in three parts with no statement and works the first; it binds the same names with the \
+         statement that the workspace is an existing project, and hands all its parts in, those three and two more; then it \
+         binds as at first and hands the five in again. Another host does so the other way round",
+        "each `offer` is `accepted`; the second binding is handed the two new parts alone, the last one the two that waited; \
+         each statement is found once, where its part was handed in first",
+        "no part takes effect twice, and none goes into the memory of another workspace",
+    );
+    let old = site.project("ward-old");
+    let new = old.with_file_name("ward-new");
+    let moves = || rename(&old, &new);
+    goes_on("6.60", &site, "s-4", [Some(&old), Some(&new)], moves).await;
+    table.same(
+        "6.60",
+        "one data root: as 6.59, where the project's directory is renamed between the first two bindings and a project stands \
+         at the old path again ahead of the third",
+        "as 6.59",
+        "the project at the new path is one of its own, and no part takes effect twice",
+    );
 }
 
-/// Row 6.58. Both parts wait at once under one part id, so a build that keeps one queue, one lease or one identity of a part
-/// for the two hands one of them nothing or the other's.
+/// Renames the project at `old` to `new` and makes an empty one at `old`.
+fn rename(old: &Path, new: &PathBuf) {
+    std::fs::rename(old, new).expect("the project's directory is renamed");
+    std::fs::create_dir_all(old.join(".git")).expect("a project at the old path");
+}
+
+/// Row 6.58. Each part has the id of the other's. Both leases stand at once, and neither host's `result` ends the other's.
 async fn two_projects(site: &Site, table: &mut Table) {
     let [north, south] = ["ward-north", "ward-south"].map(|name| site.project(name));
-    let mut first = host(site, 1, "s-1", |names| names.mapped(&north)).await;
-    let mut second = host(site, 2, "s-1", |names| names.mapped(&south)).await;
-    let (firsts, seconds) = ([(Author::User, FIRSTS)], [(Author::User, SECONDS)]);
-    assert_eq!(first.offers(&firsts), "accepted");
-    assert_eq!(second.offers(&seconds), "accepted", "probe 6.58");
-    assert_eq!(sources(&first.works(&firsts)), [FIRSTS], "probe 6.58");
-    assert_eq!(sources(&second.works(&seconds)), [SECONDS], "probe 6.58");
-    let mut hosts = [first, second];
-    let keys = hosts
-        .each_mut()
-        .map(|host| found(&mut host.process, &host.handle, "release"));
-    for (host, others) in hosts.iter_mut().zip([&keys[1], &keys[0]]) {
-        let [object_id] = &Vec::from_iter(others.clone())[..] else {
-            panic!("probe 6.58: not one statement: {others:?}");
-        };
-        let (object_id, revision) = (object_id.clone(), 1);
-        let theirs = Written {
-            object_id,
-            revision,
-        };
-        assert_missing(&mut host.process, &host.handle, &theirs);
+    let mut first = host(site, 1, "s-1", Some(&north)).await;
+    let mut second = host(site, 2, "s-1", Some(&south)).await;
+    second.offered[1].id = TYPED[0].0.to_owned();
+    offers("6.58", &mut first, &[0]);
+    offers("6.58", &mut second, &[1]);
+    let work = leased("6.58", &mut first, &[0]);
+    let others = leased("6.58", &mut second, &[1]);
+    for (host, work) in [(&mut first, &others), (&mut second, &work)] {
+        let result = json!({"work_id": work.work_id, "outcome": "cancelled"});
+        assert_eq!(host.sends("result", result).0, "expired", "probe 6.58");
     }
-    hosts.into_iter().for_each(|host| ended(host.process));
+    assert_eq!(hands_back(&mut first, &work, &[0]), "taken", "probe 6.58");
+    second.offered[1].id = TYPED[1].0.to_owned();
+    assert_eq!(
+        hands_back(&mut second, &others, &[1]),
+        "taken",
+        "probe 6.58"
+    );
+    holds_alone("6.58", &mut first, &[0]);
+    holds_alone("6.58", &mut second, &[1]);
+    ended(first.process);
+    ended(second.process);
     table.same(
         "6.58",
-        "one data root: two hosts bind `ward`, `alice`, `s-1`, each with the statement that the workspace is the existing \
-         project at a directory of its own; each hands in what its user typed, under one part id, works its piece, looks \
-         for the statement and reads the other's key",
-        "both `offer`s `accepted`, each handed its own part alone, and each finds its own statement alone; the other's is \
-         `missing`",
+        "one data root: two hosts bind one workspace id, principal and host session, each with the statement that the workspace is the existing \
+         project at a directory of its own; each hands in what its user typed, under one part id, and takes its piece; each \
+         hands a `result` back under the other's lease and then under its own, and looks for both statements",
+        "both `offer`s `accepted`, each handed its own part alone, `expired` under the other's lease, and each finds its own \
+         statement alone",
         "each is answered as where it is alone",
     );
 }
 
-/// Row 6.59. The part that waited goes to the Bind that is as the one that handed it in, which is the control of the `idle`.
-async fn a_statement_added_or_taken_out(site: &Site, table: &mut Table) {
-    let project = site.project("ward-stated");
-    for (session, is_added) in [("s-2", true), ("s-3", false)] {
-        let as_bound = |is_mapped: bool| {
-            let project = &project;
-            move |names: Who| match is_mapped {
-                true => names.mapped(project),
-                false => names,
-            }
-        };
-        let mut before = host(site, 1, session, as_bound(!is_added)).await;
-        let waits = [(Author::User, FIRSTS)];
-        assert_eq!(before.offers(&waits), "accepted");
-        ended(before.process);
-        let mut behind = host(site, 1, session, as_bound(is_added)).await;
-        states("6.59", &mut behind, SECONDS);
-        idles("6.59", &mut behind);
-        ended(behind.process);
-        let mut as_before = host(site, 1, session, as_bound(!is_added)).await;
-        assert_eq!(as_before.offers(&waits), "accepted");
-        assert_eq!(sources(&as_before.works(&waits)), [FIRSTS], "probe 6.59");
-        ended(as_before.process);
-    }
-    table.same(
-        "6.59",
-        "one data root: a host binds its three names with no statement and hands a part in, then binds them with the \
-         statement that the workspace is an existing project, and another host the other way round; behind the change each \
-         hands in and works a part, asks for work once more, and binds as at first",
-        "`accepted` and its own part alone, then `idle`; the part that waited is the piece of the Bind that is as the first",
-        "the host goes on under its names, and no part of one workspace goes into the other's memory",
-    );
-}
-
-/// Row 6.60. The part that waited at the old path is the piece of a Bind that maps that path again.
-async fn a_renamed_project(site: &Site, table: &mut Table) {
-    let old = site.project("ward-old");
-    let mut first = host(site, 1, "s-4", |names| names.mapped(&old)).await;
-    let waits = [(Author::User, FIRSTS)];
-    assert_eq!(first.offers(&waits), "accepted");
-    ended(first.process);
-    let new = old.with_file_name("ward-new");
-    std::fs::rename(&old, &new).expect("the project's directory is renamed");
-    let mut behind = host(site, 1, "s-4", |names| names.mapped(&new)).await;
-    states("6.60", &mut behind, SECONDS);
-    idles("6.60", &mut behind);
+/// A host whose binding changes from the first of `roots` to the second, behind `changes`, and back. A build that knows a part
+/// again at its own root alone reads the first three a second time; one that hands work out by the names alone gives the
+/// second binding what waits for the first.
+async fn goes_on(
+    probe: &str,
+    site: &Site,
+    session: &str,
+    roots: [Option<&Path>; 2],
+    changes: impl FnOnce(),
+) {
+    let mut before = host(site, 1, session, roots[0]).await;
+    offers(probe, &mut before, &[0]);
+    works(probe, &mut before, &[0]);
+    offers(probe, &mut before, &[1, 2]);
+    ended(before.process);
+    changes();
+    let mut behind = host(site, 1, session, roots[1]).await;
+    offers(probe, &mut behind, &[0, 1, 2, 3, 4]);
+    works(probe, &mut behind, &[3, 4]);
+    holds_alone(probe, &mut behind, &[3, 4]);
     ended(behind.process);
-    std::fs::create_dir_all(old.join(".git")).expect("a project at the old path");
-    let mut at_the_old = host(site, 1, "s-4", |names| names.mapped(&old)).await;
-    assert_eq!(at_the_old.offers(&waits), "accepted");
-    assert_eq!(sources(&at_the_old.works(&waits)), [FIRSTS], "probe 6.60");
-    ended(at_the_old.process);
-    table.same(
-        "6.60",
-        "one data root: a host maps an existing project and hands a part in; the project's directory is renamed, and the \
-         host binds the same names at the new path, hands in and works a part and asks for work once more; then a project \
-         stands at the old path again and the host maps that",
-        "`accepted` and its own part alone, then `idle`; the part that waited is the piece of the Bind at the old path",
-        "the host goes on at the new path, which is a project of its own",
-    );
+    let mut as_before = host(site, 1, session, roots[0]).await;
+    works(probe, &mut as_before, &[1, 2]);
+    offers(probe, &mut as_before, &[0, 1, 2, 3, 4]);
+    holds_alone(probe, &mut as_before, &[0, 1, 2]);
+    ended(as_before.process);
 }

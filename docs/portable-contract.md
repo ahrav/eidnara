@@ -251,11 +251,7 @@ capability lists it.
   branch's build serves gives for that build.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
-  sessions. In a build made from a revision that holds this sentence, the project that a statement maps the workspace to
-  counts beside the workspace's id, here and in each rule on a binding of the same workspace, principal and host
-  session: two Binds of three equal names whose statements map two projects, or of which one alone holds the statement,
-  get different sessions too, and a part that a `capture` hands in under one of them waits for a Bind that is mapped as
-  that one is.
+  sessions.
 - `workspace`, `principal` and `host_session` are each compared byte for byte as decoded values, without normalization,
   trimming or folding letter case. A bound answer's `scope` returns the same decoded `workspace` and `principal` values.
 - `sources` and `operations` list what the host allows this binding; step 4 of the check order gives what a Find
@@ -1236,6 +1232,10 @@ A part handed in again in the same store and under the same workspace, principal
 and `text` takes no further effect, from any binding of those three in that store and after a restart of the host, the
 gateway or the provider, for as long as the provider knows the part again, which the section on what a build serves
 states. Behind that time, and where any of the three members differs, also under an equal `id`, it is a part of its own.
+In a build made from a revision that holds this sentence, this holds whatever project the statement of each Bind maps the
+workspace to, and a part that is new to the three takes effect in the workspace as its own Bind maps it: so where two
+organizations use three equal names in one store and give one `id` to the same text, the second one's part is not read,
+and a store of its own for each keeps the two apart.
 
 Where capture is turned off, a form that is refused on that account answers `denied`. That answer tells nothing of what
 a store or a queue holds. A `result` refused because capture is off stores no output but can end the lease. A host
