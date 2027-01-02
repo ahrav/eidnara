@@ -693,7 +693,11 @@ behind the answer has held a place at `limit`. It shows a reader no result of `h
 record has passed for that reader; a fetch that got no usable answer has not passed, and does not say that the record is
 gone. Where its fetch took a result out of an answer that held `limit` results, another match can have lost its place to
 that result: the host sends a new Find with the candidates that its check then passes, a bounded number of times of its
-own choosing, until each result of `host_records` passes, or it takes what passed for a list that may lack a match.
+own choosing, until each result of `host_records` passes. Where it sends no new Find, or a result of the last one does
+not pass either, it tells its reader that the list may lack a match, and passes on no `complete` for that list. A host
+that reads the memories of such an answer again before it shows them does the same for one that reads `missing`, for one
+that reads `changed`, whose new text can rank elsewhere, and for one that has expired by then, by the rule under
+[What Find promises](#what-find-promises).
 
 No capability lists `read` for `host_references`, so a Read of it answers `denied`, also for a reference that lies past
 the scan bound. A host hands a record in for a
@@ -719,7 +723,8 @@ a `refer` of its key has an unknown outcome, the [caller's action for `unavailab
 says what to resend and when to defer the `retire`. Until the host retires it, a dead reference can still match and take
 a place at `limit`. Where its fetch took a result out and the host retired the reference for it, the host asks the same
 Find again once those `retire`s are settled, a bounded number of times of its own choosing, until a Find's results all
-pass or it returns none. A reference is
+pass or it returns none. Where a result of the last one does not pass either, it tells its reader that the list may lack
+a match. A reference is
 found under the principal it was handed in for, in that workspace, and under no
 other. A host may hand in a reference under a principal that names a group of readers, on a binding that lists
 `host_references` alone; it sends a reader's Find on such a binding only while its own check says that the reader
