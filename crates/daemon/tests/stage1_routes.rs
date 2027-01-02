@@ -1,14 +1,18 @@
 //! `kernel.commit` retries yield one receipt and no duplicate effect, and
-//! `kernel.read` answers a batch of object ids in one call.
+//! `kernel.read` answers a batch of object ids in one call. A pass whose store write fails says so in the engine's words.
 
 #[path = "../../kernel/tests/support/retained_log.rs"]
 mod retained_log;
 mod support;
 
+use daemon::dispatch::PreparedOutcome;
 use serde_json::json;
-use storage::log_sync_fault::{fail_log_syncs, install_log_sync_faults};
+use storage::log_sync_fault::{
+    LogSyncFault, fail_log_syncs, fail_log_writes, install_log_sync_faults,
+};
 use support::kernel_daemon::{
-    KernelDaemon, insert_decision, object_ids, retire_decision, state_kind, state_reason,
+    KernelDaemon, foldable_transform, insert_decision, object_ids, retire_decision, state_kind,
+    state_reason,
 };
 
 fn install_faults() {
@@ -127,6 +131,54 @@ async fn a_read_answers_a_batch_of_object_ids_in_one_call() {
 
     let whole = daemon.read("explicit_search", None, None).await;
     assert_eq!(object_ids(&whole).len(), 3);
+    daemon.shutdown().await;
+}
+
+/// The plugins tell a store that cannot be written from every other failure by SQLite's sentence in the message
+/// (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#STORE_UNWRITTEN`). So a pass whose write
+/// fails answers with that sentence. The fault stands below the Memory Store's log alone.
+#[tokio::test]
+async fn a_pass_whose_store_write_fails_answers_with_the_engines_sentence() {
+    type Fail = fn(&std::path::Path, usize) -> LogSyncFault;
+    install_faults();
+    let daemon = KernelDaemon::start().await;
+    let log = daemon.data_home().join("eidnara/context/store.db-wal");
+    let mut sent = 0;
+    let mut pass = async || {
+        sent += 1;
+        let mut request = foldable_transform(&format!("pass-{sent}"));
+        request["messages"].as_array_mut().unwrap().truncate(sent);
+        daemon.outcome(request).await
+    };
+    assert!(matches!(pass().await, PreparedOutcome::Response(_)));
+    let full: (Fail, _) = (fail_log_writes, "database or disk is full");
+    for (fail, sentence) in [full, (fail_log_syncs, "disk I/O error")] {
+        let fault = fail(&log, usize::MAX);
+        let PreparedOutcome::Error { code, message } = pass().await else {
+            panic!("the pass was served behind {sentence}");
+        };
+        assert_eq!(
+            (code.as_str(), message),
+            (
+                "transform_failed",
+                format!("store: store: storage backend: {sentence}")
+            )
+        );
+        assert!(fault.failed() > 0);
+        drop(fault);
+        assert!(matches!(pass().await, PreparedOutcome::Response(_)));
+    }
+
+    // The read of the pass's project, ahead of its work, has a code of its own and the store's words.
+    daemon
+        .memory_store()
+        .unwrap()
+        .fail_next_authority_route_read_for_test();
+    let PreparedOutcome::Error { code, message } = pass().await else {
+        panic!("the pass was served without its project");
+    };
+    assert_eq!(code, "authority_project_resolution_failed");
+    assert!(message.starts_with("store: storage backend: "), "{message}");
     daemon.shutdown().await;
 }
 

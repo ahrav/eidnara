@@ -83,6 +83,15 @@ describe("the verdict of a run", () => {
         expect(verdict({}, longest)).toEqual([true, true, true]);
     });
 
+    it("passes where the harness hands on the next steps beside the answer, and not where the reference client does", () => {
+        const told = (answer: string) => answer.replace(/}$/, ',"next_steps":["Read it."]}');
+        const withSteps = { find: told(FOUND), read: told(CONTENT) };
+        expect(verdict(withSteps, {})).toEqual([true, true, true]);
+        expect(verdict({}, withSteps)).toEqual([true, false, false]);
+        const relabelled = { find: withSteps.find.replace("inferred", "disputed") };
+        expect(verdict(relabelled, {})).toEqual([true, false, false]);
+    });
+
     it.each([
         ["an empty result list", { find: FOUND.replace(/"results":\[.*?\]/, '"results":[]') }],
         [
