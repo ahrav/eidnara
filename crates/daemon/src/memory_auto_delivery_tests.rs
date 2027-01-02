@@ -6675,6 +6675,31 @@ async fn of_two_messages_behind_the_others_the_one_with_fewer_rests_leads_and_th
     assert_eq!(ripe_now(&store, &project), waiting);
 }
 
+/// A claim reads thirty-two messages. So many have rested four times each, and behind them stands one that has rested three
+/// times: it goes ahead of them all the same. Rejects an order among the messages of one window alone.
+#[tokio::test]
+async fn of_more_messages_than_a_claim_reads_the_one_with_the_fewest_rests_leads() {
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    for at in 0..32 {
+        let text = format!("The service number {at} listens on port 80{at:02}.");
+        enqueue(
+            &handler,
+            FIRST,
+            "s1",
+            &[(&format!("bad{at}"), "user", &text)],
+        )
+        .await;
+    }
+    enqueue(&handler, FIRST, "s1", &[("last", "user", PNPM)]).await;
+    store
+        .execute_tag_sql_for_test(
+            "UPDATE memory_capture_jobs SET last_error='provider_unavailable',attempts=iif(message_id='last',9,12)",
+        )
+        .unwrap();
+    let (_, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(prompt_texts(&prompt), [PNPM]);
+}
+
 /// A rest that an outage can have brought ends where another message is answered. An answer that nothing can be read from
 /// is none. And it is that rest alone which ends: a pause that a recorded failure has written since goes on.
 #[tokio::test]

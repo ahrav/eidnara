@@ -9169,15 +9169,16 @@ impl HandlerCore {
                 };
                 let mut ahead = || {
                     if cut.ended.is_none() {
+                        let at_ms = now_ms();
                         let written = store.abandon_captures_of_session(
                             &session_id,
                             &queues,
                             takes_all,
-                            now_ms(),
+                            at_ms,
                         );
-                        cut.ended = Some(
-                            written.map_err(|error| DeleteStepError::Store(error.to_string()))?,
-                        );
+                        let (projects, sources) =
+                            written.map_err(|error| DeleteStepError::Store(error.to_string()))?;
+                        cut.ended = Some((projects, sources, at_ms));
                     }
                     Ok(())
                 };
@@ -9211,7 +9212,7 @@ impl HandlerCore {
                         &queues,
                         asked,
                         (cut.ended.as_ref())
-                            .map_or_else(Default::default, |(projects, _)| projects.clone()),
+                            .map_or_else(Default::default, |(projects, ..)| projects.clone()),
                         now_ms(),
                     )
                     .map_err(|error| PreparedOutcome::Error {
@@ -19793,16 +19794,16 @@ impl Drop for ArtifactHandOver<'_> {
     }
 }
 
-/// What a `session.delete` ended of capture's queue ahead of its delete in the memory store, with the projects of that. Its drop counts the messages as given up, since their rows then stay: the deletion failed, was refused or panicked. The caller takes `ended` out once that delete has the rows.
+/// What a `session.delete` ended of capture's queue ahead of its delete in the memory store: the projects of that, how many messages, and when. Its drop counts the messages as given up, since their rows then stay: the deletion failed, was refused or panicked. The caller takes `ended` out once that delete has the rows.
 struct CutDeletion<'s> {
     store: &'s MemoryStore,
-    ended: Option<(BTreeSet<String>, usize)>,
+    ended: Option<(BTreeSet<String>, usize, i64)>,
 }
 
 impl Drop for CutDeletion<'_> {
     fn drop(&mut self) {
-        if let Some((_, sources)) = self.ended {
-            self.store.count_given_up_captures(sources, now_ms());
+        if let Some((_, sources, at_ms)) = self.ended {
+            self.store.count_given_up_captures(sources, at_ms);
         }
     }
 }

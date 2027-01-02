@@ -176,16 +176,16 @@ impl Unanswered {
         source.map_or(0, Source::all_rests)
     }
 
-    /// Whether `ripe` goes behind the other sources, now or once it is recalled. It is not recalled for the question.
-    pub(super) fn would_go_behind(&self, ripe: &RipeSource) -> bool {
-        match self.sources.get(&ripe.rowid) {
-            Some(source) if source.job_id == ripe.job_id => source.goes_behind(),
-            _ => {
-                ripe.got_no_answer
-                    && ripe.attempts > ripe.failures
-                    && rests_by_the_store(ripe.attempts, ripe.failures) > RESTS_IN_PLACE
+    /// [`Self::rests_behind`] of `ripe`, now or once it is recalled. It is not recalled for the question.
+    pub(super) fn rests_of_ripe(&self, ripe: &RipeSource) -> u32 {
+        let rests = match self.sources.get(&ripe.rowid) {
+            Some(source) if source.job_id == ripe.job_id => source.all_rests(),
+            _ if ripe.got_no_answer && ripe.attempts > ripe.failures => {
+                rests_by_the_store(ripe.attempts, ripe.failures)
             }
-        }
+            _ => 0,
+        };
+        if rests > RESTS_IN_PLACE { rests } else { 0 }
     }
 
     /// An extraction of `jobs` got no answer. Returns those of them that rest now, and until when.
@@ -542,8 +542,8 @@ mod tests {
                     failures,
                     got_no_answer,
                 };
-                assert_eq!(unanswered.would_go_behind(&ripe(true)), goes_behind);
-                assert!(!unanswered.would_go_behind(&ripe(false)));
+                assert_eq!(unanswered.rests_of_ripe(&ripe(true)) > 0, goes_behind);
+                assert_eq!(unanswered.rests_of_ripe(&ripe(false)), 0);
                 let jobs = std::slice::from_ref(&source);
                 unanswered.recall(QUEUE, jobs, &[], 0);
                 assert!(unanswered.has_forgotten(&source));
@@ -551,7 +551,7 @@ mod tests {
                 assert!(!unanswered.has_forgotten(&source));
                 let turn = (unanswered.stage(&source), unanswered.goes_behind(&source));
                 assert_eq!(turn, (stage, goes_behind), "{attempts}, {failures}");
-                assert_eq!(unanswered.would_go_behind(&ripe(false)), goes_behind);
+                assert_eq!(unanswered.rests_of_ripe(&ripe(false)) > 0, goes_behind);
                 if is_answered_beside {
                     assert!(unanswered.note_answer(QUEUE, &[2], 1).is_empty());
                     assert_eq!(unanswered.goes_behind(&source), goes_behind);

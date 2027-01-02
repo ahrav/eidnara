@@ -959,8 +959,8 @@ What a fresh install does:
   cause. A turn waits as long where the configured model gives no answer about it: with a refused key, where the model
   is too slow, or where the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI say
   it unasked, once per process, when the oldest has waited four days. They also say how many were given up, for that
-  reason, because nine tries failed, or because they still waited when a deletion of their session ended partway or their
-  project was restored from an archive: once, and, since that terminal can have closed just then, a second time a day later
+  reason, because nine tries failed, or because they still waited when a deletion of their session ended partway, or
+  had come while their project was archived: once, and, since that terminal can have closed just then, a second time a day later
   or more, in whichever terminal asks for work first then. One that has shown the number does not show it again.
   `/eidnara-status` names that number and its days for a week, in every client. While no terminal
   that loads Eidnara is connected to OpenCode, as with its desktop, its web page or an editor, both notices stand in the

@@ -2145,8 +2145,8 @@ impl CaptureWork {
         Ok(jobs.iter().all(|job| unanswered.goes_behind(job)))
     }
 
-    /// The first window of the sources behind `window` that do not go behind the others. The rest of the queue is listed
-    /// once, without its texts.
+    /// The first window of the sources behind `window` that had the fewest rests, where each of `window` had more. The rest of
+    /// the queue is listed once, without its texts.
     fn others_behind(
         &self,
         window: &[CaptureJob],
@@ -2161,9 +2161,11 @@ impl CaptureWork {
             .map_err(|_| "store_failed")?;
         let others: Vec<_> = {
             let state = self.native.lock().expect("native capture leases mutex");
-            let is_other = |ripe: &&RipeSource| !state.unanswered.would_go_behind(ripe);
+            let rests_of = |ripe: &RipeSource| state.unanswered.rests_of_ripe(ripe);
+            let of_window = window.iter().map(|job| state.unanswered.rests_behind(job));
+            let (fewest, of_window) = (ripe.iter().map(rests_of).min(), of_window.min());
             ripe.iter()
-                .filter(is_other)
+                .filter(|ripe| fewest < of_window && Some(rests_of(ripe)) == fewest)
                 .map(|ripe| ripe.rowid)
                 .collect()
         };

@@ -4851,6 +4851,9 @@ mod tests {
         let freeze = ("[]", u32::MAX);
         let ended = store.refuse_memory_capture_commit(row, freeze, "kernel_write_refused", 0, 60);
         assert_eq!(ended.unwrap(), CaptureRefusal::Abandoned);
+        let kept = queue_as_it_stands(&store);
+        let ended = r#"["native-1","/project","",null,null,60,"kernel_write_refused"]"#;
+        assert_eq!(kept, [ended], "neither the text nor the plan");
     }
 
     /// A store that is opened again while a plan of a source is frozen counts its plans from zero: eight more that meet a
