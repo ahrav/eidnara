@@ -1193,7 +1193,7 @@ pub(crate) fn without_given_files(row: &Value) -> Option<Value> {
         None => "/message/content".to_owned(),
     };
     let text = row.pointer(&at)?.as_str()?;
-    let cut = crate::wire::with_its_size(text, &given_files_place(text, false)?)?;
+    let cut = crate::wire::with_its_size(text, &given_files_place(text, false)?, false)?;
     let mut row = row.clone();
     *row.pointer_mut(&at)? = Value::String(cut);
     Some(row)
@@ -2530,7 +2530,7 @@ mod tests {
             let place = ends.map(|(from, to)| from..to - 1);
             assert_eq!(given_files_place(&text, goes_on), place, "{marked}");
             if let Some(place) = place.filter(|_| !goes_on) {
-                let cut = crate::wire::with_its_size(&text, &place).unwrap();
+                let cut = crate::wire::with_its_size(&text, &place, false).unwrap();
                 let again = given_files_place(&cut, false).map(|place| &cut[place.end..]);
                 assert_eq!(again, Some(&text[place.end..]), "{cut}");
             }

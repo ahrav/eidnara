@@ -204,7 +204,8 @@ impl FlatBlock {
 
     /// The text of a shell line of the user's, or of a user's text that holds what was read of a file they gave, transient or not, [`with_its_size`]. Empty where the place is and the block holds no text, as a picture. `None` for any other block, and where the place does not fit the text.
     pub(crate) fn line_without_output(&self) -> Option<String> {
-        with_its_size(self.text(), self.wire.result_place()?)
+        let is_attached = crate::chunk_text::is_attached_by_an_editor(&self.wire);
+        with_its_size(self.text(), self.wire.result_place()?, is_attached)
     }
 
     /// What a row, the summarizer and a selection are given of `input`, the arguments of a call that is the block: nothing where the call stands in a transient answer.
@@ -257,10 +258,14 @@ pub(crate) fn around<'t>(text: &'t str, place: &std::ops::Range<usize>) -> [&'t 
 }
 
 /// `text` with the size of what stands at `place` in its place, or whole where nothing does. `None` where the place does not
-/// fit. An address that holds the content above what an editor attached goes with it and is not counted.
-pub(crate) fn with_its_size(text: &str, place: &std::ops::Range<usize>) -> Option<String> {
+/// fit. Of a text that an editor attached, an address above it that holds the content goes with it and is not counted.
+pub(crate) fn with_its_size(
+    text: &str,
+    place: &std::ops::Range<usize>,
+    is_attached: bool,
+) -> Option<String> {
     let held = text.get(place.clone())?;
-    let is_ahead = place.start == 0 && held.starts_with("[data:");
+    let is_ahead = is_attached && place.start == 0 && held.starts_with("[data:");
     let address = is_ahead.then(|| held.find('\n')).flatten();
     let bytes = held.len() - address.map_or(0, |end| end + 1);
     let [ahead, behind] = around(text, place);

@@ -232,7 +232,9 @@ pub(crate) fn without_given_files(message: &Value) -> Option<Value> {
     let parts = cut["parts"].as_array_mut()?.iter_mut().zip(given);
     for (part, _) in parts.filter(|(_, is_given)| *is_given) {
         if let Some(text) = part["text"].as_str().filter(|_| part["type"] == "text") {
-            part["text"] = crate::wire::with_its_size(text, &what_was_read(part, text))?.into();
+            let is_attached = is_editor_attachment(part.get("metadata"));
+            let place = what_was_read(part, text);
+            part["text"] = crate::wire::with_its_size(text, &place, is_attached)?.into();
         } else {
             part["url"] = "data:".into();
         }
@@ -1807,10 +1809,11 @@ pub(crate) mod tests {
     }
 
     /// The line above what an editor attached is its name, unless it holds the content itself. Then it goes, and the size is that of
-    /// what stands below it.
+    /// what stands below it. A file that OpenCode read has no such line, so the whole of it is counted, whatever its first line is.
     #[test]
     fn the_name_of_an_attachment_is_kept_and_no_address_that_holds_it() {
         for (text, shown) in [
+            ("[data:x\nA", "[output withheld; bytes=9]"),
             ("[/w/a:4]\nten", "[/w/a:4]\n[output withheld; bytes=3]"),
             (
                 "[https://example.com/a]\nten",
@@ -1826,17 +1829,21 @@ pub(crate) mod tests {
             ),
             ("[/w/a]\n", "[/w/a]\n"),
         ] {
-            let part =
-                json!({ "type": "text", "text": text, "metadata": { "eidnara-attachment": true } });
-            let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [part] });
+            let line = json!({ "type": "text", "text": READ_OF_A_GIVEN_FILE, "synthetic": true });
+            let part = match shown.ends_with("=9]") {
+                true => json!({ "type": "text", "text": text, "synthetic": true }),
+                false => {
+                    json!({ "type": "text", "text": text, "metadata": { "eidnara-attachment": true } })
+                }
+            };
+            let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [line, part] });
             assert_eq!(
-                without_given_files(&row).unwrap()["parts"][0]["text"],
+                without_given_files(&row).unwrap()["parts"][1]["text"],
                 shown
             );
-            let message = decode_opencode(&[row]).messages.remove(0);
-            let block = &message.ck.content()[0];
-            let cut = crate::wire::with_its_size(text, block.given_file.as_deref().unwrap());
-            assert_eq!(cut.as_deref(), Some(shown));
+            let message = Arc::new(decode_opencode(&[row]).messages.remove(0));
+            let block = &crate::wire::project_messages(&[message]).unwrap().blocks[1];
+            assert_eq!(block.line_without_output().as_deref(), Some(shown));
         }
     }
 

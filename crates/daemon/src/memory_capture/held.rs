@@ -88,7 +88,7 @@ impl Offered {
         let share = |at: usize| at.saturating_sub(lead.len()).min(text.len());
         let share = share(place.start)..share(place.end);
         let is_left = share.len() < text.len();
-        if let Some(cut) = crate::wire::with_its_size(text, &share) {
+        if let Some(cut) = crate::wire::with_its_size(text, &share, false) {
             *text = cut;
         }
         is_left

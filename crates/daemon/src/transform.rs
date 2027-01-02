@@ -8887,7 +8887,8 @@ fn message_to_carry(
             // Behind the summary the row is served, which can hold the size of a given file in the file's place.
             let place = (block.given_file.as_ref()).filter(|_| message.ordinal < coverage);
             let cut = place.zip(stored.get(&index)).and_then(|(place, row)| {
-                let cut = wire::with_its_size(text, place)?;
+                let is_attached = crate::chunk_text::is_attached_by_an_editor(block);
+                let cut = wire::with_its_size(text, place, is_attached)?;
                 (kept(row) == kept(&&*cut)).then_some(Cow::Owned(cut))
             });
             let text = cut.unwrap_or(Cow::Borrowed(text.as_str()));
