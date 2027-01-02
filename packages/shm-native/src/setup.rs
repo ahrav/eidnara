@@ -660,12 +660,18 @@ mod tests {
         // SAFETY: geteuid takes no arguments and cannot fail.
         let own = unsafe { libc::geteuid() };
         for (host, hears) in [(Some(own + 1), false), (Some(own), true), (None, true)] {
-            let budget = Duration::from_millis(200);
-            let refused = begin_connect(&socket, host, &[0; 32], &[1; 16], "v", budget);
+            let (refused, heard) = std::thread::scope(|scope| {
+                // The end of the dialed socket ends the handshake, so the budget decides nothing here.
+                let hear = scope.spawn(|| {
+                    let (mut dialed, _) = listener.accept().expect("the dial");
+                    dialed.read(&mut [0; 1]).expect("read")
+                });
+                let budget = Duration::from_secs(60);
+                let refused = begin_connect(&socket, host, &[0; 32], &[1; 16], "v", budget);
+                (refused, hear.join().expect("the listener"))
+            });
             let refused = refused.err().expect("nobody answers");
             assert_eq!(is_identity_mismatch(&refused), !hears, "{host:?}");
-            let (mut dialed, _) = listener.accept().expect("the dial");
-            let heard = dialed.read(&mut [0; 1]).expect("read");
             assert_eq!(heard == 1, hears, "{host:?}");
         }
         std::fs::remove_dir_all(&directory).expect("clean up");
