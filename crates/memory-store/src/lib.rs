@@ -807,9 +807,12 @@ pub struct HistorySummarizerChunkRetry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chunk_head: Option<String>,
     pub failures: u32,
-    /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text.
+    /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text. One that the harness's limit on a request ended is such a firing and adds no failure.
     #[serde(default)]
     pub overruns: u32,
+    /// Of `overruns`, the firings that a harness's limit on a request to one provider ended, by that provider's place in the host's list of those that the daemon calls, whose order this field goes by: the limit in milliseconds, and how many. A pass that brings another limit for that provider forgets them. The others, which ended at the daemon's own limit or at the host's, stay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_short: Option<[Option<(u32, u8)>; 4]>,
     #[serde(default)]
     pub model_chain_digest: String,
     /// The configured chunk token budget the failures were counted under; a lowered budget presents a smaller chunk, so the count starts over.
@@ -16636,7 +16639,10 @@ impl MemoryStore {
                 if published_legacy > 0 {
                     meta.legacy_history_segment_seqs = None;
                 }
+                // A cooldown that stood through the run stands behind its publication: only a run that asked no model has one.
+                let cooldown = meta.history_summarizer.failure_backoff_at_ms;
                 meta.history_summarizer = meta.history_summarizer.cleared_of_in_flight_firing();
+                meta.history_summarizer.failure_backoff_at_ms = cooldown;
                 let first_appended_sequence = next_history_segment_sequence_tx(tx, session_id)?;
                 let published_sequence = (!history_segments.is_empty())
                     .then(|| first_appended_sequence - 1 + history_segments.len() as i64);
@@ -31206,6 +31212,7 @@ mod tests {
                     chunk_head: None,
                     failures: 3,
                     overruns: 0,
+                    held_short: None,
                     model_chain_digest: "chain".to_string(),
                     token_budget: 8_000,
                 }),
@@ -31354,6 +31361,7 @@ mod tests {
                 chunk_head: None,
                 failures: 3,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: "chain".to_string(),
                 token_budget: 8_000,
             }),
