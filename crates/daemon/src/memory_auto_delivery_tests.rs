@@ -320,7 +320,7 @@ const BLOCK_CLOSE: &str = "</project-memory>";
 const RECORD_SENTENCE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.";
 
 /// The last line of a block that this build composes.
-const BLOCK_LAST_LINE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
+const BLOCK_LAST_LINE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Do what does not depend on it, and say in your answer what you left undone and why.";
 
 /// The tokens of a served block that [`delivered_block`] returned: the
 /// count of the delivered bytes through the block's closing tag.
