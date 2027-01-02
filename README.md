@@ -1555,10 +1555,7 @@ Where the store is put back from an earlier copy or made anew, the references st
 answer says so: the host hands each record in again and retires again what it retired since. A hand-in of every record
 takes out no reference of a record that is gone. A host that kept no list of those retires each one that a Find names
 and whose record its own fetch shows to be deleted or out of the principal's reach; until then it stands. A fetch that
-fails for another cause, or for one reader of several, retires nothing. To see whether a store is an earlier copy, a host
-can hand in one reference more for each principal, once each round of its hand-ins is answered: under a key of no record,
-with its own count of the rounds as the `revision` and one word that nobody asks for as its field. A Find for that word
-then names the last round that the store holds. A delete that was cut short can leave this reference and take others.
+fails for another cause, or for one reader of several, retires nothing.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name the contract, the build and the host, to which the crates of the default branch add `case_set`, below:
