@@ -1,0 +1,18 @@
+$ eidnara-host start -> exit 0 running/started
+write W1 put -> {"request_id":"A-2","outcome":"written","key":"mem_8a7e8c359c5b7ae5d91c5af060e03f35","revision":1}
+write W2 correct -> {"request_id":"A-3","outcome":"written","key":"mem_8a7e8c359c5b7ae5d91c5af060e03f35","revision":2}
+before the kill: Find "quillfen" -> find[0] memory:complete/current; Find "brindlemoor" -> find[1] memory:complete/current; Read revision 1 -> changed mem_8a7e8c35@2; Read revision 2 -> content "the brindlemoor marker lives in harbor two"
+the daemon (pid 419360) is ended by SIGKILL. kernel.sqlite 892928 bytes sha256 c52ca8b6d406ef43…; kernel.sqlite-wal 1017672 bytes sha256 6fd999ad3a877e0a…; acknowledged-commits 32 bytes sha256 2af61e3708f85b7a…
+the log holds 247 frames; the order: the read of frame 5 at offset 16512 answers zeros once, the second time the daemon reads it
+$ eidnara-host start -> exit 0 running/started
+the library: pread of eidnara/context/kernel/kernel.sqlite-wal 4120 bytes off=16512;plan=1 answered zeros
+$ eidnara-host status -> running/kernel_unavailable readiness.kernel:fail/kernel_unavailable
+a gateway: Find "quillfen" -> find[0] memory:unavailable; Find "brindlemoor" -> find[0] memory:unavailable; Read revision 1 -> unavailable; Read revision 2 -> unavailable
+the daemon's log: 2027-01-02T11:20:23Z daemon: kernel store open failed after 0.02s: kernel store identity could not be established safely: "<root>/data/eidnara/context/kernel/kernel.sqlite"; to run without it, close every harness, stop the daemon, move the kernel directory aside, then open a harness again, or start the daemon where no harness does; the store then starts empty
+on disk now: kernel.sqlite 892928 bytes sha256 c52ca8b6d406ef43…; kernel.sqlite-wal 1017672 bytes sha256 6fd999ad3a877e0a…; acknowledged-commits 32 bytes sha256 2af61e3708f85b7a…
+$ eidnara-host stop -> exit 0 stopped/stopped
+on disk, stopped: kernel.sqlite 892928 bytes sha256 c52ca8b6d406ef43…; kernel.sqlite-wal 1017672 bytes sha256 6fd999ad3a877e0a…; acknowledged-commits 32 bytes sha256 2af61e3708f85b7a…
+$ eidnara-host start (no read is changed from here on) -> exit 0 running/started
+$ eidnara-host status -> running/healthy
+a gateway: Find "quillfen" -> find[0] memory:complete/current; Find "brindlemoor" -> find[1] memory:complete/current; Read revision 1 -> changed mem_8a7e8c35@2; Read revision 2 -> content "the brindlemoor marker lives in harbor two"
+the daemon's log: 2027-01-02T11:20:23Z daemon: kernel store open failed after 0.02s: kernel store identity could not be established safely: "<root>/data/eidnara/context/kernel/kernel.sqlite"; to run without it, close every harness, stop the daemon, move the kernel directory aside, then open a harness again, or start the daemon where no harness does; the store then starts empty
