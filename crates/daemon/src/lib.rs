@@ -6597,8 +6597,8 @@ impl HandlerCore {
     }
 
     /// Marks the run of `token` as waited for, and says whether a request has waited for it before. A run that has ended
-    /// has no entry to mark, and the wait for it ends at once. A run that is told to stop counts as waited for by nobody:
-    /// it only ends, so the pass that meets it waits for that end and can begin the next run for its own request.
+    /// has no entry to mark, and the wait for it ends at once. The stop of a run takes its mark away once
+    /// (`handle_summary_cancel`), so one pass behind the stop waits for the run's end and can begin the next run.
     fn mark_history_summarizer_run_waited_for(&self, session_id: &str, token: &Arc<()>) -> bool {
         let mut live = self
             .live_history_summarizer_sessions
@@ -6606,9 +6606,7 @@ impl HandlerCore {
             .expect("live history_summarizer mutex");
         live.get_mut(session_id)
             .filter(|run| Arc::ptr_eq(&run.token, token))
-            .is_some_and(|run| {
-                std::mem::replace(&mut run.waited_for, true) && !run.stopped.is_cancelled()
-            })
+            .is_some_and(|run| std::mem::replace(&mut run.waited_for, true))
     }
 
     fn try_claim_live_history_summarizer_session(
@@ -8826,15 +8824,17 @@ impl HandlerCore {
     /// answer waits for within [`history_summarizer::CANCELLED_RUN_BOUND`], so that the next pass can begin a run. A run of
     /// an earlier process that is followed here goes on. The lineage question is asked once more ahead of the act. The run
     /// to end is the one that is live as the call comes in: one that has the session's place behind the questions was
-    /// asked of nobody, and goes on.
+    /// asked of nobody, and goes on. The first stop of a run takes away the mark that a request has waited for it: the run
+    /// only ends from here on, so one emergency pass behind the stop waits for that end and can begin the next run.
     async fn handle_summary_cancel(
         &self,
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
         let asked = Some(self.first_marks());
-        let named = request.get("session_id").and_then(Value::as_str);
-        let waited = named.and_then(|session| self.live_history_summarizer_run(session));
+        let named = self.management_binding(channel, request, "session.summary.cancel");
+        let waited = named.ok().map(|(session, _)| session);
+        let waited = waited.and_then(|session| self.live_history_summarizer_run(&session));
         let bound = self.bound_session(channel, request, "session.summary.cancel");
         let (session_id, binding) = match bound.await {
             Ok(scope) => scope,
@@ -8846,10 +8846,11 @@ impl HandlerCore {
         let live = self.live_history_summarizer_sessions.lock();
         let ended = live
             .expect("live history_summarizer mutex")
-            .get(&session_id)
+            .get_mut(&session_id)
             .zip(waited)
             .filter(|(run, (token, _))| Arc::ptr_eq(token, &run.token))
             .map(|(run, (_, ended))| {
+                run.waited_for &= run.stopped.is_cancelled();
                 run.stopped.cancel();
                 ended
             });
@@ -60435,6 +60436,12 @@ mod tests {
             assert!(ended.model_failures.is_none(), "{held}");
             assert!(store.load_history_segments("ses").unwrap().is_empty());
 
+            // What the stopped run had ready leaves the runner's queue, and the next run has an answer of its own there:
+            // the summary that is stored is the one made anew.
+            let asked = producer.prompts.lock().unwrap()[0].clone();
+            let (from, to) = prompt_ordinal_range(&asked).unwrap();
+            let anew = history_summarizer_output(from, to, "made anew");
+            *producer.outputs.lock().unwrap() = [anew].into();
             producer.block_output.store(false, Ordering::SeqCst);
             let next = call_transform(&handler, big_messages()).await;
             assert_eq!(
@@ -60443,9 +60450,11 @@ mod tests {
                 "{held}: {next}"
             );
             first_segment_title(&store).await;
+            assert_eq!(producer.starts.load(Ordering::SeqCst), 2, "{held}");
             let served = call_transform(&handler, big_messages()).await;
             let served = serde_json::to_string(&served["messages"]).unwrap();
             assert!(served.contains("<session-history>"), "{held}: {served}");
+            assert!(served.contains("made anew"), "{held}: {served}");
         }
     }
 
@@ -60516,10 +60525,13 @@ mod tests {
         let fired = call_transform(&handler, big_messages()).await;
         assert_eq!(fired["history_summarizer"]["fired"], json!(true), "{fired}");
         wait_for_count(&producer.connects, 1).await;
+        let row = || store.load("ses").unwrap().row_version;
+        let before = row();
         let stopped = stopped_ses(&handler).await;
         assert_eq!(stopped, json!({ "ok": true, "cancelled": true }));
         let live = &handler.live_history_summarizer_sessions;
         assert!(live.lock().unwrap().is_empty());
+        assert_eq!(row(), before, "the stop wrote the session's row");
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
         assert!(producer.cancels.lock().unwrap().is_empty());
         let left = store.load("ses").unwrap().meta.history_summarizer;
@@ -60967,14 +60979,15 @@ mod tests {
     }
 
     /// The runner refuses the cancel of a run that a stop ends, so its model can still be at work. As behind the bound, the
-    /// row keeps naming the run, and the next pass follows it again and begins no second one. It rejects a stop that
-    /// frees the row behind a cancel that nobody confirmed.
+    /// row keeps naming the run, and the next pass follows it again and begins no second one. The run of a wrapup is kept
+    /// the same way, and the wrapup is told that the cancel was not confirmed. It rejects a stop that frees the row behind
+    /// a cancel that nobody confirmed, and one that tells the wrapup's caller of a run that has stopped.
     #[tokio::test(flavor = "current_thread")]
     async fn a_stopped_run_whose_cancel_the_runner_refuses_is_followed_again() {
+        let refused = || HistorySummarizerProducerError::Protocol("no room".to_string());
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir) = held_firing(&producer).await;
-        let refused = HistorySummarizerProducerError::Protocol("no room".to_string());
-        producer.cancel_errors.lock().unwrap().push_back(refused);
+        producer.cancel_errors.lock().unwrap().push_back(refused());
         assert_eq!(stopped_ses(&handler).await["cancelled"], json!(true));
         assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
         let kept = store.load("ses").unwrap().meta.history_summarizer;
@@ -60983,6 +60996,19 @@ mod tests {
         let followed = &next["history_summarizer"]["no_fire"];
         assert_eq!(followed, "reattaching", "{next}");
         assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, wrapup) =
+            wrapup_whose_run_waits(&producer, HeldCall::Output).await;
+        producer.cancel_errors.lock().unwrap().push_back(refused());
+        assert_eq!(stopped_ses(&handler).await["cancelled"], json!(true));
+        let told = tokio::time::timeout(TEST_WAIT_BUDGET, wrapup).await;
+        let told = tool_body(told.expect("the wrapup ends with its wait").unwrap());
+        let said = told["summary"].as_str().unwrap_or_default();
+        assert!(said.contains("did not confirm the cancel"), "{told}");
+        let kept = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(kept.state, HistorySummarizerPhase::AwaitingProducer);
+        assert_eq!(kept.counters.invalidated, 0);
     }
 
     /// A run that this process follows again behind a restart is cancelled whether its state is still asked for or its
@@ -62208,22 +62234,48 @@ mod tests {
                 "second is answered at once"
             ]
         );
-        // A run that is told to stop only ends, and its runner can take longer for that than the answer to the stop waits.
-        // The request behind the stop waits its own time for that end, though the stopped one has waited for the run, and
-        // begins the next run in the same pass. It rejects a mark that counts for such a run, behind which the request
-        // would wait for the end alone and go out with no summary.
-        window.producer.block_cancel.store(true, Ordering::SeqCst);
-        let live = &window.handler.live_history_summarizer_sessions;
-        live.lock().unwrap()[window.session].stopped.cancel();
-        let mut next = Box::pin(window.request("next", FullWindow::AT_THE_WALL));
-        tokio::select! {
-            answer = &mut next => panic!("{answer}"),
-            () = window.comes_to("next waits") => {}
+    }
+
+    /// A run that is told to stop only ends, and its runner can take longer for that than the answer to the stop waits.
+    /// One request behind the stop waits its own time for that end, though the stopped one has waited for the run, and
+    /// where the end comes in that time it begins the next run in the same pass. The wait is given once: not to a
+    /// second pass while the run still ends, and not anew by a second stop. It rejects a mark that stands through the
+    /// stop, behind which the request would wait for the end alone and go out with no summary, and one that counts
+    /// for no pass while the run ends, which holds every request for three seconds more.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn one_emergency_pass_behind_a_stop_waits_for_the_end_of_the_stopped_run() {
+        for (session, ends_in_time) in [("ses-stop-ends-soon", true), ("ses-stop-ends-late", false)]
+        {
+            let window = FullWindow::with_held_runs(session);
+            let starter = window.request("starter", FullWindow::AT_THE_WALL).await;
+            assert_eq!(starter["history_summarizer"]["fired"], true, "{starter}");
+            window.producer.block_cancel.store(true, Ordering::SeqCst);
+            let stop = || {
+                let stop = status_of("session.summary.cancel", json!(session));
+                call_dispatch_request_on_channel(&window.handler, FullWindow::CHANNEL, stop)
+            };
+            assert_eq!(stop().await["cancelled"], json!(true), "{session}");
+            window.take_events();
+            let mut next = Box::pin(window.request("next", FullWindow::AT_THE_WALL));
+            tokio::select! {
+                answer = &mut next => panic!("{answer}"),
+                () = window.comes_to("next waits") => {}
+            }
+            if ends_in_time {
+                window.producer.block_cancel.store(false, Ordering::SeqCst);
+                window.producer.notify.notify_waiters();
+                let next = next.await;
+                assert_eq!(next["history_summarizer"]["fired"], true, "{next}");
+                continue;
+            }
+            let next = next.await;
+            assert_eq!(next["history_summarizer"]["no_fire"], "busy", "{next}");
+            assert_eq!(stop().await["cancelled"], json!(true), "{session}");
+            window.take_events();
+            let again = window.request("again", FullWindow::AT_THE_WALL).await;
+            assert_eq!(again["history_summarizer"]["no_fire"], "busy", "{again}");
+            assert_eq!(window.take_events(), ["again is answered at once"]);
         }
-        window.producer.block_cancel.store(false, Ordering::SeqCst);
-        window.producer.notify.notify_waiters();
-        let next = next.await;
-        assert_eq!(next["history_summarizer"]["fired"], true, "{next}");
     }
 
     /// Rejects a mark by the session's id alone: a request that met a run which has ended by its wait marks no newer one.

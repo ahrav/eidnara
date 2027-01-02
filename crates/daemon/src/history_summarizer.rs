@@ -306,6 +306,11 @@ pub enum HistorySummarizerStateError {
     /// The person stopped the request that waited for the run's summary (`session.summary.cancel`).
     #[error("stopped with the request that waited for it")]
     Stopped,
+    /// The same, where the model runner has not confirmed the cancel. The row keeps naming the run.
+    #[error(
+        "stopped with the request that waited for it, but the model runner did not confirm the cancel: the model can still be at work, and the next request follows its run again"
+    )]
+    StopUnconfirmed,
     #[error("store: {0}")]
     Store(MemoryStoreError),
     #[error("publish: {0}")]
@@ -2547,7 +2552,7 @@ async fn retirement(retired: Option<&CancellationToken>) {
 /// Ends the run that `awaiting` waits for, since its summary can be stored nowhere. The row goes to idle without a
 /// cooldown, so the next pass can begin a run, and only while it holds this run. A cancel that failed can leave the
 /// model at work with nothing else that names the run, so the log does.
-/// Where the runner has not confirmed the cancel of a run with no fence of its caller, the row keeps naming the run: the model can still be at work, so the next pass follows that run again and begins no second one.
+/// Where the runner has not confirmed the cancel of a run with no fence of its caller, or of a run that a stop ends, the row keeps naming the run: the model can still be at work, so the next pass follows that run again and begins no second one. Such a stop says that it was not confirmed.
 async fn end_retired_run<P>(
     producer: &mut P,
     request: &HistorySummarizerFireRequest<'_>,
@@ -2564,9 +2569,13 @@ where
     let cancelled = producer.cancel(run_id).await;
     log_cleanup_failure(session_id, &format!("cancel of run {run_id}"), &cancelled);
     live_run.lock().await.take_if(|_| cancelled.is_ok());
-    if request.publication_fence.is_none() && !cancellation_confirmed_stopped(&cancelled) {
+    let is_stopped = matches!(refusal, HistorySummarizerStateError::Stopped);
+    if (is_stopped || request.publication_fence.is_none())
+        && !cancellation_confirmed_stopped(&cancelled)
+    {
         close_and_log(producer, session_id).await;
-        return refusal.into();
+        let unconfirmed = HistorySummarizerStateError::StopUnconfirmed;
+        return if is_stopped { unconfirmed } else { refusal }.into();
     }
     let class = match refusal {
         HistorySummarizerStateError::Stopped => AbandonClass::Invalidated,
