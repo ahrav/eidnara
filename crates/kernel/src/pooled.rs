@@ -105,13 +105,18 @@ impl<'a> PooledConnection<'a> {
             }
         }
         drop(state);
-        Ok(Self {
+        Ok(Self::new(connection, slot))
+    }
+
+    /// Hands out `connection` as it stands, whether its slot is marked or not.
+    pub(crate) fn new(connection: MutexGuard<'a, Connection>, slot: &'a Mutex<SlotState>) -> Self {
+        Self {
             connection,
             slot,
             errors_at_take: corrupt_class_errors(),
             is_held: false,
             on_its_thread: std::marker::PhantomData,
-        })
+        }
     }
 
     /// Ends each statement on this connection that runs on once `limit` is over.

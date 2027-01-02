@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import { shownFilePath, shownPlainText } from "../../config/schema/eidnara";
 import type { HarnessId } from "../harness";
 import {
@@ -7,8 +8,9 @@ import {
     selectAwsSource,
 } from "../host-client/aws-source";
 import { logFact } from "../logger";
-import { REST } from "../notice-limit";
+import { NEW_STORE_TITLE, REST } from "../notice-limit";
 import { readRegularFileSync } from "../regular-file";
+import { DISPLAY_UNSAFE, shellQuote } from "../shell-quote";
 import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
 import {
     OTHER_INSTALL_REMEDY,
@@ -205,6 +207,35 @@ export const SESSION_UNRESOLVED_NOTICE =
     "Eidnara leaves this session's requests as they are, so the session goes on here without Eidnara's summaries and " +
     "memory (session_unresolved):";
 
+/** What the log has of a {@link newStoreNotice}. It names no path. */
+const NEW_STORE_LOGGED = "Eidnara found no store and begins a new, empty one.";
+const NEW_STORE_LEAD = "Eidnara found no store at ";
+
+/**
+ * Of a start that found no store in `directory` and begins one there. The command names the data root, so it meets the daemon
+ * of that start from any shell; where a root does not stand in a command as it is shown, the harness's variables are named. A
+ * text of more than `limit` characters, by default those of a toast, has the end of `directory` alone.
+ */
+export const newStoreNotice = (directory: string, limit = 512): string => {
+    const root = dirname(dirname(directory));
+    const stop =
+        DISPLAY_UNSAFE.test(root) || root.includes("'")
+            ? "`eidnara daemon stop` with its HOME and XDG_DATA_HOME"
+            : `\`XDG_DATA_HOME=${shellQuote(root)} eidnara daemon stop\``;
+    const about = (shown: string): string =>
+        `${NEW_STORE_LEAD}${shown} and begins a new, empty one. If you had memory here before, its disk may not be mounted, or ` +
+        `\`XDG_DATA_HOME\` is not set as it was then: close every harness and run ${stop}. Once it says ` +
+        "`(stopped)` or `(already_stopped)`, mount the disk or set the variable, and open the harness again. What was saved until then " +
+        "stays in the new store.";
+    const room = limit - about("").length;
+    const shown = shownFilePath(directory, room);
+    return about(shown.length > room ? shownFilePath(directory, room - 1) : shown);
+};
+
+/** The title of a {@link newStoreNotice}, with which Eidnara is not off, or `undefined` of another notice. */
+export const newStoreTitle = (notice: string): string | undefined =>
+    notice.startsWith(NEW_STORE_LEAD) ? NEW_STORE_TITLE : undefined;
+
 /** Why the daemon composed no project memory where the user can do something about its Kernel store. */
 export type KernelStoreRefusal = "store_unsupported" | "store_unavailable";
 
@@ -319,6 +350,8 @@ export function createStartRefusalAnnouncer(
                 CONNECTION_FILE_ABSENT_NOTICE,
             ),
         network: (notice: string) => once("network", notice),
+        newStore: (directory: string) =>
+            once("new store", newStoreNotice(directory), false, NEW_STORE_LOGGED),
         kernelRefused: (refusal: KernelStoreRefusal) =>
             once(`kernel ${refusal}`, KERNEL_NOTICES[refusal]),
         listen(listener: NonNullable<typeof deliver>): void {
