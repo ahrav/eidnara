@@ -697,6 +697,10 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 "waits",
                 "work_turns",
             ];
+            // OpenCode names each session by a call of its own behind the session's first turn, in every arm alike.
+            const named = WORKFLOW.projects[age].sessions.filter(([of]) => of && !("task" in of));
+            const own = lived?.harness_history_calls ?? [];
+            expect(own.map(({ owner }) => owner)).toEqual(named.map(() => "harness"));
             // The fixture's own route reads the store and keeps no index.
             expect(lived?.indexes).toEqual([]);
             expect(main.scores(means, age).indexes).toEqual([]);
