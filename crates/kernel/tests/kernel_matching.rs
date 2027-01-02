@@ -1059,6 +1059,27 @@ fn a_walk_reads_the_rows_of_its_readers_scopes_beside_any_number_of_principals()
     }
 }
 
+/// A walk reads the rows of its reader's scopes alone beside any number of scopes that may name the project and that
+/// nothing but their judge rules out: 600 principals of names beyond ASCII, whose `entity` terms settle nothing in the
+/// listing. A principal is served her own row and the shared one, and a reader with none the shared one, each under a
+/// budget of those rows and one more for each scope, where a walk by the commits steps to each principal's row.
+#[test]
+fn a_walk_reads_the_rows_of_its_readers_scopes_beside_any_number_that_the_judge_alone_rules_out() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_scopes(root.path(), 1);
+    let names: Vec<String> = (0..600).map(|index| format!("é-{index}")).collect();
+    insert_principals(&store, &names);
+    let scopes: Vec<String> = names.iter().map(|name| format!("scope-{name}")).collect();
+    commit_under(&store, "own", &scopes);
+    let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
+    let hers = everyone.clone().with_entity("principal:é-7");
+    let [own, shared] = ["object-own-scope-é-7", "object-rows-scope-a-0"].map(str::to_string);
+    store.set_matching_walk_rows_for_test(2);
+    assert_eq!(walk_of(&store, &everyone), (true, vec![shared.clone()]));
+    store.set_matching_walk_rows_for_test(4);
+    assert_eq!(walk_of(&store, &hers), (true, vec![own, shared]));
+}
+
 /// A store of one shared scope of `alpha` and `principals` principals, `p-0` and on, with one decision under each
 /// scope, and the first principal as a reader.
 fn store_of_principals(root: &std::path::Path, principals: usize) -> (KernelStore, ProjectScope) {
