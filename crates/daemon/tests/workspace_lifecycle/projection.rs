@@ -198,9 +198,10 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     daemon.shutdown().await;
 }
 
-/// A rebuilt family keeps the receipt of the one ahead of it, with the address of each source of that time, and a disable
-/// compares the receipt with the Kernel's sources again. Behind an erase that overwrote one of these addresses the disable
-/// still ends the family. It rejects a comparison that takes the overwritten address for damage.
+/// A rebuilt family keeps the receipt of the one ahead of it, and a disable compares that with the Kernel's sources again. Of
+/// an ended source the receipt names no address. One that an earlier release made does, and behind an erase that overwrote
+/// the address in the Kernel the disable still ends the family. It rejects a receipt that names the address, and a comparison
+/// that takes an overwritten one for damage.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_names() {
     let daemon = start().await;
@@ -216,8 +217,18 @@ async fn search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_
     let texts = [prose("note", 12), prose("notewhy", 12)];
     assert_eq!(traces(daemon.data_home(), &texts), (0, 0));
     let address = sha256_hex(texts[0].as_bytes());
-    let named = holding(&daemon.data_home().join(FAMILIES), &[&address]);
-    assert!(!named[0].is_empty(), "the family's receipt names the text");
+    let families = daemon.data_home().join(FAMILIES);
+    let named = || holding(&families, &[&address]).remove(0);
+    assert_eq!(named(), Vec::<String>::new());
+    let family = holding(&families, &[&prose("kept", 12)]).remove(0);
+    let family = family.iter().find(|file| file.ends_with(".sqlite"));
+    let family =
+        rusqlite::Connection::open(families.join(family.expect("the family's database"))).unwrap();
+    let of_an_earlier_release = "UPDATE retirement_dispositions SET artifact_digest=?1
+                                  WHERE kind='source' AND invalidated_commit_seq IS NOT NULL";
+    assert!(family.execute(of_an_earlier_release, [&address]).unwrap() > 0);
+    drop(family);
+    assert!(!named().is_empty(), "the family's receipt names the text");
 
     let ask = |method| envelope(method, daemon.project(), json!({}));
     // A disable leaves its consumer registered where that has yet to pass a commit. The rebuild left the lifecycle's loop
@@ -240,7 +251,7 @@ async fn search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_
 
 /// A family built behind the erase can hold the text too: one built while a late publication of it was live. Its
 /// snapshot stands behind the erase's commit and ahead of the descriptor's end, and the erase asks for another. Behind
-/// `done` that one's receipt still names the text's address, and the family of one more rebuild does not.
+/// `done` no file of that one names the text's address.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_projection_that_took_up_a_late_publication_is_pending() {
     let daemon = start().await;
@@ -264,10 +275,8 @@ async fn a_projection_that_took_up_a_late_publication_is_pending() {
     assert_gone(daemon.data_home(), &texts);
 
     let address = sha256_hex(prose("note", 12).as_bytes());
-    let named = || holding(&daemon.data_home().join(FAMILIES), &[&address]).remove(0);
-    assert!(!named().is_empty(), "the family's receipt names the text");
-    rebuild(&daemon).await;
-    assert_eq!(named(), Vec::<String>::new());
+    let named = holding(&daemon.data_home().join(FAMILIES), &[&address]).remove(0);
+    assert_eq!(named, Vec::<String>::new());
     daemon.shutdown().await;
 }
 

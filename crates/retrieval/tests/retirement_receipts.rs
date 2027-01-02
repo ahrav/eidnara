@@ -56,10 +56,11 @@ fn through_and_dispositions(store: &SqliteStore) -> (i64, Vec<String>) {
         .unwrap()
 }
 
-/// The Kernel can overwrite the address of an ended source behind the receipt. The receipt then stands for that source
-/// where all else of its row is equal. Another digest, and another field beside an overwritten one, are corrupt.
+/// A receipt keeps no digest of a source that has ended, since an erase can have ended it. It stands for that source by all
+/// else of its row, whether the Kernel still tells the address or has overwritten it. Another digest of a live source or of
+/// a barrier, and another field, are corrupt. Rejects a receipt that keeps the digest.
 #[test]
-fn a_forgotten_address_is_the_one_digest_that_may_differ_from_the_receipt() {
+fn a_receipt_keeps_no_digest_of_an_ended_source() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path());
     let ended = |digest: String| ConsumerObligation {
@@ -82,9 +83,14 @@ fn a_forgotten_address_is_the_one_digest_that_may_differ_from_the_receipt() {
                 verify_receipt(conn, &receipt(5), &authority)
             };
             assert!(verify(forgotten()).unwrap());
+            assert!(verify(ended("a".repeat(64))).unwrap());
+            let keeps = "SELECT group_concat(kind || identity) FROM retirement_dispositions WHERE artifact_digest=?1";
+            let keeps = conn.query_row(keeps, ["a".repeat(64)], |row| row.get::<_, String>(0));
+            assert_eq!(keeps.as_deref(), Ok("barrierended,sourcelive"));
+            let live = ConsumerObligation { artifact_digest: "b".repeat(64), ..obligation("live", 5) };
+            let another = verify_receipt(conn, &receipt(5), &[kept.clone(), forgotten(), live]);
+            assert!(matches!(another, Err(ProjectionError::CorruptRow)));
             for differs in [
-                ended("b".repeat(64)),
-                ended(format!("{}{}", "0".repeat(32), "a".repeat(32))),
                 ConsumerObligation {
                     invalidated_commit_seq: None,
                     ..forgotten()

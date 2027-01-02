@@ -217,12 +217,6 @@ struct Scene {
 
 const KEPT: &str = "kept";
 
-/// The one table of a rebuilt family that holds the digest of an ended text: the receipt of the removal of the family
-/// ahead of it lists every source of the Kernel's census, the ended ones too, by digest. The `done` of an erase overwrites
-/// the digest in the census (`consumer_obligations.rs` of the Kernel) and not in a receipt that stands (`record_receipt`,
-/// `retirement.rs` of `retrieval`), so the current family keeps it until the next rebuild.
-const DIGEST_IN_FAMILY: &str = "retirement_dispositions";
-
 impl Scene {
     /// The scene with the text `ended` planted by `plant`, and what `plant` answers.
     async fn with<T>(ended: &str, plant: impl AsyncFnOnce(&KernelDaemon, i64) -> T) -> (Self, T) {
@@ -258,35 +252,27 @@ impl Scene {
     }
 }
 
-/// The family below `root` and its seed hold the citing memory, and `ended` stands in no cell of any. What stands today:
-/// the digest of `ended` stands in the table [`DIGEST_IN_FAMILY`] of one family, whose path this answers. A daemon may
-/// run meanwhile.
-fn assert_cells_without(root: &Path, ended: &str) -> String {
+/// The family below `root` and its seed hold the citing memory, and neither `ended` nor its digest stands in a cell of any. A
+/// daemon may run meanwhile.
+fn assert_cells_without(root: &Path, ended: &str) {
     assert_projected(root, &prose("citer", 12));
-    assert_eq!(cells(root, databases(root), ended), []);
-    let digest = cells(root, databases(root), &sha256_hex(ended.as_bytes()));
-    let [(family, table)] = &digest[..] else {
-        panic!("the digest in {digest:?}");
-    };
-    assert!(family.starts_with(FAMILIES) && table == DIGEST_IN_FAMILY);
-    family.clone()
+    for needle in [ended, &sha256_hex(ended.as_bytes())] {
+        assert_eq!(cells(root, databases(root), needle), []);
+    }
 }
 
-/// [`assert_cells_without`] of a home whose daemon has ended, and `ended` stands in no file of its projection. The files
-/// with the digest are the pages of the one table, in the family's database or still in its log. The same search finds
-/// those pages and the citing memory's text, so that it could find `ended`.
+/// [`assert_cells_without`] of a home whose daemon has ended, and neither `ended` nor its digest stands in a file of its
+/// projection. The same search finds the citing memory's text, so that it could find them.
 fn assert_family_without(root: &Path, ended: &str) {
-    let family = assert_cells_without(root, ended);
+    assert_cells_without(root, ended);
     let citer = projection_files(root, &prose("citer", 12));
     for place in [FAMILIES, SEEDS] {
         let found = citer.iter().any(|file| file.starts_with(place));
         assert!(found, "the citing memory's text in {citer:?}");
     }
-    assert_eq!(projection_files(root, ended), Vec::<String>::new());
-    let pages = [format!("{family}-wal"), family];
-    let files = projection_files(root, &sha256_hex(ended.as_bytes()));
-    let of_the_table = files.iter().all(|file| pages.contains(file));
-    assert!(of_the_table && !files.is_empty(), "{files:?}");
+    for needle in [ended, &sha256_hex(ended.as_bytes())] {
+        assert_eq!(projection_files(root, needle), Vec::<String>::new());
+    }
 }
 
 /// The Kernel of `copy`, which reads the capture `kept` that a live memory cites.
@@ -631,7 +617,7 @@ async fn delete_session(daemon: &KernelDaemon) {
 
 /// Behind the erase's `done`, the hex SHA-256 of the erased text stands in no file and in no cell of a store of the data
 /// home, nor in a copy of it, whole or split by a `/` behind its first two digits as an artifact's reference splits it.
-/// This home has no search projection, where it would stand in [`DIGEST_IN_FAMILY`]. Ahead of the erase the same search
+/// This home has no search projection. Ahead of the erase the same search
 /// finds both forms. It rejects an end that leaves the digest in a row or file, or in a copy alone.
 #[tokio::test]
 async fn an_erase_leaves_no_digest_of_the_erased_text() {

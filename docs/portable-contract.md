@@ -2370,8 +2370,8 @@ says so.
   guess of an erased text by that `request_digest`, where the writer made it over the text; the id of a captured memory
   is a digest too, over the text it was taken from among other members. Where the daemon published an erased
   text as an artifact, the SHA-256 of the published bytes can still stand in a search projection's receipt for the
-  removal of an earlier family until a rebuild behind the overwrite described in Section 7.16 of
-  `docs/host-wire-protocol.md`. A party
+  removal of an earlier family, on a build whose receipts keep the digests of ended sources, until a rebuild behind the
+  overwrite described in Section 7.16 of `docs/host-wire-protocol.md`. A party
   that holds the daemon's key and not the file is never answered that `request_digest`. A build whose host wire refuses
   a `kernel.commit` sent again behind the erase of the text it wrote, as Section 7.16 of `docs/host-wire-protocol.md`
   states, answers it no receipt of that commit. Each build from `eidnara-2026.12.27.2` on whose Section 7.16 does not

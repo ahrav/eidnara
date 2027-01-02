@@ -12,7 +12,7 @@ const FORGOTTEN: &str = "00000000000000000000000000000000";
 
 /// The address that [`KernelStore::forget_artifact_address`] writes in the place of a digest: the first half of the
 /// SHA-256 of the evidence's object id, and zeros. It has the form of a digest and tells nothing of the artifact.
-fn forgotten_address(object_id: &str) -> String {
+pub(crate) fn forgotten_address(object_id: &str) -> String {
     let id = crate::source_identity::identity_digest(object_id.as_bytes());
     format!("{}{FORGOTTEN}", &id[..64 - FORGOTTEN.len()])
 }

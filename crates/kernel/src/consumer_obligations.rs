@@ -1,5 +1,6 @@
 //! Bounded, fenced inventory for retiring a derived consumer without its database.
 
+use std::borrow::Cow;
 use std::num::{NonZeroU64, NonZeroUsize};
 
 use rusqlite::{TransactionBehavior, params};
@@ -19,12 +20,22 @@ pub struct ConsumerObligation {
 }
 
 impl ConsumerObligation {
-    /// Whether this fact of the census is the one `recorded` earlier: equal, but for the digest of a source whose address
-    /// was forgotten since.
+    /// The digest that a record of this fact keeps: of a source that has ended, a value made of its identity alone, as
+    /// [`crate::is_forgotten_address`] tells. An erase can have ended it, and the record outlasts the erase.
+    pub fn recorded_digest(&self) -> Cow<'_, str> {
+        match self.kind == "source" && self.invalidated_commit_seq.is_some() {
+            true => Cow::Owned(crate::cas::forgotten_address(&self.identity)),
+            false => Cow::Borrowed(&self.artifact_digest),
+        }
+    }
+
+    /// Whether this fact of the census is the one `recorded` earlier: equal, but for the digest of a source of which either
+    /// names the address of no artifact.
     pub fn confirms(&self, mut recorded: Self) -> bool {
+        let digests = [&self.artifact_digest, &recorded.artifact_digest];
         if self.kind == "source"
-            && is_forgotten_address(&self.artifact_digest)
-            && is_artifact_digest(&recorded.artifact_digest)
+            && digests.iter().all(|digest| is_artifact_digest(digest))
+            && digests.iter().any(|digest| is_forgotten_address(digest))
         {
             recorded.artifact_digest.clone_from(&self.artifact_digest);
         }

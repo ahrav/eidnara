@@ -115,11 +115,17 @@ impl RetirementCase {
             assert_eq!(conn.query_row("SELECT generation_id,old_consumer_id,old_family,selected_family,through_commit_seq,obligation_count FROM retirement_receipts", [], |row| {
                 Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,String>(2)?,row.get::<_,String>(3)?,row.get::<_,i64>(4)?,row.get::<_,i64>(5)?))
             })?, (fixtures::GENERATION.to_owned(),CONSUMER.to_owned(),self.old_digest.clone(),reader.digest().to_owned(),self.target,self.expected.len() as i64));
-            let rows = conn.prepare("SELECT kind,identity,artifact_digest,commit_seq,invalidated_commit_seq,disposition FROM retirement_dispositions ORDER BY kind,identity")?
+            let mut rows = conn.prepare("SELECT kind,identity,artifact_digest,commit_seq,invalidated_commit_seq,disposition FROM retirement_dispositions ORDER BY kind,identity")?
                 .query_map([], |row| {
                     assert_eq!(row.get::<_,String>(5)?, "removed");
                     Ok(ConsumerObligation {kind:row.get(0)?,identity:row.get(1)?,artifact_digest:row.get(2)?,commit_seq:row.get(3)?,invalidated_commit_seq:row.get(4)?})
                 })?.collect::<rusqlite::Result<Vec<_>>>()?;
+            for (row, fact) in rows.iter_mut().zip(&self.expected) {
+                if fact.kind == "source" && fact.invalidated_commit_seq.is_some() {
+                    assert!(kernel::is_forgotten_address(&row.artifact_digest), "{row:?}");
+                    row.artifact_digest.clone_from(&fact.artifact_digest);
+                }
+            }
             assert_eq!(rows, self.expected);
             Ok(())
         }).unwrap();
@@ -1605,7 +1611,7 @@ pub(crate) fn retirement_child(root: &Path, cut: &str) {
             (
                 &fact.kind,
                 &fact.identity,
-                &fact.artifact_digest,
+                fact.recorded_digest(),
                 fact.commit_seq,
                 fact.invalidated_commit_seq,
                 "removed",

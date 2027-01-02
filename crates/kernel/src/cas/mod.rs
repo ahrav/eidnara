@@ -511,6 +511,7 @@ pub use deletion::{
 };
 #[cfg(feature = "test-support")]
 pub use deletion::{ArtifactDeletionFault, ArtifactDeletionHook};
+pub(crate) use forget::forgotten_address;
 pub use forget::is_forgotten_address;
 #[cfg(feature = "test-support")]
 pub use gc::ArtifactGcFault;

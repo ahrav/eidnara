@@ -156,7 +156,7 @@ pub fn record_receipt(
             receipt.old_family,
             fact.kind,
             fact.identity,
-            fact.artifact_digest,
+            fact.recorded_digest(),
             fact.commit_seq,
             fact.invalidated_commit_seq
         ])?;
