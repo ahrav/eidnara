@@ -4,7 +4,7 @@ import {
     rootArrayRejection,
 } from "../hooks/context/transform-capture";
 import { log } from "../shared/logger";
-import { noteRequest } from "../shared/request-answers";
+import { forgetRequest, noteRequest } from "../shared/request-answers";
 
 type MessageWithParts = {
     info: import("@opencode-ai/sdk").Message;
@@ -56,6 +56,8 @@ export function createMessagesTransformHandler(args: {
         const first = readOwnDataProperty(readOwnDataProperty(output, "messages"), "0");
         const session = readOwnDataProperty(readOwnDataProperty(first, "info"), "sessionID");
         const id = typeof session === "string" && session !== "" ? session : undefined;
+        // One that an instance with a list kept of the session is of an earlier request.
+        if (id !== undefined) forgetRequest(id);
         const goesOut = args.withholdsResults ? noteRequest(id) : undefined;
         const eidnara = args.getEidnara ? args.getEidnara() : args.eidnara;
         try {

@@ -52,6 +52,10 @@ describe("what a request leaves for the writes of its step", () => {
         };
         await handler({}, makeOutput());
         expect(await told()).toEqual(["tool"]);
+        // The session is opened again under an empty list.
+        run = async () => {};
+        await handler({}, givenOutput());
+        expect(await told()).toEqual(["read"]);
         await createMessagesTransformHandler({ eidnara: null })({}, givenOutput());
         expect(await told()).toEqual(["tool"]);
     });
