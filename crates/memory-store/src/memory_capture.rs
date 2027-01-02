@@ -6818,7 +6818,8 @@ mod tests {
     /// goes by the bound alone, and one that asks about other rows than it takes.
     #[test]
     fn a_drop_of_what_was_read_takes_the_very_messages_that_were_counted() {
-        for (between, leaves) in [(false, false), (true, false), (false, true)] {
+        // In the last case as many stand there, with the same last one.
+        for (between, leaves) in [(false, false), (true, false), (false, true), (true, true)] {
             let dir = tempfile::tempdir().unwrap();
             let store = MemoryStore::open_for_test(dir.path(), "capture");
             let ids = [0, 1, 2, 3].map(|index| {
@@ -9851,7 +9852,11 @@ mod tests {
                 })
                 .unwrap()
         };
-        let dropped = offer("gone", "dropped");
+        offer("gone", "dropped");
+        assert!(audits() > 0);
+        let unread = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+        assert_eq!((unread.unwrap().count, audits()), (1, 0));
+        let dropped = offer("gone", "read and dropped");
         let of_the_text = audits();
         let row = store.capture_row_for_test("/project", &dropped);
         assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
