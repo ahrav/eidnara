@@ -33,7 +33,10 @@ it("stands behind Bedrock's own host with a certificate that its file vouches fo
     await peer.start();
     const front = await startTlsFront(peer, []);
     try {
+        // Node.js 24.24 gives a new connection up where the answer is there ahead of its request, as it can be at 0 ms.
+        const began = performance.now();
         expect(await asked(front.env, HOST)).toBe("trusted");
+        expect(performance.now() - began).toBeGreaterThan(20);
         expect(await asked(front.env, "registry.npmjs.org")).toBe("HTTP/1.1 403 Forbidden");
         expect(front.refused).toEqual(["registry.npmjs.org"]);
     } finally {

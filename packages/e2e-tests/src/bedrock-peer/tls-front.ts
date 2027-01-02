@@ -11,6 +11,11 @@ const BEDROCK_HOST = `bedrock-runtime.${CREDENTIALS.region}.amazonaws.com`;
 /** What OpenCode's start asks for by itself, with a plugin or without. */
 const HARNESS_HOSTS = ["registry.npmjs.org", "models.opencode.ai", "models.dev"];
 const DAYS = 2;
+/**
+ * How long the first answer on a connection takes, as it would from another machine. Node.js 24.24 takes a new connection
+ * on which bytes wait ahead of its request for one that broke off ("socket hang up"), and on the loopback they can.
+ */
+const DISTANCE_MS = 20;
 
 export interface TlsFront {
     /** What a harness is started with so that its calls to Bedrock reach the peer. Its daemon hands them on. */
@@ -124,7 +129,13 @@ export async function startTlsFront(
                     client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
                     target.write(head.subarray(end + 4));
                     client.pipe(target);
-                    target.pipe(client);
+                    target.once("data", (first: Buffer) => {
+                        target.pause();
+                        setTimeout(() => {
+                            client.write(first);
+                            target.pipe(client);
+                        }, DISTANCE_MS);
+                    });
                 });
             };
             client.on("data", read);
