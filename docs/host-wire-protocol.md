@@ -1206,7 +1206,9 @@ given is sent as a message once the researcher is done, and it is of the time of
 under the key `eidnara-typed-at` of the text part's `metadata` in OpenCode, and as `at` of the entry's `eidnara-typed`
 record in Pi. Where the text of a command ran a shell line, the OpenCode plugin records it under the key
 `eidnara-typed-ran` of the same part's `metadata`, beside the typed record, as the SHA-256 of the part's text in
-lowercase hexadecimal: the record counts beside that text alone, and goes where the text goes, as into a fork.
+lowercase hexadecimal: the record counts beside that text alone, and goes where the text goes, as into a fork. It writes
+none on a text that opens with the line of an editor's attachment, a path or a URI alone in brackets, and takes an
+older one off the text of a command that ran no shell line.
 OpenCode 1.19.6 puts what the line printed
 among the template's words and keeps no trace of which bytes those are. The plugin fills the command's template with
 the typed words as OpenCode 1.19.6 does, and looks there for OpenCode's own form of such a line, a `!` and a text
@@ -2627,8 +2629,10 @@ its `metadata`, the SHA-256 of its own text in lowercase hexadecimal, the chunk 
 the model of the history summarizer is sent shows the part's whole text in the mark `[not typed: "…"]`. Where the
 part also holds a command line under `eidnara-typed`, a string of the shape above, the chunk shows that line once,
 ahead of the message's texts, as the user's own typed words. Any other value under the key is no record, and so is the
-key beside another text, on a part that was added, on a note of another plugin and on a comment on a line. Where no
-line was typed and every text of the message is empty or begins with the line of a directive of Eidnara's own, the
+key beside another text, on a part that was added, on a note of another plugin, on a part that an editor attached and
+on a comment on a line. Where no
+line was typed, every text of the message is empty or begins with the line of a directive of Eidnara's own, and the
+message holds nothing else that the chunk shows, the
 message is in no chunk, as without the record. Source capture reads the part as it does without the
 key, and a daemon that does not know the key shows the text as the user's. Source capture admits the text of a Pi `user` message as the user's
 own words unless its `native_messages` row carries the plugin's `"userTyped": false`, when every text block of the

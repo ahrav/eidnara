@@ -572,7 +572,8 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
 /// line ran and what was typed are two facts, and the first counts beside the text that the plugin wrote it for alone: the
 /// record is that text's SHA-256. Rejects a body that stays bare, a typed line that is lost, repeated or in the mark, a body
 /// that is bare where no line was typed, a record that counts beside another text, on an added part, on a plugin's note, on a
-/// line comment, on a part that is no text or with another value, a fork that loses it, a command with no text left that is
+/// line comment, on an editor's attachment, on a part that is no text or with another value, a record that comes back on an
+/// added part of a window that is read again, a fork that loses it, a command with no text left that is
 /// dropped, and a mark on a command that ran none.
 #[test]
 fn a_command_whose_text_ran_a_shell_line_stands_in_a_mark_behind_its_typed_line() {
@@ -657,15 +658,10 @@ fn a_command_whose_text_ran_a_shell_line_stands_in_a_mark_behind_its_typed_line(
             ]),
             "[1] U: «s1»/two v2 / [not typed: \"First qone\"] / [not typed: \"then qtwo\"]",
         ),
-        // A fork keeps the record, whatever ids its parts have.
-        (
-            json!([forked]),
-            "[1] U: «s1»/two v2 / [not typed: \"First qone then qtwo\"]",
-        ),
         // The record counts beside its own text on a text of the message's own: on no part that was added, on no note of
         // another plugin, on no comment and on no part that is no text, and beside no other text.
         (
-            json!([typed_words.clone(), note]),
+            json!([typed_words.clone(), note.clone()]),
             "[1] U: «s1»Use tabs. / [not typed: \"Use spaces.\"]",
         ),
         (
@@ -706,6 +702,37 @@ fn a_command_whose_text_ran_a_shell_line_stands_in_a_mark_behind_its_typed_line(
         ),
     ] {
         assert_eq!(chunk(opencode(vec![parts]), &[]).text, line);
+    }
+    // A fork keeps the record: its message and its part have other ids, and the text and the records are copied.
+    let row = json!({ "info": { "id": "msg_fork", "role": "user" }, "parts": [forked] });
+    let mut fork = derive_opencode_window(&[Arc::new(row)], TransientTools::none()).unwrap();
+    fork[0].ordinal = 1;
+    assert_eq!(
+        chunk(fork, &[]).text,
+        "[1] U: «s1»/two v2 / [not typed: \"First qone then qtwo\"]"
+    );
+    // A window that is written out and read again has lost the codec's word that the note was added, and shows the note
+    // bare, as it does without the record: the codec took the record out of that part, so its line is no typed one.
+    let window = opencode(vec![json!([typed_words.clone(), note])]);
+    let reread = serde_json::from_value(serde_json::to_value(&window).unwrap()).unwrap();
+    assert_eq!(
+        chunk(reread, &[]).text,
+        "[1] U: «s1»Use tabs. / Use spaces."
+    );
+    // A part that an editor attached goes by that record alone: with a command's records for its own text it is shown as
+    // without them, beside a prompt and where a list withholds what was read of it.
+    let attached_text = "[/notes.md]\nlet a = 1;";
+    let records =
+        json!({ "eidnara-typed": "/review Use tabs.", "eidnara-typed-ran": of(attached_text) });
+    for listed in [&[][..], &["read"][..]] {
+        let shown = |metadata: Value| {
+            let mut metadata = metadata;
+            metadata["eidnara-attachment"] = json!(true);
+            let parts = json!([typed_words.clone(), noted(attached_text, metadata)]);
+            chunk(opencode(vec![parts]), listed).text
+        };
+        assert_eq!(shown(records.clone()), shown(json!({})));
+        assert!(!shown(records.clone()).contains("/review"));
     }
     // A window that came as JSON, which no codec of the daemon's decoded: the reader itself takes the record, and no other value.
     for (ran, line) in [

@@ -275,7 +275,8 @@ test.each([
         // of a command that the plugin does not know, the typed words are looked at as they stand. Rejects the record on a
         // command that ran none, whose part stays as it was to the byte, or on none whose name is no typed line; a look at the
         // template and the typed words side by side, or at the words as a replacement; a record of anything but the text; and
-        // a template that cannot be read whose command is marked or fails.
+        // a template that cannot be read whose command is marked or fails; a record that the message's hook loses; an older
+        // record that stays on a command that ran none; and a record on a text in the form of an attachment.
         const typedLine = "!`cat ledger`";
         const digest = (text: string) => createHash("sha256").update(text).digest("hex");
         // As `sha256sum` gives it for the 56 bytes of the first command's text.
@@ -296,7 +297,32 @@ test.each([
             const record = enabled && {
                 metadata: { ...line, ...(ran && { "eidnara-typed-ran": digest(text) }) },
             };
-            expect(await run("ses-h", command, typed)).toEqual([{ type: "text", text, ...record }]);
+            const parts = await run("ses-h", command, typed);
+            expect(parts).toEqual([{ type: "text", text, ...record }]);
+            // The record stands behind the message's hook as it stood ahead of it.
+            const message = { id: "m-h", sessionID: "ses-h", role: "user" };
+            await hooks["chat.message"]?.({ sessionID: "ses-h" }, { message, parts });
+            const [kept] = parts as { metadata?: Record<string, unknown> }[];
+            expect(kept?.metadata?.["eidnara-typed-ran"]).toBe(
+                enabled && ran ? digest(text) : undefined,
+            );
+        }
+        // A command that ran no shell line takes an older record off its part, and a text in the form of an editor's
+        // attachment, which a list can withhold, gets none. With Eidnara off nothing is written, so nothing is taken off.
+        for (const [command, text] of [
+            ["plain", `Sum up ${PRINTED}`],
+            ["pier", `[/notes.md]\n${PRINTED}`],
+        ] as const) {
+            const older = { "eidnara-typed-ran": digest(text) };
+            const output = { parts: [{ type: "text", text, metadata: { ...older } }] };
+            await hooks["command.execute.before"]?.(
+                { command, sessionID: "ses-h", arguments: "words" },
+                output,
+            );
+            const typed = { "eidnara-typed": `/${command} words` };
+            expect(output.parts).toEqual([
+                { type: "text", text, metadata: enabled ? typed : older },
+            ]);
         }
     } finally {
         logs.restore();
