@@ -78,7 +78,7 @@ import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-tur
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
-import { type AnsweredCall, answerReader, forgetRequest } from "../../shared/request-answers";
+import { callsAhead, forgetRequest, holdsAStep } from "../../shared/request-answers";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -1267,7 +1267,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             if (behind === undefined) transcript = await readTranscript();
             const stored = behind ?? transcript;
-            const ahead = transcript.slice(0, transcript.length - stored.length);
+            // What the first of them answers can stand further back than the tail goes.
+            let ahead = transcript.slice(0, transcript.length - stored.length);
+            const isCut = behind !== undefined && transcript.length === CAPTURE_TAIL_MESSAGES;
+            if (isCut && !holdsAStep(ahead) && holdsAStep(stored)) {
+                const whole = await readTranscript();
+                const first = whole.findIndex(
+                    (message) => storedId(message) === storedId(stored[0]),
+                );
+                ahead = whole.slice(0, Math.max(first, 0));
+            }
             // An offer in hand brings the whole text of its message, while the store can hold that
             // without all of its parts, or not yet. So what is in hand and what follows it are left to
             // their own offers and to the next read.
@@ -2372,15 +2381,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             subagentSessions,
             client: deps.client,
             todoStateSet: async ({ sessionId, stateJson, ownerMessageId, callId }) => {
-                const readCalls = async (): Promise<readonly AnsweredCall[]> => {
+                const readCalls = async () => {
                     if (!callId) return [];
                     const directory = await sessionDirectoryFor(sessionId);
-                    const rows = await readMessages(sessionId, CAPTURE_TAIL_MESSAGES, directory);
-                    return rows.flatMap(answerReader(callId));
+                    const read = (limit?: number) => readMessages(sessionId, limit, directory);
+                    const tail = await read(CAPTURE_TAIL_MESSAGES);
+                    const { calls, isWhole } = callsAhead(tail, callId);
+                    if (isWhole || tail.length < CAPTURE_TAIL_MESSAGES) return calls;
+                    return callsAhead(await read(), callId).calls;
                 };
                 // What cannot be read names nothing, and the list is stored.
                 const inOrder = Promise.all([readCalls().catch(() => []), listsRead]);
-                listsRead = inOrder;
+                listsRead = inOrder.then(() => undefined);
                 const [calls] = await inOrder;
                 await meetSession(sessionId);
                 if (deletedSessions.has(sessionId) || subagentSessions.has(sessionId)) {

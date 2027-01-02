@@ -1406,7 +1406,7 @@ describe("capture native source adapters", () => {
             pi("answers", says("It holds seven maps.")),
             pi("later", says("Nothing more.")),
             pi("r3", result(undefined, "vault")),
-            pi("r4", result("c4", "x".repeat(257))),
+            pi("r4", result("c4", null)),
             pi("unread", says("I cannot tell.")),
         ];
         const both = ["c1|item vault", "c2 ledger"];
@@ -1415,7 +1415,8 @@ describe("capture native source adapters", () => {
             ["asks", undefined],
             ["answers", both],
             ["later", undefined],
-            ["unread", undefined],
+            // The daemon has this name for a result that gives none.
+            ["unread", ["c4 tool"]],
         ]);
         // What was offered before stands ahead.
         const ahead = entries.slice(0, 5);
@@ -1441,11 +1442,25 @@ describe("capture native source adapters", () => {
             row("m2", [start, text("Seven."), tool("c3", "vault"), start, text("And two more.")]),
             row("m3", [start, text("Nothing more."), tool("c4", "vault", "running")]),
             row("m4", [start, text("Still nothing.")]),
+            // What the provider ran is answered by what the same step says behind it.
+            row("m5", [
+                start,
+                { ...tool("c5", "search"), metadata: { providerExecuted: true } },
+                text("Two hits."),
+            ]),
+            row("m6", [start, tool("c6", "vault")]),
+            // The line that the person ran answers nothing, and a text with no mark of a step is an answer.
+            row("m7", [tool("c7", "bash")]),
+            row("m8", [text("Six and seven.")]),
+            row("m9", [start, text("Nothing again.")]),
         ];
         const each = [
             ["m2", ["c1 vault", "c2 ledger", "c3 vault"]],
             ["m3", undefined],
             ["m4", undefined],
+            ["m5", ["c5 search"]],
+            ["m8", ["c6 vault", "c7 bash"]],
+            ["m9", undefined],
         ];
         expect(named(openCodeCaptureMessages(rows))).toEqual(each as never);
         const behind = openCodeCaptureMessages(rows.slice(1), { ahead: rows.slice(0, 1) });

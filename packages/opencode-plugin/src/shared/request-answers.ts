@@ -181,7 +181,9 @@ function ofOpenCode({ info, parts }: Record<string, unknown>, inputs: Inputs): S
         steps.at(-1)?.push(part);
     }
     return steps.map((step) => {
-        const isOne = role === "assistant" && summary !== true && step[0]?.type === "step-start";
+        // What the person ran has no text of the model's.
+        const isMarked = step.some(({ type }) => type === "step-start" || type === "text");
+        const isOne = role === "assistant" && summary !== true && isMarked;
         const hasEnd = isEnded || step.some(({ type }) => type === "step-finish");
         const isStep = isOne && hasEnd && step.some(({ type }) => SAYS.has(type));
         // What the provider ran is answered by what the same step says behind it.
@@ -257,23 +259,43 @@ export function waitingIn(rows: readonly unknown[], callId?: string): Answers | 
 }
 
 /**
- * A reader of the messages of one conversation, each in its turn, that says which calls' results each answers: those behind
- * the last step that ended. With `callId` it says what the step answers that makes this call, and of no other message. A
- * result whose id or tool the row does not give is left out.
+ * The steps of `row`, each with the calls whose results it answers: those behind the last step that ended, which `waiting`
+ * takes from one row to the next. A result whose id the row does not give is left out.
  */
-export function answerReader(callId?: string): (row: unknown) => readonly AnsweredCall[] {
+function stepsIn(row: unknown, waiting: AnsweredCall[]) {
+    return (isRecord(row) ? stretchesOf(row, new Map()) : []).map(({ isStep, calls, results }) => {
+        const answered = [...waiting];
+        if (isStep) waiting.length = 0;
+        for (const { call: id, tools, isAnswered } of results)
+            if (isSendable(id) && isSendable(tools[0]))
+                (isAnswered ? answered : waiting).push({ id, tool: tools[0] });
+        return { isStep, calls, answered: answered.slice(-MAX_ANSWERED) };
+    });
+}
+
+/** A reader of the messages of one conversation, each in its turn, that says which calls' results each answers. */
+export function answerReader(): (row: unknown) => readonly AnsweredCall[] {
     const waiting: AnsweredCall[] = [];
     return (row) => {
-        const answered: AnsweredCall[] = [];
-        for (const step of isRecord(row) ? stretchesOf(row, new Map()) : []) {
-            if (callId === undefined ? step.isStep : step.calls.includes(callId))
-                answered.push(...waiting);
-            if (step.isStep) waiting.length = 0;
-            for (const { call: id, tools } of step.results)
-                if (isSendable(id) && isSendable(tools[0])) waiting.push({ id, tool: tools[0] });
-        }
-        return answered.slice(-MAX_ANSWERED);
+        const steps = stepsIn(row, waiting).filter(({ isStep }) => isStep);
+        return steps.flatMap(({ answered }) => answered).slice(-MAX_ANSWERED);
     };
+}
+
+/** Whether a step of the model ended in one of `rows`, so that what comes behind them answers nothing ahead of them. */
+export const holdsAStep = (rows: readonly unknown[]): boolean =>
+    rows.some((row) => stepsIn(row, []).some(({ isStep }) => isStep));
+
+/**
+ * The calls whose results the step answers that makes the call `callId`, the last one where several do, and whether `rows`
+ * hold the step ahead of it, behind which these stand.
+ */
+export function callsAhead(rows: readonly unknown[], callId: string) {
+    const waiting: AnsweredCall[] = [];
+    const steps = rows.flatMap((row) => stepsIn(row, waiting));
+    const at = steps.map(({ calls }) => calls.includes(callId)).lastIndexOf(true);
+    const isWhole = steps.slice(0, Math.max(at, 0)).some(({ isStep }) => isStep);
+    return { calls: steps[at]?.answered ?? [], isWhole };
 }
 
 /** What all of these say together. */

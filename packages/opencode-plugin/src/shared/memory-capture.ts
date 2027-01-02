@@ -2198,7 +2198,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         }
         for (const message of input.messages) {
             for (const fragment of captureFragments(message)) {
-                const { text, lead = "", tail = "" } = fragment;
+                const { text, lead = "", tail = "", answered_calls: calls } = fragment;
                 const key = `${prefix}${fragment.id}`;
                 const digest = createHash("sha256")
                     .update(fragment.role)
@@ -2206,7 +2206,8 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                     .update(JSON.stringify([text, lead, tail]))
                     .digest("hex");
                 if (acknowledged.get(key) === digest) continue;
-                const size = Buffer.byteLength(text) + Buffer.byteLength(lead + tail);
+                const beside = lead + tail + (calls ? JSON.stringify(calls) : "");
+                const size = Buffer.byteLength(text) + Buffer.byteLength(beside);
                 if (batch.length >= BATCH_MESSAGES || bytes + size > BATCH_BYTES) await send();
                 // The daemon's `disabled` is terminal for this checkpoint; later batches would repeat it.
                 if (disabled) return "disabled";

@@ -8486,6 +8486,48 @@ describe("eidnara hook", () => {
             expect(limits).toEqual([undefined, 32, 32]);
         });
 
+        it("names the call of a result ahead of 32 messages that answer nothing", async () => {
+            useTempDataHome("capture-answered-far-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const start = { type: "step-start" };
+            const state = { status: "completed", input: {}, output: "made" };
+            const part = { type: "tool", callID: "call-1", tool: "vault", state };
+            const transcript = [assistantMessage("looks", [start, part])];
+            const { hook, client } = createCaptureHook(fake, transcript);
+            client.session.messages = mock(async ({ query }: { query?: { limit?: number } }) => ({
+                data: transcript.slice(-(query?.limit ?? transcript.length)),
+            })) as never;
+            const idle = { event: { type: "session.idle", properties: { sessionID: SESSION } } };
+            await hook.event(idle);
+            for (let at = 0; at < 40; at++) {
+                const broken = assistantMessage(`broken-${at}`, [start]);
+                Object.assign(broken.info as object, { error: { name: "MessageAbortedError" } });
+                transcript.push(broken);
+            }
+            await hook.event(idle);
+            const todo = { ...part, callID: "todo-1", tool: "todowrite" };
+            const said = { type: "text", text: "Seven." };
+            transcript.push(assistantMessage("answers", [start, said, todo]));
+            await hook.event(idle);
+            const args = { todos: [{ status: "pending", priority: "high", content: "Keep it" }] };
+            const call = { tool: "todowrite", sessionID: SESSION, callID: "todo-1", args };
+            await hook["tool.execute.after"](call);
+            await hook.memoryCaptureDrain.settle();
+            await Bun.sleep(0);
+            const calls = [{ id: "call-1", tool: "vault" }];
+            const bodies = fake.calls.map(({ method, body }) => ({ method, ...(body as object) }));
+            const offers = bodies.flatMap((body) =>
+                body.method === "memory.capture"
+                    ? (body as unknown as { messages: CaptureMessage[] }).messages
+                    : body.method === "todo_state.set"
+                      ? [body as unknown as CaptureMessage]
+                      : [],
+            );
+            expect(offers.map(({ answered_calls: of }) => of)).toEqual([calls, calls]);
+        });
+
         it("names the call of a result that an earlier checkpoint has read", async () => {
             useTempDataHome("capture-answered-call-");
             const fake = createFakeModuleClient(({ method }) => ({

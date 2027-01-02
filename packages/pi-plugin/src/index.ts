@@ -1930,11 +1930,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         while ((index -= 1) >= 0) {
             const entry = reader.getEntry(branch.idAt(index) as string);
             if (!entry) break;
-            entries.unshift(entry);
+            entries.push(entry);
             if (entry.type !== "message" || entry.message.role !== "assistant") continue;
             if (!/^(error|aborted)$/.test(entry.message.stopReason)) break;
         }
-        return entries;
+        return entries.reverse();
     }
     pi.on("input", (event, ctx) => {
         try {
