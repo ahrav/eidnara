@@ -157,15 +157,19 @@ it("resolves a canonical lease model to the host provider and returns the lease 
         return events;
     };
     registerApiProvider({ api: source, stream, streamSimple: stream }, source);
-    const executor = piMemoryCaptureExecutor({
-        modelRegistry: {
-            // Pi registers the OAuth provider as `openai-codex`; the daemon's configured chain
-            // names the canonical `openai/...` ref.
-            find: (provider: string, id: string) =>
-                provider === "openai-codex" && id === model.id ? model : undefined,
-            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
-        },
-    } as never);
+    const booked: string[] = [];
+    const executor = piMemoryCaptureExecutor(
+        {
+            modelRegistry: {
+                // Pi registers the OAuth provider as `openai-codex`; the daemon's configured chain
+                // names the canonical `openai/...` ref.
+                find: (provider: string, id: string) =>
+                    provider === "openai-codex" && id === model.id ? model : undefined,
+                getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+            },
+        } as never,
+        (record) => booked.push(`${record.provider}/${record.model}`),
+    );
     const output = await executor(
         {
             model: "openai/m",
@@ -179,6 +183,8 @@ it("resolves a canonical lease model to the host provider and returns the lease 
     );
     expect(output).toEqual({ model: "openai/m", text: "ok" });
     expect(streamed).toEqual(["openai-codex/m"]);
+    // Pi's totals name the model as Pi lists it, and not as the lease does.
+    expect(booked).toEqual(["openai-codex/m"]);
 });
 
 function geminiCapture(registeredUnder: string) {
@@ -798,15 +804,22 @@ function captureResult(text: string): AssistantMessage {
 
 // Rejects a report with a cache count in the input or without the reasoning in the output, one for a message without whole
 // counts, with reasoning alone or of another model, one of a broken stream's opening, and none for an answer that was cut.
-// Pi's totals get the call once where the daemon gets its report: what Pi says it took, with the cost, under the model's
-// own provider. Rejects the wire's four counts in Pi's entry, an entry for a cancelled call or for one that told no
-// counts, none for a cut answer, and one without a cost, which Pi's footer could not add up.
+// Pi's totals get the call once where the daemon gets its report: a copy of what Pi says it took, under the model's own
+// provider, with the provider's cost or else the price that Pi lists. Rejects the wire's four counts in Pi's entry, an
+// entry for a call that told no counts or whose whole input the daemon would not take, none for a cut answer, a cost
+// that Pi's footer could not add up, and a report or an entry for a call that was cancelled ahead of its last event.
 it("reports the call's counts with the reasoning in the output, and nothing where Pi names none", async () => {
     const cost = { input: 0.31, output: 0.17, cacheRead: 0.05, cacheWrite: 0.02, total: 0.55 };
     const counts = { input: 31, output: 17, cacheRead: 5, cacheWrite: 2, cost };
+    // One, two, one and three USD a token: 31 + 34 + 5 + 6.
+    const rates = { input: 1e6, output: 2e6, cacheRead: 1e6, cacheWrite: 3e6 };
+    const listed = { input: 31, output: 34, cacheRead: 5, cacheWrite: 6, total: 76 };
+    // An uncached input of zero is a report where a cache count stands beside it.
+    const uncached = { ...counts, input: 0 };
     const cut = { stopReason: "length" };
-    // The last member of each is whether the stream ends by its message alone, with no `done` event.
-    for (const [usage, text, more, end, isReported, isAlone] of [
+    // The last members of each are whether the stream ends by its message alone, with no `done` event, and whether the
+    // caller ends the call while its events wait to be read.
+    for (const [usage, text, more, end, isReported, isAlone, isCancelled] of [
         [{ ...counts, reasoning: 9 }, "{}", {}, undefined, true],
         [counts, "{}", {}, undefined, true],
         [counts, "{}", cut, "output_limit", true],
@@ -825,13 +838,21 @@ it("reports the call's counts with the reasoning in the output, and nothing wher
         [{ ...counts, reasoning: -9 }, "{}", {}, undefined, false],
         [{ ...counts, output: 9, reasoning: 9 }, "{}", {}, undefined, false],
         [{ ...counts, cost: undefined }, "{}", {}, undefined, true],
+        [{ ...counts, cost: { ...cost, total: Number.NaN } }, "{}", {}, undefined, true],
+        [{ ...counts, cost: { ...cost, total: "0.55" } }, "{}", {}, undefined, true],
+        [uncached, "{}", {}, undefined, true],
+        [{ ...counts, input: 0, cacheRead: 0, cacheWrite: 0 }, "{}", {}, undefined, false],
+        [{ ...counts, input: Number.MAX_SAFE_INTEGER }, "{}", {}, undefined, false],
+        [counts, "{}", cut, "cancelled", false, false, true],
+        [counts, "{}", { stopReason: "toolUse" }, "cancelled", false, false, true],
     ] as const) {
         const reported: unknown[] = [];
-        const booked: unknown[] = [];
+        const booked: { usage: { cost?: unknown } }[] = [];
+        const caller = new AbortController();
         const message = { ...captureResult(text), usage, ...more } as AssistantMessage;
         const ctx = {
             modelRegistry: {
-                find: () => captureModel,
+                find: () => ({ ...captureModel, cost: rates }),
                 getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key" }),
                 streamSimple: () => {
                     const events = createAssistantMessageEventStream();
@@ -845,6 +866,7 @@ it("reports the call's counts with the reasoning in the output, and nothing wher
                     if (isAlone) events.end(message);
                     else
                         events.push({ type: "done", reason: message.stopReason, message } as never);
+                    if (isCancelled) caller.abort();
                     return events;
                 },
             },
@@ -856,15 +878,32 @@ it("reports the call's counts with the reasoning in the output, and nothing wher
         });
         const ended = await executor(
             { ...CAPTURE_WORK, model: "custom-native/m" },
-            new AbortController().signal,
+            caller.signal,
             (said) => reported.push(said),
         ).catch((error) => error.code);
         expect(ended).toEqual(end ?? { model: "custom-native/m", text });
-        expect(reported).toEqual(
-            isReported ? [{ input: 31, output: 17, cache_read: 5, cache_write: 2 }] : [],
-        );
-        const entry = { kind: "eidnara_extraction", provider: "custom-native", model: "m", usage };
-        expect(booked).toEqual(isReported && usage.cost ? [entry] : []);
+        const said = {
+            input: usage === uncached ? 0 : 31,
+            output: 17,
+            cache_read: 5,
+            cache_write: 2,
+        };
+        expect(reported).toEqual(isReported ? [said] : []);
+        // The provider's cost where the message has the fixture's own, and else the listed price.
+        const spent = {
+            ...usage,
+            cost: usage?.cost === cost ? cost : { ...listed, totalFromProvider: false },
+        };
+        const entry = {
+            kind: "eidnara_extraction",
+            provider: "custom-native",
+            model: "m",
+            usage: spent,
+        };
+        expect(booked).toEqual(isReported ? [entry] : []);
+        // A copy, so that nothing a provider does to its message later changes Pi's entry.
+        const shared = booked.filter(({ usage: { cost: sum } }) => sum === usage?.cost);
+        expect([shared, booked.filter((record) => record.usage === usage)]).toEqual([[], []]);
     }
 });
 

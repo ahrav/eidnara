@@ -87,7 +87,8 @@ function linesOf(row: Row, scope: string, since: unknown): string[] {
     ];
 }
 
-const COUNTS = ["input", "output", "cache_read", "cache_write"] as const;
+/** The four token counts of a row, in the order in which Pi names its own: input, output, cache read, cache write. */
+export const COUNTS = ["input", "output", "cache_read", "cache_write"] as const;
 
 /**
  * One row a kind: a session has a `summary` row for each model, and a status says their sum. A row with a reported call

@@ -21,6 +21,7 @@ import {
     realpathSync,
     renameSync,
     rmSync,
+    symlinkSync,
     truncateSync,
     writeFileSync,
 } from "node:fs";
@@ -1392,12 +1393,22 @@ describe("Pi daemon transport across runtime teardown", () => {
             const name = id !== "" && root === projectRoot ? "mira" : "ada";
             return notedBy === undefined ? undefined : { name, file: "", readAtMs: 0 };
         });
+        // Where names are in use, Pi runs each session in a folder that a link leads to. Rejects a look for the session's
+        // name at the folder as Pi spells it, which the made `personOf` above tells from the root by its spelling. The
+        // transport itself follows a link to the root, so there the case that misses a route is a folder below the root
+        // of a checkout: `turn-end.test.ts` runs its turns in one.
+        let cwd = folder;
+        if (notedBy !== undefined) {
+            cwd = join(mkdtempSync(join(tmpdir(), "eidnara-pi-link-")), "project");
+            tempRoots.push(join(cwd, ".."));
+            symlinkSync(folder, cwd);
+        }
         let last: unknown;
         const open = async (sessionId: string, hasUI = true, early = false) => {
             const ctx = captureContext({ model: { provider: "openai", id: "test" } });
             const own = { getSessionId: () => sessionId, getSessionFile: () => fileOf(sessionId) };
             const sessionManager = { ...ctx.sessionManager, ...own };
-            const opened = { ...ctx, cwd: folder, mode: "tui", hasUI, sessionManager };
+            const opened = { ...ctx, cwd, mode: "tui", hasUI, sessionManager };
             last = opened;
             await runtime.handler("session_start")({ reason: "startup" }, opened);
             if (early) return opened;

@@ -423,9 +423,14 @@ pub(crate) struct PendingCall {
 impl PendingCall {
     /// Reserves another attempt within a still-live firing's scope. A delete or account eviction
     /// that retired the firing's registration also prevents subsequent attempts from reusing it.
-    /// The attempt counts in the row of `model`, the chain's name for it, where the store would write that name whole
-    /// and unchanged into `history_summarizer.model_failures`; a name that it would redact or cut stands in no row.
+    /// The attempt counts in the row of `model`, the chain's name for it, where it is a summary's and the store would
+    /// write that name whole and unchanged into `history_summarizer.model_failures`; a name that it would redact or cut
+    /// stands in no row. The store's redactors read the whole name, so they read it ahead of the lock, and a name past
+    /// the bound not at all.
     pub(crate) fn fork(&self, model: &str) -> Option<Self> {
+        let written = (model.len() <= FAILED_MODEL_MAX_BYTES).then(|| {
+            memory_store::redacted_prefix_within_serialized_bytes(model, FAILED_MODEL_MAX_BYTES)
+        });
         let state = self.state.upgrade()?;
         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
         if !state.registration_room() {
@@ -437,10 +442,9 @@ impl PendingCall {
             .iter()
             .find(|run| run.identity.ptr_eq(&identity))?;
         let (scope, kind) = (parent.scope.clone(), parent.kind);
-        let written =
-            memory_store::redacted_prefix_within_serialized_bytes(model, FAILED_MODEL_MAX_BYTES);
+        let named = written.filter(|written| kind == Kind::Summary && written == model);
         Some(Self {
-            identity: state.register(scope, kind, (written == model).then_some(written)),
+            identity: state.register(scope, kind, named),
             state: self.state.clone(),
         })
     }
@@ -648,11 +652,13 @@ mod tests {
     }
 
     /// A session's summaries stand in one row a model: the chain's first, whose answer was refused, its second, whose
-    /// answer was kept, and the six of a chain that took its place while the session ran. A ninth and a tenth model share
-    /// the row without a name with a name that the store would redact and one that it would cut, each call once, and a
-    /// later call of the first model still counts in its own row. Fails for one row a session, for a refusal that lands
-    /// in another model's row, for a ninth named row, and for a row that names what `model_failures` hides. Behind an
-    /// eviction the rows of a session's two models carry the one start of their account.
+    /// answer was refused behind the counts of six later models, and the six of a chain that took its place while the
+    /// session ran. A ninth and a tenth model share the row without a name with a name that the store would redact and
+    /// one that it would cut, each call once, and a later call of the first model still counts in its own row. Fails for
+    /// one row a session, for a refusal that lands in another model's row, for a ninth named row, and for a row that
+    /// names what `model_failures` hides. Behind an eviction the rows of a session's two models carry the one start of
+    /// their account. A named attempt of another kind than a summary counts and is refused in its own kind's row, which
+    /// names no model.
     #[test]
     fn a_session_has_a_summary_row_for_each_of_its_first_eight_models_and_one_for_the_rest() {
         let row = |model: &str, calls: u64, refused: u64, input: u64| {
@@ -666,7 +672,7 @@ mod tests {
             attempt.observe(Some(tally(input))).unwrap()
         };
         count("a/first", 7).refuse();
-        count("b/second", 11);
+        let second = count("b/second", 11);
         // Ahead of the eighth model, so that no room among the named is what keeps them out.
         count("custom/m/password=hunter-two", 100);
         count(&"m".repeat(FAILED_MODEL_MAX_BYTES + 1), 1000);
@@ -676,10 +682,11 @@ mod tests {
         }
         count("i/ninth", 50);
         count("j/tenth", 60).refuse();
+        second.refuse();
         count("a/first", 30);
         let mut rest = row("", 4, 1, 1210);
         rest.as_object_mut().unwrap().remove("model");
-        let mut rows = vec![row("a/first", 2, 1, 37), row("b/second", 1, 0, 11)];
+        let mut rows = vec![row("a/first", 2, 1, 37), row("b/second", 1, 1, 11)];
         rows.extend(later.map(|model| row(model, 1, 0, 1)));
         rows.push(rest);
         assert_eq!(
@@ -702,6 +709,18 @@ mod tests {
         assert_eq!(
             json!(usage.read("root", "pi", "b").unwrap())["session"],
             json!([began("y"), began("z")])
+        );
+
+        let sorting = usage.prepare_project("root", ProjectKind::Sorting).unwrap();
+        sorting
+            .fork("a/first")
+            .unwrap()
+            .observe(None)
+            .unwrap()
+            .refuse();
+        assert_eq!(
+            json!(usage.read("root", "pi", "none").unwrap()),
+            json!({ "since_ms": 1, "project": [{ "kind": "sorting", "calls": 1, "unreported": 1, "refused": 1 }] })
         );
     }
 

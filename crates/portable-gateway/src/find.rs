@@ -4,11 +4,13 @@
 //! and stops once the rows it holds are settled,
 //! the expiry rule, the reference ranking over those terms, one cut of the sources' rows at the limit, and for each
 //! source with a row in it a chain lookup that maps
-//! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
+//! each result to its key and its head's caution, with further lookups for the ids one left `unresolved` behind its
+//! first id,
 //! at most one lookup for each result in all, the order of equal rows by their keys on a version 2 binding, whose first
 //! lookup also names the rows equal to the last one of the cut,
 //! and a read of the results' heads at the tip that leaves out a record
-//! hidden since the scan read it. Beside it stands the ranking of the candidates a request carries ([`candidates`]), and
+//! hidden since the scan read it and gives each result its label ([`Payload::label`]). Beside it stands the ranking of the
+//! candidates a request carries ([`candidates`]), and
 //! [`ranking`] makes one list of the two. The references of a host stand in it as candidates do, each read from the daemon's
 //! rows of the binding's principal ([`read_references`]). Read shares the decoded answers, the rule of the rows the contract serves, the
 //! texts a payload answers ([`Payload::answered`]) and the budgeted calls.
@@ -275,6 +277,62 @@ impl Payload {
         let rationale = said(&self.rationale).unwrap_or(self.rationale);
         (self.summary, rationale)
     }
+
+    /// The label of a memory whose head holds the payload, in a row that is `labeled` as given, by the `caution` that
+    /// the lookup of its key read. It is the caution, but for `inferred` on a labeled row whose record says that it
+    /// holds no longer ([`Payload::is_past`]): that is `outdated`. `inferred` is the word of a labeled head of which
+    /// the store says no more than that it is not approved, so the record says more; `disputed` and `outdated` are
+    /// marks of the store's own and stay, and a head with no caution gets none.
+    pub(crate) fn label(&self, labeled: bool, caution: Option<Label>) -> Option<Label> {
+        match caution {
+            Some(Label::Inferred) if labeled && self.is_past() => Some(Label::Outdated),
+            _ => caution,
+        }
+    }
+
+    /// Whether the rationale is a capture's record ([`captured`]) of what holds no longer. One form is work in
+    /// progress that ended: its `lifetime` is the string `current_work`, and its `ended_by` an object with a string
+    /// `memory` and a string `session`. The other is a statement that a later one changed: its `changed_by` is an
+    /// object with the `effect` `replaced` or `moot`, a string `session` and a string `message`, whether or not it
+    /// names a memory.
+    ///
+    /// The daemon's capture writes both (`Rewrite::Ended` and `Rewrite::Changed` in its `memory_capture.rs`), and the
+    /// plugins' search reads the same members (`workInProgressOf` and `changeOf` in `kernel-memory-search.ts`), but
+    /// that `changeOf` asks for no `source`. It also asks for capture's lineage and source kind, and for a kind that
+    /// is neither a finding nor a rejected approach. The gateway goes by the form alone, as the contract's item
+    /// states, so the form is no proof that capture wrote the row.
+    fn is_past(&self) -> bool {
+        let Some(record) = captured(&self.rationale) else {
+            return false;
+        };
+        let text = |of: &Members<'_>, name: &str| member::<String>(of, name);
+        let has =
+            |of: &Members<'_>, names: [&str; 2]| names.iter().all(|it| text(of, it).is_some());
+        let is_ended = |end: Members<'_>| {
+            has(&end, ["memory", "session"])
+                && text(&record, "lifetime").is_some_and(|it| it == "current_work")
+        };
+        let is_changed = |change: Members<'_>| {
+            has(&change, ["session", "message"])
+                && text(&change, "effect").is_some_and(|it| it == "replaced" || it == "moot")
+        };
+        member(&record, "ended_by").is_some_and(is_ended)
+            || member(&record, "changed_by").is_some_and(is_changed)
+    }
+}
+
+/// The members of a JSON object, each as its own JSON text.
+type Members<'a> = BTreeMap<String, &'a RawValue>;
+
+/// The member `name` of `members`, where it stands and decodes as a `T`.
+fn member<'a, T: Deserialize<'a>>(members: &Members<'a>, name: &str) -> Option<T> {
+    serde_json::from_str(members.get(name)?.get()).ok()
+}
+
+/// The members of a `rationale` that is a capture's record, as [`said`] tells one, and `None` for every other.
+fn captured(rationale: &str) -> Option<Members<'_>> {
+    let record: Members<'_> = serde_json::from_str(rationale).ok()?;
+    (member::<String>(&record, "source")? == "memory_capture").then_some(record)
 }
 
 /// What was said, for a `rationale` that is the record the product's capture keeps of a memory: a JSON object
@@ -289,11 +347,8 @@ impl Payload {
 /// three members is decoded from its own JSON text and the others are not, so no other member's value decides
 /// whether the record is one.
 pub fn said(rationale: &str) -> Option<String> {
-    let record: BTreeMap<String, &RawValue> = serde_json::from_str(rationale).ok()?;
-    let text = |member: &str| serde_json::from_str::<String>(record.get(member)?.get()).ok();
-    if text("source")? != "memory_capture" {
-        return None;
-    }
+    let record = captured(rationale)?;
+    let text = |name: &str| member::<String>(&record, name);
     let said: Vec<String> = ["lead", "quote"].into_iter().filter_map(text).collect();
     Some(said.join(" [\u{2026}] "))
 }
@@ -501,8 +556,9 @@ pub(crate) enum Chain {
         /// which the head's row must then hold.
         head_revision: i64,
         head_live: bool,
-        /// The head's caution as the lookup read it at the tip, decoded into the contract's label; absent for a head
-        /// with no caution. Reading an absent member as no caution assumes a daemon of the gateway's own build, whose
+        /// The head's caution as the lookup read it at the tip, decoded into a word of the contract's label, from which
+        /// [`Payload::label`] takes the answer's label; absent for a head with no caution. Reading an absent member as no
+        /// caution assumes a daemon of the gateway's own build, whose
         /// lookup always names a caution where one stands. A word this gateway does not know decodes as `disputed`,
         /// as the contract crate decodes one.
         #[serde(default)]
@@ -1031,8 +1087,9 @@ pub(crate) struct Searched {
 ///
 /// The candidates are ranked first ([`candidates`]), then the references are read and ranked as candidates are
 /// ([`read_references`]), and then the sources are read ([`memories`]) at the state of the references, all on one budget. All
-/// make one list, cut once at the limit ([`ranking`]). The keys and the labels of a source's rows in the cut are looked up on
-/// its own route ([`keys`]). A row that is left out behind the cut leaves its place empty, so nothing from below the
+/// make one list, cut once at the limit ([`ranking`]). The keys and the heads' cautions of a source's rows in the cut are
+/// looked up on its own route, and a read of the heads gives each row its label ([`keys`]). A row that is left out
+/// behind the cut leaves its place empty, so nothing from below the
 /// limit takes it. A memory that the cut leaves out is not looked up, and nothing that befalls it moves the coverage, but
 /// for the equal memories that the cut parts on a version 2 binding.
 ///
@@ -1229,7 +1286,7 @@ pub(crate) async fn search<D: Daemon>(
                 source: source.name.to_owned(),
                 key: keyed.first_id,
                 revision: keyed.memory.revision,
-                label: keyed.caution,
+                label: keyed.label,
                 provenance: keyed.memory.attribution,
             });
         }
@@ -1657,7 +1714,8 @@ pub(crate) fn decoded<T: DeserializeOwned>(
 
 /// The rows of `kept`, rows of `source` each beside its rank in the Find's list, that make results: each with its
 /// own chain's first id as its key, the revision it was read at and the label
-/// the lookup gave its head, as long as its record is still served; and the state its heads were read at, 0 where none was.
+/// that its head's row gives by the lookup's caution ([`Payload::label`]), as long as its record is still served; and the
+/// state its heads were read at, 0 where none was.
 ///
 /// One chain lookup gives each memory's first id and its chain's head. The lookup's row total counts the ids asked
 /// beside an id, so the ids it answers `unresolved` behind its first id are asked again in a request of their own, and
@@ -1753,6 +1811,7 @@ async fn keys<D: Daemon>(
                     memory,
                     first_id,
                     caution,
+                    label: None,
                     served: None,
                 });
             }
@@ -1826,13 +1885,16 @@ struct Keyed {
     first_id: String,
     is_result: bool,
     caution: Option<Label>,
+    /// The answer's label, which the read by id that confirms the head takes from its row and the caution.
+    label: Option<Label>,
     /// A read by id determines whether the daemon serves the head as it was scanned, with no labeled mark where the
-    /// lookup gave no caution; the mark that read serves it with decides no label.
+    /// lookup gave no caution.
     served: Option<bool>,
 }
 
-/// Reads the heads of `keyed` by id, at the tip or at `as_of`, and keeps the rows it confirms: none where a read fails or
-/// outlasts the budget. An answer of the heads counts only where it stands at a state no older than the scan's `snapshot`,
+/// Reads the heads of `keyed` by id, at the tip or at `as_of`, and keeps the rows it confirms, none where a read fails or
+/// outlasts the budget, each with the label that this read of its head gives ([`Payload::label`]). An answer of the
+/// heads counts only where it stands at a state no older than the scan's `snapshot`,
 /// or at the first answer's state for a later read, and serves each id at most once and no id it was not asked
 /// for. A head confirms its result only as the row the scan ranked: within the contract, at the ranked revision
 /// and created by the same commit, since an object's creating commit and revision never change. A head the read
@@ -1889,6 +1951,10 @@ async fn served<D: Daemon>(
                     && head.object.created_commit_seq == keyed.memory.recency
                     && (keyed.caution.is_some() || !head.labeled),
             );
+            let confirmed = (head.decision.as_ref()).filter(|_| keyed.served == Some(true));
+            keyed.label = confirmed.map_or(keyed.caution, |it| {
+                it.payload.label(head.labeled, keyed.caution)
+            });
             progressed = true;
         }
         if !heads.truncated || !progressed {

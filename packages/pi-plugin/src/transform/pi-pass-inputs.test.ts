@@ -244,7 +244,7 @@ describe("Pi pass cache lifetime", () => {
         spend("cache_warm");
         const newest = spend("cache_warm");
         newest.timestamp = "2026-12-22T19:00:00.000Z";
-        spend("eidnara_summary");
+        for (const kind of ["eidnara_summary", "eidnara_extraction"]) spend(kind);
         append({ role: "toolResult", toolCallId: "c", toolName: "t", content: [], timestamp: 3 });
         manager.appendCustomEntry("note", {});
         expect(cacheWarmedAt(manager)).toBe(Date.parse("2026-12-22T19:00:00.000Z"));

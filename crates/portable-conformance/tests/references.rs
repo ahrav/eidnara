@@ -1123,7 +1123,7 @@ fn each_case_of_a_reference_or_a_host_name_fails_on_a_provider_with_one_planted_
 fn own_files() -> impl Iterator<Item = String> {
     let entries = std::fs::read_dir(fixtures_version_2_dir()).expect("the directory lists");
     let files = entries.map(|entry| entry.unwrap().path());
-    let files = files.filter(|file| own_cases::holds_in_references(file));
+    let files = files.filter(|file| own_cases::holder(file) == Some(own_cases::Holder::References));
     files.map(|file| file.file_stem().unwrap().to_str().unwrap().to_owned())
 }
 

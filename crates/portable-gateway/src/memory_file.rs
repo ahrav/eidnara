@@ -89,7 +89,7 @@ const NOT_WHOLE: &str = "the file is not whole";
 const ANOTHER_FORM: &str = "the file is of another form";
 
 /// Whether `term` is `kind` and the 64 lower-case hexadecimal digits of a digest.
-fn is_term(term: &str, kind: &str) -> bool {
+pub(crate) fn is_term(term: &str, kind: &str) -> bool {
     let is_hex = |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
     (term.strip_prefix(kind)).is_some_and(|digest| digest.len() == 64 && digest.bytes().all(is_hex))
 }

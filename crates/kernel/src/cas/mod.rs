@@ -77,6 +77,8 @@ pub enum ArtifactStorageStep {
     CleanupCommit,
     /// The truncating checkpoint of the write-ahead log, ahead of its wait for the writer.
     LogTruncate,
+    /// Behind the clearing of the truncation that the store owed, ahead of the writer's release.
+    LogTruncated,
 }
 
 /// What a test runs ahead of a step: an errno it returns refuses the step, which is then not taken.
