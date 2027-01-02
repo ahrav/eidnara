@@ -1,0 +1,13 @@
+release-info sha256 line: eidnara-host 0.1.0 (eidnara-host/0.1.0)
+sha256: 4e85fc7e31a70feb5dcedda743a9b11b22f9b0e00392275be4ace92c7ddeb53d
+seed of the outer checkout: exit 0 | {"object_id":"mem_20092bd881d163f10a28fe6a1b0bad8b","revision":1} | 
+volume-open: bind of the inner checkout: bound
+volume-open: find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+volume-open: the gateway's log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3159,"wait_us":696}
+volume-closed: bind of the inner checkout: bound
+volume-closed: find: {"results":["mem_20092bd881d163f10a28fe6a1b0bad8b"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+volume-closed: read: {"outcome":"content","summary":"g8myej8yfy the outer project ships from the harbor branch"}
+volume-closed: the gateway's log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3121,"wait_us":644}
+volume-open-again: bind of the inner checkout: bound
+volume-open-again: find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+volume-open-again: the gateway's log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2958,"wait_us":636}
