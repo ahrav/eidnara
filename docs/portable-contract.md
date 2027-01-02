@@ -1975,8 +1975,8 @@ Release 1 pins one build of this product. That build's gateway serves:
 - five connections for all of the daemon's clients together. A bound gateway holds one for its binding's life,
   and a seeding run holds one while it runs. The host's own `status`, `stop` and `restart` and a `start` at a running
   daemon, whoever runs it, each connect to the daemon as well, so a host that stops its daemon by command keeps one
-  connection free for that and binds at most four gateways at a time. `restart` of a running daemon connects twice in
-  a row, the second time right behind the close of the first, which the daemon may not have released by then, so a
+  connection free for that and binds at most four gateways at a time. A `restart` that stops a running daemon connects
+  twice in a row, the second time right behind the close of the first, which the daemon may not have released by then, so a
   host that restarts its daemon by command keeps two connections free for that, ending gateways first until two are;
 - a Bind that answers `daemon_busy` where every connect it started inside a window was busy: a connect that a
   running daemon answers with no connection, in release 1 as a rule because every connection is in use or the rings
