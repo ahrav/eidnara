@@ -387,15 +387,21 @@ async fn a_hosts_prompt_tells_no_place_of_a_memory_in_the_store() {
         prompt(&[&shown, &changed("user_statement", None)]),
         prompt(&[&shown, &changed("contested", Some(json!("at 41")))]),
     ];
-    let filtered = (
-        prompt(&[&plain, &stored, &shown, &stored]),
-        Some(prompt(&[&plain, &shown, &shown, &shown])),
-    );
+    let filtered = [
+        (
+            prompt(&[&plain, &stored, &shown, &stored]),
+            Some(prompt(&[&plain, &shown, &shown, &shown])),
+        ),
+        (
+            prompt(&[&changed("created_commit_seq", None)]),
+            Some(prompt(&[&shown])),
+        ),
+    ];
     let same = same.map(|prompt| (prompt.to_owned(), Some(prompt.to_owned())));
     let unknown = unknown.map(|prompt| (prompt, None));
     let double = Workspaces::default();
     let mut bound = capturing(&double).await;
-    for (sent, handed_on) in [filtered].into_iter().chain(same).chain(unknown) {
+    for (sent, handed_on) in filtered.into_iter().chain(same).chain(unknown) {
         let leased = json!({"state": "work", "lease": LEASE, "system": "a system", "prompt": sent,
             "max_output_tokens": 8192});
         double.store().step_answers.push_back(Ok(leased));
