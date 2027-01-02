@@ -1088,3 +1088,27 @@ async fn a_source_stores_its_pasted_block_when_its_extraction_answer_is_accepted
         [pasted_row(PASTED_REPORT)]
     );
 }
+
+/// The row of a pasted block behind a command's name holds the message's words, with no name ahead of them and no place of
+/// theirs, where a quotation that opens at the same place has both.
+#[tokio::test]
+async fn a_pasted_block_behind_a_commands_name_is_stored_without_it() {
+    let (handler, _state, _store, _dir, project) = pasted_text_handler(true).await;
+    let opening = PASTED_REPORT.split_once("\n\n").unwrap().0;
+    let message = json!({"id":"native-user-1","role":"user","text":format!("/debug {PASTED_REPORT}"),"words_at":7});
+    capture_round(&handler, json!([message]), |_| {
+        json!([{"category":"CONSTRAINTS","content":"The import stopped.","quote":opening,"speaker":"user","lifetime":"status"}])
+    })
+    .await;
+    let rationale: Value = serde_json::from_str(&pasted_rationale(&handler, &project)).unwrap();
+    assert!(rationale.get("words_at").is_none(), "{rationale}");
+    let mut stored: Vec<String> = (searchable_rows(&handler, &project).into_iter())
+        .map(|(_, _, _, text)| text)
+        .collect();
+    stored.sort();
+    assert_eq!(stored[0], format!("From a user message: {PASTED_REPORT}"));
+    assert!(
+        stored[1].starts_with("User stated: /debug The staging import"),
+        "{stored:?}"
+    );
+}

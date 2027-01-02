@@ -1395,14 +1395,22 @@ fn held_repeats(
     let relayed = judged.map(|memories| super::Relayed::of(text, memories));
     let repeat = |row: &ExistingCaptureMemory| {
         let stored = super::after_user_label(&row.content)?.trim();
-        let forms = [stored, super::statement_text(stored)];
-        let quote = forms
-            .into_iter()
+        // A message with a name can hold the words of a row that tells its whole line, and one without a name the line.
+        let line = row.command.as_ref().map(|name| format!("{name} {stored}"));
+        let behind = (!command.is_empty())
+            .then(|| stored.strip_prefix(command))
+            .flatten();
+        let forms = [Some(stored), line.as_deref(), behind.map(str::trim_start)];
+        let quote = (forms.into_iter().flatten())
+            .flat_map(|form| [form, super::statement_text(form)])
             .find(|form| super::states_whole_sentences(text, form))?;
-        let alone = super::statement_text(text) == super::statement_text(stored);
+        let alone = super::statement_text(text) == super::statement_text(quote);
         let stands =
             row.automatic && row.can_replace && !row.contested && (alone || !row.current_work);
         let users = !relayed.iter().any(|relayed| relayed.quoted_by(quote));
+        if !stands || !users || quote.is_empty() {
+            return None;
+        }
         let repeat = CapturedMemory {
             category: row.category.clone(),
             content: format!("{}: {quote}", super::USER_STATED),
@@ -1413,8 +1421,7 @@ fn held_repeats(
             lifetime: row.current_work.then_some(Lifetime::CurrentWork),
             ..CapturedMemory::default()
         };
-        (stands && users && !quote.is_empty() && row.said().holds_the_words_of(&repeat.said()))
-            .then_some(repeat)
+        (row.said().holds_the_words_of(&repeat.said())).then_some(repeat)
     };
     plan.existing.iter().filter_map(repeat).collect()
 }
@@ -1717,7 +1724,7 @@ pub(super) fn is_last_attempt(job: &CaptureJob) -> bool {
 
 /// The stored rows a request keeps at the stage of two.
 const MAX_KEPT_ROWS: usize = 8;
-/// The bytes of the contents of those rows together.
+/// The bytes of the contents of those rows and of their commands' names together.
 const MAX_KEPT_BYTES: usize = 4096;
 
 /// Parts `selected` into the rows a correction can name, kept in their order
@@ -1728,10 +1735,11 @@ fn keep_replaceable(
 ) -> (Vec<ExistingCaptureMemory>, Vec<ExistingCaptureMemory>) {
     let (mut kept, mut room) = (0, MAX_KEPT_BYTES);
     selected.into_iter().partition(|row| {
-        let keeps = row.can_replace && kept < MAX_KEPT_ROWS && row.content.len() <= room;
+        let bytes = row.content.len() + row.command.as_ref().map_or(0, String::len);
+        let keeps = row.can_replace && kept < MAX_KEPT_ROWS && bytes <= room;
         if keeps {
             kept += 1;
-            room -= row.content.len();
+            room -= bytes;
         }
         keeps
     })
@@ -2387,7 +2395,8 @@ impl CaptureWork {
                         &messages_for(std::slice::from_ref(job)),
                         std::slice::from_ref(job),
                     )?);
-                    let prompt = super::reading::render_change_prompt(&job.text, &delivered);
+                    let prompt =
+                        super::reading::render_change_prompt(&job.command, &job.text, &delivered);
                     // A message with no delivered statement to compare
                     // with, and one whose request would pass the prompt
                     // ceiling, has no change reading.
@@ -3209,7 +3218,10 @@ impl CaptureWork {
                                     || memory.contests.contains(&previous.id)
                             })
                     })
-                    .cloned()
+                    .map(|row| ExistingCaptureMemory {
+                        command: None,
+                        ..row.clone()
+                    })
                     .collect()
             };
             // The pasted blocks of a whole user message follow the source's
@@ -3720,29 +3732,59 @@ mod tests {
     }
 
     /// A statement that the user typed behind a command's name is repeated by the words alone, and words alone by a line
-    /// that names a command. The line of another command repeats neither. A message that holds more repeats a rule and no
-    /// work in progress, and words that stand further down in a message have no name.
+    /// that names a command. So they are where one of the two tells the whole line as its text, as an earlier build stored
+    /// it. The line of another command repeats neither. A message that holds more repeats a rule and no work in progress,
+    /// and words that stand further down in a message have no name.
     #[test]
     fn a_commands_line_and_its_words_are_held_repeats_of_each_other() {
         let words = "Next, move the retry budget into the client config.";
         let more = format!("{words} Keep the old key.");
         let below = format!("Keep the old key.\n\n{words}");
+        let line = format!("/plan {words}");
         for (said, stored, is_rule, is_work) in [
-            (("", words), "/plan", true, true),
-            (("/plan", words), "", true, true),
-            (("/plan", words), "/plan", true, true),
-            (("/next", words), "/plan", false, false),
-            (("/plan", &more), "", true, false),
-            (("/next", &more), "/plan", false, false),
-            (("/next", &below), "/plan", true, false),
+            (("", words), ("/plan", words), true, true),
+            (("/plan", words), ("", words), true, true),
+            (("/plan", words), ("/plan", words), true, true),
+            (("/next", words), ("/plan", words), false, false),
+            (("/plan", &more), ("", words), true, false),
+            (("/next", &more), ("/plan", words), false, false),
+            (("/next", &below), ("/plan", words), true, false),
+            (("/plan", words), ("", &*line), true, true),
+            (("/plan", &more), ("", &line), true, false),
+            (("/next", words), ("", &line), false, false),
+            (("", &line), ("/plan", words), true, true),
+            (("", &line), ("/next", words), false, false),
         ] {
             for (of_work, is_held) in [(false, is_rule), (true, is_work)] {
-                let content = format!("{}: {words}", super::super::USER_STATED);
-                let held = held_by(said, (stored, content), of_work);
+                let content = format!("{}: {}", super::super::USER_STATED, stored.1);
+                let held = held_by(said, (stored.0, content), of_work);
                 let quotes: Vec<&str> = held.iter().map(|memory| &*memory.quote).collect();
-                let expected = Vec::from_iter(is_held.then_some(words));
+                let quote = if said.1 == line { &line } else { words };
+                let expected = Vec::from_iter(is_held.then_some(quote));
                 assert_eq!(quotes, expected, "{said:?} behind {stored:?}");
             }
+        }
+    }
+
+    /// The rows that a request keeps hold no more than their bound with the names of their commands.
+    #[test]
+    fn the_rows_that_a_request_keeps_are_counted_with_their_names() {
+        let row = |name: String| -> ExistingCaptureMemory {
+            serde_json::from_value(serde_json::json!({
+                "id": "mem_rule",
+                "category": "PROJECT_RULES",
+                "content": "a".repeat(MAX_KEPT_BYTES / 2 - 100),
+                "command": name,
+                "can_replace": true,
+                "source_revision": 1,
+                "created_commit_seq": 1,
+                "user_statement": true,
+            }))
+            .unwrap()
+        };
+        for (bytes, kept) in [(100, 2), (101, 1)] {
+            let rows = vec![row("b".repeat(bytes)), row("b".repeat(bytes))];
+            assert_eq!(keep_replaceable(rows).0.len(), kept, "{bytes}");
         }
     }
 }

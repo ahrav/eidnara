@@ -5278,7 +5278,7 @@ async fn the_words_behind_a_commands_name_are_judged_as_they_are_without_it() {
     const LOGS: &str = "Archive logs weekly.";
     let quoted: Extract = |_, words, _| vec![fact(words)];
     let first: Extract = |_, _, _| vec![fact("Use tabs.")];
-    let cases: [(&str, &str, Extract, &str); 16] = [
+    let cases: [(&str, &str, Extract, &str); 18] = [
         ("one sentence", "Use tabs.", quoted, "Use tabs."),
         ("no mark at its end", "Use tabs", quoted, "Use tabs"),
         (
@@ -5323,6 +5323,18 @@ async fn the_words_behind_a_commands_name_are_judged_as_they_are_without_it() {
             "Use tabs only in fixtures.\n\nUse tabs",
             |_, _, _| vec![fact("Use tabs")],
             "",
+        ),
+        (
+            "the same words at once again, whole behind them alone",
+            "Use tabs Use tabs in examples.\n\nUse tabs",
+            |_, _, _| vec![fact("Use tabs")],
+            "",
+        ),
+        (
+            "a mark that Pi takes for white space ahead of them",
+            "\u{feff}Use tabs.",
+            first,
+            "Use tabs.",
         ),
         (
             "the same words later, whole at both",
@@ -5400,7 +5412,14 @@ async fn a_path_at_the_start_of_a_plain_message_is_a_part_of_its_sentence() {
 async fn a_commands_name_alone_is_accepted_and_stored_as_nothing() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
     bind(&handler, 31, &project, "says", capture_config());
-    for bare in ["/release¦", "/skill:release ¦", "/release¦ \n "] {
+    let long = format!("/{}¦ ", "a".repeat(300));
+    for bare in [
+        "/release¦",
+        "/skill:release ¦",
+        "/release¦ \n ",
+        "/release\u{feff}¦",
+        &long,
+    ] {
         let jobs = enqueue(&handler, 31, "says", &[("m1", "user", bare)]).await;
         assert!(jobs.is_empty(), "{bare:?}: {jobs:?}");
     }
@@ -5411,16 +5430,25 @@ async fn a_commands_name_alone_is_accepted_and_stored_as_nothing() {
     assert_eq!(enqueue(&handler, 31, "says", &both).await.len(), 1);
 }
 
-/// A number that is no end of a name at the start of a user's text refuses its request. Rejects one that is taken for the
-/// nearest character, and a name that an assistant's answer or a later part of a message brings.
+/// A number that is no end of a name at the start of a user's text refuses its request, and nothing of it is queued. Rejects
+/// one that is taken for the nearest character or for a part of a word, a `null` that reads as no number, and a name that an
+/// assistant's answer or a later part of a message brings.
 #[tokio::test]
 async fn a_number_that_ends_no_commands_name_is_refused() {
-    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     bind(&handler, 31, &project, "says", capture_config());
     let part = format!("{}:0", "a".repeat(64));
     for (is_taken, message) in [
         (true, json!({"text": "/übergabe Use tabs.", "words_at": 11})),
         (false, json!({"text": "/übergabe Use tabs.", "words_at": 2})),
+        (
+            false,
+            json!({"text": "/übergabe Use tabs.", "words_at": 10}),
+        ),
+        (false, json!({"text": "/ship Use tabs.", "words_at": 3})),
+        (false, json!({"text": "/ship Use tabs.", "words_at": null})),
+        (false, json!({"text": "ship Use tabs.", "words_at": 5})),
+        (false, json!({"text": "/ Use tabs.", "words_at": 2})),
         (false, json!({"text": "/ship Use tabs.", "words_at": 0})),
         (false, json!({"text": "/ship Use tabs.", "words_at": 16})),
         (false, json!({"text": "/ship Use tabs.", "words_at": -1})),
@@ -5440,14 +5468,70 @@ async fn a_number_that_ends_no_commands_name_is_refused() {
     ] {
         let mut whole = json!({"id": "m1", "role": "user"});
         (whole.as_object_mut().unwrap()).extend(message.as_object().unwrap().clone());
+        let beside = json!({"id": "m2", "role": "user", "text": FRIDAYS});
         let request =
-            json!({"method": "memory.capture", "session_id": "says", "messages": [whole]});
+            json!({"method": "memory.capture", "session_id": "says", "messages": [beside, whole]});
+        let answer = handler
+            .handle_memory_capture(test_route(31), &request)
+            .await;
+        if is_taken {
+            let answer = body(answer);
+            assert_eq!(answer["state"], "accepted", "{message}");
+            assert_eq!(answer["jobs"].as_array().unwrap().len(), 2, "{message}");
+        } else {
+            let code = match &answer {
+                PreparedOutcome::Error { code, .. } => code.to_string(),
+                _ => body(answer).to_string(),
+            };
+            assert_eq!(code, "invalid_params", "{message}");
+        }
+    }
+    let waiting = |project: &Path| {
+        let key = kernel_routes::ProjectBinding::new(project);
+        store.memory_capture_status(key.digest()).unwrap().pending
+    };
+    // The first row, its neighbour, and the two taken last, of which one is a part.
+    assert_eq!(waiting(&project), 3);
+
+    // The bytes on the wire count, those of the white space behind the name too.
+    for (spaces, is_taken) in [(65_530, true), (65_531, false)] {
+        let text = format!("/ship{}x", " ".repeat(spaces));
+        let message =
+            json!({"id": "wide", "role": "user", "words_at": text.len() - 1, "text": text});
+        let request =
+            json!({"method": "memory.capture", "session_id": "says", "messages": [message]});
         let answer = handler
             .handle_memory_capture(test_route(31), &request)
             .await;
         let refused =
             matches!(&answer, PreparedOutcome::Error { code, .. } if *code == "invalid_params");
-        assert_eq!(!refused, is_taken, "{message}");
+        assert_eq!(!refused, is_taken, "{spaces} spaces");
+    }
+}
+
+/// A name of 128 bytes is told from the words, and a longer one is a part of them, so that no row, prompt or line of a
+/// contest is filled by a name. The message is kept either way.
+#[tokio::test]
+async fn a_commands_name_over_its_bound_is_a_part_of_the_words() {
+    for (bytes, is_one) in [(128, true), (129, false)] {
+        let name = format!("/{}", "a".repeat(bytes - 1));
+        let (said, line) = (format!("{name} ¦{FRIDAYS}"), format!("{name} {FRIDAYS}"));
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, 31, &project, "says", capture_config());
+        enqueue(&handler, 31, "says", &[("m1", "user", &said)]).await;
+        let shown = if is_one { FRIDAYS } else { &line };
+        drain(&handler, 31, "says", &[("m1", "user", shown)], |_, _| {
+            vec![fact(FRIDAYS)]
+        })
+        .await;
+        state_fridays(&handler, &project, 32, "states").await;
+        let rows = found_by(&handler, &project, 41, "reads").await;
+        let mut expected = vec![row_of(TYPED, &line, "visible")];
+        if !is_one {
+            expected.push(row_of(TYPED, FRIDAYS, "visible"));
+        }
+        expected.sort();
+        assert_eq!(rows, expected, "{bytes} bytes");
     }
 }
 
@@ -5458,7 +5542,18 @@ async fn a_number_that_ends_no_commands_name_is_refused() {
 async fn a_rejected_rule_stays_out_behind_a_commands_name_and_without_it() {
     let (ship, hold) = (format!("/ship ¦{FRIDAYS}"), format!("/hold ¦{FRIDAYS}"));
     let line = format!("/ship {FRIDAYS}");
+    // Pi takes U+FEFF for white space, and the extractor can quote the white space ahead of the words.
+    let (marked, spaced) = (
+        format!("/ship\u{feff}¦{FRIDAYS}"),
+        format!("/ship ¦ \n {FRIDAYS}"),
+    );
     for (first, teller, again, becomes) in [
+        (marked.as_str(), TYPED, ship.as_str(), "rejected"),
+        (&ship, TYPED, &marked, "rejected"),
+        (&spaced, TYPED, &ship, "rejected"),
+        (&ship, TYPED, &spaced, "rejected"),
+        (&spaced, TYPED, &line, "rejected"),
+        (&spaced, TYPED, &spaced, "rejected"),
         (FRIDAYS, TYPED, ship.as_str(), "rejected"),
         (&ship, TYPED, FRIDAYS, "rejected"),
         (&ship, TYPED, &ship, "rejected"),
@@ -5481,6 +5576,75 @@ async fn a_rejected_rule_stays_out_behind_a_commands_name_and_without_it() {
             "{first} and then {teller:?} {again}"
         );
     }
+}
+
+/// A request that is said again with and without its command's name is stored once, and behind another name twice.
+#[tokio::test]
+async fn a_request_behind_a_commands_name_and_without_it_is_one() {
+    let (ship, line) = (format!("/ship ¦{FRIDAYS}"), format!("/ship {FRIDAYS}"));
+    let hold = format!("/hold ¦{FRIDAYS}");
+    for (said, count) in [
+        ([&*ship, FRIDAYS], 1),
+        ([FRIDAYS, &ship], 1),
+        ([&ship, &line], 1),
+        ([&line, &ship], 1),
+        ([&ship, &hold], 2),
+    ] {
+        let rows = found_behind(&[], &said, |_, words, existing| {
+            let held = ids_containing(existing, FRIDAYS);
+            vec![Extracted {
+                duplicate_of: held.first().cloned(),
+                ..classed(words, "request")
+            }]
+        });
+        let rows = rows.await;
+        assert_eq!(rows.len(), count, "{said:?}: {rows:?}");
+    }
+}
+
+/// Words that an agent wrote as the reason of its note tell no name in the note's text: the extractor is offered the whole
+/// text, with no command. A frozen plan that changes a named rule holds no member that the build before this one refuses.
+#[tokio::test]
+async fn only_capture_says_where_the_words_of_a_row_begin_and_no_plan_does() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, FIRST, &project, "s1", capture_config());
+    let note = "/ship holds the release notes of Friday.";
+    let written = vec![json!({"op": "insert_decision", "spec": {
+        "decision_id": "dec-agent", "object_id": "mem-agent", "domain_id": "memory", "decision_kind": "PROJECT_RULES",
+        "payload": {"summary": note, "rationale": json!({"words_at": 6}).to_string()},
+        "source_id": "eidnara_memory", "source_revision": 1,
+    }})];
+    let request =
+        kernel_route_fixtures::commit_request(&project, "s1", "agent-write", written, Vec::new());
+    handler
+        .dispatch_value_for_test(test_route(FIRST), request)
+        .await;
+    let ship = format!("/ship ¦{FRIDAYS}");
+    said_by(&handler, &project, (31, "pi", "states-1"), TYPED, &ship).await;
+    waits(&handler, Duration::ZERO, Duration::from_secs(2));
+    bind(&handler, 32, &project, "states-2", capture_config());
+    let moved = FRIDAYS.replace("Friday", "Monday");
+    let message = [("m2", "user", moved.as_str())];
+    capture(&handler, 32, "states-2", &message, |words, existing| {
+        let read = |id: &str| {
+            let row = existing.iter().find(|row| row["content"] == id).unwrap();
+            row["command"].clone()
+        };
+        assert_eq!(read(note), Value::Null);
+        assert_eq!(read(&stated(FRIDAYS)), "/ship");
+        vec![replacing(words, &ids_containing(existing, FRIDAYS)[0])]
+    })
+    .await;
+    let frozen: String = store
+        .with_conn_for_test(|conn| {
+            let sql =
+                "SELECT prepared_json FROM memory_capture_jobs WHERE prepared_json IS NOT NULL";
+            conn.query_row(sql, [], |row| row.get(0))
+        })
+        .unwrap();
+    let plan: Value = serde_json::from_str(&frozen).unwrap();
+    assert_eq!(plan["existing"][0]["content"], stated(FRIDAYS), "{plan}");
+    assert!(!frozen.contains("\"command\""), "{plan}");
 }
 
 /// The extractor is shown the name beside the words, for a message and for a stored rule, so that it can tell the rules of two

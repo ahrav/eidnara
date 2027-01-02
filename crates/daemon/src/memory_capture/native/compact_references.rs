@@ -129,8 +129,13 @@ impl ReferenceIds {
         let id_limit = serialized_id_limit(messages, canonical.len());
         let names: Vec<_> = (1..=existing.len()).map(|i| format!("m{i}")).collect();
         let mentioned = |id: &str| {
-            messages.iter().any(|m| m.text.contains(id))
-                || existing.iter().any(|r| r.content.contains(id))
+            messages
+                .iter()
+                .any(|m| m.text.contains(id) || m.command.contains(id))
+                || existing.iter().any(|r| {
+                    r.content.contains(id)
+                        || r.command.as_ref().is_some_and(|name| name.contains(id))
+                })
         };
         if existing.iter().any(|row| {
             row.id.len() > id_limit

@@ -172,6 +172,10 @@ pub struct CaptureMessage {
     pub own_id: bool,
 }
 
+/// The most bytes of a command's name with its slash. It is well below the 240 characters of a statement that a contest
+/// mark quotes, so that its words show there too.
+const MAX_COMMAND_NAME_BYTES: usize = 128;
+
 /// One message of a `memory.capture` request, with what the extraction prompt
 /// does not hold: `lead` and `tail`, the message's text beside a fragment of
 /// it, which serve the scan of the fragment for credentials alone, and the time
@@ -183,7 +187,7 @@ struct OfferedMessage {
     role: CaptureRole,
     text: String,
     /// How many bytes of `text`, the line of a command, stand ahead of the words behind its name.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "offered_place")]
     words_at: Option<usize>,
     #[serde(default)]
     lead: String,
@@ -213,16 +217,23 @@ impl OfferedMessage {
         2 * (entries.len() * std::mem::size_of::<Self>() + bytes)
     }
 
-    /// `None` where `words_at` tells no name that a user can have typed.
+    /// `None` where `words_at` tells no name that a user can have typed. A name over its bound is a part of the text
+    /// where words stand behind it.
     fn split(self) -> Option<(CaptureMessage, OfferedBeside)> {
-        let (command, text) = match self.words_at {
-            None => ("", self.text.as_str()),
-            Some(at) => self.text.split_at_checked(at)?,
-        };
-        let command = command.trim_end();
-        let is_typed = self.role == CaptureRole::User && self.lead.is_empty();
-        if self.words_at.is_some() && (command.is_empty() || !is_typed) {
-            return None;
+        let (mut command, mut text) = ("", self.text.as_str());
+        if let Some(at) = self.words_at {
+            let (name, words) = self.text.split_at_checked(at)?;
+            // The white space as a plugin reads it, which U+FEFF is and U+0085 is not.
+            let trimmed = name.trim_end_matches(crate::config::is_ecmascript_whitespace);
+            let is_bare = words.trim().is_empty();
+            let is_whole = is_bare || trimmed.len() < name.len();
+            let is_typed = self.role == CaptureRole::User && self.lead.is_empty();
+            if !(trimmed.starts_with('/') && trimmed.len() > 1 && is_whole && is_typed) {
+                return None;
+            }
+            if trimmed.len() <= MAX_COMMAND_NAME_BYTES || is_bare {
+                (command, text) = (trimmed, words);
+            }
         }
         let message = CaptureMessage {
             id: self.id,
@@ -238,6 +249,13 @@ impl OfferedMessage {
         };
         Some((message, beside))
     }
+}
+
+/// A request may leave the place out; one it gives is an integer.
+fn offered_place<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<usize>, D::Error> {
+    usize::deserialize(deserializer).map(Some)
 }
 
 /// A request may leave the time out; one it gives is an integer from 0 to 2^53 - 1.
@@ -341,14 +359,20 @@ impl CapturedMemory {
         }
     }
 
-    /// The text of the memory's row, and where its words begin behind the label and a command's name.
+    /// The text of the memory's row, and where its words begin behind the label and a command's name. Where the Kernel's
+    /// redaction would change what stands ahead of the words, the row tells no place.
     fn row_text(&self) -> (String, Option<usize>) {
         let Some(command) = &self.command else {
             return (self.content.clone(), None);
         };
         let words = unattributed(&self.content);
-        let label = &self.content[..self.content.len() - words.len()];
-        (format!("{label}{command} {words}"), Some(command.len() + 1))
+        let ahead = format!(
+            "{}{command} ",
+            &self.content[..self.content.len() - words.len()]
+        );
+        let text = format!("{ahead}{words}");
+        let stands = redact_durable_text(&text).text.starts_with(&ahead);
+        (text, stands.then_some(command.len() + 1))
     }
 }
 
@@ -367,6 +391,17 @@ impl<'a> Said<'a> {
             content,
             command: None,
             lead: None,
+        }
+    }
+
+    /// `quote`, words of a row of the command `held`, in the other form that the same row can have: with this
+    /// statement's name ahead of them where that row tells none, and without the row's name where this statement has none.
+    fn other_form(command: Option<&str>, held: Option<&str>, quote: &str) -> Option<String> {
+        let quote = quote.trim_start();
+        match (command, held) {
+            (Some(name), None) => Some(format!("{name} {quote}")),
+            (None, Some(name)) => Some(quote.strip_prefix(name)?.strip_prefix(' ')?.to_owned()),
+            _ => None,
         }
     }
 
@@ -392,14 +427,26 @@ impl<'a> Said<'a> {
 }
 
 /// `command` where `quote` opens `text`, the words that the user typed behind it. Where the quotation stands at a later
-/// place too, it is the one of that place unless it is whole sentences at the first.
+/// place too, it is the one of that place unless it is whole sentences at the first, read with other letters in the later
+/// places.
 fn command_of(command: &str, text: &str, quote: &str) -> Option<String> {
-    let (words, quote) = (text.trim_start(), quote.trim());
-    if command.is_empty() || !words.starts_with(quote) {
+    // A plugin takes U+FEFF for white space.
+    let edge = |at: char| at.is_whitespace() || at == '\u{feff}';
+    let quote = quote.trim();
+    let opens = text.len() - text.trim_start_matches(edge).len();
+    if command.is_empty() || !text[opens..].starts_with(quote) {
         return None;
     }
-    let later = words.match_indices(quote).nth(1);
-    let is_first = later.is_none_or(|(at, _)| states_whole_sentences(&words[..at], quote));
+    let (first, behind) = text.split_at(opens + quote.len());
+    let is_first = text.rfind(quote) == Some(opens) || {
+        let other = |letter: char| match letter {
+            _ if letter.is_lowercase() => 'x',
+            _ if letter.is_alphanumeric() => 'X',
+            _ => letter,
+        };
+        let others = behind.replace(quote, &quote.chars().map(other).collect::<String>());
+        states_whole_sentences(&format!("{first}{others}"), quote)
+    };
     is_first.then(|| command.to_owned())
 }
 
@@ -767,6 +814,8 @@ struct ExistingCaptureMemory {
     category: String,
     /// Without the name of a command ([`parted`]).
     content: String,
+    /// The name that `content` leaves out. A prompt carries it. A frozen plan does not: no publication reads it there, and
+    /// an earlier build refuses a plan with a member that it does not know.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     command: Option<String>,
     can_replace: bool,
@@ -986,7 +1035,7 @@ pub fn validate_capture_messages(messages: &[CaptureMessage]) -> Result<(), &'st
             return Err("capture message text must not be empty");
         }
         bytes = bytes
-            .checked_add(message.command.len() + message.text.len())
+            .checked_add(message.text.len())
             .ok_or("capture input exceeds 65536 bytes")?;
         if bytes > MAX_CAPTURE_INPUT_BYTES {
             return Err("capture input exceeds 65536 bytes");
@@ -1146,11 +1195,13 @@ fn parse_capture_batch(
             }
             let mut decision = MessageDecision::deserialize(&row)
                 .map_err(|_| "capture output does not match the JSON schema")?;
-            // The extractor is shown the command's name beside the words, and can quote it with them.
+            // The extractor is shown the command's name beside the words, and can quote it with those that it opens.
             for memory in &mut decision.memories {
                 if !message.command.is_empty()
                     && !message.text.contains(&memory.quote)
                     && let Some(words) = memory.quote.strip_prefix(&message.command)
+                    && words.starts_with(char::is_whitespace)
+                    && message.text.trim_start().starts_with(words.trim_start())
                 {
                     memory.quote = words.trim_start().to_owned();
                 }
@@ -3004,10 +3055,15 @@ impl HandlerCore {
         let Ok(offered) = <Vec<OfferedMessage>>::deserialize(received) else {
             return invalid_params_error("memory.capture requires messages");
         };
+        if (offered.iter().map(|message| message.text.len())).sum::<usize>()
+            > MAX_CAPTURE_INPUT_BYTES
+        {
+            return invalid_params_error("capture input exceeds 65536 bytes");
+        }
         let split: Option<Vec<_>> = offered.into_iter().map(OfferedMessage::split).collect();
         let Some(split) = split else {
             return invalid_params_error(
-                "a capture message's words_at must stand behind a command's name at the start of a user's text",
+                "a capture message's words_at must stand behind the white space of a command's name, with its slash, at the start of a user's text",
             );
         };
         let (messages, beside): (Vec<CaptureMessage>, Vec<OfferedBeside>) =
@@ -6380,7 +6436,7 @@ fn select_existing_memories(
         row: &'r kernel::VisibleRow,
         decision: &'r kernel::DecisionRow,
         /// The stored summary as this build gives it out.
-        summary: String,
+        summary: std::borrow::Cow<'r, str>,
         /// The command's name that `summary` leaves out.
         command: Option<String>,
         /// Words of the summary that the batch holds, repeats counted.
@@ -6424,9 +6480,20 @@ fn select_existing_memories(
                 && served_or_none(id).is_some_and(|served| served == id.as_str())
         })
         .map(|(row, decision)| {
-            let text = served(&decision.payload.summary);
-            let (summary, command) = parted(&text, &decision.payload.rationale);
-            (row, decision, (summary.into_owned(), command))
+            let rationale = &decision.payload.rationale;
+            let parts = match served(&decision.payload.summary) {
+                std::borrow::Cow::Borrowed(text) => parted(text, rationale),
+                std::borrow::Cow::Owned(text) => {
+                    let (summary, command) = parted(&text, rationale);
+                    // The place is one of the stored text, which a mask in the name moves.
+                    if command == parted(&decision.payload.summary, rationale).1 {
+                        (summary.into_owned().into(), command)
+                    } else {
+                        (text.into(), None)
+                    }
+                }
+            };
+            (row, decision, parts)
         })
         .filter(|(_, _, (summary, _))| summary.len() <= MAX_CAPTURE_MEMORY_BYTES + 32)
         .enumerate()
@@ -6544,7 +6611,7 @@ fn select_existing_memories(
              }| ExistingCaptureMemory {
                 id: row.object.object_id.clone(),
                 category: decision.decision_kind.clone(),
-                content: summary,
+                content: summary.into_owned(),
                 command,
                 can_replace: is_replaceable(&row.object)
                     && project.may_change(decision.scope_id.as_deref()),
@@ -6670,23 +6737,26 @@ pub(crate) struct CaptureRationale {
 const WORDS_AT: &str = "words_at";
 
 /// `summary`, the text of a row of the rationale `rationale`, without the command's name that stands ahead of its words,
-/// and that name.
+/// and that name. A rationale that names another writer than capture tells none.
 fn parted<'a>(summary: &'a str, rationale: &str) -> (std::borrow::Cow<'a, str>, Option<String>) {
     let named = || {
         let rationale: Value = serde_json::from_str(rationale).ok()?;
+        (rationale.get("source")?.as_str()? == CAPTURE_SOURCE_ID).then_some(())?;
         let words_at = usize::try_from(rationale.get(WORDS_AT)?.as_u64()?).ok()?;
         let (label, line) = summary.split_at(summary.len() - unattributed(summary).len());
         let (command, words) = line.split_at_checked(words_at)?;
-        let command = command.trim_end().to_owned();
+        let command = command.strip_suffix(' ')?.to_owned();
         Some((format!("{label}{words}").into(), Some(command)))
     };
     (rationale.contains(WORDS_AT).then(named).flatten()).unwrap_or((summary.into(), None))
 }
 
 /// The words of `decision`, a statement of the user, without its label and a command's name.
-pub(crate) fn stated_words(decision: &kernel::DecisionRow) -> String {
-    let (content, _) = parted(&decision.payload.summary, &decision.payload.rationale);
-    unattributed(&content).to_owned()
+pub(crate) fn stated_words(decision: &kernel::DecisionRow) -> std::borrow::Cow<'_, str> {
+    match parted(&decision.payload.summary, &decision.payload.rationale).0 {
+        std::borrow::Cow::Borrowed(content) => unattributed(content).into(),
+        std::borrow::Cow::Owned(content) => unattributed(&content).to_owned().into(),
+    }
 }
 
 /// The rationale key of a user statement that replaced an observation.
@@ -7000,8 +7070,8 @@ fn retire_restated(
         return Ok(false);
     };
     let (stated, noted) = (
-        content_words(&served(&stated_words(statement))),
-        content_words(&served(&note.payload.summary)),
+        words(&served(&stated_words(statement))),
+        words(&served(&stated_words(note))),
     );
     let shared = stated.intersection(&noted).count();
     if stated.is_empty() || 2 * shared < stated.len() || 2 * shared < noted.len() {
@@ -8034,9 +8104,14 @@ fn answered<'k>(
 ) -> impl Iterator<Item = (&'k String, Checked)> {
     let (content, command) = parted(summary, rationale);
     let of_a_command = command.is_some();
-    let words = of_a_command.then(|| keys.get_key_value(statement_text(&content)));
-    (keys.get_key_value(statement_text(summary)).into_iter())
-        .chain(words.flatten())
+    let line = Said {
+        command: command.as_deref(),
+        ..Said::plain(&content)
+    }
+    .line();
+    let line = line.as_deref().and_then(|line| keys.get_key_value(line));
+    (keys.get_key_value(statement_text(&content)).into_iter())
+        .chain(line)
         .map(|(text, checked)| (text, *checked))
         .filter(move |(_, checked)| checked.of_any_command || !of_a_command)
 }
@@ -8864,7 +8939,12 @@ fn write_captured_memories(
                     let (_, command) = parted(&held.payload.summary, &held.payload.rationale);
                     let is_anothers = (command.as_ref().zip(memory.command.as_ref()))
                         .is_some_and(|(held, said)| held != said);
-                    !is_anothers && holds_user_quotation(held, &memory.quote)
+                    let names = (memory.command.as_deref(), command.as_deref());
+                    let other = Said::other_form(names.0, names.1, &memory.quote);
+                    let mut forms = [Some(memory.quote.as_str()), other.as_deref()]
+                        .into_iter()
+                        .flatten();
+                    !is_anothers && forms.any(|quote| holds_user_quotation(held, quote))
                 });
             // A lasting rule in the user's words that an agent's note (a
             // memory on the host memory tool's lineage) already holds is kept
@@ -9075,7 +9155,9 @@ fn write_captured_memories(
             rationale.insert(REPLACES_OBSERVATION.to_owned(), json!(replaced));
         }
         anchor_reason.record(&mut rationale, reasons);
-        let evidence = citation.cite(&job.line(), &memory.quote, &mut rationale, reasons);
+        let line = job.line();
+        let words_at = line.len() - job.text.len();
+        let evidence = citation.cite((&line, words_at), &memory.quote, &mut rationale, reasons);
         let rationale = capture_record(Value::Object(rationale));
         let is_told = attributed && rejected.is_some();
         let start = is_told.then(|| stored_start(&rationale)).flatten();
@@ -26091,6 +26173,55 @@ mod tests {
         let withheld = Some("<REDACTED:secret>");
         assert!(is_same(withheld, Some(&long)));
         assert!(!is_same(withheld, Some(&lead)));
+    }
+
+    /// The Kernel redacts a row's text once more as it stores it, and a name that this changes would move the words. Such
+    /// a row is stored with its line whole and tells no place.
+    #[test]
+    fn a_row_tells_where_its_words_begin_in_the_text_that_is_stored() {
+        let masked = "/run --token \t password=<REDACTED:password>";
+        assert_ne!(
+            redact_durable_text(&format!("{masked} X.")).text,
+            format!("{masked} X.")
+        );
+        for (command, is_told) in [("/ship", true), (masked, false)] {
+            let said = CapturedMemory {
+                command: Some(command.to_owned()),
+                ..memory("User stated: Use tabs.")
+            };
+            let (text, words_at) = said.row_text();
+            assert_eq!(text, format!("User stated: {command} Use tabs."));
+            assert_eq!(words_at, is_told.then_some(command.len() + 1));
+        }
+    }
+
+    /// A quotation that has the command's name ahead of the words that it opens is read without it. One that joins the name
+    /// to words further down, or to the words with no white space between, is no quotation of the line.
+    #[test]
+    fn a_quotation_with_a_commands_name_is_one_of_the_line() {
+        let message = CaptureMessage {
+            command: "/ship".into(),
+            text: "Keep logs.\n\nUse tabs.".into(),
+            ..sources().remove(0)
+        };
+        for (quote, read) in [
+            ("Keep logs.", Some("Keep logs.")),
+            ("/ship Keep logs.", Some("Keep logs.")),
+            ("/ship\n Keep logs.", Some("Keep logs.")),
+            ("Use tabs.", Some("Use tabs.")),
+            ("/ship Use tabs.", None),
+            ("/shipKeep logs.", None),
+            ("/ship", None),
+        ] {
+            let output = json!({"version": 1, "decisions": [{"message_id": message.id, "memories": [
+                {"category": "PROJECT_RULES", "content": "A rule.", "quote": quote, "speaker": "user", "lifetime": "lasting"}
+            ]}]});
+            let parsed = parse_capture_output(&output.to_string(), std::slice::from_ref(&message));
+            let quoted = parsed
+                .ok()
+                .map(|mut messages| messages.remove(0).memories.remove(0).quote);
+            assert_eq!(quoted.as_deref(), read, "{quote:?}");
+        }
     }
 
     #[test]

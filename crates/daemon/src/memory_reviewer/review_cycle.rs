@@ -645,7 +645,7 @@ fn stem(term: &str) -> &str {
 fn statement_terms(decisions: &[&DecisionRow]) -> Vec<BTreeSet<String>> {
     decisions
         .iter()
-        .map(|decision| subject_terms(&decision.payload.summary))
+        .map(|decision| subject_terms(&crate::memory_capture::stated_words(decision)))
         .collect()
 }
 
@@ -1652,7 +1652,7 @@ pub(crate) fn later_memory_citing(
         .tip_within_budget(&budget)
         .map_err(CycleError::Kernel)?;
     let stated = crate::memory_capture::stated_commit(statement);
-    let terms = subject_terms(&statement.payload.summary);
+    let terms = subject_terms(&crate::memory_capture::stated_words(statement));
     let mut claims = Vec::new();
     let mut native = Vec::new();
     for &cited in evidence {
@@ -1714,7 +1714,7 @@ pub(crate) fn later_memory_citing(
             })
             .map(|row| {
                 (
-                    subject_terms(&row.payload.summary)
+                    subject_terms(&crate::memory_capture::stated_words(&row))
                         .intersection(&terms)
                         .count(),
                     row.created_commit_seq,
@@ -2042,6 +2042,23 @@ mod tests {
             created_commit_seq: seq,
             sensitivity: Sensitivity::Normal,
         }
+    }
+
+    /// The name that two statements were typed behind is no subject that they share. Rejects terms of the whole text.
+    #[test]
+    fn a_commands_name_is_no_term_of_the_statements_behind_it() {
+        let name = "/skill:release-notes-draft";
+        let rows = ["Keep module names short.", "Cut branches on Thursdays."].map(|words| {
+            let mut row = decision("a", "NAMING", &format!("User stated: {name} {words}"), 1);
+            let at = name.len() + 1;
+            row.payload.rationale =
+                serde_json::json!({"source": "memory_capture", "words_at": at}).to_string();
+            row
+        });
+        let refs: Vec<&DecisionRow> = rows.iter().collect();
+        let terms = statement_terms(&refs);
+        assert!(!terms[0].is_empty() && !terms[1].is_empty(), "{terms:?}");
+        assert!(terms[0].is_disjoint(&terms[1]), "{terms:?}");
     }
 
     /// Moves `identity` to `MODULE` authority for `domain` under the context store `context`.

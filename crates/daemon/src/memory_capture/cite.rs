@@ -226,16 +226,16 @@ fn extend(text: &str, located: &mut Vec<Range<usize>>, block: &Block) -> bool {
 }
 
 /// The blocks a memory cites: the located block holding the first occurrence
-/// of `quote`, the located run it spans, or the lowest live block.
+/// of `quote` in `text` from `from` on, the located run it spans, or the lowest live block.
 pub(super) fn target<'b>(
-    text: &str,
+    (text, from): (&str, usize),
     quote: &str,
     blocks: &'b [Block],
     located: &[Range<usize>],
 ) -> (BlockRule, &'b [Block]) {
-    let span = text
+    let span = text[from..]
         .find(quote)
-        .map(|start| start..start + quote.len())
+        .map(|at| from + at..from + at + quote.len())
         .filter(|span| !span.is_empty());
     // The separator after a located block opens a quote in that block, and
     // the separator before one closes a quote in it.
@@ -346,10 +346,10 @@ impl Citation {
 
     /// Records one memory's citation reason and its reason count, and for a
     /// cited message the rule, the cited block indexes, and their evidence
-    /// ids, which it returns in ascending block order.
+    /// ids, which it returns in ascending block order. `text` is the typed line, and the place at which its words begin.
     pub(super) fn cite(
         &self,
-        text: &str,
+        text: (&str, usize),
         quote: &str,
         rationale: &mut Map<String, Value>,
         reasons: &mut Vec<Count>,
@@ -521,7 +521,7 @@ mod tests {
         let blocks = blocks(&texts);
         let located = locate(&text, &blocks);
         let cited = |quote: &str| {
-            let (rule, cited) = target(&text, quote, &blocks, &located);
+            let (rule, cited) = target((&text, 0), quote, &blocks, &located);
             (
                 rule,
                 cited.iter().map(|block| block.index).collect::<Vec<_>>(),
@@ -536,8 +536,11 @@ mod tests {
         assert_eq!(cited("\ngamma"), (BlockRule::Span, vec![2, 4]));
         assert_eq!(cited("two\n"), (BlockRule::Span, vec![2, 4]));
         assert_eq!(cited("absent"), (BlockRule::First, vec![0]));
+        // The name of a command stands ahead of the words, and a quotation of them is not looked for in it.
+        let (rule, found) = target((&text, "alpha one".len()), "a", &blocks, &located);
+        assert_eq!((rule, found[0].index), (BlockRule::Block, 2));
         let partial = &located[..2];
-        let (rule, cited) = target(&text, "gamma", &blocks, partial);
+        let (rule, cited) = target((&text, 0), "gamma", &blocks, partial);
         assert_eq!((rule, cited[0].index), (BlockRule::First, 0));
     }
 
@@ -640,7 +643,7 @@ mod tests {
                     let mut reasons = Vec::new();
                     assert!(
                         citation
-                            .cite(&job.text, "Use port", &mut rationale, &mut reasons)
+                            .cite((&job.text, 0), "Use port", &mut rationale, &mut reasons)
                             .is_empty()
                     );
                     assert_eq!(rationale["citation"], "descriptor_not_found");
@@ -842,9 +845,9 @@ mod tests {
                     assert_eq!(citation.blocks[..], every[..citation.blocks.len()]);
                     for quote in quotes {
                         let (rule, cited) =
-                            target(&job.text, quote, &citation.blocks, &citation.located);
+                            target((&job.text, 0), quote, &citation.blocks, &citation.located);
                         let (every_rule, every_cited) =
-                            target(&job.text, quote, &every, &every_located);
+                            target((&job.text, 0), quote, &every, &every_located);
                         assert_eq!(
                             (rule, cited),
                             (every_rule, every_cited),
@@ -919,8 +922,8 @@ mod tests {
                 }
                 let start = from.index(text.len());
                 let quote = &text[start..(start + length).min(text.len())];
-                let (rule, cited) = target(&text, quote, &blocks, &located);
-                let (every_rule, every_cited) = target(&text, quote, &every, &every_located);
+                let (rule, cited) = target((&text, 0), quote, &blocks, &located);
+                let (every_rule, every_cited) = target((&text, 0), quote, &every, &every_located);
                 prop_assert_eq!(rule, every_rule);
                 prop_assert_eq!(cited, every_cited);
             }
@@ -975,7 +978,7 @@ mod tests {
             let quote = &text[start..(start + length).min(text.len())];
             let blocks = blocks(&refs);
             let located = locate(&text, &blocks);
-            let (rule, cited) = target(&text, quote, &blocks, &located);
+            let (rule, cited) = target((&text, 0), quote, &blocks, &located);
             prop_assert_ne!(rule, BlockRule::First);
             let joined: Vec<&str> = cited.iter().map(|block| refs[block.index / 2]).collect();
             prop_assert!(joined.join("\n").contains(quote));

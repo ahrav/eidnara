@@ -70,7 +70,8 @@ impl Offered {
     /// Takes what was read of the files that the user gave with a message of Pi out of its text, where `tools` take it for a
     /// result, and answers whether words are left. A part has its own share taken out, where its lead begins with the message,
     /// as the files do: that is so for about the first 80 KiB, and a file that no closing in sight ends goes on behind them. A
-    /// later part shows no opening, and what it holds is kept.
+    /// later part shows no opening, and what it holds is kept. So is that of a command's line, whose lead holds the name: Pi
+    /// sets the files ahead of all that the user typed, and such a message is no command.
     pub(super) fn cut_given_files(&mut self, tools: &TransientTools) -> bool {
         let is_a_persons = self.queue.harness == "pi" && self.message.role == CaptureRole::User;
         if !is_a_persons || !tools.matches(FILE_TOOL) {

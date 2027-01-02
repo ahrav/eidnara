@@ -83,13 +83,14 @@ pub(super) fn can_change(row: &ExistingCaptureMemory) -> bool {
 }
 
 /// A delivered statement as a change reading shows it: its text without
-/// the attribution label, after its lead and the span mark when it
+/// the attribution label, with its command's name, after its lead and the span mark when it
 /// records a lead, as the block shows it.
 fn shown(row: &ExistingCaptureMemory) -> String {
-    let text = unattributed(&row.content);
+    let words = unattributed(&row.content);
+    let text = (row.command.as_ref()).map_or(words.to_owned(), |name| format!("{name} {words}"));
     match &row.lead {
         Some(lead) => format!("{lead}{SPAN_BREAK}{text}"),
-        None => text.to_owned(),
+        None => text,
     }
 }
 
@@ -112,14 +113,22 @@ pub(super) fn change_candidates(
 }
 
 /// The user prompt of a change reading: the delivered statements by alias
-/// (`s1`, `s2`, ...) and the message.
-pub(super) fn render_change_prompt(text: &str, delivered: &[ExistingCaptureMemory]) -> String {
+/// (`s1`, `s2`, ...), the message, and the name of the command that it was typed behind, where it has one.
+pub(super) fn render_change_prompt(
+    command: &str,
+    text: &str,
+    delivered: &[ExistingCaptureMemory],
+) -> String {
     let delivered: Vec<_> = delivered
         .iter()
         .enumerate()
         .map(|(index, row)| json!({"id": format!("s{}", index + 1), "text": shown(row)}))
         .collect();
-    json!({"delivered": delivered, "message": text}).to_string()
+    let mut prompt = json!({"delivered": delivered, "message": text});
+    if !command.is_empty() {
+        prompt["command"] = json!(command);
+    }
+    prompt.to_string()
 }
 
 const NO_CHANGE_DOCUMENT: &str = "change reading does not match the JSON schema";
@@ -1001,8 +1010,25 @@ mod tests {
             ),
             delivered("mem_go", "CONSTRAINTS", "User stated: We target Go 1.21."),
         ];
+        let mut named = rows[2].clone();
+        named.command = Some("/enable".to_owned());
+        let behind: serde_json::Value = serde_json::from_str(&render_change_prompt(
+            "/disable",
+            "nightly builds",
+            &[named],
+        ))
+        .unwrap();
+        assert_eq!(
+            behind,
+            json!({
+                "delivered": [{"id":"s1","text":"/enable We target Go 1.21."}],
+                "message": "nightly builds",
+                "command": "/disable"
+            }),
+            "the reader is shown the names, which can be all that tells two rules apart"
+        );
         let prompt: serde_json::Value =
-            serde_json::from_str(&render_change_prompt(MESSAGE, &rows)).unwrap();
+            serde_json::from_str(&render_change_prompt("", MESSAGE, &rows)).unwrap();
         assert_eq!(
             prompt,
             json!({

@@ -244,6 +244,17 @@ fn names_in_the_source_or_offered_content_are_not_reassigned() {
             render_capture_prompt_with_existing(&messages, &rows).unwrap()
         );
     }
+    // The prompt shows the name of a command as well, of a message and of a row.
+    for (of_message, of_row, is_short) in
+        [("/m9", "/m9", true), ("/m1", "", false), ("", "/m2", false)]
+    {
+        let (mut messages, mut rows) = batch();
+        messages[0].command = of_message.into();
+        rows[3].command = Some(of_row.into());
+        let (ids, _) = offer(true, &messages, &rows);
+        let is_ordinal = matches!(ids, ReferenceIds::Ordinals(_));
+        assert_eq!(is_ordinal, is_short, "{of_message:?}, {of_row:?}");
+    }
 }
 
 #[test]
