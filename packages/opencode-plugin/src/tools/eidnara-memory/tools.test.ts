@@ -1708,15 +1708,15 @@ describe("eidnara_memory dispute", () => {
         const h = disputeHarness();
         const contradict = { ...byId, objectId: "mem_verified", event: "contradict" };
         const disputes = [
-            [byId, "mem_labeled", "A `get` names that mark, and a dispute"],
-            [contradict, "mem_verified", "A dispute"],
+            [byId, "mem_labeled"],
+            [contradict, "mem_verified"],
         ] as const;
         const send = h.transport.call.bind(h.transport);
         const clock = spyOn(performance, "now");
         const late = new HostCallError("not_sent", "late", "deadline_expired");
         const silent = { code: "startup_timeout", state: "running" };
         try {
-            for (const [args, objectId, dispute] of disputes) {
+            for (const [args, objectId] of disputes) {
                 h.transport.call = send;
                 const applied = JSON.parse(await h.execute(args, `call-${objectId}`));
                 expect(applied).toMatchObject({ outcome: "applied", objectId });
@@ -1738,7 +1738,7 @@ describe("eidnara_memory dispute", () => {
                         throw error;
                     };
                     expect(await h.execute(args, `call-${objectId}`)).toBe(
-                        `Error: dispute refused at preview: ${said} An earlier delivery of this call may have put its mark on \`${objectId}\`. ${dispute} sent as a new call is recorded a second time. (unavailable:${key})`,
+                        `Error: dispute refused at preview: ${said} An earlier delivery of this call may have put its mark on \`${objectId}\`. A dispute sent as a new call is recorded a second time. (unavailable:${key})`,
                     );
                 }
             }

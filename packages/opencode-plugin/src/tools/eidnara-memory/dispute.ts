@@ -30,10 +30,9 @@ function isDisputeEvent(value: unknown): value is (typeof EIDNARA_MEMORY_DISPUTE
     return (EIDNARA_MEMORY_DISPUTE_EVENTS as readonly unknown[]).includes(value);
 }
 
-/** What a dispute adds to an answer whose text says that nothing was written, where its preview read no receipt: the mark of an earlier delivery can stand. A `get` whose marks were read names a `mark_disputed` that stands. A contradicted memory is listed as missing. */
-function earlierMarkText({ event }: EidnaraMemoryArgs, objectId: string): string {
-    const opening = event === "contradict" ? "A" : "A `get` names that mark, and a";
-    return ` An earlier delivery of this call may have put its mark on \`${objectId}\`. ${opening} dispute sent as a new call is recorded a second time.`;
+/** What a dispute adds to an answer whose text says that nothing was written, where its preview read no receipt: the mark of an earlier delivery can stand. No read tells whose it is: a `get` names the mark that stands now, and lists a contradicted memory as missing. */
+function earlierMarkText(objectId: string): string {
+    return ` An earlier delivery of this call may have put its mark on \`${objectId}\`. A dispute sent as a new call is recorded a second time.`;
 }
 
 export async function executeDispute(input: ExecuteDisputeArgs): Promise<string> {
@@ -95,7 +94,7 @@ export async function executeDispute(input: ExecuteDisputeArgs): Promise<string>
                 return `Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (${key})`;
             const isUnwritten = key !== "unavailable:lane_full" && UNSENT_WRITE_STATES.has(key);
             const mayStand = outcome.step === "preview" && isUnwritten;
-            const note = mayStand ? earlierMarkText(args, objectId) : "";
+            const note = mayStand ? earlierMarkText(objectId) : "";
             return `Error: dispute refused at ${outcome.step}: ${renderToolStateText(outcome.state)}${note} (${key})`;
         }
         default:
