@@ -1,0 +1,3 @@
+H716	tip	G	first-gateway	offer=accepted	work	lease_ms=180000
+H716	tip	G	second-gateway-hands-the-result-back	taken	expired	kept=harbor=1[c17689@1]
+H716	tip	G	second-gateway-asks-for-work	pieces=0	messages=0	results=	then=idle	kept=harbor=1[c17689@1]

@@ -37,11 +37,14 @@ Each run starts this checkout's `eidnara-host` as daemon and as gateway under a 
 | `h716_e_` | Two programs of one host with two clocks |
 | `h716_p_` | The prototype's pass with its floor, for A, B and C; late sends; a restart; a second pass |
 | `h716_m_` | A pass over `H716_N` records with `H716_DEAD` deleted ones (`H716_DEAD_KEYS`, `H716_DEAD_STEP`) |
+| `h716_f_` | The floor in parts across a restart of the daemon, behind a pass through two gateways |
 | `h716_s_` | The operator's delete of the workspace's memory, and every record again |
 | `h716_k_` | Capture: parts handed in again across the four losses |
 | `h716_l_` | Capture: a host that dies with a piece of work in its hands |
 | `h716_q_` | Capture: parts that wait under a lost session name, to both bounds |
 | `h716_r_` | Capture: what gives room again |
+| `h716_g_` | Capture: a `result` handed back behind a gateway that ended |
+| `h716_h_` | Capture: work asked again behind a gateway that was ended by force |
 
 The two programs of the measurements stood aside under `~/research/outside/bin/` on the seat's host: the tip's build
 (sha256 `470c5607adf39b30e746f81b30235bf6849cb4adc59e8d4a47d8913e15d576f4`) and the prototype's at `46cbfaa6d7`

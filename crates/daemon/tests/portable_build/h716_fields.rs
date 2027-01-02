@@ -1712,3 +1712,125 @@ fn h716_f_floor_in_parts_across_a_restart() {
         &format!("live-named={}", live_named.len()),
     ]);
 }
+/// A host whose gateway ends while its model reads a piece: the `result` that it hands back on a new gateway of the same
+/// session name, at once and a second time, and what it is given to read then.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_g_result_behind_a_gateway_that_ended() {
+    let world = World::new();
+    let root = world.root();
+    let said = [(
+        "turn-1",
+        "user",
+        "Always deploy the harbor service from the release branch.",
+    )];
+    let mut gate = Gate::of_capture(&root, "s-1");
+    let offered = gate.offer(&said);
+    let work = gate.capture("work", json!({}));
+    row(&[
+        "G",
+        "first-gateway",
+        &format!("offer={offered}"),
+        &told(&work),
+        &format!("lease_ms={}", work["lease_ms"]),
+    ]);
+    let prompt: Value =
+        serde_json::from_str(work["prompt"].as_str().unwrap_or("{}")).expect("a prompt");
+    let asked = prompt["messages"].as_array().cloned().unwrap_or_default();
+    let decision = |message: &Value| {
+        let text = &message["text"];
+        let memory =
+            json!({"category": "CONFIG_VALUES", "content": text, "quote": text, "speaker": "user"});
+        json!({"message_id": message["id"], "memories": [memory]})
+    };
+    let decisions: Vec<Value> = asked.iter().map(decision).collect();
+    let output = json!({"version": 1, "decisions": decisions}).to_string();
+    let result = json!({"work_id": work["work_id"], "output": output});
+    gate.end();
+    let mut gate = Gate::of_capture(&root, "s-1");
+    let first = told(&gate.capture("result", result.clone()));
+    let second = told(&gate.capture("result", result));
+    row(&[
+        "G",
+        "second-gateway-hands-the-result-back",
+        &first,
+        &second,
+        &format!("kept={}", gate.kept(&["harbor"])),
+    ]);
+    std::thread::sleep(std::time::Duration::from_secs(12));
+    let work = gate.work_until_idle();
+    row(&[
+        "G",
+        "second-gateway-asks-for-work",
+        &work,
+        &format!("kept={}", gate.kept(&["harbor"])),
+    ]);
+    gate.end();
+}
+/// A host whose gateway is ended by force while its model reads a piece, and that asks for work again on a new gateway of
+/// the same session name, as the contract's action for a `work` has it: when the piece is given out again, and what the
+/// first reading's `result` is answered under its own lease and under the new one.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_h_work_asked_again_behind_a_gateway_ended_by_force() {
+    let world = World::new();
+    let root = world.root();
+    let said = [(
+        "turn-1",
+        "user",
+        "Always deploy the harbor service from the release branch.",
+    )];
+    let mut gate = Gate::of_capture(&root, "s-1");
+    let offered = gate.offer(&said);
+    let first = gate.capture("work", json!({}));
+    row(&[
+        "H",
+        "first-gateway",
+        &format!("offer={offered}"),
+        &told(&first),
+        &format!("lease_ms={}", first["lease_ms"]),
+    ]);
+    drop(gate);
+    let mut gate = Gate::of_capture(&root, "s-1");
+    let start = Instant::now();
+    let mut second = Value::Null;
+    for _ in 0..120 {
+        let work = gate.capture("work", json!({}));
+        if work["outcome"] == "work" {
+            let seconds = format!("seconds={:.1}", start.elapsed().as_secs_f64());
+            let same = format!("same_prompt={}", work["prompt"] == first["prompt"]);
+            row(&[
+                "H",
+                "second-gateway-is-given-the-piece-again",
+                &seconds,
+                &same,
+            ]);
+            second = work;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    let prompt: Value =
+        serde_json::from_str(first["prompt"].as_str().unwrap_or("{}")).expect("a prompt");
+    let asked = prompt["messages"].as_array().cloned().unwrap_or_default();
+    let decision = |message: &Value| {
+        let text = &message["text"];
+        let memory =
+            json!({"category": "CONFIG_VALUES", "content": text, "quote": text, "speaker": "user"});
+        json!({"message_id": message["id"], "memories": [memory]})
+    };
+    let decisions: Vec<Value> = asked.iter().map(decision).collect();
+    let output = json!({"version": 1, "decisions": decisions}).to_string();
+    let under_first = json!({"work_id": first["work_id"], "output": output});
+    let under_second = json!({"work_id": second["work_id"], "output": output});
+    let first = told(&gate.capture("result", under_first));
+    let second = told(&gate.capture("result", under_second));
+    let answers = format!("under-the-first-lease={first}\tunder-the-second-lease={second}");
+    row(&[
+        "H",
+        "the-first-reading-handed-back",
+        &answers,
+        &format!("kept={}", gate.kept(&["harbor"])),
+    ]);
+    gate.end();
+}

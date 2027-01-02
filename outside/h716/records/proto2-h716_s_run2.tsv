@@ -1,0 +1,31 @@
+H716	proto2	S	listed	level-before	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto2	S	listed	operator-deletes	0	{"joined":[],"state":"done"}	eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/.tmpzwdRzW/data
+H716	proto2	S	listed	behind-the-delete	differs=6	old_fields=	dead=	out=k-busy,k-fields,k-level,k-new,k-regranted,k-rev	own_word_finds_not=	stands=	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto2	S	listed	every-record-again	k-busy	50001	missing
+H716	proto2	S	listed	every-record-again	k-fields	50002	missing
+H716	proto2	S	listed	every-record-again	k-level	50003	missing
+H716	proto2	S	listed	every-record-again	k-new	50004	missing
+H716	proto2	S	listed	every-record-again	k-regranted	50005	missing
+H716	proto2	S	listed	every-record-again	k-rev	50006	missing
+H716	proto2	S	listed	behind-every-record-again	writes=6	ms=23.0	store_bytes=+210152	differs=6	old_fields=	dead=	out=k-busy,k-fields,k-level,k-new,k-regranted,k-rev	own_word_finds_not=	stands=	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto2	S	anew	level-before	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto2	S	anew	operator-deletes	0	{"joined":[],"state":"done"}	eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/.tmpsCU192/data
+H716	proto2	S	anew	behind-the-delete	differs=6	old_fields=	dead=	out=k-busy,k-fields,k-level,k-new,k-regranted,k-rev	own_word_finds_not=	stands=	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto2	S	anew	every-record-again	k-busy	2	missing
+H716	proto2	S	anew	every-record-again	k-fields	3	missing
+H716	proto2	S	anew	every-record-again	k-level	4	missing
+H716	proto2	S	anew	every-record-again	k-new	5	missing
+H716	proto2	S	anew	every-record-again	k-regranted	6	missing
+H716	proto2	S	anew	every-record-again	k-rev	7	missing
+H716	proto2	S	anew	behind-every-record-again	writes=6	ms=22.7	store_bytes=+218392	differs=6	old_fields=	dead=	out=k-busy,k-fields,k-level,k-new,k-regranted,k-rev	own_word_finds_not=	stands=	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto2	S	clock	level-before	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto2	S	clock	operator-deletes	0	{"joined":[],"state":"done"}	eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/.tmp0HM3WK/data
+H716	proto2	S	clock	behind-the-delete	differs=6	old_fields=	dead=	out=k-busy,k-fields,k-level,k-new,k-regranted,k-rev	own_word_finds_not=	stands=	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto2	S	clock	every-record-again	k-busy	1798899236024698	written(k-busy,1)
+H716	proto2	S	clock	every-record-again	k-fields	1798899236032754	written(k-fields,1)
+H716	proto2	S	clock	every-record-again	k-level	1798899236037313	written(k-level,1)
+H716	proto2	S	clock	every-record-again	k-new	1798899236041264	written(k-new,1)
+H716	proto2	S	clock	every-record-again	k-regranted	1798899236045303	written(k-regranted,1)
+H716	proto2	S	clock	every-record-again	k-rev	1798899236049611	written(k-rev,2)
+H716	proto2	S	clock	floor	1798899236024697	written(eidnara.floor,0)	sends=1
+H716	proto2	S	clock	behind-every-record-again	writes=7	ms=38.5	store_bytes=+1281352	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]

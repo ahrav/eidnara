@@ -1,0 +1,3 @@
+H716	tip	H	first-gateway	offer=accepted	work	lease_ms=180000
+H716	tip	H	second-gateway-is-given-the-piece-again	seconds=1.0	same_prompt=true
+H716	tip	H	the-first-reading-handed-back	under-the-first-lease=expired	under-the-second-lease=taken	kept=harbor=1[c17689@1]
