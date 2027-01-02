@@ -3,16 +3,19 @@
 //!
 //! `docs/host-wire-protocol.md` states the method and its answer in Section 7.19.
 
+use std::time::{Duration, Instant};
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{
-    InvalidReason, KernelOutcome, UnavailableReason, kernel_response, read_unit, state_only,
-};
+use super::{InvalidReason, KernelOutcome, kernel_response, read_unit, state_only};
 use crate::HandlerCore;
 use crate::canonical_memory::MEMORY_DOMAIN_ID;
 use crate::dispatch::PreparedOutcome;
 use crate::transform_unit::PassEntry;
+
+/// How long the count of what waits can take, its wait for the memory store's connection among it.
+const COUNT_TIME: Duration = Duration::from_secs(1);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -42,14 +45,14 @@ impl HandlerCore {
         }
         let messages = self.store();
         read_unit(entry.runner, move |budget| {
+            // The answer names no count that the memory store does not give in time, and gives the Kernel's all the same.
             let count = |store: std::sync::Arc<memory_store::MemoryStore>| {
-                store.captures_waiting_in(scope.project.digest()).ok()
+                let asked = budget.bounded_by(Instant::now() + COUNT_TIME);
+                let deadline = asked.deadline()?;
+                let is_over = move || asked.is_exhausted();
+                (store.captures_waiting_in(scope.project.digest(), deadline, is_over)).ok()
             };
-            let waiting = waiting.then(|| messages.and_then(count));
-            if waiting == Some(None) {
-                let reason = UnavailableReason::StoreUnavailable;
-                return state_only(KernelOutcome::unavailable(reason));
-            }
+            let waiting = (waiting.then_some(messages).flatten()).and_then(count);
             let counted = scope.store.preview_within_budget(budget, |preview| {
                 let project = scope.project.scope();
                 let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
@@ -63,7 +66,7 @@ impl HandlerCore {
                         "kept_for_one_principal": count.kept_for_one_principal,
                         "archive": archive,
                     });
-                    if let Some(waiting) = waiting.flatten() {
+                    if let Some(waiting) = waiting {
                         answer["waiting"] = json!(waiting);
                     }
                     kernel_response(&KernelOutcome::Available, answer)

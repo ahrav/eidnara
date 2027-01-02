@@ -677,19 +677,20 @@ impl HandlerCore {
     /// `answer` with the count of messages given up and [`beside_given_up`]. The harness that asks for work or submits it is
     /// told, whatever its project, and once more a day later, since a terminal can close at the first answer. One that is
     /// unattended by its `request` is told as well, and takes nothing from what the next one with a user is told. An
-    /// observational route is told nothing and takes nothing, since the contract's gateway hands no such notice on.
+    /// unattended call on an observational route is told nothing and takes nothing: so the contract's gateway asks, which hands
+    /// no such notice on.
     fn telling_of_given_up(
         &self,
         channel: RouteHandle,
         answer: PreparedOutcome,
         request: &Value,
     ) -> PreparedOutcome {
+        let is_unattended = is_unattended(request).unwrap_or_default();
         let session = request["session_id"].as_str().unwrap_or_default();
         let binding = self.resolve_binding(channel, session);
-        if binding.is_ok_and(|binding| binding.is_observational()) {
+        if is_unattended && binding.is_ok_and(|binding| binding.is_observational()) {
             return answer;
         }
-        let is_unattended = is_unattended(request).unwrap_or_default();
         let mut told = ToldGivenUp::default();
         let mut answer = answer.with_member("given_up", || {
             told = self
@@ -751,11 +752,6 @@ impl HandlerCore {
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }
-        // A reading asks for no Kernel store, so its open is waited for here.
-        if binding.is_observational() && !self.knows_archives() {
-            met_opening.store(true, Ordering::Release);
-            return respond(json!({"state":"pending"}));
-        }
         let key = (capture_project(&binding), binding.harness.clone());
         let caller = (&key, session.as_str(), is_unattended);
         // The handler uses the request's `model` only for format validation.
@@ -764,6 +760,11 @@ impl HandlerCore {
             Some(Value::String(model)) if valid_capture_model(model) => Some(model.as_str()),
             _ => return invalid_params_error("capture model must be a provider/model string"),
         };
+        // A reading asks for no Kernel store, so its open is waited for here.
+        if binding.is_observational() && !self.knows_archives() {
+            met_opening.store(true, Ordering::Release);
+            return respond(json!({"state":"pending"}));
+        }
         // Text a transform admitted but has not yet stored is not drained
         // work yet, and the drain is not done either.
         if self

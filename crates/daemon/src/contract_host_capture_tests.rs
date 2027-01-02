@@ -103,6 +103,113 @@ fn prompt_of(work: &Value) -> Value {
     serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap()
 }
 
+/// What a plugin hands in is cut and held by the list of its route, which a hand-in with `whole` is not. So `whole` is taken on a
+/// route of the contract's gateway alone, and only as a boolean, also beside an acknowledgement. Rejects a build on which a
+/// plugin's message passes its list by that member, and one that reads the member behind the acknowledgement.
+#[tokio::test]
+async fn whole_is_a_boolean_of_an_observational_route() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let message = json!([{"id": "m1", "role": "user", "text": "Use four spaces.", "created_at_ms": now_ms()}]);
+    for (route, harness, whole, is_taken) in [
+        (7, OBSERVATIONAL_HARNESS, json!(true), true),
+        (8, OBSERVATIONAL_HARNESS, json!("yes"), false),
+        (9, "pi", json!(true), false),
+        (10, "opencode", json!(true), false),
+        (11, "pi", json!(false), true),
+    ] {
+        let host = Host::bind(&handler, route, binding_of(&project, harness, harness));
+        for fields in [json!({"messages": message}), json!({"told_ms": 1})] {
+            let mut request = host.request("memory.capture", fields);
+            request["whole"] = whole.clone();
+            let before = held_texts(&store);
+            let answer = handler.handle_memory_capture(test_route(route), &request);
+            let is_an_error = matches!(answer.await, PreparedOutcome::Error { .. });
+            assert_eq!(is_an_error, !is_taken, "{harness}, {whole}: {request}");
+            assert!(is_taken || held_texts(&store) == before);
+        }
+    }
+}
+
+/// A source is given up. The contract's gateway asks unattended and has nobody to tell, so it is told nothing and takes the
+/// number from nobody: a client on a route of the same kind that shows its user the answer is told behind it. Rejects a
+/// build that tells no client on such a route.
+#[tokio::test]
+async fn a_gateways_unattended_call_leaves_the_notice_to_a_client_that_shows_it() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let host = Host::bind(
+        &handler,
+        7,
+        binding_of(&project, OBSERVATIONAL_HARNESS, "ses"),
+    );
+    let message =
+        json!({"id": "m1", "role": "user", "text": "Use four spaces.", "created_at_ms": now_ms()});
+    let offered = host.hand_in(json!([message])).await;
+    let job = offered["jobs"][0]
+        .as_str()
+        .unwrap_or_else(|| panic!("{offered}"));
+    let key = store.with_conn_for_test(|conn| {
+        conn.query_row("SELECT project FROM memory_capture_jobs", [], |row| {
+            row.get::<_, String>(0)
+        })
+    });
+    let key = key.unwrap();
+    let row = store.capture_row_for_test(&key, job);
+    let is_given_up = (0..64).any(|_| {
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store
+            .fail_memory_capture(row, "extraction_failed", 0, true, now_ms())
+            .unwrap()
+    });
+    assert!(is_given_up, "enabling state");
+    let unattended = host.request("memory.capture.next", json!({"unattended": true}));
+    let answer = handler.handle_native_capture_next(test_route(7), &unattended);
+    assert_eq!(tool_body(answer.await).get("given_up"), None);
+    assert_eq!(host.next().await["given_up"], 1);
+}
+
+/// Something holds the memory store's connection. The operator still gets the Kernel's numbers, without the count of what
+/// waits, and with it once the store answers. Rejects a read that fails whole for that count, and one that waits for the
+/// connection for as long as it is held.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_show_gives_the_kernels_numbers_where_nobody_counts_what_waits() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let host = Host::bind(
+        &handler,
+        7,
+        binding_of(&project, OBSERVATIONAL_HARNESS, "ses"),
+    );
+    let (holds, held) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        let hold = |_: &storage::GuardedConn<'_>| {
+            holds.send(()).unwrap();
+            released.recv().unwrap();
+            Ok(())
+        };
+        store.with_conn_for_test(hold).unwrap();
+    });
+    held.recv().unwrap();
+    let root = project.canonicalize().unwrap();
+    let fields = json!({"project_root": root, "waiting": true});
+    let show = async || {
+        let request = host.request("kernel.project.show", fields.clone());
+        tool_body(
+            handler
+                .dispatch_value_for_test(test_route(7), request)
+                .await,
+        )
+    };
+    let uncounted = show().await;
+    release.send(()).unwrap();
+    holder.join().unwrap();
+    assert_eq!(
+        (&uncounted["memories"], uncounted.get("waiting")),
+        (&json!(0), None),
+        "{uncounted}"
+    );
+    assert_eq!(show().await["waiting"], 0);
+}
+
 /// The most that the portable contract says a piece of this build holds: the bytes of `system`, the bytes of `prompt` and
 /// the output tokens, in the order of its sentence.
 fn stated_ceilings() -> [u64; 3] {
@@ -1678,8 +1785,11 @@ async fn a_gateways_hand_in_with_a_part_that_is_kept_out_queues_none() {
                 store.keep_capture_mark(mark).unwrap();
                 (kept_out + 2 * HOUR, kept_out + 2 * HOUR)
             };
-            while deletes && now_ms() <= later {
-                std::thread::yield_now();
+            for _ in 0..1_000 {
+                if !deletes || now_ms() > later {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
             }
             // The mark of a deletion is a row with no text.
             let queued = || {

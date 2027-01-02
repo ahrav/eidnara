@@ -30,8 +30,10 @@ pub struct Shown {
     memories: u64,
     /// The wire's `kept_for_one_principal`, under the operator's word.
     kept_for_one_person: u64,
-    /// The messages and the parts of an `offer` that wait to be read for memory, under every name and of every session.
-    waiting: u64,
+    /// The messages and the parts of an `offer` that wait to become memories, under every name and of every session; left out
+    /// where the store that holds them does not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    waiting: Option<u64>,
     /// `open` where no archive stands, zeros among them; it does not say that the workspace exists.
     state: &'static str,
     /// The operator who archived the workspace, as given, and the time in UTC; neither where it is open.
@@ -49,7 +51,7 @@ pub struct Shown {
 
 impl WorkspaceShow {
     /// Sends the read over a route of its own. The error is the word of a refusal, of a daemon that was not reached or of an
-    /// answer without the three numbers or the state. A fixed word stands as it is, also where the workspace's id is spelled like it;
+    /// answer without the two numbers or the state. A fixed word stands as it is, also where the workspace's id is spelled like it;
     /// the daemon is sent the id in digests alone and cannot repeat it. No word holds a path. The connection is as a
     /// [`seed`](crate::seed) call's.
     ///
@@ -69,7 +71,6 @@ impl WorkspaceShow {
         let waiting = (answer.as_ref().ok()).and_then(|answer| answer["waiting"].as_u64());
         let (memories, kept_for_one_person, archived) =
             held(answer).map_err(|reason| worded(&reason))?;
-        let waiting = waiting.ok_or_else(|| worded("unrecognized_answer"))?;
         let (operator, at) = archived.unzip();
         Ok(Shown {
             memories,

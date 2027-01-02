@@ -298,6 +298,10 @@ async fn a_gateway_is_held_to_no_archive_that_the_opening_store_has_not_brought_
     assert_eq!(pending(), 0);
 
     offer_as(&handler, "u2").await;
+    // What is malformed is refused as behind the opening, and waits for nothing.
+    let malformed = json!({"method": "memory.capture.next", "session_id": "ses", "model": 7});
+    let refused = handler.handle_native_capture_next(test_route(7), &malformed);
+    assert!(matches!(refused.await, PreparedOutcome::Error { .. }));
     let mut claim = Box::pin(next(&handler));
     is_still_waiting(&mut claim).await;
     open(&handler, &dir).await;
