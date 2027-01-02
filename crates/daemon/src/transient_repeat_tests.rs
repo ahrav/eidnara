@@ -846,6 +846,9 @@ fn a_block_with_many_places_keeps_its_words_in_a_new_process() {
         let first = first_walk("pi", &rows);
         let left = format!("{MARK}\n").repeat(count) + PLAIN;
         assert_eq!(text_of(&first, "m3", 0), left);
+        // Each source is told once, whatever the count.
+        let word = &first.2["m3"][0].byte_fingerprint;
+        assert!(word.len() < 32 * 1024, "{}", word.len());
         for rows in [&rows[..], &rows[3..]] {
             let later = walked_anew("pi", rows, &first);
             assert_eq!(text_of(&later, "m3", 0), left);
@@ -872,6 +875,15 @@ async fn a_message_with_very_many_places_is_summarized() {
     let mut summaries = summaries.iter();
     let holds_it = summaries.any(|one| (one.start_message..=one.end_message).contains(&5));
     assert!(holds_it);
+    assert!(
+        stage
+            .producer
+            .prompts
+            .lock()
+            .unwrap()
+            .concat()
+            .contains(MARK)
+    );
 }
 
 /// Of a result that lost a line nobody can tell which line that was, whatever lengths the others have.
@@ -1044,7 +1056,10 @@ async fn a_line_that_an_unreadable_list_has_cut_comes_back_behind_the_repair() {
                 let is_cut = |block: &memory_store::BlockIdentity| {
                     block.byte_fingerprint.starts_with(transient::REPEATS)
                 };
-                let is_cut = said.clone().any(is_cut);
+                let is_cut = said
+                    .clone()
+                    .filter(|block| block.kind_tag == "text")
+                    .any(is_cut);
                 assert!(
                     is_out || !is_native || !stored.contains_key("m4"),
                     "{harness}, {case}"
@@ -1096,6 +1111,12 @@ fn a_report_in_the_place_of_another_is_judged_anew() {
         let later = walked("opencode", &behind(&report), &cut.2, &cut.1.looked, true);
         assert_eq!(later.1.include("m1"), withheld, "{report}");
     }
+    // One that the harness shortened once the listed result had left is stored as it stands, and is that one when the result
+    // comes back.
+    let short = behind("OK");
+    let stored = walked_anew("opencode", &short[1..], &cut);
+    let later = walked("opencode", &short, &stored.2, &Default::default(), true);
+    assert!(!later.1.include("m1"));
 }
 
 /// An edit of a folded message that no request holds takes the fold back: one that brings a line, and one of the words around
@@ -1122,6 +1143,8 @@ async fn an_edit_around_a_line_takes_an_unrendered_fold_back() {
             false,
             true,
         ),
+        // The listed result loses it too.
+        (SAID, "no line of it", false, true),
         // What is left of the text alone does not tell this one.
         (
             &format!("The vault says: {SAID}"),

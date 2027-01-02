@@ -2323,6 +2323,7 @@ mod tests {
             panic!("the message fits");
         };
         let selected = &firing.selected_range_identities[1];
+        assert_eq!(selected.block_identities[0].byte_fingerprint.len(), 64);
         assert!(selected.is_of(Some(&stored)) && !selected.is_of(None));
         // The digest tells of a change all the same.
         stored[0].byte_fingerprint = word("8");

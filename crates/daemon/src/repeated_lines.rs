@@ -173,17 +173,8 @@ impl Lost {
 
     /// The places in the text `number`, in their order, those that overlap as one.
     fn in_text(&self, number: usize) -> Vec<Range<usize>> {
-        let mut joined = Vec::<Range<usize>>::new();
-        let first = self.places.partition_point(|place| place.text < number);
-        let is_here = |place: &&Place| place.text == number && !self.is_part;
-        for place in self.places[first..].iter().take_while(is_here) {
-            let end = place.from.saturating_add(place.bytes);
-            match joined.last_mut().filter(|last| place.from < last.end) {
-                Some(last) => last.end = last.end.max(end),
-                None => joined.push(place.from..end),
-            }
-        }
-        joined
+        let places = if self.is_part { &[][..] } else { &self.places };
+        joined(places, number)
     }
 
     /// `block` as a reader keeps it. Its ids and names stay, and so does a text in which a place does not fit.
@@ -233,11 +224,37 @@ fn whole_texts(texts: &[&str], gone: &[Place]) -> Vec<Place> {
     whole.collect()
 }
 
-fn spans_of(places: &[Place]) -> HashSet<(usize, usize, usize)> {
-    let spans = places.iter();
-    spans
-        .map(|place| (place.text, place.from, place.bytes))
-        .collect()
+/// Of `places`, which stand in their order, those in the text `number`, where those that overlap are one.
+fn joined(places: &[Place], number: usize) -> Vec<Range<usize>> {
+    let mut joined = Vec::<Range<usize>>::new();
+    let first = places.partition_point(|place| place.text < number);
+    for place in places[first..]
+        .iter()
+        .take_while(|place| place.text == number)
+    {
+        let end = place.from.saturating_add(place.bytes);
+        match joined.last_mut().filter(|last| place.from < last.end) {
+            Some(last) => last.end = last.end.max(end),
+            None => joined.push(place.from..end),
+        }
+    }
+    joined
+}
+
+/// The places `found` in each of `texts`, [`joined`].
+fn joined_in(texts: &[&str], found: &[Place]) -> Vec<Vec<Range<usize>>> {
+    let mut found = found.to_vec();
+    found.sort();
+    (0..texts.len()).map(|text| joined(&found, text)).collect()
+}
+
+/// Whether each byte of `place` stands in one of `found`, which are [`joined`] by their text. A list that names one tool more can
+/// part a place in two.
+fn is_in(found: &[Vec<Range<usize>>], place: &Place) -> bool {
+    let found = found.get(place.text).map_or(&[][..], Vec::as_slice);
+    let at = found.partition_point(|one| one.end <= place.from);
+    (found.get(at))
+        .is_some_and(|one| one.start <= place.from && place.from + place.bytes <= one.end)
 }
 
 fn digest_of(left: &WireBlock) -> String {
@@ -389,12 +406,12 @@ impl<'w> Look<'w> {
         let (mut places, mut told) = (Vec::new(), Vec::new());
         let mut is_edited = !changed.is_empty();
         if let Some(lost) = before {
-            let found = spans_of(&found);
+            let found = joined_in(&texts, &found);
             for place in under(self.list, &lost.places) {
                 if lost.is_part {
                     told.push(place);
                 } else if self.is_held(&place.of) {
-                    is_edited |= !found.contains(&(place.text, place.from, place.bytes));
+                    is_edited |= !is_in(&found, &place);
                 } else {
                     places.push(place);
                 }
@@ -426,10 +443,15 @@ impl<'w> Look<'w> {
         let Some(lost) = stored.kept.get(&index) else {
             return false;
         };
-        let found = self.search(&texts_of(block));
+        // What is told of an earlier text alone has no place in this one, whose own digest is stored.
+        if lost.is_part {
+            return true;
+        }
+        let texts = texts_of(block);
+        let found = self.search(&texts);
+        let found = joined_in(&texts, &found);
         let mut held = lost.places.iter().filter(|place| self.is_held(&place.of));
-        let found = spans_of(&found);
-        held.all(|place| found.contains(&(place.text, place.from, place.bytes)))
+        held.all(|place| is_in(&found, place))
     }
 
     fn search(&mut self, texts: &[&str]) -> Vec<Place> {
@@ -899,6 +921,44 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Two lines that overlap are one place where one tool printed both, and two where another did too. No byte of the text is
+    /// another then, and none is edited.
+    #[test]
+    fn a_place_that_another_tool_parts_is_no_edit() {
+        let (text, known) = (block("abcdefghijklmnopqrstuvwx"), Looked::default());
+        let (both, second) = (
+            block("abcdefghijklmnop\nijklmnopqrstuvwx"),
+            block("ijklmnopqrstuvwx"),
+        );
+        let list = TransientTools::default();
+        let mut first = Look::new(&known, &list);
+        first.pass_by(
+            "r#0".to_owned(),
+            texts_of(&both),
+            (vec!["a".to_owned()], false),
+        );
+        let lost = first
+            .lost(("m", 0), &text, &Stored::default(), || false)
+            .0
+            .unwrap();
+        assert_eq!(lost.places.len(), 1);
+        let mut later = Look::new(&known, &list);
+        later.pass_by(
+            "r#0".to_owned(),
+            texts_of(&both),
+            (vec!["a".to_owned()], false),
+        );
+        later.pass_by(
+            "r#1".to_owned(),
+            texts_of(&second),
+            (vec!["b".to_owned()], false),
+        );
+        let content = [text];
+        let stored = later.stored("m", &content, [(0, "text", &*lost.word)].into_iter());
+        let (parted, is_edited) = later.lost(("m", 0), &content[0], &stored, || false);
+        assert_eq!((parted.unwrap().places.len(), is_edited), (2, false));
     }
 
     /// A number in a result is no text of it, and a change of it alone is an edit all the same.

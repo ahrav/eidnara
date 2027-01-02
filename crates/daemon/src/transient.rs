@@ -495,7 +495,8 @@ impl TransientAnswers {
                     let is_same = |one: &&WireBlock| matches!(one.kind(), BlockKind::ToolResult { id: it, .. } if it == id);
                     let part = (call, content[..index].iter().filter(is_same).count());
                     let is_new = (stored.get(index)).is_none_or(|at| at.kind_tag != "tool_result");
-                    let is_a_known_cut = look.has(&was_cut, index, block);
+                    let report = reporting_session(row, part);
+                    let is_a_known_cut = report.is_some() && look.has(&was_cut, index, block);
                     // So is one that stands in the place of another.
                     let is_as_new = || {
                         is_new
@@ -508,7 +509,6 @@ impl TransientAnswers {
                         Some(input) => copies.iter().any(|copy| holds(input, copy)),
                         None => naming.get(call).is_some_and(|(_, names_one)| *names_one),
                     };
-                    let report = reporting_session(row, part);
                     // The model can be shown another text than the error.
                     let mut shown = texts_of(block);
                     let error = row.and_then(|row| codec::opencode::error(row, part));
