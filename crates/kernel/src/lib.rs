@@ -114,8 +114,8 @@ pub use current_input::{
 pub use durable_fs::last_synced_directory_for_test;
 pub use eligibility::{
     EligibilityBatch, EligibilityCandidate, EligibilityVerdict, MAX_ELIGIBILITY_CANDIDATES,
-    MAX_ELIGIBILITY_OBJECT_ID_BYTES, ProjectScope, SelectedOccurrence, SurfaceEligibilityBatch,
-    SurfaceEligibilityWithClaims, SurfaceVerdict,
+    MAX_ELIGIBILITY_OBJECT_ID_BYTES, PRINCIPAL_TERM, ProjectScope, SCOPE_ID_PREFIX,
+    SelectedOccurrence, SurfaceEligibilityBatch, SurfaceEligibilityWithClaims, SurfaceVerdict,
 };
 pub use envelope::{
     AlignmentProjectionSpec, CommitIntent, CommitReceipt, DependentObservationQuery, DomainSpec,

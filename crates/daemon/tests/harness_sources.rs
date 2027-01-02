@@ -3382,28 +3382,37 @@ fn batch_judges_each_unit_against_its_own_publishers_scope() {
     let dir = tempfile::tempdir().unwrap();
     let corpus = Corpus::open(dir.path());
     corpus.seed();
+    // A principal's scope by its id, which the store holds with this project's term alone.
+    let of_one = format!("project:{PROJECT}:principal:{}", "c".repeat(64));
+    let scopes = [(OTHER_SCOPE, &*other_project), (&*of_one, PROJECT)];
     corpus
         .kernel
         .commit(intent("other-scope"), |envelope| {
-            envelope.insert_scope(ScopeSpec {
-                scope_id: OTHER_SCOPE.to_owned(),
-                object_id: OTHER_SCOPE.to_owned(),
-                source_id: OTHER_SCOPE.to_owned(),
-                domain_id: "domain".to_owned(),
-                source_kind: "kernel_route".to_owned(),
-                source_revision: 1,
-                sensitivity: Sensitivity::Normal,
-                terms: vec![ScopeTermSpec {
-                    dimension: Dimension::Project.as_str().to_owned(),
-                    operator: "exact".to_owned(),
-                    exact_value: Some(other_project.clone()),
-                    ..ScopeTermSpec::default()
-                }],
-            })?;
+            for (scope, project) in scopes {
+                envelope.insert_scope(ScopeSpec {
+                    scope_id: scope.to_owned(),
+                    object_id: scope.to_owned(),
+                    source_id: scope.to_owned(),
+                    domain_id: "domain".to_owned(),
+                    source_kind: "kernel_route".to_owned(),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                    terms: vec![ScopeTermSpec {
+                        dimension: Dimension::Project.as_str().to_owned(),
+                        operator: "exact".to_owned(),
+                        exact_value: Some(project.to_owned()),
+                        ..ScopeTermSpec::default()
+                    }],
+                })?;
+            }
             Ok(String::new())
         })
         .unwrap();
     let publisher = corpus.publisher();
+    let hers = SourcePublisher {
+        scope_id: Some(&of_one),
+        ..corpus.publisher()
+    };
     let other = SourcePublisher {
         scope_id: Some(OTHER_SCOPE),
         ..corpus.publisher()
@@ -3418,12 +3427,24 @@ fn batch_judges_each_unit_against_its_own_publishers_scope() {
     for (units, refused) in [
         ([(&publisher, &first), (&other, &misplaced)], 1),
         ([(&other, &misplaced), (&publisher, &first)], 0),
+        ([(&publisher, &first), (&hers, &misplaced)], 1),
     ] {
         let refusal = publish_batch(&corpus.kernel, Vec::new(), &units, NOW, None).unwrap_err();
         assert_eq!(refusal.error, kernel::KernelError::NotFound);
         assert_eq!(refusal.unit, Some(refused));
         assert_eq!(refusal.conflicting_unit(), None);
     }
+    let screened = publish_screened(&hers, std::slice::from_ref(&first), NOW, None).unwrap();
+    assert!(
+        matches!(
+            &screened[0],
+            UnitDisposition::Refused(PublishError::Kernel {
+                error: kernel::KernelError::NotFound,
+                evidence: None,
+            })
+        ),
+        "{screened:?}"
+    );
     assert_eq!(corpus.tip(), tip, "no refused attempt committed");
     assert_eq!(
         corpus.kernel.staged_artifacts_for_test(),

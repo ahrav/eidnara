@@ -65,8 +65,16 @@ impl EligibilityCandidate {
     }
 }
 
-/// The terms a stored scope must carry for its rows to serve one reader: the exact `project` value, and no `entity`
-/// term but one the reader resolves, which a reader made by [`Self::with_entity`] alone does.
+/// What the id of a scope that a route writes opens with, ahead of its project's digest.
+pub const SCOPE_ID_PREFIX: &str = "project:";
+
+/// What a principal's `entity` term opens with, ahead of its digest.
+pub const PRINCIPAL_TERM: &str = "principal:";
+
+/// Whose a stored scope is, for one reader: by its id, and then by its terms. The terms must carry the exact `project`
+/// value, and no `entity` term but one the reader resolves, which a reader made by [`Self::with_entity`] alone does.
+/// The id only restricts: a scope whose id has the form of a principal's serves the reader whose own id it is and no
+/// other, whatever terms the store holds for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectScope {
     context: ScopeMatchContext,
@@ -106,7 +114,7 @@ impl ProjectScope {
             .expect("a project scope holds its digest")
     }
 
-    /// A row with no scope has no project and never serves, and neither does a scope with no `project` term: it constrains nothing, so it would match every project. `Uncertain` (a redacted term, a dimension with no value, a malformed scope) and a scope with no stored row both fail to match.
+    /// A row with no scope has no project and never serves, and neither does a scope with no `project` term: it constrains nothing, so it would match every project. `Uncertain` (a redacted term, a dimension with no value, a malformed scope) and a scope with no stored row both fail to match. The terms alone do not say whose the scope is: [`Self::names`] asks its id first.
     pub fn names_project(&self, terms: Option<&[ScopeTermSpec]>) -> bool {
         terms.is_some_and(|terms| {
             CanonicalScope::from_term_specs(terms).is_ok_and(|scope| {
@@ -114,6 +122,42 @@ impl ProjectScope {
                     && scope_matches(&scope, &self.context, &UnknownGraph) == MatchOutcome::Matches
             })
         })
+    }
+
+    /// The id of the scope of the rows that this reader alone reads, as a route writes it: the project's own where the
+    /// reader names no principal, and else the project's with the principal's `entity` term behind it.
+    pub fn reader_id(&self) -> String {
+        let term = self.context.value(Dimension::Entity);
+        let own = term.map_or_else(String::new, |term| format!(":{term}"));
+        format!("{SCOPE_ID_PREFIX}{}{own}", self.digest())
+    }
+
+    /// Whether `scope_id` has the form of a principal's scope id, the only form in which a route writes one: the
+    /// prefix, a project's digest, a colon, and a principal's term, which is its prefix and a digest.
+    pub fn is_a_principals(scope_id: &str) -> bool {
+        let parts = scope_id
+            .strip_prefix(SCOPE_ID_PREFIX)
+            .and_then(|key| key.split_once(':'));
+        parts.is_some_and(|(project, term)| {
+            let principal = term.strip_prefix(PRINCIPAL_TERM);
+            is_artifact_digest(project) && principal.is_some_and(is_artifact_digest)
+        })
+    }
+
+    /// Whether the id of a scope lets the scope serve this reader: one in a principal's form does so for the reader whose
+    /// [`Self::reader_id`] it is alone. No term is read for it.
+    pub fn admits_id(&self, scope_id: &str) -> bool {
+        !Self::is_a_principals(scope_id) || scope_id == self.reader_id()
+    }
+
+    /// Whether the scope `scope_id` serves this reader: its id admits the reader, and its stored terms, which `terms`
+    /// reads only then, name the reader's project.
+    pub fn names<E>(
+        &self,
+        scope_id: &str,
+        terms: impl FnOnce() -> Result<Option<Vec<ScopeTermSpec>>, E>,
+    ) -> Result<bool, E> {
+        Ok(self.admits_id(scope_id) && self.names_project(terms()?.as_deref()))
     }
 }
 
@@ -213,8 +257,7 @@ impl ScopeVerdicts<'_> {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let terms = load_scope_terms(tx, scope_id)?;
-        let verdict = self.project.names_project(terms.as_deref());
+        let verdict = (self.project).names(scope_id, || load_scope_terms(tx, scope_id))?;
         self.verdicts.insert(scope_id.to_owned(), verdict);
         Ok(verdict)
     }
@@ -659,7 +702,7 @@ impl KernelStore {
 }
 
 impl ProjectScope {
-    /// [`Self::names_project`] of the scope `scope_id` as `envelope` holds it. Its `exact` project and `entity` terms are judged first, by the one column each uses: a stored value that reads as text, is not empty and is not this reader's answers `false` with nothing else of the scope read, and so does an `entity` value where the reader resolves none. A value the redactor rewrote is such a value, since a redacted term matches no reader for certain. No load of such a scope names the reader, because a scope names one only where each of its terms matches, so the answer stands also where the rest of the scope would not load. Any other scope is loaded whole, with that load's errors.
+    /// [`Self::names`] of the scope `scope_id` as `envelope` holds it: `false` with no term read where its id does not admit the reader. Then its `exact` project and `entity` terms are judged, by the one column each uses: a stored value that reads as text, is not empty and is not this reader's answers `false` with nothing else of the scope read, and so does an `entity` value where the reader resolves none. A value the redactor rewrote is such a value, since a redacted term matches no reader for certain. No load of such a scope names the reader, because a scope names one only where each of its terms matches, so the answer stands also where the rest of the scope would not load. Any other scope is loaded whole, with that load's errors.
     pub fn names_stored(
         &self,
         envelope: &crate::Envelope<'_>,
@@ -674,6 +717,9 @@ impl ProjectScope {
         tx: &Transaction<'_>,
         scope_id: &str,
     ) -> Result<bool, KernelError> {
+        if !self.admits_id(scope_id) {
+            return Ok(false);
+        }
         let own = [Dimension::Project, Dimension::Entity]
             .map(|dimension| (dimension.as_str(), self.context.value(dimension)));
         let another = |dimension: String, value: String| {
@@ -807,5 +853,72 @@ mod tests {
                 "{scope}: {loaded:?}"
             );
         }
+    }
+
+    /// [`ProjectScope::names`] by a table of scope ids, each with the project's term alone for its stored terms, as
+    /// a principal's scope that lost its `entity` row holds them. An id in a principal's whole form serves the
+    /// reader whose own id it is and no other, and no term of it is read for another; every other id, the near
+    /// misses of the form among them, goes by its terms. Rejects a rule that goes by the terms alone, one that
+    /// takes any id that opens as a principal's for one, and one that reads the terms ahead of the id.
+    #[test]
+    fn a_scope_in_a_principals_form_serves_the_reader_whose_id_it_is() {
+        use crate::scope::ScopeTermSpec;
+        let (own, other) = ("a".repeat(64), "b".repeat(64));
+        let hers = format!("principal:{}", "c".repeat(64));
+        let his = format!("principal:{}", "d".repeat(64));
+        let project = ProjectScope::new(&own).unwrap();
+        let alice = project.clone().with_entity(&hers);
+        let bob = project.clone().with_entity(&his);
+        assert_eq!(project.reader_id(), format!("project:{own}"));
+        assert_eq!(alice.reader_id(), format!("project:{own}:{hers}"));
+        let term = ScopeTermSpec {
+            dimension: "project".to_owned(),
+            operator: "exact".to_owned(),
+            exact_value: Some(own.clone()),
+            ..ScopeTermSpec::default()
+        };
+        // The id, whether it has a principal's form, and which of the project's route, alice and bob it serves.
+        let all = [true; 3];
+        let table = [
+            (format!("project:{own}"), false, all),
+            (format!("project:{own}:{hers}"), true, [false, true, false]),
+            (format!("project:{own}:{his}"), true, [false, false, true]),
+            (format!("project:{other}:{hers}"), true, [false; 3]),
+            (format!("project:{own}:principal:notes"), false, all),
+            (format!("project:legacy:{hers}"), false, all),
+            (format!("project:{own}:{hers}0"), false, all),
+            (format!("project:{own}:{}", hers.to_uppercase()), false, all),
+            (
+                format!("project:{own}:entity:{}", "c".repeat(64)),
+                false,
+                all,
+            ),
+            (format!("workspace:{own}:{hers}"), false, all),
+            ("hers".to_owned(), false, all),
+        ];
+        for (id, form, serves) in table {
+            assert_eq!(ProjectScope::is_a_principals(&id), form, "{id}");
+            for (reader, served) in [&project, &alice, &bob].into_iter().zip(serves) {
+                let read = std::cell::Cell::new(0);
+                let terms = || {
+                    read.set(read.get() + 1);
+                    Ok::<_, KernelError>(Some(vec![term.clone()]))
+                };
+                assert_eq!(reader.names(&id, terms), Ok(served), "{id}");
+                assert_eq!(read.get(), u32::from(!form || served), "{id}");
+            }
+        }
+        // Her scope that does not load fails her own reader's judgement and no other's.
+        let damaged = || Err::<Option<Vec<ScopeTermSpec>>, _>(KernelError::CorruptCanonicalRow);
+        assert_eq!(bob.names(&alice.reader_id(), damaged), Ok(false));
+        let own = alice.names(&alice.reader_id(), damaged);
+        assert_eq!(own, Err(KernelError::CorruptCanonicalRow));
+        // The stored rule asks the id first as well: of her scope it reads no table for bob.
+        let mut db = Connection::open_in_memory().unwrap();
+        let tx = db.transaction().unwrap();
+        let stored = bob.names_stored_in(&tx, &alice.reader_id());
+        assert!(matches!(stored, Ok(false)), "{stored:?}");
+        let stored = alice.names_stored_in(&tx, &alice.reader_id());
+        assert!(matches!(stored, Err(KernelError::Io)), "{stored:?}");
     }
 }

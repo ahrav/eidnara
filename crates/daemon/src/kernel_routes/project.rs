@@ -112,7 +112,7 @@ impl ProjectBinding {
     /// [`Self::scope_id`] where it names none. Two routes with one such id are served the same rows, so what the
     /// daemon keeps of an answer is kept under it.
     pub(crate) fn reader_id(&self) -> String {
-        scope_id_of(&self.reader_key())
+        self.scope.reader_id()
     }
 
     /// What keeps the receipts, the capture queue and the frozen prompt surfaces of one reader apart from another's: the
@@ -196,7 +196,7 @@ impl ProjectBinding {
 
 /// What precedes a project's digest in the id of its scope, and of the scope
 /// of a principal in it. A scope's id is also its row's object id.
-pub(crate) const SCOPE_ID_PREFIX: &str = "project:";
+pub(crate) use kernel::SCOPE_ID_PREFIX;
 
 /// The id of a scope the daemon writes rows under: the workspace's for a project's digest, and for a
 /// [`ProjectBinding::reader_key`] that names a principal the one of the rows that principal alone reads.
@@ -207,17 +207,14 @@ fn scope_id_of(key: &str) -> String {
 /// The bytes of the longest [`ProjectBinding::reader_id`], a principal's: two digests and what stands around them.
 pub(crate) const READER_ID_BYTES_MAX: usize = "project::principal:".len() + 2 * 64;
 
-/// What a principal's `entity` term opens with.
-const PRINCIPAL_TERM: &str = "principal:";
-
-/// The exact `entity` value of a principal's scope: [`PRINCIPAL_TERM`] and the lower-case SHA-256 of a tag, the name's
+/// The exact `entity` value of a principal's scope: [`kernel::PRINCIPAL_TERM`] and the lower-case SHA-256 of a tag, the name's
 /// length in bytes and the name (`docs/host-wire-protocol.md` Section 7.2). Stores hold it, so it never changes.
 pub(super) fn principal_term(name: &str) -> String {
     let mut digest = Sha256::new();
     digest.update(b"eidnara.principal.v1");
     digest.update((name.len() as u64).to_be_bytes());
     digest.update(name);
-    format!("{PRINCIPAL_TERM}{:x}", digest.finalize())
+    format!("{}{:x}", kernel::PRINCIPAL_TERM, digest.finalize())
 }
 
 fn scope_term_of(digest: &str) -> ScopeTermFilter<'_> {
@@ -302,12 +299,11 @@ pub(crate) fn stored_terms(
 
 /// Answers whether a row's scope names the bound project, remembering each
 /// scope's verdict for the duration of one request: a scope with an `entity`
-/// term does so for the principal of that term alone. The decision is the
-/// kernel's [`ProjectScope::names_project`], narrowed by [`Self::id_admits`]: a route and the kernel's own eligibility
-/// judgement disagree about no scope that loads but a principal's whose terms name a reader that its id does not.
+/// term does so for the principal of that term alone. The decision itself is
+/// the kernel's [`ProjectScope::names`], so a route and the kernel's
+/// own eligibility judgement cannot disagree about a scope that loads.
 pub(crate) struct ScopeFilter {
     project: ProjectScope,
-    reader_id: String,
     verdicts: HashMap<String, bool>,
 }
 
@@ -315,7 +311,6 @@ impl ScopeFilter {
     pub(crate) fn new(project: &ProjectBinding) -> Self {
         Self {
             project: project.scope.clone(),
-            reader_id: project.reader_id(),
             verdicts: HashMap::new(),
         }
     }
@@ -339,20 +334,8 @@ impl ScopeFilter {
     pub(crate) fn for_digest(project_digest: &str) -> Option<Self> {
         Some(Self {
             project: ProjectScope::new(project_digest).ok()?,
-            reader_id: scope_id_of(project_digest),
             verdicts: HashMap::new(),
         })
-    }
-
-    /// Whether the id of a scope lets the scope serve this reader. An id in the form of a principal's scope is that of
-    /// the rows that one principal alone reads: it serves the reader whose [`ProjectBinding::reader_id`] it is and no
-    /// other, whatever terms the store still holds for it. The id only restricts; any other scope goes by its terms.
-    fn id_admits(&self, scope_id: &str) -> bool {
-        let key = scope_id.strip_prefix(SCOPE_ID_PREFIX);
-        let is_a_principals = key
-            .and_then(|key| key.split_once(':'))
-            .is_some_and(|(_, term)| term.starts_with(PRINCIPAL_TERM));
-        !is_a_principals || scope_id == self.reader_id
     }
 
     pub(crate) fn matches(
@@ -366,8 +349,7 @@ impl ScopeFilter {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let verdict =
-            self.project.names_project(terms(scope_id)?.as_deref()) && self.id_admits(scope_id);
+        let verdict = self.project.names(scope_id, || terms(scope_id))?;
         self.verdicts.insert(scope_id.to_string(), verdict);
         Ok(verdict)
     }
@@ -386,7 +368,7 @@ impl ScopeFilter {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let verdict = self.project.names_stored(envelope, scope_id)? && self.id_admits(scope_id);
+        let verdict = self.project.names_stored(envelope, scope_id)?;
         self.verdicts.insert(scope_id.to_string(), verdict);
         Ok(verdict)
     }

@@ -271,7 +271,9 @@ async fn a_principals_own_notes_change_no_answer_of_another_reader() {
 /// term. Bob's version 2 binding and the version 1 bindings are answered as before the loss: the Read of her note
 /// `missing`, each Find to the byte. `kernel.chain` answers her note's id as an id never written, on a route of bob's
 /// and on one that names nobody. Alice still reads and finds it. Rejects a route that judges a scope by its stored
-/// terms alone: it serves her note to every reader of the workspace.
+/// terms alone: it serves her note to every reader of the workspace. The others are answered the same once the scope
+/// does not load either: its id is asked ahead of its terms. Rejects a judgement that reads the terms first, which
+/// fails their requests there.
 #[tokio::test]
 async fn a_principals_scope_that_lost_its_entity_term_serves_no_other_reader() {
     let daemon = Daemon::start().await;
@@ -296,25 +298,32 @@ async fn a_principals_scope_that_lost_its_entity_term_serves_no_other_reader() {
         before.push(answers(principal, version).await);
     }
     let store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
-    let lost = "DELETE FROM scope_term WHERE dimension='entity' \
-                AND scope_id=(SELECT scope_id FROM decisions WHERE object_id=?1)";
-    assert_eq!(store.execute(lost, [&hers]), Ok(1));
-    for ((principal, version), before) in others.into_iter().zip(before) {
-        let after = answers(principal, version).await;
-        assert_eq!(after[0], missing().to_string(), "{principal} at {version}");
-        assert_eq!(after, before, "{principal} at {version}");
-    }
+    let of = "scope_id=(SELECT scope_id FROM decisions WHERE object_id=?1)";
+    let lost = format!("DELETE FROM scope_term WHERE dimension='entity' AND {of}");
+    // The set of an `exact` term is unused, and a blob there is no JSON: a scope with one does not load.
+    let unloaded = format!("UPDATE scope_term SET set_values=x'' WHERE {of}");
     let wire = Wire::at(daemon.fixture.connection_file().as_ref());
-    for principal in [Some("bob"), None] {
-        let route = wire.open(Path::new(ALPHA_ROOT), "s-chain", principal).await;
-        let route = route.expect("a route of the workspace");
-        let of_hers = wire.chain(&route, &[&hers], WAIT).await.unwrap();
-        let of_none = wire.chain(&route, &["never-written"], WAIT).await.unwrap();
-        assert_eq!(of_hers, of_none, "{principal:?}");
+    for (state, change) in [("no entity term", &lost), ("and no load", &unloaded)] {
+        assert_eq!(store.execute(change, [&hers]), Ok(1), "{state}");
+        for ((principal, version), before) in others.into_iter().zip(&before) {
+            let after = answers(principal, version).await;
+            let reader = format!("{state}: {principal} at {version}");
+            assert_eq!(after[0], missing().to_string(), "{reader}");
+            assert_eq!(&after, before, "{reader}");
+        }
+        for principal in [Some("bob"), None] {
+            let route = wire.open(Path::new(ALPHA_ROOT), "s-chain", principal).await;
+            let route = route.expect("a route of the workspace");
+            let of_hers = wire.chain(&route, &[&hers], WAIT).await.unwrap();
+            let of_none = wire.chain(&route, &["never-written"], WAIT).await.unwrap();
+            assert_eq!(of_hers, of_none, "{state}: {principal:?}");
+        }
+        if change == &lost {
+            let own = answers("alice", 2).await;
+            assert!(own[0].contains("alice keeps the harbor ledger"), "{own:?}");
+            assert!(own[1].contains(&hers), "{own:?}");
+        }
     }
-    let own = answers("alice", 2).await;
-    assert!(own[0].contains("alice keeps the harbor ledger"), "{own:?}");
-    assert!(own[1].contains(&hers), "{own:?}");
 }
 
 /// RM2: a version 2 result carries the scope and each stored name and none of Read's other members, a Read the same three

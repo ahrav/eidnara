@@ -1299,7 +1299,7 @@ impl SourcePublisher<'_> {
                     }
                 };
                 let terms = read[position].1.as_deref();
-                if Self::scope_admits(unit, terms) {
+                if Self::scope_admits(unit, scope_id, terms) {
                     Ok(terms.map_or_else(|| unit.project.clone(), ProjectScope::named_by))
                 } else {
                     Err(KernelError::NotFound)
@@ -1309,10 +1309,16 @@ impl SourcePublisher<'_> {
         }
     }
 
-    /// Whether the publisher's stored scope `terms` admit the unit's project; an absent scope row admits it here, and the descriptor commit decides it.
-    fn scope_admits(unit: &Prepared<'_>, terms: Option<&[kernel::ScopeTermSpec]>) -> bool {
+    /// Whether the publisher's scope `scope_id` with its stored `terms` admits the unit's project, by its id and then its terms; an absent scope row admits it here, and the descriptor commit decides it.
+    fn scope_admits(
+        unit: &Prepared<'_>,
+        scope_id: &str,
+        terms: Option<&[kernel::ScopeTermSpec]>,
+    ) -> bool {
         match (&unit.project, terms) {
-            (Some(project), Some(terms)) => project.names_project(Some(terms)),
+            (Some(project), Some(terms)) => {
+                project.admits_id(scope_id) && project.names_project(Some(terms))
+            }
             _ => true,
         }
     }
@@ -2015,6 +2021,7 @@ pub(crate) fn publish_screened_between(
                 }
                 if !SourcePublisher::scope_admits(
                     &prepared,
+                    scope_id,
                     terms.as_ref().and_then(Option::as_deref),
                 ) {
                     dispositions.push(Some(UnitDisposition::Refused(PublishError::Kernel {

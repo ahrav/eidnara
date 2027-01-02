@@ -307,7 +307,9 @@ async fn a_new_row_cites_no_evidence_and_no_anchor_of_another_reader() {
 
 /// An egress decision on a principal's bytes tells their class to a route that names her, and answers each other reader
 /// of the project as for bytes that nobody holds, where her record cites them by its own row and where it cites them by
-/// an event alone.
+/// an event alone. Each reader is asked twice, and between the two her scope loses the row of its `entity` term and
+/// holds its id and its project term: the owner is judged by the scope's id first. Rejects an owner's test that goes
+/// by the stored terms alone, which tells bob and the route of nobody `under_declared` there.
 #[tokio::test]
 async fn an_egress_decision_tells_another_reader_nothing_of_a_principals_bytes() {
     let daemon = KernelDaemon::start().await;
@@ -333,11 +335,17 @@ async fn an_egress_decision_tells_another_reader_nothing_of_a_principals_bytes()
         Ok(String::new())
     });
     appended.unwrap();
-    for (reader, local, remote) in [
+    let readers = [
         (&alice, "under_declared", "under_declared"),
         (&bob, "wrong_scope", "unknown_sensitive"),
         (&none, "wrong_scope", "unknown_sensitive"),
-    ] {
+    ];
+    let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
+    for (nth, (reader, local, remote)) in readers.iter().chain(&readers).enumerate() {
+        if nth == readers.len() {
+            let lost = "DELETE FROM scope_term WHERE dimension='entity'";
+            assert_eq!(db.execute(lost, []), Ok(1));
+        }
         for (digest, owner) in [
             (sha256_hex(b"hers"), "hers-citer"),
             (by_an_event.digest.clone(), "hers"),
@@ -352,7 +360,7 @@ async fn an_egress_decision_tells_another_reader_nothing_of_a_principals_bytes()
                     json!({"state": {"kind": "available"}, "decision": {"refused": reason}});
                 assert_eq!(
                     answer, expected,
-                    "{}, {owner}, {destination}",
+                    "{nth}: {}, {owner}, {destination}",
                     reader.session
                 );
             }
