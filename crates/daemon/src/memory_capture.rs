@@ -6514,13 +6514,16 @@ fn checked_capture_target(
 ) -> Result<Option<i64>, kernel::KernelError> {
     let mut filter = kernel_routes::project::ScopeFilter::new(project);
     let (previous, state) = judged_capture_target(envelope, &mut filter, output, target)?;
+    // The listing holds the row's commit, or that of a repeat beside it.
+    let created = state.object.created_commit_seq;
     if replacing && !previous.can_replace {
         return Err(kernel::KernelError::InvalidInput);
     }
     if state.object.object_kind != "decision"
         || state.object.domain_id != "memory"
         || state.object.invalidated_commit_seq.is_some()
-        || state.object.created_commit_seq > previous.created_commit_seq
+        || !(created..=repeated_at(envelope, target)?.unwrap_or(created))
+            .contains(&previous.created_commit_seq)
         || state.object.source_revision != previous.source_revision
     {
         return Err(kernel::KernelError::Conflict);
@@ -8695,15 +8698,21 @@ fn write_captured_memories(
     }
     // An earlier build let one pair of letters take a fact. The conflict releases its plan, and the source is
     // extracted again.
-    for memory in &output.memories {
-        for target in memory.replaces.iter().chain(&memory.contests) {
-            let by_a_pair = |row: &ExistingCaptureMemory| {
-                row.id == *target && shares_a_pair_alone(&memory.quote, &row.content)
-            };
-            if output.existing.iter().any(by_a_pair) {
-                return Err(kernel::KernelError::Conflict);
-            }
-        }
+    let listed = |target: &String| {
+        let row = output.existing.iter().find(|row| row.id == *target);
+        row.map(|row| &*row.content)
+    };
+    let by_a_pair = |memory: &CapturedMemory| {
+        let primary = memory.replaces.as_ref().and_then(listed);
+        let quoted = (memory.replaces.iter().chain(&memory.contests))
+            .map(|target| (Some(&*memory.quote), listed(target)));
+        let further = (memory.also_replaces.iter()).map(|target| (listed(target), primary));
+        (quoted.chain(further))
+            .filter_map(|(said, fact)| said.zip(fact))
+            .any(|(said, fact)| shares_a_pair_alone(said, fact))
+    };
+    if output.memories.iter().any(by_a_pair) {
+        return Err(kernel::KernelError::Conflict);
     }
     // The rows that no contest and no repeat of this commit rewrites: those it
     // replaces, retires, settles, or records a repeat on, and those the route's capture may not change.
@@ -17689,7 +17698,7 @@ mod tests {
         // A link to a listed row of her own gets past the scope test: the listing's commit is wrong, and the
         // answer is the one that such a listing draws.
         let stale = ExistingCaptureMemory {
-            created_commit_seq: hers.created_commit_seq - 1,
+            created_commit_seq: hers.created_commit_seq + 1,
             ..hers.clone()
         };
         for link in ["replaces", "duplicate_of", "beside"] {
@@ -22675,6 +22684,15 @@ mod tests {
     }
 
     fn current(kernel: &kernel::KernelStore, project: &ProjectBinding) -> ExistingCaptureMemory {
+        let mut rows = all_current(kernel, project);
+        assert_eq!(rows.len(), 1);
+        rows.remove(0)
+    }
+
+    fn all_current(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+    ) -> Vec<ExistingCaptureMemory> {
         let read = kernel_routes::read::read_visible(
             kernel,
             project,
@@ -22683,22 +22701,23 @@ mod tests {
             kernel_routes::read::RowSelection::DomainDecisions("memory"),
         )
         .unwrap();
-        assert_eq!(read.rows.len(), 1);
-        let row = &read.rows[0];
-        let decision = &read.decisions[&row.object.object_id];
-        ExistingCaptureMemory {
-            id: row.object.object_id.clone(),
-            category: decision.decision_kind.clone(),
-            content: decision.payload.summary.clone(),
-            can_replace: true,
-            source_revision: row.object.source_revision,
-            created_commit_seq: row.object.created_commit_seq,
-            automatic: false,
-            contested: false,
-            current_work: false,
-            lead: None,
-            stated_in: None,
-        }
+        let listed = |row: &kernel::VisibleRow| {
+            let decision = &read.decisions[&row.object.object_id];
+            ExistingCaptureMemory {
+                id: row.object.object_id.clone(),
+                category: decision.decision_kind.clone(),
+                content: decision.payload.summary.clone(),
+                can_replace: true,
+                source_revision: row.object.source_revision,
+                created_commit_seq: row.object.created_commit_seq,
+                automatic: false,
+                contested: false,
+                current_work: false,
+                lead: None,
+                stated_in: None,
+            }
+        };
+        read.rows.iter().map(listed).collect()
     }
 
     fn publish(
@@ -23166,13 +23185,15 @@ mod tests {
 
     /// A plan that an earlier build froze replaces or contests a rule by the one word of two letters that the rule shares
     /// with the quotation. Its commit is a conflict, which releases it, so its source is extracted again, and the rule
-    /// stays. The same plan with a correction that shares half of the rule commits. A build that asks at the extraction
+    /// stays. So it is where the quotation replaces one rule, and a further rule shares such a word with that one. The same
+    /// plan with a correction that shares half of the rule commits. A build that asks at the extraction
     /// alone lets the plan take the rule.
     #[test]
     fn a_frozen_plan_takes_no_rule_by_one_pair_of_letters() {
         for (typed, link, commits) in [
             ("提交前必须更新文档。", "replaces", false),
             ("提交前必须更新文档。", "contests", false),
+            ("更正：测试必须在梅花服务器上运行。", "also_replaces", false),
             ("更正：测试必须在梅花服务器上运行。", "replaces", true),
         ] {
             let dir = tempfile::tempdir().unwrap();
@@ -23185,17 +23206,26 @@ mod tests {
             let rule = said("测试必须在樱花服务器上运行。");
             publish(&kernel, &project, "rule", rule, vec![]).unwrap();
             let held = current(&kernel, &project);
+            let mut listed = vec![held.clone()];
             let mut later = said(typed);
             match link {
-                "replaces" => later.replaces = Some(held.id.clone()),
-                _ => later.contests = vec![held.id.clone()],
+                "contests" => later.contests = vec![held.id.clone()],
+                _ => later.replaces = Some(held.id.clone()),
             }
-            let committed = publish(&kernel, &project, "later", later, vec![held.clone()]);
+            if link == "also_replaces" {
+                let further = said("提交前必须更新文档。");
+                publish(&kernel, &project, "further", further, vec![]).unwrap();
+                listed = all_current(&kernel, &project);
+                let further = listed.iter().find(|row| row.id != held.id).unwrap();
+                later.also_replaces = vec![further.id.clone()];
+            }
+            let committed = publish(&kernel, &project, "later", later, listed);
             match commits {
                 true => assert!(committed.is_ok(), "{committed:?}"),
                 false => {
                     assert_eq!(committed, Err(kernel::KernelError::Conflict), "{link}");
-                    assert_eq!(current(&kernel, &project).id, held.id, "{link}");
+                    let stands = all_current(&kernel, &project);
+                    assert!(stands.iter().any(|row| row.id == held.id), "{link}");
                 }
             }
         }

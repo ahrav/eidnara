@@ -4377,6 +4377,41 @@ async fn a_rule_stated_again_while_its_review_runs_keeps_its_place() {
     }
 }
 
+/// The user stated a rule again, and two later sources speak against it: a typed line, by the claim of its statement, and
+/// a message. While a review of the two runs, the line's statement is retired and its claim is still published. That is
+/// no sign of a further repeat, so the review can still change the rule on the message. A repeat that is recorded then is
+/// one, by the message. A question that takes a source which is gone for one that stands ahead of the repeat refuses each
+/// change on the other.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_later_source_that_is_gone_is_no_sign_of_a_repeat() {
+    use crate::memory_reviewer::review_cycle::stated_again_since;
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[THURSDAY]).await;
+    let rule = memory_id(&rig, &stated(THURSDAY)).await;
+    stated_again_beside(&rig, &rule, "m1");
+    let command = opencode_user("s2", "cmd-1", SAID_AT_MS, COMMAND_BODY, Some("/release v2"));
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+        .await;
+    capture_line(&rig, "cmd-1", TYPED_LINE, TYPED_LINE, "first").await;
+    let claim = claim_evidence(&rig, &stated(TYPED_LINE)).await;
+    rig.user_states_later("later-1", SAID_AT_MS + 60_000, TUESDAY)
+        .await;
+    let (_, _, cites) = searched(&rig, TUESDAY).await.remove(0);
+    let message = cites["citation_evidence"][0].as_str().unwrap().to_owned();
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let later = [claim, message];
+    let stated_again = || stated_again_since(&kernel, &rule, &later).unwrap();
+    assert!(!stated_again(), "both were published behind the repeat");
+    rig.handler.kernel.set_claims_feed_search();
+    retire_memory(&rig, &memory_id(&rig, &stated(TYPED_LINE)).await);
+    assert!(!stated_again(), "the line's statement is gone");
+    stated_again_beside(&rig, &rule, "m2");
+    assert!(
+        stated_again(),
+        "the message stands ahead of the second repeat"
+    );
+}
+
 /// The user states a rule again between the last check of a review's proposal and the commit that would contest or dispute
 /// the rule. That commit asks for the repeat itself: it writes nothing, the proposal is dropped and its hold ends. A
 /// review that asks ahead of its commit alone takes the rule out on words that the user said before it.

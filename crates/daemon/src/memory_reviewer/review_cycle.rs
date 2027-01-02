@@ -1627,16 +1627,20 @@ pub(super) fn claim_stands(kernel: &KernelStore, evidence_id: &str) -> Result<bo
     Ok(!matches!(own, CitedMessage::Gone) && approved_statement(kernel, object_id, &budget)?)
 }
 
-/// Whether the later reference `evidence_id` was published behind the commit `seq`, as the selection asks it of a floor: a source by the commit that published it, and a statement's claim by the one that first recorded the statement.
-fn published_behind(kernel: &KernelStore, evidence_id: &str, seq: i64) -> Result<bool, CycleError> {
-    let budget = EvalBudget::new(Some(Instant::now() + CYCLE_BUDGET), Arc::default());
+/// Whether the later reference `evidence_id` was published at or before the commit `seq`, as the selection asks it of a floor: a source by the commit that published it, and a statement's claim by the one that first recorded the statement. A reference that the store has retired since gives no answer, which counts as no.
+fn published_by(
+    kernel: &KernelStore,
+    evidence_id: &str,
+    seq: i64,
+    budget: &EvalBudget,
+) -> Result<bool, CycleError> {
     let read = CycleError::Kernel;
-    let tip = kernel.tip_within_budget(&budget).map_err(read)?;
-    if let CitingDescriptor::Live(source) = source_descriptor(kernel, evidence_id, tip, &budget)? {
-        return Ok(source.created_commit_seq > seq);
+    let tip = kernel.tip_within_budget(budget).map_err(read)?;
+    if let CitingDescriptor::Live(source) = source_descriptor(kernel, evidence_id, tip, budget)? {
+        return Ok(source.created_commit_seq <= seq);
     }
     let claims = OccurrenceClass::CanonicalClaims;
-    let claim = kernel.source_descriptor_citing_evidence(claims, evidence_id, tip, &budget);
+    let claim = kernel.source_descriptor_citing_evidence(claims, evidence_id, tip, budget);
     let CitingDescriptor::Live(claim) = claim.map_err(read)? else {
         return Ok(false);
     };
@@ -1644,20 +1648,21 @@ fn published_behind(kernel: &KernelStore, evidence_id: &str, seq: i64) -> Result
         Some(object_id) => decision_row(kernel, object_id).map_err(read)?,
         None => None,
     };
-    Ok(statement.is_some_and(|row| crate::memory_capture::stated_commit(&row) > seq))
+    Ok(statement.is_some_and(|row| crate::memory_capture::stated_commit(&row) <= seq))
 }
 
-/// Whether the user stated the memory `object_id` again since the selection of its review: one of `later`, the later references that the review was shown as evidence, was not published behind the newest repeat, as the selection asks of each.
-pub(super) fn stated_again_since(
+/// Whether the user stated the memory `object_id` again since the selection of its review: one of `later`, the later references that the review was shown as evidence, was published at or before the newest repeat, which the selection takes none of.
+pub(crate) fn stated_again_since(
     kernel: &KernelStore,
     object_id: &str,
     later: &[String],
 ) -> Result<bool, CycleError> {
     let id = [object_id.to_owned()];
-    let repeats = kernel.newest_decision_events(&id, STATED_AGAIN, &EvalBudget::unbounded());
+    let budget = EvalBudget::new(Some(Instant::now() + CYCLE_BUDGET), Arc::default());
+    let repeats = kernel.newest_decision_events(&id, STATED_AGAIN, &budget);
     if let Some(repeat) = repeats.map_err(CycleError::Kernel)?.get(object_id) {
         for evidence_id in later {
-            if !published_behind(kernel, evidence_id, repeat.commit_seq)? {
+            if published_by(kernel, evidence_id, repeat.commit_seq, &budget)? {
                 return Ok(true);
             }
         }
