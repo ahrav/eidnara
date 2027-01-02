@@ -276,11 +276,8 @@ async fn false_leaves_the_summaries_to_be_made_as_without_the_key() {
             let next = next["native_messages"].to_string();
             let texts = ["autonomous summary", "message 1 word", "message 80 word"];
             let held = texts.map(|text| next.contains(text));
-            assert_eq!(
-                (fired, held),
-                (true, [true, false, true]),
-                "{profile} {edits:?}"
-            );
+            let told = format!("{profile} {edits:?}");
+            assert_eq!((fired, held), (true, [true, false, true]), "{told}");
         }
     }
 }
