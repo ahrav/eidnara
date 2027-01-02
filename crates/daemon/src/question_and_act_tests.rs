@@ -1549,7 +1549,7 @@ fn request_of(channel: u16, handler: &Arc<Handler>, request: Value) {
 }
 
 /// The answer to a request on a thread and a runtime of its own, so that it can stand in a hook.
-fn answer_apart(channel: u16, handler: &Arc<Handler>, request: Value) -> String {
+pub(super) fn answer_apart(channel: u16, handler: &Arc<Handler>, request: Value) -> String {
     let handler = Arc::clone(handler);
     let answered = std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread()

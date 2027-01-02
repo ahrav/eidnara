@@ -366,6 +366,10 @@ export function captureIn(status: unknown): unknown {
     return isRefused === true ? "refused" : undefined;
 }
 
+/** Whether the store refuses the session's messages, or did not answer whether it does. */
+export const mayBeRefused = (status: unknown): boolean =>
+    captureIn(status) === "refused" || record(status)?.capture_refused === null;
+
 /** Whether the `capture` of a `session.status` says that it takes nothing of the session. */
 export function saysCaptureOff(status: unknown): boolean {
     return record(status)?.capture === "off";
@@ -492,12 +496,11 @@ function waitingUnderNoNameText(status: unknown): string | undefined {
 
 /**
  * `notice`, the word on a model that does not read what waits, as it stands beside `status`. That of a summarizer that the
- * user turned off says that what is said still waits, which is untrue where the session is refused, so its cause stands
- * alone there, with when a message of another session can be dropped.
+ * user turned off says that what is said still waits, which is untrue where the session is refused, and which nobody knows
+ * where the store did not answer that. So its cause stands alone there, with when a message of another session can be dropped.
  */
 export function noticeBeside(status: unknown, notice: string | undefined): string | undefined {
-    const isRefused = captureIn(status) === "refused";
-    if (!isRefused || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
+    if (!mayBeRefused(status) || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
     return `${SUMMARIZER_DISABLED_NOTICE} ${WAITING_MESSAGES_EXPIRE}`;
 }
 

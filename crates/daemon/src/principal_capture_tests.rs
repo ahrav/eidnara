@@ -2016,7 +2016,7 @@ async fn a_refusal_stands_beside_a_look_with_no_answer_and_one_that_nobody_could
         let route = (41, session, Some("alice"));
         let binding = binding_at(&rig.project, route, capture_config());
         (
-            HandlerCore::capture_says(Some(looked), &rig.store, &binding),
+            rig.handler.capture_says(Some(looked), &rig.store, &binding),
             HandlerCore::capture_refused(&rig.store, &binding),
         )
     };

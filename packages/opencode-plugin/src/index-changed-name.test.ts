@@ -15,6 +15,7 @@ import {
     registerNotificationSink,
 } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
+import { captureAnswer } from "./testing/capture-answer";
 import { answerOf } from "./testing/command-answer";
 import { daemonByName } from "./testing/daemon-by-name";
 import { everyLogCall } from "./testing/every-log-call";
@@ -276,7 +277,7 @@ describe("the user's file names another person while OpenCode runs", () => {
         ["the daemon cannot tell", {}, "unanswered"],
     ] as const)("where %s, the status and the notice claim of no statement that it is kept", async (_case, own, capture) => {
         save(own);
-        Object.assign(daemon.status, { capture });
+        Object.assign(daemon.status, captureAnswer(capture));
         connectTerminal();
         const opened = await open();
         save({ ...own, ...ALICE });
@@ -286,7 +287,9 @@ describe("the user's file names another person while OpenCode runs", () => {
         expect(dialog).toBe(`Name: none\n${says}`);
         expect(text).toContain(`\n\n${dialog}\n\n### Memory Project\n`);
         expect(toasts).toEqual([says]);
-        if (own === OFF) expect(daemon.kept).toEqual([]);
+        if (own === OFF) expect(daemon.handed).toEqual([]);
+        else await waitFor(() => daemon.handed.includes("Always use tabs."), "the offer");
+        expect(daemon.kept.length).toBe(capture === "unanswered" ? 1 : 0);
         await opened.end();
     });
 

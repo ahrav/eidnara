@@ -383,6 +383,12 @@ impl ModelUsage {
         state.partial_sessions |= state.accounts.len() != before;
     }
 
+    /// Whether the list of deleted sessions still holds this id, for whichever project.
+    pub(crate) fn was_deleted(&self, session: &str) -> bool {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.forgotten.contains(session)
+    }
+
     pub(crate) fn status(&self, binding: &SessionBinding) -> Option<Status> {
         self.read(
             binding.kernel_project.digest(),

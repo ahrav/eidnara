@@ -72,7 +72,7 @@ impl DeletedSessions {
         });
     }
 
-    /// Whether the gate still names this session as deleted, for whichever project.
+    /// Whether the list still names this session as deleted, for whichever project.
     pub(crate) fn contains(&self, session: &str) -> bool {
         self.0.iter().any(|deleted| deleted.session == session)
     }

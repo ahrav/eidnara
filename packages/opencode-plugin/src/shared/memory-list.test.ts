@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
+import { captureAnswer } from "../testing/capture-answer";
 import {
     checkoutTree,
     OWN_PROJECT_SENTENCE,
@@ -1975,7 +1976,7 @@ describe("renderMemoryList", () => {
         const chain = { history_summarizer: { model: "provider/model", disable: true } };
         const turnedOff = memoryExtractionNotice(chain, { status: "admitted" });
         const listed = async (capture: string | undefined, notice = turnedOff) =>
-            await harness().list("", notice, { readStatus: async () => ({ capture }) });
+            await harness().list("", notice, { readStatus: async () => captureAnswer(capture) });
         for (const capture of [undefined, "on"])
             expect(await listed(capture)).toContain("What you say still waits");
         const refused = await listed("refused");
@@ -1998,7 +1999,9 @@ describe("renderMemoryList", () => {
             ["on", true, false],
             [undefined, true, false],
         ] as const) {
-            const readStatus = async () => ({ capture });
+            // As a status without a look answers.
+            const readStatus = async () =>
+                capture === "refused" ? { capture_refused: true } : { capture };
             const text = await harness().list("", undefined, { readStatus, offersCapture });
             const lines = text.split("\n");
             expect([capture, offersCapture, lines.includes(refusal)]).toEqual([

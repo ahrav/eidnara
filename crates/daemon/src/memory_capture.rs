@@ -3171,32 +3171,25 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
     }
 
-    /// What the user's file says of capture now, for a status that they asked for. A status calls capture on for no session
-    /// that the gate names as deleted, for whichever project, so there is no word then. The look can wait for a disk, and
-    /// the gate for a writer, so both run off the workers.
-    pub(crate) async fn look_for_a_status(&self, request: &Value) -> Option<CaptureWord> {
-        let session = request.get("session_id").and_then(Value::as_str);
-        let session = session.unwrap_or_default().to_owned();
+    /// What the user's file says of capture now, for a status that they asked for. The look can wait for a disk, so it runs
+    /// off the workers.
+    pub(crate) async fn look_for_a_status(&self) -> CaptureWord {
         let consent = self.capture_consent.clone();
-        let gate = Arc::clone(&self.capture_commit_gate);
-        let look = move || {
-            let looked = consent.word();
-            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            (!deleted.contains(&session)).then_some(looked)
-        };
-        let looked = kernel_routes::blocking(look).await;
-        looked.unwrap_or(Some(CaptureWord::Unanswered))
+        let looked = kernel_routes::blocking(move || consent.word()).await;
+        looked.unwrap_or(CaptureWord::Unanswered)
     }
 
     /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
     /// the last look at the user's own file, which each call of capture takes, the open of the store and each status that a user
     /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
-    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's, or whose
+    /// took no look says neither, and neither does one of a session that was deleted, for whichever project: the model usage has
+    /// a list of these that no writer holds for long, as one can the gate. A session with other keys than the daemon's, or whose
     /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so it is told neither that capture is on nor that nobody could tell. Which one that is hangs
     /// on the models that `looked` has found, as in each call of capture. That the store refuses the session is no part of
     /// this word ([`Self::capture_refused`]).
     pub(crate) fn capture_says(
+        &self,
         looked: Option<CaptureWord>,
         store: &MemoryStore,
         binding: &SessionBinding,
@@ -3207,6 +3200,9 @@ impl HandlerCore {
             || !capture_enabled(binding);
         if is_off {
             return Some("off");
+        }
+        if self.model_usage.was_deleted(&binding.session) {
+            return None;
         }
         match looked? {
             CaptureWord::Yes { models, .. } => {
