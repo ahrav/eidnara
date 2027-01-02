@@ -321,3 +321,21 @@ fn a_marked_output_of_a_step_of_reasoning_and_calls_alone_stays() {
     let served = serve(&store, &messages, true);
     assert_eq!(served.last(), Some(&named(&["said"])));
 }
+
+/// A session that gets the agent's drops alone is not summarized, so nothing is carried behind a summary and its rows
+/// serve the tool alone. Rejects a build that stores rows for such a session of OpenCode without the tool.
+#[test]
+fn a_session_with_the_agents_drops_alone_and_no_tool_stores_no_row() {
+    for (tool_present, stores) in [(true, true), (false, false)] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut request = req("ses", "cfg0", window());
+        request.serializer_profile = SerializerProfile::OpencodeAiSdk.wire_id().to_string();
+        request.tool_present = tool_present;
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+        ctx.agent_drops_alone = true;
+        transform(&store, &request, &ctx).unwrap();
+        let rows = store.load_tags_for_session("ses").unwrap();
+        assert_eq!(!rows.is_empty(), stores, "{tool_present}");
+    }
+}
