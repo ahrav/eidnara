@@ -99,6 +99,7 @@ import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
 import { summarizerNotice } from "../shared/summarizer-failure";
+import { switchedOff } from "../shared/switched-off";
 import {
     resolveTailHygieneStatus,
     type WireTailHygieneBaseline,
@@ -1151,8 +1152,13 @@ export function registerRpcHandlers(
         const answered = typeof inputs !== "string" && inputs.moduleStatus?.capture;
         const isOn = answered === "on" || answered === "refused";
         const { unread, written } = owner || !isOn ? files.memoryOff : {};
+        const summary = typeof inputs === "string" ? undefined : inputs.moduleStatus?.summary;
+        const loaded = ("config" in files ? files.config : undefined) as
+            | LoadedOffSources
+            | undefined;
+        const off = switchedOff(loaded?.projectSwitchesOff, summary);
         if (typeof inputs === "string") {
-            const stillHolds = [unread ?? written, standing, unreadLines, compactionOff]
+            const stillHolds = [off.text, unread ?? written, standing, unreadLines, compactionOff]
                 .filter(Boolean)
                 .join("\n\n");
             const error = inputs || "status detail unavailable";
@@ -1191,6 +1197,7 @@ export function registerRpcHandlers(
         const noFold = detail.isSubagent || Boolean(compactionOff) || foldsNothing?.();
         const offers = offersNothing ? undefined : owner?.offersCapture(dir);
         const memory = [
+            off.text || undefined,
             unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,
             unreadLines,

@@ -750,12 +750,40 @@ export type MemoryOffSource = Readonly<{
     unread?: true;
 }>;
 
+/** A switch that a file turns off: what the file says at it, and the file as a text shows it. */
+export type SwitchOff = MemoryOffSource & Readonly<{ says: string }>;
+
 /** What a plugin's load adds to its configuration: the files with a no to memory, and those with one to capture. No file sets it. */
 export interface LoadedOffSources {
     memoryOffSources?: readonly MemoryOffSource[];
     captureOffSources?: readonly MemoryOffSource[];
     /** Whether the user's own file says no to capture, in any form and at any switch that the daemon takes for one. */
     isOffByUser?: true;
+    /** The switches that the project's file turns off, as the load read it. The daemon has them from the route's opening. */
+    projectSwitchesOff?: readonly SwitchOff[];
+}
+
+/**
+ * The switches of memory, capture and summaries that the files of `tiers` turn off. As in the daemon, a switch in a wrong
+ * form counts as off, and so do all of a block that is no object, which is one entry. The two on summaries count in the
+ * user's file alone: a project's file cannot set them.
+ */
+export function switchesOffIn(tiers: readonly MemoryOptOutTier[]): SwitchOff[] {
+    return tiers.flatMap(({ tier, raw, path, unread }) => {
+        if (unread || path === undefined) return [];
+        const ofMemory = PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES.map((key) => `memory.${key}`);
+        const ofSummaries = tier === "user" && ["compaction.enabled", "history_summarizer.disable"];
+        const says = ["enabled", ...ofMemory, ...(ofSummaries || [])].flatMap((name) => {
+            const [top = "", key] = name.split(".");
+            const held = raw[top];
+            const [at, value] = key && isPlainObject(held) ? [name, held[key]] : [top, held];
+            const on = key !== "disable";
+            if (value === undefined || (value === on && at === name)) return [];
+            const isPlainNo = value === !on && at === name;
+            return isPlainNo ? `\`${at}: ${value}\`` : `\`${at}\` (in a wrong form)`;
+        });
+        return [...new Set(says)].map((it) => ({ tier, shownPath: shownFilePath(path), says: it }));
+    });
 }
 
 export function loadedOffSources(tiers: readonly MemoryOptOutTier[]): LoadedOffSources {
@@ -764,10 +792,12 @@ export function loadedOffSources(tiers: readonly MemoryOptOutTier[]): LoadedOffS
         const says = [raw.enabled, ...keys.map((key) => memorySwitchIn(raw, key))];
         return tier === "user" && (unread || says.some((it) => it !== undefined && it !== true));
     });
+    const project = switchesOffIn(tiers.filter(({ tier }) => tier === "project"));
     return {
         memoryOffSources: memoryOffSources(tiers),
         captureOffSources: memoryOffSources(tiers, "auto_capture"),
         ...(isOffByUser && { isOffByUser }),
+        ...(project.length > 0 && { projectSwitchesOff: project }),
     };
 }
 
@@ -811,7 +841,7 @@ export function memoryOptOutTier(
         outcome === "project-file-parse-error" ||
         outcome === "project-file-io-error";
     const memory = isPlainObject(config.memory) ? { ...config.memory } : config.memory;
-    return { tier, raw: { enabled: config.enabled, memory }, path, unread, unreadPath };
+    return { tier, raw: { ...config, memory }, path, unread, unreadPath };
 }
 
 /**

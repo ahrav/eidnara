@@ -58,6 +58,7 @@ import {
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
 import { CAPTURE_OFF_FILES, saidWhileOff } from "@eidnara/opencode/testing/capture-off-files";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
+import { SWITCHED_OFF_ROWS } from "@eidnara/opencode/testing/switched-off-table";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
 import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
@@ -869,6 +870,67 @@ describe("Pi daemon transport across runtime teardown", () => {
             names.mockRestore();
             call.mockRestore();
             moduleTransport.configurePrincipal(undefined);
+        }
+    });
+
+    it.each(SWITCHED_OFF_ROWS)("the_status_names_each_switch_that_is_off: $name", async (row) => {
+        let answer: object = {};
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => {
+            if (answer instanceof Error) throw answer;
+            return answer;
+        });
+        try {
+            isolateXdgEnv();
+            const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+            const cwd = projectDirectory();
+            const project = join(cwd, ".eidnara", "eidnara.jsonc");
+            const edit = row.write({ user, project });
+            const { registrations, shutdown } = await registeredHandlers(undefined, false);
+            const texts: string[] = [];
+            const shown: string[] = [];
+            Object.assign(registrations.pi, {
+                appendEntry: (_type: string, data: { text: string }) => texts.push(data.text),
+            });
+            const custom = async (
+                open: (...args: unknown[]) => { render(width: number): string[]; dispose?(): void },
+            ) => {
+                const same = (_name: string, text: string) => text;
+                const theme = { fg: same, bold: (text: string) => text };
+                const tui = { requestRender() {}, terminal: { columns: 2_000, rows: 200 } };
+                const dialog = open(tui, theme, undefined, () => {});
+                shown.push(Bun.stripANSI(dialog.render(2_000).join(" ")).replace(/[│\s]+/g, " "));
+                dialog.dispose?.();
+                return true;
+            };
+            const base = captureContext({});
+            const ctx = { ...base, cwd, ui: { ...base.ui, custom } };
+            const status = registrations.commandHandlers.get("eidnara-status");
+            answer = row.status(user);
+            if (edit) {
+                await status?.("", { ...ctx, hasUI: false });
+                edit();
+                texts.length = 0;
+            }
+            await status?.("", { ...ctx, hasUI: false });
+            await status?.("", { ...ctx, hasUI: true });
+            const name = "eidnara.jsonc";
+            const stored = row.said({ user: name, project: name }, true);
+            // Without a dialog, as where Pi's own compaction is left in place, the text stands in its stead.
+            const said = shown.length > 0 ? row.said({ user, project }) : stored;
+            for (const word of stored) expect(texts[0]).toContain(word);
+            for (const word of said) expect(shown[0] ?? texts[1]).toContain(word);
+            for (const word of row.unsaid)
+                expect([...texts, ...shown].join("\n")).not.toContain(word);
+            for (const file of [user, project]) expect(texts.join("\n")).not.toContain(file);
+            // A daemon that gives no answer takes none of the files' words with it.
+            texts.length = 0;
+            answer = new Error("the daemon gave no answer");
+            await status?.("", { ...ctx, hasUI: false });
+            for (const word of stored.filter((it) => it.startsWith("Switched off in")))
+                expect(texts[0]).toContain(word);
+            await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            call.mockRestore();
         }
     });
 

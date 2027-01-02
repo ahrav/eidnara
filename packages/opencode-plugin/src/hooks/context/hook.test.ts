@@ -92,6 +92,7 @@ import {
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { everyLogCall } from "../../testing/every-log-call";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
+import { SWITCHED_OFF_ROWS } from "../../testing/switched-off-table";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
 import { createEidnaraMemoryTools } from "../../tools/eidnara-memory/tools";
 import { createEidnaraNoteTools } from "../../tools/eidnara-note/tools";
@@ -14834,6 +14835,56 @@ describe("eidnara hook", () => {
         }
     });
 
+    it.each(SWITCHED_OFF_ROWS)("the_status_names_each_switch_that_is_off: $name", async (row) => {
+        const root = realpathSync(useTempDataHome("hook-status-switches-"));
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        try {
+            const directory = join(root, "project");
+            mkdirSync(directory);
+            const user = join(root, "config", "eidnara", "eidnara.jsonc");
+            const project = join(directory, ".eidnara", "eidnara.jsonc");
+            const edit = row.write({ user, project });
+            const config = buildEidnaraHookConfig(inspectPluginConfig(directory).config);
+            const ask = async (isUp: boolean) => {
+                const fake = createFakeModuleClient(() => {
+                    if (!isUp) throw new WaiterDetachedError("deadline");
+                    return { result: row.status(user) };
+                });
+                const launch = {
+                    client: createClientMock(undefined, directory),
+                    directory,
+                    rustModeModuleClient: { ...fake.client, hasSessionRoute: () => isUp },
+                };
+                const hook = requireHook(createEidnaraHook(createDeps({ config, ...launch })));
+                const command = () =>
+                    answerOf(
+                        hook["command.execute.before"](
+                            { command: "eidnara-status", sessionID: "ses-switches", arguments: "" },
+                            { parts: [{ type: "text", text: "" }] },
+                        ),
+                    );
+                await command();
+                edit?.();
+                return await command();
+            };
+            // The session keeps the answer, so no file has a directory in it.
+            const name = "eidnara.jsonc";
+            const words = row.said({ user: name, project: name }, true);
+            const answer = await ask(true);
+            for (const word of words) expect(answer).toContain(word);
+            for (const word of row.unsaid) expect(answer).not.toContain(word);
+            // A daemon that is still starting takes none of the files' words with it.
+            const starting = await ask(false);
+            expect(starting).toContain("it is still starting");
+            for (const word of words.filter((it) => it.startsWith("Switched off in")))
+                expect(starting).toContain(word);
+        } finally {
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+        }
+    });
+
     it.each(
         CAPTURE_OFF_FILES,
     )("the_status_under_a_projects_no_says_what_can_still_be_read: /eidnara-status, $name", async (files) => {
@@ -14883,6 +14934,9 @@ describe("eidnara hook", () => {
                 expect(fake.calls.at(-1)?.projectRoot).toBe(at);
                 const memory = answer.match(/^\*\*Memory:\*\* (.*)$/m)?.[1];
                 expect(memory).toBe(said);
+                // Nor is a switch of this project's file named in a session of another one.
+                if (at !== project || directory === undefined)
+                    expect(answer).not.toContain("Switched off in the project's file");
             }
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;

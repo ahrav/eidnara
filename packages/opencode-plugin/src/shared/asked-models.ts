@@ -51,17 +51,17 @@ export function askedModels(config: AskedModelsConfig): string[] {
     return written.flatMap((model) => literalChainModel(model) ?? []);
 }
 
-const userPath = () => (homeFault() ? undefined : resolveEidnaraUserConfigPath());
+export const userPath = () => (homeFault() ? undefined : resolveEidnaraUserConfigPath());
 
 /**
- * The user's configuration file as it stands: another one has another place, time or size. One that cannot be reached is
- * none. The start of a harness asks this ahead of the file itself, whose failure has words of its own.
+ * The user's configuration file as it stands: another one has another place, size or time, of its bytes or of any change.
+ * One that cannot be reached is none. The start of a harness asks this ahead of the file itself, whose failure has words of its own.
  */
 export function userFileMark(): string {
     try {
         const path = userPath();
         const found = path === undefined ? undefined : statSync(path, { throwIfNoEntry: false });
-        if (found) return `${path} ${found.ino} ${found.mtimeMs} ${found.size}`;
+        if (found) return `${path} ${found.ino} ${found.mtimeMs} ${found.ctimeMs} ${found.size}`;
     } catch {}
     return "none";
 }
@@ -77,12 +77,18 @@ let counted: { mark: string; names: string } & Partial<UserTierLoad> = { mark: "
 export function namesInUserFile(): string {
     const mark = userFileMark();
     if (mark === counted.mark) return counted.names;
-    const { config, principal, isFleeting } = loadUserTierConfigDetailed(userPath());
+    const { config, principal, isFleeting, ...more } = loadUserTierConfigDetailed(userPath());
     const names = JSON.stringify([askedModels(config), activeReviewer(config)]);
     // A read that failed gives nothing that stands for as long as the file does.
     const isRead = !isFleeting || principal !== undefined;
-    counted = { mark: isRead ? mark : "", names, principal, isFleeting };
+    counted = { mark: isRead ? mark : "", names, principal, isFleeting, ...more };
     return names;
+}
+
+/** What the last read of the user's file found, which is made again where the mark of the file changed. */
+export function userFileNow() {
+    namesInUserFile();
+    return counted;
 }
 
 /**

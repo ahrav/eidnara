@@ -1105,6 +1105,80 @@ describe("Pi /eidnara-status", () => {
         }
     });
 
+    // Rejects a dialog that keeps the daemon's "on" of its opening behind an edit of the user's file, also behind one that
+    // names no switch, and one that falls between the daemon's look and the opening.
+    it.each([
+        ["a switch", '{ "memory": { "auto_capture": false } }', false],
+        ["a switch, ahead of the opening", '{ "memory": { "auto_capture": false } }', true],
+        ["a file that is no JSON", "{", false],
+        ["an unknown key", '{ "nope": 1 }', false],
+    ])("no longer says that capture is on once the user's file was edited: %s", async (name, text, isAhead) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-status-edited-"));
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = root;
+        try {
+            const file = join(root, "eidnara", "eidnara.jsonc");
+            mkdirSync(join(root, "eidnara"));
+            writeFileSync(file, '{ "memory": { "auto_capture": true } }');
+            const { pi, run } = harness();
+            const { client } = fakeModuleClient(({ body }) => {
+                if (body.looks && isAhead) writeFileSync(file, text);
+                return { result: { ...DAEMON_STATUS, ...(body.looks ? { capture: "on" } : {}) } };
+            });
+            registerCtxStatusCommand(pi, {
+                ...statusDeps(client),
+                resolveProjectSettings: () => ({
+                    projectIdentity: "proj",
+                    beginsWithMemories: true,
+                    offersCapture: true,
+                }),
+            });
+            const said: boolean[][] = [];
+            const { ui } = dialogUi(async (dialog) => {
+                const look = async () => {
+                    await dialog.refresh();
+                    const text = dialog.render(150).join("\n");
+                    said.push([
+                        text.includes("Capture is on"),
+                        text.includes("`memory.auto_capture: false`"),
+                    ]);
+                };
+                await look();
+                writeFileSync(file, text);
+                await look();
+                await look();
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            const behind = [false, name.startsWith("a switch")];
+            expect(said).toEqual([isAhead ? behind : [true, false], behind, behind]);
+        } finally {
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("names what the project's file switches off while the daemon is still starting", async () => {
+        const { pi, run } = harness();
+        const { client } = fakeModuleClient(() => {
+            throw new WaiterDetachedError("deadline");
+        });
+        const shownPath = "/p/.eidnara/eidnara.jsonc";
+        const says = "`memory.enabled: false`";
+        registerCtxStatusCommand(pi, {
+            ...statusDeps({ ...client, hasSessionRoute: () => false }),
+            resolveProjectSettings: () => ({
+                projectIdentity: "proj",
+                beginsWithMemories: true,
+                projectSwitchesOff: [{ tier: "project", shownPath, says }],
+            }),
+        });
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toBe(
+            `${NOT_UP_STATUS} Switched off in the project's file eidnara.jsonc: ${says}.`,
+        );
+    });
+
     it("renders the daemon status fields as text when no TUI is available", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));

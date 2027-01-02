@@ -38,6 +38,7 @@ import {
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
+    switchesOffIn,
 } from "./project-security";
 import { dropFailedEntries, ENTRY_DROPPED, pruneConfigLeaves } from "./prune-config-leaf";
 import {
@@ -826,6 +827,8 @@ export interface UserTierLoad {
     principal?: string | null | undefined;
     /** Whether the name can become another one while the file stands as it is: it holds a token, or it could not be read. */
     isFleeting?: boolean;
+    /** The switches that the file turns off. */
+    switchesOff?: ReturnType<typeof switchesOffIn>;
 }
 
 export function loadUserTierConfigDetailed(configPath: string | undefined): UserTierLoad {
@@ -899,5 +902,5 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
     const isFleeting =
         loaded?.outcome === "project-file-io-error" ||
         /\{(?:env|file):/.test(loaded?.writtenText ?? "");
-    return { config, admission, principal, isFleeting };
+    return { config, admission, principal, isFleeting, switchesOff: switchesOffIn(optOutTiers) };
 }

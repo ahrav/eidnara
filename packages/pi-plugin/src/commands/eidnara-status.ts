@@ -6,6 +6,7 @@ import {
     statusTimeoutMs,
 } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import { userFileMark } from "@eidnara/opencode/shared/asked-models";
 import { newNameLine } from "@eidnara/opencode/shared/changed-name";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { editsAloneText } from "@eidnara/opencode/shared/fold-authority-status";
@@ -19,6 +20,7 @@ import {
 import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import { personLine } from "@eidnara/opencode/shared/named-person";
+import { switchedOff } from "@eidnara/opencode/shared/switched-off";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -124,6 +126,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     looks ? statusTimeoutMs(deps.moduleClient, sessionId) : undefined,
                 )) as RustSessionStatus;
 
+            const mark = userFileMark();
             let daemonStatus: RustSessionStatus | null = null;
             let statusError: string | undefined;
             try {
@@ -133,7 +136,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 sessionLog(sessionId, `rust session.status failed: ${statusError}`);
                 logFact("error", errorFields(error), sessionId);
                 if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
-                    answer(ctx, NOT_UP_STATUS, "info");
+                    const { stored } = switchedOff(dialogDeps.projectSwitchesOff);
+                    answer(ctx, `${NOT_UP_STATUS} ${stored}`.trimEnd(), "info");
                     return;
                 }
             }
@@ -148,7 +152,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     // The daemon looks at the user's file as the dialog opens, and not each second that it is open. What that
                     // look found stands until a later answer says another word, or until another connection takes the place of
                     // that one, whose daemon has not looked. No other word is kept: an answer without a look says it as long
-                    // as it holds.
+                    // as it holds. Nor does it stand once the user's file was edited.
                     const { capture } = daemonStatus;
                     let found = capture === "on" || capture === "unanswered" ? { capture } : {};
                     const opened = { ...dialogDeps, queue: () => queue };
@@ -159,7 +163,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                             queue = undefined;
                             const answer = await readDaemonStatus(false);
                             const isAnother = deps.moduleClient.generation?.() !== connection;
-                            if (isAnother || answer.capture !== undefined) found = {};
+                            const isEdited = userFileMark() !== mark;
+                            if (isAnother || isEdited || answer.capture !== undefined) found = {};
                             queue = await deps.moduleClient.captureQueue?.();
                             return { ...found, ...answer };
                         },
@@ -236,6 +241,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     lines.push(...notes);
                 }
                 const projectOff = dialogDeps.storedProjectCaptureOff;
+                const off = switchedOff(dialogDeps.projectSwitchesOff, daemonStatus?.summary);
+                if (off.text) lines.push("", off.text);
                 const memory = [
                     memoryOffBeside(daemonStatus, dialogDeps.storedMemoryOff, projectOff),
                     dialogDeps.standingNotice,
@@ -265,6 +272,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 // Nor does the session keep what the user's file names now.
                 const stored = text
                     .replace(changed, "")
+                    .replace(off.text, () => off.stored)
                     .replace(inactive ?? "", inactiveToolsLine(pi, isOff) ?? "");
                 // The log keeps neither the file nor the name, whose line was joined behind a line break.
                 const logged = stored.replace(`\n${name}`, "");

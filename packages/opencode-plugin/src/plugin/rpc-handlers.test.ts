@@ -23,7 +23,7 @@ import { askRootAgain } from "../hooks/context/session-directory";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
-import type { PluginFoldAuthority } from "../shared/fold-authority-status";
+import { type PluginFoldAuthority, pluginFoldAuthority } from "../shared/fold-authority-status";
 import {
     setSessionOutdated,
     UNCONFIRMED_DAEMON,
@@ -61,6 +61,7 @@ import {
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import { ALICE, ALICE_LINE, evenBlanks, memoryReadsAs } from "../testing/named-person";
+import { besideSwitches, SWITCHED_OFF_ROWS } from "../testing/switched-off-table";
 import { UPDATED_SENTENCE } from "../testing/updated-package";
 import {
     BoundedTtlCache,
@@ -548,8 +549,13 @@ describe("registerRpcHandlers", () => {
                 { memoryOffSources, captureOffSources, isOffByUser },
             );
             const noticeOf = async (sessionId: string) =>
-                ((await handlers.get("status-detail")?.({ sessionId })) as unknown as StatusDetail)
-                    .memoryNotice;
+                besideSwitches(
+                    (
+                        (await handlers.get("status-detail")?.({
+                            sessionId,
+                        })) as unknown as StatusDetail
+                    ).memoryNotice,
+                );
             const user = join(root, "config", "eidnara", "eidnara.jsonc");
             const both = { user, project: file };
             for (const sessionId of ["ses-handler-capture-off", "ses-handler-below"])
@@ -853,6 +859,60 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    test.each(
+        SWITCHED_OFF_ROWS,
+    )("status-detail names each switch that is off: $name", async (row) => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-status-switches-")));
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        try {
+            const directory = join(root, "project");
+            mkdirSync(directory);
+            const user = join(root, "config", "eidnara", "eidnara.jsonc");
+            const project = join(directory, ".eidnara", "eidnara.jsonc");
+            const edit = row.write({ user, project });
+            const loaded = inspectPluginConfig(directory);
+            const { memory, compaction, history_summarizer } = loaded.config;
+            const ask = async (status: RustSessionStatus | Error) => {
+                const { handlers } = register(
+                    { memory, compaction, history_summarizer },
+                    status,
+                    undefined,
+                    pluginFoldAuthority(directory, loaded, () => {}),
+                    undefined,
+                    directory,
+                    (id) => (id === "ses-elsewhere" ? root : directory),
+                    undefined,
+                    loaded.config,
+                );
+                await handlers.get("status-detail")?.({ sessionId: "ses-before-the-edit" });
+                edit?.();
+                // No switch of this project's file is named in a session of another one.
+                const elsewhere = await handlers.get("status-detail")?.({
+                    sessionId: "ses-elsewhere",
+                });
+                expect(JSON.stringify(elsewhere)).not.toContain("Switched off in the project's");
+                return await handlers.get("status-detail")?.({ sessionId: "ses-switches" });
+            };
+            const detail = (await ask({
+                ...DAEMON_STATUS,
+                ...row.status(user),
+            })) as unknown as StatusDetail;
+            const said = `${detail.captureStatus} ${detail.memoryNotice}`;
+            const words = row.said({ user, project });
+            for (const word of words) expect(said).toContain(word);
+            for (const word of row.unsaid) expect(said).not.toContain(word);
+            // A daemon that gives no answer takes none of the files' words with it.
+            const failed = JSON.stringify(await ask(new Error("the daemon gave no answer")));
+            for (const word of words.filter((it) => it.startsWith("Switched off in")))
+                expect(failed).toContain(word);
+        } finally {
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     const CAPTURE_ON =
         "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
     const UNANSWERED =
@@ -917,7 +977,7 @@ describe("registerRpcHandlers", () => {
                 const detail = answer as unknown as StatusDetail;
                 // A status that failed says nothing of capture either.
                 expect(detail.inputTokens).toBe(42_000);
-                const texts = [detail.captureStatus, detail.memoryNotice];
+                const texts = [detail.captureStatus, besideSwitches(detail.memoryNotice)];
                 return texts.flatMap((text) => text?.replace(file, "FILE") ?? []);
             };
             expect(await said()).toEqual(under);

@@ -7,6 +7,7 @@ import {
     visibleWidth,
     wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
+import type { LoadedOffSources } from "@eidnara/opencode/config/project-security";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     MAX_EXECUTE_THRESHOLD,
@@ -55,6 +56,7 @@ import {
     type SummarizerNotice,
     summarizerNotice,
 } from "@eidnara/opencode/shared/summarizer-failure";
+import { switchedOff } from "@eidnara/opencode/shared/switched-off";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -105,6 +107,8 @@ export interface StatusDialogDeps {
     projectCaptureOff?: string;
     /** `projectCaptureOff` for the text answer, as `storedMemoryOff`. */
     storedProjectCaptureOff?: string;
+    /** What the project's file turns off. */
+    projectSwitchesOff?: LoadedOffSources["projectSwitchesOff"];
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
@@ -695,6 +699,7 @@ export function buildPiStatusDetail(
                 deps.foldsNothing?.(),
                 deps.offersCapture === false ? undefined : deps.queue?.(),
             ),
+            switchedOff(deps.projectSwitchesOff, daemonStatus?.summary).text || undefined,
         ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;

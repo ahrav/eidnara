@@ -2186,6 +2186,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         projectCaptureOff: (sessionId) =>
             isOfThisProject(sessionId) ? projectCaptureOffText(deps.config, true) : undefined,
         memoryOff: (sessionId) => sessionMemoryOff(deps.config, isOfThisProject(sessionId), true),
+        projectSwitchesOff: (sessionId) =>
+            isOfThisProject(sessionId) ? deps.config.projectSwitchesOff : undefined,
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: (sessionId) => !captureDisabled(sessionId),
         standingNotice: (sessionId) => standingNotices.get(sessionId),

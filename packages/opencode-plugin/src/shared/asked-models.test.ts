@@ -10,6 +10,7 @@ import {
     namesInUserFile,
     principalInUserFile,
     userFileMark,
+    userFileNow,
 } from "./asked-models";
 import { newNameText } from "./changed-name";
 import * as regularFile from "./regular-file";
@@ -138,6 +139,18 @@ describe("the models that the daemon can be asked for", () => {
             expect(namesInUserFile()).toContain("anthropic/one");
             rmSync(join(home, "there"), { recursive: true });
         }
+    });
+
+    // Rejects a mark of the file by its place, its time of writing and its size alone.
+    it("show a switch that an edit of the same length turns off, also where the time of the file is set back", async () => {
+        writeFileSync(file, '{ "enabled": true  }');
+        utimesSync(file, 1, 1);
+        expect(userFileNow().switchesOff).toEqual([]);
+        // The times that the kernel gives a file go in steps of some milliseconds.
+        await Bun.sleep(30);
+        writeFileSync(file, '{ "enabled": false }');
+        utimesSync(file, 1, 1);
+        expect(userFileNow().switchesOff?.map(({ says }) => says)).toEqual(["`enabled: false`"]);
     });
 
     // Rejects a failed read that is kept for as long as the file stands, and a read at each look behind one.

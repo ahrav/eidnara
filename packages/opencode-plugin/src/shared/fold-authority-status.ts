@@ -191,7 +191,7 @@ export function parseDaemonFoldAuthority(summary: unknown): DaemonFoldAuthority 
  * The daemon joins paths without normalizing them, so each `..` is followed, and `//` and `.` segments are removed, before
  * the roots compare. A root that stands is compared by its real path, since each side can name it through another link.
  */
-function configRoot(path: string): string {
+export function configRoot(path: string): string {
     const root = dirname(normalize(followParents(path)));
     return physicalIdentityPath(root) ?? root;
 }
