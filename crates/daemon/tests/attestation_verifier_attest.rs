@@ -456,7 +456,23 @@ fn digest_hex(text: &str) -> String {
 /// attestation serves at the model decision's sensitivity.
 #[test]
 fn a_match_commits_the_attestation_with_every_companion_row() {
-    let store = Store::open();
+    commits_the_attestation(Store::open());
+}
+
+/// In a store that was put back from a copy the attestation is stored above the floor, and its witness and its causality are
+/// of that revision.
+#[test]
+fn a_match_commits_the_attestation_in_a_store_that_was_put_back() {
+    let Store { root, kernel } = Store::open();
+    drop(kernel);
+    kernel::tell_put_back(root.path()).unwrap();
+    let kernel = KernelStore::open(root.path()).unwrap();
+    assert!(kernel.revision_floor() > 1);
+    commits_the_attestation(Store { root, kernel });
+}
+
+fn commits_the_attestation(store: Store) {
+    let first = store.kernel.revision_floor() + 1;
     let checkout = Checkout::new(DOC);
     let (evidence, descriptor) = store.document("doc", DOC);
     let model = store.model("event", &checkout.head, &evidence, false);
@@ -472,7 +488,7 @@ fn a_match_commits_the_attestation_with_every_companion_row() {
     let attestation = store.facts(&ids.object_id);
     assert_eq!(attestation.object.source_kind, VERIFIER_SOURCE_KIND);
     assert_eq!(attestation.object.source_id, ids.source_id);
-    assert_eq!(attestation.object.source_revision, 1);
+    assert_eq!(attestation.object.source_revision, first);
     assert_eq!(attestation.decision.decision_id, ids.decision_id);
     assert_eq!(
         attestation.decision.anchor_id,
@@ -498,7 +514,7 @@ fn a_match_commits_the_attestation_with_every_companion_row() {
         CausalClass::DerivedReinjection {
             parents: vec![ParentReference {
                 object_id: model.clone(),
-                revision: 1,
+                revision: first,
             }],
         }
     );
@@ -560,7 +576,7 @@ fn a_match_commits_the_attestation_with_every_companion_row() {
     );
     assert_eq!(
         (source_kind.as_str(), source_id.as_str(), revision),
-        (VERIFIER_SOURCE_KIND, ids.source_id.as_str(), 1)
+        (VERIFIER_SOURCE_KIND, ids.source_id.as_str(), first)
     );
 
     // F14: the attestation serves at the model decision's sensitivity and is visible on

@@ -12,8 +12,9 @@
 //! Its limits:
 //! - A copy written over the bytes of the store's own files, and a snapshot of the whole disk that is rolled back, leave the
 //!   file what it was. An operator says so with [`tell_put_back`].
-//! - On a file system that keeps no birth time the inode alone tells, and a store with no record is taken for the one that
-//!   was made there, as is a copy that was made within two seconds of such a store.
+//! - On a file system that keeps no birth time the inode alone tells, which a copy on another one can have by chance, and a
+//!   store with no record is taken for the one that was made there, as is a copy that was made within two seconds of it.
+//! - The floor is for what is stored from then on. A record that was written behind a copy ahead of it stands as it is.
 //! - A store that is moved to another file system is a copy, and draws a floor once.
 //! - Where the record cannot be written the store serves all the same, and one that was put back draws another floor at
 //!   each open.
@@ -52,26 +53,44 @@ struct Record {
 /// Empties the record of the store in `root`, so that it names no file and the next open draws a floor.
 pub fn tell_put_back(root: &Path) -> std::io::Result<()> {
     fs::metadata(root.join("kernel.sqlite"))?;
-    File::create(root.join(RECORD_NAME))?.sync_all()
+    publish(root, b"")
 }
 
-/// The floor of the store at `path`, whose record stands in `root`, and whether the record names the store's file. The floor
+/// Puts `record` in the place of the one in `root`. It is written to a new file, so a link that stands at either name is
+/// followed by no write.
+fn publish(root: &Path, record: &[u8]) -> std::io::Result<()> {
+    let unpublished = root.join(UNPUBLISHED_NAME);
+    match fs::remove_file(&unpublished) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut file = (fs::OpenOptions::new().write(true).create_new(true))
+        .mode(0o600)
+        .open(&unpublished)?;
+    file.write_all(record)?;
+    file.sync_all()?;
+    fs::rename(&unpublished, root.join(RECORD_NAME))?;
+    File::open(root)?.sync_all()
+}
+
+/// The floor of the store at `path`, whose record stands beside it, and whether the record names the store's file. The floor
 /// is drawn and written down here where the store was put back; `connection` is open on the store.
-pub(crate) fn settle(
-    root: &File,
-    path: &Path,
-    connection: &Connection,
-) -> Result<(i64, bool), KernelError> {
+pub(crate) fn settle(path: &Path, connection: &Connection) -> Result<(i64, bool), KernelError> {
     let io = |_| KernelError::Io;
     let found = fs::symlink_metadata(path).map_err(io)?;
     let born = found.created().ok();
     let born_ns = born.and_then(|born| born.duration_since(UNIX_EPOCH).ok());
     let born_ns = born_ns.map(|born| born.as_nanos().to_string());
     let record_path = path.with_file_name(RECORD_NAME);
-    let record: Option<Record> = match fs::read(&record_path) {
+    let record: Option<Record> = match fs::symlink_metadata(&record_path) {
         Err(error) if error.kind() == ErrorKind::NotFound => None,
-        // One that cannot be read names no file.
-        read => Some(serde_json::from_slice(&read.unwrap_or_default()).unwrap_or_default()),
+        // One that cannot be read names no file, as what is no small file does.
+        found => Some(
+            (found.ok().filter(|it| it.is_file() && it.len() < 1_024))
+                .and_then(|_| fs::read(&record_path).ok())
+                .and_then(|record| serde_json::from_slice(&record).ok())
+                .unwrap_or_default(),
+        ),
     };
     let put_back = match &record {
         Some(record) if record.inode == found.ino() && record.born == born_ns => {
@@ -94,20 +113,9 @@ pub(crate) fn settle(
         born: born_ns,
         floor,
     };
-    let unpublished = path.with_file_name(UNPUBLISHED_NAME);
-    let written = || {
-        let mut file = (fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true))
-        .mode(0o600)
-        .open(&unpublished)?;
-        file.write_all(&serde_json::to_vec(&record)?)?;
-        file.sync_all()?;
-        fs::rename(&unpublished, &record_path)?;
-        root.sync_all()
-    };
-    Ok((floor, written().is_ok()))
+    let record = serde_json::to_vec(&record).map_err(|_| KernelError::Io)?;
+    let root = path.parent().ok_or(KernelError::Io)?;
+    Ok((floor, publish(root, &record).is_ok()))
 }
 
 fn map(_: rusqlite::Error) -> KernelError {
@@ -144,24 +152,29 @@ impl KernelStore {
 }
 
 impl Envelope<'_> {
-    /// Has this commit store each revision as it is sent, also below the floor: the records of an exported file keep theirs.
+    /// Has this commit store each revision as it is sent, also below the floor and past the last one that a reader can be
+    /// given: the records of an exported file keep theirs.
     pub fn keep_revisions(&mut self) {
-        self.revision_floor = 0;
+        self.revision_floor = None;
+    }
+
+    /// Whether the store was put back from a copy, and this commit gives its memories revisions above the floor.
+    pub fn is_above_a_floor(&self) -> bool {
+        self.revision_floor > Some(0)
     }
 
     /// The revision at which a decision of `domain` is stored that a writer sends at `sent`.
     pub(crate) fn above_floor(&self, domain: &str, sent: i64) -> i64 {
         match self.revision_floor {
-            floor if floor > 0 && domain == MEMORY_DOMAIN => sent.max(floor + 1),
+            Some(floor @ 1..) if domain == MEMORY_DOMAIN => sent.max(floor + 1),
             _ => sent,
         }
     }
 
-    /// [`Self::above_floor`] of the successor of a decision at `old`. A memory has none past the last revision that a reader
-    /// can be given, unless `old` stands past it already.
-    pub(crate) fn behind(&self, domain: &str, old: i64, sent: i64) -> Option<i64> {
-        let stored = self.above_floor(domain, sent);
-        let passes = domain == MEMORY_DOMAIN && (old..stored).contains(&MAX_MEMORY_REVISION);
-        (!passes).then_some(stored)
+    /// Whether a decision of `domain` at `old` can have a successor at `next`. A memory has none past the last revision that
+    /// a reader can be given, unless `old` stands past it already.
+    pub(crate) fn can_follow(&self, domain: &str, old: i64, next: i64) -> bool {
+        let passes = (old..next).contains(&MAX_MEMORY_REVISION);
+        self.revision_floor.is_none() || domain != MEMORY_DOMAIN || !passes
     }
 }

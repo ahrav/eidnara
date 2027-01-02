@@ -553,9 +553,7 @@ pub(crate) fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Res
 /// The revision at which `answer` says that `object_id` is stored. It says so in a store that was put back from a copy, which
 /// raises a memory's next revision above every one that the time behind the copy can have given.
 pub(crate) fn stored_revision(answer: &Value, object_id: &str) -> Option<u64> {
-    let mut tokens = answer["tokens"].as_array()?.iter();
-    let token = tokens.find(|token| token["object_id"] == object_id)?;
-    token["source_revision"].as_u64()
+    answer["source_revisions"][object_id].as_u64()
 }
 
 /// Whether an answer establishes the commit it answers: its state is `available`, `receipt.commit_seq` is a sequence

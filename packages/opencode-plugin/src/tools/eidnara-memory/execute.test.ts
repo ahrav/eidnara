@@ -1706,7 +1706,8 @@ describe("executeEidnaraMemory", () => {
             };
             const third = await run(client, "create", args, "call-anti-replay");
             expect(JSON.parse(third)).toEqual(second);
-            expect(sentCommits(transport)).toHaveLength(sent + 2);
+            // Above a floor the daemon is asked for the receipt as well.
+            expect(sentCommits(transport)).toHaveLength(sent + (floor > 0 ? 3 : 2));
             expect(kernel.liveRows()).toHaveLength(3);
         } finally {
             setSystemTime();
@@ -1798,8 +1799,12 @@ describe("executeEidnaraMemory", () => {
         expect(kernel.liveRows()).toHaveLength(1);
     });
 
-    test("a create under an identity already spent on a revise surfaces the daemon's rejection", async () => {
+    // The floor is one of a store that was put back from a copy, where a first revision is as high as a later one.
+    test.each([
+        0, 700,
+    ])("a create under an identity already spent on a revise surfaces the daemon's rejection, above a floor of %d", async (floor) => {
         const { kernel, client } = harness();
+        kernel.revisionFloor = floor;
         const seeded = JSON.parse(
             await run(
                 client,

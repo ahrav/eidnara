@@ -714,7 +714,7 @@ function plausiblyGeneratedExpiry(
     );
 }
 
-/** The create replay probe answers "already applied" only when the stored row equals the spec this request derives on its own: the derived category and rationale (empty when omitted) must equal the stored decision kind and rationale, a caller-supplied summary must equal the stored one byte for byte, and an anti-memory must re-render to the stored payload under the stored expiry — the one field a generated expiry legitimately drifts on — so any other changed content surfaces the daemon's `operation_key_reused` rejection. The row must also carry the create spec's lineage, `eidnara_memory` at revision 1, or at any where the read names a floor of a store that was put back: a revise or merge under the same identity derives the same object id but writes revision 2 or later, and the stored operation for such a row was a supersede, not the insert this request would issue. */
+/** The create replay probe answers "already applied" only when the stored row equals the spec this request derives on its own: the derived category and rationale (empty when omitted) must equal the stored decision kind and rationale, a caller-supplied summary must equal the stored one byte for byte, and an anti-memory must re-render to the stored payload under the stored expiry — the one field a generated expiry legitimately drifts on — so any other changed content surfaces the daemon's `operation_key_reused` rejection. The row must also carry the create spec's lineage, `eidnara_memory` at revision 1, or at a later one in a store that was put back, where the caller has the daemon's receipt tell the two apart: a revise or merge under the same identity derives the same object id but writes revision 2 or later, and the stored operation for such a row was a supersede, not the insert this request would issue. */
 function replayMatchesRow(args: EidnaraMemoryArgs, row: ReadRow): boolean {
     const decision = row.decision;
     if (!decision) return false;
@@ -1213,8 +1213,27 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 ? read.rows.find((row) => row.object.object_id === spec.object_id)
                 : undefined;
             if (existing) {
+                // Above the floor of a store that was put back a first revision and a later one look alike. The receipt of a create has the digest of its spec, rebuilt with the stored expiry, and the token keeps the probe from a write.
+                const { summary, rationale } = existing.decision?.payload ?? spec.payload;
+                const isCreate = async () =>
+                    existing.object.source_revision === 1 ||
+                    isAvailable(
+                        await client.commit({
+                            ...createMutation,
+                            tokens: [{ object_id: spec.object_id, known_as_of: 0 }],
+                            operations: [
+                                {
+                                    op: "insert_decision",
+                                    spec: { ...spec, payload: { summary, rationale } },
+                                },
+                            ],
+                            ...(expectedPerson && { expectedPerson }),
+                        }),
+                    );
                 // A row kept for another reader than this request names is another write.
-                return isOwnRow(existing) === isOwn && replayMatchesRow(args, existing)
+                return isOwnRow(existing) === isOwn &&
+                    replayMatchesRow(args, existing) &&
+                    (await isCreate())
                     ? renderReplayedOutcome(action, existing, written)
                     : `${renderCommit(action, result, [])} ${unmatchedWriteText(spec.object_id)}`;
             }

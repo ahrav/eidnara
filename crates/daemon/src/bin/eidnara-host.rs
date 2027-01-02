@@ -1466,7 +1466,7 @@ usage: eidnara-host <command>
        author though the file gives it one)
   store-was-put-back
       (with the daemon stopped, behind a copy that was written over the store's files or a snapshot of the
-       whole disk that was rolled back; the daemon sees every other way back by itself)
+       whole disk that was rolled back, and ahead of the next start; a copy in a new file tells itself)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)

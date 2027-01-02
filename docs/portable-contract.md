@@ -1314,13 +1314,15 @@ That build's store sees by its own file that it was restored, as it does where i
 then on gives every next revision, a first one too, above a number that it draws. Four cases stay outside, and there the
 pair can answer `content` with another text:
 
-- A restore that leaves the store's file the same file, as a copy written over the files in place or a snapshot of a whole
-  disk, until an operator runs `eidnara-host store-was-put-back`.
-- A build ahead of this rule: while it runs on the restored store, and where the copy of its store was made within two
-  seconds of the store itself or lies on a file system that keeps no birth times.
-- An import, which keeps the revisions of its file. It also keeps the pair where it stores the record under another
-  `author` or for another person than the store held ahead of the restore. A record that it brought at a revision of 2^52 or
-  more is counted on from there.
+- What was written behind a restore that leaves the store's file the same file, as a copy written over the files in place or
+  a snapshot of a whole disk, where no operator ran `eidnara-host store-was-put-back` ahead of the next start.
+- What a build ahead of this rule wrote on the restored store, or writes there. This build tells a copy of such a build's
+  store by the age of its file, so it misses one that was made within two seconds of the store itself. It misses one as well
+  on a file system that keeps no birth times, and there it can miss a copy of its own store.
+- A writer that gives its records their revisions itself: an import, which keeps those of its file, and a program that
+  writes through the daemon's internal wire. An import also keeps the pair where it stores the record under another
+  `author` or for another person than the store held ahead of the restore. A record at a revision of 2^52 or more is counted
+  on from there.
 - A number that the draw meets again. It is one of about 2^43, so for a saved pair and each revision that its record is
   given behind the restore the chance is about 1 in 8.8 × 10^12.
 

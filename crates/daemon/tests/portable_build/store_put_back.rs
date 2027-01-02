@@ -211,6 +211,8 @@ fn a_pair_of_a_lost_time_names_no_text_that_was_written_behind_it() {
             if round == 0 || step == "a later step" {
                 assert_eq!(later, (first.0.clone(), current.1 + 1), "{text}");
             }
+            // Sent again, the write is answered as it was first.
+            assert_eq!(pair_of(&host.correct(step, &current, &text)), later);
             current = later;
             assert_eq!(host.read(&current), json!(text));
             assert_eq!(host.correct(step, &first, "another"), refused(), "{step}");

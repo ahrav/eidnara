@@ -77,7 +77,7 @@
 //! and copies the `reason` onto their `approval_revoked` rows; the preview
 //! reports the subject's visibility only.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -616,6 +616,10 @@ struct CommitResult {
     /// What stands behind an operation on a host's reference.
     #[serde(skip_serializing_if = "Option::is_none")]
     reference: Option<reference::Answer>,
+    /// In a store that was put back from a copy, the revision at which each touched object is stored, by its id: there a
+    /// writer's own count can lie below the floor.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    source_revisions: BTreeMap<String, i64>,
 }
 
 /// What one disposition operation did. `outcome` is the kernel's command
@@ -1521,6 +1525,13 @@ fn apply(
         }
     }
     result.normalize();
+    if envelope.is_above_a_floor() {
+        for id in &result.touched {
+            if let Some(stored) = envelope.object_state(id)? {
+                (result.source_revisions).insert(id.clone(), stored.object.source_revision);
+            }
+        }
+    }
     serde_json::to_string(&result).map_err(|_| KernelError::InvalidInput)
 }
 
@@ -1875,7 +1886,7 @@ impl HandlerCore {
         let write = write_unit(runner, move || {
             let data_home = data_home.as_deref();
             match run_and_settle(&store, plan, &waiting, data_home, &bindings, &shared) {
-                Ok((receipt, settled)) => commit_response(&store, receipt, settled, is_reference),
+                Ok((receipt, settled)) => commit_response(receipt, settled, is_reference),
                 Err(failure) => state_only(KernelOutcome::from(failure)),
             }
         });
@@ -1887,10 +1898,7 @@ impl HandlerCore {
     }
 }
 
-/// In a store that was put back from a copy each token names the revision at which its object is stored, since a writer's
-/// own count can lie below the floor.
 fn commit_response(
-    store: &KernelStore,
     receipt: CommitReceipt,
     settled: Settled,
     is_reference: bool,
@@ -1901,22 +1909,11 @@ fn commit_response(
     if is_reference && result.reference.is_none() {
         return state_only(KernelOutcome::invalid(InvalidReason::OperationKeyReused));
     }
-    let states = match store.revision_floor() {
-        0 => Ok((0, Vec::new())),
-        _ => store.object_states(&result.touched),
-    };
-    let states = match states {
-        Ok((_, states)) => states,
-        Err(error) => return state_only(KernelOutcome::from(behind_the_commit(error))),
-    };
-    let token = |(at, object_id): (usize, &String)| {
-        let mut token = json!({"object_id": object_id, "known_as_of": receipt.commit_seq});
-        if let Some(Some(state)) = states.get(at) {
-            token["source_revision"] = json!(state.object.source_revision);
-        }
-        token
-    };
-    let tokens: Vec<Value> = result.touched.iter().enumerate().map(token).collect();
+    let tokens: Vec<Value> = result
+        .touched
+        .iter()
+        .map(|object_id| json!({"object_id": object_id, "known_as_of": receipt.commit_seq}))
+        .collect();
     let mut body = json!({
         "receipt": {"commit_seq": receipt.commit_seq, "replayed": receipt.replayed},
         "known_as_of": receipt.commit_seq,
@@ -1928,6 +1925,9 @@ fn commit_response(
     }
     if let Some(reference) = result.reference {
         body["reference"] = json!(reference);
+    }
+    if !result.source_revisions.is_empty() {
+        body["source_revisions"] = json!(result.source_revisions);
     }
     if let Some((member, value)) = settled {
         body[member] = value;

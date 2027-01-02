@@ -718,8 +718,7 @@ impl KernelStore {
                 }
                 // Behind the marker: a restore that is rolled back leaves the store the file that it was. Where this is cut, the
                 // next open finds another file than the record names.
-                let Ok((floor, _)) = crate::store_file::settle(&root, &self.db_path, &writer)
-                else {
+                let Ok((floor, _)) = crate::store_file::settle(&self.db_path, &writer) else {
                     self.poison();
                     return Err(KernelError::InvalidRestore);
                 };
