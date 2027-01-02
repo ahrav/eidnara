@@ -3392,22 +3392,23 @@ async fn a_missing_document_retires_only_the_captures_own_lineage() {
 
 /// Publishes a `repository_documents` row of `project` at each of `paths` that another producer's domain owns. A pass of the project has ensured the project's scope.
 fn publish_under_another_domain(store: &KernelStore, project: &Path, paths: &[String]) {
+    publish_under(store, project, "other-producer", paths);
+}
+
+/// Publishes a document at each of `paths` of `project` under `domain`.
+fn publish_under(store: &KernelStore, project: &Path, domain: &str, paths: &[String]) {
     let binding = kernel_routes::ProjectBinding::new(project);
     store
         .commit(
             kernel::CommitIntent {
                 producer: "source-capture-test".to_owned(),
-                operation_key: "other-producer-domain".to_owned(),
+                operation_key: format!("domain-{domain}"),
                 request_digest: "1".repeat(64),
                 actor: "test".to_owned(),
                 cause: "another producer's domain".to_owned(),
             },
             |envelope| {
-                crate::kernel_routes::commit::ensure_domain(
-                    envelope,
-                    "other-producer",
-                    &mut HashSet::new(),
-                )?;
+                crate::kernel_routes::commit::ensure_domain(envelope, domain, &mut HashSet::new())?;
                 Ok(String::new())
             },
         )
@@ -3430,7 +3431,7 @@ fn publish_under_another_domain(store: &KernelStore, project: &Path, paths: &[St
     let scope_id = binding.scope_id();
     let publisher = crate::harness_sources::SourcePublisher {
         kernel: store,
-        domain_id: "other-producer",
+        domain_id: domain,
         scope_id: Some(&scope_id),
         egress: kernel::ProviderEgress::LocalOnly,
         sensitivity: kernel::Sensitivity::Sensitive,
@@ -4715,7 +4716,7 @@ fn write_list(home: &Path, on: bool, files: &[&str]) {
     std::fs::write(home.join("eidnara/eidnara.jsonc"), file.to_string()).unwrap();
 }
 
-/// The maintenance pass ends each copy that the user's list does not name, with no session and with memory and the switches on or off: in two projects, one of them archived, and in one whose checkout is gone, among rows on several pages. A listed file keeps its copies, also where it is gone. The evidence ends with its row, but for what a memory cites; a row of another domain stays, and the pass behind it writes nothing. It rejects a pass that acts on one project or one page alone, one that looks at the files, one that waits for a switch, and one that takes cited evidence.
+/// The maintenance pass ends each copy that the user's list does not name, with no session and with memory and the switches on or off: in two projects, one of them archived, and in one whose checkout is gone. A listed file keeps its copies, also where it is gone. The evidence ends with its row, but for what a memory cites; a row of another domain stays, and the pass behind it writes nothing. It rejects a pass that acts on one project alone, one that looks at the files, one that waits for a switch, and one that takes cited evidence.
 #[tokio::test]
 async fn a_maintenance_pass_ends_a_document_off_the_list_in_every_project() {
     let (handler, dir, project) = capture_handler(capture_config(true), true).await;
@@ -4857,56 +4858,123 @@ async fn only_a_list_that_the_user_wrote_ends_a_document_in_a_maintenance_pass()
     assert_eq!(cache.listed_documents(Some(relative), None), None);
 }
 
-/// The list is read ahead of the rows and again ahead of each retirement. One that grows behind the first read keeps the copy that a session stored under it, which the walk finds off the older list, and the next pass keeps it too. Two passes that end one row write one commit, and a copy that an open session stores again ends at the next one. It rejects a pass that reads the list once, a receipt by the pass in place of the revision, and a walk left out while the list alone stands still.
+/// The list is read ahead of the rows and again ahead of each end. One that grows behind the first read keeps the copy that a session stored under it, and one that grows, or a shutdown that comes, behind the first of two ends keeps the second row. It rejects a pass that reads the list once, and one that reads it again ahead of its first end alone.
 #[tokio::test]
-async fn a_list_that_grows_behind_its_first_read_keeps_the_new_copy() {
+async fn a_list_that_grows_ahead_of_an_end_keeps_the_copy() {
+    let paths = ["A.md", "B.md", "C.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    for path in paths {
+        std::fs::write(project.join(path), format!("# {path}\n")).unwrap();
+    }
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let capture = &handler.source_capture;
+    // The empty list for the first `shorter` reads, and then the one that names every document.
+    let grows = |shorter: u64, reads: &Arc<AtomicU64>| {
+        let (reads, empty, full) = (Arc::clone(reads), list_of(&[]), list_of(&paths));
+        UserConsent::of(move || {
+            let is_early = reads.fetch_add(1, Ordering::SeqCst) < shorter;
+            if is_early {
+                empty.clone()
+            } else {
+                full.clone()
+            }
+        })
+    };
+    let left = || (captured_paths(&store).len(), store.tip().unwrap());
+    let (all, tip) = left();
+    assert_eq!(all, 3);
+
+    let reads = Arc::default();
+    let listed = grows(1, &reads);
+    assert_eq!(capture.end_unlisted(&store, &listed, &|| false), Ok(true));
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
+    assert_eq!(capture.end_unlisted(&store, &listed, &|| false), Ok(false));
+    assert_eq!(left(), (3, tip));
+
+    let reads = Arc::default();
+    let listed = grows(2, &reads);
+    assert_eq!(capture.end_unlisted(&store, &listed, &|| false), Ok(true));
+    assert_eq!(reads.load(Ordering::SeqCst), 3);
+    assert_eq!(left(), (2, tip + 1));
+
+    let listed = grows(u64::MAX, &Arc::default());
+    let stops = || store.tip() != Ok(tip + 1);
+    assert_eq!(capture.end_unlisted(&store, &listed, &stops), Ok(true));
+    assert_eq!(left(), (1, tip + 2));
+    assert_eq!(capture.end_unlisted(&store, &listed, &|| true), Ok(true));
+    assert_eq!(left(), (1, tip + 2), "no end behind a shutdown");
+    assert_eq!(capture.end_unlisted(&store, &listed, &|| false), Ok(true));
+    assert_eq!(left(), (0, tip + 3));
+}
+
+/// A walk goes page by page, asks for a shutdown ahead of each, and goes on where the call before it stopped, so that rows which stay do not hold a later page back for good. Of 260 captured documents one at least stands behind the first page of 256. It rejects a pass of one page, a walk that begins anew behind a stop, and one that reads the rows again with list and tip unchanged.
+#[tokio::test]
+async fn a_walk_goes_on_behind_the_page_it_stopped_at() {
     let (handler, _dir, project) = capture_handler(docs_config(&["GUIDE.md"]), true).await;
     std::fs::write(project.join("GUIDE.md"), "# guide\n").unwrap();
     document_pass(&handler, "base-1").await;
     let store = kernel_store(&handler);
-    let list = |paths: &[&str]| crate::project_docs::admit_document_paths(paths).ok();
-    let (older, newer) = (list(&[]), list(&["GUIDE.md"]));
-    let reads = Arc::new(AtomicU64::new(0));
-    let read = Arc::clone(&reads);
-    let grows = UserConsent::of(move || match read.fetch_add(1, Ordering::SeqCst) {
-        0 => older.clone(),
-        _ => newer.clone(),
-    });
-    let capture = &handler.source_capture;
-    let tip = store.tip().unwrap();
-    assert_eq!(capture.end_unlisted(&store, &grows, &|| false), Ok(true));
-    assert_eq!(reads.load(Ordering::SeqCst), 2);
-    assert_eq!(capture.end_unlisted(&store, &grows, &|| false), Ok(false));
-    assert_eq!(
-        (captured_paths(&store), store.tip()),
-        (vec!["GUIDE.md".to_owned()], Ok(tip))
-    );
-
-    // The second of two passes ends the row between the first one's walk and its retirement.
-    let emptied = UserConsent::of(move || list(&[]));
-    let (other, of_other, beside) = (
-        crate::source_capture::SourceCapture::default(),
-        emptied.clone(),
-        Arc::clone(&store),
-    );
-    let ends_first = move || {
-        assert!(!other.end_unlisted(&beside, &of_other, &|| false).is_err());
-        false
+    let named = |prefix: &str, count: usize| -> Vec<String> {
+        (0..count).map(|n| format!("{prefix}/{n:03}.md")).collect()
     };
-    assert_eq!(
-        capture.end_unlisted(&store, &emptied, &ends_first),
-        Ok(true)
-    );
-    assert_eq!((captured_paths(&store), store.tip()), (vec![], Ok(tip + 1)));
+    let foreign = named("foreign", 300);
+    publish_under_another_domain(&store, &project, &foreign);
+    let asked = AtomicU64::new(0);
+    let capture = &handler.source_capture;
+    let ends_by = |list: &[&str], stops_at: u64| {
+        asked.store(0, Ordering::SeqCst);
+        let list = list_of(list);
+        let listed = UserConsent::of(move || list.clone());
+        let stops = || asked.fetch_add(1, Ordering::SeqCst) + 1 == stops_at;
+        let ended = capture.end_unlisted(&store, &listed, &stops).unwrap();
+        (ended, asked.load(Ordering::SeqCst))
+    };
+    // Each call asks at its start and ahead of each page: the first one stops ahead of the second page.
+    assert_eq!(ends_by(&["GUIDE.md"], 3), (true, 3));
+    assert_eq!(ends_by(&["GUIDE.md"], 0), (false, 2));
+    assert_eq!(ends_by(&["GUIDE.md"], 0), (false, 1));
 
-    // The open session, whose list still names the file, stores it again. The next pass ends that copy too.
-    document_pass(&handler, "base-2").await;
-    assert_eq!(captured_paths(&store), ["GUIDE.md"]);
-    assert_eq!(capture.end_unlisted(&store, &emptied, &|| false), Ok(true));
-    assert_eq!(captured_paths(&store), [""; 0]);
+    publish_under(&store, &project, "harness-capture", &named("own", 260));
+    assert_eq!(captured_paths(&store).len(), 561);
+    while ends_by(&["GUIDE.md"], 0).0 {}
+    let mut left = foreign;
+    left.insert(0, "GUIDE.md".to_owned());
+    assert_eq!(captured_paths(&store), left);
 }
 
-/// The running loop ends the copies, asks for its next pass early behind that, and walks the rows again only once the list or the store's tip changed: a row that no longer reads is met by the walk alone. It rejects a loop that leaves the step out, one that takes the end for no work, and a walk on every pass.
+/// A row that the Kernel cannot read stays and is told once for a list and a tip, and the copies of other projects beside it end. It rejects a pass that such a row ends.
+#[tokio::test]
+async fn a_row_that_fails_its_checks_holds_no_other_copy_back() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let roots = ["a", "b", "c", "d", "e"].map(|name| dir.path().join(name));
+    for (route, root) in (300..).zip(&roots) {
+        std::fs::create_dir_all(root).unwrap();
+        std::fs::write(root.join("STRUCTURE.md"), format!("# of {route}\n")).unwrap();
+        document_pass_at(&handler, root, route, "base-1").await;
+    }
+    let store = kernel_store(&handler);
+    let capture = &handler.source_capture;
+    let listed = UserConsent::of(|| list_of(&[]));
+    let pass = || {
+        let (mut ended, mut unsound) = (0, 0);
+        let left = capture.walk_unlisted(&store, &listed, &|| false, &mut ended, &mut unsound);
+        (left, ended, unsound)
+    };
+    let rows = live(&store, OccurrenceClass::RepositoryDocuments);
+    let ids: Vec<&str> = rows.iter().map(|row| row.object_id.as_str()).collect();
+    assert_eq!(ids.len(), 5);
+    let kernel_db = project.parent().unwrap().join("kernel/kernel.sqlite");
+    let kernel_db = rusqlite::Connection::open(kernel_db).unwrap();
+    let broken = "UPDATE observations SET observation_payload=x'00' WHERE object_id=?1";
+    assert_eq!(kernel_db.execute(broken, [ids[1]]), Ok(1));
+    assert_eq!(pass(), (Ok(false), 4, 1));
+    // The tip has moved by the ends, so the next pass walks once more, and the one behind it does not.
+    assert_eq!(pass(), (Ok(false), 0, 1));
+    assert_eq!(pass(), (Ok(false), 0, 0));
+}
+
+/// The running loop ends the copies, asks for its next pass early behind that or behind a sweep that had work, and else idles. It rejects a loop that leaves the step out, one that takes the end for no work or always for some, and one that forgets the sweep's work for the step's answer.
 #[tokio::test(start_paused = true)]
 async fn the_maintenance_loop_ends_documents_off_the_list_and_idles_behind_it() {
     let paths = ["ARCHITECTURE.md", "GUIDE.md"];
@@ -4914,47 +4982,45 @@ async fn the_maintenance_loop_ends_documents_off_the_list_and_idles_behind_it() 
     for path in paths {
         std::fs::write(project.join(path), format!("# {path}\n")).unwrap();
     }
+    // The seconds at which the first `count` passes of a loop by `list` begin.
+    let passes_by = |list: &[&str], count: usize| {
+        let (seen, mut passes) = tokio::sync::mpsc::unbounded_channel();
+        let started = tokio::time::Instant::now();
+        let (list, cancel) = (list_of(list), CancellationToken::new());
+        let task = tokio::spawn(crate::memory_reviewer::lifecycle::run(
+            Arc::default(),
+            handler.store().unwrap(),
+            Arc::clone(&handler.kernel),
+            Arc::clone(&handler.source_capture),
+            crate::memory_reviewer::lifecycle::CandidateStep {
+                counts: Arc::default(),
+                enabled: Arc::new(move || seen.send(started.elapsed().as_secs()).is_err()),
+                sweep: Default::default(),
+            },
+            UserConsent::of(move || list.clone()),
+            cancel.clone(),
+        ));
+        async move {
+            let mut begun = Vec::new();
+            for _ in 0..count {
+                begun.push(passes.recv().await.unwrap());
+            }
+            cancel.cancel();
+            task.await.unwrap();
+            begun
+        }
+    };
     document_pass(&handler, "base-1").await;
     let store = kernel_store(&handler);
+    // The sweep has a deleted session's text to take, and the list names every copy.
+    capture_texts(&handler, &project, &made_up(1)).await;
+    consumers_have_passed(&store);
     while maintain(&handler) {}
-    let (seen, mut passes) = tokio::sync::mpsc::unbounded_channel();
-    let started = tokio::time::Instant::now();
-    let listed = Arc::new(Mutex::new(docs_config(&paths[..1]).project_doc_files));
-    let list = Arc::clone(&listed);
-    let cancel = CancellationToken::new();
-    let task = tokio::spawn(crate::memory_reviewer::lifecycle::run(
-        Arc::default(),
-        handler.store().unwrap(),
-        Arc::clone(&handler.kernel),
-        Arc::clone(&handler.source_capture),
-        crate::memory_reviewer::lifecycle::CandidateStep {
-            counts: Arc::default(),
-            enabled: Arc::new(move || seen.send(started.elapsed().as_secs()).is_err()),
-            sweep: Default::default(),
-        },
-        UserConsent::of(move || Some(list.lock().unwrap().clone())),
-        cancel.clone(),
-    ));
-    assert_eq!(passes.recv().await, Some(0));
-    assert_eq!(passes.recv().await, Some(5));
+    end_session_with_no_hand_over(&store, &project);
+    assert_eq!(passes_by(&paths, 2).await, [0, 5]);
+    while maintain(&handler) {}
+    assert_eq!(passes_by(&paths[..1], 3).await, [0, 5, 35]);
     assert_eq!(captured_paths(&store), paths[..1]);
-    cancel.cancel();
-    task.await.unwrap();
-
-    let capture = &handler.source_capture;
-    let pass = || {
-        let list = Some(listed.lock().unwrap().clone());
-        capture.end_unlisted(&store, &UserConsent::of(move || list.clone()), &|| false)
-    };
-    assert_eq!(pass(), Ok(false));
-    let kernel_db = project.parent().unwrap().join("kernel/kernel.sqlite");
-    let kernel_db = rusqlite::Connection::open(kernel_db).unwrap();
-    let broken = "UPDATE observations SET observation_payload=x'00' WHERE object_id=?1";
-    let row = captured_document(&store, "ARCHITECTURE.md").object_id;
-    assert_eq!(kernel_db.execute(broken, [&row]), Ok(1));
-    assert_eq!(pass(), Ok(false));
-    listed.lock().unwrap().clear();
-    assert_eq!(pass(), Err(kernel::KernelError::CorruptCanonicalRow));
 }
 
 /// Composes a pass of session `ses-{route}` on `route`, anew for each `render`, and returns the answer's after-response work, in which its capture job waits.
