@@ -1117,16 +1117,27 @@ async function main(): Promise<void> {
                     .replace(/\n{2,}/g, "\n");
             return {
                 since,
-                lines: () =>
-                    [
-                        ...new Set(
-                            since().match(
-                                /[^\n]*(?:Eidnara|eidnara|conflict|compaction|Memory|daemon|incompatible)[^\n]*/g,
-                            ) ?? [],
-                        ),
-                    ]
-                        .map((line) => line.trim().slice(0, 700))
-                        .slice(0, 30),
+                /**
+                 * Each place where the text since the last key names Eidnara, a conflict or a refusal, with what stands
+                 * around it. The whole text is searched: a line of this text can be thousands of characters long.
+                 */
+                lines: () => {
+                    const text = since();
+                    const found: string[] = [];
+                    for (const match of text.matchAll(
+                        /Eidnara|eidnara|conflict|incompatible|disabled/g,
+                    )) {
+                        const at = match.index ?? 0;
+                        const piece = text
+                            .slice(Math.max(0, at - 80), at + 320)
+                            .replace(/\n/g, " / ");
+                        if (!found.some((other) => other.includes(piece.slice(60, 140))))
+                            found.push(piece);
+                    }
+                    return found.slice(0, 25);
+                },
+                /** How often the text since the last key says `word`. */
+                says: (word: string) => since().split(word).length - 1,
                 press(keys: string) {
                     from = drawn.length;
                     child.terminal?.write(keys);
@@ -1165,7 +1176,8 @@ async function main(): Promise<void> {
                 "tools of Eidnara offered": seen.tools?.filter((tool) => /eidnara/.test(tool)),
                 "bytes of the block": seen.blockBytes,
                 "rules in the block": seen.rules,
-                "drawn since, the lines that name Eidnara, a conflict, compaction or memory":
+                "times the whole text since says Eidnara": screen.says("Eidnara"),
+                "drawn since, each place that names Eidnara, a conflict or a refusal":
                     screen.lines(),
             };
         };
@@ -1189,9 +1201,11 @@ async function main(): Promise<void> {
             await sleep(2_000);
             note("terminal 1: the start at a terminal", {
                 "a dialog opened by itself": opened,
+                "times the whole text says Eidnara": screen.says("Eidnara"),
                 drawn: screen.since().slice(0, 2_500),
                 lines: screen.lines(),
             });
+            writeFileSync(join(OUT, "terminal-start.txt"), screen.since());
             if (opened) {
                 screen.press("\r");
                 await sleep(3_000);
@@ -1201,12 +1215,20 @@ async function main(): Promise<void> {
                     compaction: compaction(),
                 });
             }
+            const ahead = screen.since();
             note("terminal 1c: a message typed behind it", await typed(screen));
             if (isRefused) {
                 await sleep(25_000);
+                const behind = screen.since();
                 note("terminal 1e: 25 s later, all that was drawn since that message", {
                     lines: screen.lines(),
                 });
+                // The one thing this walk holds the build to: the terminal names the refusal by the first message's end.
+                writeFileSync(join(OUT, "terminal-ahead.txt"), ahead);
+                writeFileSync(join(OUT, "terminal-behind.txt"), behind);
+                const isTold = `${ahead}\n${behind}`.includes("incompatible_daemon");
+                note("terminal: the refused start is named at the terminal", { "it is": isTold });
+                if (!isTold) process.exitCode = 1;
                 note("terminal 1f: a second message", await typed(screen));
                 await sleep(15_000);
                 note("terminal 1g: 15 s behind it", {
@@ -1244,11 +1266,19 @@ async function main(): Promise<void> {
                 await sleep(3_000);
                 note("terminal 2: Esc at the dialog", {
                     "a dialog opened by itself": opened,
+                    "times the whole text since the key says Eidnara": screen.says("Eidnara"),
                     drawn: screen.since().slice(-1_200),
                     lines: screen.lines(),
                     compaction: compaction(),
                 });
+                writeFileSync(join(OUT, "terminal-behind-esc.txt"), screen.since());
                 note("terminal 2b: a message typed behind it", await typed(screen));
+                await sleep(20_000);
+                note("terminal 2c: 20 s later, the whole text since that message", {
+                    "times it says Eidnara": screen.says("Eidnara"),
+                    lines: screen.lines(),
+                });
+                writeFileSync(join(OUT, "terminal-behind-esc-message.txt"), screen.since());
                 await screen.end();
             });
             // 3. The typed word yes.
@@ -1495,6 +1525,14 @@ async function main(): Promise<void> {
                     .match(/[^\n]*(?:conflicts|Eidnara is off|takes what you say)[^\n]*/g) ?? []
             ).slice(0, 6),
         });
+        // The one thing this walk holds the build to: "what was stored before stays, and is served again then".
+        const isServedAgain = [opening, later].some((seen) =>
+            ((seen as { rules?: string[] }).rules ?? []).some((rule) => rule.includes(R1.typed)),
+        );
+        note("off and on: the rule that was stored before is served again", {
+            "it is": isServedAgain,
+        });
+        if (!isServedAgain) process.exitCode = 1;
         await on.close();
         await ends.run();
         home.clear(join(OUT, "logs"));
