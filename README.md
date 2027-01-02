@@ -2697,7 +2697,7 @@ On public evaluation data, with a build of 2 December 2026 and Claude Opus 5.5 a
 about 0.05 USD per user turn and the sorting about 0.002 USD per session. Neither an opening attempt nor a first
 request guarantees that new memory is available.
 
-Pi's totals of tokens and cost, in its footer and in `/session`,
+OpenCode leaves these calls out of its session totals. Pi's totals of tokens and cost, in its footer and in `/session`,
 hold the tokens that Eidnara's readings of messages for memory and its summaries of the session reported, at the price
 that Pi lists for the model; where Pi lists none, the tokens are added and no cost. A reading is added when its answer
 arrives, to the session that is open in the Pi that made it, also where the message is from another session. Summaries
@@ -2706,15 +2706,17 @@ open the session again. What was not yet added when the daemon stops or restarts
 tokens, as a cancelled one, the sorting of memories and hosted reviews, which belong to the project and not to one
 session, and `/eidnara-aug`.
 
-OpenCode's totals hold the same two kinds of calls: the cost in its sidebar and on its prompt line, and the cost and
-the tokens in `opencode stats`, though not in that command's table by model. A reading counts with the cost and the
-tokens that OpenCode has for it, a summary at the price that OpenCode lists for the model, and with no cost where it
-lists none. Eidnara adds them as parts without text on your newest answer once a turn is over, so an undo of that
-answer takes the figure away with the answer's own cost, and a fork carries both. A reading goes to the session whose
-turn or opening started it, at the end of that session's next turn, and one that still waits when OpenCode ends stays
-out. What a summary took and no answer holds, also behind an undo, is added at the end of the first turn after OpenCode
-starts again, while the daemon that counted it still runs. OpenCode documents no way for a plugin to add to these
-totals; where a release refuses the part, its totals leave these calls out, and `/eidnara-status` still counts them.
+In OpenCode, Eidnara keeps what these two kinds of calls took in a session of its own under yours, named
+`eidnara-usage: what Eidnara's readings and summaries took`. Your session's own total does not hold them, and
+OpenCode's list of sessions does not show the entry. It stands among your session's subagents, and `opencode stats`
+counts it in its totals, though not in its table by model. A reading counts with the cost and the tokens that
+OpenCode has for it, when it is made or at the end of your session's next turn, and a summary at the base price that
+OpenCode lists for the model, with no cost where it lists none. Nothing is kept while the daemon does not answer for
+your session, for a reading whose own session OpenCode could not delete, which `opencode stats` then counts by
+itself, or for a summary whose model the daemon's count does not name; a reading that is not kept when OpenCode ends
+stays out. Deleting your session deletes the entry, and a fork begins one of its own. OpenCode documents no way for a
+plugin to add to its accounting; where a release refuses the entry, `opencode stats` leaves these calls out, and
+`/eidnara-status` still counts them.
 
 `/eidnara-status` shows the summary calls
 counted for this session and, for the project, the sorting and hosted review calls and the calls that harnesses

@@ -614,24 +614,43 @@ describe("OpenCode native memory capture executor", () => {
     // report without the reasoning or with a cache count in the input, one where OpenCode names no whole counts or
     // reasoning alone, one of another model's answer, and none for an answer that was cut. The session whose drain
     // asked hears the same call's figures as OpenCode has them: its cost, and the reasoning beside the output. Rejects
-    // figures for a call without a report, a cost that is worked out here, and an output that holds the reasoning.
+    // a cost that is worked out here, an output that holds the reasoning, no figure for an answer that only reasoned
+    // or that a filter ended with an error, and a figure with a cost that is no amount, with no tokens at all, or
+    // beside a private session that OpenCode would not delete and so counts by itself.
     it("reports what OpenCode says the call took, in the wire's four counts, and nothing where it names none", async () => {
         const tokens = { input: 31, output: 13, reasoning: 4, cache: { read: 5, write: 2 } };
-        for (const [info, end, isReported] of [
-            [{ tokens, cost: 0.25 }, undefined, true],
-            [{ tokens, cost: 0.25, finish: "length" }, "output_limit", true],
-            [{ tokens, cost: 0.25, finish: "content-filter" }, "model_failed", true],
-            [{ tokens, finish: "length", modelID: "other" }, "model_failed", false],
-            [{}, undefined, false],
-            [{ tokens: { ...tokens, cache: {} } }, undefined, false],
-            [{ tokens: { ...tokens, input: 30.5 } }, undefined, false],
-            [{ tokens: { ...tokens, reasoning: 4.5 } }, undefined, false],
-            [{ tokens: { ...tokens, reasoning: -4 } }, undefined, false],
-            [{ tokens: { ...tokens, output: 0 } }, undefined, false],
+        const none = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } };
+        const filtered = { finish: "content-filter", error: { name: "ContentFilterError" } };
+        const took = [0.25, 31, 13, 4, 5, 2];
+        for (const [info, end, isReported, figure, isKept] of [
+            [{ tokens, cost: 0.25 }, undefined, true, took, false],
+            [{ tokens, cost: 0.25, finish: "length" }, "output_limit", true, took, false],
+            [{ tokens, cost: 0.25, finish: "content-filter" }, "model_failed", true, took, false],
+            [{ tokens, cost: 0.25, ...filtered }, "model_failed", true, took, false],
+            [{ tokens, cost: 0.25 }, undefined, true, undefined, true],
+            [{ tokens, cost: "0.25" }, undefined, true, undefined, false],
+            [{ tokens, cost: -0.25 }, undefined, true, undefined, false],
+            [
+                { tokens, finish: "length", modelID: "other" },
+                "model_failed",
+                false,
+                undefined,
+                false,
+            ],
+            [{}, undefined, false, undefined, false],
+            [{ tokens: none }, undefined, false, undefined, false],
+            [{ tokens: { ...tokens, cache: {} } }, undefined, false, undefined, false],
+            [{ tokens: { ...tokens, input: 30.5 } }, undefined, false, undefined, false],
+            [{ tokens: { ...tokens, reasoning: 4.5 } }, undefined, false, undefined, false],
+            [{ tokens: { ...tokens, reasoning: -4 } }, undefined, false, undefined, false],
+            [{ tokens: { ...tokens, output: 0 } }, undefined, false, [0, 31, 0, 4, 5, 2], false],
         ] as const) {
             const reported: unknown[] = [];
             const figures: unknown[] = [];
-            const h = harness({ answered: answerOf(info) });
+            const kept = isKept
+                ? { delete: async () => ({ error: { name: "UnknownError" } }) }
+                : {};
+            const h = harness({ answered: answerOf(info), ...kept });
             lastClient = h.client;
             const executor = openCodeMemoryCaptureExecutor(
                 h.client as never,
@@ -649,7 +668,7 @@ describe("OpenCode native memory capture executor", () => {
             expect(reported).toEqual(
                 isReported ? [{ input: 31, output: 17, cache_read: 5, cache_write: 2 }] : [],
             );
-            expect(figures).toEqual(isReported ? [["asked", [0.25, 31, 13, 4, 5, 2]]] : []);
+            expect(figures).toEqual(figure ? [["asked", figure]] : []);
         }
     });
 

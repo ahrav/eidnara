@@ -1,6 +1,6 @@
 /**
- * OpenCode's own total of a session holds what Eidnara's readings of its messages for memory took (#1324): the plugin
- * writes each figure as a part onto the session's newest answer once the turn is over.
+ * OpenCode's own accounting holds what Eidnara's readings of messages for memory took, apart from the session's own
+ * total (#1324): the plugin keeps the figure as a part in a child session of the session, which no model is asked for.
  */
 
 import { Database } from "bun:sqlite";
@@ -15,8 +15,9 @@ import { DEFAULT_SCRIPTED_TOOL_USAGE as USAGE } from "../src/scripted-tool-call"
 import { captureConfig, ScriptedModel } from "../src/statement-roads";
 
 const CONFIG = captureConfig(`mock-anthropic/${MOCK_MODEL_ID}`);
+const TOTALS = "tokens_input AS input, tokens_output AS output";
 
-describe.skipIf(!rustPrereqs.ok)("OpenCode's own total of a session", () => {
+describe.skipIf(!rustPrereqs.ok)("OpenCode's own accounting of a session's readings", () => {
     let h: RustTestHarness<HermeticHostStack>;
 
     beforeAll(async () => {
@@ -38,68 +39,70 @@ describe.skipIf(!rustPrereqs.ok)("OpenCode's own total of a session", () => {
         await h?.dispose();
     });
 
-    /** The readings that the provider has answered; `undefined` while one is open or another came a moment ago. */
-    const readingsAtRest = async (): Promise<number | undefined> => {
-        const readings = () =>
-            h.mock
-                .requests()
-                .filter(({ body }) =>
-                    JSON.stringify(body.system ?? "").includes("Extract durable"),
-                );
-        const before = readings();
-        await Bun.sleep(1_500);
-        const isAtRest = before.length > 0 && readings().length === before.length;
-        return isAtRest && before.every((one) => one.responseCompletedAt)
-            ? before.length
-            : undefined;
+    /** The requests of readings that the provider has answered, once the daemon holds no message of `session` that waits for one. */
+    const readingsAtRest = async (session: string) => {
+        const identity = { project_root: h.env.workdir, harness: "opencode", session };
+        const asked = { method: "memory.capture.status", session_id: session };
+        const { pending } = await h.host.contextRequest(identity, asked);
+        const readings = h.mock
+            .requests()
+            .filter(({ body }) => JSON.stringify(body.system ?? "").includes("Extract durable"));
+        const isAtRest = pending === 0 && readings.every((one) => one.responseCompletedAt);
+        return isAtRest && readings.length > 0 ? readings : undefined;
     };
 
-    // Rejects a plugin that queues the figures and never writes them, one that writes them onto another message, and one
-    // that takes the figures of the turns' own requests for a reading's.
-    it("holds what the readings of a turn took, as one part on the newest answer once the next turn is over", async () => {
+    // Rejects a plugin that never writes the figures, one that writes them into the session's own total, one that
+    // makes a child for each reading or each turn, and a child whose message is sent to a model, read for memory or
+    // counted by the daemon.
+    it("holds what the readings behind two turns took in one child of the session, whose own total stays at its turns", async () => {
         const session = await h.createSession();
-        await h.sendPrompt(session, "Use port 4321 for the staging deploys of this project.");
-        const read = await waitFor("the readings of the first turn", readingsAtRest, 60_000, () =>
-            h.diagnosticLog(),
-        );
-        await h.sendPrompt(session, "Go on.");
         const db = new Database(join(h.env.dataDir, "opencode", "opencode.db"), { readonly: true });
+        const children = () =>
+            db.query("SELECT id, title FROM session WHERE parent_id = ?").all(session) as {
+                id: string;
+                title: string;
+            }[];
+        const row = (id: string) => db.query(`SELECT ${TOTALS} FROM session WHERE id = ?`).get(id);
+        const times = (count: number) => ({
+            input: count * USAGE.input_tokens,
+            output: count * USAGE.output_tokens,
+        });
         try {
-            const figures = await waitFor(
-                "the part of the readings",
-                () => {
-                    const parts = db
-                        .query("SELECT message_id AS message, data FROM part WHERE session_id = ?")
-                        .all(session) as { message: string; data: string }[];
-                    const held = parts.filter(
-                        ({ data }) => JSON.parse(data).reason === "eidnara_extraction",
-                    );
-                    return held.length > 0 ? held : undefined;
-                },
-                30_000,
-                () => h.diagnosticLog(),
-            );
-            const newest = (await h.listMessages(session)).at(-1)?.info;
-            expect(figures.map(({ message }) => message)).toEqual([newest?.id ?? ""]);
-            expect(newest?.role).toBe("assistant");
-            const cache = { read: read * (USAGE.cache_read_input_tokens ?? 0), write: 0 };
-            const took = { input: read * USAGE.input_tokens, output: read * USAGE.output_tokens };
-            expect(JSON.parse(figures[0]?.data ?? "{}").tokens).toEqual({
-                ...took,
-                reasoning: 0,
-                cache,
-            });
-            // The session's own row: its two turns and the readings.
-            const total = db
-                .query(
-                    "SELECT tokens_input AS input, tokens_output AS output FROM session WHERE id = ?",
-                )
-                .get(session);
-            const turns = { input: 2 * USAGE.input_tokens, output: 2 * USAGE.output_tokens };
-            expect(total).toEqual({
-                input: turns.input + took.input,
-                output: turns.output + took.output,
-            });
+            for (const [turn, prompt] of [
+                "Use port 4321 for the staging deploys.",
+                "Go on.",
+            ].entries()) {
+                await h.sendPrompt(session, prompt);
+                const read = await waitFor(
+                    "the readings behind the turn",
+                    async () => {
+                        const readings = await readingsAtRest(session);
+                        const [child] = children();
+                        const isKept =
+                            JSON.stringify(row(child?.id ?? "")) ===
+                            JSON.stringify(times(readings?.length ?? 0));
+                        return isKept ? readings : undefined;
+                    },
+                    90_000,
+                    () => h.diagnosticLog(),
+                );
+                expect(children().map(({ title }) => title.slice(0, 14))).toEqual([
+                    "eidnara-usage:",
+                ]);
+                expect(row(session)).toEqual(times(turn + 1));
+                expect(read.length).toBeGreaterThan(turn);
+            }
+            const [child] = children();
+            const parts = db
+                .query("SELECT data FROM part WHERE session_id = ?")
+                .all(child?.id ?? "") as { data: string }[];
+            const kept = parts
+                .map(({ data }) => JSON.parse(data))
+                .filter(({ type }) => type === "step-finish");
+            expect(kept.map(({ reason }) => reason)).toEqual(["eidnara_extraction"]);
+            // No model was asked for the child's message, and no reading was made of it.
+            const sent = h.mock.requests().map(({ body }) => JSON.stringify(body));
+            expect(sent.filter((body) => body.includes("stands under"))).toEqual([]);
         } finally {
             db.close();
         }
@@ -107,7 +110,7 @@ describe.skipIf(!rustPrereqs.ok)("OpenCode's own total of a session", () => {
 });
 
 describe.skipIf(rustPrereqs.ok || process.env.EIDNARA_E2E_REQUIRE_PI !== "1")(
-    "OpenCode's own total of a session: prerequisites",
+    "OpenCode's own accounting of a session's readings: prerequisites",
     () => {
         it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
             expect(rustPrereqs.ok, rustPrereqs.skipReason).toBe(true);

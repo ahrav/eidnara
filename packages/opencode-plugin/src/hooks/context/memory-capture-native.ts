@@ -663,15 +663,18 @@ export function openCodeMemoryCaptureExecutor(
     onFigure?: (sessionId: string, figure: Figure) => void,
 ): NativeCaptureExecutor {
     return async (work, signal, reportUsage, sessionId) => {
-        /** The figures go where the daemon gets a report: an answer without reported tokens adds nothing. */
+        /** What OpenCode says the answer took, for its totals; it waits there until the reading's own session is gone. */
+        let figure: Figure | undefined;
+        /** The daemon gets its report, and the totals OpenCode's own figure, also where nothing was written but reasoning. */
         const tell = (info: { cost?: number; tokens?: AnswerTokens } | undefined): void => {
             const usage = usageOf(info?.tokens);
-            if (!usage || !info?.tokens) return;
-            reportUsage?.(usage);
-            const { cost = 0, tokens } = info;
-            const took = [tokens.input, tokens.output, tokens.reasoning];
-            if (sessionId !== undefined)
-                onFigure?.(sessionId, [cost, ...took, usage.cache_read, usage.cache_write]);
+            if (usage) reportUsage?.(usage);
+            const { cost = 0, tokens } = info ?? {};
+            const { read, write } = tokens?.cache ?? {};
+            const counts = [tokens?.input, tokens?.output, tokens?.reasoning, read, write];
+            // An answer without reported tokens adds nothing, and neither does one whose cost is no amount.
+            const isTold = counts.every(isTokenCount) && Number.isFinite(cost) && cost >= 0;
+            if (isTold && cost + Math.max(...counts) > 0) figure = [cost, ...counts];
         };
         const separator = work.model.indexOf("/");
         const providerID = work.model.slice(0, separator);
@@ -808,6 +811,9 @@ export function openCodeMemoryCaptureExecutor(
                     isKeyRefused(error),
                 );
             }
+            // What the leased model's answer took counts whatever became of it: a provider's filter ends one with an error.
+            if (result?.info?.modelID === modelID && result.info.providerID === providerID)
+                tell(result.info);
             if (
                 !result ||
                 result.info?.error ||
@@ -818,7 +824,6 @@ export function openCodeMemoryCaptureExecutor(
             ) {
                 throw new NativeCaptureError("model_failed");
             }
-            tell(result.info);
             if (result.info.finish === "length") throw new NativeCaptureError("output_limit");
             if (!result.parts.length || FAILED_FINISH_REASONS.has(result.info.finish ?? ""))
                 throw new NativeCaptureError("model_failed");
@@ -848,9 +853,13 @@ export function openCodeMemoryCaptureExecutor(
         } finally {
             signal.removeEventListener("abort", abort);
             if (session)
-                await deleteChildSession(client, session, undefined, directory).catch((error) => {
-                    cleanupFailures.push(`delete: ${describeFailure(error)}`);
-                });
+                // A session that stays holds what it took in OpenCode's store by itself: the call counts once.
+                await deleteChildSession(client, session, undefined, directory).then(
+                    () => figure && sessionId !== undefined && onFigure?.(sessionId, figure),
+                    (error) => {
+                        cleanupFailures.push(`delete: ${describeFailure(error)}`);
+                    },
+                );
             project.inFlight -= 1;
             state.inFlight -= 1;
             // Projects that were all busy at admission become evictable only now.

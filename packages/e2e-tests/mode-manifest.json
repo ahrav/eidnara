@@ -673,7 +673,7 @@
         {
             "path": "tests/session-totals-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "OpenCode's own total of a session holds what Eidnara's readings of its messages for memory took (#1324): in the installed OpenCode with the built plugin, the readings of one turn stand as one part on the newest answer once the next turn is over, and the session's own row holds its turns and those readings",
+            "rationale": "OpenCode's own accounting holds what Eidnara's readings of messages for memory took, apart from the session's own total (#1324): in the installed OpenCode with the built plugin, the readings behind two turns stand as one part in one child session of the session, the session's own row stays at its turns, and the child's message reaches no model",
             "contract_refs": [
                 "U5-PORT"
             ]

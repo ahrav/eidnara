@@ -152,7 +152,7 @@ import {
     resolveSessionDirectory,
     type SessionDirectoryResolver,
 } from "./session-directory";
-import { createSessionTotals } from "./session-totals";
+import { createSessionTotals, type Readings } from "./session-totals";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
 import { createTextCompleteHandler } from "./text-complete";
@@ -308,6 +308,8 @@ type Noticed = BoundedSessionMap<object>;
 
 /** What each session of this process was told of its folder. A terminal can show a session of another directory's instance. */
 const folderNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+/** What the readings for each session of this process took, whichever instance of the plugin read. */
+const readingsTaken: Readings = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
 
 /**
  * Notes a notice for the session. The answer says whether it is still the one that is noted there: while it waits it can
@@ -1400,7 +1402,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Has what waits read as a session opens, so that a later request of it can carry that. Nobody waits for it, and it
      * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon, but for
      * a session that came back, whose own deletion is tried first in any case. The sentence of the session's folder goes
-     * ahead of all that, also where capture is off. */
+     * ahead of all that, also where capture is off, and so does the question for OpenCode's totals, at each hello of a
+     * session that has a route until the daemon has answered it once. */
     const drainForOpening = (sessionId: string): void => {
         void totals.ask(sessionId);
         askRootAgain(sessionDirectoryDeps, sessionId);
@@ -1895,7 +1898,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const isNeverToldOfRefusals = (sessionId: string): boolean =>
         compactionOff || isDeleted(sessionId) || subagentSessions.has(sessionId);
     /** The session's own status, by the read that `/eidnara-flush` makes; `undefined` where it does not come. */
-    const statusOf = async (sessionId: string) => {
+    const statusAtRefusal = async (sessionId: string) => {
         try {
             const answer = await moduleClient.call({
                 sessionId,
@@ -1906,23 +1909,25 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             });
             return moduleResponseValue(answer);
         } catch (error) {
-            sessionLog.debug(sessionId, "the session's status:", error);
+            sessionLog.debug(sessionId, "the status at a refusal:", error);
             return undefined;
         }
     };
-    /** OpenCode's own totals of each session, which hold what Eidnara's readings and summaries took. */
+    /** OpenCode's own accounting of what Eidnara's readings and summaries took, in a child session of each session. */
     const totals = createSessionTotals({
         client: deps.client,
         // Where the daemon is up: a session without a route asks nothing, and so starts none.
-        status: async (sessionId) =>
-            moduleClient.hasSessionRoute?.(sessionId) ? statusOf(sessionId) : undefined,
+        status: async (id) =>
+            moduleClient.hasSessionRoute?.(id) ? statusAtRefusal(id) : undefined,
         directory: sessionDirectoryFor,
+        readings: readingsTaken,
+        own: (childId) => void addBoundedSession(internalChildSessions, childId),
     });
     /** Says the way out of a refusal once, and once more where a later one finds that a short message does not help now. */
     const tellOfRefusal = async (sessionId: string, last: boolean | undefined): Promise<void> => {
         const outage = foldsNothing(sessionId)
             ? undefined
-            : summaryOutage(await statusOf(sessionId));
+            : summaryOutage(await statusAtRefusal(sessionId));
         // A compaction or an answer can have ended the refusal by now.
         if (isNeverToldOfRefusals(sessionId) || !refusals.isRefused(sessionId)) return;
         if (hasEnded(deps.client)) return;
@@ -2035,7 +2040,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // Nobody waits for it here, where a stop of the turn or another array could come in between.
         void meetSession(sessionId);
         if (deletedSessions.has(sessionId)) return;
-        await totals.passTakes(sessionId, messages).catch(() => undefined);
         const outcome = await rustTransform.run(sessionId, output);
         void noticeFolder(sessionId);
         // The session can be deleted while the pass delivers its note receipts.

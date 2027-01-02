@@ -1,11 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it, spyOn } from "bun:test";
+import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import * as logger from "../../shared/logger";
-import { Database } from "../../shared/sqlite";
-import { closeReadOnlySessionDb } from "./read-session-db";
-import { createSessionTotals } from "./session-totals";
+import { createSessionTotals, type Readings } from "./session-totals";
 
 const S = "ses_one";
 const SINCE = Date.UTC(2027, 0, 1, 17);
@@ -29,150 +25,134 @@ const row = (model: string | undefined, [input, output, cache_read, cache_write]
     cache_read,
     cache_write,
 });
-/** USD for a million tokens, as OpenCode lists them. `other/unlisted` has no entry. */
+/** USD for a million tokens, as OpenCode lists them. `other/unlisted` has no entry, and `other/odd` no price that is an amount. */
 const PROVIDERS = [
+    null,
     {
         id: "priced",
         models: { sonnet: { cost: { input: 3, output: 15, cache: { read: 0.3, write: 3.75 } } } },
     },
     {
         id: "other",
-        models: { haiku: { cost: { input: 1, output: 5, cache: { read: 0.1, write: 1.25 } } } },
+        models: {
+            "org/haiku": { cost: { input: 1, output: 5, cache: { read: 0.1, write: 1.25 } } },
+            odd: { cost: { input: "3", output: -15, cache: { read: Number.NaN, write: null } } },
+        },
     },
 ];
 
-let directory = "";
-beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), "eidnara-totals-"));
-    process.env.OPENCODE_DB = join(directory, "opencode.db");
-});
-afterEach(() => {
-    closeReadOnlySessionDb();
-    delete process.env.OPENCODE_DB;
-    rmSync(directory, { recursive: true, force: true });
-});
-
-/** OpenCode's store, and the routes of it that the totals use, over a database of its own. */
+/** OpenCode's store and the routes of it that the totals use. It replaces a part that is written again under its id. */
 function openCode() {
-    const db = new Database(process.env.OPENCODE_DB as string);
-    for (const [table, owner] of [
-        ["message", ""],
-        ["part", "message_id TEXT, "],
-    ])
-        db.exec(`CREATE TABLE ${table} (id TEXT PRIMARY KEY, ${owner}session_id TEXT, data TEXT)`);
+    const sessions = new Map<string, { parentID?: string; title?: string }>([[S, {}]]);
+    const messages = new Map<string, string>();
+    const parts = new Map<string, Record<string, unknown>>();
     let made = 0;
     const id = (prefix: string) => `${prefix}_${String(++made).padStart(4, "0")}`;
     const store = {
+        sessions,
         status: new Map<string, unknown>(),
-        undone: new Set<string>(),
-        deleted: new Set<string>(),
+        /** OpenCode refuses each part. */
         refuses: false,
-        /** Runs inside each write of a part, behind the plugin's send and ahead of the store's row. */
+        /** OpenCode's list of providers; an error where there is none. */
+        prices: PROVIDERS as unknown,
+        /** How often the daemon was asked for a session's status. */
+        asked: 0,
+        /** Runs inside each write of a part, ahead of the store's row. */
         midWrite: undefined as (() => unknown) | undefined,
+        /** What was made and written, in its order. */
         sent: [] as string[],
-        /** A message of `role`; an answer is a finished one unless `info` says otherwise. */
-        add(session: string, role: "user" | "assistant", info: object = {}, parts: object[] = []) {
+        /** The children that the plugin was told of as its own. */
+        known: [] as string[],
+        /** A session of `body`, as the person or the plugin makes one. */
+        create(body: { parentID?: string; title?: string }) {
+            const session = id("ses");
+            sessions.set(session, body);
+            return session;
+        },
+        /** A message in `session` that no model answers. */
+        say(session: string) {
             const message = id("msg");
-            const done = role === "assistant" ? { finish: "stop", time: { completed: 2 } } : {};
-            const data = JSON.stringify({ role, ...done, ...info });
-            db.prepare("INSERT INTO message VALUES (?, ?, ?)").run(message, session, data);
-            for (const part of parts) store.part(session, message, id("prt"), part);
+            messages.set(message, session);
             return message;
         },
-        part(session: string, message: string, part: string, data: object) {
-            db.prepare("INSERT INTO part VALUES (?, ?, ?, ?)").run(
-                part,
-                message,
-                session,
-                JSON.stringify(data),
-            );
-        },
-        /** The session's messages as OpenCode hands them to a pass and to a reader of its API. */
-        window(session: string) {
-            const messages = db.prepare(
-                "SELECT id, data FROM message WHERE session_id = ? ORDER BY id",
-            );
-            const parts = db.prepare("SELECT id, data FROM part WHERE message_id = ? ORDER BY id");
-            return (messages.all(session) as { id: string; data: string }[]).map((message) => ({
-                info: { id: message.id, sessionID: session, ...JSON.parse(message.data) },
-                parts: (parts.all(message.id) as { id: string; data: string }[]).map((part) => ({
-                    id: part.id,
-                    ...JSON.parse(part.data),
-                })),
-            }));
-        },
-        /** Each part of Eidnara's in the session, with the message that holds it and without its id. */
-        /** Takes a message away with its parts, as OpenCode does with what was undone. */
-        remove(message: string) {
-            db.prepare("DELETE FROM part WHERE message_id = ?").run(message);
-            db.prepare("DELETE FROM message WHERE id = ?").run(message);
-        },
+        children: (session: string) =>
+            [...sessions]
+                .filter(([, { parentID }]) => parentID === session)
+                .map(([child, { title }]) => ({ id: child, title, parentID: session })),
+        /** What OpenCode counts in the children of `session`: each part of a step's end, without its names. */
         figures(session: string) {
-            return store
-                .window(session)
-                .flatMap(({ info, parts }) =>
-                    parts
-                        .filter((part) => String(part.reason).startsWith("eidnara_"))
-                        .map(({ id: _, type: __, ...figure }) => ({ message: info.id, ...figure })),
-                );
+            const own = new Set(store.children(session).map((child) => child.id));
+            return [...parts.values()]
+                .filter((part) => own.has(String(part.sessionID)) && part.type === "step-finish")
+                .map(({ id: _, sessionID: __, messageID: ___, type: ____, ...figure }) => figure);
         },
+        /** The parts that `session` holds itself. */
+        own: (session: string) => [...parts.values()].filter((part) => part.sessionID === session),
     };
-    return store;
-}
-
-type Store = ReturnType<typeof openCode>;
-
-/** The totals of one OpenCode process over `store`, with the client that OpenCode hands a plugin. */
-function pluginOver(store: Store) {
-    const db = new Database(process.env.OPENCODE_DB as string);
     const answered = (data: unknown) => ({ data, response: {} });
     const refused = { error: { _tag: "BadRequest" }, response: {} };
-    const session = {
-        get: async ({ path }: { path: { id: string } }) =>
-            store.deleted.has(path.id)
-                ? refused
-                : answered({ id: path.id, revert: store.undone.has(path.id) ? {} : undefined }),
-        messages: async ({ path, query }: { path: { id: string }; query: { limit: number } }) =>
-            answered(store.window(path.id).slice(-query.limit)),
+    type Asked = { path: Record<string, string>; query: Record<string, unknown>; body: never };
+    const client = {
+        children: async ({ path }: Asked) =>
+            sessions.has(path.id) ? answered(store.children(path.id)) : refused,
+        create: async ({ body }: Asked) => {
+            store.sent.push("session");
+            return answered({ id: store.create(body) });
+        },
+        delete: async ({ path }: Asked) => {
+            store.sent.push("delete");
+            return sessions.delete(path.id) ? answered(true) : refused;
+        },
+        messages: async ({ path }: Asked) => {
+            const held = [...messages].filter(([, session]) => session === path.id);
+            return answered(held.map(([message]) => ({ info: { id: message } })));
+        },
+        prompt: async ({ path, body }: Asked) => {
+            // A call to a model is none that the totals may make.
+            if ((body as { noReply?: boolean }).noReply !== true || !sessions.has(path.id))
+                return refused;
+            store.sent.push("message");
+            return answered({ info: { id: store.say(path.id) }, parts: [] });
+        },
         _client: {
-            patch: async ({ path, body }: { path: Record<string, string>; body: object }) => {
-                store.sent.push("patch");
+            patch: async ({
+                path,
+                body,
+            }: {
+                path: Record<string, string>;
+                body: Record<string, unknown>;
+            }) => {
+                store.sent.push("part");
                 await store.midWrite?.();
-                await Promise.resolve();
-                if (store.refuses) return refused;
-                const {
-                    id: _,
-                    sessionID: __,
-                    messageID: ___,
-                    ...data
-                } = body as Record<string, unknown>;
-                store.part(path.sessionID, path.messageID, path.partID, data);
+                const { id: part, sessionID, messageID } = body;
+                // OpenCode takes no part whose own names differ from those of its place, and none without its message.
+                const isNamed = [sessionID, messageID, part].join() === Object.values(path).join();
+                if (store.refuses || !isNamed || messages.get(path.messageID) !== path.sessionID)
+                    return refused;
+                parts.set(path.partID, body);
                 return answered(body);
-            },
-            delete: async ({ path }: { path: Record<string, string> }) => {
-                store.sent.push("delete");
-                db.prepare("DELETE FROM part WHERE id = ?").run(path.partID);
-                return answered(true);
             },
         },
     };
-    const config = { providers: async () => answered({ providers: PROVIDERS }) };
-    return createSessionTotals({
-        client: { session, config },
-        status: async (sessionId) => store.status.get(sessionId),
-        directory: () => "/project",
-    });
-}
-
-type Totals = ReturnType<typeof pluginOver>;
-
-/** One turn of `session`: a prompt, the pass that takes the session as it stands, an answer, the idle session. */
-async function turn(store: Store, totals: Totals, session = S): Promise<string> {
-    store.add(session, "user");
-    await totals.passTakes(session, store.window(session));
-    const answer = store.add(session, "assistant");
-    await totals.idle(session);
-    return answer;
+    // OpenCode lists the prices of the directory that is named, and the session's is `/project`.
+    const providers = async ({ query }: { query: { directory: string } }) =>
+        store.prices && query.directory === "/project"
+            ? answered({ providers: store.prices })
+            : refused;
+    /** The totals of one instance of the plugin; `readings` is the process's, and `isRouted` whether the daemon answers it. */
+    const plugin = (readings: Readings = new BoundedSessionMap(8), isRouted = true) =>
+        createSessionTotals({
+            client: { session: client, config: { providers } },
+            status: async (sessionId) => {
+                store.asked += 1;
+                const status = store.status.has(sessionId) ? store.status.get(sessionId) : {};
+                return isRouted ? status : undefined;
+            },
+            directory: () => "/project",
+            readings,
+            own: (child) => store.known.push(child),
+        });
+    return { store, plugin };
 }
 
 const usage = (...rows: object[]) => ({ model_usage: { since_ms: SINCE, session: rows } });
@@ -189,285 +169,218 @@ const SUMMED = {
     cost: 0.1275,
     tokens: tokensOf([12_000, 5_000, 0, 30_000, 2_000]),
 };
+/** The same count with a call more: 37,500 + 76,500 + 9,000 + 9,000 micro-USD. */
+const MORE = [12_500, 5_100, 30_000, 2_400];
+const GROWN = { ...SUMMED, cost: 0.132, tokens: tokensOf([12_500, 5_100, 0, 30_000, 2_400]) };
 
-describe("OpenCode's own totals of a session", () => {
-    // Rejects one part for all figures, a price of another model's, a cost of the reading that is worked out anew, output
-    // that loses the reasoning of a reading, and a row without a model that is added at no price.
-    it("puts a reading and two summaries by two models onto the newest answer, each with its own figures", async () => {
-        const store = openCode();
-        const totals = pluginOver(store);
+describe("OpenCode's own accounting of what Eidnara's calls took", () => {
+    // Rejects a part on a message of the person's session, one part for all figures, a price of another model's, a cost
+    // of the reading that is worked out anew, output that loses the reasoning of a reading, a row that is added without
+    // a model, a whole count or a start, and a child that the plugin does not know for its own by its name.
+    it("keeps a reading and two summaries by two models in a child of the session, each with its own figures", async () => {
+        const { store, plugin } = openCode();
+        const totals = plugin();
         const nameless = row(undefined, [9, 9, 9, 9]);
-        store.status.set(
-            S,
-            usage(nameless, row("priced/sonnet", SONNET), row("other/haiku", [400, 100, 0, 0])),
-        );
+        const broken = { ...row("other/org/haiku", [9, 9, 9, 9]), input: 1.5 };
+        const undated = { ...row("other/org/haiku", [9, 9, 9, 9]), since_ms: "then" };
+        const named = [row("priced/sonnet", SONNET), row("other/org/haiku", [400, 100, 0, 0])];
+        store.status.set(S, usage(nameless, broken, undated, ...named));
         totals.reading(S, READING);
-        const answer = await turn(store, totals);
-        expect(store.figures(S)).toEqual([
-            { message: answer, ...READ },
-            { message: answer, ...SUMMED },
-            // 400 and 500 micro-USD.
-            {
-                message: answer,
-                reason: reasonOf("other/haiku"),
-                cost: 0.0009,
-                tokens: tokensOf([400, 100, 0, 0, 0]),
-            },
-        ]);
+        await totals.idle(S);
+        // 400 and 500 micro-USD.
+        const haiku = {
+            reason: reasonOf("other/org/haiku"),
+            cost: 0.0009,
+            tokens: tokensOf([400, 100, 0, 0, 0]),
+        };
+        expect(store.figures(S)).toEqual([READ, SUMMED, haiku]);
+        expect(store.own(S)).toEqual([]);
+        expect(store.children(S).map(({ title }) => title?.slice(0, 8))).toEqual(["eidnara-"]);
+        expect(new Set(store.known)).toEqual(new Set(store.children(S).map((child) => child.id)));
+        expect(store.sent.slice(0, 2)).toEqual(["session", "message"]);
     });
 
-    // Rejects a count of what was added that lives in one process alone, a sum over the parts that leaves the start of the
-    // count out, and a start that is taken from the status where the row has its own.
-    it("adds nothing twice behind a restart of OpenCode or of the daemon, a second opening and a second process", async () => {
-        const store = openCode();
-        const first = pluginOver(store);
+    // Rejects a second child or a second part for a count that stands, a part that adds a difference to a count which
+    // another process has written, and a start that is taken from the status where the row has its own.
+    it("keeps nothing twice behind a restart of OpenCode or of the daemon, a second opening and a second process", async () => {
+        const { store, plugin } = openCode();
+        const first = plugin();
         store.status.set(S, usage(row("priced/sonnet", SONNET)));
-        const once = [{ message: await turn(store, first), ...SUMMED }];
-        expect(store.figures(S)).toEqual(once);
-        // OpenCode starts again: the process remembers nothing, the session is opened and a turn ends.
-        const restarted = pluginOver(store);
+        await first.idle(S);
+        // OpenCode starts again: the process remembers nothing, the session is opened twice and a turn ends.
+        const restarted = plugin();
         await restarted.ask(S);
-        await turn(store, restarted);
-        // The session is opened once more in that process.
         await restarted.ask(S);
-        await turn(store, restarted);
-        expect(store.figures(S)).toEqual(once);
+        await restarted.idle(S);
+        expect(store.figures(S)).toEqual([SUMMED]);
         // The daemon counts a call more, and a turn ends in the process that wrote first and then in the second one.
-        store.status.set(S, usage(row("priced/sonnet", [12_500, 5_100, 30_000, 2_400])));
-        const more = await turn(store, first);
-        await turn(store, restarted);
-        // 1,500 + 1,500 + 1,500 micro-USD.
-        const grown = {
-            message: more,
-            ...SUMMED,
-            cost: 0.0045,
-            tokens: tokensOf([500, 100, 0, 0, 400]),
-        };
-        expect(store.figures(S)).toEqual([...once, grown]);
+        store.status.set(S, usage(row("priced/sonnet", MORE)));
+        await first.idle(S);
+        await restarted.idle(S);
+        expect(store.figures(S)).toEqual([GROWN]);
         // The daemon starts again. Its count begins anew under the row's own start, and what it counts is of new calls.
         const anew = { ...row("priced/sonnet", [1_000, 200, 0, 0]), since_ms: SINCE + 3_600_000 };
         store.status.set(S, usage(anew));
-        const behind = await turn(store, first);
-        await turn(store, restarted);
+        await first.idle(S);
+        await restarted.idle(S);
         const reason = reasonOf("priced/sonnet", S, "2027-01-01T18:00:00.000Z");
-        const fresh = {
-            message: behind,
-            reason,
-            cost: 0.006,
-            tokens: tokensOf([1_000, 200, 0, 0, 0]),
-        };
-        expect(store.figures(S)).toEqual([...once, grown, fresh]);
+        const fresh = { reason, cost: 0.006, tokens: tokensOf([1_000, 200, 0, 0, 0]) };
+        expect(store.figures(S)).toEqual([GROWN, fresh]);
+        expect(store.sent.filter((what) => what !== "part")).toEqual(["session", "message"]);
     });
 
-    // Rejects a sum over the parts that leaves the session's name out of the `reason`.
-    it("adds a fork's own summaries in full beside the figures that its copied answers carry", async () => {
-        const store = openCode();
-        const totals = pluginOver(store);
-        // OpenCode copies each message with its parts, so a fork holds the figures of the session it was cut from.
-        const copied = store.add("ses_fork", "assistant", {}, [{ type: "step-finish", ...SUMMED }]);
-        const carried = [{ message: copied, ...SUMMED }];
-        await turn(store, totals, "ses_fork");
-        expect(store.figures("ses_fork")).toEqual(carried);
-        store.status.set("ses_fork", usage(row("priced/sonnet", [1_000, 200, 0, 0])));
-        const answer = await turn(store, totals, "ses_fork");
-        const reason = reasonOf("priced/sonnet", "ses_fork");
-        const own = {
-            message: answer,
-            reason,
-            cost: 0.006,
-            tokens: tokensOf([1_000, 200, 0, 0, 0]),
-        };
-        expect(store.figures("ses_fork")).toEqual([...carried, own]);
-    });
-
-    // Rejects a write into a session that is being undone, and a summary that the process which wrote it adds again once
-    // the undo has taken it away, by itself or with the next call that the daemon counts.
-    it("writes nothing while an undo is open, and adds no summary again that an undo took away", async () => {
-        const store = openCode();
-        const totals = pluginOver(store);
-        store.status.set(S, usage(row("priced/sonnet", SONNET)));
-        const undone = await turn(store, totals);
-        // The person undoes that turn: OpenCode marks the session, and takes the messages away at the next prompt.
-        store.undone.add(S);
+    // Rejects an ask at each opening of a session, as each message of a run is one, and a child for a session that the
+    // daemon gives this person no answer for, which can be another person's.
+    it("asks at openings until the daemon has answered once, and keeps nothing where it gives no answer", async () => {
+        const { store, plugin } = openCode();
+        const totals = plugin();
+        store.status.set(S, undefined);
+        await totals.ask(S);
         totals.reading(S, READING);
         await totals.idle(S);
-        expect(store.figures(S)).toEqual([{ message: undone, ...SUMMED }]);
-        store.remove(undone);
-        store.undone.delete(S);
-        const answer = await turn(store, totals);
-        expect(store.figures(S)).toEqual([{ message: answer, ...READ }]);
-        store.status.set(S, usage(row("priced/sonnet", [12_500, 5_100, 30_000, 2_400])));
-        const next = await turn(store, totals);
-        const grown = {
-            message: next,
-            ...SUMMED,
-            cost: 0.0045,
-            tokens: tokensOf([500, 100, 0, 0, 400]),
-        };
-        expect(store.figures(S)).toEqual([{ message: answer, ...READ }, grown]);
+        expect([store.asked, store.sent]).toEqual([3, []]);
+        store.status.delete(S);
+        await totals.ask(S);
+        await totals.ask(S);
+        expect(store.asked).toBe(4);
+        await totals.idle(S);
+        expect(store.figures(S)).toEqual([READ]);
     });
 
-    // Rejects a write onto a message that OpenCode can still change or take away, and a figure that is dropped there.
-    it.each<[string, (store: Store) => unknown]>([
-        ["an answer that is not finished", (store) => store.add(S, "assistant", { time: {} })],
-        [
-            "an answer that calls a tool",
-            (store) => store.add(S, "assistant", { finish: "tool-calls" }),
-        ],
-        ["an answer that ended in an error", (store) => store.add(S, "assistant", { error: {} })],
-        ["the summary of a compaction", (store) => store.add(S, "assistant", { summary: true })],
-        ["a message of the user", (store) => store.add(S, "user")],
-        ["of a deleted session", (store) => store.deleted.add(store.add(S, "assistant") && S)],
-    ])("keeps the figure where the newest message is %s", async (_name, arrange) => {
-        const store = openCode();
-        const totals = pluginOver(store);
-        store.add(S, "user");
-        await totals.passTakes(S, store.window(S));
-        arrange(store);
-        totals.reading(S, READING);
-        await totals.idle(S);
+    // Rejects readings that each instance of the plugin keeps to itself: a terminal that was started in another
+    // directory reads for the session at its opening, and the daemon answers the session's own instance alone. Rejects
+    // a reading that waits for a turn's end, a second part for the next one, and a count that begins at nothing in the
+    // same part where the process had let the session's account go.
+    it("keeps each reading at once in one part of the process, whichever instance of the plugin made it", async () => {
+        const { store, plugin } = openCode();
+        const readings: Readings = new BoundedSessionMap(8);
+        const terminal = plugin(readings, false);
+        const own = plugin(readings);
+        terminal.reading(S, READING);
+        await terminal.idle(S);
         expect(store.sent).toEqual([]);
-        store.deleted.clear();
-        const answer = await turn(store, totals);
-        expect(store.figures(S)).toEqual([{ message: answer, ...READ }]);
+        own.reading(S, READING);
+        await own.idle(S);
+        const twice = { ...READ, cost: 0.005574, tokens: tokensOf([1_400, 50, 10, 80, 120]) };
+        expect(store.figures(S)).toEqual([twice]);
+        readings.delete(S);
+        own.reading(S, READING);
+        await own.idle(S);
+        expect(store.figures(S)).toEqual([twice, READ]);
     });
 
-    // Rejects a write onto an answer that a pass has served, and one by a process that has seen no pass of the session:
-    // behind a restart the newest answer can be one that the process before it served.
-    it("writes only onto an answer that no pass of this process has taken", async () => {
-        const store = openCode();
-        const totals = pluginOver(store);
-        store.add(S, "user");
-        store.add(S, "assistant");
-        totals.reading(S, READING);
-        await totals.idle(S);
-        // A pass takes the answer, and the session comes to rest once more with that answer its newest.
-        await totals.passTakes(S, store.window(S));
-        await totals.idle(S);
-        expect(store.sent).toEqual([]);
-        const answer = await turn(store, totals);
-        expect(store.figures(S)).toEqual([{ message: answer, ...READ }]);
-    });
-
-    // Rejects a part that stays on an answer which a pass took without it, a figure that the take-off loses or doubles, a
-    // second part that is sent behind the pass, and a take-off of parts that the pass has seen.
-    it("takes a part off again that a pass did not see, and keeps its figure for the next answer", async () => {
-        const store = openCode();
-        const totals = pluginOver(store);
-        store.status.set(S, usage(row("priced/sonnet", SONNET)));
-        store.add(S, "user");
-        await totals.passTakes(S, store.window(S));
-        store.add(S, "assistant");
-        totals.reading(S, READING);
-        let pass: Promise<void> | undefined;
-        // The next prompt comes while the first part is on its way: OpenCode has read the session without it.
+    // Rejects a reading that comes while a write is under way and is left to a turn's end that may not come.
+    it("follows a write with one more where a reading came meanwhile", async () => {
+        const { store, plugin } = openCode();
+        const totals = plugin();
         store.midWrite = () => {
             store.midWrite = undefined;
-            store.add(S, "user");
-            pass = totals.passTakes(S, store.window(S));
+            totals.reading(S, READING);
         };
-        await totals.idle(S);
-        await pass;
-        expect(store.sent).toEqual(["patch", "delete"]);
-        expect(store.figures(S)).toEqual([]);
-        const answer = store.add(S, "assistant");
-        await totals.idle(S);
-        const both = [
-            { message: answer, ...READ },
-            { message: answer, ...SUMMED },
-        ];
-        expect(store.figures(S)).toEqual(both);
-        await turn(store, totals);
-        expect(store.sent).toEqual(["patch", "delete", "patch", "patch"]);
-        expect(store.figures(S)).toEqual(both);
-    });
-
-    // Rejects a second write of a session beside one that is under way: its parts would take the first one's place in
-    // the look of the next pass, and the first one's part would stay where that pass did not see it.
-    it("begins no second write of a session while one is under way", async () => {
-        const store = openCode();
-        const totals = pluginOver(store);
-        store.add(S, "user");
-        await totals.passTakes(S, store.window(S));
-        store.add(S, "assistant");
         totals.reading(S, READING);
-        const landing = Promise.withResolvers<void>();
-        store.midWrite = () => {
-            store.midWrite = undefined;
-            return landing.promise;
-        };
-        const first = totals.idle(S);
-        while (store.sent.length === 0) await Promise.resolve();
-        // The first part is on its way. Another reading is answered, the session is reported idle once more, and a
-        // prompt comes: OpenCode has read the session without the first part.
-        totals.reading(S, READING);
-        await totals.idle(S);
-        store.add(S, "user");
-        const pass = totals.passTakes(S, store.window(S));
-        landing.resolve();
-        await Promise.all([first, pass]);
-        expect(store.figures(S)).toEqual([]);
-        const answer = store.add(S, "assistant");
         await totals.idle(S);
         const twice = { ...READ, cost: 0.005574, tokens: tokensOf([1_400, 50, 10, 80, 120]) };
-        expect(store.figures(S)).toEqual([{ message: answer, ...twice }]);
+        expect(store.figures(S)).toEqual([twice]);
     });
 
-    // Rejects a second try on the same answer, a line in the log for each refusal, a figure that a refusal drops, and a
-    // refusal that the session's event hears of as an error.
-    it("logs a refused write once a session, leaves that answer alone and tries the next one", async () => {
+    // Rejects a summary that is booked at no cost because OpenCode's list of prices did not come.
+    it("keeps a summary out until OpenCode's prices are there", async () => {
+        const { store, plugin } = openCode();
+        const totals = plugin();
+        store.status.set(S, usage(row("priced/sonnet", SONNET)));
+        store.prices = undefined;
+        await totals.idle(S);
+        expect(store.figures(S)).toEqual([]);
+        store.prices = PROVIDERS;
+        await totals.idle(S);
+        expect(store.figures(S)).toEqual([SUMMED]);
+    });
+
+    // Rejects a fork that writes into the child of the session it was cut from, and a count of that session that a
+    // fork's child passes for.
+    it("keeps a fork's own summaries in a child of the fork", async () => {
+        const { store, plugin } = openCode();
+        const totals = plugin();
+        store.status.set(S, usage(row("priced/sonnet", SONNET)));
+        await totals.idle(S);
+        // OpenCode copies a session's messages into a fork, and none of its children.
+        const fork = store.create({ title: "A fork" });
+        store.status.set(fork, usage(row("priced/sonnet", [1_000, 200, 0, 0])));
+        await totals.idle(fork);
+        const own = {
+            reason: reasonOf("priced/sonnet", fork),
+            cost: 0.006,
+            tokens: tokensOf([1_000, 200, 0, 0, 0]),
+        };
+        expect(store.figures(fork)).toEqual([own]);
+        store.status.set(S, usage(row("priced/sonnet", MORE)));
+        await totals.idle(S);
+        expect(store.figures(S)).toEqual([GROWN]);
+    });
+
+    // Rejects a line in the log for each refusal, a refusal that the session's event hears of as an error, a count
+    // that a refusal drops, and a child that is made anew for each try.
+    it("logs a refused write once a session, and keeps the count when OpenCode takes the part", async () => {
         const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
         try {
-            const store = openCode();
-            const totals = pluginOver(store);
+            const { store, plugin } = openCode();
+            const totals = plugin();
             store.refuses = true;
             totals.reading(S, READING);
-            await turn(store, totals);
             await totals.idle(S);
-            expect(store.sent).toEqual(["patch"]);
-            await turn(store, totals);
-            expect(store.sent).toEqual(["patch", "patch"]);
+            await totals.idle(S);
+            expect(store.figures(S)).toEqual([]);
             expect(warn.mock.calls.map(([session]) => session)).toEqual([S]);
             store.refuses = false;
-            const answer = await turn(store, totals);
-            expect(store.figures(S)).toEqual([{ message: answer, ...READ }]);
+            await totals.idle(S);
+            expect(store.figures(S)).toEqual([READ]);
+            expect(store.sent.filter((what) => what !== "part")).toEqual(["session", "message"]);
         } finally {
             warn.mockRestore();
         }
     });
 
-    // Rejects a sum that takes the figures of OpenCode's own steps, or a text that holds the word, for what Eidnara
-    // added, and a price from another model where OpenCode lists none.
-    it("adds a row in full to a session that holds no part of Eidnara's, at no cost for a model that OpenCode does not list", async () => {
-        const store = openCode();
-        const totals = pluginOver(store);
-        const step = {
-            type: "step-finish",
-            reason: "stop",
-            cost: 9,
-            tokens: tokensOf([50_000, 9_000, 100, 7, 7]),
-        };
-        store.add(S, "assistant", {}, [{ type: "text", text: reasonOf("other/unlisted") }, step]);
-        store.status.set(S, usage(row("other/unlisted", [800, 90, 70, 60])));
-        const answer = await turn(store, totals);
-        const tokens = tokensOf([800, 90, 0, 70, 60]);
-        expect(store.figures(S)).toEqual([
-            { message: answer, reason: reasonOf("other/unlisted"), cost: 0, tokens },
-        ]);
+    // Rejects a figure that stands twice where two processes made a child each in one instant, a child of another kind
+    // that is taken for the one of the figures, and a child without its message that gets no part.
+    it("keeps the first of two children of its name, deletes the other, and leaves a child of another kind alone", async () => {
+        const { store, plugin } = openCode();
+        const title = "eidnara-usage: what Eidnara's readings and summaries took";
+        const other = store.create({ parentID: S, title: "eidnara-context_researcher" });
+        const first = store.create({ parentID: S, title });
+        const second = store.create({ parentID: S, title });
+        store.say(second);
+        store.status.set(S, usage(row("priced/sonnet", SONNET)));
+        await plugin().idle(S);
+        expect(store.children(S).map((child) => child.id)).toEqual([other, first]);
+        expect(store.own(first).map(({ reason }) => reason)).toEqual([SUMMED.reason]);
+        expect(store.sent).toEqual(["delete", "message", "part"]);
     });
 
-    // The pass reads OpenCode's array by own data alone, and so does the look ahead of it. Rejects a read that runs a
-    // getter or a trap of that array.
-    it("runs no getter and no trap of the array that a pass takes", async () => {
-        const totals = pluginOver(openCode());
-        const fail = () => {
-            throw new Error("read");
+    // Rejects a process that goes on with the child that it made where another process made one with a smaller id in
+    // the same instant: the figures would stand in both.
+    it("writes once more to a child with a smaller id that came meanwhile, and deletes its own", async () => {
+        const { store, plugin } = openCode();
+        const title = "eidnara-usage: what Eidnara's readings and summaries took";
+        store.status.set(S, usage(row("priced/sonnet", SONNET)));
+        store.midWrite = () => {
+            store.midWrite = undefined;
+            store.sessions.set("ses_0000", { parentID: S, title });
         };
-        const message = Object.defineProperty({}, "info", { get: fail });
-        await totals.passTakes(S, [
-            message,
-            new Proxy({}, { get: fail, getOwnPropertyDescriptor: fail }),
+        await plugin().idle(S);
+        expect(store.children(S).map((child) => child.id)).toEqual(["ses_0000"]);
+        expect(store.own("ses_0000").map(({ reason }) => reason)).toEqual([SUMMED.reason]);
+    });
+
+    // Rejects a sum that takes a price from another model where OpenCode lists none, and a price that is no amount of
+    // at least zero.
+    it("keeps a count at no cost for a model that OpenCode lists no price of", async () => {
+        const { store, plugin } = openCode();
+        const rows = [row("other/unlisted", [800, 90, 70, 60]), row("other/odd", [5, 6, 7, 8])];
+        store.status.set(S, usage(...rows));
+        await plugin().idle(S);
+        expect(store.figures(S)).toEqual([
+            { reason: reasonOf("other/unlisted"), cost: 0, tokens: tokensOf([800, 90, 0, 70, 60]) },
+            { reason: reasonOf("other/odd"), cost: 0, tokens: tokensOf([5, 6, 0, 7, 8]) },
         ]);
-        await totals.passTakes(S, new Proxy([], { get: fail, getOwnPropertyDescriptor: fail }));
     });
 });
