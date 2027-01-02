@@ -8397,27 +8397,42 @@ mod tests {
         assert_eq!(listed, [11, 12, 13]);
     }
 
+    /// Lays the scopes `from` to `to` in the store under `directory`, each id the SQL `printf` of `form` over the
+    /// scope's number `n`, beside the ones laid before; answers whether a new slot keeps the store's list.
+    fn slot_keeps(directory: &std::path::Path, form: &str, from: u32, to: u32) -> bool {
+        let store = KernelStore::open(directory).unwrap();
+        let scopes = format!(
+            "WITH RECURSIVE numbered(n) AS (SELECT {from} UNION ALL SELECT n+1 FROM numbered WHERE n<{to})
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             SELECT printf({form}),0,'project','exact','one' FROM numbered"
+        );
+        fixture_rows(directory, &scopes);
+        let kept = store.read_snapshot(0, |tx, _| {
+            ScopeListSlot::default().at(tx, store.incarnation(), PROJECT_ONE)
+        });
+        kept.unwrap().1.is_some()
+    }
+
     /// A slot keeps the lists of as many scopes as its bytes hold where each id is a principal's, the longest a
     /// kernel route writes: 436 of them, whose list is of 65,401 bytes. One more brings it to 65,551, past the
     /// 65,536 that the wire document states, and the slot keeps none.
     #[test]
     fn a_slot_keeps_the_most_scopes_it_may_of_principals_ids() {
         let directory = tempfile::tempdir().unwrap();
-        let store = KernelStore::open(directory.path()).unwrap();
-        let kept = |from: u32, to: u32| {
-            let scopes = format!(
-                "WITH RECURSIVE numbered(n) AS (SELECT {from} UNION ALL SELECT n+1 FROM numbered WHERE n<{to})
-                 INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
-                 SELECT printf('project:%064d:principal:%064d',0,n),0,'project','exact','one' FROM numbered"
-            );
-            fixture_rows(directory.path(), &scopes);
-            let kept = store.read_snapshot(0, |tx, _| {
-                ScopeListSlot::default().at(tx, store.incarnation(), PROJECT_ONE)
-            });
-            kept.unwrap().1.is_some()
-        };
-        assert!(kept(1, 436));
-        assert!(!kept(437, 437));
+        let principals = "'project:%064d:principal:%064d',0,n";
+        assert!(slot_keeps(directory.path(), principals, 1, 436));
+        assert!(!slot_keeps(directory.path(), principals, 437, 437));
+    }
+
+    /// Where the ids are shorter, the count of scopes bounds the list and its bytes do not: a slot keeps the list
+    /// of 512 scopes whose ids are projects', 38,401 bytes, and none of 513. Rejects a slot that keeps no list of
+    /// more scopes than 436, the most of principals' ids.
+    #[test]
+    fn a_slot_keeps_the_most_scopes_it_may_where_their_list_fits() {
+        let directory = tempfile::tempdir().unwrap();
+        let projects = "'project:%064d',n";
+        assert!(slot_keeps(directory.path(), projects, 1, 512));
+        assert!(!slot_keeps(directory.path(), projects, 513, 513));
     }
 
     /// The scopes a read lists are bounded and a listing's failures are told apart. A domain read lists 512
