@@ -761,7 +761,7 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
             principals: named.collect(),
             drops_unnamed_authors: false,
         };
-        let malformed = import.send(&config, MOST).await.err();
+        let malformed = import.send(&config).await.err();
         let said = "import refused with malformed_request; nothing was written";
         assert_eq!(malformed.as_deref(), Some(said), "{names:?}");
     }
@@ -1395,9 +1395,9 @@ async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
 /// of the question for its author, and a summary at the bound is stored. The store of an earlier build can hold such a
 /// memory. In a
 /// memory that is left behind it refuses nothing, and neither where the workspace holds the memory already; nor does a
-/// longer key under another workspace, whose own it gets; there a rationale counts with the new keys in it. A file of
-/// more revisions than a page of the daemon holds is read, and one of the bytes of the reader's bound, which a test
-/// gives. One that is longer is not, also where what a reader took of it is whole.
+/// longer key under another workspace, whose own it gets; there a rationale counts with the new keys in it. The longest
+/// file of an export, whose rows fill the daemon's page, is read, and one of as many revisions as a page holds. One that
+/// is longer than any is not, also where what a reader took of it is whole, and neither is one of a revision more.
 ///
 /// Rejects an import that stops at such a line with the ones ahead of it stored, a bound that leaves out what fits, a
 /// read of a file whatever its size, and one that takes the first bytes of a longer file for all of it.
@@ -1459,50 +1459,39 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     assert_eq!(stored(&roots.to), before);
     assert_eq!(grown(512 << 10), done([2, 2, 0], 0));
     assert_eq!(run(long(512, 8192, "")), done([2, 2, 0], 0));
-    let config = portable_gateway::GatewayConfig::new(roots.to.join("eidnara/run/connection.json"));
-    let import = portable_gateway::WorkspaceImport {
-        workspace: SUBJECT.to_owned(),
-        directory: None,
-        from: roots.file.clone(),
-        principals: Vec::new(),
-        drops_unnamed_authors: false,
+    let filled = |bytes: usize| {
+        let row = line("left", 1, "", "live", ALICE);
+        let pad = "p".repeat(bytes - row.len());
+        let row = row.replacen("\"rationale\":\"", &format!("\"rationale\":\"{pad}"), 1);
+        std::fs::write(&roots.file, whole(&[row])).unwrap();
+        import_in(&roots.to, &roots.file, &[])
     };
-    let left = whole(&[line("left", 1, "", "live", ALICE)]);
-    let (bytes, before) = (left.len() as u64, stored(&roots.to));
-    let cut = "import refused: the file is not whole; nothing was written";
-    // A file whose first bytes are a whole one is refused at their length, and the whole one a byte below its own.
-    for (file, most) in [
-        (format!("{left}zebrine\n"), bytes),
-        (left.clone(), bytes - 1),
-    ] {
-        std::fs::write(&roots.file, file).unwrap();
-        let read = import.send(&config, most).await;
-        assert_eq!(read.err().as_deref(), Some(cut));
-    }
-    for most in [bytes, u64::MAX] {
-        let read = import.send(&config, most).await;
-        assert_eq!(read.map(|told| told.left_behind), Ok(1));
-    }
-    // A long file of another form, and one past its bound, are refused by their first bytes: no more of them is read.
-    let read_so_far = || {
-        let io = std::fs::read_to_string("/proc/self/io").unwrap_or_default();
-        let read = io.lines().find_map(|line| line.strip_prefix("rchar: "));
-        read.map_or(0, |read| read.parse::<u64>().unwrap())
+    // The page's two brackets stand around the row.
+    assert_eq!(filled((8 << 20) - 2), done([0, 0, 0], 1));
+    let cut = because("the file is not whole");
+    assert_eq!(filled((8 << 20) + 256), cut);
+
+    let import = || import_in(&roots.to, &roots.file, &[]);
+    let longest = (8 << 20) | 256;
+    let padded = |pad: usize| {
+        let left = line("left", 1, "", "live", ALICE);
+        let pad = format!("\"rationale\":\"{}", "p".repeat(pad));
+        let left = left.replacen("\"rationale\":\"", &pad, 1);
+        whole(&[line("new", 1, "", "live", ""), left])
     };
-    let form = "import refused: the file is of another form; nothing was written";
-    for (first, most, said) in [("zebrine", u64::MAX, form), (left.as_str(), 1 << 20, cut)] {
-        std::fs::write(&roots.file, format!("{first}{}", "\n".repeat(2 << 20))).unwrap();
-        let ahead = read_so_far();
-        let read = import.send(&config, most).await;
-        assert_eq!(read.err().as_deref(), Some(said));
-        assert!(read_so_far() - ahead < 1 << 16, "{first}");
-    }
-    let many = (0..8_193).map(|at| line(&format!("left{at}"), 1, "", "live", ALICE));
-    std::fs::write(&roots.file, whole(&many.collect::<Vec<_>>())).unwrap();
-    assert_eq!(
-        import_in(&roots.to, &roots.file, &[]),
-        done([0, 0, 0], 8_193)
-    );
+    let whole_ahead = padded(longest + 1 - padded(0).len());
+    assert_eq!(whole_ahead.len(), longest + 1);
+    let before = stored(&roots.to);
+    std::fs::write(&roots.file, whole_ahead + "zebrine\n").unwrap();
+    assert_eq!(import(), cut);
+    let many = |count: usize| {
+        let left = (0..count).map(|at| line(&format!("left{at}"), 1, "", "live", ALICE));
+        std::fs::write(&roots.file, whole(&left.collect::<Vec<_>>())).unwrap();
+    };
+    many(8_193);
+    assert_eq!(import(), cut);
+    many(8_192);
+    assert_eq!(import(), done([0, 0, 0], 8_192));
     assert_eq!(stored(&roots.to), before);
 
     daemon.shutdown();
@@ -1529,7 +1518,7 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     let older = long(513, 8193, "").replacen("dec-id", "dec-older", 1);
     let lines = [older, line("beside", 1, "", "live", "")];
     std::fs::write(&roots.file, whole(&lines)).unwrap();
-    assert_eq!(import_in(&roots.to, &roots.file, &[]), done([2, 2, 0], 0));
+    assert_eq!(import(), done([2, 2, 0], 0));
     daemon.shutdown();
 }
 
@@ -1806,7 +1795,7 @@ async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
         methods.map(|method| method.unwrap().to_owned()).collect()
     };
     let (read, show, write) = (
-        "kernel.project.export",
+        "kernel.project.export_page",
         "kernel.project.show",
         "kernel.commit",
     );

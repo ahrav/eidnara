@@ -2292,14 +2292,16 @@ says. Read the workspace first with `eidnara-host workspace show`: an id under w
 well and then gives a file that holds no memory. For a project that a harness works in, give the
 archive and the export `--directory` with the project's root, which then names the project in the id's place. Name a
 place on a file system that has hard links, which FAT and exFAT have not, and carry the file from there. One file
-carries every revision of the memories that the command does not leave out, up to 4 GiB, which is the most that
-`workspace import` takes; a correction and a retired memory each count as a revision. A workspace whose file would be
-longer is refused, and nothing is written. Where the workspace changes while the command reads, as by an erase, it
-begins again, up to three times; if that happens once more, it ends with nothing written: run it again when the changes
-have stopped. Where the workspace is restored meanwhile, archive it and run the command again. A command that was
-killed can leave a file `.eidnara-export-...` beside the place that you named; it holds memories, so delete it. The
-import needs about three times the file's length in memory. A build before this one refuses a file of more than 8,192
-revisions, or of more than 8 MiB and 256 bytes, with "the file is not whole". The file holds
+carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. A workspace that
+holds more is written as several such files, each with whole memories, under the name that you gave with `.1`, `.2`
+and so on behind it, and a list of them at the name itself, which is written last: a set with no list was cut off.
+An earlier build takes each of those files by itself. A set has 512 files at the most. A memory that alone has more
+than 8,192 revisions, or more than 8 MiB of them, goes into no file: the export of its workspace ends with nothing
+written, and nothing but an erase of that memory changes that today. Where the workspace changes while the command
+reads for a set, as by an erase, it begins again, up to three times; if that happens once more, it ends with nothing
+written: run it again when the changes have stopped. Where the workspace is restored meanwhile, archive it and run the
+command again. A command that was killed can leave files of a set with no list, and a file `.eidnara-export-...`
+beside them; they hold memories, so delete them. The file holds
 each memory that it carries under its key with every revision, the retired ones and the earlier texts among them. It
 holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
 their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is
@@ -2342,7 +2344,10 @@ stored under a name it stops, with the lines ahead of it stored. A correction of
 `eidnara_memory` is stored with no author whoever is named,
 so the import asks for no name for it. The command's line counts as `authors_dropped` each line that stands with no
 author though the file gives it one, and no later import gives an author back, whatever it names. The import reads
-what its target holds as one state, and stores line by line behind it. A live memory that
+what its target holds as one state, and stores line by line behind it. Given the list of a set as `--from`, it stores
+the lines of all its files in the list's order, or names the file that is missing or changed and writes nothing; a
+refusal's line number counts on through the files. Between two memories of different files a search can then give
+another order than in the old place, since the files are stored one behind the other. A live memory that
 the import stored stands in
 the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.

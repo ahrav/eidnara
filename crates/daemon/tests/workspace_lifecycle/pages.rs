@@ -3,19 +3,21 @@
 //! and read of such a workspace. The fixture daemon answers the pages, but for the run of changes between two pages,
 //! which a handler in the test's process answers, and for the conflicts in a row, which a host of the test's own gives.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
+use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{route_identity, route_request};
-use portable_gateway::{GatewayConfig, WorkspaceExport, unmapped_root};
+use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
-use super::command::Scripted;
+use super::command::{Scripted, erase_in};
 use super::delete::put;
 use super::export::*;
 use super::files::{commit, send_as, start};
 use super::import::{
-    INTO, NAMED, RECEIVER, Roots, anew, done, exported, import_in, import_of, opened, roots, whole,
+    INTO, NAMED, RECEIVER, Roots, anew, because, done, exported, headed, import_in, import_of,
+    opened, roots, whole,
 };
 use super::route::write;
 use super::scene::*;
@@ -26,14 +28,15 @@ use super::support::kernel_daemon::{
 };
 use super::workspaces::rows;
 
-const METHOD: &str = "kernel.project.export";
+const METHOD: &str = "kernel.project.export_page";
 
 /// The request of `session` for the first page of `project`, or for the one behind the row `after` of the answer `of`.
 fn ask(session: &str, project: &Path, behind: Option<(&str, &Value)>) -> Value {
     let mut ask = route_request(METHOD, session, project);
-    if let Some((after, of)) = behind {
-        (ask["after"], ask["snapshot"]) = (json!(after), of["snapshot"].clone());
-    }
+    let (after, of) = behind.map_or((json!(""), json!("")), |(after, of)| {
+        (json!(after), of["snapshot"].clone())
+    });
+    (ask["after"], ask["snapshot"]) = (after, of);
     ask
 }
 
@@ -67,11 +70,23 @@ async fn lay(daemon: &FixtureProcess, project: &Path, ids: &[String]) {
     }
 }
 
-/// Stores the file at `roots.file`, an export of the subject that holds `file`, under the other data root: in the
-/// workspace of the file's own id, whose export is then the file byte for byte, and under another id, whose export holds
-/// the file's lines with each id anew. Each import runs twice, and the second changes no row; the rows of a neighbour
-/// there stand byte for byte behind each.
-async fn hand_over(roots: &Roots, daemon: &FixtureProcess, file: &str, counts: [usize; 2]) {
+/// The files of the export at `to`: the one that stands there, or those that its list names, in the list's order.
+fn files_at(to: &Path) -> Vec<String> {
+    let first = std::fs::read_to_string(to).unwrap();
+    let Ok(list) = serde_json::from_str::<Value>(&first) else {
+        return vec![first];
+    };
+    let part = |nth| std::fs::read_to_string(format!("{}.{nth}", to.display())).unwrap();
+    (1..=list["count"].as_u64().expect("a count"))
+        .map(part)
+        .collect()
+}
+
+/// Stores the export of the subject at `roots.file`, one file or a list with its files, under the other data root: in
+/// the workspace of the file's own id, whose export is then the same files byte for byte, and under another id, whose
+/// export holds the files' lines with each id anew. Each import runs twice, and the second changes no row; the rows of a
+/// neighbour there stand byte for byte behind each.
+async fn hand_over(roots: &Roots, daemon: &FixtureProcess, counts: [usize; 2]) {
     let theirs = unmapped_root("workspace-b");
     let shared = vec![insert("zebrine0", "zebrine")];
     put(daemon, &theirs, "theirs", shared).await;
@@ -81,22 +96,28 @@ async fn hand_over(roots: &Roots, daemon: &FixtureProcess, file: &str, counts: [
         rows.filter(|row| row.contains("zebrine"))
             .collect::<Vec<_>>()
     };
-    let (stood, back) = (neighbour(), roots.state.path().join("back"));
+    let (stood, files) = (neighbour(), files_at(&roots.file));
     assert!(stood.len() > 3, "{stood:?}");
-    for named in [NAMED, INTO] {
+    let all = |files: &[String]| -> Vec<Value> {
+        let lines = files.iter().flat_map(|file| revisions(file));
+        lines.collect()
+    };
+    for (named, back) in [(NAMED, "back"), (INTO, "back-in")] {
+        let back = roots.state.path().join(back);
         let told = done([counts[0], counts[1], 0], 0);
         assert_eq!(import_of(&roots.to, &named, &roots.file, &[]), told);
         let before = stored(&roots.to);
         assert_eq!(import_of(&roots.to, &named, &roots.file, &[]), told);
         assert_eq!(stored(&roots.to), before);
-        let read = exported(&roots.to, &named, &back);
-        std::fs::remove_file(&back).unwrap();
+        exported(&roots.to, &named, &back);
+        let read = files_at(&back);
         if named == NAMED {
-            assert!(read == file, "the file that was read back differs");
+            assert!(read == files, "the files that were read back differ");
         } else {
             let there = unmapped_root(RECEIVER);
-            assert_eq!(read.lines().next(), Some(head(&term_of(&there)).as_str()));
-            assert!(revisions(&read) == anew(revisions(file), &there));
+            let head = head(&term_of(&there));
+            assert!(read.iter().all(|file| file.lines().next() == Some(&head)));
+            assert!(all(&read) == anew(all(&files), &there));
         }
         assert_eq!(neighbour(), stood);
     }
@@ -152,9 +173,35 @@ async fn a_page_ends_with_its_8192nd_row_and_judges_a_record_whole() {
     let one = row(line(&ids[BOUND], 1, "", "live", ""));
     assert_eq!(second, later(&first, json!([one])));
     let lines: Vec<String> = ids.iter().map(|id| line(id, 1, "", "live", "")).collect();
-    let file = exported(&roots.from, &NAMED, &roots.file);
-    assert!(file == whole(&lines), "the file of 8,193 memories differs");
-    hand_over(&roots, &daemons[1], &file, [BOUND + 1, BOUND + 1]).await;
+    set(&roots.from, "archive", &NAMED);
+    let archived = page(None).await;
+    assert_eq!(export_of(&roots.from, &NAMED, &roots.file).0, 0);
+    set(&roots.from, "restore", &NAMED);
+    // The files hold whole memories in their order: 8,192 of one revision fill the first.
+    let parts = [whole(&lines[..BOUND]), whole(&lines[BOUND..])];
+    assert!(files_at(&roots.file) == parts, "the files differ");
+    let digests = parts
+        .each_ref()
+        .map(|part| format!("{:x}", Sha256::digest(part)));
+    let list = format!(
+        "{{\"form\":\"eidnara-workspace-memory-files\",\"version\":1,\"snapshot\":{},\"count\":2,\"files\":{}}}\n",
+        archived["snapshot"],
+        json!(digests)
+    );
+    assert_eq!(std::fs::read_to_string(&roots.file).unwrap(), list);
+    // The second file is a whole file to a reader that knows no list, and the list does not go on without it.
+    let second = roots.state.path().join("memories.2");
+    let alone = import_of(&roots.to, &["--workspace", "alone"], &second, &[]);
+    assert_eq!(alone, done([1, 1, 0], 0));
+    let (away, before) = (roots.state.path().join("away"), stored(&roots.to));
+    std::fs::rename(&second, &away).unwrap();
+    let lacks = because("file 2 of 2 is missing or is not the one that the list names");
+    assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
+    std::fs::write(&second, &parts[0]).unwrap();
+    assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
+    assert_eq!(stored(&roots.to), before);
+    std::fs::rename(&away, &second).unwrap();
+    hand_over(&roots, &daemons[1], [BOUND + 1, BOUND + 1]).await;
 
     for (at, again) in ["again0", "again1"].into_iter().enumerate() {
         let corrected = supersede(&ids[at], again, 2, &prose(again, 12));
@@ -181,7 +228,7 @@ async fn a_page_ends_with_its_8192nd_row_and_judges_a_record_whole() {
     set(&roots.from, "archive", &NAMED);
     let (_, told, _) = export_of(&roots.from, &NAMED, &more);
     set(&roots.from, "restore", &NAMED);
-    let counted = r#"{"records":8192,"revisions":8193,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":1,"disputed":0,"stale":1,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
+    let counted = r#"{"records":8192,"revisions":8193,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":1,"disputed":0,"stale":1,"erased":0,"joined":0,"daemon_written":0},"files":2,"state":"written"}"#;
     assert_eq!(told, format!("{counted}\n"));
     let before = stored(&roots.from);
     assert_eq!(
@@ -202,17 +249,12 @@ fn plain(id: &str, summary: &str) -> String {
     )
 }
 
-const LONG: &str =
-    "the workspace's memory is longer than the 4 GiB that one import takes; nothing was written";
-
-/// Nineteen rows whose array is 8 MiB of JSON to the byte, brackets and commas among them, are one page. With one byte
-/// more the last of them opens a second page, far under 8,192 rows, and the file of both pages is handed over. An export
-/// of that file's length is written, and one that is bound a byte below it is refused ahead of its last write and leaves
-/// no name.
+/// Nineteen rows whose array is 8 MiB of JSON to the byte, brackets and commas among them, are one page, and their
+/// export is one file, as before. With one byte more the last of them opens a second page, far under 8,192 rows; the
+/// export is then two files, the second with the one memory that the first has no room for, and they are handed over.
 ///
 /// Rejects a bound that counts a text's bytes in the place of its JSON or leaves the commas out, a page that holds the
-/// row that passes the bound, an export that counts each page's bytes alone, and one that leaves its part beside the
-/// place.
+/// row that passes the bound, a set of files for a memory that one file holds, and a file past the bound of one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_page_ends_ahead_of_the_row_that_brings_it_past_8_mib() {
     let roots = roots();
@@ -245,6 +287,10 @@ async fn a_page_ends_ahead_of_the_row_that_brings_it_past_8_mib() {
         if further == 0 {
             assert_eq!(first["rows"].to_string().len(), 8 << 20);
             assert!(first["rows"] == json!(rows) && first.get("next").is_none());
+            let exact = roots.state.path().join("exact");
+            let file = exported(&roots.from, &["--workspace", workspace], &exact);
+            let head = head(&term_of(&project));
+            assert!(file == headed(&head, &lines), "the file of 8 MiB differs");
             continue;
         }
         assert!(first["rows"] == json!(rows[..18]), "the first page differs");
@@ -255,23 +301,10 @@ async fn a_page_ends_ahead_of_the_row_that_brings_it_past_8_mib() {
             "the second page differs"
         );
     }
-    let whole = whole(&lines);
-    set(&roots.from, "archive", &NAMED);
-    let config = GatewayConfig::new(roots.from.join("eidnara/run/connection.json"));
-    let short = WorkspaceExport {
-        workspace: SUBJECT.to_owned(),
-        directory: None,
-        to: roots.file.clone(),
-    };
-    let bound = whole.len() as u64 - 1;
-    let refused = short.send(&config, bound, |_| panic!("a line for no file"));
-    assert_eq!(refused.await, Err(LONG.to_owned()));
-    assert_eq!(names(roots.state.path()), ["a", "b"]);
-    assert_eq!(short.send(&config, bound + 1, |_| Ok(())).await, Ok(()));
-    set(&roots.from, "restore", &NAMED);
-    let file = std::fs::read_to_string(&roots.file).unwrap();
-    assert!(file == whole, "the file of two pages differs");
-    hand_over(&roots, &daemons[1], &file, [19, 19]).await;
+    exported(&roots.from, &NAMED, &roots.file);
+    let parts = [whole(&lines[..18]), whole(&lines[18..])];
+    assert!(files_at(&roots.file) == parts, "the two files differ");
+    hand_over(&roots, &daemons[1], [19, 19]).await;
     for daemon in daemons {
         daemon.shutdown();
     }
@@ -305,6 +338,34 @@ async fn a_page_of_another_state_than_the_first_is_refused() {
     let page = |behind: Option<(&str, &Value)>| daemon.call(ask(SESSION, &project, behind));
     let mut first = page(None).await;
     assert_eq!(first["next"], json!(ids[18]));
+    // A body holds both members as strings, both empty or neither; the method of today answers the same project whole
+    // or, as here, with `over`, and takes neither member.
+    let with = |after: Value, of: Value| {
+        let mut ask = ask(SESSION, &project, None);
+        (ask["after"], ask["snapshot"]) = (after, of);
+        ask
+    };
+    let today = route_request("kernel.project.export", SESSION, &project);
+    let over =
+        json!({"state": {"kind": "available"}, "over": "bytes", "archive": {"state": "open"}});
+    assert_eq!(daemon.call(today.clone()).await, over);
+    let mut membered = today;
+    membered["after"] = json!("");
+    let of = first["snapshot"].clone();
+    for untaken in [
+        membered,
+        route_request(METHOD, SESSION, &project),
+        with(json!(ids[0]), json!("")),
+        with(json!(""), of.clone()),
+        with(Value::Null, Value::Null),
+        with(json!(1), of),
+    ] {
+        let refused = daemon.outcome(untaken.clone()).await;
+        assert!(
+            matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
+            "{untaken} was taken"
+        );
+    }
     let elsewhere = tempfile::tempdir().unwrap();
     let route = daemon.bind_root(9, elsewhere.path()).await;
     let theirs = vec![insert("theirs", "theirs")];
@@ -372,19 +433,18 @@ async fn a_page_of_another_state_than_the_first_is_refused() {
 
 /// A host that refuses the second page four times is asked for four first pages and no more: the export ends with the
 /// line that says so and leaves the directory as it was, and the import ends with its own. Behind three refusals the
-/// export writes the file of the fourth reading alone, each reading with a first row and a `snapshot` of its own, and an
-/// import whose first reading showed its one line sends that line where the second does not. A second page is asked
-/// behind the first one's last row and under its `snapshot`; one that fails with another word, one of another
-/// `snapshot`, a `next` that is no string or not the page's last row, and a row with a `null` in a person's place each
-/// end the command with nothing written. A workspace that is open at the second reading is told to be archived, an
-/// archived target and a file that stands at the place end the command at the first page, and a page that the host
-/// answers behind the 30 seconds of a request's default is waited for. Where a file comes to stand at the place behind
-/// the first page and the export's own name cannot be taken away, the line names that name as the one to delete, and
-/// the file at the place keeps its bytes.
+/// export writes the file of the fourth reading alone, with its list, each reading with a first row and a `snapshot` of
+/// its own, and an import whose first reading showed its one line sends that line where the second does not. The first
+/// page is asked with two empty strings, and a second page behind the first one's last row and under its `snapshot`;
+/// one that fails with another word, one of another `snapshot`, a `next` that is no string or not the page's last row,
+/// and a row with a `null` in a person's place each end the command with nothing written. A workspace that is open at
+/// the second reading is told to be archived, an archived target ends the import at its first page, a file that stands
+/// at the place ends the export ahead of its first, and an answer of today's method that the host gives behind the 30
+/// seconds of a request's default is waited for.
 ///
 /// Rejects a command that reads on without end, one that keeps the rows of a reading that was refused, one that gives up
-/// at the first refusal, a second page that names no state, a part of the pages taken as the whole, a page's request
-/// under the default limit, and a line that tells the operator to delete the file that was hers.
+/// at the first refusal, a second page that names no state, a part of the pages taken as the whole, and a request under
+/// the default limit.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_command_begins_again_three_times_where_the_workspace_changes() {
     let state = super::support::gateway_process::private_dir();
@@ -421,17 +481,21 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         queue(readings.take(7).chain([ends.clone()]).collect());
     };
     let taken = || std::mem::take(&mut *host.requests.lock().unwrap());
+    // The places that the pages were asked at; an export asks the method of today once ahead of them, which says `over`.
     let asked = || {
-        let places = taken().into_iter().map(|request| {
-            assert_eq!(request["method"], METHOD);
-            (request["after"].clone(), request["snapshot"].clone())
-        });
-        places.collect::<Vec<_>>()
+        let pages = taken()
+            .into_iter()
+            .filter(|request| request["method"] == METHOD);
+        pages
+            .map(|request| (request["after"].clone(), request["snapshot"].clone()))
+            .collect::<Vec<_>>()
     };
+    let over = json!({"state": {"kind": "available"}, "over": "rows", "archive": archived});
+    (host.answers.lock().unwrap()).insert("kernel.project.export", over);
     let places: Vec<(Value, Value)> = (1..=4)
         .flat_map(|reading| {
             let second = (json!(id(reading)), json!(format!("s{reading}")));
-            [(Value::Null, Value::Null), second]
+            [(json!(""), json!("")), second]
         })
         .collect();
     let said = |line: &str| {
@@ -458,13 +522,18 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
     assert_eq!(asked(), places);
     script(&archived, &last(4, &archived));
     let (status, stdout, _) = export_in(&root, &to);
-    let told = r#"{"records":2,"revisions":2,"retired":2,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
+    let told = r#"{"records":2,"revisions":2,"retired":2,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"files":1,"state":"written"}"#;
     assert_eq!((status, stdout), (0, format!("{told}\n")));
     let fourth = [id(4), "second".to_owned()].map(|id| line(&id, 1, "", "retired", ALICE));
+    let digest = format!("{:x}", Sha256::digest(whole(&fourth)));
+    let list = format!(
+        "{{\"form\":\"eidnara-workspace-memory-files\",\"version\":1,\"snapshot\":\"s4\",\"count\":1,\"files\":[\"{digest}\"]}}\n"
+    );
     assert_eq!(
         (asked(), std::fs::read_to_string(&to).unwrap()),
-        (places, whole(&fourth))
+        (places, list)
     );
+    assert_eq!(files_at(&to), [whole(&fourth)]);
 
     queue(vec![first(1, &open), conflict.clone(), page(&[], &open, 2)]);
     assert_eq!(import_in(&root, &file, &[]).0, 1);
@@ -494,7 +563,10 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
             .into_iter()
             .chain(unrecognized)
     };
-    let (other, stand) = (scratch.path().join("other"), ["file", "memories"]);
+    let (other, stand) = (
+        scratch.path().join("other"),
+        ["file", "memories", "memories.1"],
+    );
     for (pages, word) in astray(&archived) {
         let asks = pages.len();
         queue(pages);
@@ -511,17 +583,17 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         let ended = said(&format!("import refused with {word}; nothing was written"));
         assert_eq!((import_in(&root, &file, &[]), asked().len()), (ended, asks));
     }
-    // An archived target, and a file that stands at the export's place, end the command at its first page.
+    // An archived target ends the import at its first page, and a file that stands at the export's place ends the
+    // export ahead of its first.
     queue(vec![first(1, &archived)]);
     let archived_target = refused("import refused: the workspace is archived");
     assert_eq!(
         (import_in(&root, &file, &[]), asked().len()),
         (archived_target, 1)
     );
-    queue(vec![first(1, &archived)]);
     assert_eq!(
         (export_in(&root, &to), asked().len()),
-        (refused("the file exists"), 1)
+        (refused("the file exists"), 0)
     );
     queue(vec![first(1, &archived), conflict, first(2, &open)]);
     assert_eq!(
@@ -529,51 +601,24 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         refused("archive the workspace first")
     );
     assert_eq!(asked().len(), 3);
-    // A file that comes to stand at the place behind the first page, in a directory that gives no name back.
-    if !rustix::process::geteuid().is_root() {
-        let theirs = scratch.path().join("theirs");
-        let mode = |bits| {
-            let mode = std::fs::Permissions::from_mode(bits);
-            std::fs::set_permissions(scratch.path(), mode).unwrap();
-        };
-        queue(vec![first(1, &archived), last(1, &archived)]);
-        *host.wait.lock().unwrap() = std::time::Duration::from_secs(1);
-        let ended = std::thread::scope(|scope| {
-            let export = scope.spawn(|| export_in(&root, &theirs));
-            while host.requests.lock().unwrap().len() < 2 {
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            std::fs::write(&theirs, "theirs").unwrap();
-            mode(0o500);
-            export.join().unwrap()
-        });
-        mode(0o700);
-        let left = names(scratch.path());
-        let left = left
-            .iter()
-            .find(|name| name.starts_with(".eidnara-export-"));
-        let line = format!(
-            "the file exists: it was there before and this export did not touch it; delete the hidden file that this export left beside it, {}",
-            left.expect("the export's own name stands")
-        );
-        assert_eq!(ended, said(&line));
-        assert_eq!(std::fs::read(&theirs).unwrap(), b"theirs");
-        assert_eq!(asked().len(), 2);
-    }
-    // The host answers the one page behind the 30 seconds that a request has by default.
+    // The host answers the method of today behind the 30 seconds that a request has by default.
     *host.wait.lock().unwrap() = std::time::Duration::from_secs(31);
-    *host.answer.lock().unwrap() = Ok(last(1, &archived));
+    host.answers.lock().unwrap().clear();
+    let rows = [row(line("second", 1, "", "live", ""))];
+    let whole = json!({"state": {"kind": "available"}, "rows": rows, "left_out": nothing, "archive": archived});
+    *host.answer.lock().unwrap() = Ok(whole);
     assert_eq!(export_in(&root, &other).0, 0);
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }
 
 /// One memory of 8,300 revisions and 11,700 memories of one revision each are 20,000 revisions, which the route answers
-/// on three pages of one `snapshot`: the memory's rows stand on the first two. The export writes them to one file, whose
-/// line counts every page, and the file is handed over.
+/// on three pages of one `snapshot`: the memory's rows stand on the first two. That memory has no file of the form, so
+/// the export ends with its line and leaves no name. Behind an erase of it the other memories go as two files: a memory
+/// whose correction is the last revision of all stands whole in the first, and the files are handed over.
 ///
-/// Rejects an export that stops at its first page, a line that counts the last page alone, and a memory that is cut
-/// where a page ends.
+/// Rejects an export that stops at its first page, a file that holds a part of a memory, a line that counts the last
+/// file alone, and a memory that is cut where a file ends.
 #[tokio::test]
 async fn a_workspace_of_three_pages_is_handed_over_whole() {
     let roots = roots();
@@ -583,7 +628,6 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
     let rest: Vec<String> = (8_300..20_000).map(|at| format!("row{at:05}")).collect();
     let first = vec![insert(&long[0], &long[0])];
     put(&daemons[0], &project, &long[0], first).await;
-    let mut lines = vec![line(&long[0], 1, "", "corrected", "")];
     // One route takes the chain, a commit for each revision.
     let (client, identity) = (
         daemons[0].client().await,
@@ -602,16 +646,9 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
         let request = commit(&project, &pair[1], vec![corrected]);
         let answer = request_json(&client, chain, request).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
-        let state = if pair[1] == long[8_299] {
-            "live"
-        } else {
-            "corrected"
-        };
-        lines.push(line(&pair[1], revision as u64, &pair[0], state, ""));
     }
     client.close_route(chain).await.expect("the route closes");
     lay(&daemons[0], &project, &rest).await;
-    lines.extend(rest.iter().map(|id| line(id, 1, "", "live", "")));
 
     let (mut pages, mut behind) = (Vec::new(), None::<(String, Value)>);
     loop {
@@ -632,16 +669,30 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
     }
     assert_eq!(pages, [BOUND, BOUND, 20_000 - 2 * BOUND]);
     set(&roots.from, "archive", &NAMED);
+    let long_memory = "a memory of the workspace is longer than one file carries (8192 revisions or 8 MiB of them)";
+    let ended = export_of(&roots.from, &NAMED, &roots.file);
+    assert_eq!(ended, refused(long_memory));
+    assert_eq!(names(roots.state.path()), ["a", "b"]);
+    set(&roots.from, "restore", &NAMED);
+    assert_eq!(erase_in(&roots.from, &NAMED, &long[0]).0, 0);
+    let again = supersede(&rest[0], "again", 2, &prose("again", 12));
+    put(&daemons[0], &project, "again", vec![again]).await;
+    set(&roots.from, "archive", &NAMED);
     let (status, stdout, stderr) = export_of(&roots.from, &NAMED, &roots.file);
-    let told = r#"{"records":11701,"revisions":20000,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
+    let told = r#"{"records":11700,"revisions":11701,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"files":2,"state":"written"}"#;
     assert_eq!((status, stdout), (0, format!("{told}\n")), "{stderr}");
     set(&roots.from, "restore", &NAMED);
-    let file = std::fs::read_to_string(&roots.file).unwrap();
+    // The corrected memory's two revisions and the 8,190 memories behind its first fill the first file.
+    let one = |id: &String| line(id, 1, "", "live", "");
+    let mut first = vec![line(&rest[0], 1, "", "corrected", "")];
+    first.extend(rest[1..BOUND - 1].iter().map(one));
+    first.push(line("again", 2, &rest[0], "live", ""));
+    let second: Vec<String> = rest[BOUND - 1..].iter().map(one).collect();
     assert!(
-        file == whole(&lines),
-        "the file of 20,000 revisions differs"
+        files_at(&roots.file) == [whole(&first), whole(&second)],
+        "the two files differ"
     );
-    hand_over(&roots, &daemons[1], &file, [11_701, 20_000]).await;
+    hand_over(&roots, &daemons[1], [11_700, 11_701]).await;
     for daemon in daemons {
         daemon.shutdown();
     }

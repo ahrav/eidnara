@@ -20,10 +20,11 @@ use kernel::{
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 use super::delete::{bind_as, put};
 use super::files::{commit, send_as, start};
-use super::import::headed;
+use super::import::{done, headed, import_in};
 use super::route::write;
 use super::scene::*;
 use super::show::{put_for, stored};
@@ -43,9 +44,8 @@ pub const SUBJECT: &str = "workspace-a";
 const SUBJECT_TERM: &str =
     "project:d75c684cf50052de4bc73c4a5ce46d3463deb053f1a95850fc649a89b53da738";
 const METHOD: &str = "kernel.project.export";
-/// The most revisions that one page of an export carries, and the longest file of the operator's command in bytes.
+/// The most revisions that one export carries.
 pub const BOUND: usize = 8192;
-pub const MOST: u64 = portable_gateway::MOST_BYTES;
 const WRITTEN: &str = "eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root\n";
 
 /// The terms of two persons as `sha256sum` gives them: `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice'` and
@@ -96,12 +96,10 @@ pub fn names(directory: &Path) -> Vec<String> {
 
 /// A line that cannot be printed ends an export whose file another one replaced by then, or whose directory gives nothing
 /// back: the file that stands there stays, and the operator is told to look for this one. Where the directory cannot be
-/// synced, since it can be written and not read, the file is taken back. A file of the bound's bytes is written, and the
-/// bound of one byte less refuses it with a line of its own and leaves no name.
+/// synced, since it can be written and not read, the file is taken back.
 ///
-/// Rejects a file that is taken away by its name alone, one that stays behind a directory that was not synced, a line
-/// that says that nothing was written where a whole copy of the memories remains, and a bound that leaves the file's
-/// last line out or that the operator's command alone holds.
+/// Rejects a file that is taken away by its name alone, one that stays behind a directory that was not synced, and a line
+/// that says that nothing was written where a whole copy of the memories remains.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_export_that_cannot_take_its_file_back_says_so() {
     let state = tempfile::tempdir().expect("a state root");
@@ -124,28 +122,20 @@ async fn an_export_that_cannot_take_its_file_back_says_so() {
     };
     let unprinted = || Err(std::io::Error::other("no reader"));
     let replaced = export("replaced");
-    let said = replaced.send(&config, MOST, |_| {
+    let said = replaced.send(&config, |_| {
         std::fs::remove_file(&replaced.to).unwrap();
         std::fs::write(&replaced.to, "theirs").unwrap();
         unprinted()
     });
     assert_eq!(said.await, Err(remains.to_owned()));
     assert_eq!(std::fs::read(&replaced.to).unwrap(), b"theirs");
-    let bytes = headed(&head(SUBJECT_TERM), &[line("note", 1, "", "live", "")]).len() as u64;
-    let long = "the workspace's memory is longer than the 4 GiB that one import takes; nothing was written";
-    let (short, whole) = (export("short"), export("whole"));
-    let short = short.send(&config, bytes - 1, |_| panic!("a line for no file"));
-    assert_eq!(short.await, Err(long.to_owned()));
-    assert_eq!(whole.send(&config, bytes, |_| Ok(())).await, Ok(()));
-    assert_eq!(names(scratch.path()), ["replaced", "whole"]);
-    std::fs::remove_file(&whole.to).unwrap();
     if rustix::process::geteuid().is_root() {
         eprintln!("the modes below stop no act of root's, so the cases behind them are left out");
         daemon.shutdown();
         return;
     }
     let held = export("held");
-    let said = held.send(&config, MOST, |_| {
+    let said = held.send(&config, |_| {
         mode(0o500);
         unprinted()
     });
@@ -156,7 +146,7 @@ async fn an_export_that_cannot_take_its_file_back_says_so() {
     assert_eq!(revisions(&file).len(), 1);
     let unlisted = export("unlisted");
     mode(0o300);
-    let said = unlisted.send(&config, MOST, |_| panic!("a line for no file"));
+    let said = unlisted.send(&config, |_| panic!("a line for no file"));
     let said = said.await;
     mode(0o700);
     let unwritten = "export refused with file_not_written; nothing was written";
@@ -412,11 +402,31 @@ async fn an_export_changes_no_byte_of_the_store() {
     daemon.shutdown();
 }
 
-/// A file that stands, a link that leads nowhere, a directory that is not there, a line that nobody reads, a store that
-/// this build cannot use and a daemon that is gone: each is refused in its line and leaves the directory as it was. Beside
-/// a memory that is left out the export passes. `pages` holds what a workspace past one page is answered.
+/// Writes the memories `row<n>` of the numbers `rows` in groups of 256, each group in one commit.
+async fn lay_rows(daemon: &FixtureProcess, rows: std::ops::Range<usize>) {
+    let project = unmapped_root(SUBJECT);
+    let rows: Vec<Value> = rows
+        .map(|at| {
+            let spec = spec(&format!("row{at}"), 1, &format!("row {at}"), "");
+            json!({"op": "insert_decision", "spec": spec})
+        })
+        .collect();
+    for part in rows.chunks(256) {
+        let key = part[0]["spec"]["object_id"].as_str().unwrap();
+        put(daemon, &project, key, part.to_vec()).await;
+    }
+}
+
+/// A file that stands, a link that leads nowhere, a directory that is not there, a line that nobody reads, a workspace of
+/// one revision past the bound of rows, one past the bound of bytes, a store that this build cannot use and a daemon that
+/// is gone: each is refused in its line and leaves the directory as it was. At the bound of rows, beside a memory that is
+/// left out, and close under that of bytes the export passes. The revision past the bound corrects a memory, so the records
+/// stay at it, and the texts of the wide workspace pass the bound as JSON alone. The route's answer past a bound holds no
+/// row and no count.
 ///
-/// Rejects a write over a file or through a link, a temporary file that stays, and a file whose command ends with status 1.
+/// Rejects a write over a file or through a link, a temporary file that stays, a file whose command ends with status 1, a
+/// page that is cut at the bound and read as whole, and a bound that counts what is left out, records in the place of
+/// revisions or a text's bytes in the place of its JSON.
 #[tokio::test]
 async fn an_export_that_fails_leaves_no_file() {
     let state = tempfile::tempdir().expect("a state root");
@@ -424,15 +434,17 @@ async fn an_export_that_fails_leaves_no_file() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let place = |name: &str| scratch.path().join(name);
     let daemon = start(&root);
+    lay_rows(&daemon, 0..BOUND).await;
     let project = unmapped_root(SUBJECT);
     let rejected = json!({"op": "disposition", "object_id": "beside", "event": "explicit_reject"});
-    let laid = [insert("row0", "row0"), insert("beside", "beside")];
-    for (key, operation) in ["row0", "beside", "reject"]
-        .into_iter()
-        .zip(laid.into_iter().chain([rejected]))
-    {
-        put(&daemon, &project, key, vec![operation]).await;
-    }
+    put(
+        &daemon,
+        &project,
+        "beside",
+        vec![insert("beside", "beside")],
+    )
+    .await;
+    put(&daemon, &project, "reject", vec![rejected]).await;
     archive(&root);
 
     std::fs::write(place("stands"), "kept").unwrap();
@@ -471,15 +483,78 @@ async fn an_export_that_fails_leaves_no_file() {
     let told: Value = serde_json::from_str(&fits.1).expect(&fits.2);
     assert_eq!(
         (&told["records"], &told["left_out"]["hidden"]),
-        (&json!(1), &json!(1))
+        (&json!(BOUND), &json!(1))
     );
-    let stood = [stood, vec!["fits".to_owned()]].concat();
-    let torn = "UPDATE decisions SET decision_payload=x'7b' WHERE object_id='row0'";
+    set(&root, "restore", &["--workspace", SUBJECT]);
+    let corrected = supersede("row0", "row0-again", 2, "again");
+    put(&daemon, &project, "past", vec![corrected]).await;
+    let ask = |project: &Path| route_request(METHOD, "operator", project);
+    let past = |over: &str| json!({"state": {"kind": "available"}, "over": over, "archive": {"state": "open"}});
+    let answer = send_as(&daemon, &project, None, ask(&project)).await;
+    assert_eq!(answer, past("rows"));
+    // The import reads its target in pages, and each line of the file stands there.
+    let stands = done([BOUND, BOUND, 0], 0);
+    assert_eq!(import_in(&root, &place("fits"), &[]), stands);
+    archive(&root);
+    let stood = names(scratch.path());
+    // The memory of two revisions and those behind it fill the first file, and the last memory stands in the second.
+    let told = |ended: Ended| -> Value { serde_json::from_str(&ended.1).expect(&ended.2) };
+    let more = told(export_in(&root, &place("more")));
+    assert_eq!(
+        (&more["records"], &more["revisions"], &more["files"]),
+        (&json!(BOUND), &json!(BOUND + 1), &json!(2))
+    );
+    let part = |name: &str| std::fs::read(place(name)).unwrap();
+    let digest = |name: &str| format!("{:x}", Sha256::digest(part(name)));
+    let list: Value = serde_json::from_slice(&part("more")).unwrap();
+    let files = json!([digest("more.1"), digest("more.2")]);
+    assert_eq!((&list["count"], &list["files"]), (&json!(2), &files));
+    let lines = |name: &str| revisions(&String::from_utf8(part(name)).unwrap());
+    let (first, second) = (lines("more.1"), lines("more.2"));
+    assert_eq!((first.len(), second.len()), (BOUND, 1));
+    assert_eq!(
+        (&first[BOUND - 1]["replaces"], &second[0]["object_id"]),
+        (&json!("row0"), &json!("row8191"))
+    );
+    // A file at the name of a set's second file ends the export: its first file is taken back and no list is written.
+    std::fs::write(place("taken.2"), "kept").unwrap();
+    assert_eq!(export_in(&root, &place("taken")), exists);
+    assert_eq!(part("taken.2"), b"kept");
+
+    let wide = unmapped_root("wide");
+    let named = ["--workspace", "wide"];
+    for at in 0..19 {
+        if at == 18 {
+            set(&root, "archive", &named);
+            assert_eq!(export_of(&root, &named, &place("light")).0, 0);
+            set(&root, "restore", &named);
+        }
+        let text = "\" ".repeat(150_000);
+        let spec = spec(&format!("wide{at}"), 1, &text, "");
+        let insert = json!({"op": "insert_decision", "spec": spec});
+        put(&daemon, &wide, &format!("wide{at}"), vec![insert]).await;
+    }
+    set(&root, "archive", &named);
+    let written = [
+        "light", "more", "more.1", "more.2", "taken.2", "heavy", "heavy.1", "heavy.2",
+    ];
+    let stood = [stood, written.map(str::to_owned).to_vec()].concat();
+    let heavy = told(export_of(&root, &named, &place("heavy")));
+    assert_eq!(
+        (&heavy["records"], &heavy["files"]),
+        (&json!(19), &json!(2))
+    );
+    assert_eq!((lines("heavy.1").len(), lines("heavy.2").len()), (18, 1));
+    let mut past = past("bytes");
+    past["archive"] = archived(&root);
+    assert_eq!(send_as(&daemon, &wide, None, ask(&wide)).await, past);
+    let torn = "UPDATE decisions SET decision_payload=x'7b' WHERE object_id='wide0'";
     let raw = Connection::open(root.join(KERNEL_STORE)).unwrap();
     assert_eq!(raw.execute(torn, []), Ok(1));
     drop(raw);
-    let unusable = refused("export refused with store_unsupported");
-    assert_eq!(export_in(&root, &place("unread")), unusable);
+    let unread = export_of(&root, &named, &place("unread"));
+    let unusable = "export refused with store_unsupported";
+    assert_eq!(unread, refused(unusable));
     daemon.shutdown();
     let unreached = refused("export refused with daemon_unreachable");
     assert_eq!(export_in(&root, &place("unreached")), unreached);
@@ -1059,9 +1134,7 @@ async fn the_file_never_holds_what_it_must_not() {
 /// The routed answer whole, for an open project whose own file turns memory off, on a route that names no principal and on
 /// one that names one: a memory corrected twice, one whose admission raised
 /// its class, one of the project that alice wrote, one that is kept for bob, and one of two revisions of which the first
-/// is marked and raised; a stale one of bob's is counted. Its `snapshot` is 64 hexadecimal digits, and `after` and
-/// `snapshot` that are `null` ask for the same answer. A further member, one of the two alone or of another type,
-/// another project's root, whose refusal comes
+/// is marked and raised; a stale one of bob's is counted. A further member, another project's root, whose refusal comes
 /// ahead of the body's, a scope with a term that the daemon writes into none, one that names a second project and a row on
 /// which two tables disagree are each answered without a row.
 ///
@@ -1156,43 +1229,20 @@ async fn an_export_is_read_through_a_route_whose_memory_is_off() {
     let mut settled = row("settled", 2, settled, "live");
     settled["replaces"] = json!("doubted");
     let one = json!({"hidden": 0, "disputed": 0, "stale": 1, "erased": 0, "joined": 0, "daemon_written": 0});
-    let mut whole = json!({
+    let whole = json!({
         "state": {"kind": "available"}, "rows": [first, second, third, hers, his, last, doubted, settled], "left_out": one,
         "archive": {"state": "open"},
     });
-    let answer = daemon.call(ask.clone()).await;
-    let snapshot = answer["snapshot"].as_str().expect("a snapshot").to_owned();
-    let is_hex = |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
-    assert!(
-        snapshot.len() == 64 && snapshot.bytes().all(is_hex),
-        "{snapshot}"
-    );
-    whole["snapshot"] = json!(snapshot);
-    assert_eq!(answer, whole);
+    assert_eq!(daemon.call(ask.clone()).await, whole);
     assert_eq!(daemon.call_on(alice, ask.clone()).await, whole);
-    let with = |after: Value, snapshot: Value| {
-        let mut ask = ask.clone();
-        (ask["after"], ask["snapshot"]) = (after, snapshot);
-        ask
-    };
-    assert_eq!(daemon.call(with(Value::Null, Value::Null)).await, whole);
-    let further = |mut ask: Value| {
-        ask["ids"] = json!([]);
-        ask
-    };
-    for untaken in [
-        further(ask.clone()),
-        with(json!(1), json!(snapshot)),
-        with(json!("note"), json!([])),
-        with(json!("note"), Value::Null),
-        with(Value::Null, json!(snapshot)),
-    ] {
-        let refused = daemon.outcome(untaken.clone()).await;
-        assert!(
-            matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
-            "{untaken} was taken"
-        );
-    }
+
+    let mut further = ask.clone();
+    further["ids"] = json!([]);
+    let further = daemon.outcome(further).await;
+    assert!(
+        matches!(&further, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
+        "the member was taken"
+    );
     let elsewhere = tempfile::tempdir().unwrap();
     let mismatch = json!({"kind": "invalid", "reason": "project_mismatch"});
     let mut astray = route_request(METHOD, SESSION, elsewhere.path());

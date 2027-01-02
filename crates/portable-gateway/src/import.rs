@@ -1,7 +1,7 @@
 //! The import of an exported workspace's memory for an operator: each line of the file that the module `memory_file`
 //! states, and each retirement behind one, that the operator's words carry and that the workspace or the existing project
 //! of a Bind does not show yet is sent there as one `kernel.commit`, as a seeded statement is. It is no operation of the
-//! contract. `docs/host-wire-protocol.md` states the read ahead of the first write in Section 7.23.
+//! contract. `docs/host-wire-protocol.md` states the read ahead of the first write in Section 7.25.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::File;
@@ -12,12 +12,13 @@ use portable_contract::Refusal;
 use serde::Serialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refused_with};
-use crate::export::{BEGINNINGS, MOVED, page_of};
+use crate::export::{MOST_BYTES, MOST_FILES, numbered, pages_of};
 use crate::find::{Met, said};
 use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
-use crate::memory_file::{HEAD, Revision, RevisionState, read};
+use crate::memory_file::{Revision, RevisionState, list_of, read};
 use crate::route::{Failure, INVALID_PARAMS, Route, Wire, open_all_beside};
 use crate::seed::{
     Intent, LINEAGE, SOURCE_KIND, SeedError, SeedMemory, commit_within, decision, outcome_of,
@@ -99,39 +100,13 @@ fn because(reason: &str) -> String {
     format!("import refused: {reason}; nothing was written")
 }
 
-/// The bytes at `from`, cut behind the first one past `most`, which stands in no file that is read: the head alone of a
-/// file that opens with another, or whose length passes `most` already, since `read` refuses both by it.
-fn bounded(from: &Path, most: u64) -> io::Result<Vec<u8>> {
-    let (mut from, mut file) = (File::open(from)?, Vec::new());
-    let head = HEAD[0].len() as u64;
-    (&mut from).take(head).read_to_end(&mut file)?;
-    if file == HEAD[0].as_bytes() && from.metadata()?.len() <= most {
-        let rest = most.saturating_add(1).saturating_sub(head);
-        from.take(rest).read_to_end(&mut file)?;
-    }
+/// The bytes at `from`, cut behind the first one that no export writes.
+fn bounded(from: &Path) -> io::Result<Vec<u8>> {
+    let mut file = Vec::new();
+    File::open(from)?
+        .take(MOST_BYTES + 1)
+        .read_to_end(&mut file)?;
     Ok(file)
-}
-
-/// Whether the workspace behind `route` is archived, and each revision that it shows under an id of `of`, read in
-/// pages of one state. Where it changes between two pages the read begins again; `None` says that it changed behind
-/// each beginning. An archived workspace is read no further than its first page.
-async fn shown(route: &Route, of: &HashSet<&str>) -> Result<Option<(bool, Vec<Revision>)>, String> {
-    'anew: for _ in 0..BEGINNINGS {
-        let mut page = page_of(route, None).await?;
-        let mut rows = Vec::new();
-        loop {
-            let is_named = |row: &Revision| of.contains(row.object_id.as_str());
-            rows.extend(page.rows.drain(..).filter(is_named));
-            let Some(next) = page.next.as_ref().filter(|_| !page.is_archived) else {
-                return Ok(Some((page.is_archived, rows)));
-            };
-            page = match page_of(route, Some((next, &page.snapshot))).await {
-                Err(word) if word == MOVED => continue 'anew,
-                page => page?,
-            };
-        }
-    }
-    Ok(None)
 }
 
 impl WorkspaceImport {
@@ -144,16 +119,39 @@ impl WorkspaceImport {
     /// answered from its receipt where this import names each person that the one which stored it named, by the same names.
     /// A record that no import stored has no receipt: one that stood here ahead of the first import is passed over while the
     /// workspace shows it, and once it is hidden the same import stops at its line on every run, with nothing of it written.
-    /// The connection is as a [`seed`](crate::seed) call's. A file of more than `most` bytes is read as not whole.
+    /// The connection is as a [`seed`](crate::seed) call's. Where the file is the list of an export of several files, the
+    /// lines are those of all of them in the list's order, each file read as one alone is and held to the list's digest.
     ///
     /// # Panics
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
-    pub async fn send(&self, config: &GatewayConfig, most: u64) -> Result<Imported, String> {
-        let file = bounded(&self.from, most).map_err(|_| refused_with(ACT, "file_not_read"))?;
-        let read = read(&file, most).map(|(from, rows)| (from.to_owned(), rows));
-        let (from, mut rows) = read.map_err(because)?;
-        drop(file);
+    pub async fn send(&self, config: &GatewayConfig) -> Result<Imported, String> {
+        let unread = |_| refused_with(ACT, "file_not_read");
+        let mut files = vec![bounded(&self.from).map_err(unread)?];
+        let is_list = |list: &Vec<String>| (1..=MOST_FILES).contains(&list.len());
+        if let Some(digests) = list_of(&files[0]).filter(is_list) {
+            files.clear();
+            for (nth, digest) in (1..).zip(&digests) {
+                let file = bounded(&numbered(&self.from, nth)).ok();
+                let named = file.filter(|file| format!("{:x}", Sha256::digest(file)) == *digest);
+                files.push(named.ok_or_else(|| {
+                    let count = digests.len();
+                    because(&format!(
+                        "file {nth} of {count} is missing or is not the one that the list names"
+                    ))
+                })?);
+            }
+        }
+        let (mut from, mut rows) = (None, Vec::new());
+        for file in &files {
+            let (of, lines) = read(file).map_err(because)?;
+            if from.replace(of).is_some_and(|from| from != of) {
+                return Err(because("the list's files are of more than one workspace"));
+            }
+            rows.extend(lines);
+        }
+        let from = from.unwrap_or_default().to_owned();
+        drop(files);
         let mut people = People::new();
         for (old, new) in &self.principals {
             if people.insert(principal_term(old), new).is_some() {
@@ -195,14 +193,16 @@ impl WorkspaceImport {
         people: &People<'_>,
     ) -> Result<usize, String> {
         let refused = |word: &str| refused_with(ACT, word);
-        let named = carried.iter().map(|(_, row)| row.object_id.as_str());
-        let shown = shown(route, &named.collect()).await;
+        let named: HashSet<&str> =
+            (carried.iter().map(|(_, row)| row.object_id.as_str())).collect();
+        let shown = pages_of(route, |row| named.contains(row.object_id.as_str()), true).await;
         let shown = shown.map_err(|word| refused(&word))?;
         let changed = "import refused: the workspace changed while it was read; nothing was written; run the same command again";
-        let (is_archived, held) = shown.ok_or(changed)?;
-        if is_archived {
+        let shown = shown.ok_or(changed)?;
+        if shown.is_archived {
             return Err(because("the workspace is archived"));
         }
+        let held = shown.rows;
         let (missing, mut stored, mut dropped) =
             compared(carried, &held, people).map_err(|reason| because(&reason))?;
         let is_long = |row: &Revision| {

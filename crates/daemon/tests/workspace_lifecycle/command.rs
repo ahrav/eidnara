@@ -1068,8 +1068,8 @@ pub struct Scripted {
     pub answer: Arc<Mutex<Result<Value, &'static str>>>,
     /// The answers of single methods, each in the place of an `answer` that is no error.
     pub answers: Arc<Mutex<HashMap<&'static str, Value>>>,
-    /// Answers that are each given once, in their order, ahead of the two above, and how long each request waits for its
-    /// answer.
+    /// Answers that are each given once, in their order, to a method that has none of its own above, and how long each
+    /// request waits for its answer.
     pub queue: Arc<Mutex<VecDeque<Value>>>,
     pub wait: Arc<Mutex<Duration>>,
     /// Whether a route that names a person is refused.
@@ -1174,8 +1174,8 @@ impl HostHandler for Scripted {
             let wait = *self.wait.lock().unwrap();
             tokio::time::sleep(wait).await;
             match &*self.answer.lock().unwrap() {
-                Ok(answer) => queued()
-                    .or(of_the_method)
+                Ok(answer) => of_the_method
+                    .or_else(queued)
                     .as_ref()
                     .unwrap_or(answer)
                     .to_string(),

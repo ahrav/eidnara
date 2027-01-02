@@ -58,7 +58,7 @@ use host_runtime::{
     Client, ConnectionInfo, InstanceError, LifecycleProbe, LifecycleState,
     LifecycleTransactionLock, NamespaceAnchor, ProbeFreshness, SendOutcome,
 };
-use portable_gateway::{MOST_BYTES, MemoryAct};
+use portable_gateway::MemoryAct;
 
 // Lifecycle deadlines.
 
@@ -1291,7 +1291,7 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let sent = export.send(&config, MOST_BYTES, print_line);
+        let sent = export.send(&config, print_line);
         let written = runtime.inner.block_on(sent);
         runtime.inner.shutdown_background();
         written
@@ -1315,7 +1315,7 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let imported = runtime.inner.block_on(import.send(&config, MOST_BYTES));
+        let imported = runtime.inner.block_on(import.send(&config));
         runtime.inner.shutdown_background();
         let imported = imported?;
         print_line(&imported).map_err(|error| {
@@ -1451,6 +1451,7 @@ usage: eidnara-host <command>
       (ends the archive; the workspace is served the memory that it holds)
   workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
       (writes one archived workspace's memories to a file with their keys and revisions)
+      (more than one file holds goes to <file>.1, <file>.2 and so on, with a list of them at <file>)
       (changes nothing in the store)
   workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
       [--principal <old>=<new>]... [--drop-unnamed-authors]
@@ -1464,6 +1465,7 @@ usage: eidnara-host <command>
        author though the file gives it one)
       (a line that the workspace shows live with an author is corrected or retired only where --principal
        names its author)
+      (given the list of an export of several files, stores the memories of all of them)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
